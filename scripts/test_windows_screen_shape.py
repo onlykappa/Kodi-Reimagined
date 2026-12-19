@@ -130,5 +130,34 @@ class FillPages(unittest.TestCase):
         self.assertIn('fill_pages', (root / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
+class FlatDialogs(unittest.TestCase):
+    HEAD = '<?xml version="1.0"?>\n<window type="dialog"><controls><control type="group">'
+    BACK = '<control type="image"><left>0</left><top>0</top><width>1920</width><bottom>0</bottom></control>'
+    TAIL = '</control></controls></window>'
+
+    def page(self, *cards):
+        return self.HEAD + self.BACK + ''.join(cards) + self.TAIL
+
+    def card(self, top, height):
+        return '<control type="image"><left>370</left><top>%d</top><width>1180</width><height>%d</height></control>' % (top, height)
+
+    def test_a_flat_card_centred_on_the_canvas_is_wrapped_so_it_stays_centred(self):
+        text, count = screenshape.centre_dialog(self.page(self.card(190, 700), self.card(240, 50)))
+        self.assertEqual(count, 1)
+        self.assertEqual(text.count('<centertop>50%</centertop>'), 1)
+        self.assertLess(text.index('<centertop>'), text.index('<top>190</top>'))
+        again, more = screenshape.centre_dialog(text)
+        self.assertEqual((again, more), (text, 0))
+
+    def test_a_bottom_sheet_is_left_alone(self):
+        text = self.page(self.card(600, 480))
+        self.assertEqual(screenshape.centre_dialog(text), (text, 0))
+
+    def test_the_watch_dialog_is_wrapped_in_the_real_skin_output(self):
+        import watch
+        text, count = screenshape.centre_dialog(watch.watch_xml())
+        self.assertEqual(count, 1)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -111,6 +111,54 @@ def pin_page(text):
     return text, len(edits)
 
 
+def centre_dialog(text):
+    """A flat dialog (a backdrop, then loose controls at fixed tops that make one centred card) gets its card controls wrapped in a group centred on the canvas, so the card
+    stays in the middle of a taller screen. Bottom sheets, full-height pages and anything already centred are left alone. Returns (text, 1 or 0)."""
+    if '<window type="dialog"' not in text[:300]:
+        return text, 0
+    nodes, stack = [], []
+    for match in TAG.finditer(text):
+        token = match.group(0)
+        if token.startswith('<control'):
+            kind = re.search(r'type="([^"]*)"', token)
+            node = {'type': kind.group(1) if kind else '', 'kids': [], 'props': {}, 'start': match.start(), 'end': match.end()}
+            if stack:
+                stack[-1]['kids'].append(node)
+            else:
+                nodes.append(node)
+            if not match.group(1):
+                stack.append(node)
+        elif token == '</control>':
+            if stack:
+                stack.pop()['end'] = match.end()
+        elif stack:
+            stack[-1]['props'].setdefault(match.group(2), (match.group(3), match.start(), match.end()))
+    if len(nodes) != 1 or nodes[0]['type'] != 'group':
+        return text, 0
+    cluster, backdrop = [], []
+    for kid in nodes[0]['kids']:
+        props = kid['props']
+        top, height, width = (_int(props[k][0]) if k in props else None for k in ('top', 'height', 'width'))
+        if 'centertop' in props:
+            return text, 0
+        if 'bottom' in props or (height is not None and height >= 1080):
+            if cluster:
+                return text, 0                      # a full-height control after the card: not a flat card
+            backdrop.append(kid)
+        elif top is None or height is None:
+            return text, 0
+        else:
+            cluster.append((kid, top, top + height))
+    if not cluster or not backdrop:
+        return text, 0
+    low, high = min(c[1] for c in cluster), max(c[2] for c in cluster)
+    if high - low >= CARD_MAX or abs((low + high) / 2.0 - 540) > 4:
+        return text, 0
+    start, end = cluster[0][0]['start'], cluster[-1][0]['end']
+    wrapper = '<control type="group"><left>0</left><centertop>50%</centertop><width>1920</width><height>1080</height>'
+    return text[:start] + wrapper + text[start:end] + '</control>' + text[end:], 1
+
+
 def fill_pages(skin):
     """Pin the pages' bottom-anchored groups, lists and scroll bars to the canvas bottom. Returns the changed file names; a second run changes nothing."""
     changed = []
@@ -119,6 +167,8 @@ def fill_pages(skin):
             with open(path, encoding='utf-8', newline='') as handle:
                 text = handle.read()
             new, count = pin_page(text)
+            new, more = centre_dialog(new)
+            count += more
             if count:
                 with open(path, 'w', encoding='utf-8', newline='') as handle:
                     handle.write(new)
