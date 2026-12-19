@@ -660,8 +660,9 @@ def needs_reencode(job,name=''):
  if 'copy_video' in probe:return not probe.get('copy_video',True)
  return bool(AV1_NAME.search(str(name or '')))
 
-def library_view(state,downloads=(),uploads=(),free=None,working=0,now=time.time):
- """Settings › Library › Library status: counts, phone space and the rows of each section, in plain words."""
+def library_view(state,downloads=(),uploads=(),free=None,working=0,now=time.time,pc_ready=False):
+ """Settings › Library › Library status: counts, phone space and the rows of each section, in plain words. pc_ready: the PC's own Library status page passes True, because converting is
+ off on the PC and a waiting video plays as it is."""
  library=state.get('library') or {};jobs={j['source']['id']:j for j in (state.get('jobs') or {}).values()}
  slots={j['source']['id']:slot for slot,j in (state.get('jobs') or {}).items()}
  prepared={j['prepared_id']:j for j in (state.get('jobs') or {}).values() if j.get('prepared_id')}
@@ -707,6 +708,10 @@ def library_view(state,downloads=(),uploads=(),free=None,working=0,now=time.time
   if job and job.get('space'):
    rows['waiting'].append(dict(base,state='space',warn=True,needs=job['space'],why=space_reason(job.get('probe')),
     sub='Needs %.0f GB free · %.0f GB free now'%(job['space']/1024**3,(free or 0)/1024**3)));continue
+  if pc_ready:
+   # Owner 2026-12-19 ("a few have been sitting on prepare, not automatically prepared"): converting is off on the PC by design (it would rewrite files on Drive), so nothing here would ever
+   # be prepared. Kodi on the PC plays the file as it is: it is Ready. Failed, kept and no-space rows above still say what is wrong.
+   rows['ready'].append(dict(base,state='ready',sub=quality_text(e['name'],e['size']),probe=None,completed=None,started_at=None,stream_only=False));continue
   order.append(dict(base,state='waiting',priority=(job or {}).get('priority',0),slow=slow(job or {'source':{'name':e['name']}})))
  # The order prepare_cloud picks in: highest priority first, then by job key (not the order Drive listed them).
  order.sort(key=lambda r:(-r['priority'],1 if r['slow'] else 0,line_key(r['name']),slots.get(r['id'],'')))

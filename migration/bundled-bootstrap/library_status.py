@@ -59,7 +59,7 @@ def snapshot(profile,downloads,uploads):
  import phone_space
  try:free=phone_space.free(str(work if work.exists() else work.parent))
  except OSError:free=None
- view=prepare_downloads.library_view(state,[],[],free,folder_size(work) if work.exists() else 0)
+ view=prepare_downloads.library_view(state,[],[],free,folder_size(work) if work.exists() else 0,pc_ready=os.name=='nt')
  view=library_rows.with_model(view,model)
  return state,view
 
