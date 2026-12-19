@@ -48,7 +48,8 @@ PAGES = ('IOS*.xml', 'Custom_11*.xml', 'Settings.xml', 'DialogVideoInfo.xml')
 PIN = ('group', 'grouplist', 'list', 'panel', 'fixedlist', 'wraplist', 'button', 'image', 'scrollbar')
 NEAR = ('scrollbar', 'list', 'panel', 'fixedlist', 'wraplist', 'grouplist')   # these may stop a few px above the bottom (a margin); the margin is kept
 MARGIN = 60
-TAG = re.compile(r'<control\b[^>]*?(/?)>|</control>|<(top|height|bottom|centertop)>([^<]*)</\2>')
+CARD_MAX = 1000     # a group shorter than this that is centred on the 1080 canvas is a card or sheet: it stays centred on a taller one
+TAG = re.compile(r'<control\b[^>]*?(/?)>|</control>|<(top|height|bottom|centertop|width|left)>([^<]*)</\2>')
 
 
 def _int(text):
@@ -94,8 +95,15 @@ def pin_page(text):
             if margin == 0 or (margin is not None and 0 < margin <= MARGIN and node['type'] in NEAR):
                 edits.append((height[1], height[2], '<bottom>%d</bottom>' % margin))
                 mine = True
+        centred = False
+        if ok and not mine and bottom is None and height is not None and node['type'] == 'group' and 'top' in props and 'width' in props:
+            h, w = _int(height[0]), _int(props['width'][0])
+            if h is not None and w is not None and h < CARD_MAX and w < 1900 and abs(oy + top + h / 2.0 - 540) <= 2:
+                top_tag = props['top']
+                edits.append((top_tag[1], top_tag[2], '<centertop>50%</centertop>'))
+                centred = True
         for kid in node['kids']:
-            visit(kid, oy + (top or 0), mine)
+            visit(kid, (oy + (top or 0)) if not centred else 540 - (_int(height[0]) // 2), mine)
     for node in nodes:
         visit(node, 0, True)
     for start, end, new in sorted(edits, reverse=True):

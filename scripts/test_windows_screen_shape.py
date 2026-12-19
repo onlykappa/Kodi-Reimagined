@@ -107,6 +107,17 @@ class FillPages(unittest.TestCase):
         self.assertEqual(count, 2)
         self.assertIn('<top>308</top><width>9</width><bottom>4</bottom>', text)
 
+    def test_a_card_centred_on_the_1080_canvas_stays_centred_on_a_taller_one(self):
+        page = ('<controls><control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height>'
+                '<control type="group"><left>600</left><top>270</top><width>720</width><height>540</height><control type="label"><top>0</top><height>40</height></control></control>'
+                '<control type="group"><left>0</left><top>700</top><width>1920</width><height>380</height></control>'
+                '</control></controls>')
+        text, count = screenshape.pin_page(page)
+        self.assertIn('<left>600</left><centertop>50%</centertop><width>720</width><height>540</height>', text)
+        self.assertIn('<top>0</top><height>40</height>', text)           # what is inside the card keeps its place
+        self.assertIn('<top>700</top><width>1920</width><bottom>0</bottom>', text)   # a bottom strip is pinned, not centred
+        self.assertEqual(screenshape.pin_page(text)[1], 0)
+
     def test_second_run_changes_nothing(self):
         once, _ = screenshape.pin_page(PAGE)
         self.assertEqual(screenshape.pin_page(once), (once, 0))
