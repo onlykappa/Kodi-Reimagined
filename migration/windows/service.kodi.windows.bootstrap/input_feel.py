@@ -142,6 +142,21 @@ def relevant(wparam, flags, extra):
     return wparam == 0x20A and not flags & INJECTED
 
 
+def input_structs():
+    """The SendInput structures. INPUT must be exactly 40 bytes on 64-bit Windows (type, 4 bytes of padding, MOUSEINPUT of 32): an extra field made it 48 and every
+    SendInput was refused, so no tap ever clicked (real device, 2026-12-19)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MI(ctypes.Structure):
+        _fields_ = [('dx', ctypes.c_long), ('dy', ctypes.c_long), ('data', wintypes.DWORD), ('flags', wintypes.DWORD),
+                    ('time', wintypes.DWORD), ('extra', ctypes.c_size_t)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [('type', wintypes.DWORD), ('mi', MI)]
+    return MI, INPUT
+
+
 # --- Windows plumbing -------------------------------------------------------------------------------------------------------------------------
 
 BLOCKED = ('Window.IsActive(fullscreenvideo) | Window.IsActive(fullscreenlivetv) | Window.IsActive(visualisation) | Window.IsActive(slideshow)'
@@ -231,20 +246,18 @@ def run(xbmc, monitor, log):
 
     callback = HOOKPROC(proc)
 
-    def send_click(x, y):
-        class MI(ctypes.Structure):
-            _fields_ = [('dx', ctypes.c_long), ('dy', ctypes.c_long), ('data', wintypes.DWORD), ('flags', wintypes.DWORD),
-                        ('time', wintypes.DWORD), ('extra', ctypes.c_size_t)]
+    MI, INPUT = input_structs()
 
-        class INPUT(ctypes.Structure):
-            _fields_ = [('type', wintypes.DWORD), ('mi', MI), ('pad', ctypes.c_byte * 8)]
+    def send_click(x, y):
         user32.SetCursorPos(int(x) + 2, int(y) + 2)   # Kodi must see the pointer arrive on the button before the click
         time.sleep(0.04)
         user32.SetCursorPos(int(x), int(y))
         time.sleep(0.06)
         for flag in (0x0002, 0x0004):   # left down, left up
             item = INPUT(0, MI(0, 0, 0, flag, 0, 0))
-            user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+            if not user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT)):
+                log('Kodi Windows input feel: click refused (error %d, size %d)' % (ctypes.get_last_error(), ctypes.sizeof(INPUT)))
+                return
             time.sleep(0.02)
 
     def worker():

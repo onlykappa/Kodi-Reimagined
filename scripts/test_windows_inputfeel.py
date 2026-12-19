@@ -104,6 +104,11 @@ class Touch(unittest.TestCase):
         t.track(2800, 500)
         self.assertEqual(t.press(100, False, right_limit=2750), 'pass')
 
+    def test_input_struct_has_the_size_sendinput_accepts(self):
+        import ctypes
+        _, INPUT = f.input_structs()
+        self.assertEqual(ctypes.sizeof(INPUT), 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
+
 
 if __name__ == '__main__':
     unittest.main()
