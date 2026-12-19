@@ -86,6 +86,24 @@ class Touch(unittest.TestCase):
         self.assertFalse(f.relevant(0x200, 0x0, 0))             # plain mouse move
         self.assertFalse(f.relevant(0x201, 0x1, 0))             # our replayed click
 
+    def test_the_down_uses_the_last_move_position_not_the_stale_one_of_the_button_message(self):
+        t, out = self.make()
+        t.move(1045, 79)                              # real finger position, logged just before the down
+        self.assertEqual(t.press(100, False), 'swallow')   # the button message itself said (2072, 1260): never used
+        self.assertEqual(t.up(), ('click', 1045, 79))
+
+    def test_drag_origin_is_the_tracked_position(self):
+        t, out = self.make()
+        t.track(500, 900)
+        t.press(100, False)
+        t.move(500, 790)
+        self.assertEqual(out, ['Down'])
+
+    def test_touch_at_the_right_edge_passes_through(self):
+        t, _ = self.make()
+        t.track(2800, 500)
+        self.assertEqual(t.press(100, False, right_limit=2750), 'pass')
+
 
 if __name__ == '__main__':
     unittest.main()

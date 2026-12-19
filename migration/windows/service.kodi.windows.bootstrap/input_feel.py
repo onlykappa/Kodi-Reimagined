@@ -23,7 +23,7 @@ WHEEL_DELTA = 120
 STEP = 300            # touchpad units that make one row (a mouse notch is 120)
 MIN_GAP = 110         # ms between two touchpad rows
 SLOP = 22             # pixels a finger moves before it is a drag, not a tap
-DRAG_ROWS = 0.10      # one row per this fraction of the screen height of drag
+DRAG_ROWS = 0.05      # one row per this fraction of the screen height of drag
 EDGE = 0.045          # the right edge strip (scroll bar) keeps real dragging
 SIGNATURE = 0xFF515700
 TOUCH_BIT = 0x80
@@ -65,6 +65,18 @@ class TouchSwipe:
         self.ax = self.ay = 0
         self.axis = None
         self.step = 160
+        self.pos = (0, 0)         # the last finger position seen on a move
+
+    def track(self, x, y):
+        """The button messages of a finger carry a stale position (real log: always the same point); the move just before the down has the real one."""
+        self.pos = (x, y)
+
+    def press(self, step, blocked, right_limit=None):
+        """A finger down at the last tracked position. `right_limit`: x from which the touch is a scroll bar drag and passes through."""
+        x, y = self.pos
+        if right_limit is not None and x > right_limit:
+            blocked = True
+        return self.down(x, y, step, blocked)
 
     def down(self, x, y, step, blocked):
         if blocked:
@@ -77,6 +89,7 @@ class TouchSwipe:
         return 'swallow'
 
     def move(self, x, y):
+        self.track(x, y)
         if self.state == 'passing':
             return 'pass'
         if self.state not in ('held', 'drag'):
@@ -193,8 +206,7 @@ def run(xbmc, monitor, log):
                         elif touch_event(m.extra):
                             left, top, right, bottom = geometry(hwnd)
                             if wparam == WM_LBUTTONDOWN:
-                                blocked = state['blocked'] or m.x > right - EDGE * (right - left)
-                                verdict = touch.down(m.x, m.y, DRAG_ROWS * (bottom - top), blocked)
+                                verdict = touch.press(DRAG_ROWS * (bottom - top), state['blocked'], right - EDGE * (right - left))
                             elif wparam == WM_MOUSEMOVE:
                                 verdict = touch.move(m.x, m.y)
                             elif wparam == WM_LBUTTONUP:
@@ -226,7 +238,10 @@ def run(xbmc, monitor, log):
 
         class INPUT(ctypes.Structure):
             _fields_ = [('type', wintypes.DWORD), ('mi', MI), ('pad', ctypes.c_byte * 8)]
+        user32.SetCursorPos(int(x) + 2, int(y) + 2)   # Kodi must see the pointer arrive on the button before the click
+        time.sleep(0.04)
         user32.SetCursorPos(int(x), int(y))
+        time.sleep(0.06)
         for flag in (0x0002, 0x0004):   # left down, left up
             item = INPUT(0, MI(0, 0, 0, flag, 0, 0))
             user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
@@ -247,6 +262,7 @@ def run(xbmc, monitor, log):
                     if item in ('Up', 'Down'):
                         counts['drags'] += 1
                     xbmc.executebuiltin('Action(%s)' % item)
+                    time.sleep(0.035)   # one row at a time, so the page can follow
             except Exception as error:
                 log('Kodi Windows input feel: ' + type(error).__name__)
 
