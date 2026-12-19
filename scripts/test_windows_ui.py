@@ -38,6 +38,22 @@ class DesktopHome(unittest.TestCase):
         ET.fromstring(real)
         ET.fromstring(fixture)
 
+    def test_an_invisible_edge_strip_scrolls_to_the_row_peeking_in_at_the_bottom(self):
+        """A row that is not wholly inside the column gets no mouse, so on a screen taller than 16:9 the Netflix row never answered a hover (owner 2026-12-19). The strip over the bottom
+        edge moves focus to the next row; it draws nothing, so 16:9 looks as before."""
+        root = ET.fromstring(ui.home_xml())
+        strips = [c for c in root.iter('control') if c.get('type') == 'button' and c.get('id') in ('900', '901', '902')]
+        self.assertEqual(len(strips), 3)
+        for strip in strips:
+            self.assertEqual(strip.findtext('bottom'), '0')
+            self.assertIsNone(strip.find('height'))
+            self.assertEqual(strip.findtext('texturefocus'), '')
+            moves = [h.text for h in strip.findall('onfocus')]
+            self.assertTrue(moves and all(m.startswith('SetFocus(') for m in moves))
+            self.assertIn('!Control.HasFocus(', strip.findtext('visible'))     # only while no row has focus, so the strip never covers a row that is already open to the mouse
+            for action in strip.findall('onfocus'):
+                self.assertNotIn('Property(', action.get('condition'))          # each move stands alone: a property set by an earlier action in the pass is not seen (Kodi caches per frame)
+
     def test_every_home_row_fits_whole_inside_the_column_so_the_mouse_reaches_it(self):
         """Kodi sends the mouse to a column child only when it lies wholly inside the column (IsControlOnScreen). A 519 high poster row never fitted under the hero,
         so on the PC a hover, a click and a right-click did nothing until the page was scrolled (rig-reproduced)."""

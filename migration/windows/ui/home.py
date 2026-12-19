@@ -63,6 +63,27 @@ def marked(ident):
     return 'Control.HasFocus(%d) | [Window.IsVisible(contextmenu) + String.IsEqual(Window(Home).Property(%s),%d)]' % (ident, MENU_ROW, ident)
 
 
+EDGE_FIRST = 6     # the first shown row is one of the first six (the rows above it are the empty ones)
+EDGE_SKIP = 4      # the next shown row is at most four after it
+EDGE_TOP = 1060    # where the strip starts: under the last row that lies wholly on screen (rows end at 1050 on a 1080 canvas), over whatever peeks in below it on a taller one
+
+
+def edge_scroller(ident, visible, rows):
+    """Kodi sends the mouse only to a column child that lies wholly inside the column, so the row that peeks in at the bottom of a screen taller than 16:9 (owner, 3:2: "tap Society of
+    the Snow and it won't work if you're scrolled at top") never reacted until the page was scrolled. While no row has focus (the page is at the top), an invisible strip over that edge
+    takes the pointer and moves focus to the second row that is shown (empty rows are hidden), which scrolls the column until that row is wholly inside; its posters then answer the mouse
+    and the strip is gone (a row has focus). Kodi caches a condition within a frame, so each move stands alone instead of counting through earlier ones. Nothing is drawn."""
+    none_focused = ''.join(' + !Control.HasFocus(%d)' % row for row in rows)
+    after = ''
+    for a in range(min(EDGE_FIRST, len(rows))):
+        for b in range(a + 1, min(a + 1 + EDGE_SKIP, len(rows))):
+            before = ''.join('!%s + ' % seen(earlier) for earlier in rows[:a])
+            gap = ''.join(' + !' + seen(between) for between in rows[a + 1:b])
+            after += '<onfocus condition="%s%s + %s%s">SetFocus(%d)</onfocus>' % (before, seen(rows[a]), seen(rows[b]), gap, rows[b])
+    return ('<control type="button" id="%d"><left>0</left><top>%d</top><width>1890</width><bottom>0</bottom><label></label><texturefocus></texturefocus><texturenofocus></texturenofocus>'
+            '<visible>%s%s</visible>%s</control>' % (ident, EDGE_TOP, visible, none_focused, after))
+
+
 def card(focused=False, ident=None):
     xml = p.surface(0, 0, 320, 292, 'round_s.png', p.SURFACE, 16)
     # The card's picture: the landscape art, else the backdrop, else the poster (a Continue Watching item can arrive with only a poster; it drew blank).
@@ -514,6 +535,7 @@ def home_xml(fixture=False, hubs=None, previews=None):
                  '<itemgap>20</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime>250</scrolltime><pagecontrol>%d</pagecontrol><visible>%s</visible>%s%s</control>'
                  % (ident, bar, SHOWN[key] + warm(key), unseen(key), hub(key)))
         body += scrollbar(bar, 130, None, SHOWN[key])
+        body += edge_scroller(900 + offset, SHOWN[key], [HEROES[key] + 1001 + n for n in range(len(hubs[key]['rows']))])
     body += p.image(0, 0, 1920, 120, p.MEDIA + 'white.png', p.BG) + header
     # The hero's Play button (4001) is hidden until the hero list has loaded, so Kodi could not focus it at open ("Control 4001 in window 10000 ... can't", three times in the PC log
     # 2026-12-12) and nothing had focus: clicks and keys on the tabs were then ignored after returning to Home. The Home tab is always there; Down reaches the hero.
