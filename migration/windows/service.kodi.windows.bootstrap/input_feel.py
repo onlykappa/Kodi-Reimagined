@@ -1,0 +1,267 @@
+"""Gentler trackpad scrolling and working touch swipes on Windows (owner, 2880 x 1920 laptop with a precision trackpad and a touchscreen, 2026-12-19).
+
+Why the page jumped: keymaps/desktop.xml maps the wheel to Up / Down, so every wheel message Kodi receives moves the selection one row. A precision touchpad sends
+dozens of small messages (a few units each; a mouse notch is 120) per swipe, and Kodi (WinEventsWin32 WM_MOUSEWHEEL) turns each one into a whole notch whatever its size.
+
+Why touch did nothing: Kodi 21.3 for Windows has no touch input of its own beyond WM_GESTURE (it imports SetGestureConfig and GetGestureInfo, not the WM_TOUCH or
+WM_POINTER calls), and a finger on the screen arrives as an emulated left mouse drag. A dragged mouse moves nothing on a skin page. Kodi's own touchscreen.xml
+(pan / swipe) is never reached for a single finger.
+
+Both are fixed from one low level mouse hook (WH_MOUSE_LL) that runs on a thread inside Kodi and only acts while Kodi is the foreground window:
+  * wheel: a real notch (|delta| >= 120, a mouse) passes untouched. The small deltas of a touchpad are added up and one notch passes per STEP units, and no
+    faster than one per MIN_GAP ms.
+  * touch (emulated mouse events marked with the touch signature): the finger down is held back. A tap is replayed as a click, a drag past SLOP pixels becomes
+    Up / Down / Left / Right actions, one per drag_step pixels, like the arrow keys. Touches that start at the right edge (scroll bar), in a dialog or in a
+    full screen video are passed through unchanged, so sliders and the scroll bar still drag.
+The decision logic is plain Python (WheelFilter, TouchSwipe) and tested on the host; the hook plumbing only runs on Windows. Compatible with Python 3.8.
+"""
+import os
+import queue
+import time
+
+WHEEL_DELTA = 120
+STEP = 300            # touchpad units that make one row (a mouse notch is 120)
+MIN_GAP = 110         # ms between two touchpad rows
+SLOP = 22             # pixels a finger moves before it is a drag, not a tap
+DRAG_ROWS = 0.10      # one row per this fraction of the screen height of drag
+EDGE = 0.045          # the right edge strip (scroll bar) keeps real dragging
+SIGNATURE = 0xFF515700
+TOUCH_BIT = 0x80
+INJECTED = 0x01
+
+
+class WheelFilter:
+    """Passes real notches and one notch per STEP of touchpad movement."""
+
+    def __init__(self, step=STEP, gap=MIN_GAP):
+        self.step, self.gap = step, gap
+        self.acc = 0
+        self.last = -10 ** 9
+
+    def feed(self, delta, now):
+        """True when this wheel message should reach Kodi. `now` is in milliseconds."""
+        if abs(delta) >= WHEEL_DELTA:
+            self.acc = 0
+            self.last = now
+            return True
+        if self.acc and (delta > 0) != (self.acc > 0):
+            self.acc = 0
+        self.acc += delta
+        if abs(self.acc) >= self.step and now - self.last >= self.gap:
+            self.acc = 0
+            self.last = now
+            return True
+        return False
+
+
+class TouchSwipe:
+    """One finger as a tap or a drag. Methods return what the hook does: 'pass' (let the event through), 'swallow', or ('click', x, y) after a tap.
+    Actions for a drag are put in `out` (a list) as 'Up' / 'Down' / 'Left' / 'Right'."""
+
+    def __init__(self, out, slop=SLOP):
+        self.out, self.slop = out, slop
+        self.state = 'idle'       # idle | held | drag | passing | cancelled
+        self.x0 = self.y0 = 0
+        self.ax = self.ay = 0
+        self.axis = None
+        self.step = 160
+
+    def down(self, x, y, step, blocked):
+        if blocked:
+            self.state = 'passing'
+            return 'pass'
+        self.state = 'held'
+        self.x0, self.y0, self.ax, self.ay = x, y, x, y
+        self.axis = None
+        self.step = max(24, step)
+        return 'swallow'
+
+    def move(self, x, y):
+        if self.state == 'passing':
+            return 'pass'
+        if self.state not in ('held', 'drag'):
+            return 'swallow'
+        if self.state == 'held':
+            dx, dy = x - self.x0, y - self.y0
+            if max(abs(dx), abs(dy)) < self.slop:
+                return 'swallow'
+            self.state = 'drag'
+            self.axis = 'v' if abs(dy) >= abs(dx) else 'h'
+            self.ax, self.ay = self.x0, self.y0
+        if self.axis == 'v':
+            while abs(y - self.ay) >= self.step:
+                up = y < self.ay      # finger up = content up = the selection goes down
+                self.out.append('Down' if up else 'Up')
+                self.ay += -self.step if up else self.step
+        else:
+            while abs(x - self.ax) >= self.step:
+                left = x < self.ax
+                self.out.append('Right' if left else 'Left')
+                self.ax += -self.step if left else self.step
+        return 'swallow'
+
+    def up(self):
+        state, self.state = self.state, 'idle'
+        if state == 'passing':
+            return 'pass'
+        if state == 'held':
+            return ('click', self.x0, self.y0)
+        return 'swallow'
+
+    def right_down(self):
+        """Windows turns a long press into a right click: the held finger goes there first."""
+        if self.state == 'held':
+            self.state = 'cancelled'
+            return ('move', self.x0, self.y0)
+        return None
+
+
+def touch_event(extra):
+    return (extra & 0xFFFFFF00) == SIGNATURE and bool(extra & TOUCH_BIT)
+
+
+# --- Windows plumbing -------------------------------------------------------------------------------------------------------------------------
+
+BLOCKED = ('Window.IsActive(fullscreenvideo) | Window.IsActive(fullscreenlivetv) | Window.IsActive(visualisation) | Window.IsActive(slideshow)'
+           ' | System.HasModalDialog')
+
+
+def run(xbmc, monitor, log):
+    """Install the hook on its own thread for the life of Kodi. Never raises."""
+    if os.name != 'nt':
+        return
+    import ctypes
+    import threading
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    LRESULT = ctypes.c_ssize_t
+
+    class MSLL(ctypes.Structure):
+        _fields_ = [('x', ctypes.c_long), ('y', ctypes.c_long), ('data', wintypes.DWORD), ('flags', wintypes.DWORD),
+                    ('time', wintypes.DWORD), ('extra', ctypes.c_size_t)]
+
+    HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+    user32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+    user32.CallNextHookEx.restype = LRESULT
+    user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
+    user32.SetWindowsHookExW.restype = wintypes.HHOOK
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    pid = os.getpid()
+    WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_MOUSEWHEEL = 0x200, 0x201, 0x202, 0x204, 0x20A
+    actions = queue.Queue()
+    pending = []
+    wheel, touch = WheelFilter(), TouchSwipe(pending)
+    state = {'blocked': False}
+    counts = {'wheel_in': 0, 'wheel_out': 0, 'taps': 0, 'drags': 0}
+
+    def mine():
+        hwnd = user32.GetForegroundWindow()
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        return hwnd, owner.value == pid
+
+    def geometry(hwnd):
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        return rect.left, rect.top, rect.right, rect.bottom
+
+    def proc(code, wparam, lparam):
+        try:
+            if code == 0:
+                m = ctypes.cast(lparam, ctypes.POINTER(MSLL)).contents
+                if not m.flags & INJECTED:
+                    hwnd, ours = mine()
+                    if ours:
+                        if wparam == WM_MOUSEWHEEL and not touch_event(m.extra):
+                            delta = ctypes.c_short(m.data >> 16).value
+                            counts['wheel_in'] += 1
+                            if not wheel.feed(delta, m.time):
+                                return 1
+                            counts['wheel_out'] += 1
+                        elif touch_event(m.extra):
+                            left, top, right, bottom = geometry(hwnd)
+                            if wparam == WM_LBUTTONDOWN:
+                                blocked = state['blocked'] or m.x > right - EDGE * (right - left)
+                                verdict = touch.down(m.x, m.y, DRAG_ROWS * (bottom - top), blocked)
+                            elif wparam == WM_MOUSEMOVE:
+                                verdict = touch.move(m.x, m.y)
+                            elif wparam == WM_LBUTTONUP:
+                                verdict = touch.up()
+                            elif wparam == WM_RBUTTONDOWN:
+                                verdict = touch.right_down()
+                                if verdict:
+                                    user32.SetCursorPos(verdict[1], verdict[2])
+                                verdict = 'pass'
+                            else:
+                                verdict = 'pass'
+                            while pending:
+                                actions.put(pending.pop(0))
+                            if isinstance(verdict, tuple):
+                                actions.put(verdict)
+                                return 1
+                            if verdict == 'swallow':
+                                return 1
+        except Exception:
+            pass
+        return user32.CallNextHookEx(None, code, wparam, lparam)
+
+    callback = HOOKPROC(proc)
+
+    def send_click(x, y):
+        class MI(ctypes.Structure):
+            _fields_ = [('dx', ctypes.c_long), ('dy', ctypes.c_long), ('data', wintypes.DWORD), ('flags', wintypes.DWORD),
+                        ('time', wintypes.DWORD), ('extra', ctypes.c_size_t)]
+
+        class INPUT(ctypes.Structure):
+            _fields_ = [('type', wintypes.DWORD), ('mi', MI), ('pad', ctypes.c_byte * 8)]
+        user32.SetCursorPos(int(x), int(y))
+        for flag in (0x0002, 0x0004):   # left down, left up
+            item = INPUT(0, MI(0, 0, 0, flag, 0, 0))
+            user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+            time.sleep(0.02)
+
+    def worker():
+        while not monitor.abortRequested():
+            try:
+                item = actions.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                if isinstance(item, tuple):
+                    if item[0] == 'click':
+                        counts['taps'] += 1
+                        send_click(item[1], item[2])
+                else:
+                    if item in ('Up', 'Down'):
+                        counts['drags'] += 1
+                    xbmc.executebuiltin('Action(%s)' % item)
+            except Exception as error:
+                log('Kodi Windows input feel: ' + type(error).__name__)
+
+    def poll():
+        while not monitor.waitForAbort(0.25):
+            try:
+                state['blocked'] = bool(xbmc.getCondVisibility(BLOCKED))
+            except Exception:
+                pass
+
+    def hook_thread():
+        handle = user32.SetWindowsHookExW(14, callback, kernel32.GetModuleHandleW(None), 0)
+        if not handle:
+            log('Kodi Windows input feel: no mouse hook')
+            return
+        log('Kodi Windows input feel: wheel steps of %d units, touch swipes on' % STEP)
+        thread_id = kernel32.GetCurrentThreadId()
+
+        def stop():
+            monitor.waitForAbort()
+            user32.PostThreadMessageW(thread_id, 0x12, 0, 0)   # WM_QUIT
+        threading.Thread(target=stop, daemon=True).start()
+        message = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(message))
+            user32.DispatchMessageW(ctypes.byref(message))
+        user32.UnhookWindowsHookEx(handle)
+
+    for target, name in ((worker, 'worker'), (poll, 'poll'), (hook_thread, 'hook')):
+        threading.Thread(target=target, name='kodi-windows-input-feel-' + name, daemon=True).start()
