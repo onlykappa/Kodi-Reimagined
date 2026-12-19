@@ -143,12 +143,12 @@ def _generic_buttons(y):
     for n, ident in enumerate(BUTTONS, 1):
         first = n == 1
         fill, ink = (p.WHITE, INK) if first else ('FF3A3A3C', p.WHITE)
-        out += ('<control type="button" id="%d"><width min="150" max="420">auto</width><height>72</height><label>[B]%s[/B]</label><font>wd_button</font>'
-                '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><textoffsetx>32</textoffsetx><align>center</align><aligny>center</aligny><scroll>false</scroll>'
+        out += ('<control type="button" id="%d"><width min="140" max="420">auto</width><height>72</height><label>[B]%s[/B]</label><font>wd_button</font>'
+                '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><textoffsetx>22</textoffsetx><align>center</align><aligny>center</aligny><scroll>false</scroll>'
                 '<texturefocus border="36" colordiffuse="%s">%spill_72.png</texturefocus><texturenofocus border="36" colordiffuse="%s">%spill_72.png</texturenofocus>'
                 '<visible>!String.IsEmpty(Window.Property(pe.b%d))</visible></control>' % (ident, own('pe.b%d' % n), ink, ink, fill, p.MEDIA, fill, p.MEDIA, n))
-    return ('<control type="grouplist"><left>%d</left><top>%d</top><width>%d</width><height>72</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
-            '<align>center</align><usecontrolcoords>false</usecontrolcoords><onup>%d</onup><ondown>%d</ondown>%s</control>' % (PAD, y, INNER, BUTTONS[0], BUTTONS[0], out))
+    return ('<control type="grouplist"><left>%d</left><top>%d</top><width>%d</width><height>72</height><orientation>horizontal</orientation><itemgap>12</itemgap>'
+            '<align>center</align><usecontrolcoords>false</usecontrolcoords><onup>%d</onup><ondown>%d</ondown>%s</control>' % (24, y, CARD_W - 48, BUTTONS[0], BUTTONS[0], out))
 
 
 def _icon_block(y):
