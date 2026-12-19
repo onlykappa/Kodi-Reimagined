@@ -209,6 +209,7 @@ def apply(skin, fixture=None):
     screenshape = importlib.util.module_from_spec(spec);spec.loader.exec_module(screenshape)
     print('Screen shapes (16:10 and 3:2 canvases):', ', '.join(screenshape.install(skin)) or 'already placed')
     print('Full-canvas backgrounds pinned to the canvas bottom:', len(screenshape.fill_height(skin)), 'pages')
+    print('Page lists, grids and scroll bars pinned to the canvas bottom:', len(screenshape.fill_pages(skin)), 'pages')
     print('Subtitle and Audio settings sheets:', ', '.join(tracksheets.install(skin)) or 'already placed')
     print('Kodi settings look (black page, one card, switches, flat dialogs):', ', '.join(kodisettings.install(skin)) or 'already placed')
     spec = importlib.util.spec_from_file_location('windows_keyboard', ROOT / 'migration/windows/ui/keyboard.py')
