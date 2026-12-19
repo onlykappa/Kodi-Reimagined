@@ -106,6 +106,20 @@ class Flow(unittest.TestCase):
         vf.reading(self.profile, table_fn=lambda: [WIFI], address_fn=lambda: HOME, binding_fn=lambda: '', write_fn=written.__setitem__)
         self.assertEqual(written, {})
 
+    def test_the_engine_is_tied_to_the_vpn_even_before_the_home_network_is_saved(self):
+        written = {}
+        found = vf.reading(self.profile, table_fn=lambda: [WG], address_fn=lambda: NOW, binding_fn=lambda: '', write_fn=written.__setitem__)
+        self.assertEqual(found['state'], vc.UNSAVED)
+        self.assertEqual(written['listen_interfaces'], 'proton0')
+        written.clear()
+        vf.reading(self.profile, table_fn=lambda: [WG], address_fn=lambda: '', binding_fn=lambda: '', write_fn=written.__setitem__)
+        self.assertEqual(written.get('outgoing_interfaces'), 'proton0')
+
+    def test_nothing_is_bound_without_a_vpn_adapter_even_when_the_home_is_unsaved(self):
+        written = {}
+        vf.reading(self.profile, table_fn=lambda: [WIFI], address_fn=lambda: NOW, binding_fn=lambda: '', write_fn=written.__setitem__)
+        self.assertEqual(written, {})
+
     def test_addresses_g_and_forget(self):
         vc.save_home(self.profile, HOME)
         show = pen(3)

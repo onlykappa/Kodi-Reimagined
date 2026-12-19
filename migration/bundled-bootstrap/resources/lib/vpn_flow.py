@@ -48,11 +48,13 @@ def reading(profile, table_fn=None, address_fn=None, binding_fn=None, write_fn=N
     address = (address_fn or vc.public_address)()
     binding = (binding_fn or _engine_binding)()
     found = vc.assess(home, address, table, binding)
-    if found['state'] == vc.UNBOUND and found['adapter'] and (not binding.strip() or binding.strip() == vc.bound_by_app(profile)):
+    # A VPN adapter carries the traffic but the home network is not saved yet (or the address check failed): the engine is still tied to the VPN, so a stream the person starts anyway
+    # does not leave on another adapter (PC 2026-12-19: that stream ran with the engine listening on 0.0.0.0).
+    if found['state'] in (vc.UNBOUND, vc.UNSAVED, vc.CANNOT) and found.get('vpn') and found['adapter'] and (not binding.strip() or binding.strip() == vc.bound_by_app(profile)):
         try:
             if vc.bind_engine(write_fn or _write_engine, found['adapter']):
                 vc.note_bound(profile, found['adapter'])
-                found = vc.assess(home, address, table, found['adapter'])
+                found = dict(vc.assess(home, address, table, found['adapter']), vpn=True) if found['state'] == vc.UNBOUND else found
         except Exception as error:
             __import__('quiet').note('bind engine', error)
     return found
