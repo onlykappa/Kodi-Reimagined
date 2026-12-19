@@ -51,9 +51,9 @@ def scrollbar(ident, top, height, visible=''):
     """A slim scroll bar at the right edge that the mouse can drag or click (PC test: the wheel did nothing, owner: "a slim bar people can use"). It shows only when
     the page is longer than the screen, is faint until the pointer is over it, and is linked from the scrolling control's `pagecontrol`."""
     tex = lambda tag, colour: '<%s colordiffuse="%s">%swhite.png</%s>' % (tag, colour, p.MEDIA, tag)
-    return ('<control type="scrollbar" id="%d"><left>1902</left><top>%d</top><width>10</width><height>%d</height>%s%s%s%s<textureslidernib /><textureslidernibfocus />'
+    return ('<control type="scrollbar" id="%d"><left>1902</left><top>%d</top><width>10</width>%s%s%s%s%s<textureslidernib /><textureslidernibfocus />'
             '<orientation>vertical</orientation><showonepage>false</showonepage>%s</control>'
-            % (ident, top, height, tex('texturesliderbackground', '12FFFFFF'), tex('texturesliderbar', '55FFFFFF'), tex('texturesliderbarfocus', 'CCFFFFFF'),
+            % (ident, top, ('<height>%d</height>' % height) if height else '<bottom>10</bottom>', tex('texturesliderbackground', '12FFFFFF'), tex('texturesliderbar', '55FFFFFF'), tex('texturesliderbarfocus', 'CCFFFFFF'),
                '', ('<visible>%s</visible>' % visible) if visible else ''))
 
 
@@ -510,10 +510,10 @@ def home_xml(fixture=False, hubs=None, previews=None):
     # because a row hides itself (allowhiddenfocus), not its column.
     for offset, (key, ident) in enumerate((('home', 9000), ('movies', 9010), ('tv', 9020))):
         bar = HUB_BAR + offset
-        body += ('<control type="grouplist" id="%d"><left>0</left><top>120</top><width>1920</width><height>960</height><orientation>vertical</orientation>'
+        body += ('<control type="grouplist" id="%d"><left>0</left><top>120</top><width>1920</width><bottom>0</bottom><orientation>vertical</orientation>'
                  '<itemgap>20</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime>250</scrolltime><pagecontrol>%d</pagecontrol><visible>%s</visible>%s%s</control>'
                  % (ident, bar, SHOWN[key] + warm(key), unseen(key), hub(key)))
-        body += scrollbar(bar, 130, 940, SHOWN[key])
+        body += scrollbar(bar, 130, None, SHOWN[key])
     body += p.image(0, 0, 1920, 120, p.MEDIA + 'white.png', p.BG) + header
     # The hero's Play button (4001) is hidden until the hero list has loaded, so Kodi could not focus it at open ("Control 4001 in window 10000 ... can't", three times in the PC log
     # 2026-12-12) and nothing had focus: clicks and keys on the tabs were then ignored after returning to Home. The Home tab is always there; Down reaches the hero.

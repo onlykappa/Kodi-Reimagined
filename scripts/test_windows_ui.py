@@ -45,7 +45,10 @@ class DesktopHome(unittest.TestCase):
         for column_ in root.iter('control'):
             if column_.get('type') != 'grouplist' or column_.get('id') not in ('9000', '9010', '9020'):
                 continue
-            room = int(column_.findtext('height'))
+            # The column runs from its top to the canvas bottom (no fixed height, so a taller 16:10 or 3:2 canvas shows more rows); on 16:9 that is 1080 - 120 = 960.
+            self.assertIsNone(column_.find('height'))
+            self.assertEqual(column_.findtext('bottom'), '0')
+            room = 1080 - int(column_.findtext('top'))
             hero = int(column_.find('control').findtext('height'))
             gap = int(column_.findtext('itemgap'))
             rows = [child for child in column_.findall('control')[1:]]
