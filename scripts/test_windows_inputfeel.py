@@ -78,6 +78,14 @@ class Touch(unittest.TestCase):
         self.assertFalse(f.touch_event(0xFF515700))   # pen
         self.assertFalse(f.touch_event(0))
 
+    def test_injected_touch_events_are_seen_but_plain_moves_and_our_clicks_are_not(self):
+        self.assertTrue(f.relevant(0x200, 0x1, 0xFF515790))     # touch move, as logged on the PC
+        self.assertTrue(f.relevant(0x201, 0x1, 0xFF515791))     # touch down
+        self.assertTrue(f.relevant(0x20A, 0x0, 0))              # touchpad wheel
+        self.assertFalse(f.relevant(0x20A, 0x1, 0))             # injected wheel
+        self.assertFalse(f.relevant(0x200, 0x0, 0))             # plain mouse move
+        self.assertFalse(f.relevant(0x201, 0x1, 0))             # our replayed click
+
 
 if __name__ == '__main__':
     unittest.main()

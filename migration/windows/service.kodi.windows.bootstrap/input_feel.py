@@ -120,6 +120,15 @@ def touch_event(extra):
     return (extra & 0xFFFFFF00) == SIGNATURE and bool(extra & TOUCH_BIT)
 
 
+def relevant(wparam, flags, extra):
+    """True for the events the hook looks at: a wheel message from a device, or any touch event. Touch mouse events arrive marked injected (flags 0x1, real touchscreen
+    log 2026-12-19) with the touch signature, so the signature decides; our own replayed click has extra 0 and is left alone. Plain mouse moves are never looked at, so the
+    hook costs nothing on them."""
+    if touch_event(extra):
+        return True
+    return wparam == 0x20A and not flags & INJECTED
+
+
 # --- Windows plumbing -------------------------------------------------------------------------------------------------------------------------
 
 BLOCKED = ('Window.IsActive(fullscreenvideo) | Window.IsActive(fullscreenlivetv) | Window.IsActive(visualisation) | Window.IsActive(slideshow)'
@@ -172,7 +181,7 @@ def run(xbmc, monitor, log):
         try:
             if code == 0:
                 m = ctypes.cast(lparam, ctypes.POINTER(MSLL)).contents
-                if not m.flags & INJECTED:
+                if relevant(wparam, m.flags, m.extra):
                     hwnd, ours = mine()
                     if ours:
                         if wparam == WM_MOUSEWHEEL and not touch_event(m.extra):
