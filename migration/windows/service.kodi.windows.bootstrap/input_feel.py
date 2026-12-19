@@ -133,7 +133,7 @@ def run(xbmc, monitor, log):
     import ctypes
     import threading
     from ctypes import wintypes
-    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    user32, kernel32 = ctypes.WinDLL('user32', use_last_error=True), ctypes.WinDLL('kernel32', use_last_error=True)
     LRESULT = ctypes.c_ssize_t
 
     class MSLL(ctypes.Structure):
@@ -146,6 +146,9 @@ def run(xbmc, monitor, log):
     user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
     user32.SetWindowsHookExW.restype = wintypes.HHOOK
     user32.GetForegroundWindow.restype = wintypes.HWND
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = wintypes.HMODULE   # the default int return cut a 64-bit handle and the hook was never set
+    user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
     pid = os.getpid()
     WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_MOUSEWHEEL = 0x200, 0x201, 0x202, 0x204, 0x20A
     actions = queue.Queue()
@@ -248,7 +251,7 @@ def run(xbmc, monitor, log):
     def hook_thread():
         handle = user32.SetWindowsHookExW(14, callback, kernel32.GetModuleHandleW(None), 0)
         if not handle:
-            log('Kodi Windows input feel: no mouse hook')
+            log('Kodi Windows input feel: no mouse hook (error %d)' % ctypes.get_last_error())
             return
         log('Kodi Windows input feel: wheel steps of %d units, touch swipes on' % STEP)
         thread_id = kernel32.GetCurrentThreadId()
