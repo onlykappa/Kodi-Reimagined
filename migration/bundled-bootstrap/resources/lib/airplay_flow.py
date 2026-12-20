@@ -67,7 +67,28 @@ def busy_words(model):
     return ''
 
 
-def problem_view(kind, title='', reason='', busy='', settings=False):
+STREAM_SIGNS = ('-19601', 'could not open the stream', 'position_slip')
+CONNECTION_SIGNS = ('-1004', '-1009', '-1001', 'could not connect to the server', 'the internet connection appears to be offline',
+                    'timed out', 'receiver closed', 'connection reset', 'network connection was lost', 'went to sleep')
+
+
+def failure_kind(lines, net=None, outcome=''):
+    """('stream'|'connection'|'unknown', why) for a send that failed after the TV was asked. 'stream': trying the same stream again cannot work (Apple's player
+    could not prepare it, -19601; or the TV took segments and never played, so the picture was the problem). 'connection': the receiver closed, the network was lost,
+    the TV slept: the same stream may work again. The stream's signs win: they are specific. Owner log build 1371."""
+    text = ' '.join(str(x) for x in (lines or ())).lower()
+    for sign in STREAM_SIGNS:
+        if sign in text:
+            return 'stream', 'the player said %s' % sign
+    if net and (net.get('tv_video') or 0) > 0 and outcome in ('failed', 'stopped'):
+        return 'stream', 'the TV took %s video segment(s) and never played' % net.get('tv_video')
+    for sign in CONNECTION_SIGNS:
+        if sign in text:
+            return 'connection', 'the log says %s' % sign
+    return 'unknown', 'no sign of either'
+
+
+def problem_view(kind, title='', reason='', busy='', settings=False, failure='', other=False):
     """Window properties for a problem (boards 5 and 6). kind: startup_timeout, slow_source, unreachable, selection_timeout,
     failed, mirroring. Buttons carry their action in '<b>.action'."""
     props = {'mode': 'problem', 'sub': title, 'foot': '', 'bar': '0', 'cancel.label': '', 'check1': '', 'check1.note': '',
@@ -115,7 +136,13 @@ def problem_view(kind, title='', reason='', busy='', settings=False):
         buttons(('OK', 'watch'))
     else:
         props.update(title="AirPlay couldn't play this", icon='triangle-exclamation.png', text=reason or 'The TV did not answer.')
-        buttons(('Try again', 'retry'), link=('Keep watching here', 'watch'))
+        # A stream-specific failure is not fixed by the same stream: the main button finds another version (`other`: the title is known, so the chooser can open for it).
+        if other and failure == 'stream':
+            buttons(('Find another version', 'other_version'), link=('Keep watching here', 'watch'))
+        elif other and failure == 'unknown':
+            buttons(('Find another version', 'other_version'), ('Try again', 'retry'), link=('Keep watching here', 'watch'))
+        else:
+            buttons(('Try again', 'retry'), link=('Keep watching here', 'watch'))
     props['size'] = 'long' if props['check1'] else 'mid' if props['link.label'] else 'short'
     props['layout'] = card_layout(props)
     return props

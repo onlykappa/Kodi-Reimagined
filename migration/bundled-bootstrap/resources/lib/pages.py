@@ -1242,6 +1242,10 @@ def stream_quality_sheet(p):
     pill=has(q+'tag')+' + '+best
     out+=(p.image(x+(bw-200)//2,y-27,200,54,M+'qc_tag.png',GREEN,vis(pill),border=27)+
           p.label(x+(bw-200)//2,y-27,200,54,'[B]%s[/B]'%P(q+'tag'),'p_foot_b','FF000000','center','<scroll>false</scroll>'+vis(pill)))
+    # A quality that did not play on the TV (airplay_failed) wears an orange tag instead of the green BEST FIT, wide enough for its words.
+    warn=has(q+'tag')+' + '+is_(q+'kind','warn')
+    out+=(p.image(x+(bw-300)//2,y-27,300,54,M+'qc_tag.png','FFFF9F0A',vis(warn),border=27)+
+          p.label(x+(bw-300)//2,y-27,300,54,'[B]%s[/B]'%P(q+'tag'),'p_foot_b','FF000000','center','<scroll>false</scroll>'+vis(warn)))
    if not busy:
     nav={1:'<onright>9802</onright><ondown>9803</ondown><onup>9811</onup>',2:'<onleft>9801</onleft><ondown>9804</ondown><onup>9811</onup>',
          3:'<onright>9804</onright><onup>9801</onup><ondown>9811</ondown>',4:'<onleft>9803</onleft><onup>9802</onup><ondown>9811</ondown>'}[n]

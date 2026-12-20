@@ -714,15 +714,25 @@ def _send_airplay(xbmc,dialog,player,library,url,title,playing,lib=None,source_o
   props['plain']=work_state.NEEDS_TEXT['airplay_network']['text']
   notices.note('problem',"Your TV couldn't reach this iPhone",work_state.NEEDS_TEXT['airplay_network']['text'])
  elif why:
-  notices.note('problem',"AirPlay couldn't play this",why);props=airplay_flow.problem_view('failed',title,cast.CONVERT_FAILED%why)
+  notices.note('problem',"AirPlay couldn't play this",why);props=failure_card(xbmc,home,airplay_flow,title,cast.CONVERT_FAILED%why,lines,net,outcome)
  elif converting:
   # The format was fine (this framework plays or converts it): Apple's player or the TV did not start.
   problem=cast.player_problem(lines) or 'the TV did not answer'
-  notices.note('problem',"AirPlay didn't start",problem);props=airplay_flow.problem_view('failed',title,cast.NOT_STARTED%problem)
+  notices.note('problem',"AirPlay didn't start",problem);props=failure_card(xbmc,home,airplay_flow,title,cast.NOT_STARTED%problem,lines,net,outcome)
  else:props=airplay_flow.problem_view('mirroring',title,cast.MIRRORING%cast.format_name(url,playing))
  action=ui.ask(props,monitor);ui.close()
  diagnostics.event(lambda message:xbmc.log(message,xbmc.LOGINFO),'airplay','choice',outcome=outcome,action=action)
  if action=='settings' and hasattr(lib,'kodi_airplay_settings'):lib.kodi_airplay_settings()
+ elif action=='other_version':
+  # The stream, not the connection, was the problem: the version chooser opens for the same title with this version marked, and it is not offered first again.
+  try:
+   import airplay_failed
+   last=airplay_failed.last_played(home)
+   if last:
+    airplay_failed.remember_failed(home,last[0],last[1])
+    xbmc.log("Kodi iOS AirPlay: card: %s did not play on the TV; the version chooser opens for this title"%last[1],xbmc.LOGINFO)
+    xbmc.executebuiltin(airplay_failed.choose_source_action(last[0]))
+  except Exception as error:diagnostics.log_exception(xbmc,'airplay_other_version',error)
  elif action in ('retry','pause_retry'):
   if action=='pause_retry' and profile:
    # Build 224: an AirPlay pause, lifted on its own two minutes after AirPlay ends (transfer_control.release_airplay);
@@ -731,6 +741,20 @@ def _send_airplay(xbmc,dialog,player,library,url,title,playing,lib=None,source_o
    for kind in transfer_control.KINDS:transfer_control.set_paused(profile,kind,True,why='airplay')
    notices.note('info','Uploads paused for AirPlay','They start again on their own when AirPlay is over.')
   return _send_airplay(xbmc,dialog,player,library,url,title,playing,lib,source_override,source_lease)
+
+def failure_card(xbmc,home,airplay_flow,title,text,lines,net,outcome):
+ """The 'AirPlay couldn't play this' card with the buttons its cause calls for (airplay_flow.failure_kind): a stream problem offers another version instead of the same stream again.
+ One log line says which set was shown and why."""
+ kind,why=airplay_flow.failure_kind(lines,net,outcome)
+ other=False;known=''
+ try:
+  import airplay_failed
+  last=airplay_failed.last_played(home)
+  other=bool(last and airplay_failed.choose_source_action(last[0]));known='' if other else '; the title is not known, so no other version is offered'
+ except Exception:pass
+ props=airplay_flow.problem_view('failed',title,text,failure=kind,other=other)
+ xbmc.log('Kodi iOS AirPlay: card: buttons %s / %s because the failure looks like %s (%s)%s'%(props['b1.label'],props['b2.label'] or '-',kind,why,known),xbmc.LOGINFO)
+ return props
 
 def tv_link(xbmc,library,url,playing,kind,safe=False,preserve_picture=False,start=0):
  """r40 (owner, build 203: "work on any tv thats connected to the same wifi"): the link a TV's own player opens. Kodi's

@@ -64,14 +64,16 @@ def seeders_text(item):
     return '{:,} {}{}'.format(count, 'peer' if people else 'seeder', '' if count == 1 else 's'), tone
 
 
-def model(ranked, fit=None):
+def model(ranked, fit=None, failed=()):
     """-> [{key, label, found, size, tag, kind, line}] for the four qualities, in order. `ranked` is the pipeline's automatic order, so the first row is what Best match
     would play: its quality carries BEST FIT. A quality with nothing found stays in
     its place, greyed (found False)."""
     best = {}
     for item in ranked:
         best.setdefault(own_pipeline.bucket_of(item.get('quality')), item)
-    top = own_pipeline.bucket_of(ranked[0].get('quality')) if ranked else None
+    # A quality that did not play on the TV (airplay_failed) never leads: BEST FIT moves to the best of the others, and the failed one says so.
+    leader = next((r for r in ranked if own_pipeline.bucket_of(r.get('quality')) not in failed), ranked[0] if ranked else None)
+    top = own_pipeline.bucket_of(leader.get('quality')) if leader else None
     found = [k for k in BUCKETS if k in best]
     smallest = found[-1] if found else None
     cards = []
@@ -89,6 +91,8 @@ def model(ranked, fit=None):
                 card['line'] = 'Lighter'
             else:
                 card['line'] = 'Good fit'
+        if key in failed:
+            card['tag'], card['kind'], card['line'] = "DIDN'T PLAY", 'warn', "Didn't play on the TV"
         cards.append(card)
     return cards
 
