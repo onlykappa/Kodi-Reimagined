@@ -35,6 +35,17 @@ class AtomicWrite(unittest.TestCase):
         self.assertEqual(rep.call_count, 8)
 
 
+class SharedSettings(unittest.TestCase):
+    def test_the_pc_defines_drive_upload_delete_as_false(self):
+        # PC 2026-12-20: getSettingBool('drive_upload_delete') raised TypeError "Invalid setting type" every 20 s once a finished torrent existed.
+        import re
+        source = (win.ROOT / 'scripts/windows_initialize.py').read_text(encoding='utf-8')
+        written = re.search(r"settings\.write_text\('(<settings>.*?</settings>)'", source).group(1)
+        node = ET.fromstring(written).find("setting[@id='drive_upload_delete']")
+        self.assertIsNotNone(node)
+        self.assertEqual(node.get('default'), 'false')
+
+
 class ExitGuard(unittest.TestCase):
     def test_command_is_one_plain_string_without_quotes(self):
         command = service.guard_command(4321, 20)
