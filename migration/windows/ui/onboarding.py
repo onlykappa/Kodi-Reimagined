@@ -79,8 +79,8 @@ def page():
             text_x, action_x = tx + TILE + 28, CARD_L + CARD_W - 40 - 260
             body += p.label(text_x, top + 18, 520, 40, '[B]' + name + '[/B]', 'wd_page')
             if n == HOME:   # unsaved: what it is for; saved: the date
-                body += p.label(text_x, top + 62, 560, 34, sub, 'wd_body', p.GREY, 'left', '<visible>!String.IsEqual(Window.Property(done.%d),true)</visible>' % n)
-                body += p.label(text_x, top + 62, 560, 34, '$INFO[Window.Property(homesub)]', 'wd_body', p.GREY, 'left', '<visible>String.IsEqual(Window.Property(done.%d),true)</visible>' % n)
+                body += p.label(text_x, top + 62, 640, 34, sub, 'wd_caption', p.GREY, 'left', '<visible>!String.IsEqual(Window.Property(done.%d),true)</visible>' % n)   # the longer lines of this row use the smaller type so they are not cut (seen on the PC, build 227f2c97)
+                body += p.label(text_x, top + 62, 640, 34, '$INFO[Window.Property(homesub)]', 'wd_caption', p.GREY, 'left', '<visible>String.IsEqual(Window.Property(done.%d),true)</visible>' % n)
             else:
                 body += p.label(text_x, top + 62, 520, 34, sub, 'wd_body', p.GREY, 'left', '<visible>!String.IsEqual(Window.Property(sub.%d),true)</visible>' % n)
                 body += p.label(text_x, top + 62, 520, 34, 'Signed in, but needs a subscription', 'wd_body', p.GREY, 'left',
