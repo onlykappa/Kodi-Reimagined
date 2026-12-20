@@ -27,6 +27,40 @@ class Resource(unittest.TestCase):
             self.assertEqual(shown, 'Kodi Reimagined (peer engine)')
             self.assertEqual(subprocess.run([str(exe), '-c', 'print(1)'], capture_output=True, text=True).stdout.strip(), '1')
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows resource API')
+    def test_the_checksum_line_at_the_end_of_the_engine_survives(self):
+        """Elementum's plugin reads the last 40 bytes of elementum.exe as a checksum; losing it stopped the engine from starting (PC 2026-12-20, build b82471e9)."""
+        trailer = b'27742375be570eb2dc5417e988d64f38fd4821c0\n'
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / 'elementum.exe'
+            shutil.copy(sys.executable, exe)
+            with open(exe, 'ab') as handle:
+                handle.write(trailer)
+            self.assertEqual(name.read_trailer(exe), trailer)
+            self.assertTrue(name.set_description(exe, 'Kodi Reimagined (peer engine)'))
+            self.assertTrue(exe.read_bytes().endswith(trailer))
+            shown = subprocess.run(['powershell', '-NoProfile', '-Command', "(Get-Item '%s').VersionInfo.FileDescription" % exe], capture_output=True, text=True).stdout.strip()
+            self.assertEqual(shown, 'Kodi Reimagined (peer engine)')
+            self.assertEqual(subprocess.run([str(exe), '-c', 'print(1)'], capture_output=True, text=True).stdout.strip(), '1')
+
+    def test_a_program_without_a_trailer_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plain = Path(folder) / 'plain.exe'
+            plain.write_bytes(b'MZ' + b'\0' * 200)
+            self.assertEqual(name.read_trailer(plain), b'')
+            self.assertTrue(name.keep_trailer(plain, b''))
+            self.assertEqual(plain.read_bytes(), b'MZ' + b'\0' * 200)
+
+    def test_a_dropped_trailer_is_written_back(self):
+        trailer = b'a' * 40 + b'\n'
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / 'x.exe'
+            exe.write_bytes(b'MZ' + b'\0' * 100)
+            name.keep_trailer(exe, trailer)
+            self.assertTrue(exe.read_bytes().endswith(trailer))
+            name.keep_trailer(exe, trailer)           # already there: not added twice
+            self.assertEqual(exe.read_bytes().count(trailer), 1)
+
     def test_off_windows_nothing_changes(self):
         if os.name != 'nt':
             self.assertFalse(name.set_description('missing.exe', 'x'))

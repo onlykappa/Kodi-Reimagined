@@ -7,10 +7,15 @@ into the exe with the Windows resource API (BeginUpdateResource / UpdateResource
   python scripts/windows_exe_name.py <exe> "Kodi Reimagened (peer engine)"
 
 Windows only. The exe's other bytes are not changed, and the exe is left alone if it is not a Windows program.
+
+The resource API rewrites the program and drops anything appended after its sections. Elementum's plugin reads the last 40 bytes of elementum.exe as a checksum
+(a 40-digit hex line the engine build appends); without it the plugin logs NUL bytes, dies with "embedded null character" and the engine never starts (found on the PC 2026-12-20,
+build b82471e9). So the trailing checksum is read first and written back after the update.
 """
 import ctypes
 import os
 from pathlib import Path
+import re
 import struct
 import sys
 
@@ -45,6 +50,32 @@ def version_resource(description, product=None, name='elementum.exe', version=(1
     return _node('VS_VERSION_INFO', fixed, info + var)
 
 
+TRAILER = re.compile(rb'[0-9a-f]{40}\n?$')
+
+
+def read_trailer(exe):
+    """The hex checksum line appended after the program's data (b'' when there is none)."""
+    with open(exe, 'rb') as handle:
+        handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, handle.tell() - 64))
+        found = TRAILER.search(handle.read())
+    return found.group(0) if found else b''
+
+
+def keep_trailer(exe, trailer):
+    """Put the trailer back at the end of exe if the update dropped it. True when the file ends with it."""
+    if not trailer:
+        return True
+    with open(exe, 'rb+') as handle:
+        handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, handle.tell() - len(trailer)))
+        if handle.read() == trailer:
+            return True
+        handle.seek(0, os.SEEK_END)
+        handle.write(trailer)
+    return True
+
+
 def set_description(exe, description, product=None):
     """Write the version resource into exe. True on success; False (nothing changed) off Windows or when the file cannot be updated."""
     if os.name != 'nt':
@@ -55,13 +86,15 @@ def set_description(exe, description, product=None):
     kernel.BeginUpdateResourceW.argtypes = [ctypes.c_wchar_p, ctypes.c_bool]
     kernel.UpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ushort, ctypes.c_void_p, ctypes.c_ulong]
     kernel.EndUpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+    trailer = read_trailer(exe)
     handle = kernel.BeginUpdateResourceW(exe, False)
     if not handle:
         return False
     data = version_resource(description, product, Path(exe).name)
     buffer = ctypes.create_string_buffer(data, len(data))
     done = kernel.UpdateResourceW(handle, RT_VERSION, VS_VERSION_INFO, LANG_US, buffer, len(data))
-    return bool(kernel.EndUpdateResourceW(handle, not done)) and bool(done)
+    ok = bool(kernel.EndUpdateResourceW(handle, not done)) and bool(done)
+    return keep_trailer(exe, trailer) and ok
 
 
 if __name__ == '__main__':
