@@ -162,6 +162,9 @@ class QuietProgress:
     def update(self, *args, **kwargs):
         parts = [str(a) for a in args if not isinstance(a, int)] + [str(v) for v in kwargs.values() if not isinstance(v, int)]
         text = ' | '.join(p for p in parts if p).replace('\n', ' ').replace('[CR]', ' ')
+        if self.text.strip() and not text.replace('|', '').strip() and not self.gave_up:
+            self.gave_up = True                      # the torrent was deleted (the app's Cancel): the engine's line goes blank and its loop waits for a Cancel press
+            self._log('cancelled: the torrent is gone')
         if text != self.text:
             self.text, self.changed = text, self.clock()
         if self.clock() - self.logged >= self.EVERY:

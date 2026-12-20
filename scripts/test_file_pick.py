@@ -134,6 +134,11 @@ class Hook(unittest.TestCase):
             now[0] += 60
             moving.update(5, 'Elementum', 'Buffering (%d%%)' % step)
         self.assertFalse(moving.iscanceled())                              # a buffer that is filling is never cut
+        gone = fp.QuietProgress(clock=lambda: now[0])
+        gone.update(0, 'Elementum', 'Buffering (0.00%)')
+        self.assertFalse(gone.iscanceled())
+        gone.update(0, ' ', ' ', ' ')                                      # PC 2026-12-20: after the app deletes the torrent the line goes blank
+        self.assertTrue(gone.iscanceled())
         box.close()
         box.hide()
 
