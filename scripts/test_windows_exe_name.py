@@ -43,6 +43,15 @@ class Resource(unittest.TestCase):
             self.assertEqual(shown, 'Kodi Reimagined (peer engine)')
             self.assertEqual(subprocess.run([str(exe), '-c', 'print(1)'], capture_output=True, text=True).stdout.strip(), '1')
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows resource API')
+    def test_a_file_that_cannot_be_patched_is_left_exactly_as_it_was(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bad = Path(folder) / 'engine.exe'
+            bad.write_bytes(b'not a program ' + b'27742375be570eb2dc5417e988d64f38fd4821c0\n')
+            before = bad.read_bytes()
+            self.assertFalse(name.set_description(bad, 'x'))
+            self.assertEqual(bad.read_bytes(), before)
+
     def test_a_program_without_a_trailer_is_left_alone(self):
         with tempfile.TemporaryDirectory() as folder:
             plain = Path(folder) / 'plain.exe'

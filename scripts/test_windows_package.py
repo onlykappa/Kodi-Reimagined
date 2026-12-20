@@ -1,6 +1,9 @@
 """Portable test package: contents, audit, repeatability. Fixture installation, not real Kodi."""
 import json
+import os
 from pathlib import Path
+import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -23,6 +26,26 @@ class Package(unittest.TestCase):
         addon(self.source, win.SKIN, '<import addon="xbmc.python" version="3.0.0"/>')
         (self.source / win.SKIN / '1080i').mkdir()
         (self.source / win.SKIN / '1080i/Home.xml').write_text('<window/>')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows resource API')
+    def test_the_peer_engine_is_named_and_keeps_the_checksum_the_plugin_reads(self):
+        """PC 2026-12-20, build b82471e9: naming the engine dropped its trailing checksum and the engine never started."""
+        trailer = b'27742375be570eb2dc5417e988d64f38fd4821c0\n'
+        engine = self.source / 'elementum.exe'
+        shutil.copy(sys.executable, engine)
+        with open(engine, 'ab') as handle:
+            handle.write(b'\0' * (1 << 20))   # the package only names engines over 1 MB
+            handle.write(trailer)
+        folder = self.install / 'addons' / 'plugin.video.elementum' / 'resources' / 'bin' / 'windows_x64'
+        folder.mkdir(parents=True)
+        shutil.copy(engine, folder / 'elementum.exe')
+        target, digest, count = pack.build(self.install, self.source, self.out)
+        with zipfile.ZipFile(target) as z:
+            name = [n for n in z.namelist() if n.endswith('windows_x64/elementum.exe')]
+            self.assertTrue(name)
+            data = z.read(name[0])
+        self.assertTrue(data.endswith(trailer))
+        self.assertIn('Kodi Reimagined (peer engine)'.encode('utf-16-le'), data)
 
     def test_zip_has_launcher_profile_manifest_and_no_private_files(self):
         target, digest, count = pack.build(self.install, self.source, self.out)

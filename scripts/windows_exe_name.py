@@ -77,24 +77,34 @@ def keep_trailer(exe, trailer):
 
 
 def set_description(exe, description, product=None):
-    """Write the version resource into exe. True on success; False (nothing changed) off Windows or when the file cannot be updated."""
+    """Write the version resource into exe. True on success. False, with the file left exactly as it was, off Windows, when it cannot be
+    updated, or when its trailing checksum cannot be kept (a package must never ship an engine the plugin cannot start)."""
     if os.name != 'nt':
         return False
     exe = str(Path(exe))
+    original = Path(exe).read_bytes()
+    trailer = read_trailer(exe)
     kernel = ctypes.windll.kernel32
     kernel.BeginUpdateResourceW.restype = ctypes.c_void_p
     kernel.BeginUpdateResourceW.argtypes = [ctypes.c_wchar_p, ctypes.c_bool]
     kernel.UpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ushort, ctypes.c_void_p, ctypes.c_ulong]
     kernel.EndUpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_bool]
-    trailer = read_trailer(exe)
+    ok = False
     handle = kernel.BeginUpdateResourceW(exe, False)
-    if not handle:
-        return False
-    data = version_resource(description, product, Path(exe).name)
-    buffer = ctypes.create_string_buffer(data, len(data))
-    done = kernel.UpdateResourceW(handle, RT_VERSION, VS_VERSION_INFO, LANG_US, buffer, len(data))
-    ok = bool(kernel.EndUpdateResourceW(handle, not done)) and bool(done)
-    return keep_trailer(exe, trailer) and ok
+    if handle:
+        data = version_resource(description, product, Path(exe).name)
+        buffer = ctypes.create_string_buffer(data, len(data))
+        done = kernel.UpdateResourceW(handle, RT_VERSION, VS_VERSION_INFO, LANG_US, buffer, len(data))
+        ok = bool(kernel.EndUpdateResourceW(handle, not done)) and bool(done)
+    try:
+        if ok:
+            keep_trailer(exe, trailer)
+            ok = read_trailer(exe) == trailer and (not trailer or Path(exe).read_bytes().endswith(trailer))
+    except OSError:
+        ok = False
+    if not ok:
+        Path(exe).write_bytes(original)
+    return ok
 
 
 if __name__ == '__main__':
