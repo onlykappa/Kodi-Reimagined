@@ -67,9 +67,9 @@ def _stage(install, source):
         for name in ('service.kodi.ios.bootstrap','plugin.googledrive','script.module.clouddrive.common','plugin.video.kodi.ios.watch'):
             ET.SubElement(required_node,'import',addon=name)
         tree.write(descriptor,encoding='utf-8',xml_declaration=True)
-        # Shared transfer functions use Addon() for these existing preferences. drive_upload_delete is read every upload pass (service.py); without it getSettingBool raised TypeError 'Invalid setting type' every 20 s on the PC (2026-12-20). False: the PC never deletes a finished download after an upload.
+        # Shared transfer functions use Addon() for these existing preferences. drive_upload_delete is read every upload pass (service.py); without it getSettingBool raised TypeError 'Invalid setting type' every 20 s on the PC (2026-12-20). True (owner 2026-12-20): with Drive signed in the PC deletes its copy of a download after the upload is verified, like the phone; only the shared upload pass does it and it checks the upload first.
         settings=addons/ID/'resources/settings.xml';settings.parent.mkdir(exist_ok=True)
-        settings.write_text('<settings><setting id="drive_upload" type="bool" default="true"/><setting id="prepare_downloads" type="bool" default="false"/><setting id="follow_episodes" type="bool" default="true"/><setting id="drive_upload_delete" type="bool" default="false"/></settings>',encoding='utf-8')
+        settings.write_text('<settings><setting id="drive_upload" type="bool" default="true"/><setting id="prepare_downloads" type="bool" default="false"/><setting id="follow_episodes" type="bool" default="true"/><setting id="drive_upload_delete" type="bool" default="true"/></settings>',encoding='utf-8')
     required = closure(addons, [SKIN, ID] + [p.name for p in source.iterdir() if (p / 'addon.xml').is_file() and p.name != 'service.kodi.ios.bootstrap'])
     if not (addons / SKIN / '1080i/Home.xml').is_file():raise ValueError('Generated landscape Home required')
     # Register before Kodi scans add-ons or constructs its first interface.
