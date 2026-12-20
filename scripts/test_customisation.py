@@ -352,7 +352,7 @@ class ShowDetails(unittest.TestCase):
 
  def test_an_episode_that_names_its_show_gets_the_episodes_button_not_play_and_download(self):
   self.assertIn('String.IsEqual(ListItem.DBType,episode)',self.page)
-  self.assertIn('info=seasons&amp;tmdb_type=tv&amp;tmdb_id=$INFO[ListItem.Property(tvshow.tmdb_id)]',self.page.replace('&tmdb_type','&amp;tmdb_type').replace('&tmdb_id','&amp;tmdb_id'))
+  self.assertIn('info=seasons&amp;tmdb_type=tv&amp;tmdb_id=$VAR[Portrait_Info_ShowId]',self.page.replace('&tmdb_type','&amp;tmdb_type').replace('&tmdb_id','&amp;tmdb_id'))
   ET.fromstring(self.page)
 
  def test_the_facts_line_never_starts_with_a_separator(self):
@@ -368,7 +368,7 @@ class ShowDetails(unittest.TestCase):
   self.assertIn('<onload condition=',self.page);self.assertIn('SetFocus(9010)',self.page)
   start=self.page.index('id="9010"');button=self.page[start:self.page.index('</control>',start)]
   self.assertIn('<onfocus>Close</onfocus>',button)
-  self.assertIn('tvshow.tmdb_id',button)
+  self.assertIn('Portrait_Info_ShowId',button)
 
  def test_a_show_title_comes_from_the_show_when_the_item_is_an_episode(self):
   self.assertIn('Portrait_Info_Title',portrait.info_meta_variables())

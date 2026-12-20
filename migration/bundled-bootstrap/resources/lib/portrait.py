@@ -1519,6 +1519,8 @@ def info_meta_variables():
   line('!String.IsEmpty(ListItem.Genre)','$INFO[ListItem.Genre]$INFO[ListItem.Duration(mins),  ·  ,m]$INFO[ListItem.MPAA,  ·  ]')+
   line('!String.IsEmpty(ListItem.Duration(mins))','$INFO[ListItem.Duration(mins),,m]$INFO[ListItem.MPAA,  ·  ]')+
   '<value>%s$INFO[ListItem.MPAA]</value></variable>'%rate+
+  '<variable name="Portrait_Info_ShowId"><value condition="!String.IsEmpty(ListItem.Property(tvshow.tmdb_id))">$INFO[ListItem.Property(tvshow.tmdb_id)]</value>'
+  '<value condition="String.IsEqual(ListItem.DBType,tvshow) + !String.IsEmpty(ListItem.UniqueID(tmdb))">$INFO[ListItem.UniqueID(tmdb)]</value><value></value></variable>'
   '<variable name="Portrait_Info_Title"><value condition="!String.IsEmpty(ListItem.TVShowTitle)">$INFO[ListItem.TVShowTitle]</value><value>$INFO[ListItem.Title]</value></variable>')
 
 def info_variables():
@@ -1597,7 +1599,12 @@ def video_info(original):
  # Owner screenshot 2026-12-19 (a show opened from Continue Watching): the movie page, with Play and Download, no year, no plot, an empty Starring and "· 56m". The item was an episode
  # (or a show with no DBType), not a tvshow. A show or an episode that names its show (tvshow.tmdb_id) now gets the show's button and facts; nothing else changes.
  show_like='[String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,season) | !String.IsEmpty(ListItem.TVShowTitle)]'
- go_show='[String.IsEqual(ListItem.DBType,tvshow) | %s + !String.IsEmpty(ListItem.Property(tvshow.tmdb_id))]'%show_like
+ # The show's TMDb id: the episode's own tvshow.tmdb_id, or the show's id. Only an item with an id is sent to the show page: without one the request is empty and Kodi falls back to its
+ # bare Videos list (Files, Playlists, Video add-ons), which must never show (owner screenshot 2026-12-20).
+ has_id='[!String.IsEmpty(ListItem.Property(tvshow.tmdb_id)) | [String.IsEqual(ListItem.DBType,tvshow) + !String.IsEmpty(ListItem.UniqueID(tmdb))]]'   # (the text of Portrait_Info_ShowId, as a condition)
+ own_path='[String.IsEqual(ListItem.DBType,tvshow) + String.StartsWith(ListItem.FolderPath,plugin://plugin.video.themoviedb.helper/)]'
+ go_show='[[%s + %s] | %s]'%(show_like,has_id,own_path)
+ auto_show='[%s + %s]'%(show_like,has_id)
  movie='![%s]'%go_show
  state='page=movie'   # item_state reads the page's own ListItem labels itself
  fav='RunScript(service.kodi.ios.bootstrap,item_state,favourite,'+state+')'
@@ -1608,8 +1615,8 @@ def video_info(original):
   'title=$ESCINFO[ListItem.Title],year=$INFO[ListItem.Year])')
  fact=lambda y,name,value,vis:(label(SIDE,y,230,56,name,'p_cap',DIM,'left','<visible>%s</visible>'%vis)+label(SIDE+250,y,w-250,56,value,'p_cap',WHITE,'left','<visible>%s</visible>'%vis))
  has=lambda i:'!String.IsEmpty(%s)'%i
- to_show=[('','Close'),('String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)'),
-   ('!String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=$INFO[ListItem.Property(tvshow.tmdb_id)],return)')]
+ to_show=[('','Close'),(has_id,'ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=$VAR[Portrait_Info_ShowId],return)'),
+   ('![%s] + %s'%(has_id,own_path),'ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)')]
  # The same actions run the moment the button takes focus, which the page's onload asks for: a show has no details page of its own, it opens the show.
  focus_go=''.join('<onfocus%s>%s</onfocus>'%(' condition="%s"'%e(c) if c else '',e(a)) for c,a in to_show)
  body=('<controls>'+backdrop()+
@@ -1639,7 +1646,7 @@ def video_info(original):
   circle_button(9001,SIDE,36,108,'xmark.png','Close')+'</controls>')
  # Owner 2026-12-20: "tv show details make no sense but movie details do": Details on a show, or on an episode that names its show, opens the show's page (what the
  # Episodes button does); movies keep this page.
- return window(original,body,'8','<onload condition="%s">SetFocus(9010)</onload>'%e(go_show))
+ return window(original,body,'8','<onload condition="%s">SetFocus(9010)</onload>'%e(auto_show))
 
 def centered_dialog(original,body,default):
  """Dimmed screen (tap outside to close) with a card in the middle."""

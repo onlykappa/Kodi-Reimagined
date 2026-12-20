@@ -359,6 +359,7 @@ def directory(handle,kind):
   li.setArt(art)
   tag=li.getVideoInfoTag();tag.setMediaType(entry['kind']);tag.setTitle(entry['title'])
   if episode:
+   if str(entry.get('tmdb_id') or '').isdigit():li.setProperty('tvshow.tmdb_id',str(entry['tmdb_id']))   # the show's TMDb id: Details on this card opens the show page
    tag.setTvShowTitle(entry['tvshowtitle']);tag.setSeason(int(entry['season'] or 0));tag.setEpisode(int(entry['episode'] or 0))
   elif entry.get('year','').isdigit():tag.setYear(int(entry['year']))
   tag.setResumePoint(entry.get('position',0),entry.get('total',0))
