@@ -615,7 +615,7 @@ def _send_airplay(xbmc,dialog,player,library,url,title,playing,lib=None,source_o
   if hasattr(lib,'kodi_airplay_sdr_for_hdr'):   # setting airplay_sdr_copy_for_hdr (default on): an HDR10 film goes to every TV as an H.264 SDR picture; the native log says which copy was offered
    try:
     import xbmcaddon
-    lib.kodi_airplay_sdr_for_hdr(1 if xbmcaddon.Addon().getSettingBool('airplay_sdr_copy_for_hdr') else 0)
+    lib.kodi_airplay_sdr_for_hdr(1 if xbmcaddon.Addon('service.kodi.ios.bootstrap').getSettingBool('airplay_sdr_copy_for_hdr') else 0)
    except Exception:lib.kodi_airplay_sdr_for_hdr(1)
   airplay.remember_play(home,source,title)   # so a stalled cast can be started again from where the TV was (airplay_recover.py)
   lib.kodi_airplay_play(source.encode('utf-8'),(title or '').encode('utf-8'))
