@@ -34,6 +34,16 @@ class Choose(unittest.TestCase):
         plugin = (ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/default.py').read_text()
         self.assertIn("params.get('tmdb_id','').isdigit() and params.get('tmdb_type') in ('movie','tv')", plugin)
         self.assertIn('choose_url(entry)', plugin)
+    def test_continue_watching_episodes_get_go_to_show_and_nothing_else_does(self):
+        sys.path.insert(0, str(ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
+        import ios_continue as c
+        self.assertEqual(c.show_page_action({'kind': 'episode', 'tmdb_id': '124364'}),
+                         'ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=124364,return)')
+        self.assertIsNone(c.show_page_action({'kind': 'movie', 'tmdb_id': '603'}))
+        self.assertIsNone(c.show_page_action({'kind': 'episode', 'tmdb_id': ''}))
+        self.assertIsNone(c.show_page_action({'kind': 'episode', 'tmdb_id': 'abc'}))
+        self.assertIn("('Go to show',go)", (ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_continue.py').read_text())
+
     def test_the_synthetic_entry_plays_with_the_ask_flag(self):
         sys.path.insert(0, str(ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
         import ios_continue as c

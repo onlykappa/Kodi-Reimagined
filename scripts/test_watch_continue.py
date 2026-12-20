@@ -97,7 +97,7 @@ class ContinueTests(unittest.TestCase):
   self.assertEqual(len(module.entries(self.data(),'all',[dict(lib[0],played=200)])),1)   # played again in Kodi
  def test_every_row_offers_remove_and_the_route_exists(self):
   root=Path(__file__).resolve().parents[1]/'migration/import-overlays/plugin.video.kodi.ios.watch'
-  self.assertIn("li.addContextMenuItems(menu+[('Remove from Continue Watching',hide_action(entry))])",(root/'resources/lib/ios_continue.py').read_text())
+  self.assertIn("[('Remove from Continue Watching',hide_action(entry))])",(root/'resources/lib/ios_continue.py').read_text())
   self.assertIn("if params.get('action')=='continue_hide':",(root/'default.py').read_text())
  def test_completed_copy_preserves_original_provider_and_version(self):
   player=self.player('movie','1')

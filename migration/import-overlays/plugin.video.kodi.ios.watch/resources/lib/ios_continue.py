@@ -177,6 +177,12 @@ def choose_url(entry):
 def entry_for(read,item_key):
  return load(read)['items'].get(item_key)
 
+def show_page_action(entry):
+ """Long press > Go to show (owner 2026-12-20: the show page, to see its episodes, from a Continue Watching card). Episodes that know their show's TMDb id only; None otherwise."""
+ tmdb=str(entry.get('tmdb_id') or '')
+ if entry.get('kind')!='episode' or not tmdb.isdigit():return None
+ return 'ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=%s,return)'%tmdb
+
 def choose_source_action(entry):
  from urllib.parse import quote
  return 'RunPlugin(plugin://plugin.video.kodi.ios.watch/?action=choose_source&key=%s)'%quote(key(entry),safe='')
@@ -366,6 +372,7 @@ def directory(handle,kind):
   li.setProperty('IsPlayable','true')
   # Long press: pick the player and version again (a tap reuses last time's).
   menu=[('Choose source',choose_source_action(entry))] if entry.get('source')=='phone' and entry.get('tmdb_id') else []
-  li.addContextMenuItems(menu+[('Remove from Continue Watching',hide_action(entry))])
+  go=show_page_action(entry)
+  li.addContextMenuItems(menu+([('Go to show',go)] if go else [])+[('Remove from Continue Watching',hide_action(entry))])
   xbmcplugin.addDirectoryItem(handle,entry.get('file') or play_url(entry),li,isFolder=False)
  xbmcplugin.setContent(handle,'videos');xbmcplugin.setPluginCategory(handle,'Continue Watching');xbmcplugin.endOfDirectory(handle)
