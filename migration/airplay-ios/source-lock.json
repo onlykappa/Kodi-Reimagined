@@ -2,15 +2,15 @@
   "framework_release": {
     "tag": "kodi-airplay-r83",
     "asset": "KodiAirPlay.framework.zip",
-    "sha256": "PENDING"
+    "sha256": "97de8aa3e59c2648d855164e2d6401de14f61d34e7efe8ba866b6245f83b87f8"
   },
   "previous": {
     "tag": "kodi-airplay-r82",
     "asset": "KodiAirPlay.framework.zip",
     "sha256": "23393d92dc9cc7552878830d28d17cd423eac3aaa531579b50fb69e6670c675a"
   },
-  "source_commit": "68d8efd8eb49abcc3f95f0636fefe4340bb8d9b3",
-  "verified_run": 49152526159,
-  "verified_host_run": 49152526218,
-  "pin_note": "r83 (owner request 2026-12-20, build 1371 log): an HDR10 film is offered to every receiver as H.264 SDR (setting airplay_sdr_copy_for_hdr, default on); the video init's boxes and the master text are logged for each send; sha256 pending the framework build. r82 kept as previous."
+  "source_commit": "acf5d642616cb023fdec7a7c907e5491123dacd0",
+  "verified_run": 50679398704,
+  "verified_host_run": 50681797598,
+  "pin_note": "r83 built and pinned (owner request 2026-12-20, build 1371 log): an HDR10 film is offered to every receiver as H.264 SDR (setting airplay_sdr_copy_for_hdr, default on); the video init's boxes and the master text are logged for each send. Release asset digest from the framework run 50679398704 (airplay-ios.yml, acf5d64); host tests green in run 50681797598 (airplay-remux.yml, 277e248, test-only changes after the framework commit). r82 kept as previous; device acceptance pending."
 }
