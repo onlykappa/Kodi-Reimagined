@@ -54,6 +54,9 @@ def run(xbmc, xbmcgui, monitor, root, log):
             return bool(sports_presence.is_open(home) or xbmc.getCondVisibility('Window.IsActive(home)'))
 
         def busy():
+            # The finger drives the column directly, so Kodi's mouse idle timer alone is insufficient.
+            if home.getProperty('Windows.TouchScroll'):
+                return True
             return blocked(xbmc.Player().isPlayingVideo(), home.getProperty(CREW_ONLY), where(),
                            xbmc.getCondVisibility('System.HasModalDialog'), xbmc.getCondVisibility('System.IdleTime(%d)' % QUIET))
 
@@ -86,7 +89,7 @@ def run(xbmc, xbmcgui, monitor, root, log):
 
         def using_screen():
             """The person touched the keyboard or mouse in the last 2 s: the background search waits a moment between requests."""
-            return not xbmc.getCondVisibility('System.IdleTime(%d)' % YIELD_IDLE)
+            return bool(home.getProperty('Windows.TouchScroll')) or not xbmc.getCondVisibility('System.IdleTime(%d)' % YIELD_IDLE)
         own_sources.YIELD_WHEN = using_screen      # this service's copy only: the game page's own search (its own script) is never slowed
         log('Kodi Windows sports prefetch: started')
         import threading

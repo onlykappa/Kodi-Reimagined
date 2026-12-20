@@ -26,6 +26,24 @@ for _name in ('watch', 'show', 'quality', 'sheets', 'contextmenu', 'startup', 's
 
 
 class DesktopHome(unittest.TestCase):
+    def test_touch_spacers_cancel_the_gap_and_have_separate_ids(self):
+        root = ET.fromstring(ui.home_xml())
+        for index, ident in enumerate((9000, 9010, 9020)):
+            column = root.find(".//control[@id='%d']" % ident)
+            self.assertEqual(column.findtext('scrolltime'), '1')
+            children = column.findall('control')
+            for side, child in enumerate((children[0], children[-1])):
+                self.assertEqual(child.get('id'), str(9800 + index * 2 + side))
+                self.assertEqual(int(child.findtext('top')) + int(child.findtext('height')) + int(column.findtext('itemgap')), 0)
+            if index:
+                self.assertIn('Windows.TouchScroll', column.findtext('visible'))
+
+    def test_pointer_wrapper_is_idempotent(self):
+        xml = ui.touch_pointer('<window><controls><include content="mouse"/></controls></window>')
+        self.assertEqual(xml, ui.touch_pointer(xml))
+        self.assertIn('Windows.TouchScroll', ET.fromstring(xml).findtext('controls/control/visible'))
+
+
     def test_real_content_routes_are_default_and_fixture_is_explicit(self):
         real = ui.home_xml()
         self.assertNotIn('plugin.video.kodi.windows.preview', real)
@@ -65,9 +83,10 @@ class DesktopHome(unittest.TestCase):
             self.assertIsNone(column_.find('height'))
             self.assertEqual(column_.findtext('bottom'), '0')
             room = 1080 - int(column_.findtext('top'))
-            hero = int(column_.find('control').findtext('height'))
+            children = column_.findall('control')[1:-1]  # exclude zero-size touch spacers
+            hero = int(children[0].findtext('height'))
             gap = int(column_.findtext('itemgap'))
-            rows = [child for child in column_.findall('control')[1:]]
+            rows = children[1:]
             self.assertTrue(rows)
             for row in rows:
                 self.assertLessEqual(hero + gap + int(row.findtext('height')), room, column_.get('id'))
@@ -1048,7 +1067,7 @@ class MouseWheelKeymap(unittest.TestCase):
             bar = str(9900 + offset)
             self.assertEqual(controls[str(ident)].findtext('pagecontrol'), bar)
             self.assertEqual(controls[bar].get('type'), 'scrollbar')
-            self.assertEqual(controls[bar].findtext('visible'), controls[str(ident)].findtext('visible').split(' | !String.IsEmpty(Window(Home).Property(Portrait.Warm))')[0])   # the bar shows with its column, not while the column only warms up
+            self.assertEqual(controls[bar].findtext('visible'), controls[str(ident)].findtext('visible').split(' | [!String.IsEmpty(Window(Home).Property(Portrait.Warm))')[0])   # the bar shows with its column, not while the column only warms up
 
     def test_enter_in_the_search_box_moves_to_the_results(self):
         """Enter opened Kodi's "Enter value" popup (PC test 2026-12-11)."""

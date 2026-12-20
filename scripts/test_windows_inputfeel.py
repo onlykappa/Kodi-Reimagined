@@ -110,5 +110,73 @@ class Touch(unittest.TestCase):
         self.assertEqual(ctypes.sizeof(INPUT), 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
 
 
+class DirectHomeSwipe(unittest.TestCase):
+    def test_home_vertical_never_emits_focus_or_click(self):
+        out = []
+        t = f.TouchSwipe(out)
+        t.continuous = True
+        t.track(1200, 1600)
+        t.press(230, False, 2750)
+        for y in [1300, 650, 75, 750, 1650]:
+            self.assertEqual(t.move(1190, y), 'swallow')
+        self.assertEqual((t.axis, t.up(), out), ('v', 'swallow', []))
+
+    def test_horizontal_still_moves_by_row_step(self):
+        out = []
+        t = f.TouchSwipe(out)
+        t.continuous = True
+        t.down(700, 350, 100, False)
+        t.move(480, 315)
+        self.assertEqual((t.axis, out), ('h', ['Right', 'Right']))
+
+    def test_screen_scale_and_knob_without_screen_scan(self):
+        track = f.touch_scroll.Track(2880, 1920, '665/4232')
+        self.assertEqual((track.scale, track.room, track.limit, track.y(665)), (1.5, 1160, 3072, 698))
+        with self.assertRaises(ValueError):
+            f.touch_scroll.Track(1920, 1080, '0/950')
+
+    def test_flick_eases_and_stop_tap_cancels(self):
+        home = f.touch_scroll.HomeTouch()
+        home.press(1, 0)
+        home.move(-70, .03)
+        home.move(-170, .06)
+        home.release(.063)
+        stroke = home.queue.get_nowait()
+        self.assertTrue(home.queue.empty())
+        self.assertLess(stroke.sample(.1)[0], -170)
+        self.assertTrue(stroke.sample(3)[1])
+        self.assertTrue(home.press(1, .15))
+        self.assertTrue(stroke.cancelled)
+        self.assertFalse(home.press(1, .18))
+
+    def test_rapid_lift_keeps_distance_and_closes(self):
+        from unittest.mock import Mock
+        ts = f.touch_scroll
+        gesture = ts.Stroke(1, 0)
+        gesture.add(.015, -42)
+        gesture.lift = .1  # finger stationary before lift, no momentum
+        track = ts.Track(2880, 1920, '10/3870')
+        bar = Mock()
+        result = ts.drive(gesture, track, bar, lambda: True, self.fail, lambda: .11)
+        bar.move.assert_called_once_with(38)
+        bar.close.assert_called_once()
+        self.assertEqual(result[-1], 38)
+
+    def test_layout_offset_is_reversible_and_keeps_total(self):
+        from unittest.mock import Mock
+        ts = f.touch_scroll
+        col = ts.Column.__new__(ts.Column)
+        col.lead, col.tail, col.bar = Mock(), Mock(), Mock()
+        col.track = ts.Track(2880, 1920, '10/3870')
+        col.shift, col.valid = 0, lambda: False
+        col.move(400)
+        col.lead.setPosition.assert_called_with(0, -411)
+        col.tail.setPosition.assert_called_with(0, 369)
+        col.close()
+        col.lead.setPosition.assert_called_with(0, -21)
+        col.tail.setPosition.assert_called_with(0, -21)
+        col.bar.move.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

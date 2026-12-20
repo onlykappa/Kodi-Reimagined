@@ -248,7 +248,7 @@ WARM_TIME = None           # no longer cleared (see above)
 def warm(key):
     """A column that is not shown is not processed, so its rows never fetched (a row hiding itself is not the same as its column hiding). For WARM_TIME after Home loads the Movies and
     TV columns count as shown, drawn fully transparent by unseen(), so every row fetches its saved listing before the tab is opened."""
-    return '' if key == 'home' else ' | !String.IsEmpty(Window(Home).Property(Portrait.Warm))'
+    return '' if key == 'home' else ' | [!String.IsEmpty(Window(Home).Property(Portrait.Warm)) + String.IsEmpty(Window(Home).Property(Windows.TouchScroll))]'
 
 
 def unseen(key):
@@ -381,6 +381,21 @@ def above_preview(ident, n, first, ids, shown):
 def previewing(ident):
     """A row with a preview strip stays in the column while the strip is drawn (its list is still empty and the service has its copy)."""
     return ' | [Integer.IsEqual(Container(%d).NumItems,0) + !String.IsEmpty(%s)]' % (ident, PREVIEW % (ident, '0.poster'))
+
+
+def touch_spacer(ident):
+    """A 1-unit group cancelling its own height and the 20-unit gap. See touch_scroll.Column."""
+    return '<control type="group" id="%d"><left>0</left><top>-21</top><width>1</width><height>1</height></control>' % ident
+
+
+def touch_pointer(text):
+    """Hide the skin pointer only while a touch owns the column. Never change the system cursor."""
+    visible = '<visible>String.IsEmpty(Window(Home).Property(Windows.TouchScroll))</visible>'
+    if visible in text:
+        return text
+    if text.count('<controls>') != 1 or text.count('</controls>') != 1:
+        raise ValueError('Expected one Pointer controls section')
+    return text.replace('<controls>', '<controls><control type="group">' + visible).replace('</controls>', '</control></controls>')
 
 
 def home_xml(fixture=False, hubs=None, previews=None):
@@ -532,8 +547,8 @@ def home_xml(fixture=False, hubs=None, previews=None):
     for offset, (key, ident) in enumerate((('home', 9000), ('movies', 9010), ('tv', 9020))):
         bar = HUB_BAR + offset
         body += ('<control type="grouplist" id="%d"><left>0</left><top>120</top><width>1920</width><bottom>0</bottom><orientation>vertical</orientation>'
-                 '<itemgap>20</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime>250</scrolltime><pagecontrol>%d</pagecontrol><visible>%s</visible>%s%s</control>'
-                 % (ident, bar, SHOWN[key] + warm(key), unseen(key), hub(key)))
+                 '<itemgap>20</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime>1</scrolltime><pagecontrol>%d</pagecontrol><visible>%s</visible>%s%s</control>'
+                 % (ident, bar, SHOWN[key] + warm(key), unseen(key), touch_spacer(9800 + 2 * offset) + hub(key) + touch_spacer(9801 + 2 * offset)))
         body += scrollbar(bar, 130, None, SHOWN[key])
         body += edge_scroller(900 + offset, SHOWN[key], [HEROES[key] + 1001 + n for n in range(len(hubs[key]['rows']))])
     body += p.image(0, 0, 1920, 120, p.MEDIA + 'white.png', p.BG) + header
@@ -603,6 +618,13 @@ def install(skin, fixture=False):
     if not (skin / 'extras/portrait/white.png').exists():
         raise ValueError('Stage existing generated application assets first')
     target = skin / '1080i'
+    pointer = target / 'Pointer.xml'
+    if pointer.is_file():
+        old = pointer.read_text(encoding='utf-8')
+        wrapped = touch_pointer(old)
+        if wrapped != old:
+            ET.fromstring(wrapped)
+            pointer.write_text(wrapped, encoding='utf-8')
     fonts = ET.parse(target / 'Font.xml')
     for fontset in fonts.getroot().findall('fontset'):
         for old in list(fontset.findall('font')):

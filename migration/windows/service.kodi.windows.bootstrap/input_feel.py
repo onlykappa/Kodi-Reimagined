@@ -11,19 +11,20 @@ Both are fixed from one low level mouse hook (WH_MOUSE_LL) that runs on a thread
   * wheel: a real notch (|delta| >= 120, a mouse) passes untouched. The small deltas of a touchpad are added up and one notch passes per STEP units, and no
     faster than one per MIN_GAP ms.
   * touch (emulated mouse events marked with the touch signature): the finger down is held back. A tap is replayed as a click, a drag past SLOP pixels becomes
-    Up / Down / Left / Right actions, one per drag_step pixels, like the arrow keys. Touches that start at the right edge (scroll bar), in a dialog or in a
+    a continuous vertical pan on Home or directional steps elsewhere. Touches that start at the right edge (scroll bar), in a dialog or in a
     full screen video are passed through unchanged, so sliders and the scroll bar still drag.
 The decision logic is plain Python (WheelFilter, TouchSwipe) and tested on the host; the hook plumbing only runs on Windows. Compatible with Python 3.8.
 """
 import os
 import queue
+import touch_scroll
 import time
 
 WHEEL_DELTA = 120
 STEP = 300            # touchpad units that make one row (a mouse notch is 120)
 MIN_GAP = 110         # ms between two touchpad rows
-SLOP = 22             # pixels a finger moves before it is a drag, not a tap
-DRAG_ROWS = 0.05      # one row per this fraction of the screen height of drag
+SLOP = 14             # pixels a finger moves before it is a drag, not a tap
+DRAG_ROWS = 0.12      # one row per this fraction of the screen height of drag
 EDGE = 0.045          # the right edge strip (scroll bar) keeps real dragging
 SIGNATURE = 0xFF515700
 TOUCH_BIT = 0x80
@@ -65,6 +66,7 @@ class TouchSwipe:
         self.ax = self.ay = 0
         self.axis = None
         self.step = 160
+        self.continuous = False
         self.pos = (0, 0)         # the last finger position seen on a move
 
     def track(self, x, y):
@@ -101,6 +103,8 @@ class TouchSwipe:
             self.state = 'drag'
             self.axis = 'v' if abs(dy) >= abs(dx) else 'h'
             self.ax, self.ay = self.x0, self.y0
+        if self.axis == 'v' and self.continuous:
+            return 'swallow'
         if self.axis == 'v':
             while abs(y - self.ay) >= self.step:
                 up = y < self.ay      # finger up = content up = the selection goes down
@@ -191,7 +195,8 @@ def run(xbmc, monitor, log):
     actions = queue.Queue()
     pending = []
     wheel, touch = WheelFilter(), TouchSwipe(pending)
-    state = {'blocked': False}
+    state = {'blocked': False, 'home': False, 'stop_tap': False}
+    scroll = touch_scroll.HomeTouch()
     counts = {'wheel_in': 0, 'wheel_out': 0, 'taps': 0, 'drags': 0}
 
     def mine():
@@ -220,12 +225,20 @@ def run(xbmc, monitor, log):
                             counts['wheel_out'] += 1
                         elif touch_event(m.extra):
                             left, top, right, bottom = geometry(hwnd)
+                            now = time.perf_counter()
                             if wparam == WM_LBUTTONDOWN:
+                                state['stop_tap'] = scroll.press(hwnd, now)
+                                touch.continuous = state['home']
                                 verdict = touch.press(DRAG_ROWS * (bottom - top), state['blocked'], right - EDGE * (right - left))
                             elif wparam == WM_MOUSEMOVE:
                                 verdict = touch.move(m.x, m.y)
+                                if touch.continuous and touch.state == 'drag' and touch.axis == 'v':
+                                    scroll.move(m.y - touch.y0, now)
                             elif wparam == WM_LBUTTONUP:
+                                scroll.release(now)
                                 verdict = touch.up()
+                                if state['stop_tap'] and isinstance(verdict, tuple):
+                                    return 1
                             elif wparam == WM_RBUTTONDOWN:
                                 verdict = touch.right_down()
                                 if verdict:
@@ -280,9 +293,13 @@ def run(xbmc, monitor, log):
                 log('Kodi Windows input feel: ' + type(error).__name__)
 
     def poll():
-        while not monitor.waitForAbort(0.25):
+        import xbmcgui
+        window = xbmcgui.Window(10000)
+        while not monitor.waitForAbort(.05 if scroll.active else .10):
             try:
                 state['blocked'] = bool(xbmc.getCondVisibility(BLOCKED))
+                state['home'] = bool(xbmc.getCondVisibility('Window.IsActive(home)'))
+                scroll.refresh(xbmc, window)
             except Exception:
                 pass
 
@@ -291,7 +308,7 @@ def run(xbmc, monitor, log):
         if not handle:
             log('Kodi Windows input feel: no mouse hook (error %d)' % ctypes.get_last_error())
             return
-        log('Kodi Windows input feel: wheel steps of %d units, touch swipes on' % STEP)
+        log('Kodi Windows input feel: TouchScroll %s hook installed' % touch_scroll.VERSION)
         thread_id = kernel32.GetCurrentThreadId()
 
         def stop():
@@ -304,5 +321,6 @@ def run(xbmc, monitor, log):
             user32.DispatchMessageW(ctypes.byref(message))
         user32.UnhookWindowsHookEx(handle)
 
+    threading.Thread(target=scroll.run, args=(xbmc, monitor, log, user32), name='kodi-touch-scroll', daemon=True).start()
     for target, name in ((worker, 'worker'), (poll, 'poll'), (hook_thread, 'hook')):
         threading.Thread(target=target, name='kodi-windows-input-feel-' + name, daemon=True).start()
