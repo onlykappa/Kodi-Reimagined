@@ -99,22 +99,26 @@ def addresses(profile, show, read=reading, **kw):
         return ''
 
 
-def question(profile, show, read=reading, **kw):
-    """The stream question, cards D, E and F. -> True to stream, False to cancel (also for Back). None when no card could be shown."""
+def question(profile, show, read=reading, stream=True, **kw):
+    """The question before peers are used, cards D, E and F. -> True to go on, False to cancel (also for Back). None when no card could be shown.
+    stream=False words it for a download (PC 2026-12-20: the download question was the plain box, said "cannot tell if a VPN is on" with the VPN up, and left the engine on 0.0.0.0:
+    every question, stream or download, now reads the PC and ties the engine to the VPN adapter first, in reading())."""
+    verb, noun = ('Stream', 'streams') if stream else ('Download', 'downloads')
+    heading = '%s this torrent directly?' % verb
     while True:
         found = read(profile, **kw)
         state = found['state']
-        body = 'This streams from other people over BitTorrent, not through AllDebrid.'
+        body = 'This %s from other people over BitTorrent, not through AllDebrid.' % noun
         if state == vc.ON:
-            props = _card('green', 'Stream this torrent directly?', body, ['Cancel', 'Stream'], note="VPN on. Peers see your VPN's address, not your home one.", checks=found['checks'], link='Show addresses ›')
+            props = _card('green', heading, body, ['Cancel', verb], note="VPN on. Peers see your VPN's address, not your home one.", checks=found['checks'], link='Show addresses ›')
             choices = {2: True}
         elif state in (vc.OFF, vc.UNBOUND):
             note = 'Turn your VPN on, then press Check again.' if state == vc.OFF else 'Your VPN is on, but peer traffic is not tied to it. If it drops, peers would see your home address.'
             props = _card('red', 'Your VPN is off' if state == vc.OFF else 'Peers are not tied to your VPN', 'Peers would see your home internet address.' if state == vc.OFF else body,
-                          ['Cancel', 'Check again', 'Stream anyway'], note=note, note_tone='red', checks=found['checks'], link='Show addresses ›')
+                          ['Cancel', 'Check again', verb + ' anyway'], note=note, note_tone='red', checks=found['checks'], link='Show addresses ›')
             choices = {3: True}
         else:
-            props = _card('amber', 'Stream this torrent directly?', body, ['Cancel', 'Set up', 'Stream'],
+            props = _card('amber', heading, body, ['Cancel', 'Set up', verb],
                           note='The app cannot confirm a VPN yet: ' + ('it has no saved home network. Set it up once (takes a few seconds).' if state == vc.UNSAVED else 'the internet address check did not answer. Try again.'),
                           note_tone='amber', checks=found['checks'])
             choices = {3: True}

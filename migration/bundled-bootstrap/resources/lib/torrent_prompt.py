@@ -64,16 +64,16 @@ def ask(found, dialog, log=lambda text: None, stream=False, clock=None):
     text, yes = message(found, stream)
     log('torrent prompt: asked (%s)%s' % (vpn_hint.line(found), ' to stream' if stream else ''))
     answer = None
-    if stream and os.name == 'nt':      # Windows: the app's own card (peer_window.py, board p2p-dialogs.png); the words are the same ones
+    if os.name == 'nt':      # Windows: the app's own card (peer_window.py, board p2p-dialogs.png), for a stream and for a download; the words are the same ones
         import peer_window
-        try:      # the real VPN check (board vpn-home-network.png): cards D, E, F; None when no card could be shown
+        try:      # the real VPN check (board vpn-home-network.png): cards D, E, F; None when no card could be shown. It also ties the engine to the VPN adapter, so a download is bound too
             import vpn_flow
-            answer = vpn_flow.question(vpn_flow.profile(), peer_window.info)
+            answer = vpn_flow.question(vpn_flow.profile(), peer_window.info, stream=bool(stream))
         except Exception as error:
             __import__('quiet').note('vpn check card', error)
             answer = None
         if answer is None:
-            answer = peer_window.ask(STREAM_HEADING, STREAM_HEAD + STREAM_TAIL[found['state']], STATUS[found['state']][0], yes)
+            answer = peer_window.ask(STREAM_HEADING if stream else HEADING, (STREAM_HEAD if stream else HEAD) + (STREAM_TAIL if stream else {k: v[1] for k, v in STATUS.items()})[found['state']], STATUS[found['state']][0], yes)
     if answer is None:
         answer = bool(dialog.yesno(STREAM_HEADING if stream else HEADING, text, nolabel='Cancel', yeslabel=yes))
     if answer:

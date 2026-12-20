@@ -44,6 +44,24 @@ class Flow(unittest.TestCase):
         self.assertTrue(props['pe.icon'].startswith('special://skin/extras/icons/'))     # a bare name would draw nothing
         self.assertEqual(props['pe.link'], 'Show addresses ›')
 
+    def test_a_download_gets_the_same_card_with_download_words_and_binds_the_engine(self):
+        # PC 2026-12-20: the download question was the plain box, said "cannot tell if a VPN is on" with the VPN up, and Elementum listened on 0.0.0.0.
+        vc.save_home(self.profile, HOME)
+        written, show = {}, pen(2)
+        read = lambda profile, **k: vf.reading(profile, write_fn=lambda key, value: written.__setitem__(key, value), **self.kw([WG], NOW, ''))
+        self.assertTrue(vf.question(self.profile, show, read=read, stream=False))
+        props = show.seen[0][1]
+        self.assertEqual((props['pe.heading'], props['pe.b2']), ('Download this torrent directly?', 'Download'))
+        self.assertIn('downloads from other people', props['pe.body'])
+        self.assertEqual(written.get('listen_interfaces'), 'proton0')
+        self.assertEqual(written.get('outgoing_interfaces'), 'proton0')
+
+    def test_a_download_with_the_vpn_off_says_download_anyway(self):
+        vc.save_home(self.profile, HOME)
+        show = pen(3)
+        self.assertTrue(vf.question(self.profile, show, read=self.read([WIFI], HOME), stream=False))
+        self.assertEqual(show.seen[0][1]['pe.b3'], 'Download anyway')
+
     def test_home_address_is_off_and_cancel_is_the_default(self):
         vc.save_home(self.profile, HOME)
         show = pen(0)
