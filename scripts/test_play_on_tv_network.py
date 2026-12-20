@@ -216,6 +216,16 @@ class ConnectionTests(unittest.TestCase):
   self.assertEqual(cast.airplay_outcome(lambda:1,wait,25,network=network),'playing')
   self.assertEqual(elapsed[0],35)
 
+class PlayerFailureTests(unittest.TestCase):
+ def test_a_player_failure_is_not_read_as_the_owner_cancelling(self):
+  # Build 1366: state -1 and the native cancel arrive together; the failure must reach the card.
+  wait=lambda s:False
+  self.assertEqual(cast.airplay_outcome(lambda:-1,wait,network=lambda:{'expected':True,'phase':'canceled'}),'failed')
+  self.assertEqual(cast.airplay_outcome(lambda:-1,wait,network=lambda:{'expected':True,'phase':'connecting','tv_requests':1}),'failed')
+
+ def test_a_cancel_without_a_failure_is_still_a_cancel(self):
+  self.assertEqual(cast.airplay_outcome(lambda:0,lambda s:False,network=lambda:{'expected':True,'phase':'canceled'}),'aborted')
+
 class LockTests(unittest.TestCase):
  def test_lock_is_shared_by_processes_and_does_not_expire_during_a_slow_picker(self):
   with tempfile.TemporaryDirectory() as profile:
