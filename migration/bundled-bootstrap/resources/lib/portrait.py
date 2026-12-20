@@ -1512,7 +1512,7 @@ INFO_ID=5101
 INFO_KIND='[String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow)]'
 def info_meta_variables():
  """The facts line under the title. Kodi prefixes each fact with its own separator, so a missing year left "· 56m" (owner screenshot 2026-12-19): the line starts with the first fact that exists."""
- rate='[COLOR %s]$INFO[ListItem.Rating,★ ]  [/COLOR]'%GREEN
+ rate='[COLOR %s]$INFO[ListItem.Rating,★ ,  ][/COLOR]'%GREEN   # the two spaces after the star belong to the rating: no rating, no indent
  line=lambda cond,text:'<value condition="%s">%s%s</value>'%(cond,rate,text)
  return ('<variable name="Portrait_Info_Meta">'+
   line('!String.IsEmpty(ListItem.Year)','$INFO[ListItem.Year]$INFO[ListItem.Genre,  ·  ]$INFO[ListItem.Duration(mins),  ·  ,m]$INFO[ListItem.MPAA,  ·  ]')+
@@ -1622,9 +1622,9 @@ def video_info(original):
   pill_button(8,SIDE,990,half,124,'Play',[],'primary',MEDIA+'play.png','<visible>%s</visible><onright>9011</onright><onfocus>%s</onfocus>'%(movie,e(sync)),inline=True)+
   pill_button(9011,SIDE+half+24,990,half,124,'Download',[('',download)],'solid',ICONS+'download.png','<visible>%s + System.HasAddon(plugin.video.elementum)</visible><onleft>8</onleft><onup>8</onup>'%movie,inline=True)+
   pill_button(9010,SIDE,990,w,124,'Episodes',[('','Close'),('String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)'),
-   ('!String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=$INFO[ListItem.Property(tvshow.tmdb_id)],return)')],'primary','tv.png','<visible>%s</visible>'%go_show)+
+   ('!String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=$INFO[ListItem.Property(tvshow.tmdb_id)],return)')],'primary','tv.png','<visible>%s</visible>'%go_show,inline=True)+
   # Watched, Favourite and Source as round buttons with a name under each (owner, 2026-12-12: no add-to-list button, Favourites is the list).
-  action_strip(1136,state,movie,'<onup>8</onup>','<ondown>5100</ondown>')+
+  action_strip(1136,state,'!String.IsEqual(ListItem.DBType,tvshow)','<onup>8</onup>','<ondown>5100</ondown>')+
   '</control>'+
   '<control type="textbox" id="4"><left>%d</left><width>%d</width><height>300</height><font>p_sub</font><textcolor>%s</textcolor><label>$INFO[ListItem.Plot]</label></control>'%(SIDE,w,GREY)+
   '<control type="group"><height>330</height>'+
