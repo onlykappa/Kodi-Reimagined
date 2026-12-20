@@ -25,6 +25,7 @@ SLOW_PROJECTED = 90        # a buffer that would need more than this many more s
 DEAD_WAIT = 12             # a swarm no tracker saw a single peer in (swarm_scan) gets this long to show metadata: the DHT can still find it, but rarely does
 NO_DATA_WAIT = 30          # a swarm that has delivered nothing is dropped after this, even when it is the only one (owner, 2026-12-07: "what happened to 30")
 CONNECTED_WAIT = 30       # peers are connected but no data yet (a VPN without inbound ports is slow to the first piece): this long after the first connection, not after the start
+HANDOFF_WAIT = 45          # Windows: the buffer is full (100 %) but the player has not shown a picture; this long after it filled the hand-over gets to finish (PC log 2026-12-19, NCIS try 4: full at ~15 s, dropped as a 'stall' at ~35 s with the player never opened)
 STALL_WAIT = 20            # a swarm whose buffer stopped growing this long ago is dropped (owner log de77f70f: 52 % then no peers for 40 s)
 HEALTHY_SEEDERS = 5
 HEAVY = re.compile(r'remux|hevc|x265|h\.?265|10[ ._-]?bit|2160p|\b4k\b|\buhd\b', re.I)   # costly for a phone and a VPN without inbound ports
@@ -167,7 +168,7 @@ class Patience:
         self.files_open = files_open if files_open is not None else (_files_list_open if os.name == 'nt' else None)
         self.files_seen = False
         self.faster, self.ceiling = faster, ceiling
-        self.began = self.last_pct = self.moved_at = self.connected_at = self.data_at = None
+        self.began = self.last_pct = self.moved_at = self.connected_at = self.data_at = self.full_at = None
         self.pct = 0
 
     def _connected(self):
@@ -186,6 +187,8 @@ class Patience:
             return 'opened a file list (a season pack), not one video'
         now = self.clock()
         if self.pct > 0:
+            if self._handing_over():
+                return 'buffer full, the player did not open in %d s' % (now - self.full_at)
             if now - self.moved_at >= STALL_WAIT:
                 return 'buffer stalled at %d %% for %d s' % (self.pct, now - self.moved_at)
             return 'too slow: %d %% in %d s' % (self.pct, now - self.data_at) if self._leave_slow(now) else 'time ran out at %d %%' % self.pct
@@ -221,6 +224,11 @@ class Patience:
             self.pct, self.moved_at = pct, now
             if self.data_at is None:
                 self.data_at = now
+        if os.name == 'nt' and self.pct >= 100 and self.full_at is None:
+            self.full_at = now
+        if self._handing_over_open():
+            # A full buffer is not a stall: Windows gives the hand-over to the player HANDOFF_WAIT seconds (never past the time left).
+            return min(self.ceiling if self.ceiling is not None else self.full, self.full_at - self.began + HANDOFF_WAIT)
         elapsed = now - self.began
         if self.pct <= 0:
             if self.better is not None and elapsed >= SWITCH_AFTER and self.better():
@@ -237,6 +245,13 @@ class Patience:
         if self._leave_slow(now):
             return 0.001
         return max(self.full, min(self.ceiling if self.ceiling is not None else self.full, MOVING_WAIT))     # data is arriving: it keeps its turn
+
+    def _handing_over_open(self):
+        return os.name == 'nt' and self.full_at is not None
+
+    def _handing_over(self):
+        """True when the buffer filled and the hand-over time has run out."""
+        return self._handing_over_open() and self.clock() - self.full_at >= HANDOFF_WAIT
 
     def _leave_slow(self, now):
         """A slow swarm is left only for one with clearly more people; data that is arriving is never thrown away for a guess (owner, 2026-12-08: "don't have it drop if it's working")."""

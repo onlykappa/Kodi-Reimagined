@@ -40,6 +40,22 @@ class Waiting(unittest.TestCase):
   self.assertEqual(w(),30);self.assertEqual(w.reason(),'no peers or metadata after 31 s')
  def test_late_connection_is_capped_by_the_full_wait(self):
   h=Home();clk=Clock();w=p2p.Patience(h,40,clk);w();clk.t=25;h.setProperty('IOSTorrent.Line.2.State','ok');self.assertEqual(w(),40)
+ def test_windows_full_buffer_is_a_handoff_not_a_stall(self):
+  # PC log 2026-12-19 (NCIS try 4): the buffer hit 100 % at ~15 s, the player never opened, and 20 s later it was dropped as "buffer stalled at 100 %".
+  with patch.object(p2p.os,'name','nt'):
+   h=Home();clk=Clock();w=p2p.Patience(h,90,clk,files_open=lambda:False);w()
+   clk.t=10;h.setProperty('IOSTorrent.Pct','60');w()
+   clk.t=15;h.setProperty('IOSTorrent.Pct','100');self.assertEqual(w(),15+p2p.HANDOFF_WAIT)
+   clk.t=40;self.assertEqual(w(),15+p2p.HANDOFF_WAIT,'25 s after full: still handing over, not 0.001')
+   clk.t=15+p2p.HANDOFF_WAIT+1;self.assertGreater(w(),0.001);self.assertIn('buffer full, the player did not open in 46 s',w.reason())
+ def test_windows_handoff_never_passes_the_time_left(self):
+  with patch.object(p2p.os,'name','nt'):
+   h=Home();clk=Clock();w=p2p.Patience(h,90,clk,ceiling=30,files_open=lambda:False);w()
+   clk.t=15;h.setProperty('IOSTorrent.Pct','100');self.assertEqual(w(),30)
+ def test_other_platforms_still_call_a_full_buffer_that_stops_moving_a_stall(self):
+  with patch.object(p2p.os,'name','posix'):
+   h=Home();clk=Clock();w=p2p.Patience(h,90,clk);w();clk.t=15;h.setProperty('IOSTorrent.Pct','100');w()
+   clk.t=15+p2p.STALL_WAIT;self.assertEqual(w(),0.001);self.assertIn('buffer stalled at 100 %',w.reason())
  def test_each_try_that_ends_is_logged_with_its_reason(self):
   clk,player,pb=setup([]);out=[]
   with self.assertRaises(c.Outcome):p2p.stream_best([cand(1)],REQ,pb,Home(),lambda:None,clock=clk,note=out.append)
