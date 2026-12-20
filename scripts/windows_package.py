@@ -18,10 +18,12 @@ import shutil
 import tempfile
 import zipfile
 
+import windows_exe_name
 import windows_mfra_patch
 from windows_initialize import ROOT, stage
 
 NAME = 'Kodi-Reimagined-Windows-x64-TEST'
+ENGINE_NAME = 'Kodi Reimagined (peer engine)'   # what the Windows Firewall pop-up calls the peer engine
 FORBIDDEN_SUFFIX = ('.log', '.pyc', '.dylib')            # anywhere
 PROFILE_FORBIDDEN_SUFFIX = ('.db', '.sqlite')            # in the profile (portable_data): a database there is the owner's; add-ons ship public seed databases
 FORBIDDEN_NAMES = ('settings.xml.bak', 'oauth.json', 'tokens.json')
@@ -85,6 +87,10 @@ def build(install, payload, output):
         stage(work, payload)
         if (work / 'kodi.exe').is_file() and (work / 'kodi.exe').stat().st_size > 1 << 20:   # a real Kodi (the unit tests use a stub); # Drive films open by their index, not by walking every fragment (4K 27 s to 5 s on the PC); see windows_mfra_patch.py
             print('kodi.exe fragment index: ' + windows_mfra_patch.patch(work / 'kodi.exe'))
+        for engine in sorted((work / 'addons' / 'plugin.video.elementum' / 'resources' / 'bin').rglob('elementum.exe')) if os.name == 'nt' else ():
+            # owner 2026-12-20: the Windows Firewall pop-up named the engine plain "elementum"; it shows the file's description, so the package writes ours into it
+            if engine.stat().st_size > 1 << 20:
+                print('peer engine name: %s %s' % (engine.relative_to(work).as_posix(), 'set' if windows_exe_name.set_description(engine, ENGINE_NAME) else 'NOT set'))
         number = int(os.environ.get('GITHUB_RUN_NUMBER') or 0)
         if number:   # CI only: the zip names its own build (tester, #102: every log said build "unknown", commit "unknown" because only the installer copy had this file)
             folder = work / 'addons' / 'service.kodi.windows.bootstrap'

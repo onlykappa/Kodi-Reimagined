@@ -1,0 +1,70 @@
+"""Give a Windows program a readable name in the Windows Firewall pop-up (owner 2026-12-20).
+
+The peer engine (elementum.exe) ships with no version resource, so the pop-up that asks to let it use the
+network shows just "elementum". The pop-up shows the program's FileDescription, so the package writes one
+into the exe with the Windows resource API (BeginUpdateResource / UpdateResource): no outside tool.
+
+  python scripts/windows_exe_name.py <exe> "Kodi Reimagened (peer engine)"
+
+Windows only. The exe's other bytes are not changed, and the exe is left alone if it is not a Windows program.
+"""
+import ctypes
+import os
+from pathlib import Path
+import struct
+import sys
+
+VS_VERSION_INFO, RT_VERSION, LANG_US = 1, 16, 0x0409
+
+
+def _pad(data):
+    return data + b'\0' * (-len(data) % 4)
+
+
+def _node(key, value=b'', children=b'', text=False):
+    """One VS_VERSIONINFO node: length, value length, type, key, value, children (all 4-byte aligned)."""
+    head = _pad(struct.pack('<HHH', 0, 0, 1 if text else 0) + (key + '\0').encode('utf-16-le'))
+    body = head + _pad(value) + children
+    size = len(body)
+    length = (len(value) // 2 if text else len(value))
+    return struct.pack('<HHH', size, length, 1 if text else 0) + body[6:]
+
+
+def version_resource(description, product=None, name='elementum.exe', version=(1, 0, 0, 0)):
+    """The bytes of a VS_VERSIONINFO resource carrying FileDescription, ProductName, InternalName and OriginalFilename."""
+    product = product or description
+    ms, ls = (version[0] << 16) | version[1], (version[2] << 16) | version[3]
+    fixed = struct.pack('<IIIIIIIIIIIII', 0xFEEF04BD, 0x10000, ms, ls, ms, ls, 0x3F, 0, 0x4, 0x1, 0, 0, 0)
+    strings = b''.join(_pad(_node(k, (v + '\0').encode('utf-16-le'), text=True)) for k, v in (
+        ('CompanyName', 'Kodi Reimagined'), ('FileDescription', description), ('FileVersion', '.'.join(map(str, version))),
+        ('InternalName', name), ('OriginalFilename', name), ('ProductName', product), ('ProductVersion', '.'.join(map(str, version)))))
+    table = _pad(_node('040904B0', children=strings))
+    info = _pad(_node('StringFileInfo', children=table))
+    translation = _pad(_node('Translation', struct.pack('<HH', LANG_US, 0x04B0)))
+    var = _pad(_node('VarFileInfo', children=translation))
+    return _node('VS_VERSION_INFO', fixed, info + var)
+
+
+def set_description(exe, description, product=None):
+    """Write the version resource into exe. True on success; False (nothing changed) off Windows or when the file cannot be updated."""
+    if os.name != 'nt':
+        return False
+    exe = str(Path(exe))
+    kernel = ctypes.windll.kernel32
+    kernel.BeginUpdateResourceW.restype = ctypes.c_void_p
+    kernel.BeginUpdateResourceW.argtypes = [ctypes.c_wchar_p, ctypes.c_bool]
+    kernel.UpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ushort, ctypes.c_void_p, ctypes.c_ulong]
+    kernel.EndUpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+    handle = kernel.BeginUpdateResourceW(exe, False)
+    if not handle:
+        return False
+    data = version_resource(description, product, Path(exe).name)
+    buffer = ctypes.create_string_buffer(data, len(data))
+    done = kernel.UpdateResourceW(handle, RT_VERSION, VS_VERSION_INFO, LANG_US, buffer, len(data))
+    return bool(kernel.EndUpdateResourceW(handle, not done)) and bool(done)
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    print('ok' if set_description(sys.argv[1], sys.argv[2]) else 'not changed')
