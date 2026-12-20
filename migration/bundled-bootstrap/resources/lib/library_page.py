@@ -164,8 +164,8 @@ def _slim(p, u, k, ident):
             b += u.text(p, S + 32, ry, RING, RING, P(k + 'num'), 'p_cap', p.WHITE, 'center')
             b += p.textbox(S + 150, SLIM_PAD, tw, tl * SLIM_TITLE, P(k + 'title'), 'p_foot_b', p.WHITE)
             y = SLIM_PAD + tl * SLIM_TITLE
-            b += ('<control type="group"><visible>!%s</visible>%s</control><control type="group"><visible>%s</visible>%s</control>') % (
-                u.has(k + 'warn'), p.textbox(S + 150, y, tw, sl * SLIM_LINE, P(k + 'status'), 'p_cap', p.GREY),
+            b += ('<control type="group"><visible>String.IsEmpty(Window().Property(%s))</visible>%s</control><control type="group"><visible>%s</visible>%s</control>') % (
+                k + 'warn', p.textbox(S + 150, y, tw, sl * SLIM_LINE, P(k + 'status'), 'p_cap', p.GREY),
                 u.has(k + 'warn'), p.textbox(S + 150, y, tw, sl * SLIM_LINE, P(k + 'status'), 'p_cap', u.ORANGE))
             b += p.image(S + w - 32 - 130, (h - 48) // 2, 130, 48, P(k + 'graph'), p.WHITE, '<visible>%s</visible>' % u.has(k + 'graph'), '>stretch')
             cond = '%s + String.IsEqual(Window().Property(%stl),%d) + String.IsEqual(Window().Property(%ssl),%d)' % (u.has(k + 'title'), k, tl, k, sl)
