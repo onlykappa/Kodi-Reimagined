@@ -139,6 +139,11 @@ class Hook(unittest.TestCase):
         self.assertFalse(gone.iscanceled())
         gone.update(0, ' ', ' ', ' ')                                      # PC 2026-12-20: after the app deletes the torrent the line goes blank
         self.assertTrue(gone.iscanceled())
+        paused = fp.QuietProgress(clock=lambda: now[0])
+        paused.update(0, 'Elementum', 'Buffering (34.50%)')
+        self.assertFalse(paused.iscanceled())
+        paused.update(0, 'Paused (34.50%)', '(8.8 MB / 26 MB) - 1.6 GB')    # PC 2026-12-20: after Stop the app pauses the engine
+        self.assertTrue(paused.iscanceled())
         box.close()
         box.hide()
 

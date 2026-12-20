@@ -165,6 +165,9 @@ class QuietProgress:
         if self.text.strip() and not text.replace('|', '').strip() and not self.gave_up:
             self.gave_up = True                      # the torrent was deleted (the app's Cancel): the engine's line goes blank and its loop waits for a Cancel press
             self._log('cancelled: the torrent is gone')
+        if text.lstrip().lower().startswith('paused') and not self.gave_up:
+            self.gave_up = True                      # PC 2026-12-20: Stop deleted the tried torrent and paused the engine; the box waiting on another one read "Paused (34.50%)" for good
+            self._log('cancelled: the engine is paused')
         if text != self.text:
             self.text, self.changed = text, self.clock()
         if self.clock() - self.logged >= self.EVERY:
