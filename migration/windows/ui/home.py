@@ -388,14 +388,16 @@ def touch_spacer(ident):
     return '<control type="group" id="%d"><left>0</left><top>-21</top><width>1</width><height>1</height></control>' % ident
 
 
+POINTER_WRAP = '<controls><control type="group"><visible>String.IsEmpty(Window(Home).Property(Windows.TouchScroll))</visible>'
+
+
 def touch_pointer(text):
-    """Hide the skin pointer only while a touch owns the column. Never change the system cursor."""
-    visible = '<visible>String.IsEmpty(Window(Home).Property(Windows.TouchScroll))</visible>'
-    if visible in text:
+    """The skin's Pointer.xml as the skin ships it: its pointer images are the window's own top-level controls.
+    Owner 2026-12-20: "the mouse pointer is missing when i use track pad". A group around them (added 2026-12-19 to hide the pointer during a finger drag) hid the pointer for good:
+    Kodi's pointer window hides every top-level control when it loads and then shows only controls 1 and 2 by id, so the group stayed hidden. An installed copy is unwrapped."""
+    if POINTER_WRAP not in text:
         return text
-    if text.count('<controls>') != 1 or text.count('</controls>') != 1:
-        raise ValueError('Expected one Pointer controls section')
-    return text.replace('<controls>', '<controls><control type="group">' + visible).replace('</controls>', '</control></controls>')
+    return text.replace(POINTER_WRAP, '<controls>').replace('</control></controls>', '</controls>')
 
 
 def home_xml(fixture=False, hubs=None, previews=None):

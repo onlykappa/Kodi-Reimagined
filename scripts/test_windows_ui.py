@@ -38,10 +38,13 @@ class DesktopHome(unittest.TestCase):
             if index:
                 self.assertIn('Windows.TouchScroll', column.findtext('visible'))
 
-    def test_pointer_wrapper_is_idempotent(self):
-        xml = ui.touch_pointer('<window><controls><include content="mouse"/></controls></window>')
-        self.assertEqual(xml, ui.touch_pointer(xml))
-        self.assertIn('Windows.TouchScroll', ET.fromstring(xml).findtext('controls/control/visible'))
+    def test_the_pointer_is_never_wrapped(self):
+        stock = '<window id="105"><controls><include content="mouse"/></controls></window>'
+        self.assertEqual(ui.touch_pointer(stock), stock)      # the skin's own Pointer.xml is left as it is
+        # PC 2026-12-20: the pointer never showed: Kodi hides the pointer window's top-level controls and shows only 1 and 2 by id, so a wrapping group stayed hidden
+        wrapped = stock.replace('<controls>', ui.POINTER_WRAP).replace('</controls>', '</control></controls>')
+        self.assertEqual(ui.touch_pointer(wrapped), stock)
+        self.assertNotIn('<control type="group">', ui.touch_pointer(wrapped))
 
 
     def test_real_content_routes_are_default_and_fixture_is_explicit(self):
