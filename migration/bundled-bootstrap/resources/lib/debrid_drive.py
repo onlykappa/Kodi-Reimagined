@@ -1904,6 +1904,14 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             log('%s: waiting for you (%s); again in %d min' % (title, str(error)[:100], copy_errors.OWNER_WAIT // 60))
             commit()
             return copy_errors.OWNER_WAIT
+        if _pc_no_account(error):
+            # Owner 2026-12-20: with no AllDebrid account on the PC a queued download retried 'account-required' for hours and never reached the peer download. It stops now and says why.
+            end_permanent(job, RuntimeError(PC_NO_ACCOUNT))
+            state.pop('current', None)
+            state.pop('current_also', None)
+            state.pop('lanes', None)
+            commit()
+            return 1
         if copy_errors.is_terminal(error):
             end_permanent(job, error)
             state.pop('current', None)
@@ -1962,6 +1970,14 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             return 1
         return min(600, 30 * job['tries'])
     return 5
+
+
+PC_NO_ACCOUNT = 'AllDebrid is not signed in on this PC. Sign in, or download it directly from peers.'
+
+
+def _pc_no_account(error):
+    """True on the PC when AllDebrid refused for want of an account: retrying cannot help, so the job stops with a plain message."""
+    return os.name == 'nt' and 'account-required' in str(error or '').lower()
 
 
 SLOW_CELL_RATE = 0.25 * 1048576   # ISSUE-484 (owner log 9ba9b5b5: 10 min on cellular copied 30 MB at 0.03-0.2 MB/s): below this ...
