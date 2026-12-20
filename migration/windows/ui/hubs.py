@@ -458,6 +458,15 @@ def _chips(holder):
                 node.set('condition', condition)
             node.text = str(target)
         _set(chip, 'onup', SEARCH_BOX)
+    box = _ctl(holder, SEARCH_BOX)                           # owner 2026-12-20: Down out of the box did nothing once results showed (it pointed at the hidden genre grid, 5100)
+    old = [n for n in box.findall('ondown')]
+    for node in old:
+        box.remove(node)
+    typed = ET.SubElement(box, 'ondown')
+    typed.set('condition', '!String.IsEmpty(%s)' % QUERY)
+    typed.text = '5210'
+    for node in old:
+        box.append(node)
 
 
 def _results(holder):

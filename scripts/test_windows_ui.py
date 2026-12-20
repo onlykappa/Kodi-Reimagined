@@ -1130,6 +1130,14 @@ class LibraryAndSearchHubs(unittest.TestCase):
             loads = [n.text for n in root.findall('onload')]
             self.assertTrue(any(t.startswith('AlarmClock(Kodi') and 'SetFocus(%s)' % down in t and '00:01' in t for t in loads), loads)
 
+    def test_down_leaves_the_search_box_for_the_chips_once_a_search_is_typed(self):
+        """Owner 2026-12-20 (build 178): Down in the Search box did nothing after typing, because it only pointed at the genre grid that hides then."""
+        root = ET.fromstring(hubs.search_xml(self.PAGE, self.HOME))
+        box = next(n for n in root.iter('control') if n.get('id') == '5101')
+        downs = [(d.get('condition') or '', d.text) for d in box.findall('ondown')]
+        self.assertEqual(downs[0][1], '5210')
+        self.assertIn('Portrait.Search.Query', downs[0][0])
+
     def test_the_generated_include_fuse_loads_is_shipped_empty_and_never_overwritten(self):
         """PC log 2026-12-12: "Error loading include file script-skinvariables-generator-includes-.xml" on every skin load."""
         spec = importlib.util.spec_from_file_location('apply_ui', str(Path(__file__).resolve().parent / 'windows_apply_ui.py'))
