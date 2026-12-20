@@ -384,6 +384,11 @@ def mouse_door():
 
 
 BARS = ((9900, 9990), (51, 9991), (53, 9992))     # (scrolling control, its scroll bar)
+# Owner 2026-12-20 ("the side bar only goes down a little"; "it should be linked to the main one"): the episode list holds four rows (TALL_LIST) and scrolls the rest
+# inside itself, so the page bar stopped part way. While an episode list has focus its own bar takes the page bar's place at the right edge, so one bar runs on
+# to the last episode. A single page-tall list is not an option: Kodi's grouplist follows focused controls, not rows (967983c6 and its revert).
+EPISODE_BARS = ((60, 9993), (52, 9994))
+FOCUS_EPISODES = ' | '.join('Control.HasFocus(%d)' % ident for ident, _ in EPISODE_BARS)
 # Owner 2026-12-15 ("one smooth page"): the episodes are one tall list inside the page's scroller, so the page scrolls as a whole (title block, season chips, every episode) and the bar
 # follows the page. A list that scrolled inside the page left the title block and the bar separate from the episodes.
 EPISODES_GROUP = 9560   # the group round list 60 (episode_fit.WRAP)
@@ -411,7 +416,19 @@ def add_bars(root):
         ET.SubElement(node, 'pagecontrol').text = str(bar)
         if node.find('scrolltime') is None:
             ET.SubElement(node, 'scrolltime', {'tween': 'cubic', 'easing': 'out'}).text = '300'
-        holder.append(scroll_bar(bar, node.findtext('visible') or 'true'))
+        visible = node.findtext('visible') or 'true'
+        if target == 9900:
+            visible = '[%s] + !Control.HasFocus(60) + !Control.HasFocus(52)' % visible
+        holder.append(scroll_bar(bar, visible))
+        added += 1
+    for target, bar in EPISODE_BARS:
+        node = next((n for n in root.iter('control') if n.get('id') == str(target) and n.get('type') in ('list', 'panel', 'fixedlist', 'wraplist')), None)
+        if node is None or holder is None or any(n.get('id') == str(bar) for n in root.iter('control')):
+            continue
+        for old in node.findall('pagecontrol'):
+            node.remove(old)
+        ET.SubElement(node, 'pagecontrol').text = str(bar)
+        holder.append(scroll_bar(bar, 'Control.HasFocus(%d)' % target))
         added += 1
     return added
 

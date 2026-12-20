@@ -30,6 +30,21 @@ class Scrollbars(unittest.TestCase):
             self.assertTrue(bar.findtext('visible'))
         self.assertEqual(show.add_bars(root), 0)               # a second run adds nothing
 
+    def test_one_bar_runs_on_through_the_episodes(self):
+        """Owner 2026-12-20: the page bar only went down a little; the episode list scrolled on its own. While an episode list has focus its bar replaces the page bar."""
+        page = column.wrap(portrait.video_nav('<window><defaultcontrol>50</defaultcontrol><controls/></window>'), heights={9900: 1080, 60: 1080, 52: 1080}, top=9002)
+        root = ET.fromstring(show.place(page))
+        bars = bound(root)
+        self.assertEqual(bars.get('60'), '9993')
+        self.assertEqual(bars.get('52'), '9994')
+        get = lambda ident: next(n for n in root.iter('control') if n.get('id') == ident and n.get('type') == 'scrollbar')
+        for ident, own in (('9993', '60'), ('9994', '52')):
+            self.assertEqual(get(ident).findtext('visible'), 'Control.HasFocus(%s)' % own)
+            self.assertEqual((get(ident).findtext('left'), get(ident).findtext('top')), (get('9990').findtext('left'), get('9990').findtext('top')))   # the same place
+        page_bar = get('9990').findtext('visible')
+        self.assertIn('!Control.HasFocus(60)', page_bar)
+        self.assertIn('!Control.HasFocus(52)', page_bar)
+
     def test_library_show_page_has_a_bar(self):
         root = ET.fromstring(libraryshow.xml().split('?>', 1)[1])
         self.assertEqual(list(bound(root).values()), [str(libraryshow.BAR)])
