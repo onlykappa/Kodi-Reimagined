@@ -7,6 +7,7 @@
 #include "kr_remux.h"
 #include "kr_audio.h"
 #include "kr_hls.h"
+#include "kr_boxes.h"
 #include "kr_source.h"
 #include "kr_video.h"
 #include "kr_subs.h"
@@ -103,6 +104,8 @@ static struct {
     int agm_failed;            // the second connection could not open: audio copy shares the video's demuxer
     int routes[MAX_TRACKS];    // kr_audio_route per source index, fixed at start (no demuxer access per request)
     int compat_ok;             // a third-party receiver can be given the converted picture (source video not H.264)
+    int sdr_hdr;               // every receiver gets the H.264 SDR picture: the film is HDR10 and the setting is on (kr_remux_set_sdr_for_hdr)
+    atomic_int master_logged, init_logged;   // the master text and the video init's boxes, logged once per send
     char *master_copy, *master_compat;  // fixed at start; master_compat points /cvideo/ at the converted picture
     atomic_int compat_clients, prefetched;
     atomic_int vlogged;        // r11: converted segments logged this session
@@ -1048,6 +1051,7 @@ static struct {
 } P = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER };
 
 static atomic_int pf_on = 1;  // kr_remux_set_prefetch (tests)
+static atomic_int sdr_for_hdr_on = 1;  // kr_remux_set_sdr_for_hdr (setting airplay_sdr_copy_for_hdr)
 // A foreground request owns priority over speculative work on its rendition.
 static atomic_int demand[NREND];
 // r52 (owner's build-319 log, an Umbrella stream at ~5 Mbit/s for a 28 Mbit/s movie): video requests still being made
@@ -1372,7 +1376,7 @@ static void serve(int fd, const char *method, const char *path, const char *rang
     char *text = NULL;
     const char *m3u8 = "application/vnd.apple.mpegurl";
     // r8: the converted picture for a third-party receiver while others get the copy (same grid: the same plan).
-    int third = S.compat_ok && kr_remux_third_party_receiver(agent);
+    int third = S.compat_ok && (S.sdr_hdr || kr_remux_third_party_receiver(agent));
     int cvideo = !strncmp(path, "/cvideo/", 8);
     int caudio = !strncmp(path,"/caudio/",8);
     if(caudio && !S.cplan){fail(fd,404,"Not Found");return;}
@@ -1386,6 +1390,13 @@ static void serve(int fd, const char *method, const char *path, const char *rang
             first_receiver = 1;
         }
         if (m) text = strdup(m);
+        if (m && atomic_exchange(&S.master_logged, 1) == 0) {   // the exact text the first receiver gets, in pieces the log line can hold
+            size_t total = strlen(m);
+            for (size_t at = 0, part = 1; at < total && part <= 12; at += 800, part++) {
+                char piece[820]; snprintf(piece, sizeof piece, "%.800s", m + at);
+                log_line("master.m3u8 for %.50s [%zu]: %s", agent ? agent : "?", part, piece);
+            }
+        }
         // r9: a TV that gets the converted picture asks for its init and first segment next: start converting now,
         // while it reads the playlists (build-138: the first init/seg0 took ~4 s and the TV's player gave up).
         if (third || S.compat) receiver_prepare(first_receiver);
@@ -1404,6 +1415,10 @@ static void serve(int fd, const char *method, const char *path, const char *rang
         rend = (S.compat || cvideo || third) ? R_VCOMPAT : R_VCOPY;
         note_video_request(rend, seg);
         r = get_part(rend, seg, &buf, err, sizeof err);
+        if (r == 0 && !strcmp(vpart, "/init.mp4") && !(atomic_fetch_or(&S.init_logged, rend == R_VCOMPAT ? 2 : 1) & (rend == R_VCOMPAT ? 2 : 1))) {   // what the receiver is told about the picture, box by box (once per picture)
+            char boxes[900]; kr_boxes_describe(buf.data, (size_t)buf.len, boxes, sizeof boxes);
+            log_line("init: %s video/init.mp4 %d bytes: %s", rend == R_VCOMPAT ? "converted (H.264)" : "copied", (int)buf.len, boxes);
+        }
     } else if (sscanf(path, "/subs/%d/seg%d.vtt", &idx, &seg) == 2) {
         int burned = (S.burn_index >= 0 || S.burn_file[0]) && (S.compat || cvideo || third);
         if(burned){fail(fd,404,"Subtitles are in the picture");return;}
@@ -1678,7 +1693,7 @@ static void teardown_locked(void) {
     kr_video_close(video);
     kr_source_close(vsrc);
     pthread_mutex_unlock(&S.vlock);
-    S.compat = 0; S.vindex = -1; S.compat_ok = 0;S.prepared=0;S.prepared_size=0;atomic_store(&sub_resume_seg,-1);atomic_store(&resume_ms,0);atomic_store(&seek_target_ms,-1);atomic_store(&last_video_seg,-1);
+    S.compat = 0; S.vindex = -1; S.compat_ok = 0; S.sdr_hdr = 0; atomic_store(&S.master_logged, 0); atomic_store(&S.init_logged, 0);S.prepared=0;S.prepared_size=0;atomic_store(&sub_resume_seg,-1);atomic_store(&resume_ms,0);atomic_store(&seek_target_ms,-1);atomic_store(&last_video_seg,-1);
     free(S.prepared_master);S.prepared_master=NULL;free(S.prepared_media);S.prepared_media=NULL;
     prepared_cache_clear();   // r29
     atomic_store(&S.vlogged, 0);
@@ -2115,6 +2130,16 @@ int kr_remux_start_for(unsigned ticket,const char *url, int lan, int compat, cha
                        f->streams[v]->codecpar->width > 1920 || f->streams[v]->codecpar->height > 1080) &&
                       kr_video_available();
     }
+    {   // Owner log build 1371 (HDR10 film, hvc1.2.4, PQ): the phone's own player failed with -19601 once and a TV took one segment and never played.
+        // With the setting on, an HDR10 film is offered to EVERY receiver as an H.264 SDR picture (what third-party TVs always got); SDR films and HLG are untouched.
+        gm_color_info hdrc;
+        const int hdr10 = gm_stream_color_info(S.gm, &hdrc) == 0 && gm_stream_is_hdr(S.gm) && hdrc.transfer != 18;
+        const int on = atomic_load(&sdr_for_hdr_on);
+        if (!hdr10) log_line("copy: the picture as it is (the film is not HDR10)");
+        else if (!on) log_line("copy: HEVC HDR10 as it is (the film is HDR10, setting off)");
+        else if (!S.compat_ok) log_line("copy: HEVC HDR10 as it is (the film is HDR10, setting on, but the H.264 converter is not available for it)");
+        else { S.sdr_hdr = 1; log_line("copy: H.264 SDR because the film is HDR10 (setting on)"); }
+    }
     if (audio_tracks && !playable_audio) {
         set_message("AirPlay: this file's audio format cannot be converted, so it would play silent. Use Play on TV instead.");
         goto done;
@@ -2292,3 +2317,6 @@ done:
     pthread_mutex_unlock(&S.lock);return r;
 }
 void kr_remux_set_prefetch(int on) { atomic_store(&pf_on, on != 0); }
+
+// Setting airplay_sdr_copy_for_hdr (default on): an HDR10 film is offered to every receiver as an H.264 SDR picture.
+void kr_remux_set_sdr_for_hdr(int on) { atomic_store(&sdr_for_hdr_on, on != 0); }

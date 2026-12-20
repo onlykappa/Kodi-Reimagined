@@ -38,6 +38,7 @@
    <group id="1">
     <setting id="last_tv" type="string" label="32026"><level>0</level><default/><constraints><allowempty>true</allowempty></constraints><control type="edit" format="string"><heading>Last TV</heading></control></setting>
     <setting id="airplay_button" type="boolean" label="32027"><level>0</level><default>false</default><control type="toggle"/></setting>
+    <setting id="airplay_sdr_copy_for_hdr" type="boolean" label="32035"><level>0</level><default>true</default><control type="toggle"/><help>On (default): an HDR10 film sent to a TV with AirPlay is offered as an H.264 SDR picture to every TV, not only third-party ones. The picture is made on this iPhone, so it uses more battery and loses HDR. Off: the HDR picture is sent as it is. SDR films are never changed.</help></setting>
    </group>
   </category>
  </section>

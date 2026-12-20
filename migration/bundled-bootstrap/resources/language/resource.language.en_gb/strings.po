@@ -99,3 +99,7 @@ msgstr ""
 msgctxt "#32034"
 msgid "Check game sources in the background"
 msgstr ""
+
+msgctxt "#32035"
+msgid "AirPlay: send HDR films to the TV as SDR"
+msgstr ""
