@@ -74,6 +74,25 @@ def audit(root):
     return sorted(set(bad))
 
 
+def reseal(work, changed):
+    """Write the new hashes of files changed after stage() into windows-manifest.json, and its revision with them. PC 2026-12-20 (packages 1b1f40c3 and 7ca25c88): naming the
+    engine after stage() left the manifest with the old engine hash, so every launch's background check logged "package check failed" and its receipt said failed."""
+    path = work / 'windows-manifest.json'
+    if not path.is_file():
+        return 0
+    manifest = json.loads(path.read_text(encoding='utf-8'))
+    count = 0
+    for item in changed:
+        name = item.relative_to(work).as_posix()
+        if name in manifest.get('files', {}):
+            manifest['files'][name] = hashlib.sha256(item.read_bytes()).hexdigest()
+            count += 1
+    if count:
+        manifest['revision'] = hashlib.sha256(json.dumps(manifest['files'], sort_keys=True).encode()).hexdigest()
+        path.write_text(json.dumps(manifest, sort_keys=True), encoding='utf-8')
+    return count
+
+
 def build(install, payload, output):
     install, payload, output = Path(install).resolve(), Path(payload).resolve(), Path(output).resolve()
     for path in (output,):
@@ -91,6 +110,7 @@ def build(install, payload, output):
             # owner 2026-12-20: the Windows Firewall pop-up named the engine plain "elementum"; it shows the file's description, so the package writes ours into it
             if engine.stat().st_size > 1 << 20:
                 print('peer engine name: %s %s' % (engine.relative_to(work).as_posix(), 'set' if windows_exe_name.set_description(engine, ENGINE_NAME) else 'NOT set'))
+                print('manifest entries resealed: %d' % reseal(work, [engine]))
         number = int(os.environ.get('GITHUB_RUN_NUMBER') or 0)
         if number:   # CI only: the zip names its own build (tester, #102: every log said build "unknown", commit "unknown" because only the installer copy had this file)
             folder = work / 'addons' / 'service.kodi.windows.bootstrap'

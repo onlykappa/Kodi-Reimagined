@@ -47,6 +47,23 @@ class Package(unittest.TestCase):
         self.assertTrue(data.endswith(trailer))
         self.assertIn('Kodi Reimagined (peer engine)'.encode('utf-16-le'), data)
 
+    def test_a_file_changed_after_staging_is_resealed_in_the_startup_manifest(self):
+        """PC 2026-12-20: the named engine no longer matched windows-manifest.json, so the app's own package check failed on every launch."""
+        import hashlib
+        work = Path(self.temp.name) / 'work'
+        exe = work / 'addons/plugin.video.elementum/resources/bin/windows_x64/elementum.exe'
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b'before')
+        files = {'addons/plugin.video.elementum/resources/bin/windows_x64/elementum.exe': hashlib.sha256(b'before').hexdigest(), 'other.py': 'x'}
+        (work / 'windows-manifest.json').write_text(json.dumps({'files': files, 'revision': 'old', 'addons': []}))
+        exe.write_bytes(b'after, with a name')
+        self.assertEqual(pack.reseal(work, [exe]), 1)
+        manifest = json.loads((work / 'windows-manifest.json').read_text())
+        self.assertEqual(manifest['files']['addons/plugin.video.elementum/resources/bin/windows_x64/elementum.exe'], hashlib.sha256(b'after, with a name').hexdigest())
+        self.assertEqual(manifest['files']['other.py'], 'x')
+        self.assertEqual(manifest['revision'], hashlib.sha256(json.dumps(manifest['files'], sort_keys=True).encode()).hexdigest())
+        self.assertEqual(pack.reseal(work, [work / 'not-listed.exe']), 0)
+
     def test_zip_has_launcher_profile_manifest_and_no_private_files(self):
         target, digest, count = pack.build(self.install, self.source, self.out)
         with zipfile.ZipFile(target) as z:
