@@ -2479,7 +2479,7 @@ static void test_subtitle_retention(const char *base) {
 }
 
 static void test_startup_repairs(const char *base) {
-    char url[512],list[512],err[256]="",log[8192];
+    char url[512],list[512],err[256]="";static char log[1<<16];   // (8 KiB held the log before the master text was logged too: its pieces filled it and cut the startup lines off)
     snprintf(url,sizeof url,"%s/slow/h264_aac_srt.mkv",base);
     kr_remux_set_prefetch(0);unsigned ticket=kr_remux_begin(0);
     usleep(150000); // queued dispatch time belongs to the same startup clock
