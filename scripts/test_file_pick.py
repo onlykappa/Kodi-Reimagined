@@ -101,7 +101,8 @@ class Hook(unittest.TestCase):
         rpc = (b"class ElementumRPCServer:\n"
                b"    def Dialog_Select(self, title, items):\n        dialog = xbmcgui.Dialog()\n        return dialog.select(getLocalizedLabel(title), items)\n\n"
                b"    def Dialog_Select_With_Options(self, title, items, autoclose, preselect):\n        dialog = xbmcgui.Dialog()\n"
-               b"        return dialog.select(getLocalizedLabel(title), items, autoclose, preselect)\n")
+               b"        return dialog.select(getLocalizedLabel(title), items, autoclose, preselect)\n\n"
+               b"    def DialogProgress_Create(self, *args, **kwargs):\n        dialog = xbmcgui.DialogProgress()\n        return str(id(dialog))\n")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'plugin.video.elementum/resources/site-packages/elementum/rpc.py'
             path.parent.mkdir(parents=True)
@@ -114,6 +115,27 @@ class Hook(unittest.TestCase):
         self.assertIn("Addon('service.kodi.ios.bootstrap').getAddonInfo('path')", text)
         self.assertNotIn('special://home', text)
         self.assertIn('file pick failed', text)
+        self.assertEqual(text.count('file_pick.QuietProgress()'), 1)
+        self.assertLess(text.index('QuietProgress'), text.index('dialog = xbmcgui.DialogProgress()'))
+
+    def test_the_engines_buffering_box_answers_without_showing(self):
+        now = [0.0]
+        box = fp.QuietProgress(clock=lambda: now[0])
+        box.update(5, 'Elementum', 'Buffering (0.06%)[CR]D:4kB/s')
+        self.assertIn('Buffering (0.06%)', box.text)
+        self.assertFalse(box.iscanceled())
+        now[0] = 170.0
+        box.update(5, 'Elementum', 'Buffering (0.06%)[CR]D:4kB/s')        # the same line: no progress
+        self.assertFalse(box.iscanceled())
+        now[0] = 181.0
+        self.assertTrue(box.iscanceled())                                  # stalled for 3 minutes: the engine is told to stop
+        moving = fp.QuietProgress(clock=lambda: now[0])
+        for step in range(10):
+            now[0] += 60
+            moving.update(5, 'Elementum', 'Buffering (%d%%)' % step)
+        self.assertFalse(moving.iscanceled())                              # a buffer that is filling is never cut
+        box.close()
+        box.hide()
 
 if __name__ == '__main__':
     unittest.main()

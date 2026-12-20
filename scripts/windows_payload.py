@@ -73,6 +73,20 @@ FILE_PICK_HOOK = (b"        try:  # KODI-REIMAGINED-FILE-PICK: the app answers E
                   b"        except Exception as _error:\n"
                   b"            xbmc.log('Kodi iOS p2p: file pick failed: %r' % (_error,), xbmc.LOGWARNING)\n")
 FILE_PICK_PATCHES = (b"    def Dialog_Select(self, title, items):\n", b"    def Dialog_Select_With_Options(self, title, items, autoclose, preselect):\n")
+QUIET_PROGRESS_HEAD = b"    def DialogProgress_Create(self, *args, **kwargs):\n"
+QUIET_PROGRESS_HOOK = (b"        try:  # KODI-REIMAGINED-QUIET-PROGRESS: Elementum's own buffering box never opens; the app's card is the one progress screen\n"
+                       b"            import sys as _sys\n"
+                       b"            import os as _os\n"
+                       b"            import xbmcaddon as _xa\n"
+                       b"            _lib = _os.path.join(_xa.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib')\n"
+                       b"            if _lib not in _sys.path:\n"
+                       b"                _sys.path.append(_lib)\n"
+                       b"            import file_pick\n"
+                       b"            _quiet = file_pick.QuietProgress()\n"
+                       b"            self._objects[str(id(_quiet))] = _quiet\n"
+                       b"            return str(id(_quiet))\n"
+                       b"        except Exception as _error:\n"
+                       b"            xbmc.log('Kodi iOS p2p: quiet progress failed: %r' % (_error,), xbmc.LOGWARNING)\n")
 
 
 def patch_file_pick(addons):
@@ -83,6 +97,9 @@ def patch_file_pick(addons):
     for head in FILE_PICK_PATCHES:
         assert data.count(head) == 1, 'Unexpected Elementum rpc.py: ' + head.decode()
         data = data.replace(head, head + FILE_PICK_HOOK)
+    # Owner 2026-12-20 (photo of Elementum's "Buffering (0.06%) ... Cancel" box over Search): "this needs to be removed".
+    assert data.count(QUIET_PROGRESS_HEAD) == 1, 'Unexpected Elementum rpc.py: ' + QUIET_PROGRESS_HEAD.decode()
+    data = data.replace(QUIET_PROGRESS_HEAD, QUIET_PROGRESS_HEAD + QUIET_PROGRESS_HOOK)
     path.write_bytes(data)
 
 

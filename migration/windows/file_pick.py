@@ -138,6 +138,48 @@ def publish(home, request, now=None):
         pass
 
 
+class QuietProgress:
+    """Stands in for Elementum's buffering box (xbmcgui.DialogProgress) so it never opens on Windows. The engine still asks it is-cancelled, update and close
+    through rpc.py; the app's own card shows the progress and its Cancel stops the engine (it deletes the torrent). The latest line is logged now and then.
+    With no box nobody can press its Cancel, so a buffer whose line has not changed for STALL seconds answers cancelled (PC 2026-12-20: stuck at 83.84 % with no peers)."""
+    EVERY = 15.0
+    STALL = 180.0
+
+    def __init__(self, clock=None):
+        import time
+        self.clock = clock or time.monotonic
+        self.text, self.logged = '', -1e9
+        self.changed, self.gave_up = self.clock(), False
+        self._log('opened (hidden)')
+
+    def _log(self, what):
+        try:
+            import xbmc
+            xbmc.log('Kodi iOS p2p: engine buffering box %s' % what, xbmc.LOGINFO)
+        except Exception:
+            pass
+
+    def update(self, *args, **kwargs):
+        parts = [str(a) for a in args if not isinstance(a, int)] + [str(v) for v in kwargs.values() if not isinstance(v, int)]
+        text = ' | '.join(p for p in parts if p).replace('\n', ' ').replace('[CR]', ' ')
+        if text != self.text:
+            self.text, self.changed = text, self.clock()
+        if self.clock() - self.logged >= self.EVERY:
+            self.logged = self.clock()
+            self._log('says: ' + self.text[:200])
+
+    def iscanceled(self, *args):
+        if not self.gave_up and self.clock() - self.changed >= self.STALL:
+            self.gave_up = True
+            self._log('cancelled: no change for %d s' % self.STALL)
+        return self.gave_up
+
+    def close(self):
+        self._log('closed')
+
+    hide = close
+
+
 def rpc_choice(title, items, localized=''):
     """Elementum's Dialog_Select hook: an index to answer with, or None to let Kodi show the list."""
     if not (is_files_question(title) or is_files_question(localized)):
