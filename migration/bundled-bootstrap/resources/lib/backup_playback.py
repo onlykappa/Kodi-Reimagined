@@ -9,6 +9,7 @@ stop() or cancel() before the player was started means it is never started (no l
 """
 import base64
 import hashlib
+import os
 import re
 import threading
 import time
@@ -266,4 +267,9 @@ class KodiPlayer:
             return 0.0
 
     def stop(self):
+        if os.name == 'nt':
+            # PC log 2026-12-19 (NCIS): Kodi stopped answering inside Player.stop() after Elementum timed out. Player.stop() blocks its caller until Kodi's player thread is done, and that thread was stuck on the
+            # unanswered stream open. The builtin is queued to Kodi's own thread and returns at once, so the peer loop and its cleanup never wait on it.
+            self.xbmc.executebuiltin('PlayerControl(Stop)', False)
+            return
         self.player.stop()
