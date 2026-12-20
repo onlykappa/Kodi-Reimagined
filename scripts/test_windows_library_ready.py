@@ -37,7 +37,9 @@ class PcLibraryStatus(unittest.TestCase):
     def test_only_the_pcs_library_page_asks_for_it(self):
         text = (root / 'migration/bundled-bootstrap/library_status.py').read_text(encoding='utf-8')
         self.assertIn("pc_ready=os.name=='nt'", text)
-        for other in ('cast.py', 'resources/lib/tool_windows.py', 'resources/lib/library_tools.py'):
+        text = (root / 'migration/bundled-bootstrap/resources/lib/tool_windows.py').read_text(encoding='utf-8')
+        self.assertIn("pc_ready=os.name == 'nt'", text)   # owner 2026-12-20: the Queue page too, nothing waits on a prepare that never runs
+        for other in ('cast.py', 'resources/lib/library_tools.py'):
             self.assertNotIn('pc_ready', (root / 'migration/bundled-bootstrap' / other).read_text(encoding='utf-8'))
 
 

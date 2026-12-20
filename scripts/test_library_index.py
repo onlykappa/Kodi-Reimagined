@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.modules.setdefault('xbmc', types.SimpleNamespace(log=lambda *a, **k: None, LOGINFO=1))
 import library_index as li  # noqa: E402
+li._pc = lambda: False   # these tests describe the phone, which converts; the PC's Ready rule is in test_windows_prepare_ready
 import problem_ignore  # noqa: E402
 
 MB = 1024 ** 2

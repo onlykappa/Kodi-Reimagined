@@ -21,6 +21,7 @@ Rules decided once, here, for every screen:
 counts(index, scope) gives every screen the same numbers. Pure: no Kodi, no network, so it is host-tested against the
 owner's real states.
 """
+import os
 import time
 
 COPYING, CONVERTING, READY, KEPT, PROBLEM, CANCELLED = 'copying', 'converting', 'ready', 'kept', 'problem', 'cancelled'
@@ -57,6 +58,10 @@ def _quality(name):
         return ''
 
 
+def _pc():
+    return os.name == 'nt'
+
+
 def _prep_state(job):
     """(state, reason, problem key) for a video on Drive from its preparation job (None: no job, it is ready as it is)."""
     if not job:
@@ -74,6 +79,8 @@ def _prep_state(job):
         return READY, '', ''
     if status == 'failed':
         return PROBLEM, error or 'Preparation stopped', 'prep:' + source_id
+    if _pc():
+        return READY, '', ''          # the PC never converts (owner 2026-12-20): a video waiting to be prepared plays as it is, so it is Ready
     return CONVERTING, '', ''
 
 

@@ -6,6 +6,8 @@ ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'
 sys.dont_write_bytecode=True
 sys.path[:0]=[str(LIB),str(BOOT)]
 import work_state as ws
+import library_index as _li
+_li._pc = lambda: False   # these tests describe the phone, which converts; the PC's Ready rule is in test_windows_prepare_ready
 import transfer_history as th
 NOW=1_000_000.0;MB=1048576.0;GB=1024*MB
 
