@@ -1,16 +1,16 @@
 {
   "framework_release": {
+    "tag": "kodi-airplay-r83",
+    "asset": "KodiAirPlay.framework.zip",
+    "sha256": "PENDING"
+  },
+  "previous": {
     "tag": "kodi-airplay-r82",
     "asset": "KodiAirPlay.framework.zip",
     "sha256": "23393d92dc9cc7552878830d28d17cd423eac3aaa531579b50fb69e6670c675a"
   },
-  "previous": {
-    "tag": "kodi-airplay-r81",
-    "asset": "KodiAirPlay.framework.zip",
-    "sha256": "885e532b20d46d1244c86f2a31363b5d26f97c23b09534ea6976175c05035daf"
-  },
   "source_commit": "68d8efd8eb49abcc3f95f0636fefe4340bb8d9b3",
   "verified_run": 49152526159,
   "verified_host_run": 49152526218,
-  "pin_note": "r82 built and pinned (owner request 2026-12-13, ISSUE-771): cue files more than 8 segments ahead of the TV are answered empty and never queued (596 requests had sent the subtitle worker reading Drive and starved the picture for 90 s), and a video copy over 4 s now logs its wall, thread CPU and source wait time. Release asset digest from the release; runs 49152526159 (framework, airplay-ios.yml) and 49152526218 (host tests and candidate) green on 68d8efd. r81 kept as previous; device acceptance pending."
+  "pin_note": "r83 (owner request 2026-12-20, build 1371 log): an HDR10 film is offered to every receiver as H.264 SDR (setting airplay_sdr_copy_for_hdr, default on); the video init's boxes and the master text are logged for each send; sha256 pending the framework build. r82 kept as previous."
 }
