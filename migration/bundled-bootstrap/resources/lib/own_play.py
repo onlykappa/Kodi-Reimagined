@@ -409,6 +409,20 @@ def page_art(values, info=None, cached_only=False):
     return art, stream_quality.meta_line(info)
 
 
+def peers_only(profile=None, signed_in=None):
+    """Windows: True when no streaming account (AllDebrid, TorBox) is signed in, so a stream can only come from peers and the quality card is not opened."""
+    import os
+    if os.name != 'nt':
+        return False
+    try:
+        if signed_in is None:
+            import debrid_pick
+            signed_in = debrid_pick.signed_in
+        return not signed_in(profile if profile is not None else profile_dir())
+    except Exception:
+        return False
+
+
 def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=None, verb='play', keep=True, seeds=None, dht=None):
     """-> (choose, closer, how): the quality question for own_pipeline.run (DEC-096). Auto select on: no sheet, Best match plays (how 'auto'). An episode whose season already
     has a quality (Keep my quality for a season): that quality without a sheet when it was found, else Best match (how 'kept'). Otherwise the sheet (how 'picked').
@@ -757,7 +771,11 @@ def _main(argv, deps=None):
                 xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
     # The quality card opens before anything else is looked up (the TMDb details, the sources): the tap on Stream is answered at once.
     close_sheet, how = (lambda: None), {'how': 'picked', 'sheet': None}
-    if 'choose' not in deps and values.get('action') in ('own_play', 'play'):
+    if 'choose' not in deps and values.get('action') in ('own_play', 'play') and not ({'pool', 'token', 'resolve'} & set(deps)) and peers_only():
+        # Owner 2026-12-20 (PC): with no streaming account the sources can only go to the peers route, so the quality card only flashed before the peer card.
+        own_pipeline.line(deps.get('log'), 'quality card: not opened (no streaming account on this PC, peers only)')
+        deps['choose'] = None       # no quality question: with no service the sources go straight to the peers route (own_pipeline.run)
+    elif 'choose' not in deps and values.get('action') in ('own_play', 'play'):
         try:
             deps['choose'], close_sheet, how = make_chooser(values, lambda: deps.get('fit'), None, deps.get('log'))
             how['begin']()
