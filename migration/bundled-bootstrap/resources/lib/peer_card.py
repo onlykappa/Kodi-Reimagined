@@ -8,6 +8,7 @@ compose() is pure and tested. Card() is the thin part that reads Elementum's box
 Owner decisions: Details always visible; dropped versions stay on the card; no separate no-VPN page (P2P needs the VPN, the torrent prompt already asks); no "Try again".
 """
 import json
+import os
 import re
 import time
 
@@ -146,7 +147,7 @@ def window_words(s, out, pct, speed, peers):
                     ' \u00b7 '.join(x for x in (s.get('kicker'), s.get('label'), 'version %d of %d' % (s['number'], s['total']) if s.get('total') else '') if x))
     known = ('%d of %d' % (peers[0], peers[1])) if peers else '0'
     if step == 3:
-        tiles = [('Peers', known), ('Speed', _speed(speed) if speed > 0 else 'Working it out'), ('Buffer', '%.0f of %d MB' % (pct * START_MB / 100.0, START_MB))]
+        tiles = [('Peers', known), ('Speed', _speed(speed) if speed > 0 or os.name == 'nt' else 'Working it out'), ('Buffer', '%.0f of %d MB' % (pct * START_MB / 100.0, START_MB))]
     else:
         left = s.get('left')
         tiles = [('Peers found', known), ('Waiting', '%d s' % s.get('waited', 0)), ('Moves on in', ('%d s' % left) if left is not None else '\u2014')]
