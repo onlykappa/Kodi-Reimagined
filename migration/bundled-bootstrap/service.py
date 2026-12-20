@@ -1052,9 +1052,11 @@ def run():
      xbmcgui.Dialog().notification('AirPlay',airplay.SLOW_TEXT,xbmcgui.NOTIFICATION_WARNING,10000)
    import airplay_recover
    def cast_stuck(position):
+    airplay.settle(xbmcgui.Window(10000))
     notices.note('problem','AirPlay: the TV is not receiving',airplay_recover.TEXT)
     xbmcgui.Dialog().notification('AirPlay',airplay_recover.TEXT,xbmcgui.NOTIFICATION_WARNING,10000)
    def cast_dropped(position):
+    airplay.settle(xbmcgui.Window(10000))
     notices.note('problem','AirPlay: the TV connection dropped',airplay_recover.RECONNECT_FAILED)
     xbmcgui.Dialog().notification('AirPlay',airplay_recover.RECONNECT_FAILED,xbmcgui.NOTIFICATION_WARNING,10000)
    def cast_reconnecting(position,number):

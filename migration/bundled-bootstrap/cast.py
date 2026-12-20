@@ -667,6 +667,7 @@ def _send_airplay(xbmc,dialog,player,library,url,title,playing,lib=None,source_o
   outcome=settled;why=airplay.message(lib);ui=FlowUI(xbmc,xbmcgui,dialog,title)
   diagnostics.event(lambda message:xbmc.log(message,xbmc.LOGINFO),'airplay','outcome',outcome='stopped',reason=why)
  lib.kodi_airplay_close();airplay.clear_busy(home);airplay.clear_starting(home)
+ airplay.settle(home)   # also the stage and the card: a failed or stopped cast leaves nothing that still reads as going on (build 1371 log)
  if outcome=='roku_copy' and (ui.canceled() or monitor.abortRequested()):outcome='aborted'
  if outcome=='roku_copy' and roku_copy['host'] and not ui.canceled() and not monitor.abortRequested():
   ui.close()

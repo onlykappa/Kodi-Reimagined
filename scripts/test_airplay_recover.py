@@ -110,6 +110,28 @@ class Wiring(unittest.TestCase):
         diag = (ROOT / 'migration/bundled-bootstrap/resources/lib/airplay_diagnostics.py').read_text(); self.assertIn('recover.observe(player)', diag)
 
 
+class Settle(unittest.TestCase):
+    """Build 1371: after a failed restart the timeline kept printing 'stage opening, native canceled' for a minute (the busy mark lasts 90 s, the stage was never cleared)."""
+    class Window:
+        def __init__(self): self.p = {}
+        def setProperty(self, k, v): self.p[k] = v
+        def getProperty(self, k): return self.p.get(k, '')
+        def clearProperty(self, k): self.p.pop(k, None)
+
+    def test_a_ended_cast_leaves_nothing_that_reads_as_going_on(self):
+        w = self.Window()
+        airplay.mark_busy(w, 1000.0); airplay.mark_starting(w, 1000.0)
+        for k in ('KodiIOS.AirPlay.Stage', 'KodiIOS.AirPlay.Card', 'KodiIOS.AirPlay.Pressed', 'KodiIOS.TV.Starting'): w.setProperty(k, 'x')
+        airplay.settle(w)
+        self.assertFalse(airplay.busy(w, 1001.0)); self.assertFalse(airplay.starting(w, 1001.0))
+        self.assertEqual(w.p, {})
+
+    def test_the_send_flow_and_the_recover_notices_call_it(self):
+        self.assertIn('airplay.settle(home)', (ROOT / 'migration/bundled-bootstrap/cast.py').read_text(encoding='utf-8'))
+        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+        self.assertGreaterEqual(service.count('airplay.settle(xbmcgui.Window(10000))'), 2)
+
+
 if __name__ == '__main__':
     unittest.main()
 
