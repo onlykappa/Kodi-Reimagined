@@ -217,8 +217,9 @@ class Patience:
         now = self.clock()
         if self.began is None:
             self.began = self.moved_at = now
-        if self.files_open is not None and self.pct <= 0 and self._files():
-            return 0.001                      # a season pack: Elementum asks which file; that question is not progress, so the next version gets its turn
+        if self.files_open is not None and self._files():
+            return 0.001                      # a pack: Elementum asks which file; that question is not progress, so the next version gets its turn. Checked even when the engine
+                                              # already shows data (a film with 11 files showed 81 % while its Files list sat on screen for 20 s, PC 2026-12-20, build 7f0811ea)
         pct = self._pct()
         if pct > self.pct:
             self.pct, self.moved_at = pct, now
@@ -278,6 +279,12 @@ def stream_best(candidates, request, playback, home, gate, health=None, force=Fa
         # PC 2026-12-19: 3 of 4 versions of an episode were season packs; Elementum opened its raw "Files:" list for them and the loop counted that as waiting until time ran out.
         import peer_download
         candidates, _limit = peer_download.for_one_episode(list(candidates or ()), log=lambda text: note and note(text))
+    if os.name == 'nt':
+        try:   # the Files: question Elementum asks for a torrent with several videos is answered from this (file_pick, Windows)
+            import file_pick
+            file_pick.publish(home, request)
+        except Exception:
+            pass
     ranked = rank(candidates, wanted_quality, health)[:MAX_TRIES]
     trace.mark('p2p', 'ranked', tries=len(ranked), of=len(candidates), wanted=wanted_quality or '-')
     if not ranked:

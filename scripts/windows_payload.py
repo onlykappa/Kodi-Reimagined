@@ -59,6 +59,33 @@ def add_burst(addons,receipts):
     receipts.append({'id':spec['id'],'version':spec['version'],'sha256':spec['sha256'],'kind':'zip'})
 
 
+FILE_PICK_HOOK = (b"        try:  # KODI-REIMAGINED-FILE-PICK: the app answers Elementum's Files: list (migration/windows/file_pick.py)\n"
+                  b"            import sys as _sys\n"
+                  b"            import os as _os\n"
+                  b"            import xbmcaddon as _xa\n"
+                  b"            _lib = _os.path.join(_xa.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib')\n"
+                  b"            if _lib not in _sys.path:\n"
+                  b"                _sys.path.append(_lib)\n"
+                  b"            import file_pick\n"
+                  b"            _pick = file_pick.rpc_choice(title, items, getLocalizedLabel(title))\n"
+                  b"            if _pick is not None:\n"
+                  b"                return _pick\n"
+                  b"        except Exception as _error:\n"
+                  b"            xbmc.log('Kodi iOS p2p: file pick failed: %r' % (_error,), xbmc.LOGWARNING)\n")
+FILE_PICK_PATCHES = (b"    def Dialog_Select(self, title, items):\n", b"    def Dialog_Select_With_Options(self, title, items, autoclose, preselect):\n")
+
+
+def patch_file_pick(addons):
+    """Owner 2026-12-20: Elementum's raw "Files:" list (a film with featurettes, a season pack) must never show. Its two select calls ask file_pick first.
+    The bootstrap's folder comes from Kodi (portable builds keep add-ons next to kodi.exe, not under special://home: the first try missed it on the PC)."""
+    path = addons / 'plugin.video.elementum/resources/site-packages/elementum/rpc.py'
+    data = path.read_bytes()
+    for head in FILE_PICK_PATCHES:
+        assert data.count(head) == 1, 'Unexpected Elementum rpc.py: ' + head.decode()
+        data = data.replace(head, head + FILE_PICK_HOOK)
+    path.write_bytes(data)
+
+
 def desktop_resolutions(extension):
     """Keep one screen shape, 1920 x 1080. The phone skin also declares 3:2, 4:3, 16:10 and wider shapes (narrower or wider than 1920 units with the same pages);
     on a 3:2 window such as a Surface Kodi picked the 1620-wide one and every page, laid out 1920 wide, was cut off at the right edge (owner, 2026-12-10).
@@ -122,6 +149,7 @@ def build(output):
     add_showcache(addons)
     shutil.copy2(ROOT/'migration/windows/native_open.py',boot/'resources/lib/native_open.py')
     shutil.copy2(ROOT/'migration/windows/app_state.py',boot/'resources/lib/app_state.py')   # DEC-WIN-003: no UIKit state on Windows
+    shutil.copy2(ROOT/'migration/windows/file_pick.py',boot/'resources/lib/file_pick.py')   # answers Elementum's Files: list (patch_file_pick)
     # The complete upstream Windows client owns its callback and native daemon.
     spec=json.loads((ROOT / 'migration/windows/elementum.json').read_text())
     data=review.fetch(spec['url'])
@@ -142,6 +170,7 @@ def build(output):
         if node.get('id')=='remote_port':node.set('default','18220')
         if node.get('id')=='local_port':node.set('default','18221')
     tree.write(settings,encoding='utf-8',xml_declaration=True)
+    patch_file_pick(addons)
     receipts.append({'id':'plugin.video.elementum',**spec})
     from fetch_elementum_inputs import git_modules
     native_lock=json.loads((ROOT / 'migration/elementum-ios/source-lock.json').read_text())

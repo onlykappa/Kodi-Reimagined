@@ -235,9 +235,19 @@ class FilesListIsNotWaiting(unittest.TestCase):
   self.assertLess(w(),1);self.assertIn('file list',w.reason())
   import peer_card;self.assertEqual(peer_card.classify(w.reason())[0],'pack')
   self.assertIn('season pack',peer_card.why_words('pack'))
- def test_data_arriving_is_never_cut_by_it(self):
-  h=Home();clk=Clock();w=p2p.Patience(h,90,clk,files_open=lambda:True);h.setProperty('IOSTorrent.Pct','10');w.pct=5
+ def test_a_files_list_on_screen_ends_the_try_even_when_the_engine_shows_data(self):
+  # PC 2026-12-20 (Night of the Living Dead, 11 files): the engine said 81 % while the Files list sat on screen; the try ran on 20 s to "buffer stalled".
+  h=Home();clk=Clock();open_=[False];w=p2p.Patience(h,90,clk,files_open=lambda:open_[0]);h.setProperty('IOSTorrent.Pct','81');w();open_[0]=True;clk.t=3
+  self.assertLess(w(),1);self.assertIn('file list',w.reason())
+ def test_data_arriving_is_not_cut_when_no_list_is_open(self):
+  h=Home();clk=Clock();w=p2p.Patience(h,90,clk,files_open=lambda:False);h.setProperty('IOSTorrent.Pct','10');w.pct=5
   self.assertGreater(w(),1)
+ def test_windows_publishes_what_the_files_question_is_about(self):
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/windows'))
+  clk,player,pb=setup([]);h=Home()
+  with patch.object(p2p.os,'name','nt'):
+   with self.assertRaises(c.Outcome):p2p.stream_best([cand(1)],dict(REQ,media_type='movie',title='Night of the Living Dead',year=1968),pb,h,lambda:None,clock=clk)
+  self.assertIn('Night of the Living Dead',h.getProperty('IOSTorrent.Want'))
  def test_not_on_the_phone(self):
   with patch.object(p2p.os,'name','posix'):self.assertIsNone(p2p.Patience(Home(),90,Clock()).files_open)
 
