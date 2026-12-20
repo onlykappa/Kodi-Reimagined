@@ -1608,6 +1608,10 @@ def video_info(original):
   'title=$ESCINFO[ListItem.Title],year=$INFO[ListItem.Year])')
  fact=lambda y,name,value,vis:(label(SIDE,y,230,56,name,'p_cap',DIM,'left','<visible>%s</visible>'%vis)+label(SIDE+250,y,w-250,56,value,'p_cap',WHITE,'left','<visible>%s</visible>'%vis))
  has=lambda i:'!String.IsEmpty(%s)'%i
+ to_show=[('','Close'),('String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)'),
+   ('!String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=$INFO[ListItem.Property(tvshow.tmdb_id)],return)')]
+ # The same actions run the moment the button takes focus, which the page's onload asks for: a show has no details page of its own, it opens the show.
+ focus_go=''.join('<onfocus%s>%s</onfocus>'%(' condition="%s"'%e(c) if c else '',e(a)) for c,a in to_show)
  body=('<controls>'+backdrop()+
   '<control type="grouplist" id="5100"><left>0</left><top>0</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
   '<itemgap>10</itemgap><usecontrolcoords>true</usecontrolcoords><onup>8</onup>'%WIDTH+
@@ -1621,8 +1625,7 @@ def video_info(original):
   label(SIDE,906,w,52,'$VAR[Portrait_Info_Meta]','p_foot',GREY,'left')+
   pill_button(8,SIDE,990,half,124,'Play',[],'primary',MEDIA+'play.png','<visible>%s</visible><onright>9011</onright><onfocus>%s</onfocus>'%(movie,e(sync)),inline=True)+
   pill_button(9011,SIDE+half+24,990,half,124,'Download',[('',download)],'solid',ICONS+'download.png','<visible>%s + System.HasAddon(plugin.video.elementum)</visible><onleft>8</onleft><onup>8</onup>'%movie,inline=True)+
-  pill_button(9010,SIDE,990,w,124,'Episodes',[('','Close'),('String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)'),
-   ('!String.IsEqual(ListItem.DBType,tvshow)','ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=$INFO[ListItem.Property(tvshow.tmdb_id)],return)')],'primary','tv.png','<visible>%s</visible>'%go_show,inline=True)+
+  pill_button(9010,SIDE,990,w,124,'Episodes',to_show,'primary','tv.png','<visible>%s</visible>%s'%(go_show,focus_go),inline=True)+
   # Watched, Favourite and Source as round buttons with a name under each (owner, 2026-12-12: no add-to-list button, Favourites is the list).
   action_strip(1136,state,'!String.IsEqual(ListItem.DBType,tvshow)','<onup>8</onup>','<ondown>5100</ondown>')+
   '</control>'+
@@ -1634,7 +1637,9 @@ def video_info(original):
   ''.join(info_row(n,key,title,land) for n,(key,title,_,_,_,land) in enumerate(INFO_ROWS))+
   '<control type="image"><height>200</height><texture /></control></control>'+
   circle_button(9001,SIDE,36,108,'xmark.png','Close')+'</controls>')
- return window(original,body,'8')
+ # Owner 2026-12-20: "tv show details make no sense but movie details do": Details on a show, or on an episode that names its show, opens the show's page (what the
+ # Episodes button does); movies keep this page.
+ return window(original,body,'8','<onload condition="%s">SetFocus(9010)</onload>'%e(go_show))
 
 def centered_dialog(original,body,default):
  """Dimmed screen (tap outside to close) with a card in the middle."""

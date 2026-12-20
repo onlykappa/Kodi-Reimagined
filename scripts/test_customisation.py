@@ -363,6 +363,13 @@ class ShowDetails(unittest.TestCase):
   self.assertTrue(lines[2][1].startswith('$INFO[ListItem.Duration(mins),,m]'))          # no year, no genre: the duration leads, with no dot before it
   self.assertTrue(lines[0][1].startswith('$INFO[ListItem.Year]'))
 
+ def test_details_on_a_show_or_an_episode_opens_the_show_page_and_movies_keep_the_page(self):
+  # Owner 2026-12-20: "tv show details make no sense but movie details do". Seen in the desktop rig: the page closed and the show's page was asked for.
+  self.assertIn('<onload condition=',self.page);self.assertIn('SetFocus(9010)',self.page)
+  start=self.page.index('id="9010"');button=self.page[start:self.page.index('</control>',start)]
+  self.assertIn('<onfocus>Close</onfocus>',button)
+  self.assertIn('tvshow.tmdb_id',button)
+
  def test_a_show_title_comes_from_the_show_when_the_item_is_an_episode(self):
   self.assertIn('Portrait_Info_Title',portrait.info_meta_variables())
 
