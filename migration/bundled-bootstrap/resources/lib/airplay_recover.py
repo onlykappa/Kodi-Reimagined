@@ -73,10 +73,14 @@ class Recover:
         # A restart starts a new generation: the same cast, so the counters stay; a different cast starts clean once it has been idle.
         self.generation = player.get('generation')
         position = float(player.get('position') or 0)
-        if self.position is None or abs(position - self.position) > MOVED:
+        first = self.position is None
+        if first or abs(position - self.position) > MOVED:
             self.position = position
             self.still_since = now
-            self.moving_since = self.moving_since or now
+            # The first look at a cast is not movement. Owner log 2026-12-19 (build 1366): a cast whose TV never got past 0.0 s counted as "playing" from its first sample, so when
+            # the route ended 20 s later it was treated as a healthy cast that dropped ("the TV route ended at 0.0 s while playing") and started again on the same failing stream.
+            if not first:
+                self.moving_since = self.moving_since or now
             self.waited = False
             if self.restarts and self.moving_since is not None and now - self.moving_since >= HEALTHY:
                 self.restarts, self.told, self.restarted_at = 0, False, None   # it works: the next stall may be restarted again

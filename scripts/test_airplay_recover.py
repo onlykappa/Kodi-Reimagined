@@ -137,6 +137,22 @@ class Reconnect(unittest.TestCase):
         self.clock.t += 5
         self.assertIsNone(self.guard.observe(sample(1020.0, external=0)))
 
+    def test_a_cast_that_never_moved_off_its_first_position_is_not_a_healthy_cast(self):
+        # Owner log 2026-12-19 (build 1366): "the TV route ended at 0.0 s while playing; starting the stream on the TV again". The first look at a cast used to count as
+        # movement, so a start whose TV never left 0.0 s and was looked at again 20 s or more later (the route ending in between) was reconnected as if it had played.
+        self.guard.observe(sample(0.0))
+        self.clock.t += r.PLAYED + 5
+        self.assertIsNone(self.guard.observe(sample(0.0, external=0)))
+        self.assertEqual((self.actions, self.said), ([], []))
+
+    def test_a_cast_that_moved_even_a_little_and_then_drops_is_still_reconnected(self):
+        self.guard.observe(sample(0.0))
+        for i in range(1, 6):
+            self.clock.t += 5
+            self.guard.observe(sample(float(i) * 5))
+        self.clock.t += 5
+        self.assertEqual(self.guard.observe(sample(26.0, external=0)), 'reconnect')
+
     def test_the_person_closing_it_is_never_reconnected(self):
         self.play(60)
         self.clock.t += 5
