@@ -318,7 +318,8 @@ def run(candidates, engine, state, magnet_of, cancel=lambda: False, clock=time.m
 def _failed_words(kind, why):
     if kind == ENGINE_DOWN:
         return 'The download engine did not answer. Try again in a moment.'
-    return "Couldn't find anyone sharing it. A VPN can block people from reaching this phone: try another version, or sign in to AllDebrid."
+    device = 'PC' if os.name == 'nt' else 'phone'      # PC 2026-12-20: the toast on Windows said "this phone"
+    return "Couldn't find anyone sharing it. A VPN can block people from reaching this %s: try another version, or sign in to AllDebrid." % device
 
 
 # ---- the phone: Download with nothing signed in -------------------------------------------------------------------------------------------------------------------

@@ -237,6 +237,16 @@ class LibraryRow(unittest.TestCase):
         self.assertEqual(pd.for_library(path, clock=lambda: 505.0), [])
 
 
+class FailedWords(unittest.TestCase):
+    def test_the_failed_toast_says_pc_on_windows_and_phone_elsewhere(self):
+        # PC 2026-12-20: "A VPN can block people from reaching this phone" on a Windows PC.
+        from unittest.mock import patch
+        with patch.object(pd.os, 'name', 'nt'):
+            self.assertIn('reaching this PC', pd._failed_words(pd.NONE, ''))
+        with patch.object(pd.os, 'name', 'posix'):
+            self.assertIn('reaching this phone', pd._failed_words(pd.NONE, ''))
+
+
 if __name__ == '__main__':
     unittest.main()
 
