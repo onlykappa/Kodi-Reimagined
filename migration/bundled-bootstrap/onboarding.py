@@ -43,13 +43,36 @@ def run():
             if self.stop.is_set():return
             if os.name == 'nt':
                 self.states['subtitles'] = 'done' if self.subtitle_key() else 'todo'
+                saved = self.home_saved()
+                self.states['home'] = 'done' if saved else 'todo'
+                self.setProperty('homesub', 'Saved on this PC \u00b7 %s. Peers see your VPN, not home.' % saved if saved else '')
             for n, key in enumerate(KEYS):
                 self.setProperty('done.%d' % n, 'true' if self.states.get(key) == 'done' else '')
                 self.setProperty('sub.%d' % n, 'true' if self.states.get(key) == 'subscribe' else '')   # signed in but AllDebrid has no subscription: the row says so and the button moves on
-            self.next_key = next((key for key in (page.RECOMMENDED if os.name == 'nt' else page.KEYS) if self.states.get(key) not in ('done', 'subscribe')), None)
-            name = {'drive':'Google Drive', 'alldebrid':'Streaming', 'trakt':'Trakt', 'notify':'Notifications', 'subtitles':'Subtitles'}
+            self.next_key = next((key for key in (page.RECOMMENDED_WINDOWS if os.name == 'nt' else page.KEYS) if self.states.get(key) not in ('done', 'subscribe')), None)
+            name = {'drive':'Google Drive', 'alldebrid':'Streaming', 'trakt':'Trakt', 'notify':'Notifications', 'subtitles':'Subtitles', 'home':'Home network'}
             self.setProperty('primary', 'Start with Google Drive' if self.next_key == 'drive' else
                              'Continue with ' + name[self.next_key] if self.next_key else ('Done' if os.name == 'nt' else 'Start watching'))
+
+        def home_saved(self):
+            """The date the home network was saved ('19 Dec'), or '' when it is not saved."""
+            try:
+                import datetime, vpn_check
+                address, when = vpn_check.load_home(folder.rstrip('/\\'))
+                if not address:return ''
+                day = datetime.datetime.fromtimestamp(when) if when else None
+                return '%d %s' % (day.day, day.strftime('%b')) if day else 'earlier'
+            except Exception:return ''
+
+        def open_home(self, saved):
+            """The row opens the learn card, or once saved the 'Your addresses' card (Show addresses, Check again, Forget home network)."""
+            try:
+                import peer_window, vpn_flow
+                profile = folder.rstrip('/\\')
+                if saved:vpn_flow.addresses(profile, peer_window.info)
+                else:vpn_flow.learn(profile, peer_window.info)
+            except Exception as error:xbmc.log('Kodi Windows welcome: home network card: ' + type(error).__name__, xbmc.LOGWARNING)
+            self.refresh()
 
         def subtitle_key(self):
             try:
@@ -78,6 +101,8 @@ def run():
             if key is None:
                 if ident == 9200:self.finish()
                 return
+            if key == 'home':
+                threading.Thread(target=self.open_home, args=(self.states.get(key) == 'done',), daemon=True).start();return
             if self.states.get(key) == 'done':return
             if self.states.get(key) == 'subscribe':
                 import setup_items

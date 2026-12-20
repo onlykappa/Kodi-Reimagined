@@ -1564,12 +1564,37 @@ class FirstRunDesktop(unittest.TestCase):
         return {c.get('id') for c in root.iter('control') if c.get('id')}
 
     def test_checklist_keeps_its_ids_and_fills_the_window_in_two_panes(self):
-        self.assertTrue({'9100', '9101', '9102', '9103', '9104', '9200', '9201'} <= self.ids(self.root))
+        self.assertTrue({'9100', '9101', '9102', '9103', '9104', '9105', '9200', '9201'} <= self.ids(self.root))
         self.assertLess(onboarding.MARGIN + onboarding.LEFT_W, onboarding.CARD_L)
         self.assertLessEqual(onboarding.CARD_L + onboarding.CARD_W, 1920 - onboarding.MARGIN)
-        # RECOMMENDED (2 rows) and OPTIONAL (3 rows), each with a heading, fit the 1080 window
-        total = onboarding.TOP + 2 * (onboarding.HEAD_H + 6) + 5 * onboarding.ROW_H + onboarding.GROUP_GAP
+        # RECOMMENDED (2 rows), PRIVATE STREAMING (1 row) and OPTIONAL (3 rows), each with a heading, fit the 1080 window
+        total = onboarding.TOP + 3 * (onboarding.HEAD_H + 6) + 6 * onboarding.ROW_H + 2 * onboarding.GROUP_GAP
         self.assertLessEqual(total, 1080 - 40)
+
+    def test_private_streaming_section_sits_between_recommended_and_optional_with_the_home_network_row(self):
+        text = self.check
+        self.assertLess(text.index('RECOMMENDED'), text.index('PRIVATE STREAMING'))
+        self.assertLess(text.index('PRIVATE STREAMING'), text.index('OPTIONAL'))
+        self.assertIn('NEW', text)
+        self.assertIn('Home network', text)
+        self.assertIn('Learn \u203a', text)
+        self.assertIn('Saved \u2713', text)                 # shown once the home address is saved
+        self.assertIn('Window.Property(homesub)', text)     # "Saved on this PC · 19 Dec. Peers see your VPN, not home."
+        self.assertEqual(onboarding.GROUPS[1], ('PRIVATE STREAMING', 2, 3))
+        self.assertEqual(onboarding.ROWS[onboarding.HOME][0], 'Home network')
+
+    def test_left_text_says_three_things_and_explains_the_home_network_step(self):
+        self.assertIn('Three things are recommended: a place for your library, a streaming account and your home network.', self.check)
+        self.assertNotIn('Two things are recommended', self.check)
+        self.assertIn('The home network step lets the app check that your VPN is on before it streams from peers.', self.check)
+
+    def test_checklist_keys_match_the_rows(self):
+        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        import onboarding_page
+        self.assertEqual(len(onboarding_page.KEYS_WINDOWS), len(onboarding.ROWS))
+        self.assertEqual(onboarding_page.KEYS_WINDOWS[onboarding.HOME], 'home')
+        self.assertEqual(onboarding_page.RECOMMENDED_WINDOWS, ('drive', 'alldebrid', 'home'))
+        self.assertEqual(onboarding_page.KEYS, ('drive', 'alldebrid', 'trakt', 'notify'))   # the phone's page is unchanged
 
     def test_checklist_keyboard_walks_steps_and_buttons(self):
         nav = {n.get('id'): {t: n.findtext(t) for t in ('onup', 'ondown', 'onleft', 'onright')} for n in self.root.iter('control') if n.get('id') in ('9100', '9101', '9103', '9200', '9201')}

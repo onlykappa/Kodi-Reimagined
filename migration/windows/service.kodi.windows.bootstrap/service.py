@@ -744,7 +744,7 @@ def run():
         xbmc.log('Kodi Windows Elementum: download folder not set: ' + type(error).__name__, xbmc.LOGWARNING)
     try:   # the home-network card (board vpn-home-network.png, owner 2026-12-19): once Home has been quiet for a while, only while no home network is saved (vpn_flow.due)
         import threading
-        threading.Thread(target=_home_network_card, args=(xbmc, monitor), daemon=True).start()
+        pass   # the card no longer pops up over Home: it is the Private streaming row of Set up Kodi (board signin-home-network, 2026-12-20)
     except Exception as error:
         xbmc.log('Kodi Windows VPN card: not started: ' + type(error).__name__, xbmc.LOGWARNING)
     exit_guard(xbmc, monitor)

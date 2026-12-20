@@ -216,4 +216,58 @@ class Screen(unittest.TestCase):
             self.assertFalse(state.pending(folder));self.assertFalse(home.getProperty('KodiIOS.OnboardingOpen'))
 
 
+@unittest.skipUnless(__import__('os').name == 'nt', 'the Private streaming row is Windows only')
+class HomeNetworkRow(unittest.TestCase):
+    """Set up Kodi on the PC: Private streaming > Home network (board signin-home-network, 2026-12-20)."""
+
+    def run_page(self, saved_at, press):
+        import vpn_check, vpn_flow, peer_window, setup_state, tool_windows
+        seen, calls, props = {}, [], {}
+        class Window:
+            def __init__(self):self.props = {};self.closed = False
+            def getProperty(self, key):return self.props.get(key, '')
+            def setProperty(self, key, value):self.props[key] = value
+            def clearProperty(self, key):self.props.pop(key, None)
+            def close(self):self.closed = True
+        home = Window()
+        class Now:     # runs the row's worker at once instead of on a thread
+            def __init__(self, target=None, args=(), daemon=None, **kw):self.target, self.args = target, args
+            def start(self):
+                if getattr(self.target, '__name__', '') == 'open_home':self.target(*self.args)
+        def show(cls, xml):
+            w = cls();w.onInit()
+            seen['done'] = w.props.get('done.2');seen['sub'] = w.props.get('homesub');seen['primary'] = w.props.get('primary')
+            if press:w.onClick(9102)
+            w.stop.set()
+        with tempfile.TemporaryDirectory() as folder:
+            xbmc = types.SimpleNamespace(executebuiltin=calls.append, log=lambda *a:None, LOGWARNING=2)
+            gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
+            with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcaddon':types.SimpleNamespace(), 'xbmcvfs':types.SimpleNamespace(translatePath=lambda _:folder)}), \
+                 patch.object(setup_state, 'gather', return_value={'drive':'done', 'alldebrid':'done'}), patch.object(tool_windows, 'show', show), \
+                 patch.object(vpn_check, 'load_home', return_value=('203.0.113.9', saved_at) if saved_at else ('', 0.0)), \
+                 patch.object(vpn_flow, 'learn', side_effect=lambda *a:calls.append('learn')), patch.object(vpn_flow, 'addresses', side_effect=lambda *a:calls.append('addresses')), \
+                 patch.object(onboarding.threading, 'Thread', Now):
+                onboarding.run()
+        return seen, calls
+
+    def test_not_saved_the_row_offers_learn_and_the_button_continues_with_it(self):
+        seen, calls = self.run_page(0, True)
+        self.assertEqual((seen['done'], seen['sub']), ('', ''))
+        self.assertEqual(seen['primary'], 'Continue with Home network')
+        self.assertEqual(calls, ['learn'])                       # the same card as before, now opened from the row
+
+    def test_saved_the_row_is_ticked_with_the_date_and_opens_your_addresses(self):
+        import datetime
+        when = datetime.datetime(2026, 12, 19, 18, 30).timestamp()
+        seen, calls = self.run_page(when, True)
+        self.assertEqual(seen['done'], 'true')
+        self.assertEqual(seen['sub'], 'Saved on this PC \u00b7 19 Dec. Peers see your VPN, not home.')
+        self.assertEqual(seen['primary'], 'Done')
+        self.assertEqual(calls, ['addresses'])
+
+    def test_the_phones_checklist_is_unchanged(self):
+        self.assertEqual(page.KEYS, ('drive', 'alldebrid', 'trakt', 'notify'))
+        self.assertNotIn('home', page.KEYS)
+
+
 if __name__ == '__main__':unittest.main()

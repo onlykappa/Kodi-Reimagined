@@ -2,8 +2,9 @@
 WINDOW = 'IOSOnboarding.xml'
 KEYS = ('drive', 'alldebrid', 'trakt', 'notify')
 # Windows (owner-approved mockup 2026-12-13): Trakt, Subtitles and Notifications are OPTIONAL; only the first RECOMMENDED keys decide the button and Done.
-KEYS_WINDOWS = ('drive', 'alldebrid', 'trakt', 'subtitles', 'notify')   # Notifications on the PC: a Windows notice; the row sends a test one (windows_toast)
+KEYS_WINDOWS = ('drive', 'alldebrid', 'home', 'trakt', 'subtitles', 'notify')   # Notifications on the PC: a Windows notice; the row sends a test one (windows_toast)
 RECOMMENDED = ('drive', 'alldebrid')
+RECOMMENDED_WINDOWS = ('drive', 'alldebrid', 'home')   # the PC also recommends saving the home network (Private streaming, board signin-home-network 2026-12-20)
 
 
 def page(p):
