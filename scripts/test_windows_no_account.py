@@ -22,5 +22,11 @@ class PcStopsOnNoAccount(unittest.TestCase):
         self.assertIn('RuntimeError(PC_NO_ACCOUNT)', text)
 
 
+class PromptLog(unittest.TestCase):
+    def test_the_pc_prompt_log_line_does_not_print_the_phones_vpn_hint(self):
+        text = (root / 'migration/bundled-bootstrap/resources/lib/torrent_prompt.py').read_text(encoding='utf-8')
+        self.assertIn("'the PC card checks the VPN' if os.name == 'nt' else vpn_hint.line(found)", text)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -62,7 +62,8 @@ def ask(found, dialog, log=lambda text: None, stream=False, clock=None):
         log('torrent prompt: not asked again; the person said yes %d s ago (another script)' % (time.time() - said))
         return True
     text, yes = message(found, stream)
-    log('torrent prompt: asked (%s)%s' % (vpn_hint.line(found), ' to stream' if stream else ''))
+    # On the PC the card runs the real VPN check, so the phone's hint line would only say 'cannot tell' (owner log 2026-12-20: the card said VPN on)
+    log('torrent prompt: asked (%s)%s' % ('the PC card checks the VPN' if os.name == 'nt' else vpn_hint.line(found), ' to stream' if stream else ''))
     answer = None
     if os.name == 'nt':      # Windows: the app's own card (peer_window.py, board p2p-dialogs.png), for a stream and for a download; the words are the same ones
         import peer_window
