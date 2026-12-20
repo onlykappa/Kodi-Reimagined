@@ -1,5 +1,6 @@
 """Peer download (ISSUE-742): the swarm loop for a Download with nothing signed in, against a fake engine. No Kodi, no network."""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -78,6 +79,8 @@ class Loop(unittest.TestCase):
         engine = FakeEngine(self.clock, appears={H2: 2}, data={H2: 5})
         kind, got = self.run_loop(engine, [item(H1, peers=12), item(H2, peers=4)])
         self.assertEqual((kind, got['torrent_hash']), (pd.STARTED, H2))
+        if os.name == 'nt':   # only the started one is the app's download; the dropped one is not remembered
+            self.assertEqual(pd.added(pd.added_path(self.state.path)), [H2.lower()])
         self.assertEqual(engine.dropped, [H1])
         self.assertTrue(any('try 1 of 2' in n and 'none' in n for n in self.notes))
 
@@ -134,6 +137,22 @@ class Loop(unittest.TestCase):
         rows = [item('%040x' % n) for n in range(1, 10)]
         self.run_loop(engine, rows)
         self.assertLessEqual(len(engine.started), pd.MAX_TRIES)
+
+
+class Added(unittest.TestCase):
+    """Windows: the hashes of the peer downloads the app started, so Elementum's "Keep downloading?" keeps those going (file_pick.confirm_answer)."""
+    def test_remembered_newest_last_without_repeats_and_capped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pd.added_path(Path(folder) / pd.STATE_NAME)
+            self.assertEqual(pd.added(path), [])
+            for n in range(pd.ADDED_KEEP + 5):
+                pd.remember_added(path, '%040x' % n)
+            pd.remember_added(path, '%040x' % 7)
+            pd.remember_added(path, '')
+            kept = pd.added(path)
+            self.assertEqual(len(kept), pd.ADDED_KEEP)
+            self.assertEqual(kept[-1], '%040x' % 7)
+            self.assertEqual(kept.count('%040x' % 7), 1)
 
 
 class Words(unittest.TestCase):

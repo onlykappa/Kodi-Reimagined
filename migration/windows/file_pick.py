@@ -186,6 +186,52 @@ class QuietProgress:
     hide = close
 
 
+KEEP_DOWNLOADING, DELETE_FILES = '30146', '30269'      # Elementum: "Keep downloading '%s'?", "Delete downloaded files '%s'?"
+
+
+def confirm_answer(message, localized, names_to_ids, app_added):
+    """Elementum's play-stop questions, answered by the app's rules (owner 2026-12-20: no Elementum boxes). -> 1 yes, 0 no, None for any other question.
+    Keep downloading: yes only for a peer download this app started (its hash is in `app_added`); a stream, or anything the app did not start, stops.
+    Delete downloaded files: always no. Streams and the app's downloads share Videos\\Kodi Downloads, so a delete could take a film the person downloaded."""
+    raw, text = str(message or ''), str(localized or '')
+    if DELETE_FILES in raw or text.lower().startswith('delete downloaded files'):
+        return 0
+    if not (KEEP_DOWNLOADING in raw or text.lower().startswith('keep downloading')):
+        return None
+    found = re.search(r"'(.*)'", text)
+    name = found.group(1) if found else (raw.split(';;', 1)[1] if ';;' in raw else '')
+    ident = names_to_ids.get(name.strip().lower(), '')
+    return 1 if ident and ident in app_added else 0
+
+
+def rpc_confirm(title, message, localized):
+    """Elementum's Dialog_Confirm hooks: 1 / 0 to answer, None to let Kodi ask."""
+    import xbmc
+    raw, text = str(message or ''), str(localized or '')
+    if not (KEEP_DOWNLOADING in raw or DELETE_FILES in raw or text.lower().startswith(('keep downloading', 'delete downloaded files'))):
+        return None
+    names = {}
+    app_added = set()
+    if KEEP_DOWNLOADING in raw or text.lower().startswith('keep downloading'):
+        try:
+            import urllib.request
+            rows = json.loads(urllib.request.urlopen('http://127.0.0.1:18220/torrents/list', timeout=3).read().decode('utf-8'))
+            names = {str(r.get('name') or '').strip().lower(): str(r.get('id') or '').lower() for r in rows if isinstance(r, dict)}
+        except Exception:
+            pass
+        try:
+            import xbmcvfs
+            import peer_download
+            from pathlib import Path
+            app_added = set(peer_download.added(Path(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/' + peer_download.ADDED_NAME))))
+        except Exception:
+            pass
+    answer = confirm_answer(raw, text, names, app_added)
+    xbmc.log('Kodi iOS p2p: engine question %s answered %s' % ('delete files' if DELETE_FILES in raw or text.lower().startswith('delete') else 'keep downloading',
+                                                            'yes' if answer else 'no'), xbmc.LOGINFO)
+    return answer
+
+
 def rpc_choice(title, items, localized=''):
     """Elementum's Dialog_Select hook: an index to answer with, or None to let Kodi show the list."""
     if not (is_files_question(title) or is_files_question(localized)):

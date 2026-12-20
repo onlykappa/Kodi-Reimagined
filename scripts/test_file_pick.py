@@ -102,6 +102,8 @@ class Hook(unittest.TestCase):
                b"    def Dialog_Select(self, title, items):\n        dialog = xbmcgui.Dialog()\n        return dialog.select(getLocalizedLabel(title), items)\n\n"
                b"    def Dialog_Select_With_Options(self, title, items, autoclose, preselect):\n        dialog = xbmcgui.Dialog()\n"
                b"        return dialog.select(getLocalizedLabel(title), items, autoclose, preselect)\n\n"
+               b"    def Dialog_Confirm(self, title, message):\n        dialog = xbmcgui.Dialog()\n        return int(dialog.yesno(title, message))\n\n"
+               b"    def Dialog_Confirm_With_Timeout(self, title, message, focused, timeout):\n        dialog = xbmcgui.Dialog()\n        return int(dialog.yesno(title, message))\n\n"
                b"    def DialogProgress_Create(self, *args, **kwargs):\n        dialog = xbmcgui.DialogProgress()\n        return str(id(dialog))\n")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'plugin.video.elementum/resources/site-packages/elementum/rpc.py'
@@ -116,6 +118,8 @@ class Hook(unittest.TestCase):
         self.assertNotIn('special://home', text)
         self.assertIn('file pick failed', text)
         self.assertEqual(text.count('file_pick.QuietProgress()'), 1)
+        self.assertEqual(text.count('file_pick.rpc_confirm(title, message, getLocalizedLabel(message))'), 2)
+        self.assertLess(text.index('rpc_confirm'), text.index('int(dialog.yesno(title, message))'))
         self.assertLess(text.index('QuietProgress'), text.index('dialog = xbmcgui.DialogProgress()'))
 
     def test_the_engines_buffering_box_answers_without_showing(self):
@@ -146,6 +150,28 @@ class Hook(unittest.TestCase):
         self.assertTrue(paused.iscanceled())
         box.close()
         box.hide()
+
+class EngineQuestions(unittest.TestCase):
+    """Owner 2026-12-20: Elementum asked "Keep downloading '<torrent>'? Yes (5 seconds) / No" after a stop. The app answers by its own rules."""
+    NAME = 'Plan 9 From Outer Space (1957) [1080p] [BluRay] [YTS.MX]'
+
+    def test_a_stream_stops_downloading(self):
+        ids = {self.NAME.lower(): 'a' * 40}
+        self.assertEqual(fp.confirm_answer('LOCALIZE[30146];;' + self.NAME, "Keep downloading '%s'?" % self.NAME, ids, set()), 0)
+
+    def test_a_peer_download_the_app_started_keeps_going(self):
+        ids = {self.NAME.lower(): 'a' * 40}
+        self.assertEqual(fp.confirm_answer('LOCALIZE[30146];;' + self.NAME, "Keep downloading '%s'?" % self.NAME, ids, {'a' * 40}), 1)
+
+    def test_an_unknown_torrent_is_not_kept(self):
+        self.assertEqual(fp.confirm_answer('LOCALIZE[30146];;x', "Keep downloading 'x'?", {}, {'a' * 40}), 0)
+
+    def test_files_are_never_deleted(self):
+        self.assertEqual(fp.confirm_answer('LOCALIZE[30269];;' + self.NAME, "Delete downloaded files '%s'?" % self.NAME, {}, set()), 0)
+
+    def test_other_questions_are_left_to_kodi(self):
+        self.assertIsNone(fp.confirm_answer('LOCALIZE[30100]', 'Something else?', {}, set()))
+
 
 if __name__ == '__main__':
     unittest.main()

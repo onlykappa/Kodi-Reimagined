@@ -196,6 +196,35 @@ def read(path, clock=time.time):
     return data if data.get('stage') in ('finding', 'failed') else {}
 
 
+ADDED_NAME = 'peer-downloads-added.json'
+ADDED_KEEP = 200
+
+
+def added_path(state_path):
+    return state_path.parent / ADDED_NAME
+
+
+def remember_added(path, info_hash):
+    """The info hashes of the peer downloads this app started (newest last, at most ADDED_KEEP). Kept on the PC only, never logged."""
+    if not info_hash:
+        return
+    hashes = [h for h in added(path) if h != info_hash] + [info_hash]
+    try:
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(hashes[-ADDED_KEEP:]), encoding='utf-8')
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
+def added(path):
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    return [str(h).lower() for h in data if isinstance(h, str)] if isinstance(data, list) else []
+
+
 def cancel_path(path):
     return path.with_suffix('.cancel')
 
@@ -299,6 +328,8 @@ def run(candidates, engine, state, magnet_of, cancel=lambda: False, clock=time.m
             if note and engine.fields:
                 note('peer download: engine fields ' + ' '.join(engine.fields))
             state.clear()           # the engine's own row (notices.downloads) is the one Library status shows from here
+            if os.name == 'nt':
+                remember_added(added_path(state.path), found)   # Windows: Elementum's "Keep downloading?" is answered Yes only for these (file_pick.rpc_confirm)
             return STARTED, item
         engine.drop(found)
         last, why = kind, reason

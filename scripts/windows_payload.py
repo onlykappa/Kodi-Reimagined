@@ -73,6 +73,20 @@ FILE_PICK_HOOK = (b"        try:  # KODI-REIMAGINED-FILE-PICK: the app answers E
                   b"        except Exception as _error:\n"
                   b"            xbmc.log('Kodi iOS p2p: file pick failed: %r' % (_error,), xbmc.LOGWARNING)\n")
 FILE_PICK_PATCHES = (b"    def Dialog_Select(self, title, items):\n", b"    def Dialog_Select_With_Options(self, title, items, autoclose, preselect):\n")
+CONFIRM_HEADS = (b"    def Dialog_Confirm(self, title, message):\n", b"    def Dialog_Confirm_With_Timeout(self, title, message, focused, timeout):\n")
+CONFIRM_HOOK = (b"        try:  # KODI-REIMAGINED-CONFIRM: the app answers Elementum's play-stop questions (keep downloading, delete files)\n"
+                b"            import sys as _sys\n"
+                b"            import os as _os\n"
+                b"            import xbmcaddon as _xa\n"
+                b"            _lib = _os.path.join(_xa.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib')\n"
+                b"            if _lib not in _sys.path:\n"
+                b"                _sys.path.append(_lib)\n"
+                b"            import file_pick\n"
+                b"            _answer = file_pick.rpc_confirm(title, message, getLocalizedLabel(message))\n"
+                b"            if _answer is not None:\n"
+                b"                return int(_answer)\n"
+                b"        except Exception as _error:\n"
+                b"            xbmc.log('Kodi iOS p2p: engine question failed: %r' % (_error,), xbmc.LOGWARNING)\n")
 QUIET_PROGRESS_HEAD = b"    def DialogProgress_Create(self, *args, **kwargs):\n"
 QUIET_PROGRESS_HOOK = (b"        try:  # KODI-REIMAGINED-QUIET-PROGRESS: Elementum's own buffering box never opens; the app's card is the one progress screen\n"
                        b"            import sys as _sys\n"
@@ -100,6 +114,10 @@ def patch_file_pick(addons):
     # Owner 2026-12-20 (photo of Elementum's "Buffering (0.06%) ... Cancel" box over Search): "this needs to be removed".
     assert data.count(QUIET_PROGRESS_HEAD) == 1, 'Unexpected Elementum rpc.py: ' + QUIET_PROGRESS_HEAD.decode()
     data = data.replace(QUIET_PROGRESS_HEAD, QUIET_PROGRESS_HEAD + QUIET_PROGRESS_HOOK)
+    # Owner 2026-12-20: Elementum's "Keep downloading '...'? Yes (5 seconds) / No" after a stop. The app answers it and the delete question (file_pick.confirm_answer).
+    for head in CONFIRM_HEADS:
+        assert data.count(head) == 1, 'Unexpected Elementum rpc.py: ' + head.decode()
+        data = data.replace(head, head + CONFIRM_HOOK)
     path.write_bytes(data)
 
 
