@@ -329,6 +329,52 @@ def xml(table=None):
     return '<?xml version="1.0" encoding="UTF-8"?>\n<window><defaultcontrol always="true">%d</defaultcontrol><controls>%s</controls></window>' % (ids[0], body)
 
 
+SEARCH_FILE = 'IOSSettingsSearch.xml'
+SEARCH_FIELD, SEARCH_LIST, SEARCH_CARD = 9161, 9160, 8   # the shared settings_search.py drives these ids and the 'rows' (1..8) and 'empty' properties
+
+
+def search_xml():
+    """Owner 2026-12-20 ("the search for settings ... shows up a diffrent page when u look for a setting instead of the box used"): on the PC the search keeps the Settings
+    page: the same title and back arrow, the field where the Search pill sits, and the matches in the right card where the categories were. Same ids as the shared
+    page (settings_page.search_window), so settings_search.py works unchanged."""
+    rows_h = len(right_rows()) * RIGHT_ROW
+    field = ('<control type="edit" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height>'
+             '<font>wd_body</font><textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><hitcolor>%s</hitcolor><hinttext>Search</hinttext><label></label>'
+             '<align>left</align><aligny>center</aligny><textoffsetx>70</textoffsetx>'
+             '<texturefocus border="30" colordiffuse="FF3A3A3C">%sround_s.png</texturefocus><texturenofocus border="30" colordiffuse="%s">%sround_s.png</texturenofocus>'
+             '<onup>%d</onup><ondown>%d</ondown><onright>%d</onright></control>'
+             % (SEARCH_FIELD, LEFT_X, TOP, LEFT_W, SEARCH_H, p.WHITE, p.WHITE, p.GREY, p.MEDIA, p.SURFACE, p.MEDIA, BACK, SEARCH_LIST, SEARCH_LIST))
+    ring = (p.surface(LEFT_X - 3, TOP - 3, LEFT_W + 6, SEARCH_H + 6, 'round_s.png', 'FFFFFFFF', SEARCH_H // 2 + 3, '<visible>Control.HasFocus(%d)</visible>' % SEARCH_FIELD))
+    glass = p.icon(LEFT_X + 26, TOP + (SEARCH_H - 24) // 2, 24, 'magnifying-glass.png', p.GREY)
+    hint = p.textbox(LEFT_X + 8, TOP + SEARCH_H + 24, LEFT_W - 16, 120, 'Type to find any setting. Down or Right goes to the results; Enter opens one.', 'wd_caption', p.GREY)
+    cards = ''.join(group(RIGHT_X, TOP, RIGHT_W, k * RIGHT_ROW, p.surface(0, 0, RIGHT_W, k * RIGHT_ROW, 'round_s.png', p.SURFACE, CARD_R),
+                          'String.IsEqual(Window().Property(rows),%d)' % k) for k in range(1, SEARCH_CARD))
+    cards += group(RIGHT_X, TOP, RIGHT_W, rows_h, p.surface(0, 0, RIGHT_W, rows_h, 'round_s.png', p.SURFACE, CARD_R), 'String.IsEqual(Window().Property(rows),%d)' % SEARCH_CARD)
+
+    def item(focus):
+        tag = 'focusedlayout' if focus else 'itemlayout'
+        out = '<%s width="%d" height="%d">' % (tag, RIGHT_W, RIGHT_ROW)
+        if focus:
+            out += (p.surface(0, 0, RIGHT_W, RIGHT_ROW, 'round_s.png', 'FFFFFFFF', CARD_R, '<visible>Control.HasFocus(%d)</visible>' % SEARCH_LIST) +
+                    p.surface(3, 3, RIGHT_W - 6, RIGHT_ROW - 6, 'round_s.png', 'FF2C2C2E', CARD_R - 3, '<visible>Control.HasFocus(%d)</visible>' % SEARCH_LIST))
+        out += p.image(32, 0, RIGHT_W - 32, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!String.IsEqual(ListItem.Property(first),1)</visible>')
+        out += p.label(32, 8, RIGHT_W - 130, 42, '$INFO[ListItem.Label]', 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
+        out += p.label(32, 46, RIGHT_W - 130, 32, '$INFO[ListItem.Label2]', 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+        out += p.icon(RIGHT_W - 48, (RIGHT_ROW - 22) // 2, 22, 'chevron-right.png', p.GREY)
+        return out + '</%s>' % tag
+    results = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation><itemgap>0</itemgap>'
+               '<onup>%d</onup><onleft>%d</onleft><scrolltime tween="cubic" easing="out">160</scrolltime>%s%s</control>'
+               % (SEARCH_LIST, RIGHT_X, TOP, RIGHT_W, rows_h, SEARCH_FIELD, SEARCH_FIELD, item(False), item(True)))
+    empty = group(RIGHT_X, TOP, RIGHT_W, 300, p.surface(0, 0, RIGHT_W, 220, 'round_s.png', p.SURFACE, CARD_R) +
+                  p.label(0, 50, RIGHT_W, 60, '[B]No settings match[/B]', 'wd_body', p.WHITE, 'center') +
+                  p.label(0, 120, RIGHT_W, 40, 'Try a shorter word or check the spelling.', 'wd_caption', p.GREY, 'center'), '!String.IsEmpty(Window().Property(empty))')
+    body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + cards + results + empty + ring + field + glass + hint
+    body += p.nav_button(BACK, M - 10 + 18, 16, 'chevron-left.png', 'Action(Back)', '<ondown>%d</ondown><onright>%d</onright>' % (SEARCH_FIELD, SEARCH_LIST))
+    body += p.label(M + 90, 26, 900, 90, 'Settings', 'wd_s_title', p.WHITE, 'left')
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol>'
+            '<animation effect="fade" start="0" end="100" time="120">WindowOpen</animation><controls>%s</controls></window>' % (SEARCH_FIELD, body))
+
+
 def tools_xml(table=None):
     """Tools and help: the rows that used to fill the second half of Settings."""
     return page('Tools and help', [('', supported(TOOLS, table), False)], 9200, window=' type="window" id="%d"' % TOOLS_WINDOW)
@@ -342,4 +388,5 @@ def install(skin):
         backup.write_bytes(original.read_bytes())
     original.write_text(xml(), encoding='utf-8')
     (landscape / TOOLS_FILE).write_text(tools_xml(), encoding='utf-8')
-    return [WINDOW_FILE, TOOLS_FILE]
+    (landscape / SEARCH_FILE).write_text(search_xml(), encoding='utf-8')
+    return [WINDOW_FILE, TOOLS_FILE, SEARCH_FILE]

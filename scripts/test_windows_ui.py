@@ -823,6 +823,24 @@ class DesktopSettings(unittest.TestCase):
         self.assertIn((settings.shown(2), str(settings.setup_id(2, 1))), self.nav(root, settings.MASTER_ID, 'ondown'))
         self.assertIn((settings.shown(3), str(settings.setup_id(3, 3))), self.nav(root, settings.TOOLS_ID, 'onup'))
 
+    def test_settings_search_keeps_the_settings_page(self):
+        """Owner 2026-12-20: the search "shows up a diffrent page ... instead of the box used". The PC's search page is Settings: the field where the Search pill is,
+        the matches in the right card, the ids and properties the shared settings_search.py drives."""
+        import settings_page
+        root = ET.fromstring(settings.search_xml().split('?>', 1)[1])
+        get = lambda ident: next(c for c in root.iter('control') if c.get('id') == str(ident))
+        field, results = get(settings_page.SEARCH_FIELD), get(settings_page.SEARCH_LIST)
+        self.assertEqual((field.get('type'), field.findtext('left'), field.findtext('top')), ('edit', str(settings.LEFT_X), str(settings.TOP)))
+        self.assertEqual((results.get('type'), results.findtext('left'), results.findtext('top')), ('list', str(settings.RIGHT_X), str(settings.TOP)))
+        self.assertEqual(root.findtext('defaultcontrol'), str(settings_page.SEARCH_FIELD))
+        text = settings.search_xml()
+        self.assertIn('Window().Property(rows),%d' % settings_page.SEARCH_CARD, text)
+        self.assertIn('Window().Property(empty)', text)
+        self.assertIn('>Settings<', text)
+        self.assertNotIn('Search Settings', text)
+        import fullwidth
+        self.assertNotIn('IOSSettingsSearch.xml', fullwidth.DIALOG_PAGES)       # not widened again: drawn for the PC already
+
     def test_approved_finish_setup_layout(self):
         """Owner-approved 2026-12-20 (40 Design/windows-settings-board/settings-finish-setup.png): six full setup rows fit, Tools and help alone under them,
         Profiles first on the right, no review tags."""
