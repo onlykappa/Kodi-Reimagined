@@ -24,6 +24,14 @@ class Fit(unittest.TestCase):
         episode_fit.fit_once(kodi, window, key, log)
         self.assertEqual(window.call_count, 1)
 
+    def test_a_fitted_list_is_marked_so_the_page_bar_can_wait_for_it(self):
+        """Owner 2026-12-20 (#196): the drag bar still changed length after a show opened."""
+        kodi, window = Mock(), Mock()
+        kodi.getCondVisibility.return_value = True
+        kodi.getInfoLabel.side_effect = lambda label: '8' if label.endswith('NumItems') else 'plugin://show/season-1'
+        episode_fit.fit_once(kodi, window, None, Mock())
+        window.return_value.setProperty.assert_called_once_with(episode_fit.FITTED, 'plugin://show/season-1')
+
     def test_changing_season_recalculates_the_scroll_extent(self):
         kodi, window = Mock(), Mock()
         kodi.getCondVisibility.return_value = True
@@ -50,6 +58,8 @@ class Fit(unittest.TestCase):
                 alive[0] = True
             def getControl(self, ident):
                 return Control()
+            def setProperty(self, key, value):
+                pass
             def __del__(self):
                 alive[0] = False
         kodi = Mock()

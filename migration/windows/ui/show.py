@@ -100,7 +100,9 @@ LATE = ' | '.join('Control.HasFocus(%d)' % (5301 + n) for n in range(4)) + ' | I
 FETCH_ID = 9531          # 9531 + n: an off-screen copy of row SHOW_ID + n (row_fetchers)
 
 
-FETCH_AFTER = 'Container.Content(seasons) + Integer.IsGreater(Container(60).NumItems,0)'
+# Owner 2026-12-20 (#196, Game of Thrones after another show: episodes 5.6 s): list 60 still held the show before's episodes while it loaded, so the fetchers started
+# at once and queued ahead of the episodes on TMDb Helper's one interpreter. They wait until list 60 has finished updating too.
+FETCH_AFTER = 'Container.Content(seasons) + Integer.IsGreater(Container(60).NumItems,0) + !Container(60).IsUpdating'
 
 
 def row_fetchers():
@@ -126,7 +128,11 @@ def late_rows(xml, ident):
     # Owner 2026-12-20 (#194, "the drag bar changes size"): hiding the whole row made the page shorter and longer as the cursor moved, so the one page bar changed length.
     # The row keeps its place once it has items; only the list inside it is left out of drawing, while the cursor is up in the title block (the rows are off screen there).
     old = '[Integer.IsGreater(Container(%d).NumItems,0) | Container(%d).IsUpdating]' % (ident, ident)
-    new = '[Integer.IsGreater(Container(%d).NumItems,0) | Container(%d).IsUpdating | Integer.IsGreater(Container(%d).NumItems,0)]' % (ident, ident, FETCH_ID + ident - SHOW_ID)
+    # Owner 2026-12-20 (#196, Big Mouth: the bar "sometimes works sometimes dont"): the row only took its place once its fetcher had items, so the page grew after the bar was
+    # shown, earlier or later with TMDb's answer. It now holds its place while the fetcher loads as well; it only goes again if the row turns out empty.
+    fetch = FETCH_ID + ident - SHOW_ID
+    new = ('[Integer.IsGreater(Container(%d).NumItems,0) | Container(%d).IsUpdating | Integer.IsGreater(Container(%d).NumItems,0) | Container(%d).IsUpdating]'
+           % (ident, ident, fetch, fetch))
     head = '<control type="list" id="%d">' % ident
     drawn = '<visible>%s | Integer.IsEqual(Container(%d).NumItems,0) | Container(%d).IsUpdating</visible>' % (AWAY_FROM_TOP, ident, ident)
     return xml.replace(old, new, 1).replace(head, head + drawn, 1)
@@ -402,7 +408,11 @@ BARS = ((9900, 9990), (51, 9991), (53, 9992))     # (scrolling control, its scro
 # Owner 2026-12-20 (#194, "it like has 2 of them", "we need one main bar"): e06479e6 swapped in the episode list's own bar whenever an episode had focus, and with the
 # trackpad focus lands on the episodes and leaves them all the time, so two bars of different length traded places. One bar: the page's, sized by the whole page,
 # hidden while a show is still loading so it never jumps in sight.
-PAGE_BAR_SETTLED = ' + !Container.IsUpdating + !Container(60).IsUpdating'
+# Owner 2026-12-20 (#196, "the drag bar still changes sizes when i open a show ... not nearly as bad"): the page still grew after the bar appeared, when episode_fit sized
+# the episode block (every 0.5 s). The bar waits for episode_fit's mark for this list. Owner 2026-12-20 ("drag bar missing at start"): waiting for the rows below as well
+# kept it away for seconds on a slow TMDb answer; the rows keep their place while they load (late_rows), so the bar does not wait for them.
+FITTED = '[String.IsEqual(Window(videos).Property(KodiWinFitted),Container(60).FolderPath) | String.IsEqual(Window(videos).Property(KodiWinFitted),Container(52).FolderPath)]'
+PAGE_BAR_SETTLED = ' + !Container.IsUpdating + !Container(60).IsUpdating + ' + FITTED
 # Owner 2026-12-15 ("one smooth page"): the episodes are one tall list inside the page's scroller, so the page scrolls as a whole (title block, season chips, every episode) and the bar
 # follows the page. A list that scrolled inside the page left the title block and the bar separate from the episodes.
 EPISODES_GROUP = 9560   # the group round list 60 (episode_fit.WRAP)

@@ -645,6 +645,7 @@ class DesktopShowPage(unittest.TestCase):
             visible = fetcher.findtext('visible')
             self.assertIn('Integer.IsGreater(Container(60).NumItems,0)', visible)    # Kodi does not process a hidden list: no call until the episodes are in
             self.assertIn('Container.Content(seasons)', visible)
+            self.assertIn('!Container(60).IsUpdating', visible)   # nor while list 60 still holds the show before's episodes (2026-12-20)
 
     def test_the_episode_list_keeps_its_own_up_and_down_inside_the_page_scroller(self):
         # Kodi's grouplist rewrites Up / Down of its direct children to their neighbours; list 60 must sit in a group so Down reaches the rows below.

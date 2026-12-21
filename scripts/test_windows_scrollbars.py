@@ -41,6 +41,8 @@ class Scrollbars(unittest.TestCase):
         page_bar = next(n for n in root.iter('control') if n.get('id') == '9990').findtext('visible')
         self.assertNotIn('HasFocus', page_bar)                    # never swapped by focus
         self.assertIn('!Container.IsUpdating', page_bar)          # not drawn while a show loads, so it does not jump
+        self.assertIn('Window(videos).Property(KodiWinFitted)', page_bar)   # nor before the episode block has its final height
+        self.assertNotIn('Container(9531)', page_bar)                # not held back by the rows below (owner: "drag bar missing at start")
 
     def test_rows_below_keep_their_place_so_the_bar_keeps_its_length(self):
         """Owner 2026-12-20 (#194): "the drag bar changes size". The rows keep their height once loaded; only their pictures are left out near the top."""
@@ -52,6 +54,7 @@ class Scrollbars(unittest.TestCase):
             inner = next(c for c in row.iter('control') if c.get('id') == str(ident))
             self.assertIn(show.AWAY_FROM_TOP, inner.findtext('visible'))
             self.assertIn('Integer.IsEqual(Container(%d).NumItems,0)' % ident, inner.findtext('visible'))   # still fetched while empty
+            self.assertIn('Container(%d).IsUpdating' % (show.FETCH_ID + n), row.findtext('visible'))   # its place is held while its fetcher loads
 
     def test_down_from_the_title_block_reaches_a_season_page_episodes(self):
         """Owner 2026-12-20 (#193): on a season opened as the page, the episodes are in list 52 and Down from Play went nowhere."""
