@@ -26,6 +26,16 @@ class Shapes(unittest.TestCase):
         self.assertEqual(text.count('default="true"'), 1)
         self.assertIn(screenshape.ANCHOR, text)
 
+    def test_a_narrower_3_2_layout_of_the_skin_does_not_count_as_ours(self):
+        """Build #197 shipped 16:9 only: the skin already listed a 1620-wide 3:2 layout (the package removes it later), and install() saw "3:2" and added nothing."""
+        own = '<res aspect="3:2" default="false" folder="1080i" width="1620" height="1080" />'
+        skin = self.skin(BASE.replace(screenshape.ANCHOR, screenshape.ANCHOR + '\n        ' + own))
+        self.assertEqual(screenshape.install(skin), ['addon.xml'])
+        text = Path(skin, 'addon.xml').read_text(encoding='utf-8')
+        self.assertIn('<res aspect="3:2" default="false" folder="1080i" width="1920" height="1280" />', text)
+        self.assertIn('<res aspect="16:10" default="false" folder="1080i" width="1920" height="1200" />', text)
+        self.assertIn(own, text)
+
     def test_second_run_changes_nothing_and_line_endings_are_kept(self):
         skin = self.skin(BASE.replace('\n', '\r\n'))
         screenshape.install(skin)

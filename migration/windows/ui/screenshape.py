@@ -12,12 +12,16 @@ def install(skin):
     path = Path(skin) / 'addon.xml'
     with open(path, encoding='utf-8', newline='') as handle:
         text = handle.read()
-    if 'aspect="3:2"' in text:
+    # Build #197 shipped 16:9 only: the skin's own list already had a 3:2 line (a 1620-wide layout the package removes), so a check for any "3:2" skipped ours.
+    # Only our exact 1920-wide lines count as placed.
+    line = '<res aspect="%s" default="false" folder="1080i" width="%d" height="%d" />'
+    missing = [(a, w, h) for a, w, h in NEW if line % (a, w, h) not in text]
+    if not missing:
         return []
     if text.count(ANCHOR) != 1:
         raise ValueError('The skin addon.xml has no single 16:9 canvas to extend')
     nl = '\r\n' if '\r\n' in text else '\n'
-    extra = ''.join('%s        <res aspect="%s" default="false" folder="1080i" width="%d" height="%d" />' % (nl, a, w, h) for a, w, h in NEW)
+    extra = ''.join(nl + '        ' + line % shape for shape in missing)
     with open(path, 'w', encoding='utf-8', newline='') as handle:
         handle.write(text.replace(ANCHOR, ANCHOR + extra))
     return ['addon.xml']
