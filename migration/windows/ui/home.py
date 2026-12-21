@@ -388,6 +388,20 @@ def touch_spacer(ident):
     return '<control type="group" id="%d"><left>0</left><top>-21</top><width>1</width><height>1</height></control>' % ident
 
 
+TOUCH_AWAKE = '!String.IsEmpty(Window(Home).Property(Windows.TouchScroll))'
+
+
+def touch_keepalive():
+    """A full-canvas, all but transparent image whose fade pulses while a finger or trackpad stroke scrolls Home (touch_scroll publishes Windows.TouchScroll).
+    Owner 2026-12-21 ("its kinda laggy when i swipe"): PresentMon on #196 showed Home drawing about 10 frames a second during a swipe, the show page about 58; Kodi's main
+    thread sat in SleepEx. Kodi redraws only what it marks changed, and the columns moved by touch_scroll (spacer positions, scrolltime 1) were not marked, so Kodi idled
+    between frames and drew the new position only when something else changed. While this pulses the whole canvas is redrawn each frame: on the owner's #196 Home then
+    held 45-50 frames a second mid-swipe (GPU 9 %). Only during a stroke, so an idle Home still costs nothing; a 2-unit version did not help (only its own spot redrew)."""
+    return ('<control type="image"><left>0</left><top>0</top><width>1920</width><height>1280</height><texture colordiffuse="01FFFFFF">%swhite.png</texture>'
+            '<visible>%s</visible><animation effect="fade" start="100" end="50" time="500" pulse="true" condition="true">Conditional</animation></control>'
+            % (p.MEDIA, TOUCH_AWAKE))
+
+
 POINTER_WRAP = '<controls><control type="group"><visible>String.IsEmpty(Window(Home).Property(Windows.TouchScroll))</visible>'
 
 
@@ -553,7 +567,7 @@ def home_xml(fixture=False, hubs=None, previews=None):
                  % (ident, bar, SHOWN[key] + warm(key), unseen(key), touch_spacer(9800 + 2 * offset) + hub(key) + touch_spacer(9801 + 2 * offset)))
         body += scrollbar(bar, 130, None, SHOWN[key])
         body += edge_scroller(900 + offset, SHOWN[key], [HEROES[key] + 1001 + n for n in range(len(hubs[key]['rows']))])
-    body += p.image(0, 0, 1920, 120, p.MEDIA + 'white.png', p.BG) + header
+    body += p.image(0, 0, 1920, 120, p.MEDIA + 'white.png', p.BG) + header + touch_keepalive()
     # The hero's Play button (4001) is hidden until the hero list has loaded, so Kodi could not focus it at open ("Control 4001 in window 10000 ... can't", three times in the PC log
     # 2026-12-12) and nothing had focus: clicks and keys on the tabs were then ignored after returning to Home. The Home tab is always there; Down reaches the hero.
     return '<window><defaultcontrol>101</defaultcontrol>' + SEEN_ON_LOAD + '<controls>' + body + '</controls></window>'

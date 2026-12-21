@@ -135,6 +135,18 @@ class DirectHomeSwipe(unittest.TestCase):
         with self.assertRaises(ValueError):
             f.touch_scroll.Track(1920, 1080, '0/950')
 
+    def test_home_redraws_every_frame_only_while_a_stroke_scrolls_it(self):
+        """PresentMon 2026-12-21: Home drew ~10 frames a second during a swipe; a full-canvas pulse shown only during a stroke kept it at 45-50 on the owner's #196."""
+        import importlib.util, xml.etree.ElementTree as ET
+        spec = importlib.util.spec_from_file_location('windows_home_ui', Path(__file__).resolve().parents[1] / 'migration/windows/ui/home.py')
+        home = importlib.util.module_from_spec(spec); spec.loader.exec_module(home)
+        node = ET.fromstring(home.touch_keepalive())
+        self.assertEqual(node.findtext('visible'), '!String.IsEmpty(Window(Home).Property(Windows.TouchScroll))')   # set by touch_scroll only during a stroke
+        self.assertEqual((node.findtext('width'), node.findtext('height')), ('1920', '1280'))                           # the whole canvas, also on 3:2
+        self.assertEqual(node.find('animation').get('pulse'), 'true')
+        self.assertEqual(node.find('texture').get('colordiffuse'), '01FFFFFF')
+        self.assertIn(home.touch_keepalive(), home.home_xml(fixture=True))
+
     def test_the_canvas_is_the_one_the_skin_declares(self):
         """Owner 2026-12-20 (#196, 3:2 screen): the package declared only 1080, so the scroller's 1280 guess dragged the bar to the wrong place at the end of a swipe."""
         ts = f.touch_scroll
