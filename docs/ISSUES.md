@@ -10837,3 +10837,43 @@ WIN-142 update 1 (owner, log of build 155, two short runs ended by the Stop butt
 ## Windows scrolling and show opening · 2026-12-17
 
 Partial repairs and new failures recorded in WINDOWS-SCROLLING-PROGRESS.md. 255 focused checks pass; all-page 60 fps and large-show acceptance remain open. No commit, push, merge or release.
+
+## Windows video recording, build #199 · 2026-12-21
+
+### WIN-156: Escape on a title page opened from Search lands on Home, not Search (owner and video recording, build #199)
+
+Open, not fixed during recording (Advisor's order).
+
+Steps: Search, type "Night of the Living Dead", right-click the 1968 result, Details (or hover it and press I). Once the title page is up, press Escape once.
+Seen: the Search page shows for about 2 s, then Home opens, so the results are gone. Closing the page with its × button (control 9001) returns to Search and keeps the results (11:29:14 in the same log).
+Log lines (build #199, `kodi.old.log`, one Escape):
+
+```
+11:27:24.699 Kodi Windows trail: window "Video info" + a dialog on top, focus 8
+11:27:42.840 Kodi Windows trail: window "-", focus 5101
+11:27:44.916 Kodi Windows trail: window "Home", focus 106
+```
+
+Hypothesis, not verified: one Escape reaches both the title page (it closes) and Search's own keymap (`window1105`: `<escape>ActivateWindow(home)</escape>`). Or the Search watcher takes the short gap for leaving Search.
+Related: before `bf616269`, the right-click menu and the Stream card also cleared the results (fixed).
+
+### WIN-157: screens that load slowly, for a later speed pass (video recording, build #199, VPN on)
+
+Rough times from the recording session, by eye and from the log:
+
+| Screen | Time |
+|---|---|
+| Kodi start to Home | about 45 s |
+| First search after a start | about 15 s ("Searching...") |
+| Later searches | 4-8 s |
+| Title page Starring/Crew rows | about 10 s on a title's first open, quick after |
+| Stream/Download card after a click on a result | 3-8 s |
+| P2P stream to the first picture | about 100 s (copy 1: no peers for 37 s, then copy 2 buffered), then a re-buffer a few seconds in |
+| Library > Movies | about 8 s spinner, then "Nothing here yet" while a download runs |
+| Sports page, first open | about 5 s |
+
+Also seen:
+- Library > Movies is headed "Kodi iOS Watch Options".
+- Settings search results spill below the panel's rounded bottom.
+- Power menu > Restart closed Kodi without reopening it.
+- Ctrl+A does not select in the search box.
