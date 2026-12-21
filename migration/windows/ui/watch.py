@@ -107,6 +107,17 @@ def hold_xml(visible=HOLD + SHEET):
     for tag in ('animation',):
         for old in group.findall(tag):
             group.remove(old)
+    # Owner clip 2026-12-21 (3:2, 1280 canvas): IOSWatchGet's card is centred on the canvas (screenshape.centre_dialog), but this copy kept its 1080 tops, so after Stream the
+    # card jumped about 100 units up. The card's own controls go in the same centred 1080 group; the full-canvas backdrop and the glow stay where they are. No change on 16:9.
+    full = [n for n in group.findall('control') if n.findtext('bottom') is not None or (n.findtext('height') or '0').isdigit() and int(n.findtext('height') or 0) >= 1080]
+    card = [n for n in group.findall('control') if n not in full]
+    if card:
+        holder = ET.fromstring('<control type="group"><left>0</left><centertop>50%</centertop><width>1920</width><height>1080</height></control>')
+        at = list(group).index(card[0])
+        for node in card:
+            group.remove(node)
+            holder.append(node)
+        group.insert(at, holder)
     return ET.tostring(group, encoding='unicode')
 
 

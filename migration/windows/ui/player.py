@@ -66,6 +66,27 @@ def _volume():
     return ET.fromstring(xml)
 
 
+def fit_canvas(controls):
+    """Owner, 2026-12-21 (3:2 laptop, 1280 canvas: "this doesn't fit screen"): the shared page places everything from the top of a 1080 canvas, so on a taller canvas the title,
+    seek bar and button row stopped about 200 units above the bottom and the back 10 / play / forward 10 row sat above the middle. The row of round buttons goes in a 1080 group
+    centred on the canvas, and everything drawn after it (logo, tagline, seek bar, times, Info row, Continue Watching) in a 1080 group pinned to the canvas bottom, the way the
+    show page was fixed (05375894). On a 16:9 canvas both groups are the canvas itself, so nothing moves there. Ids, focus and actions are unchanged."""
+    kids = list(controls)
+    middle = next((n for n in kids if n.find('.//control[@id="7112"]') is not None), None)
+    if middle is None:
+        return
+    at = kids.index(middle)
+    centre = ET.fromstring('<control type="group"><left>0</left><centertop>50%</centertop><width>1920</width><height>1080</height></control>')
+    bottom = ET.fromstring('<control type="group"><left>0</left><bottom>0</bottom><width>1920</width><height>1080</height></control>')
+    for node in kids[at:]:
+        controls.remove(node)
+    centre.append(middle)
+    for node in kids[at + 1:]:
+        bottom.append(node)
+    controls.insert(at, centre)
+    controls.insert(at + 1, bottom)
+
+
 def place(osd_xml=None):
     """The controls for a desktop. osd_xml is accepted so a test can hand in a page; by default the shared generator's own page is used."""
     saved = player_osd.EDGE
@@ -115,6 +136,7 @@ def place(osd_xml=None):
         if node.get('id') == '7113':
             for old in node.findall('onup'):
                 old.text = '7123'
+    fit_canvas(controls)
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s, desktop -->\n' % player_osd.MARKER + ET.tostring(root, encoding='unicode')
 
 

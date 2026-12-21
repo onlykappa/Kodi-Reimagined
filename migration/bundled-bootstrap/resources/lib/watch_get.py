@@ -70,7 +70,12 @@ HAND_OVER_SECONDS = 1.5
 VISIBLE = 'Window.IsVisible(busydialognocancel) | Window.IsVisible(busydialog)'
 
 
-def hand_over(spec, window, visible, activate, sleep, clock=time.time, seconds=HAND_OVER_SECONDS, settle=0.12):
+# Windows (owner clip 2026-12-21): 0.12 s after the loading dialog reported visible it had not drawn yet, so the episode page showed for about 0.25 s between the card and its
+# held copy ("the card shows twice"). The PC waits longer before the page goes; the phone keeps its value.
+SETTLE = 0.4 if os.name == 'nt' else 0.12
+
+
+def hand_over(spec, window, visible, activate, sleep, clock=time.time, seconds=HAND_OVER_SECONDS, settle=SETTLE):
     """Stream was pressed: raise the loading dialog (it draws this very page, held) while this page is still on screen, and only then let this page go. Before, this page closed first and
     the next window needed ~0.3 s to appear, so the show page showed through (owner, build 1098). Returns True when the loading dialog came up in time."""
     keep_page(spec, window)
