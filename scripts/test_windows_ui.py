@@ -795,7 +795,7 @@ class DesktopSettings(unittest.TestCase):
     def test_two_columns_as_the_board(self):
         root = self.page()
         self.assertEqual([r[0] for r in settings.right_rows()],
-                         ['Skin', 'Interface', 'Customisation', 'Player', 'Streaming', 'Media', 'Providers', 'Library status', 'System', 'Services'])
+                         ['Profiles', 'Skin', 'Interface', 'Customisation', 'Player', 'Streaming', 'Media', 'Providers', 'Library status', 'System', 'Services'])
         card = next(c for c in root.find('controls').findall('control') if c.findtext('left') == str(settings.RIGHT_X))
         self.assertEqual((int(card.findtext('top')), int(card.findtext('width'))), (settings.TOP, settings.RIGHT_W))
         self.assertLessEqual(settings.TOP + int(card.findtext('height')), 1080)
@@ -804,7 +804,7 @@ class DesktopSettings(unittest.TestCase):
         for v in range(settings.SETUP_MAX + 1):           # the tallest left column (four setup rows) still fits
             ident, top, height = settings.left_items(v)[-1]
             self.assertLessEqual(top + height, settings.PAGE_BOTTOM)
-        for ident in [settings.SEARCH_ID, settings.MASTER_ID, settings.PROFILES_ID, settings.TOOLS_ID]:
+        for ident in [settings.SEARCH_ID, settings.MASTER_ID, settings.TOOLS_ID]:
             self.assertEqual(next(c for c in root.iter('control') if c.get('id') == str(ident)).get('type'), 'button')
 
     def test_the_left_column_keeps_every_way_in(self):
@@ -819,9 +819,23 @@ class DesktopSettings(unittest.TestCase):
         root = self.page()
         visible = [g.findtext('visible') for g in root.iter('control') if g.get('type') == 'group' and 'KodiIOS.SetupCount' in (g.findtext('visible') or '')]
         self.assertEqual(visible, [settings.shown(v) for v in range(1, settings.SETUP_MAX + 1)])
-        self.assertEqual(self.nav(root, settings.MASTER_ID, 'ondown')[-1], (None, str(settings.PROFILES_ID)))
+        self.assertEqual(self.nav(root, settings.MASTER_ID, 'ondown')[-1], (None, str(settings.TOOLS_ID)))
         self.assertIn((settings.shown(2), str(settings.setup_id(2, 1))), self.nav(root, settings.MASTER_ID, 'ondown'))
-        self.assertIn((settings.shown(3), str(settings.setup_id(3, 3))), self.nav(root, settings.PROFILES_ID, 'onup'))
+        self.assertIn((settings.shown(3), str(settings.setup_id(3, 3))), self.nav(root, settings.TOOLS_ID, 'onup'))
+
+    def test_approved_finish_setup_layout(self):
+        """Owner-approved 2026-12-20 (40 Design/windows-settings-board/settings-finish-setup.png): six full setup rows fit, Tools and help alone under them,
+        Profiles first on the right, no review tags."""
+        self.assertEqual([r[0] for r in settings.right_rows()][0], 'Profiles')
+        self.assertEqual([r[0] for r in settings.MORE], ['Tools and help'])
+        self.assertLessEqual(settings.TOP + len(settings.right_rows()) * settings.RIGHT_ROW, 1040)
+        ident, top, height = settings.left_items(6)[-1]
+        self.assertEqual(ident, settings.TOOLS_ID)
+        self.assertLessEqual(top + height, settings.PAGE_BOTTOM)
+        text = settings.xml()
+        self.assertIn('setup_open,6)', text)
+        for tag in ('MOVED HERE', '[B]NEW[/B]'):
+            self.assertNotIn(tag, text)
 
     def test_keys_go_across_the_columns_and_back_sits_on_top(self):
         root = self.page()

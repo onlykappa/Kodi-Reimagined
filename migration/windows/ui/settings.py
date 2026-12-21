@@ -140,23 +140,31 @@ def page(title, groups, first_id, back=BACK, window=''):
 
 
 # Two columns (owner 2026-12-18, approved board 40 Design/windows-settings-board/settings-two-column.png): search, the master user and what is left to set up
-# on the left; one card with Kodi's own pages on the right. Profiles and Tools and help stay reachable in a small card under the left column.
+# on the left; one card with Kodi's own pages on the right, Profiles first. Tools and help sits in its own card under the left column (approved 2026-12-20).
 LEFT_X, LEFT_W = M, 560
 RIGHT_X, RIGHT_W = 672, 1176
 TOP = 124
 PAGE_BOTTOM = 1040
-RIGHT_ROW = 86                         # ten rows: 124 + 860 = 984, inside 1080
-RIGHT_ORDER = ('Skin', 'Interface', 'Customisation', 'Player', 'Streaming', 'Media', 'Providers', 'Library status', 'AI Upscale', 'System', 'Services')
+RIGHT_ROW = 82                         # eleven rows with Profiles first: 124 + 902 = 1026, inside 1080
+RIGHT_ORDER = ('Profiles', 'Skin', 'Interface', 'Customisation', 'Player', 'Streaming', 'Media', 'Providers', 'Library status', 'AI Upscale', 'System', 'Services')
 RIGHT_ID = 9100
-SEARCH_ID, MASTER_ID, PROFILES_ID, TOOLS_ID = 9140, 9141, 9145, 9146
+SEARCH_ID, MASTER_ID, TOOLS_ID = 9140, 9141, 9146
 LEFT_LIST = 9139
 SEARCH = BOOT % 'settings_search'      # the shared Settings search window (IOSSettingsSearch.xml, widened by fullwidth.py)
 SEARCH_H, MASTER_H, LEFT_GAP = 68, 144, 22
-SETUP_HEAD, SETUP_ROW, SETUP_MAX = 76, 92, 4    # setup_items.MAX_ROWS; four rows end at 1018
+# Owner-approved 2026-12-20 (40 Design/windows-settings-board/settings-finish-setup.png): every step of the Set up Kodi sheet (setup_items.WINDOWS_ROWS), then one card with
+# Tools and help only; Profiles is the first row of the right list. Six rows end at 1032, inside PAGE_BOTTOM.
+SETUP_HEAD, SETUP_ROW, SETUP_MAX = 64, 80, 6
+SETUP_TILE = 48
+
+
+def setup_geometry(v):
+    """(head height, row height) of the card drawn for v rows to finish."""
+    return SETUP_HEAD, SETUP_ROW
 SMALL_ROW = 86
 AVATAR = 'FF5E5CE6'
 MASTER = ('$INFO[System.ProfileName]', 'Trakt, Drive, Elementum & more', BOOT % 'accounts_page')
-MORE = [('Profiles', 'Master profile and others', BOOT % 'profiles_page', 'user.png', BLUE, ''), TOOLS_ROW]
+MORE = [TOOLS_ROW]
 COUNT = 'Window(Home).Property(KodiIOS.SetupCount)'
 
 
@@ -182,9 +190,10 @@ def left_items(v):
     out.append((MASTER_ID, y, MASTER_H))
     y += MASTER_H + LEFT_GAP
     if v:
-        out += [(setup_id(v, k), y + SETUP_HEAD + (k - 1) * SETUP_ROW, SETUP_ROW) for k in range(1, v + 1)]
-        y += SETUP_HEAD + v * SETUP_ROW + LEFT_GAP
-    out += [(PROFILES_ID, y, SMALL_ROW), (TOOLS_ID, y + SMALL_ROW, SMALL_ROW)]
+        head, row = setup_geometry(v)
+        out += [(setup_id(v, k), y + head + (k - 1) * row, row) for k in range(1, v + 1)]
+        y += head + v * row + LEFT_GAP
+    out += [(TOOLS_ID, y, SMALL_ROW)]
     return out
 
 
@@ -266,7 +275,7 @@ def left_column(ids):
     out += group(0, 0, w, SEARCH_H, inner)
     # The master user: the Accounts page (Trakt, Drive, Elementum and the rest).
     name, text, action = MASTER
-    down = by_count('ondown', lambda v: setup_id(v, 1) if v else PROFILES_ID)
+    down = by_count('ondown', lambda v: setup_id(v, 1) if v else TOOLS_ID)
     inner = button(MASTER_ID, 0, 0, w, MASTER_H, action, nav(MASTER_ID, '<onup>%d</onup>' % SEARCH_ID, down))
     inner += p.surface(0, 0, w, MASTER_H, 'round_s.png', p.SURFACE, CARD_R) + rim(MASTER_ID, 0, 0, w, MASTER_H, CARD_R)
     inner += p.surface(28, 26, 92, 92, 'pill_96.png', AVATAR, 46) + p.icon(28 + 20, 26 + 18, 52, 'user.png', 'FF3A2A8C')   # a circle (a pill as wide as it is tall)
@@ -277,34 +286,35 @@ def left_column(ids):
     # What is left to set up: setup_items.py fills KodiIOS.Setup.* (the phone's own source); one card per count, none at 0.
     P = lambda field, k=None: '$INFO[Window(Home).Property(KodiIOS.Setup%s)]' % ('.%d.%s' % (k, field) if k else field)
     for v in range(1, SETUP_MAX + 1):
-        h = SETUP_HEAD + v * SETUP_ROW
+        head, row = setup_geometry(v)
+        h = head + v * row
         inner = p.surface(0, 0, w, h, 'round_s.png', p.SURFACE, CARD_R)
-        inner += p.label(28, 0, w - 200, SETUP_HEAD, '[B]%s[/B]' % P('Head'), 'wd_body', p.WHITE, 'left', '<aligny>center</aligny>')
-        inner += p.label(w - 228, 0, 200, SETUP_HEAD, P('Left'), 'wd_body', p.GREY, 'right', '<aligny>center</aligny>')
+        inner += p.label(28, 0, w - 200, head, '[B]%s[/B]' % P('Head'), 'wd_body', p.WHITE, 'left', '<aligny>center</aligny>')
+        inner += p.label(w - 228, 0, 200, head, P('Left'), 'wd_body', p.GREY, 'right', '<aligny>center</aligny>')
         for k in range(1, v + 1):
-            ident, y = setup_id(v, k), SETUP_HEAD + (k - 1) * SETUP_ROW
+            ident, y = setup_id(v, k), head + (k - 1) * row
             up = '<onup>%d</onup>' % (setup_id(v, k - 1) if k > 1 else MASTER_ID)
-            down = '<ondown>%d</ondown>' % (setup_id(v, k + 1) if k < v else PROFILES_ID)
-            inner += button(ident, 0, y, w, SETUP_ROW, 'RunScript(service.kodi.ios.bootstrap,setup_open,%d)' % k, nav(ident, up, down)) + rim(ident, 0, y, w, SETUP_ROW, CARD_R)
+            down = '<ondown>%d</ondown>' % (setup_id(v, k + 1) if k < v else TOOLS_ID)
+            inner += button(ident, 0, y, w, row, 'RunScript(service.kodi.ios.bootstrap,setup_open,%d)' % k, nav(ident, up, down)) + rim(ident, 0, y, w, row, CARD_R)
             inner += p.image(0, y, w, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % ident)
             icon = P('icon', k)
             brand = 'String.StartsWith(Window(Home).Property(KodiIOS.Setup.%d.icon),brand_)' % k
             path = 'String.StartsWith(Window(Home).Property(KodiIOS.Setup.%d.icon),special://)' % k
-            ty = y + (SETUP_ROW - 56) // 2
-            inner += p.image(28, ty, 56, 56, p.MEDIA + icon, 'FFFFFFFF', '<visible>%s</visible>' % brand)
-            inner += p.surface(28, ty, 56, 56, 'tile84.png', P('tint', k), 21, '<visible>!%s</visible>' % brand)
-            inner += p.image(28 + 11, ty + 11, 34, 34, icon, p.WHITE, '<visible>%s</visible>' % path, '>keep')
-            inner += p.image(28 + 11, ty + 11, 34, 34, p.ICONS + icon, p.WHITE, '<visible>!%s + !%s</visible>' % (brand, path), '>keep')
-            inner += p.label(112, y + 10, w - 180, 40, P("name", k), 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
-            inner += p.label(112, y + 50, w - 180, 32, P("sub", k), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
-            inner += p.icon(w - 48, y + (SETUP_ROW - 22) // 2, 22, 'chevron-right.png', p.GREY)
+            t = SETUP_TILE
+            ty, g = y + (row - t) // 2, t * 34 // 56
+            inner += p.image(28, ty, t, t, p.MEDIA + icon, 'FFFFFFFF', '<visible>%s</visible>' % brand)
+            inner += p.surface(28, ty, t, t, 'tile84.png', P('tint', k), t * 21 // 56, '<visible>!%s</visible>' % brand)
+            inner += p.image(28 + (t - g) // 2, ty + (t - g) // 2, g, g, icon, p.WHITE, '<visible>%s</visible>' % path, '>keep')
+            inner += p.image(28 + (t - g) // 2, ty + (t - g) // 2, g, g, p.ICONS + icon, p.WHITE, '<visible>!%s + !%s</visible>' % (brand, path), '>keep')
+            inner += p.label(100, y + 6, w - 170, 40, P("name", k), 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
+            inner += p.label(100, y + 44, w - 170, 30, P("sub", k), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+            inner += p.icon(w - 48, y + (row - 22) // 2, 22, 'chevron-right.png', p.GREY)
         out += group(0, 0, w, h, inner, shown(v))
-    # Profiles and Tools and help (Drive, favourites, updates, how it works, add-ons, file manager, event log, diagnostics, AirPlay test, information).
+    # Tools and help only (Drive, favourites, updates, how it works, add-ons, file manager, event log, diagnostics, AirPlay test, information); Profiles is on the right.
     h = SMALL_ROW * len(MORE)
     inner = p.surface(0, 0, w, h, 'round_s.png', p.SURFACE, CARD_R)
     up = by_count('onup', last_setup)
-    inner += card_row(PROFILES_ID, 0, w, SMALL_ROW, MORE[0], True, nav(PROFILES_ID, up, '<ondown>%d</ondown>' % TOOLS_ID), 52, 28)
-    inner += card_row(TOOLS_ID, SMALL_ROW, w, SMALL_ROW, MORE[1], False, nav(TOOLS_ID, '<onup>%d</onup>' % PROFILES_ID, '<ondown>%d</ondown>' % TOOLS_ID), 52, 28)
+    inner += card_row(TOOLS_ID, 0, w, SMALL_ROW, MORE[0], False, nav(TOOLS_ID, up, '<ondown>%d</ondown>' % TOOLS_ID), 52, 28)
     out += group(0, 0, w, h, inner)
     return ('<control type="grouplist" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
             '<itemgap>%d</itemgap><usecontrolcoords>true</usecontrolcoords>%s</control>' % (LEFT_LIST, LEFT_X, TOP, LEFT_W, PAGE_BOTTOM - TOP, LEFT_GAP, out))
