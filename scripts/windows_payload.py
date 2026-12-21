@@ -121,18 +121,27 @@ def patch_file_pick(addons):
     path.write_bytes(data)
 
 
+TALLER = ('1200', '1280')   # the 16:10 and 3:2 canvases ui/screenshape.py declares (1920 wide, same pages, extra height at the bottom)
+
+
 def desktop_resolutions(extension):
-    """Keep one screen shape, 1920 x 1080. The phone skin also declares 3:2, 4:3, 16:10 and wider shapes (narrower or wider than 1920 units with the same pages);
-    on a 3:2 window such as a Surface Kodi picked the 1620-wide one and every page, laid out 1920 wide, was cut off at the right edge (owner, 2026-12-10).
-    With a single shape Kodi scales the whole 1920 x 1080 layout to the window, so nothing is cut."""
+    """Keep the 1920-wide shapes: 1920 x 1080 (the default) and the taller 16:10 / 3:2 canvases screenshape.py adds. The phone skin also declares 3:2, 4:3, 16:10 and wider
+    shapes narrower or wider than 1920 units; on a 3:2 window such as a Surface Kodi picked the 1620-wide one and every page, laid out 1920 wide, was cut off at the right
+    edge (owner, 2026-12-10), so those go. Owner 2026-12-20: this step ran after screenshape and also removed its 1920-wide canvases, so the package stretched a 16:9 layout
+    on the owner's 3:2 screen; they are kept now. Returns the 1920 x 1080 one."""
+    main = None
     for resolution in list(extension.findall('res')):
-        if (resolution.get('folder'), resolution.get('width'), resolution.get('height')) != ('1080i', '1920', '1080'):
+        shape = (resolution.get('folder'), resolution.get('width'), resolution.get('height'))
+        if shape == ('1080i', '1920', '1080') and main is None:
+            main = resolution
+        elif shape[:2] == ('1080i', '1920') and shape[2] in TALLER:
+            resolution.set('default', 'false')
+        else:
             extension.remove(resolution)
-    kept = extension.findall('res')
-    if len(kept) != 1:
+    if main is None:
         raise ValueError('Expected exactly one 1920 x 1080 skin resolution')
-    kept[0].set('default', 'true')
-    return kept[0]
+    main.set('default', 'true')
+    return main
 
 
 def add_showcache(addons):

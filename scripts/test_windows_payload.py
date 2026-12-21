@@ -62,6 +62,19 @@ class ScreenShape(unittest.TestCase):
         self.assertEqual(len(extension.findall('res')),1)
         self.assertEqual((kept.get('width'),kept.get('height'),kept.get('default')),('1920','1080','true'))
 
+    def test_the_taller_canvases_of_screenshape_are_kept(self):
+        """Owner 2026-12-20: the package removed the 3:2 and 16:10 canvases after screenshape added them, so a 3:2 laptop got a stretched 16:9 layout."""
+        import xml.etree.ElementTree as ET
+        extension=ET.fromstring('<extension point="xbmc.gui.skin">'
+            '<res aspect="16:9" default="true" folder="1080i" width="1920" height="1080"/>'
+            '<res aspect="16:10" default="false" folder="1080i" width="1920" height="1200"/>'
+            '<res aspect="3:2" default="false" folder="1080i" width="1920" height="1280"/>'
+            '<res aspect="3:2" default="false" folder="1080i" width="1620" height="1080"/></extension>')
+        kept=desktop_resolutions(extension)
+        shapes=[(r.get('width'),r.get('height'),r.get('default')) for r in extension.findall('res')]
+        self.assertEqual(shapes,[('1920','1080','true'),('1920','1200','false'),('1920','1280','false')])
+        self.assertEqual(kept.get('height'),'1080')
+
     def test_a_skin_without_that_shape_is_refused(self):
         import xml.etree.ElementTree as ET
         with self.assertRaises(ValueError):
