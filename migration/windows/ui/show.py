@@ -99,15 +99,21 @@ LATE = ' | '.join('Control.HasFocus(%d)' % (5301 + n) for n in range(4)) + ' | I
 FETCH_ID = 9531          # 9531 + n: an off-screen copy of row SHOW_ID + n (row_fetchers)
 
 
+FETCH_AFTER = 'Container.Content(seasons) + Integer.IsGreater(Container(60).NumItems,0)'
+
+
 def row_fetchers():
     """PC 2026-12-18 (Squid Game, C.I.D.: Starring, Crew, More Like This and Videos held 0 items on every show): a row is shown only when it has items or is
     loading, and Kodi does not process a hidden list, so a row that starts empty (the show's TMDb id arrives after the page opens) never fetched. These 1 x 1
     lists sit off screen outside the page's scroller, always processed while a show page is open, with the same sources; a row is shown once its copy has
     items, and then fetches its own (TMDb Helper answers it from its cache)."""
+    # Owner 2026-12-20 (#193, The Office: episodes 13-28 s after opening): TMDb Helper runs one call at a time (reuselanguageinvoker), and these four full builds
+    # started together with the episode list, so its quick saved-season call waited behind them; show_watch then fetched the season itself and reloaded the page.
+    # They start once the episodes are there.
     out = []
     for n, (key, _) in enumerate(SHOW_ROWS):
-        out.append(ET.fromstring('<control type="list" id="%d"><left>-60</left><top>-60</top><width>1</width><height>1</height><visible>Container.Content(seasons)</visible>'
-                                 '<itemlayout width="1" height="1" /><focusedlayout width="1" height="1" /><content target="videos">$VAR[Windows_Show_%s]</content></control>'
+        out.append(ET.fromstring(('<control type="list" id="%d"><left>-60</left><top>-60</top><width>1</width><height>1</height><visible>' + FETCH_AFTER + '</visible>'
+                                 '<itemlayout width="1" height="1" /><focusedlayout width="1" height="1" /><content target="videos">$VAR[Windows_Show_%s]</content></control>')
                                  % (FETCH_ID + n, key)))
     return out
 

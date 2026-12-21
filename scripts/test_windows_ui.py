@@ -639,6 +639,13 @@ class DesktopShowPage(unittest.TestCase):
             group_visible = rows[n].findtext('visible')
             self.assertIn('Integer.IsGreater(Container(%d).NumItems,0)' % (self.show.FETCH_ID + n), group_visible)
 
+    def test_the_rows_below_wait_for_the_episodes(self):
+        """Owner 2026-12-20 (#193): TMDb Helper answers one call at a time; the four row builds started with the page and the episodes waited 13-28 s behind them."""
+        for fetcher in self.show.row_fetchers():
+            visible = fetcher.findtext('visible')
+            self.assertIn('Integer.IsGreater(Container(60).NumItems,0)', visible)    # Kodi does not process a hidden list: no call until the episodes are in
+            self.assertIn('Container.Content(seasons)', visible)
+
     def test_the_episode_list_keeps_its_own_up_and_down_inside_the_page_scroller(self):
         # Kodi's grouplist rewrites Up / Down of its direct children to their neighbours; list 60 must sit in a group so Down reaches the rows below.
         shared = ET.fromstring(self.show.p.video_nav('<window/>'))
