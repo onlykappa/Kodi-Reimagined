@@ -147,6 +147,19 @@ class DirectHomeSwipe(unittest.TestCase):
         self.assertEqual(node.find('texture').get('colordiffuse'), '01FFFFFF')
         self.assertIn(home.touch_keepalive(), home.home_xml(fixture=True))
 
+    def test_the_mouse_door_waits_for_the_pointer_to_really_move(self):
+        """Owner 2026-12-21: a tap that opened a show left the pointer over the mouse door and the page jumped to the first episode."""
+        live = f.PointerLive()
+        self.assertIsNone(live.update('show/1', (500, 900), 9))          # page opens with the pointer resting where the tap left it
+        self.assertIsNone(live.update('show/1', (503, 902), 9))          # a few pixels of jitter is not a move
+        self.assertIsNone(live.update('show/1', (900, 400), .1))         # a finger moved it: re-anchor, still not live
+        self.assertIsNone(live.update('show/1', (900, 400), 2))
+        self.assertTrue(live.update('show/1', (950, 420), 2))            # the mouse or trackpad moved it
+        self.assertIsNone(live.update('show/1', (10, 10), 2))            # stays live on this page
+        self.assertFalse(live.update('show/2', (10, 10), 2))             # the next show starts closed again
+        self.assertIsNone(live.update(None, (300, 300), 2))
+        self.assertEqual(f.POINTER_LIVE, 'Windows.PointerLive')
+
     def test_the_canvas_is_the_one_the_skin_declares(self):
         """Owner 2026-12-20 (#196, 3:2 screen): the package declared only 1080, so the scroller's 1280 guess dragged the bar to the wrong place at the end of a swipe."""
         ts = f.touch_scroll

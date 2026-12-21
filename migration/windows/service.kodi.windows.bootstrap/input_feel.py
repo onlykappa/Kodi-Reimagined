@@ -133,6 +133,38 @@ class TouchSwipe:
         return None
 
 
+POINTER_LIVE = 'Windows.PointerLive'   # Window(Home) property: the pointer has really moved since this show page opened (ui/show.py mouse_door)
+SHOW_OPEN = 'Window.IsActive(videos) + [Container.Content(seasons) | Container.Content(episodes)]'
+
+
+class PointerLive(object):
+    """Owner 2026-12-21 ("when i tap a show the bar still kinda moves bc it seems to highlight the first episode"): the tap that opens a show leaves the pointer where the finger
+    was, which on the new page lies over the mouse door; Kodi hovers it, focus jumps to the first episode and the page bar moves. The door now waits for this: live only after
+    the pointer has moved away from where it rested when the page opened, by the mouse or trackpad, not by a finger (a touch event in the last TOUCH_QUIET seconds re-anchors)."""
+    SLACK, TOUCH_QUIET = 6, .6
+
+    def __init__(self):
+        self.page, self.anchor, self.live = None, None, False
+
+    def update(self, page, pos, touched_ago):
+        """page: the show page's folder path, or None off it. Returns the new state when it changed, else None."""
+        if page != self.page:
+            self.page, self.anchor = page, pos
+            if self.live:
+                self.live = False
+                return False
+            return None
+        if page is None or self.live:
+            return None
+        if touched_ago < self.TOUCH_QUIET or self.anchor is None:
+            self.anchor = pos
+            return None
+        if abs(pos[0] - self.anchor[0]) > self.SLACK or abs(pos[1] - self.anchor[1]) > self.SLACK:
+            self.live = True
+            return True
+        return None
+
+
 def touch_event(extra):
     return (extra & 0xFFFFFF00) == SIGNATURE and bool(extra & TOUCH_BIT)
 
@@ -195,7 +227,7 @@ def run(xbmc, monitor, log):
     actions = queue.Queue()
     pending = []
     wheel, touch = WheelFilter(), TouchSwipe(pending)
-    state = {'blocked': False, 'home': False, 'stop_tap': False}
+    state = {'blocked': False, 'home': False, 'stop_tap': False, 'touch_at': 0.0}
     scroll = touch_scroll.HomeTouch()
     counts = {'wheel_in': 0, 'wheel_out': 0, 'taps': 0, 'drags': 0}
 
@@ -231,6 +263,7 @@ def run(xbmc, monitor, log):
                         elif touch_event(m.extra):
                             left, top, right, bottom = geometry(hwnd)
                             now = time.perf_counter()
+                            state['touch_at'] = now
                             if wparam == WM_LBUTTONDOWN:
                                 state['stop_tap'] = scroll.press(hwnd, now)
                                 touch.continuous = state['home']
@@ -300,7 +333,19 @@ def run(xbmc, monitor, log):
     def poll():
         import xbmcgui
         window = xbmcgui.Window(10000)
+        live, spot = PointerLive(), wintypes.POINT()
+        window.clearProperty(POINTER_LIVE)
         while not monitor.waitForAbort(.05 if scroll.active else .10):
+            try:
+                page = xbmc.getInfoLabel('Container.FolderPath') if xbmc.getCondVisibility(SHOW_OPEN) else None
+                user32.GetCursorPos(ctypes.byref(spot))
+                changed = live.update(page, (spot.x, spot.y), time.perf_counter() - state['touch_at'])
+                if changed is True:
+                    window.setProperty(POINTER_LIVE, '1')
+                elif changed is False:
+                    window.clearProperty(POINTER_LIVE)
+            except Exception:
+                pass
             try:
                 state['blocked'] = bool(xbmc.getCondVisibility(BLOCKED))
                 state['home'] = scroll.pannable(xbmc)   # Home or the show page: vertical strokes scroll the page (touch_scroll)

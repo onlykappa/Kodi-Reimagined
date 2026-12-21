@@ -393,6 +393,11 @@ HEADER_FOCUS = ' | '.join('Control.HasFocus(%d)' % n for n in (9001, 9002, 9003,
 DOOR_TOP = 740
 
 
+# Owner 2026-12-21: a tap that opens a show leaves the pointer over the door and the page jumped to the first episode. The door waits until the pointer has really moved on this
+# page (input_feel.PointerLive sets the property; a finger never does).
+POINTER_MOVED = '!String.IsEmpty(Window(Home).Property(Windows.PointerLive))'
+
+
 def mouse_door():
     """Mouse over the episode rows when the page is at its top (PC test 2026-12-12: hover, click and right-click did nothing on a row, keys worked). Kodi hands the mouse to a
     child of the scrolling page only when the child lies WHOLLY inside the window (ISSUE-WIN-43); the episode list is taller than the screen below the title block, so at the top
@@ -401,7 +406,7 @@ def mouse_door():
     return ET.fromstring(
         '<control type="button" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><texturefocus /><texturenofocus /><label />'
         '<onfocus condition="Control.IsVisible(52)">SetFocus(52)</onfocus><onfocus condition="!Control.IsVisible(52)">SetFocus(60)</onfocus>'
-        '<visible>[Container.Content(seasons) | Container.Content(episodes)] + [%s]</visible></control>' % (DOOR_ID, DOOR_TOP, W, H - DOOR_TOP, HEADER_FOCUS))
+        '<visible>[Container.Content(seasons) | Container.Content(episodes)] + [%s] + %s</visible></control>' % (DOOR_ID, DOOR_TOP, W, H - DOOR_TOP, HEADER_FOCUS, POINTER_MOVED))
 
 
 BARS = ((9900, 9990), (51, 9991), (53, 9992))     # (scrolling control, its scroll bar)

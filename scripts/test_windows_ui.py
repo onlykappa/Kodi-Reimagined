@@ -722,6 +722,7 @@ class DesktopShowPage(unittest.TestCase):
             self.assertIn('Control.HasFocus(%d)' % ident, shown)
         for ident in (50, 52, 60):                                               # never while focus is in the rows (the rows then take the mouse themselves)
             self.assertNotIn('Control.HasFocus(%d)' % ident, shown)
+        self.assertIn('!String.IsEmpty(Window(Home).Property(Windows.PointerLive))', shown)   # owner 2026-12-21: not where a tap left the pointer, only after it really moved
 
     def test_the_hero_has_only_the_star_and_the_bell_beside_download(self):
         self.assertEqual([r[0] for r in self.show.ROUND], ['star.png', 'bell.png'])
