@@ -30,20 +30,28 @@ class Scrollbars(unittest.TestCase):
             self.assertTrue(bar.findtext('visible'))
         self.assertEqual(show.add_bars(root), 0)               # a second run adds nothing
 
-    def test_one_bar_runs_on_through_the_episodes(self):
-        """Owner 2026-12-20: the page bar only went down a little; the episode list scrolled on its own. While an episode list has focus its bar replaces the page bar."""
+    def test_one_page_bar_only(self):
+        """Owner 2026-12-20 (#194): "it like has 2 of them", "we need one main bar"; it should be short on a long page and long on a short one."""
         page = column.wrap(portrait.video_nav('<window><defaultcontrol>50</defaultcontrol><controls/></window>'), heights={9900: 1080, 60: 1080, 52: 1080}, top=9002)
         root = ET.fromstring(show.place(page))
         bars = bound(root)
-        self.assertEqual(bars.get('60'), '9993')
-        self.assertEqual(bars.get('52'), '9994')
-        get = lambda ident: next(n for n in root.iter('control') if n.get('id') == ident and n.get('type') == 'scrollbar')
-        for ident, own in (('9993', '60'), ('9994', '52')):
-            self.assertEqual(get(ident).findtext('visible'), 'Control.HasFocus(%s)' % own)
-            self.assertEqual((get(ident).findtext('left'), get(ident).findtext('top')), (get('9990').findtext('left'), get('9990').findtext('top')))   # the same place
-        page_bar = get('9990').findtext('visible')
-        self.assertIn('!Control.HasFocus(60)', page_bar)
-        self.assertIn('!Control.HasFocus(52)', page_bar)
+        self.assertNotIn('60', bars)
+        self.assertNotIn('52', bars)
+        self.assertFalse([n for n in root.iter('control') if n.get('id') in ('9993', '9994')])
+        page_bar = next(n for n in root.iter('control') if n.get('id') == '9990').findtext('visible')
+        self.assertNotIn('HasFocus', page_bar)                    # never swapped by focus
+        self.assertIn('!Container.IsUpdating', page_bar)          # not drawn while a show loads, so it does not jump
+
+    def test_rows_below_keep_their_place_so_the_bar_keeps_its_length(self):
+        """Owner 2026-12-20 (#194): "the drag bar changes size". The rows keep their height once loaded; only their pictures are left out near the top."""
+        rows = show.below()
+        for n, row in enumerate(rows):
+            ident = show.SHOW_ID + n
+            text = ET.tostring(row, encoding='unicode')
+            self.assertNotIn('Control.HasFocus(5301) | Control.HasFocus(5302)', row.findtext('visible') or '')
+            inner = next(c for c in row.iter('control') if c.get('id') == str(ident))
+            self.assertIn(show.AWAY_FROM_TOP, inner.findtext('visible'))
+            self.assertIn('Integer.IsEqual(Container(%d).NumItems,0)' % ident, inner.findtext('visible'))   # still fetched while empty
 
     def test_down_from_the_title_block_reaches_a_season_page_episodes(self):
         """Owner 2026-12-20 (#193): on a season opened as the page, the episodes are in list 52 and Down from Play went nowhere."""

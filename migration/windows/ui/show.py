@@ -93,6 +93,7 @@ def title_setting(key):
 # On the last episode. Not String.IsEmpty(Container(60).ListItem(1).Title): ListItem(1) wraps round to the first episode on the last one (PC 2026-12-18, Squid Game
 # episode 9 read 'Red Light, Green Light'), so the rows below never showed, Down from the last episode found nothing to focus and Kodi's fallback threw
 # focus to the season list 50 and the page back to its top (owner: "scrolling was a little weird").
+AWAY_FROM_TOP = '![Control.HasFocus(9001) | Control.HasFocus(9002) | Control.HasFocus(9003) | Control.HasFocus(61)]'
 LATE = ' | '.join('Control.HasFocus(%d)' % (5301 + n) for n in range(4)) + ' | Integer.IsEqual(Container(60).CurrentItem,Container(60).NumItems)'
 
 
@@ -122,10 +123,13 @@ def late_rows(xml, ident):
     """Owner 2026-12-15 (scrolling 7-14 frames a second on the show page against 47-59 on Home, measured): Kodi's group list draws every child on every frame, also the rows far below the
     screen, and these four rows hold a dozen masked pictures each. A row with items is drawn only while the cursor is on one of them or on the last episode (the way down to them);
     while it loads it is drawn as before, and its items stay in memory. Measured with the rows left out: 47-54 frames a second."""
+    # Owner 2026-12-20 (#194, "the drag bar changes size"): hiding the whole row made the page shorter and longer as the cursor moved, so the one page bar changed length.
+    # The row keeps its place once it has items; only the list inside it is left out of drawing, while the cursor is up in the title block (the rows are off screen there).
     old = '[Integer.IsGreater(Container(%d).NumItems,0) | Container(%d).IsUpdating]' % (ident, ident)
-    fetched = '[Integer.IsGreater(Container(%d).NumItems,0) + Integer.IsEqual(Container(%d).NumItems,0)]' % (FETCH_ID + ident - SHOW_ID, ident)   # row_fetchers
-    new = '[[Integer.IsGreater(Container(%d).NumItems,0) + [%s]] | Container(%d).IsUpdating | %s]' % (ident, LATE, ident, fetched)
-    return xml.replace(old, new, 1)
+    new = '[Integer.IsGreater(Container(%d).NumItems,0) | Container(%d).IsUpdating | Integer.IsGreater(Container(%d).NumItems,0)]' % (ident, ident, FETCH_ID + ident - SHOW_ID)
+    head = '<control type="list" id="%d">' % ident
+    drawn = '<visible>%s | Integer.IsEqual(Container(%d).NumItems,0) | Container(%d).IsUpdating</visible>' % (AWAY_FROM_TOP, ident, ident)
+    return xml.replace(old, new, 1).replace(head, head + drawn, 1)
 
 
 def below():
@@ -395,23 +399,22 @@ def mouse_door():
 
 
 BARS = ((9900, 9990), (51, 9991), (53, 9992))     # (scrolling control, its scroll bar)
-# Owner 2026-12-20 ("the side bar only goes down a little"; "it should be linked to the main one"): the episode list holds four rows (TALL_LIST) and scrolls the rest
-# inside itself, so the page bar stopped part way. While an episode list has focus its own bar takes the page bar's place at the right edge, so one bar runs on
-# to the last episode. A single page-tall list is not an option: Kodi's grouplist follows focused controls, not rows (967983c6 and its revert).
-EPISODE_BARS = ((60, 9993), (52, 9994))
-FOCUS_EPISODES = ' | '.join('Control.HasFocus(%d)' % ident for ident, _ in EPISODE_BARS)
+# Owner 2026-12-20 (#194, "it like has 2 of them", "we need one main bar"): e06479e6 swapped in the episode list's own bar whenever an episode had focus, and with the
+# trackpad focus lands on the episodes and leaves them all the time, so two bars of different length traded places. One bar: the page's, sized by the whole page,
+# hidden while a show is still loading so it never jumps in sight.
+PAGE_BAR_SETTLED = ' + !Container.IsUpdating + !Container(60).IsUpdating'
 # Owner 2026-12-15 ("one smooth page"): the episodes are one tall list inside the page's scroller, so the page scrolls as a whole (title block, season chips, every episode) and the bar
 # follows the page. A list that scrolled inside the page left the title block and the bar separate from the episodes.
 EPISODES_GROUP = 9560   # the group round list 60 (episode_fit.WRAP)
 TALL_LIST = 928        # four rows (4 x 232): a list taller than the window made Kodi scroll the page to the list's bottom whenever it took focus (mouse or key), hiding the selected first row; at 928 the whole list fits, the first rows show, and longer seasons scroll inside the list (episode_fit.py sets the same cap)
 
 
-def scroll_bar(ident, visible):
+def scroll_bar(ident, visible, extra=''):
     """A slim vertical bar at the right edge, as on Home and the other wide pages (home.scrollbar): the mouse drags or clicks it, the wheel scrolls the list it is linked to."""
     tex = lambda tag, colour: '<%s colordiffuse="%s">%swhite.png</%s>' % (tag, colour, p.MEDIA, tag)
     return ET.fromstring('<control type="scrollbar" id="%d"><left>1902</left><top>130</top><width>10</width><height>940</height>%s%s%s<textureslidernib /><textureslidernibfocus />'
-                         '<orientation>vertical</orientation><showonepage>false</showonepage><visible>%s</visible></control>'
-                         % (ident, tex('texturesliderbackground', '12FFFFFF'), tex('texturesliderbar', '55FFFFFF'), tex('texturesliderbarfocus', 'CCFFFFFF'), visible.replace('&', '&amp;')))
+                         '<orientation>vertical</orientation><showonepage>false</showonepage><visible>%s</visible>%s</control>'
+                         % (ident, tex('texturesliderbackground', '12FFFFFF'), tex('texturesliderbar', '55FFFFFF'), tex('texturesliderbarfocus', 'CCFFFFFF'), visible.replace('&', '&amp;'), extra))
 
 
 def add_bars(root):
@@ -428,18 +431,11 @@ def add_bars(root):
         if node.find('scrolltime') is None:
             ET.SubElement(node, 'scrolltime', {'tween': 'cubic', 'easing': 'out'}).text = '300'
         visible = node.findtext('visible') or 'true'
+        extra = ''
         if target == 9900:
-            visible = '[%s] + !Control.HasFocus(60) + !Control.HasFocus(52)' % visible
-        holder.append(scroll_bar(bar, visible))
-        added += 1
-    for target, bar in EPISODE_BARS:
-        node = next((n for n in root.iter('control') if n.get('id') == str(target) and n.get('type') in ('list', 'panel', 'fixedlist', 'wraplist')), None)
-        if node is None or holder is None or any(n.get('id') == str(bar) for n in root.iter('control')):
-            continue
-        for old in node.findall('pagecontrol'):
-            node.remove(old)
-        ET.SubElement(node, 'pagecontrol').text = str(bar)
-        holder.append(scroll_bar(bar, 'Control.HasFocus(%d)' % target))
+            visible = '[%s]%s' % (visible, PAGE_BAR_SETTLED)
+            extra = '<animation effect="fade" start="0" end="100" time="200">Visible</animation>'
+        holder.append(scroll_bar(bar, visible, extra))
         added += 1
     return added
 
