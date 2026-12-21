@@ -165,7 +165,10 @@ def hero(shared):
         node = parse(p.circle_button(ident, X + 346 + 300 + 16 + n * 88, 368, 72, glyph, action, extra).replace('p_btn', 'wd_button'))[0]
         group.append(node)
     order = [9002, 9003] + ROUND_IDS
-    down = '<ondown condition="Control.IsVisible(%d)">%d</ondown><ondown>60</ondown>' % (CHIP_ID, CHIP_ID)
+    # Owner 2026-12-20 (#193): once a season is opened as the page itself (show_watch's fallback, or a tapped season) the page shows episodes in list 52 and both 61 and
+    # 60 are hidden, so Down from Play went nowhere. Kodi takes the first ondown whose condition holds.
+    down = ('<ondown condition="Control.IsVisible(%d)">%d</ondown><ondown condition="Control.IsVisible(52)">52</ondown><ondown>60</ondown>'
+            % (CHIP_ID, CHIP_ID))
     for i, ident in enumerate(order):
         button = find(group, ident)
         for tag in ('ondown', 'onright', 'onleft'):

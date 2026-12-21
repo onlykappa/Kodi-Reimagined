@@ -45,6 +45,15 @@ class Scrollbars(unittest.TestCase):
         self.assertIn('!Control.HasFocus(60)', page_bar)
         self.assertIn('!Control.HasFocus(52)', page_bar)
 
+    def test_down_from_the_title_block_reaches_a_season_page_episodes(self):
+        """Owner 2026-12-20 (#193): on a season opened as the page, the episodes are in list 52 and Down from Play went nowhere."""
+        page = column.wrap(portrait.video_nav('<window><defaultcontrol>50</defaultcontrol><controls/></window>'), heights={9900: 1080, 60: 1080, 52: 1080}, top=9002)
+        root = ET.fromstring(show.place(page))
+        for ident in ('9002', '9003'):
+            button = next(n for n in root.iter('control') if n.get('id') == ident)
+            downs = [(d.get('condition'), d.text) for d in button.findall('ondown')]
+            self.assertEqual(downs, [('Control.IsVisible(61)', '61'), ('Control.IsVisible(52)', '52'), (None, '60')], ident)
+
     def test_library_show_page_has_a_bar(self):
         root = ET.fromstring(libraryshow.xml().split('?>', 1)[1])
         self.assertEqual(list(bound(root).values()), [str(libraryshow.BAR)])
