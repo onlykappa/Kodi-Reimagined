@@ -165,6 +165,14 @@ class PointerLive(object):
         return None
 
 
+BAR_STRIP = 1890   # canvas x from which a press counts as on a page bar (Home 9900-9902 and the show page 9990 sit at 1902, 10 wide)
+
+
+def bar_press(x, left, right, strip=BAR_STRIP):
+    """True when a press at screen x lands on the bar strip at the right edge of Kodi's window."""
+    return right > left and (x - left) * 1920.0 / (right - left) >= strip
+
+
 def touch_event(extra):
     return (extra & 0xFFFFFF00) == SIGNATURE and bool(extra & TOUCH_BIT)
 
@@ -227,7 +235,7 @@ def run(xbmc, monitor, log):
     actions = queue.Queue()
     pending = []
     wheel, touch = WheelFilter(), TouchSwipe(pending)
-    state = {'blocked': False, 'home': False, 'stop_tap': False, 'touch_at': 0.0}
+    state = {'blocked': False, 'home': False, 'stop_tap': False, 'touch_at': 0.0, 'bar_x': None}
     scroll = touch_scroll.HomeTouch()
     counts = {'wheel_in': 0, 'wheel_out': 0, 'taps': 0, 'drags': 0}
 
@@ -246,6 +254,23 @@ def run(xbmc, monitor, log):
         try:
             if code == 0:
                 m = ctypes.cast(lparam, ctypes.POINTER(MSLL)).contents
+                if not touch_event(m.extra):   # injected too: a remote-desktop or test mouse holds the bar the same way
+                    # Owner 2026-12-21 ("draggind it with the pointer sometimes stops bc it highlights a show"): Kodi starts a bar drag only after the pointer has moved, and
+                    # the bar is 10 units wide, so a hand drifting sideways hovered a poster or a row and the drag ended. While the button is held after a press on the bar
+                    # strip, the pointer is kept on the bar's column: Kodi sees only the bar until the button is let go.
+                    if wparam == WM_LBUTTONDOWN:
+                        state['bar_x'] = None
+                        if state['home']:
+                            hwnd, ours = mine()
+                            if ours:
+                                left, top, right, bottom = geometry(hwnd)
+                                if bar_press(m.x, left, right):
+                                    state['bar_x'] = m.x
+                    elif wparam == WM_LBUTTONUP:
+                        state['bar_x'] = None
+                    elif wparam == WM_MOUSEMOVE and state['bar_x'] is not None and m.x != state['bar_x']:
+                        user32.SetCursorPos(state['bar_x'], m.y)
+                        return 1
                 if relevant(wparam, m.flags, m.extra):
                     hwnd, ours = mine()
                     if ours:

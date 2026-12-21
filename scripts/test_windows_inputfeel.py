@@ -147,6 +147,13 @@ class DirectHomeSwipe(unittest.TestCase):
         self.assertEqual(node.find('texture').get('colordiffuse'), '01FFFFFF')
         self.assertIn(home.touch_keepalive(), home.home_xml(fixture=True))
 
+    def test_a_press_on_the_right_edge_holds_the_page_bar(self):
+        """Owner 2026-12-21: holding click on the bar should drag only the bar, never highlight a show the pointer drifts over."""
+        self.assertTrue(f.bar_press(2875, 0, 2880))          # on the bar (canvas 1902-1912) on the owner's 2880-wide screen
+        self.assertTrue(f.bar_press(1900, 0, 1920))
+        self.assertFalse(f.bar_press(2700, 0, 2880))         # a poster near the edge
+        self.assertFalse(f.bar_press(100, 100, 100))         # no window
+
     def test_the_mouse_door_waits_for_the_pointer_to_really_move(self):
         """Owner 2026-12-21: a tap that opened a show left the pointer over the mouse door and the page jumped to the first episode."""
         live = f.PointerLive()
