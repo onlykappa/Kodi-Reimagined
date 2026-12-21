@@ -70,12 +70,15 @@ def row(n, key, title, landscape, up='', down='', movie=False, ident=None, sourc
     return ('<control type="group"><visible>%s</visible><height>%d</height>' % (shown, 54 + rows_h) +
             # The heading shows only once the row has items: the group stays shown while the row loads (Kodi must keep loading it), and "Starring" over an empty row
             # sat there for about a second (PC test).
-            home.label(LEFT, 0, 1200, 46, title, 'wd_heading', p.WHITE, '<visible>Integer.IsGreater(Container(%d).NumItems,0)</visible>' % ident) +
+            home.label(LEFT, 0, 1200, 46, title, 'wd_heading', p.WHITE, '<visible>Integer.IsGreater(Container(%d).NumItems,0) + !Container(%d).IsUpdating</visible>' % (ident, ident)) +
             ('<control type="list" id="%d"><left>%d</left><top>54</top><width>%d</width><height>%d</height><orientation>horizontal</orientation>'
+             # Owner 2026-12-21: the page is kept in memory, so a row showed the last title's cast for ~5 s while this title's loaded (Dune after Night of the Living Dead).
+             # A fade, not <visible>: Kodi does not load a hidden list.
+             '<animation effect="fade" start="100" end="0" time="0" condition="Container(%d).IsUpdating">Conditional</animation>'
              '%s<scrolltime tween="cubic" easing="out">300</scrolltime>'
              '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout>'
              '<content target="videos">$VAR[%s]</content></control>') % (
-                 ident, LEFT, W - LEFT, rows_h, up + down, w + gap, rows_h, item(False), w + gap, rows_h, item(True), source or 'Portrait_Info_%s' % key) +
+                 ident, LEFT, W - LEFT, rows_h, ident, up + down, w + gap, rows_h, item(False), w + gap, rows_h, item(True), source or 'Portrait_Info_%s' % key) +
             '</control>')
 
 

@@ -162,6 +162,7 @@ TAB_PAGES = 'Window.IsActive(home) | Window.IsActive(1103)'     # the pages the 
 SEARCH_BOX_ID = 5101
 TITLE_OR_PLAYER = 'Window.IsActive(videos) | Player.HasVideo | Window.IsActive(fullscreenvideo) | Window.IsActive(videoosd) | Window.IsActive(10138) | System.HasActiveModalDialog'    # a title page, playback or Kodi's busy spinner: coming back keeps the results
 SEARCH_WINDOW = 1105
+OVER_SEARCH = 'System.HasActiveModalDialog | System.HasVisibleModalDialog | Window.IsVisible(contextmenu)'   # something over the Search page: its box is not read
 PHOTO_DELAY = 3.0       # seconds after start before the genre tile pictures are fetched (Home's rows come from copies now, so they hardly compete); a visit to Search skips the wait
 SEARCH_BOX = 'Control.GetLabel(5101).index(1)'      # an edit control's typed text is label index 1; Control.GetLabel(5101) alone is empty (rig, 2026-12-11: the search never ran on the PC)
 SEARCH_DELAY = 0.3      # seconds of quiet after the last key before the search runs, as the phone's native field
@@ -570,6 +571,8 @@ def watch_search(xbmc, xbmcgui, monitor, root, profile, log, clock=time.monotoni
                                                                           (' (setText error %s)' % state['error']) if state['error'] else ''))
                     state['stale'] = ''
             photos['go'].set()
+            if xbmc.getCondVisibility(OVER_SEARCH):
+                continue    # owner 2026-12-21: a menu or the Stream card over the page read as an empty box, so the results were cleared and searched again
             watch.tick(clock(), typed_text(xbmc))
     except Exception as error:
         log('Kodi Windows search watch stopped: %s %s' % (type(error).__name__, str(error)[:100]))
