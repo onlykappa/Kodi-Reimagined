@@ -54,6 +54,17 @@ class Scrollbars(unittest.TestCase):
             downs = [(d.get('condition'), d.text) for d in button.findall('ondown')]
             self.assertEqual(downs, [('Control.IsVisible(61)', '61'), ('Control.IsVisible(52)', '52'), (None, '60')], ident)
 
+    def test_season_chips_of_the_show_before_are_not_drawn(self):
+        """Owner 2026-12-20 (#194): Breaking Bad's page showed Game of Thrones' season chips for 5 s."""
+        page = column.wrap(portrait.video_nav('<window><defaultcontrol>50</defaultcontrol><controls/></window>'), heights={9900: 1080, 60: 1080, 52: 1080}, top=9002)
+        root = ET.fromstring(show.place(page))
+        chips = next(n for n in root.iter('control') if n.get('id') == '61')
+        for tag in ('itemlayout', 'focusedlayout'):
+            visible = chips.find(tag).find('control').findtext('visible')
+            self.assertIn('String.IsEqual(Container(50).ListItem.TVShowTitle,Container(61).ListItem.TVShowTitle)', visible)
+            self.assertIn('String.IsEqual(ListItem.DBType,season)', visible)
+        self.assertEqual(chips.findtext('visible'), 'Container.Content(seasons) + Integer.IsGreater(Container(50).NumItems,1)')   # the list itself stays processed
+
     def test_library_show_page_has_a_bar(self):
         root = ET.fromstring(libraryshow.xml().split('?>', 1)[1])
         self.assertEqual(list(bound(root).values()), [str(libraryshow.BAR)])

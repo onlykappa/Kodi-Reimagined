@@ -221,8 +221,10 @@ def season_row(shared):
         if node.get('type') == 'group' and any(c is original for c in node.iter('control')):
             visible = node.find('visible')
     on = '[String.IsEqual(ListItem.Season,Container(50).ListItem.Season) + !String.IsEmpty(ListItem.Season) + !System.HasActiveModalDialog]'
+    # Owner 2026-12-20 (#194, Breaking Bad opened after Game of Thrones): the window is kept in memory and this row held GoT's chips for 5 s; drawn only while
+    # they name the page's show (the episode rows' SAME_SHOW guard, proven on screen the same day).
     chip = lambda focused: (
-        '<control type="group"><left>0</left><top>0</top><visible>String.IsEqual(ListItem.DBType,season)</visible>' +
+        '<control type="group"><left>0</left><top>0</top><visible>String.IsEqual(ListItem.DBType,season) + [' + SAME_SHOW % (CHIP_ID, CHIP_ID) + ']</visible>' +
         p.surface(0, 0, 190, CHIP_H, 'round_s.png', 'FFFFFFFF', 26, '<visible>%s</visible>' % on) +
         p.surface(0, 0, 190, CHIP_H, 'round_s.png', p.SURFACE2, 26, '<visible>!%s</visible>' % on) +
         (p.surface(-4, -4, 198, CHIP_H + 8, 'round_s.png', 'FFFFFFFF', 26, '<visible>%s</visible>' % 'Control.HasFocus(%d)' % CHIP_ID) if focused else '') +
