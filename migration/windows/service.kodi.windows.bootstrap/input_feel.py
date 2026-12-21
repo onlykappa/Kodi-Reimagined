@@ -220,6 +220,11 @@ def run(xbmc, monitor, log):
                         if wparam == WM_MOUSEWHEEL and not touch_event(m.extra):
                             delta = ctypes.c_short(m.data >> 16).value
                             counts['wheel_in'] += 1
+                            if state['home'] and abs(delta) < WHEEL_DELTA:
+                                # Owner 2026-12-20 ("its kinda laggy when i swipe"): on Home and the show page the trackpad scrolls the page smoothly, as a finger does,
+                                # instead of one row per STEP. A real mouse notch still passes.
+                                scroll.wheel(hwnd, delta, time.perf_counter())
+                                return 1
                             if not wheel.feed(delta, m.time):
                                 return 1
                             counts['wheel_out'] += 1
@@ -298,7 +303,7 @@ def run(xbmc, monitor, log):
         while not monitor.waitForAbort(.05 if scroll.active else .10):
             try:
                 state['blocked'] = bool(xbmc.getCondVisibility(BLOCKED))
-                state['home'] = bool(xbmc.getCondVisibility('Window.IsActive(home)'))
+                state['home'] = scroll.pannable(xbmc)   # Home or the show page: vertical strokes scroll the page (touch_scroll)
                 scroll.refresh(xbmc, window)
             except Exception:
                 pass

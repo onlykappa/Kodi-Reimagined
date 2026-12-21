@@ -135,6 +135,52 @@ class DirectHomeSwipe(unittest.TestCase):
         with self.assertRaises(ValueError):
             f.touch_scroll.Track(1920, 1080, '0/950')
 
+    def test_the_canvas_is_the_one_the_skin_declares(self):
+        """Owner 2026-12-20 (#196, 3:2 screen): the package declared only 1080, so the scroller's 1280 guess dragged the bar to the wrong place at the end of a swipe."""
+        ts = f.touch_scroll
+        only = '<res aspect="16:9" default="true" folder="1080i" width="1920" height="1080" />'
+        both = only + '<res aspect="3:2" default="false" folder="1080i" width="1920" height="1280" /><res aspect="9:16" folder="portrait" width="1080" height="1920" />'
+        self.assertEqual(ts.declared(only), (1080,))
+        self.assertEqual(ts.declared(both), (1080, 1280))
+        self.assertEqual(ts.declared(''), (1080,))
+        self.assertEqual(ts.Track(2880, 1920, '665/4232', ts.declared(only)).scale, 1920 / 1080)
+        self.assertEqual(ts.Track(2880, 1920, '665/4232', ts.declared(both)).scale, 1.5)
+
+    def test_show_page_track_uses_the_page_and_its_bar(self):
+        """The show page's grouplist is 1080 high and its bar 9990 is 940 high from y 130 (ui/show.py), on every canvas."""
+        ts = f.touch_scroll
+        track = ts.Track(1920, 1080, '0/3270', (1080,), ts.SHOW_PAGE, ts.SHOW_BAR_H)
+        self.assertEqual((track.room, track.limit, track.x), (1080, 2190, 1907))
+        self.assertEqual(track.y(0), round(130 + 540 * 940 / 3270))           # the nib's centre at the top
+        self.assertEqual(track.y(2190), round(130 + 2730 * 940 / 3270))       # and at the bottom: the bar's end less half a nib
+        self.assertEqual(track.y(2190) + round(1080 * 940 / 3270 / 2), 130 + 940)
+
+    def test_trackpad_messages_make_one_stroke_until_a_pause(self):
+        ts = f.touch_scroll
+        home = ts.HomeTouch()
+        home.wheel(1, -40, 0)
+        home.wheel(1, -40, .01)
+        first = home.queue.get_nowait()
+        self.assertTrue(first.wheel)
+        self.assertEqual(first.points[-1][1], -80 * ts.WHEEL_PX)                # wheel down: the page goes up, as a finger moving up
+        home.wheel(1, 30, .01 + ts.WHEEL_END + .05)                             # after a pause: a new stroke, the old one ends without glide
+        second = home.queue.get_nowait()
+        self.assertIsNot(first, second)
+        self.assertIsNotNone(first.lift)
+        self.assertEqual(first.velocity(), 0)
+        self.assertEqual(second.points[-1][1], 30 * ts.WHEEL_PX)
+
+    def test_a_trackpad_stroke_ends_on_its_own(self):
+        from unittest.mock import Mock
+        ts = f.touch_scroll
+        stroke = ts.Stroke(1, 0)
+        stroke.wheel = True
+        stroke.add(.01, -120)
+        clock = iter([.02, .05, .2, .21]).__next__
+        result = ts.drive(stroke, ts.Track(1920, 1080, '500/4000', (1080,)), Mock(), lambda: True, lambda: None, clock)
+        self.assertIsNotNone(stroke.lift)
+        self.assertEqual(result[-1], 620)
+
     def test_flick_eases_and_stop_tap_cancels(self):
         home = f.touch_scroll.HomeTouch()
         home.press(1, 0)
