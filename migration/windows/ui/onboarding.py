@@ -65,8 +65,8 @@ def page():
     y = TOP
     for title, first, last in GROUPS:
         body += p.label(CARD_L + 24, y, 700, HEAD_H, title, 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
-        if first == HOME:   # the NEW tag after the section name
-            body += p.surface(CARD_L + 24 + 250, y + 6, 66, 28, 'tile84.png', '33FF9F0A', 14) + p.label(CARD_L + 24 + 250, y + 6, 66, 28, '[B]NEW[/B]', 'wd_caption', 'FFFF9F0A', 'center', '<aligny>center</aligny>')
+        if first == HOME:   # owner 2026-12-20: not a NEW tag but what it is for
+            body += p.label(CARD_L + 24 + 250, y, 520, HEAD_H, '(Required for P2P streams)', 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
         y += HEAD_H + 6
         body += u.card(p, CARD_L, y, CARD_W, ROW_H * (last - first))
         for n in range(first, last):

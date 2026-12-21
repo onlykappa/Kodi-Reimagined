@@ -1585,7 +1585,8 @@ class FirstRunDesktop(unittest.TestCase):
         text = self.check
         self.assertLess(text.index('RECOMMENDED'), text.index('PRIVATE STREAMING'))
         self.assertLess(text.index('PRIVATE STREAMING'), text.index('OPTIONAL'))
-        self.assertIn('NEW', text)
+        self.assertIn('(Required for P2P streams)', text)     # owner 2026-12-20: instead of a NEW tag
+        self.assertNotIn('[B]NEW[/B]', text)
         self.assertIn('Home network', text)
         self.assertIn('Learn \u203a', text)
         self.assertIn('Saved \u2713', text)                 # shown once the home address is saved
