@@ -129,15 +129,34 @@ class Startup(unittest.TestCase):
         self.assertIn('Skin.Reset(Portrait.FirstCover)', calls)
         self.assertIn('ClearProperty(Portrait.Tab,home)', calls)
 
-    def test_parent_rows_are_hidden_once_and_not_set_again(self):
+    def test_parent_rows_are_hidden_until_kodi_has_saved_it_then_never_again(self):
+        """Build #197: the first run set ".." off and crashed before Kodi saved its settings; the old once-only marker meant it was never set again."""
         sent = []
         xbmc = type('X', (), {'executeJSONRPC': staticmethod(sent.append), 'log': staticmethod(lambda *a:None), 'LOGWARNING': 2})
         profile = self.base / 'profile'
+        profile.mkdir(parents=True, exist_ok=True)
+        saved = lambda value: (profile / 'guisettings.xml').write_text('<settings version="2"><setting id="filelists.showparentdiritems" default="%s">%s</setting></settings>'
+                                                                      % ('true' if value == 'true' else 'false', value), encoding='utf-8')
         self.assertTrue(service.hide_parent_rows(xbmc, profile))
-        self.assertFalse(service.hide_parent_rows(xbmc, profile))          # the owner may turn them back on; it is not forced again
+        saved('true')                                                       # Kodi crashed: the change was never written
+        self.assertTrue(service.hide_parent_rows(xbmc, profile))            # so the next start sets it again
+        saved('false')                                                      # a clean exit saved it
+        self.assertFalse(service.hide_parent_rows(xbmc, profile))
+        saved('true')                                                       # the owner turned ".." back on in Settings
+        self.assertFalse(service.hide_parent_rows(xbmc, profile))           # and it is not forced again
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(json.loads(sent[0])['params'], {'setting': 'filelists.showparentdiritems', 'value': False})
+
+    def test_an_old_parent_rows_marker_is_rechecked_against_the_saved_setting(self):
+        sent = []
+        xbmc = type('X', (), {'executeJSONRPC': staticmethod(sent.append), 'log': staticmethod(lambda *a:None), 'LOGWARNING': 2})
+        profile = self.base / 'profile2'
+        marker = profile / 'addon_data' / service.ID / 'parent_rows.json'
+        marker.parent.mkdir(parents=True)
+        marker.write_text('{"schema": 1}', encoding='utf-8')                 # #197's first run wrote this, then crashed
+        (profile / 'guisettings.xml').write_text('<settings><setting id="filelists.showparentdiritems" default="true">true</setting></settings>', encoding='utf-8')
+        self.assertTrue(service.hide_parent_rows(xbmc, profile))
         self.assertEqual(len(sent), 1)
-        request = json.loads(sent[0])
-        self.assertEqual(request['params'], {'setting': 'filelists.showparentdiritems', 'value': False})
 
     def test_start_up_only_looks_that_files_are_there_and_the_bytes_are_read_later(self):
         """The first launch read every file in front of Home (25 s on the PC, 71 s before); the owner wants rows and hero at once."""

@@ -1,4 +1,5 @@
 """Windows-only initialization; compatible with Kodi's embedded Python 3.8."""
+import re
 import hashlib
 import json
 import os
@@ -162,15 +163,38 @@ def finish_startup(xbmc, xbmcgui, root, profile):
         xbmc.log('Kodi Windows cover not cleared: ' + type(error).__name__, xbmc.LOGWARNING)
 
 
+PARENT_SETTING = re.compile(r'<setting id="filelists\.showparentdiritems"[^>]*>\s*(true|false)\s*</setting>')
+
+
+def saved_parent_rows(profile):
+    """The ".." rows setting as Kodi last saved it in guisettings.xml: True, False, or None when there is no saved value."""
+    try:
+        found = PARENT_SETTING.search((Path(profile) / 'guisettings.xml').read_text(encoding='utf-8', errors='replace'))
+        return None if found is None else found.group(1) == 'true'
+    except OSError:
+        return None
+
+
 def hide_parent_rows(xbmc, profile):
-    """Once: no ".." rows in lists, so a library list or a show page opens on its first real item (the phone's start-up does the same; the owner can
-    turn it back on in Settings and it is not set again). The marker is a file in the add-on's profile data."""
+    """No ".." rows in lists, so a library list or a show page opens on its first real item (the phone's start-up does the same; the owner can turn them back on in
+    Settings and they are not hidden again). Build #197, fresh: the first start set it and wrote its marker, but Kodi saves settings only on a clean exit and that first
+    run crashed, so ".." stayed and every show page read ".." as its show (no title, the season list in place of the episodes). It is now set again on each start until
+    guisettings.xml has it saved off; only then is it done for good."""
     marker = Path(profile) / 'addon_data' / ID / 'parent_rows.json'
     try:
-        if marker.exists():return False
+        if marker.exists():
+            try:
+                done = json.loads(marker.read_text(encoding='utf-8')).get('confirmed')
+            except ValueError:
+                done = False
+            if done:
+                return False
+            if saved_parent_rows(profile) is False:
+                atomic(marker, {'schema': 2, 'confirmed': True})
+                return False
         xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Settings.SetSettingValue',
                                         'params': {'setting': 'filelists.showparentdiritems', 'value': False}}))
-        atomic(marker, {'schema': 1})
+        atomic(marker, {'schema': 2, 'confirmed': False})
         return True
     except Exception as error:
         xbmc.log('Kodi Windows parent rows not hidden: ' + type(error).__name__, xbmc.LOGWARNING)
