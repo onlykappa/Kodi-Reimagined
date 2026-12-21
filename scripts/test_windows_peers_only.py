@@ -25,6 +25,30 @@ class PeersOnly(unittest.TestCase):
         with patch('os.name', 'nt'):
             self.assertFalse(own_play.peers_only('x', signed_in=broken))
 
+    def test_a_signed_in_alldebrid_in_its_real_folder_keeps_the_card(self):
+        # Owner 2026-12-21 (build 199): picking a title chose a source by itself. The key is in addon_data/service.kodi.ios.bootstrap/, not in special://profile.
+        import os, tempfile, types
+        with tempfile.TemporaryDirectory() as tmp:
+            userdata = os.path.join(tmp, 'userdata')
+            own = os.path.join(userdata, 'addon_data', 'service.kodi.ios.bootstrap')
+            os.makedirs(own)
+            for name, text in (('alldebrid.token', 'test-key'), ('alldebrid.own', '1')):
+                with open(os.path.join(own, name), 'w', encoding='utf-8') as handle:
+                    handle.write(text)
+            fake = types.ModuleType('xbmcvfs')
+            fake.translatePath = lambda where: os.path.join(userdata, where[len('special://profile'):].strip('/').replace('/', os.sep)) + os.sep
+            with patch.dict(sys.modules, {'xbmcvfs': fake}), patch('os.name', 'nt'):
+                self.assertFalse(own_play.peers_only())
+                os.remove(os.path.join(own, 'alldebrid.token'))
+                os.remove(os.path.join(own, 'alldebrid.own'))
+                self.assertTrue(own_play.peers_only())
+
+    def test_no_folder_is_passed_on_so_each_key_store_uses_its_own(self):
+        seen = []
+        with patch('os.name', 'nt'):
+            own_play.peers_only(signed_in=lambda profile: seen.append(profile) or True)
+        self.assertEqual(seen, [None])
+
     def test_the_card_is_skipped_before_it_opens(self):
         text = (ROOT / 'migration/bundled-bootstrap/resources/lib/own_play.py').read_text(encoding='utf-8')
         at = text.index("and peers_only():")

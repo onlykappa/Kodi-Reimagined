@@ -418,7 +418,9 @@ def peers_only(profile=None, signed_in=None):
         if signed_in is None:
             import debrid_pick
             signed_in = debrid_pick.signed_in
-        return not signed_in(profile if profile is not None else profile_dir())
+        # Owner 2026-12-21 (build 199): profile_dir() is special://profile, but the keys live in addon_data/service.kodi.ios.bootstrap/, so a signed-in
+        # AllDebrid read as none and every title skipped the quality card. No folder lets each key store use its own (as service.py does).
+        return not signed_in(profile)
     except Exception:
         return False
 
