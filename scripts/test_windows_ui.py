@@ -919,22 +919,21 @@ class AutoHideTabBar(unittest.TestCase):
             '<control type="group" id="9200"><description>tab bar</description><visible>!Window.IsActive(x)</visible>'
             '<control type="button" id="9201"/><control type="button" id="9202"/></control></controls></window>')
 
-    def test_bar_shows_only_on_focus_and_strip_added_once(self):
+    def test_bar_and_its_fade_are_never_drawn_and_there_is_no_reveal_strip(self):
+        """Owner 2026-12-20: "remove this pill at the bottom of the library page and anywhere else, we dont ever need this"."""
         out = tabbar.place(self.PAGE)
         root = ET.fromstring(out)
         bar = [n for n in root.iter('control') if n.get('id') == '9200'][0]
-        vis = bar.findtext('visible')
-        self.assertIn('!Window.IsActive(x)', vis)
-        for i in (9899, 9201, 9202):
-            self.assertIn('Control.HasFocus(%d)' % i, vis)
-        self.assertEqual(len([n for n in root.iter('control') if n.get('id') == '9899']), 1)
+        self.assertEqual([v.text for v in bar.findall('visible')], ['false'])
         fade = root.find('controls').find('control')
-        self.assertIn('Control.HasFocus(9899)', fade.findtext('visible'))
+        self.assertEqual([v.text for v in fade.findall('visible')], ['false'])
+        self.assertFalse([n for n in root.iter('control') if n.get('id') == '9899'])
+        self.assertEqual(tabbar.place(out), out)                     # a second run changes nothing
 
     def test_bar_without_visible_and_page_without_bar(self):
         out = tabbar.place(self.PAGE.replace('<visible>!Window.IsActive(x)</visible>', ''))
         bar = [n for n in ET.fromstring(out).iter('control') if n.get('id') == '9200'][0]
-        self.assertTrue(bar.findtext('visible').startswith('Control.HasFocus(9899)'))
+        self.assertEqual(bar.findtext('visible'), 'false')
         plain = '<window><controls><control type="label"/></controls></window>'
         self.assertEqual(tabbar.place(plain), plain)
 

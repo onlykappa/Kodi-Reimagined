@@ -167,7 +167,7 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_hubs', ROOT / 'migration/windows/ui/hubs.py')
     hubs = importlib.util.module_from_spec(spec);spec.loader.exec_module(hubs)
     print('Library and Search hubs:', ', '.join(hubs.install(skin)))
-    print('Tab bar hides until the mouse reaches the bottom:', ', '.join(tabbar.install(skin)))
+    print('Bottom tab bar removed:', ', '.join(tabbar.install(skin)))
     spec = importlib.util.spec_from_file_location('windows_fullwidth', ROOT / 'migration/windows/ui/fullwidth.py')
     fullwidth = importlib.util.module_from_spec(spec);spec.loader.exec_module(fullwidth)
     print('Full width (every page still in the phone column):', ', '.join(fullwidth.install(skin)) or 'already placed')
