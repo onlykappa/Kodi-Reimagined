@@ -731,6 +731,16 @@ def _send_airplay(xbmc,dialog,player,library,url,title,playing,lib=None,source_o
    if last:
     airplay_failed.remember_failed(home,last[0],last[1])
     xbmc.log("Kodi iOS AirPlay: card: %s did not play on the TV; the version chooser opens for this title"%last[1],xbmc.LOGINFO)
+    # Build 1373 log: the chooser's sheet window does not exist in the landscape layout the video is in ("XML File for Window is missing"), so nothing opened and the same
+    # version played again with no sign of life. The video stops first (the app returns to portrait), a notice says what is happening, then the chooser opens.
+    try:
+     xbmcgui_dialog=__import__('xbmcgui').Dialog()
+     xbmcgui_dialog.notification('AirPlay',airplay_failed.FINDING,__import__('xbmcgui').NOTIFICATION_INFO,6000)
+    except Exception:pass
+    xbmc.executebuiltin('PlayerControl(Stop)')
+    for _ in range(20):
+     if not xbmc.Player().isPlayingVideo():break
+     xbmc.sleep(150)
     xbmc.executebuiltin(airplay_failed.choose_source_action(last[0]))
   except Exception as error:diagnostics.log_exception(xbmc,'airplay_other_version',error)
  elif action in ('retry','pause_retry'):

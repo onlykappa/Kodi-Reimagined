@@ -31,6 +31,16 @@ def no_service_text(why, vpn, has_key):
     return head + '. Use a VPN to stream from peers'
 
 
+def tv_failed(values):
+    """The qualities of this title that did not play on the TV in this session (airplay_failed); empty when none or without Kodi."""
+    try:
+        import airplay_failed
+        import xbmcgui
+        return airplay_failed.failed_for(xbmcgui.Window(10000), values)
+    except Exception:
+        return set()
+
+
 def default_kick(deps):
     """The fetch-ahead for an unstored title (own_pipeline.run kick): off when a test supplies its own resolve, since that has no service behind it."""
     if 'resolve' in deps or 'pool' in deps:
@@ -764,7 +774,7 @@ def _main(argv, deps=None):
         try:
             result = own_pipeline.run(request, deps['search'], deps['pool'], deps.get('token', ''), deps['resolve'], cancel=cancel,
                                       log=deps.get('log'), preparing=deps.get('preparing') or Preparing(), fit=deps['fit'], choose=deps['choose'], saved=deps.get('saved'), keep=deps.get('keep') or keeper(values),
-                                      kick=deps.get('kick'), scan=deps.get('scan'), probe=deps.get('probe'))
+                                      kick=deps.get('kick'), scan=deps.get('scan'), probe=deps.get('probe'), avoid=tv_failed(values))
         except BaseException:
             close_sheet()
             raise

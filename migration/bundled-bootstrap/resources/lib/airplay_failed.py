@@ -10,6 +10,7 @@ import json,time
 LAST='KodiIOS.OwnPlay.Last'              # {'v': values, 'quality': '1080p', 'at': seconds}
 FAILED='KodiIOS.AirPlay.FailedVersions'  # {'<title key>|<tv>': ['4K', ...]}
 KEEP=24
+FINDING='Finding another version…'
 LAST_FOR=12*3600                         # a last-played note older than this is not what is on the screen
 
 def title_key(values):

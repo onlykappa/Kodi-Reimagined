@@ -376,6 +376,18 @@ def rank(items, episode=False, fit=None):
     return sorted(items, key=lambda item: rank_key(item, episode, fit))
 
 
+def avoid_first(ranked, avoid, log=None):
+    """The qualities in `avoid` (a send to the TV failed with them, airplay_failed) move behind the others, so the version the person is sent to next is not the one that failed. Nothing else changes."""
+    if not avoid:
+        return ranked
+    good = [i for i in ranked if bucket_of(i.get('quality')) not in avoid]
+    if not good or len(good) == len(ranked):
+        return ranked
+    if log is not None:
+        line(log, 'rank: %s did not play on the TV; offered after the others' % ', '.join(sorted(avoid)))
+    return good + [i for i in ranked if bucket_of(i.get('quality')) in avoid]
+
+
 def make_fit(request, limit=0.0, speed=None, runtime=0):
     """What the ranking knows about this phone and title: `limit` (Mbit/s a version may average, connection_speed.allowed; 0 = unknown), the title's length in
     seconds (a typical one when `runtime` is 0) and the source-speed memory."""
@@ -636,7 +648,7 @@ def _finish_probe(state, ranked, pool, log, request, fit, clock=time.monotonic):
     return rank(ranked, episode=request.get('media_type') == 'episode', fit=fit) if (stored or fresh) else ranked
 
 
-def run(request, search_fn, pool, token, resolve_fn, cancel=None, clock=time.monotonic, log=None, preparing=None, fit=None, choose=None, refused=None, saved=None, keep=None, kick=None, scan=None, probe=None):
+def run(request, search_fn, pool, token, resolve_fn, cancel=None, clock=time.monotonic, log=None, preparing=None, fit=None, choose=None, refused=None, saved=None, keep=None, kick=None, scan=None, probe=None, avoid=()):
     """The whole movie pipeline. `pool` is debrid_pick.services(...): empty means nobody is signed in (the result then carries the best row for a peer stream).
     `fit` is make_fit(...): the connection's limit and the source-speed memory the ranking uses. `choose(ranked)` answers the quality question (DEC-096): a quality
     in BUCKETS, CANCEL, or None for Best match. A chosen quality is tried first, source by source in the automatic order, with the same cached-first and fetch-first
@@ -661,7 +673,7 @@ def run(request, search_fn, pool, token, resolve_fn, cancel=None, clock=time.mon
                 keep(checked)       # a second tap on the same title within minutes reuses this list (own_prefetch), as Umbrella's source cache does
             except Exception:
                 pass
-    ranked = rank(checked, episode=request.get('media_type') == 'episode', fit=fit)
+    ranked = avoid_first(rank(checked, episode=request.get('media_type') == 'episode', fit=fit), avoid, log)
     line(log, 'rank top=%s' % ' | '.join('%s %s %.1fGB' % (i.get('cache'), i.get('quality'), size_gb(i)) for i in ranked[:3]))
     if fit:
         line(log, 'rank fit limit=%.1f length=%d min%s heavy=%d' % (fit.get('limit') or 0, (fit.get('runtime') or 0) // 60, ' (guess)' if fit.get('guessed') else '',
@@ -674,7 +686,7 @@ def run(request, search_fn, pool, token, resolve_fn, cancel=None, clock=time.mon
         return result
     if scan and not any(i.get('cache') == CACHED for i in ranked):
         ranked = without_dead(ranked, scan, log)      # nothing is stored anywhere: sources nobody shares are not offered (owner, log 1fecf60d: it listed 1080p, then found no peers)
-        ranked = rank(ranked, episode=request.get('media_type') == 'episode', fit=fit)      # the live peer counts now order the rest (live_tier)
+        ranked = avoid_first(rank(ranked, episode=request.get('media_type') == 'episode', fit=fit), avoid)      # the live peer counts now order the rest (live_tier)
         if not ranked:
             line(log, 'play result=none why=no_peers took=%.1fs' % (clock() - started))
             return Result(NONE, why='no_peers')

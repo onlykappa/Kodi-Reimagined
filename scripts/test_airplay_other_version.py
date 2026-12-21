@@ -77,6 +77,21 @@ class Chooser(unittest.TestCase):
   self.assertEqual([r['quality'] for r in failed.demote(ranked,{'4k'},own_pipeline.bucket_of)],['1080p','720p','4K'])
   self.assertEqual([r['quality'] for r in failed.demote([item('4K')],{'4k'},own_pipeline.bucket_of)],['4K'])
 
+class Pipeline(unittest.TestCase):
+ def test_a_failed_quality_is_offered_after_the_others_even_when_no_sheet_opens(self):
+  ranked=[item('1080p'),item('1080p',9),item('720p')]
+  out=own_pipeline.avoid_first(ranked,{'1080p'})
+  self.assertEqual([r['quality'] for r in out],['720p','1080p','1080p'])
+  lines=[];own_pipeline.avoid_first(ranked,{'1080p'},lines.append)
+  self.assertTrue(any('did not play on the TV' in str(l) for l in lines))
+ def test_nothing_changes_without_a_failure_or_when_everything_failed(self):
+  ranked=[item('1080p'),item('720p')]
+  self.assertEqual(own_pipeline.avoid_first(ranked,()),ranked)
+  self.assertEqual(own_pipeline.avoid_first(ranked,{'1080p','720p'}),ranked)
+ def test_the_pipeline_is_given_the_failures(self):
+  self.assertIn('avoid=tv_failed(values)',(LIB/'own_play.py').read_text(encoding='utf-8'))
+  self.assertIn("PlayerControl(Stop)",(ROOT/'migration/bundled-bootstrap/cast.py').read_text(encoding='utf-8'))
+
 class Wiring(unittest.TestCase):
  def test_cast_builds_the_card_logs_the_choice_and_handles_the_button(self):
   cast=(ROOT/'migration/bundled-bootstrap/cast.py').read_text(encoding='utf-8')
