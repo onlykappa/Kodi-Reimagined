@@ -333,7 +333,7 @@ def show_list(shared_page):
     shared = shared_page
     old = find(shared, 9900)
     lists = ET.Element('control', {'type': 'grouplist', 'id': '9900'})
-    for tag, text in (('left', '-420'), ('top', '0'), ('width', str(W)), ('height', str(H)), ('orientation', 'vertical'), ('itemgap', '0'), ('usecontrolcoords', 'true')):
+    for tag, text in (('left', '-420'), ('top', '0'), ('width', str(W)), ('bottom', '0'), ('orientation', 'vertical'), ('itemgap', '0'), ('usecontrolcoords', 'true')):
         ET.SubElement(lists, tag).text = text
     scroll = ET.SubElement(lists, 'scrolltime', {'tween': 'cubic', 'easing': 'out'})
     scroll.text = '300'
@@ -404,9 +404,9 @@ def mouse_door():
     of the page it never gets the mouse. This transparent button covers the part of the page where the rows are. Hovering it gives the list keyboard focus; the page scrolls
     to bring the whole list into view, the button hides itself (it is only there while focus is in the title block) and from then on the rows take the mouse."""
     return ET.fromstring(
-        '<control type="button" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><texturefocus /><texturenofocus /><label />'
+        '<control type="button" id="%d"><left>0</left><top>%d</top><width>%d</width><bottom>0</bottom><texturefocus /><texturenofocus /><label />'
         '<onfocus condition="Control.IsVisible(52)">SetFocus(52)</onfocus><onfocus condition="!Control.IsVisible(52)">SetFocus(60)</onfocus>'
-        '<visible>[Container.Content(seasons) | Container.Content(episodes)] + [%s] + %s</visible></control>' % (DOOR_ID, DOOR_TOP, W, H - DOOR_TOP, HEADER_FOCUS, POINTER_MOVED))
+        '<visible>[Container.Content(seasons) | Container.Content(episodes)] + [%s] + %s</visible></control>' % (DOOR_ID, DOOR_TOP, W, HEADER_FOCUS, POINTER_MOVED))
 
 
 BARS = ((9900, 9990), (51, 9991), (53, 9992))     # (scrolling control, its scroll bar)
@@ -424,10 +424,19 @@ EPISODES_GROUP = 9560   # the group round list 60 (episode_fit.WRAP)
 TALL_LIST = 928        # four rows (4 x 232): a list taller than the window made Kodi scroll the page to the list's bottom whenever it took focus (mouse or key), hiding the selected first row; at 928 the whole list fits, the first rows show, and longer seasons scroll inside the list (episode_fit.py sets the same cap)
 
 
+def pin_to_canvas(node):
+    """Owner 2026-12-21 (3:2 laptop, "focus the remaining 3:2 stuff"): on the 1280 canvas the show page stopped 200 units above the bottom. The page, its holder, its bar and
+    the mouse door end at the canvas bottom instead of a fixed 1080 (ui/screenshape.py: on 16:9 nothing changes)."""
+    height = node.find('height')
+    if height is not None and height.text == str(H) and (node.findtext('top') or '0') == '0':
+        node.remove(height)
+        ET.SubElement(node, 'bottom').text = '0'
+
+
 def scroll_bar(ident, visible, extra=''):
     """A slim vertical bar at the right edge, as on Home and the other wide pages (home.scrollbar): the mouse drags or clicks it, the wheel scrolls the list it is linked to."""
     tex = lambda tag, colour: '<%s colordiffuse="%s">%swhite.png</%s>' % (tag, colour, p.MEDIA, tag)
-    return ET.fromstring('<control type="scrollbar" id="%d"><left>1902</left><top>130</top><width>10</width><height>940</height>%s%s%s<textureslidernib /><textureslidernibfocus />'
+    return ET.fromstring('<control type="scrollbar" id="%d"><left>1902</left><top>130</top><width>10</width><bottom>10</bottom>%s%s%s<textureslidernib /><textureslidernibfocus />'
                          '<orientation>vertical</orientation><showonepage>false</showonepage><visible>%s</visible>%s</control>'
                          % (ident, tex('texturesliderbackground', '12FFFFFF'), tex('texturesliderbar', '55FFFFFF'), tex('texturesliderbarfocus', 'CCFFFFFF'), visible.replace('&', '&amp;'), extra))
 
@@ -471,8 +480,9 @@ def add_cover(root, scroller):
     # A black picture over the scroller, shown by the same condition. (A zero-length fade animation was tried first on the Test Build: it covered the page but never lifted, the page stayed black.)
     cond = '!String.IsEmpty(Window(videos).Property(KodiWinStale)) + String.IsEmpty(Window(videos).Property(KodiWinSettled)) + !Window.Previous(fullscreenvideo) + !Window.Previous(videoosd)'
     cover = ET.Element('control', {'type': 'image'})
-    for tag in ('left', 'top', 'width', 'height'):
-        ET.SubElement(cover, tag).text = scroller.findtext(tag) or '0'
+    for tag in ('left', 'top', 'width', 'height', 'bottom'):            # the scroller ends at the canvas bottom (pin_to_canvas): the cover does too
+        if scroller.find(tag) is not None:
+            ET.SubElement(cover, tag).text = scroller.findtext(tag)
     ET.SubElement(cover, 'texture', {'colordiffuse': 'FF000000'}).text = 'special://skin/extras/portrait/white.png'
     ET.SubElement(cover, 'visible').text = cond
     for parent in root.iter():
@@ -491,6 +501,7 @@ def place(page_xml):
                 column, old = node, child
     if column is None:
         raise ValueError('The show scroller 9900 is missing from the generated page')
+    pin_to_canvas(column)
     new = show_list(column)
     # PC hot-edit (round 5): the grouplist only scrolls to Play when focus MOVES INTO it from outside; a SetFocus made while the page loads does not scroll it, and Kodi
     # puts focus on the episode list after the folder has loaded. So at 3 s focus goes to Back (outside the list), at 4 s to Play: the page jumps to its title block.

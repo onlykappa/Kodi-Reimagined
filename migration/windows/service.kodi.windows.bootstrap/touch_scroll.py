@@ -21,15 +21,16 @@ def declared(addon_text):
 
 
 class Track:
-    def __init__(self, width, height, label, canvases=CANVASES, page=None, bar=None):
-        """`page`: the scrolled control's height (default: Home's column, the canvas less its 120 header); `bar`: the scroll bar's height (default page - 20). Both bars start at y 130."""
+    def __init__(self, width, height, label, canvases=CANVASES, less=120, bar_less=None):
+        """The scrolled control is the canvas less `less` (Home's column: its 120 header; the show page: 0); its bar starts at y 130 and is the canvas less `bar_less`
+        (default: the control less 20). Both end at the canvas bottom, so a 16:10 or 3:2 canvas gives them its extra height."""
         self.native, self.total = map(int, label.split('/'))
         canvas = min(canvases, key=lambda h: abs(1920 * height / width - h))
         self.scale = height / canvas
-        self.room = canvas - 120 if page is None else page
+        self.room = canvas - less
         self.limit = self.total - self.room
         self.x = round(1907 * width / 1920)
-        self.ratio = ((self.room - 20) if bar is None else bar) / self.total if self.total else 0
+        self.ratio = ((self.room - 20) if bar_less is None else canvas - bar_less) / self.total if self.total else 0
         if self.limit <= 0 or not 0 <= self.native <= self.limit:
             raise ValueError('no scroll range')
 
@@ -122,9 +123,9 @@ class Column:
 VERSION = 'v5-column'
 HOME = 'Window.IsActive(home) + !System.HasModalDialog + !System.HasActiveModalDialog'
 # Owner 2026-12-20: "when i use touch screen on tv epsiode page it only drags the episode list not the whole page". The show page scrolls the whole page by its bar
-# (ui/show.py: grouplist 9900 1080 high, bar 9990 at y 130, 940 high).
+# (ui/show.py: grouplist 9900 the canvas high, bar 9990 from y 130 to 10 above the bottom).
 SHOW = 'Window.IsActive(videos) + [Container.Content(seasons) | Container.Content(episodes)] + !System.HasModalDialog + !System.HasActiveModalDialog'
-SHOW_BAR, SHOW_PAGE, SHOW_BAR_H = 9990, 1080, 940
+SHOW_BAR, SHOW_LESS, SHOW_BAR_LESS = 9990, 0, 140
 DECAY = 3.6
 WHEEL_PX = 1.2      # screen pixels per trackpad wheel unit (a mouse notch is 120)
 WHEEL_END = .12     # s without a trackpad message ends the stroke; Windows sends the trackpad's own glide, so no glide is added
@@ -302,7 +303,7 @@ class HomeTouch:
                 if user32.GetForegroundWindow() != s.hwnd or not user32.GetClientRect(s.hwnd, ctypes.byref(rect)):
                     continue
                 if ident == SHOW_BAR:
-                    track = Track(rect.right, rect.bottom, label, self.canvases, SHOW_PAGE, SHOW_BAR_H)
+                    track = Track(rect.right, rect.bottom, label, self.canvases, SHOW_LESS, SHOW_BAR_LESS)
                 else:
                     track = Track(rect.right, rect.bottom, label, self.canvases)
                 def valid():

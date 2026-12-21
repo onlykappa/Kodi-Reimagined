@@ -94,7 +94,8 @@ class Scrollbars(unittest.TestCase):
         parent = next(n for n in root.iter() if scroller in list(n))
         cover = list(parent)[list(parent).index(scroller) + 1]
         self.assertEqual((cover.get('type'), cover.findtext('texture')), ('image', 'special://skin/extras/portrait/white.png'))
-        self.assertEqual((cover.findtext('width'), cover.findtext('height')), (scroller.findtext('width'), scroller.findtext('height')))
+        self.assertEqual((cover.findtext('width'), cover.findtext('bottom'), cover.find('height')), (scroller.findtext('width'), '0', None))   # ends at the canvas bottom, as the page does (3:2)
+        self.assertEqual((scroller.findtext('bottom'), parent.findtext('bottom'), parent.find('height')), ('0', '0', None))
         for part in ('KodiWinStale', 'KodiWinSettled', 'Previous(fullscreenvideo)'):
             self.assertIn(part, cover.findtext('visible'))                  # never covers a fresh open, or a page coming back from the player
 

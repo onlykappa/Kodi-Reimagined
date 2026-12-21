@@ -714,7 +714,7 @@ class DesktopShowPage(unittest.TestCase):
         door = self.show.mouse_door()
         self.assertEqual(door.get('type'), 'button')
         self.assertEqual(door.get('id'), str(self.show.DOOR_ID))
-        self.assertEqual(int(door.findtext('top')) + int(door.findtext('height')), 1080)
+        self.assertEqual((door.findtext('bottom'), door.find('height')), ('0', None))      # reaches the canvas bottom on 16:9 and on 3:2
         focus = [(o.get('condition'), o.text) for o in door.findall('onfocus')]
         self.assertEqual(focus, [('Control.IsVisible(52)', 'SetFocus(52)'), ('!Control.IsVisible(52)', 'SetFocus(60)')])
         shown = door.findtext('visible')

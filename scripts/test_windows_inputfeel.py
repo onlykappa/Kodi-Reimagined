@@ -179,13 +179,18 @@ class DirectHomeSwipe(unittest.TestCase):
         self.assertEqual(ts.Track(2880, 1920, '665/4232', ts.declared(both)).scale, 1.5)
 
     def test_show_page_track_uses_the_page_and_its_bar(self):
-        """The show page's grouplist is 1080 high and its bar 9990 is 940 high from y 130 (ui/show.py), on every canvas."""
+        """The show page's grouplist is the canvas high and its bar 9990 runs from y 130 to 10 above the bottom (ui/show.py): 1080 / 940 on 16:9, 1280 / 1140 on 3:2."""
         ts = f.touch_scroll
-        track = ts.Track(1920, 1080, '0/3270', (1080,), ts.SHOW_PAGE, ts.SHOW_BAR_H)
+        track = ts.Track(1920, 1080, '0/3270', (1080,), ts.SHOW_LESS, ts.SHOW_BAR_LESS)
         self.assertEqual((track.room, track.limit, track.x), (1080, 2190, 1907))
         self.assertEqual(track.y(0), round(130 + 540 * 940 / 3270))           # the nib's centre at the top
         self.assertEqual(track.y(2190), round(130 + 2730 * 940 / 3270))       # and at the bottom: the bar's end less half a nib
         self.assertEqual(track.y(2190) + round(1080 * 940 / 3270 / 2), 130 + 940)
+        tall = ts.Track(2880, 1920, '0/3270', (1080, 1200, 1280), ts.SHOW_LESS, ts.SHOW_BAR_LESS)   # owner's 3:2 screen
+        self.assertEqual((tall.room, tall.limit, tall.scale), (1280, 1990, 1.5))
+        self.assertEqual(tall.y(1990), round((130 + (1990 + 640) * 1140 / 3270) * 1.5))
+        home = ts.Track(2880, 1920, '0/3870', (1080, 1200, 1280))                                    # Home is unchanged: the canvas less its header
+        self.assertEqual(home.room, 1160)
 
     def test_trackpad_messages_make_one_stroke_until_a_pause(self):
         ts = f.touch_scroll
