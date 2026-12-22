@@ -286,8 +286,8 @@ def profile_card(p,moves):
    %(w,h,highlight(p,w,h),clicks(p,ACCOUNTS),nav_xml(p,moves))+
   p.surface(PAD,ay,a,a,'avatar_s.png','FF7B88C4')+p.icon(PAD+(a-80)//2,ay+(a-80)//2,80,'user.png',p.WHITE,'<visible>![%s]</visible>'%thumb)+
   p.image(PAD,ay,a,a,'$INFO[System.ProfileThumb]',p.WHITE,'<visible>%s</visible>'%thumb,'',p.MEDIA+'avatar_s.png')+
-  p.label(PAD+a+40,40,w-PAD-a-140,70,'$INFO[System.ProfileName]','p_h3')+
-  p.label(PAD+a+40,108,w-PAD-a-140,60,'Trakt, Drive, Elementum & more','p_foot',p.GREY)+
+  p.label(PAD+a+40,40,w-PAD-a-140,70,'Accounts','p_h3')+
+  p.label(PAD+a+40,108,w-PAD-a-140,60,'Debrid services & more','p_foot',p.GREY)+
   p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.GREY)+'</control></control>')
 
 def updates_banner(p,moves):

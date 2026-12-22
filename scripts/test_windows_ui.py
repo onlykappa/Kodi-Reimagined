@@ -824,7 +824,8 @@ class DesktopSettings(unittest.TestCase):
         text = settings.xml()
         for action in ('settings_search)', 'accounts_page)', 'profiles_page)', 'ActivateWindow(1130)', 'setup_open,1)', 'setup_open,4)'):
             self.assertIn(action, text)
-        self.assertIn('Master user', settings.MASTER[0] + 'Master user')
+        self.assertEqual(settings.MASTER[:2], ('Accounts', 'Debrid services & more'))      # owner 2026-12-22
+        self.assertNotIn('Trakt, Drive', text)
         for gone in ('AI Upscale', 'Notifications'):
             self.assertNotIn(gone, text)
 

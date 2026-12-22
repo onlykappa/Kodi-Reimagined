@@ -163,7 +163,7 @@ def setup_geometry(v):
     return SETUP_HEAD, SETUP_ROW
 SMALL_ROW = 86
 AVATAR = 'FF5E5CE6'
-MASTER = ('$INFO[System.ProfileName]', 'Trakt, Drive, Elementum & more', BOOT % 'accounts_page')
+MASTER = ('Accounts', 'Debrid services & more', BOOT % 'accounts_page')      # owner 2026-12-22: the card is called Accounts, not the profile name
 MORE = [TOOLS_ROW]
 COUNT = 'Window(Home).Property(KodiIOS.SetupCount)'
 
