@@ -259,6 +259,32 @@ class PremiumizeCases(Case):
 
 
 class Selection(Case):
+    def test_each_service_is_built_with_its_own_key_after_every_switch(self):
+        """Regression: the Real-Debrid / Premiumize loop in debrid_pick.services() reused the name `key`, so AllDebrid was built with the key 'premiumize' (AUTH_BAD_APIKEY)."""
+        import alldebrid
+        import torbox
+        seen = {}
+        real_ad, real_tb = alldebrid.AllDebrid, torbox.TorBox
+        alldebrid.AllDebrid = lambda key, **kw: seen.__setitem__('debrid', key) or object()
+        torbox.TorBox = lambda key, **kw: seen.__setitem__('torbox', key) or object()
+        self.addCleanup(setattr, alldebrid, 'AllDebrid', real_ad)
+        self.addCleanup(setattr, torbox, 'TorBox', real_tb)
+        for use in ('realdebrid', 'debrid', 'torbox', 'premiumize', 'realdebrid', 'debrid'):      # sign in all, switch Real-Debrid on, then AllDebrid on, and around
+            dc.write(use, self.p)
+            seen.clear()
+            found = dp.services(self.p, alldebrid_token='AD-KEY', torbox_key='TB-KEY', choose=False)
+            for service in found:
+                if service.name in ('debrid', 'torbox'):
+                    service.make()
+            self.assertEqual(seen, {'debrid': 'AD-KEY', 'torbox': 'TB-KEY'}, use)
+            chosen = dp.services(self.p, alldebrid_token='AD-KEY', torbox_key='TB-KEY')
+            self.assertEqual([s.name for s in chosen], [use])
+            if use == 'debrid':
+                seen.clear()
+                chosen[0].make()
+                self.assertEqual(seen, {'debrid': 'AD-KEY'})
+        self.assertEqual([s.name for s in found], ['debrid', 'torbox', 'realdebrid', 'premiumize'])
+
     def test_the_service_in_use_is_the_only_one_asked(self):
         for use, want in (('realdebrid', ['realdebrid']), ('premiumize', ['premiumize']), ('off', []), ('debrid', ['realdebrid'])):
             with self.subTest(use=use):

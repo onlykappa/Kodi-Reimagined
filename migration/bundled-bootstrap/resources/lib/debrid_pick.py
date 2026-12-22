@@ -86,12 +86,13 @@ def services(profile=None, alldebrid_token=None, torbox_key=None, keys=True, val
                              (torbox.Problem, torbox.Busy), torbox_account.outcome_for, torbox_account.is_unavailable, torbox_account.unavailable))
     import more_stream
     import more_token
-    for key, label, client, api in (('realdebrid', 'Real-Debrid', more_stream.RealDebrid, more_stream.RealDebridApi), ('premiumize', 'Premiumize', more_stream.Premiumize, more_stream.PremiumizeApi)):
-        if not _safe(lambda: more_token.has(key, profile), False):
+    for word, label, client, api in (('realdebrid', 'Real-Debrid', more_stream.RealDebrid, more_stream.RealDebridApi), ('premiumize', 'Premiumize', more_stream.Premiumize, more_stream.PremiumizeApi)):
+        # `word`, not `key`: the AllDebrid service above builds its client later from the name `key`, which a loop variable of that name would overwrite (5b bug: AllDebrid got 'premiumize' as its key)
+        if not _safe(lambda: more_token.has(word, profile), False):
             continue
-        found.append(Service(key, label, (lambda client=client, api=api, key=key: api(client(profile, observe=more_stream.observer(key)))),
-                             (more_stream.Problem, more_stream.Busy), more_stream.outcome_for, (lambda key=key: more_stream.is_unavailable(key)),
-                             (lambda health, key=key: more_stream.unavailable(health, key))))
+        found.append(Service(word, label, (lambda client=client, api=api, word=word: api(client(profile, observe=more_stream.observer(word)))),
+                             (more_stream.Problem, more_stream.Busy), more_stream.outcome_for, (lambda word=word: more_stream.is_unavailable(word)),
+                             (lambda health, word=word: more_stream.unavailable(health, word))))
     if choose:
         import debrid_choice
         found = debrid_choice.apply(found, profile)
