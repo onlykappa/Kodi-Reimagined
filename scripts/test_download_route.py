@@ -1,5 +1,6 @@
 """Version 1.1: where new downloads go when Google Drive and Premiumize are both signed in (download_route.py, premiumize_cloud.py, own_download routing, the switch on Premiumize's sheet)."""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -221,6 +222,26 @@ class Queue(unittest.TestCase):
         self.assertEqual((queued, job['status']), ([], 'sent'))
         self.assertEqual(self.sent, [(HASH, 'movie', 'The Killer')])
         self.assertEqual(self.notes[0][0], 'Sent to Premiumize cloud')
+
+    def test_a_real_profile_folder_is_read_from_the_addons_data_folder(self):
+        """Kodi hands over its profile folder; the choice, the sign-in and the jobs live under addon_data/service.kodi.ios.bootstrap (1.1 beta: the choice was never read)."""
+        profile = tempfile.mkdtemp()
+        self.addCleanup(__import__('shutil').rmtree, profile, True)
+        inner = os.path.join(profile, 'addon_data', 'service.kodi.ios.bootstrap')
+        os.makedirs(inner)
+        more_token.save('premiumize', {'access': 'K', 'method': 'apikey'}, inner)
+        with open(os.path.join(inner, 'download_route.json'), 'w') as handle:
+            handle.write(json.dumps({'all': 'premiumize', 'per_type': False}))
+        orig = (dr.drive_signed, dr.pc_available)
+        dr.drive_signed, dr.pc_available = (lambda: True), (lambda: False)
+        self.addCleanup(lambda: setattr(dr, 'drive_signed', orig[0]) or setattr(dr, 'pc_available', orig[1]))
+        queued = []
+        fn = own_download.make_queue(profile, queue=None)
+        orig_queue = __import__('debrid_drive').queue
+        __import__('debrid_drive').queue = lambda *a, **k: queued.append(a) or {'id': 1}
+        self.addCleanup(setattr, __import__('debrid_drive'), 'queue', orig_queue)
+        job = fn(self.item, self.request, '')
+        self.assertEqual((queued, job['status']), ([], 'sent'))
 
     def test_routed_to_drive_it_is_the_old_queue(self):
         queued = []

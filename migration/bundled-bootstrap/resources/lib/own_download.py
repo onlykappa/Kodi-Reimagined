@@ -9,6 +9,7 @@ copies them to Drive in bounded pieces and keeps everything resumable. This modu
 Log lines (`Kodi iOS own: download ...`) carry counts, qualities and class names, never a link, a token, a hash, a magnet or a release name.
 Results: QUEUED, NO_SERVICE (the caller keeps today's route: Elementum's torrent gate and the peer prompt), NONE, FAILED, CANCELED.
 """
+import os
 import time
 import own_pipeline
 
@@ -227,6 +228,17 @@ def run_season(requests, search_fn, pool, queue_fn, choose=None, skip=(), cancel
 
 # ---- the phone glue --------------------------------------------------------------------------------------------------------------------------------
 
+def state_dir(profile):
+    """The add-on's own data folder (`<profile>/addon_data/service.kodi.ios.bootstrap`), where download_route.json, premiumize.token, pc-downloads.json and pm-transfers.json live. The caller
+    hands over Kodi's profile folder, so the routing read the wrong folder on a real install (Version 1.1 beta, 2026-12-22: a download with Premiumize cloud chosen went to Google Drive).
+    A folder without that sub-folder (a host test's temporary one) is used as it is."""
+    try:
+        inner = os.path.join(str(profile), 'addon_data', 'service.kodi.ios.bootstrap')
+        return inner if os.path.isdir(inner) else profile
+    except Exception:
+        return profile
+
+
 def make_queue(profile, notice=None, queue=None, paused=None, route=None):
     """-> queue_fn(item, request, quality) for debrid_drive.queue. Download only (no "download and watch" question: the card is the one tap). The job is named for the
     show and filed by its season and episode from the request, never guessed from the release name, so an episode never lands under Movies and is never copied twice
@@ -238,11 +250,11 @@ def make_queue(profile, notice=None, queue=None, paused=None, route=None):
         season = str(request.get('season') or '') if kind == 'episode' else ''
         episode = str(request.get('episode') or '') if kind == 'episode' else ''
         torrent = {'id': _hash(item), 'name': str(item.get('name') or title)}
-        where = _destination(profile, queue, route, kind)
+        where = _destination(state_dir(profile), queue, route, kind)
         if where == 'premiumize':
-            return _to_premiumize(profile, torrent, kind, title, season, episode, notice, deps_request)
+            return _to_premiumize(state_dir(profile), torrent, kind, title, season, episode, notice, deps_request)
         if where == 'pc':
-            return _to_pc(profile, item, request, kind, title, season, episode, notice)
+            return _to_pc(state_dir(profile), item, request, kind, title, season, episode, notice)
         # The service that said "cached" fetches it (instant there), and the magnet this job adds is removed once the file is on Drive (DEC-103).
         prefer = {'debrid': 'debrid', 'alldebrid': 'debrid', 'torbox': 'torbox', 'realdebrid': 'realdebrid', 'premiumize': 'premiumize'}.get(item.get('cache_service') or '', '') if item.get('cache') == 'cached' else ''
         job = (queue or debrid_drive.queue)(profile, torrent, kind, title, season, episode, watch=False,
