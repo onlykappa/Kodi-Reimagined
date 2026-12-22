@@ -76,14 +76,21 @@ class TouchSwipe:
     def press(self, step, blocked, right_limit=None):
         """A finger down at the last tracked position. `right_limit`: x from which the touch is a scroll bar drag and passes through."""
         x, y = self.pos
-        if right_limit is not None and x > right_limit:
-            blocked = True
-        return self.down(x, y, step, blocked)
+        edge = right_limit is not None and x > right_limit
+        return self.down(x, y, step, blocked, edge)
 
-    def down(self, x, y, step, blocked):
-        if blocked:
+    def down(self, x, y, step, blocked, edge=False):
+        if edge:
             self.state = 'passing'
             return 'pass'
+        if blocked:
+            # Owner 2026-12-21 ("touch does not work for play, pause or back"; "I have to tap Stream twice"): in a video and in a dialog the finger used to pass straight to Kodi,
+            # but the button messages Windows makes from a finger carry a stale position (see track), so Kodi clicked where the pointer last was: the controls closed instead of
+            # pausing, and the Stream card took the second tap. The finger is held: a tap is replayed as a click where it touched, and a drag (the seek bar, a slider) presses
+            # there and then passes through, so dragging still works.
+            self.state = 'held_pass'
+            self.x0, self.y0 = x, y
+            return 'swallow'
         self.state = 'held'
         self.x0, self.y0, self.ax, self.ay = x, y, x, y
         self.axis = None
@@ -93,6 +100,13 @@ class TouchSwipe:
     def move(self, x, y):
         self.track(x, y)
         if self.state == 'passing':
+            return 'pass'
+        if self.state == 'held_pass':
+            if max(abs(x - self.x0), abs(y - self.y0)) < self.slop:
+                return 'swallow'
+            self.state = 'pass_drag'
+            return ('press', self.x0, self.y0)
+        if self.state == 'pass_drag':
             return 'pass'
         if self.state not in ('held', 'drag'):
             return 'swallow'
@@ -121,13 +135,15 @@ class TouchSwipe:
         state, self.state = self.state, 'idle'
         if state == 'passing':
             return 'pass'
-        if state == 'held':
+        if state in ('held', 'held_pass'):
             return ('click', self.x0, self.y0)
+        if state == 'pass_drag':
+            return ('release', self.pos[0], self.pos[1])
         return 'swallow'
 
     def right_down(self):
         """Windows turns a long press into a right click: the held finger goes there first."""
-        if self.state == 'held':
+        if self.state in ('held', 'held_pass'):
             self.state = 'cancelled'
             return ('move', self.x0, self.y0)
         return None
@@ -336,6 +352,13 @@ def run(xbmc, monitor, log):
                 return
             time.sleep(0.02)
 
+    def send_button(x, y, flag):
+        user32.SetCursorPos(int(x), int(y))
+        time.sleep(0.02)
+        item = INPUT(0, MI(0, 0, 0, flag, 0, 0))
+        if not user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT)):
+            log('Kodi Windows input feel: button refused (error %d)' % ctypes.get_last_error())
+
     def worker():
         while not monitor.abortRequested():
             try:
@@ -347,6 +370,8 @@ def run(xbmc, monitor, log):
                     if item[0] == 'click':
                         counts['taps'] += 1
                         send_click(item[1], item[2])
+                    elif item[0] in ('press', 'release'):   # a drag in a video or a dialog: the button goes down where the finger started and up where it ended
+                        send_button(item[1], item[2], 0x0002 if item[0] == 'press' else 0x0004)
                 else:
                     if item in ('Up', 'Down'):
                         counts['drags'] += 1

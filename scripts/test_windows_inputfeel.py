@@ -60,11 +60,21 @@ class Touch(unittest.TestCase):
         t2.move(250, 505)
         self.assertEqual(out2, ['Right', 'Right'])
 
-    def test_blocked_touch_passes_everything(self):
+    def test_blocked_tap_is_a_click_at_the_finger(self):
+        # Owner 2026-12-21: on the player and other pop-ups a tap registered but Play/Pause and Back did nothing. A passed-through touch button message
+        # carries the pointer's last position, so Kodi clicked there. The tap is now replayed at the finger, as on the pages.
         t, out = self.make()
-        self.assertEqual(t.down(10, 10, 100, True), 'pass')
-        self.assertEqual(t.move(10, 400), 'pass')
-        self.assertEqual(t.up(), 'pass')
+        self.assertEqual(t.down(10, 10, 100, True), 'swallow')
+        self.assertEqual(t.move(12, 13), 'swallow')
+        self.assertEqual(t.up(), ('click', 10, 10))
+        self.assertEqual(out, [])
+
+    def test_blocked_drag_is_a_real_press_and_release_at_the_finger(self):
+        t, out = self.make()
+        self.assertEqual(t.down(10, 10, 100, True), 'swallow')
+        self.assertEqual(t.move(10, 400), ('press', 10, 10))     # a seek bar or slider still gets a drag
+        self.assertEqual(t.move(10, 500), 'pass')
+        self.assertEqual(t.up()[0], 'release')
         self.assertEqual(out, [])
 
     def test_long_press_goes_to_the_finger_before_the_right_click(self):
