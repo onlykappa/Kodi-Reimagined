@@ -165,5 +165,47 @@ class Routing(Tmp):
         self.assertEqual(fn(self.ITEM, {'media_type': 'movie', 'title': 'Dune'}, '')['destination'], 'pc')
 
 
+class LibraryScan(Tmp):
+    """Elementum's download folder is the same Videos\\Kodi Downloads as the This PC folder: a file the app saved there is complete and must be listed."""
+
+    def test_a_saved_file_is_listed_even_inside_elementums_download_folder(self):
+        sys.path.insert(0, str(ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
+        import ios_downloaded as dl
+        movies = os.path.join(self.base, 'Movies')
+        os.makedirs(movies)
+        Path(movies, 'Sintel.mp4').write_bytes(b'x' * 10)
+        Path(movies, 'Half.mkv.part').write_bytes(b'x')
+        old = (dl.folders, dl.default_completed_folder, dl.pc_roots, dl.finished_names)
+        dl.folders = lambda: ['', '', self.base]                 # Elementum's active download folder
+        dl.default_completed_folder = lambda kind: [movies]
+        dl.pc_roots = lambda kind: [movies] if kind == 'movie' else []
+        dl.finished_names = lambda *a, **k: set()
+        try:
+            got = [os.path.basename(p) for p in dl.completed_files('movie')]
+            self.assertEqual(got, ['Sintel.mp4'])
+            self.assertTrue(dl.find_downloaded('movie', 'Sintel', ''))
+        finally:
+            dl.folders, dl.default_completed_folder, dl.pc_roots, dl.finished_names = old
+
+
+class StatusRows(Tmp):
+    def test_jobs_show_in_library_status(self):
+        os.makedirs(self.base)
+        done = os.path.join(self.base, 'Sintel.mp4')
+        Path(done).write_bytes(b'x' * 3 * 1024 ** 2)
+        data = {'jobs': [{'id': '1', 'status': 'done', 'kind': 'movie', 'title': 'Sintel', 'path': done},
+                         {'id': '2', 'status': 'working', 'kind': 'movie', 'title': 'Other', 'percent': 40},
+                         {'id': '3', 'status': 'queued', 'kind': 'tv', 'title': 'Show', 'season': '1', 'episode': '2'},
+                         {'id': '4', 'status': 'done', 'kind': 'movie', 'title': 'Gone', 'path': os.path.join(self.base, 'nope.mp4')}]}
+        pc._save(self.p, data)
+        down, ready = pc.status_rows(self.p)
+        self.assertEqual([r['title'] for r in down], ['Other', 'Show \u00b7 S01 E02'])
+        self.assertEqual([r['title'] for r in ready], ['Sintel'])
+        view = {'rows': {'downloading': [], 'ready': [{'id': 'x'}], 'kept': [], 'waiting': [], 'preparing': []}, 'todo': 0, 'kept': 0}
+        out = pc.add_to_view(view, down, ready)
+        self.assertEqual((out['ready'], out['downloading'], out['total'], out['pct']), (2, 2, 2, 100))
+        self.assertEqual(out['rows']['downloading'][0]['pct'], 40)
+
+
 if __name__ == '__main__':
     unittest.main()

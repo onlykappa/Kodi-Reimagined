@@ -86,6 +86,19 @@ def folders():
   return [xbmcvfs.translatePath(e.getSetting(k)) if e.getSetting(k) else '' for k in ('completed_movies_path','completed_shows_path','download_path')]
  except Exception:return []
 
+def pc_roots(kind):
+ """Windows: the Movies / TV Shows folders of Videos\\Kodi Downloads where downloads sent to This PC are saved (pc_downloads.py). Elementum's download folder is the same
+ Videos\\Kodi Downloads, so without this its "still downloading" rule hid them; ours are written as .part files and renamed when whole, so a file here is complete."""
+ if os.name!='nt':return []
+ try:
+  import sys
+  import xbmcaddon
+  boot=os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'),'resources','lib')
+  if boot not in sys.path:sys.path.append(boot)
+  import pc_downloads
+  return [os.path.join(pc_downloads.root(),'Movies' if kind=='movie' else 'TV Shows')]
+ except Exception:return []
+
 def default_completed_folder(kind):
  """The app's current Kodi Downloads location, also when Elementum is disabled or its saved absolute container
  path belongs to an earlier installation. Same Documents/home rule as bootstrap's updates.updates_folder."""
@@ -131,6 +144,7 @@ def completed_files(kind,folder_list=None,names=None):
      except FileNotFoundError:continue  # upload/move completed while scanning
  for path in scan(done):
   if not any(os.path.commonpath([os.path.realpath(path),base])==base for base in active):found.add(path)
+ found.update(scan(pc_roots(kind)) if folder_list is None else [])      # saved by this app to This PC: complete even though Elementum's download folder is the same
  pending.update(scan(active))
  if pending:
   names=finished_names() if names is None else names
@@ -147,6 +161,7 @@ def find_downloaded(kind,title,year='',season='',episode='',folder_list=None,nam
  done=(folder_list[:1] if kind=='movie' else folder_list[1:2])+defaults
  seeding=folder_list[2:]
  def active(path):
+  if any(os.path.commonpath([os.path.abspath(path),os.path.abspath(r)])==os.path.abspath(r) for r in pc_roots(kind)):return False
   return any(root and os.path.commonpath([os.path.abspath(path),os.path.abspath(root)])==os.path.abspath(root) for root in seeding)
  path=find(done,kind,title,year,season,episode,walk=walk,accept=lambda path:not active(path))
  if path or not seeding:return path

@@ -61,6 +61,11 @@ def snapshot(profile,downloads,uploads):
  except OSError:free=None
  view=prepare_downloads.library_view(state,[],[],free,folder_size(work) if work.exists() else 0,pc_ready=os.name=='nt')
  view=library_rows.with_model(view,model)
+ if os.name=='nt':
+  try:
+   import pc_downloads
+   view=pc_downloads.add_to_view(view,*pc_downloads.status_rows(str(profile)))   # downloads saved to This PC: Downloading while they run, Ready once they are in Library
+  except Exception:pass
  return state,view
 
 

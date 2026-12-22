@@ -234,3 +234,39 @@ def run_one(profile, job, resolve, open_url=_open, notify=None, base=None, cance
     update(profile, job['id'], status='done', percent=100, path=path)
     notify('Saved to this PC', '%s \u00b7 in Library' % label(job))
     return 'done'
+
+
+def status_rows(profile):
+    """The jobs for Library status on the PC: (downloading, ready) rows in the shapes prepare_downloads.library_view() uses. Queued and working jobs are Downloading; done ones are Ready (they play as they are)."""
+    downloading, ready = [], []
+    for job in load(profile)['jobs']:
+        name = label(job)
+        if job.get('status') in ('queued', 'working'):
+            percent = int(job.get('percent') or 0)
+            downloading.append({'id': 'pc:' + str(job.get('id')), 'title': name, 'progress': percent,
+                                'line': 'Saving to This PC' if job.get('status') == 'working' else 'Waiting to save to This PC', 'speed': ''})
+        elif job.get('status') == 'done' and job.get('path'):
+            try:
+                size = os.path.getsize(job['path'])
+            except OSError:
+                continue                     # the file was moved or deleted: it is not in the Library either
+            ready.append({'id': 'pc:' + str(job.get('id')), 'title': name, 'name': os.path.basename(job['path']), 'folder': '', 'size': size,
+                          'sub': 'Saved on this PC \u00b7 %.1f GB' % (size / 1024 ** 3) if size >= 1024 ** 3 else 'Saved on this PC \u00b7 %d MB' % (size // 1024 ** 2),
+                          'state': 'ready', 'reencode': False, 'probe': None, 'completed': None, 'started_at': None, 'stream_only': False, 'pc': True})
+    return downloading, ready
+
+
+def add_to_view(view, downloading, ready):
+    """Put the PC rows into a library_view() result and keep its counts true."""
+    if not (downloading or ready):
+        return view
+    rows = view['rows']
+    for r in downloading:
+        rows['downloading'].append({'id': r['id'], 'title': r['title'], 'state': 'downloading', 'pct': r['progress'], 'sent': 0, 'total': 0, 'rate': 0, 'eta_s': 0,
+                                    'sub': 'Downloading \u00b7 %s' % r['line']})
+    rows['ready'].extend(ready)
+    view['downloading'] = len(rows['downloading'])
+    view['ready'] = len(rows['ready'])
+    view['total'] = view['ready'] + view['todo'] + view['kept']
+    view['pct'] = int(round(100 * view['ready'] / view['total'])) if view['total'] else 0
+    return view
