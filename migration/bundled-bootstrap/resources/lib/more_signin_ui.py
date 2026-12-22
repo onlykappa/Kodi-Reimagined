@@ -30,6 +30,7 @@ def pin_spec(service, code, short='', can_open=False):
 
 
 KEY_PAGE = 'premiumize.me/account'
+KEY_URL = 'https://www.premiumize.me/account'
 KEY_PROBLEMS = {
     'wrong-key': ('That key was not accepted', 'Copy it again from %s.' % KEY_PAGE),
     'offline': ("Can't reach Premiumize", 'Check your connection and try again.'),
@@ -46,9 +47,28 @@ def method_spec(code_ready):
     return {'heading': 'Sign in to Premiumize', 'sub': 'Choose how', 'rows': rows, 'button': 'Cancel'}
 
 
-def run_key(ask, notify, request=more_debrid.default_request, profile=None):
+def key_spec(can_open):
+    """The sheet before the keyboard, like the code sheet and the Subtitles key page: where the key is, Open premiumize.me (when this build can open a link) and Enter key."""
+    rows = []
+    if can_open:
+        rows.append({'label': 'Open premiumize.me', 'detail': 'Opens %s in %s. Copy your API key there, then come back.' % (KEY_PAGE, 'your browser' if os.name == 'nt' else 'Safari')})
+    rows.append({'label': 'Enter key', 'detail': 'Opens a box to paste the key into.'})
+    return {'heading': 'Premiumize API key', 'sub': 'Your key is shown at %s.' % KEY_PAGE, 'rows': rows, 'button': 'Cancel'}
+
+
+def run_key(ask, notify, request=more_debrid.default_request, profile=None, choose=None, open_link=None):
     """The API-key sign-in: `ask()` shows the keyboard (hidden input) and returns what was typed, '' when cancelled. Returns 'signed-in', 'canceled' or the failure word. The key is
     checked with Premiumize before it is saved, and is never put in a notice, a log or the return value."""
+    if choose is not None:
+        enter = 1 if open_link is not None else 0
+        while True:
+            picked = choose(key_spec(open_link is not None))
+            if open_link is not None and picked == 0:
+                open_link(KEY_URL)
+                continue
+            if picked != enter:
+                return 'canceled'
+            break
     typed = (ask() or '').strip()
     if not typed:
         return 'canceled'

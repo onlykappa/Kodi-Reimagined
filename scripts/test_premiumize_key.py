@@ -117,6 +117,29 @@ class Ui(unittest.TestCase):
         self.assertEqual(ui.run_key(lambda: KEY, self.note, Premiumize(fail=urllib.error.URLError('down')), self.p), 'offline')
         self.assertEqual(self.notes[-1][1], "Can't reach Premiumize")
 
+    def test_the_key_sheet_opens_the_link_then_enter_key_opens_the_box(self):
+        opened, shown = [], []
+
+        def choose(spec):
+            shown.append(spec)
+            return 0 if len(shown) == 1 else 1          # Open premiumize.me, then Enter key
+        result = ui.run_key(lambda: KEY, self.note, Premiumize(), self.p, choose=choose, open_link=opened.append)
+        self.assertEqual((result, opened), ('signed-in', ['https://www.premiumize.me/account']))
+        self.assertEqual([r['label'] for r in shown[0]['rows']], ['Open premiumize.me', 'Enter key'])
+        self.assertEqual(shown[0]['heading'], 'Premiumize API key')
+        self.assertIn('premiumize.me/account', shown[0]['sub'])
+
+    def test_without_a_link_opener_only_enter_key_is_offered_and_cancel_asks_for_nothing(self):
+        shown = []
+        asked = []
+        self.assertEqual(ui.run_key(lambda: asked.append(1) or KEY, self.note, Premiumize(), self.p, choose=lambda s: shown.append(s) or -1), 'canceled')
+        self.assertEqual(([r['label'] for r in shown[0]['rows']], asked), (['Enter key'], []))
+
+    def test_the_box_title_fits(self):
+        page = (ROOT / 'migration/bundled-bootstrap/more_signin_page.py').read_text(encoding='utf-8')
+        self.assertIn("input('Premiumize API key',", page)
+        self.assertNotIn('premiumize.me/account)', page)
+
     def test_cancelling_the_keyboard_does_nothing(self):
         self.assertEqual(ui.run_key(lambda: '', self.note, Premiumize(), self.p), 'canceled')
         self.assertEqual(self.notes, [])

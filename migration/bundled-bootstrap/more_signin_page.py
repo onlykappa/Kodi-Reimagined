@@ -32,8 +32,8 @@ def run(argv=()):
   picked=0 if not ready else plain(more_signin_ui.method_spec(True))
   if picked not in (0,1):return      # Cancel or Back
   if picked==0:
-   ask=lambda:xbmcgui.Dialog().input('Premiumize API key (premiumize.me/account)',type=xbmcgui.INPUT_ALPHANUM,option=xbmcgui.ALPHANUM_HIDE_INPUT)
-   result=more_signin_ui.run_key(ask,notices.note,profile=profile)
+   ask=lambda:xbmcgui.Dialog().input('Premiumize API key',type=xbmcgui.INPUT_ALPHANUM,option=xbmcgui.ALPHANUM_HIDE_INPUT)
+   result=more_signin_ui.run_key(ask,notices.note,profile=profile,choose=plain,open_link=_opener())
    xbmc.log('Kodi iOS Premiumize API-key sign-in: %s'%result,xbmc.LOGINFO);return
  result=more_signin_ui.run(service,choose,lambda:signin_sheet.close_open_sheet(lambda:xbmc.executebuiltin('Dialog.Close(all,true)')),notices.note,profile=profile,open_link=_opener())
  xbmc.log('Kodi iOS %s sign-in: %s'%(service.NAME,result),xbmc.LOGINFO)
