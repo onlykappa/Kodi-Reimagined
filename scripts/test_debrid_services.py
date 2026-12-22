@@ -61,7 +61,13 @@ def script(*answers):
     return choose
 
 
+class Svc(object):
+    def __init__(self, name):
+        self.name = name
+
+
 class Rules(unittest.TestCase):
+    """The page's rules: first sign-in is on, a later one never switches, one switch on turns the others off, none on means no debrid (docs/design/debrid-services-mockups.html)."""
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.p = self.tmp.name
@@ -69,49 +75,103 @@ class Rules(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_four_rows_in_a_fixed_order(self):
-        spec = ds.menu_spec(dict.fromkeys(ds.ORDER, False), dc.DEFAULT)
-        self.assertEqual([r['label'] for r in spec['rows']], ['AllDebrid', 'TorBox', 'Real-Debrid', 'Premiumize'])
-        self.assertTrue(all(r['status'] == 'add' for r in spec['rows']))
-        self.assertIn('Sign in to one service to start', spec['sub'])
-        self.assertFalse(any(r.get('tag') for r in spec['rows']))
+    def page(self, ops, *answers):
+        return ds.Page(script(*answers), ops, self.p)
+
+    def on_off(self, ops):
+        props = self.page(ops).props()
+        return [props['svc.%d.switch' % n] for n in range(1, 5)]
+
+    def test_four_rows_in_a_fixed_order_and_plain_status(self):
+        props = ds.page_props(dict.fromkeys(ds.ORDER, False), dc.DEFAULT)
+        self.assertEqual([props['svc.%d.name' % n] for n in range(1, 5)], ['AllDebrid', 'TorBox', 'Real-Debrid', 'Premiumize'])
+        self.assertEqual([props['svc.%d.status' % n] for n in range(1, 5)], ['Not signed in'] * 4)
+        self.assertEqual([props['svc.%d.switch' % n] for n in range(1, 5)], [''] * 4)         # a service that is not signed in has no switch, only Sign in
+        self.assertEqual([props['svc.%d.signin' % n] for n in range(1, 5)], ['true'] * 4)
+        self.assertIn('Sign in to one service to start', props['note'])
+
+    def test_status_words_and_switches_with_three_signed_in(self):
+        signed = {'alldebrid': True, 'torbox': True, 'realdebrid': True, 'premiumize': False}
+        props = ds.page_props(signed, 'realdebrid', {'realdebrid': 'Onlykappa \u00b7 expires 6 Jan 2027'})
+        self.assertEqual([props['svc.%d.status' % n] for n in range(1, 5)], ['Signed in', 'Signed in', 'In use', 'Not signed in'])
+        self.assertEqual([props['svc.%d.tone' % n] for n in range(1, 5)], ['grey', 'grey', 'ok', 'dim'])
+        self.assertEqual([props['svc.%d.switch' % n] for n in range(1, 5)], ['off', 'off', 'on', ''])
+        self.assertEqual(props['svc.3.sub'], 'Onlykappa \u00b7 expires 6 Jan 2027')
+        self.assertEqual(props['svc.4.sub'], 'Cached links and cloud storage')
+        self.assertEqual(props['svc.1.sub'], 'Signed in')           # nothing known yet: no made-up date
+
+    def test_the_accounts_row_names_the_service_in_use(self):
+        signed = dict.fromkeys(ds.ORDER, False)
+        self.assertEqual(ds.accounts_props(signed, 'debrid')['debrid.status'], 'Not signed in')
+        self.assertEqual(ds.accounts_props(signed, 'debrid')['debrid.line'], 'AllDebrid, TorBox, Real-Debrid, Premiumize')
+        signed['realdebrid'] = True
+        props = ds.accounts_props(signed, 'realdebrid')
+        self.assertEqual((props['debrid.status'], props['debrid.tone']), ('Real-Debrid in use', 'ok'))
+        signed['alldebrid'] = True
+        self.assertEqual(ds.accounts_props(signed, 'debrid')['debrid.status'], 'AllDebrid in use')
+        self.assertEqual(ds.accounts_props(signed, 'off')['debrid.status'], 'None in use')
 
     def test_the_first_sign_in_becomes_the_one_in_use(self):
         ops = Ops()
-        ds.run(script(2, -1), ops, self.p)          # tap Real-Debrid, sign in, then close
+        self.page(ops).tap_row(3)                     # Real-Debrid is not signed in: the row signs in
         self.assertEqual(ops.signins, ['realdebrid'])
         self.assertEqual(dc.read(self.p), 'realdebrid')
+        self.assertEqual(self.on_off(ops), ['', '', 'on', ''])
 
     def test_a_later_sign_in_never_switches_it(self):
         ops = Ops({'alldebrid': True})
         dc.write('debrid', self.p)
-        ds.run(script(1, -1), ops, self.p)          # sign in to TorBox while AllDebrid is in use
+        self.page(ops).tap_row(2)                     # sign in to TorBox while AllDebrid is on
         self.assertEqual(ops.signins, ['torbox'])
         self.assertEqual(dc.read(self.p), 'debrid')
-        spec = ds.menu_spec(ops.signed(), dc.read(self.p))
-        self.assertEqual([r.get('tag') for r in spec['rows']], ['IN USE', None, None, None])
+        self.assertEqual(self.on_off(ops), ['on', 'off', '', ''])
 
-    def test_use_asks_once_then_moves_the_chip(self):
-        ops = Ops({'alldebrid': True, 'torbox': True})
+    def test_turning_one_on_turns_the_others_off(self):
+        ops = Ops({'alldebrid': True, 'torbox': True, 'realdebrid': True})
         dc.write('debrid', self.p)
-        choose = script(1, 0, 0, -1)      # TorBox row, its first row (Use TorBox), confirm, close
-        ds.run(choose, ops, self.p)
-        self.assertEqual(dc.read(self.p), 'torbox')
-        self.assertTrue(any(s['heading'] == 'Use TorBox?' for s in choose.seen))
-        self.assertIn('AllDebrid stays signed in', [s for s in choose.seen if s['heading'] == 'Use TorBox?'][0]['sub'])
+        page = self.page(ops)
+        self.assertTrue(page.tap_switch(3))
+        self.assertEqual(self.on_off(ops), ['off', 'off', 'on', ''])
+        self.assertEqual(dc.read(self.p), 'realdebrid')
+        page.tap_switch(2)
+        self.assertEqual(self.on_off(ops), ['off', 'on', 'off', ''])
+        self.assertEqual([s.name for s in dc.apply([Svc('debrid'), Svc('torbox'), Svc('realdebrid')], self.p)], ['torbox'])    # only the one on streams and downloads
 
-    def test_not_now_changes_nothing(self):
-        ops = Ops({'alldebrid': True, 'torbox': True})
+    def test_never_more_than_one_on_whatever_is_pressed(self):
+        import itertools
+        for order in itertools.permutations((1, 2, 3, 4), 3):
+            ops = Ops(dict.fromkeys(ds.ORDER, True))
+            page = self.page(ops)
+            for n in order:
+                page.tap_switch(n)
+                self.assertLessEqual(self.on_off(ops).count('on'), 1)
+
+    def test_turning_the_only_one_off_means_none_is_in_use(self):
+        ops = Ops({'torbox': True})
+        dc.write('torbox', self.p)
+        self.assertTrue(self.page(ops).tap_switch(2))
+        self.assertEqual(dc.read(self.p), 'off')
+        self.assertEqual(self.on_off(ops), ['', 'off', '', ''])
+        self.assertEqual(self.page(ops).props()['svc.2.status'], 'Signed in')
+        self.assertEqual(ds.accounts_props(ops.signed(), 'off')['debrid.status'], 'None in use')
+        self.assertEqual(dc.apply([Svc('torbox')], self.p), [])      # playback falls back to what V1 does with no debrid
+        self.assertIn('peers', self.page(ops).props()['note'])
+        self.page(ops).tap_switch(2)                                  # and back on
+        self.assertEqual(self.on_off(ops), ['', 'on', '', ''])
+        self.assertEqual([s.name for s in dc.apply([Svc('torbox')], self.p)], ['torbox'])
+
+    def test_a_service_that_is_not_signed_in_has_no_switch(self):
+        ops = Ops({'alldebrid': True})
         dc.write('debrid', self.p)
-        ds.run(script(1, 0, -1, -1), ops, self.p)
+        self.assertFalse(self.page(ops).tap_switch(4))
         self.assertEqual(dc.read(self.p), 'debrid')
 
     def test_sign_out_of_the_one_in_use_asks_what_next(self):
         for pick, want, gone in ((0, 'torbox', 'alldebrid'), (1, 'off', 'alldebrid')):
             ops = Ops({'alldebrid': True, 'torbox': True})
             dc.write('debrid', self.p)
-            choose = script(0, 0, pick, -1)      # AllDebrid row, Sign out (the only row: it is in use), the question's answer
-            ds.run(choose, ops, self.p)
+            choose = script(0, pick)                   # the service sheet's Sign out, then the question's answer
+            ds.Page(choose, ops, self.p).tap_row(1)
             self.assertEqual(ops.out, [gone])
             self.assertEqual(dc.read(self.p), want)
             q = [s for s in choose.seen if s['heading'].startswith('Sign out of')][0]
@@ -120,64 +180,56 @@ class Rules(unittest.TestCase):
     def test_cancel_in_the_question_keeps_the_sign_in(self):
         ops = Ops({'alldebrid': True, 'torbox': True})
         dc.write('debrid', self.p)
-        ds.run(script(0, 0, 5, -1), ops, self.p)
+        ds.Page(script(0, 5), ops, self.p).tap_row(1)
         self.assertEqual(ops.out, [])
 
     def test_signing_out_one_that_is_not_in_use_just_signs_out(self):
         ops = Ops({'alldebrid': True, 'torbox': True})
         dc.write('debrid', self.p)
-        ds.run(script(1, 1, -1), ops, self.p)     # TorBox page: row 0 is Use, row 1 is Sign out
+        ds.Page(script(0), ops, self.p).tap_row(2)
         self.assertEqual(ops.out, ['torbox'])
         self.assertEqual(dc.read(self.p), 'debrid')
 
     def test_the_only_service_signs_out_without_a_question(self):
         ops = Ops({'torbox': True})
-        choose = script(1, 0, -1)                 # TorBox is in use: its only row is Sign out
-        ds.run(choose, ops, self.p)
+        choose = script(0)
+        ds.Page(choose, ops, self.p).tap_row(2)
         self.assertEqual(ops.out, ['torbox'])
         self.assertFalse(any(s['heading'].startswith('Sign out of') for s in choose.seen))
 
-    def test_a_service_page_offers_use_only_when_it_is_not_in_use(self):
+    def test_a_service_sheet_has_sign_out_and_says_if_it_is_in_use(self):
         signed = {'alldebrid': True, 'torbox': True, 'realdebrid': False, 'premiumize': False}
         self.assertEqual([r['label'] for r in ds.service_spec('alldebrid', signed, 'debrid')['rows']], ['Sign out'])
-        self.assertEqual([r['label'] for r in ds.service_spec('torbox', signed, 'debrid')['rows']], ['Use TorBox', 'Sign out'])
+        self.assertEqual([r['label'] for r in ds.service_spec('torbox', signed, 'debrid')['rows']], ['Sign out'])
         self.assertIn('In use', ds.service_spec('alldebrid', signed, 'debrid')['chip'])
+        self.assertNotIn('In use', ds.service_spec('torbox', signed, 'debrid')['chip'])
 
     def test_real_debrid_in_use_streams_like_the_others(self):
-        signed = {'alldebrid': True, 'torbox': False, 'realdebrid': True, 'premiumize': False}
-        spec = ds.menu_spec(signed, 'realdebrid')
-        self.assertNotIn('next update', spec['sub'])
-        self.assertEqual(accounts.debrid_note(signed, 'realdebrid')[0], '\u2713 Streams and downloads use Real-Debrid')
-
-        class Svc(object):
-            def __init__(self, name):
-                self.name = name
         dc.write('realdebrid', self.p)
-        self.assertEqual(dc.names([Svc('debrid')], self.p), ['debrid'])      # one service signed in is always the one in use
+        self.assertEqual(dc.names([Svc('debrid')], self.p), ['debrid'])      # Real-Debrid on but not signed in: the first signed in
         self.assertEqual(dc.names([Svc('debrid'), Svc('realdebrid')], self.p), ['realdebrid'])
-        self.assertEqual(dc.names([Svc('debrid'), Svc('torbox')], self.p), ['debrid'])      # Real-Debrid in use but not signed in: the first one signed in
+        self.assertEqual(dc.names([Svc('debrid'), Svc('torbox')], self.p), ['debrid'])
         dc.write('premiumize', self.p)
         self.assertEqual(dc.names([Svc('torbox'), Svc('realdebrid'), Svc('premiumize')], self.p), ['premiumize'])
         dc.write('off', self.p)
         self.assertEqual(dc.names([Svc('torbox'), Svc('realdebrid')], self.p), [])
+        self.assertEqual(dc.names([Svc('torbox')], self.p), [])          # off means off, also with one service signed in
 
     def test_v1_choices_still_work(self):
-        class Svc(object):
-            def __init__(self, name):
-                self.name = name
         both = [Svc('debrid'), Svc('torbox')]
         dc.write('torbox', self.p)
         self.assertEqual([s.name for s in dc.apply(both, self.p)], ['torbox'])
         dc.write('off', self.p)
         self.assertEqual(dc.apply(both, self.p), [])
-        self.assertEqual([s.name for s in dc.apply(both[1:], self.p)], ['torbox'])
+        dc.write('debrid', self.p)
+        self.assertEqual([s.name for s in dc.apply(both[1:], self.p)], ['torbox'])      # AllDebrid is chosen but not signed in: the one that is
 
     def test_active_rules(self):
         s = dict.fromkeys(ds.ORDER, False)
         self.assertIsNone(ds.active(s, 'debrid'))
         s['torbox'] = True
         self.assertEqual(ds.active(s, 'debrid'), 'torbox')      # the saved service is not signed in: the first one that is
-        self.assertEqual(ds.active(s, 'off'), 'torbox')           # one service signed in is always in use (DEC-103)
+        self.assertIsNone(ds.active(s, 'off'))                   # switched off: none, even with one signed in
         s['alldebrid'] = True
         self.assertIsNone(ds.active(s, 'off'))
 
@@ -188,7 +240,57 @@ class Rules(unittest.TestCase):
         self.assertEqual(props['pos.add'], 'only')
         self.assertEqual([props['acct.%d.signed' % n] for n in (1, 2)], ['', ''])
         self.assertEqual([props['acct.%d.pill' % n] for n in (1, 2)], ['', ''])
+        self.assertIn('debrid.status', props)
+        self.assertEqual(props['debrid.line'], 'AllDebrid, TorBox, Real-Debrid, Premiumize')
         self.assertEqual(accounts.ADD_SERVICE, 'RunScript(service.kodi.ios.bootstrap,debrid_choose_page)')
+
+
+class Pages(unittest.TestCase):
+    """The drawn pages: the full Debrid services page (not a sheet) on the phone and on Windows, and the Accounts row that names the service in use."""
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        import xml.etree.ElementTree as ET
+        import portrait
+        import settings_page
+        cls.ET, cls.sp, cls.portrait = ET, settings_page, portrait
+
+        def load(name, rel):
+            spec = importlib.util.spec_from_file_location(name, ROOT / rel)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+        cls.win_page = load('win_debridservicespage', 'migration/windows/ui/debridservicespage.py')
+        cls.win_accounts = load('win_accountspage', 'migration/windows/ui/accountspage.py')
+
+    def ids(self, text):
+        root = self.ET.fromstring(text.split('\n', 2)[2] if text.startswith('<?xml') else text)
+        return sorted(int(c.get('id')) for c in root.iter('control') if c.get('id'))
+
+    def check(self, text):
+        ids = self.ids(text)
+        for n in range(1, 5):
+            self.assertIn(9610 + n, ids)            # the row (Sign in, or the service's own sheet)
+            self.assertIn(9640 + n, ids)            # its switch
+        self.assertIn(9001, ids)
+        for word in ('svc.1.status', 'svc.4.switch', 'svc.3.tone', 'Window().Property(note)', 'toggle_on.png', 'toggle_off.png', 'Sign in'):
+            self.assertIn(word, text)
+        self.assertNotIn('Use TorBox', text)
+
+    def test_the_phone_page_is_a_full_page_with_a_switch_per_row(self):
+        self.check(self.sp.debrid_services_page(self.portrait))
+        self.assertIn(self.portrait.FOLDER + '/IOSDebridServices.xml', self.sp.files(self.portrait, lambda name: b'<window/>'))
+
+    def test_the_windows_page_is_a_full_page_with_a_switch_per_row(self):
+        self.check(self.win_page.page())
+        self.assertEqual(self.win_page.NAME, 'IOSDebridServices.xml')
+
+    def test_both_accounts_rows_show_the_status_of_the_service_in_use(self):
+        phone = self.sp.accounts_page(self.portrait)
+        windows = self.win_accounts.page()
+        for text in (phone, windows):
+            for word in ('debrid.status', 'debrid.tone', 'debrid.line'):
+                self.assertIn(word, text)
 
 
 def rd_request(calls, entered_after=2, expires=1800):

@@ -265,9 +265,11 @@ class Selection(Case):
                 dc.write(use, self.p)
                 self.assertEqual([s.name for s in dp.services(self.p, alldebrid_token='', torbox_key='')], want)
 
-    def test_a_single_signed_in_service_is_always_in_use_and_signing_out_removes_it(self):
+    def test_a_single_signed_in_service_can_be_switched_off_and_signing_out_removes_it(self):
         more_token.clear('premiumize', self.p)
         dc.write('off', self.p)
+        self.assertEqual(dp.services(self.p, alldebrid_token='', torbox_key=''), [])      # the switch is off: no debrid
+        dc.write('realdebrid', self.p)
         self.assertEqual([s.name for s in dp.services(self.p, alldebrid_token='', torbox_key='')], ['realdebrid'])
         more_token.clear('realdebrid', self.p)
         self.assertEqual(dp.services(self.p, alldebrid_token='', torbox_key=''), [])

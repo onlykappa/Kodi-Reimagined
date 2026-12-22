@@ -103,6 +103,19 @@ def action_row(ident, key, title, moves, cond):
     return _wrap(cond, inner)
 
 
+def debrid_row(ident, moves, cond):
+    """The one Debrid services row (approved board docs/design/debrid-services-mockups.html, Windows 3a): name, the grey line of the four services and, on the right, which one is in use
+    ("Real-Debrid in use", "None in use", "Not signed in") and "Open". Properties debrid.line / debrid.status / debrid.tone."""
+    tone = lambda v: '<visible>String.IsEqual(Window().Property(debrid.tone),%s)</visible>' % v
+    status = ''.join(p.label(W - 64 - 520, 0, 520, ROW, '$INFO[Window().Property(debrid.status)]', 'wd_caption', color, 'right', '<aligny>center</aligny><scroll>false</scroll>' + tone(name))
+                     for name, color in (('ok', GREEN), ('grey', 'FFEBEBF5'), ('dim', '99EBEBF5')))
+    inner = (_back('add') + _button(ident, moves) + _tile('FF0A84FF', 'cloud-arrow-down.png') +
+             p.label(96, 7, 800, 32, '[B]Debrid services[/B]', 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
+             p.label(96, 36, 1000, 26, '$INFO[Window().Property(debrid.line)]', 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>') + status +
+             p.icon(W - 52, (ROW - 22) // 2, 22, 'chevron-right.png', p.GREY))
+    return _wrap(cond, inner)
+
+
 def playlist_row(n, moves):
     P = lambda k: '$INFO[Window().Property(src.%d.%s)]' % (n, k)
     inner = (_back('src.%d' % n) + _button(sp.PLAYLIST_BASE + n, moves) + _tile('FF8E5BE8', 'tower-broadcast.png') +
@@ -169,7 +182,7 @@ def page():
                                 p.label(24, 4, W - 48, 48, P(prop), 'wd_caption', color, 'left', '<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>') + '</control>')
     body = _heading(shared_accounts.SECTIONS[0])
     body += ''.join(stream_row(n, moves[9600 + n]) for n in stream)
-    body += action_row(sp.ADD_SERVICE_ID, 'add', 'Debrid services', moves[sp.ADD_SERVICE_ID], '!String.IsEmpty(Window().Property(stream.add))')
+    body += debrid_row(sp.ADD_SERVICE_ID, moves[sp.ADD_SERVICE_ID], '!String.IsEmpty(Window().Property(stream.add))')
     body += note('stream.note.ok', GREEN) + note('stream.note', p.GREY) + _gap(GAP)
     body += _heading(shared_accounts.SECTIONS[1])
     body += ''.join(playlist_row(i, moves[sp.PLAYLIST_BASE + i]) for i in range(1, shared_accounts.PLAYLISTS + 1))

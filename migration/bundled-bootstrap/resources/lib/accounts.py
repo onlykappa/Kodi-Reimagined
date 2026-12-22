@@ -102,19 +102,10 @@ def stream_names(states):
  name={'alldebrid':debrid_choice.ALLDEBRID,'torbox':debrid_choice.TORBOX}
  return [name[svc['key']] for svc,st in zip(SERVICES,states) if svc['section']==STREAM and st['signed'] and svc['key'] in name]
 
-def debrid_note(signed,saved):
- """(text, kind) for the line under the one Debrid services row (Version 1.1): who Kodi uses now. `signed` is {key: bool} for the four services."""
- import debrid_services
- now=debrid_services.active(signed,saved)
- if not now:return 'Streams use peers. Downloads need a service.','grey'
- if now in debrid_services.LATER:
-  return '\u2713 %s is in use. Its streams arrive in the next update. Until then Kodi uses peers.'%debrid_services.NAME[now],'ok'
- return '\u2713 Streams and downloads use %s'%debrid_services.NAME[now],'ok'
-
 def layout(states,playlists,choice=''):
  """Window properties for the Streaming and Your sources groups. Version 1.1 (board docs/design/debrid-services-mockups.html, approved 2026-12-22): the Streaming group is ONE
  row, Debrid services, which opens the menu of the four services; the per-service rows and pill switches are gone from this page (the menu's IN USE / Use replace them).
- The line under the row says which service Kodi uses. Rows: pos.<key> is the rounded-group position."""
+ The row's right side says which service Kodi uses (debrid.status). Rows: pos.<key> is the rounded-group position."""
  import debrid_choice,debrid_services
  props={}
  streams=[(n,st) for n,(svc,st) in enumerate(zip(SERVICES,states),1) if svc['section']==STREAM]
@@ -129,8 +120,8 @@ def layout(states,playlists,choice=''):
   import more_token
   for key in more_token.KEYS:signed[key]=more_token.has(key)
  except Exception:pass
- text,kind=debrid_note(signed,choice or debrid_choice.read() or debrid_choice.DEFAULT)
- props['stream.note.ok']=text if kind=='ok' else '';props['stream.note']=text if kind=='grey' else ''
+ props['stream.note.ok']='';props['stream.note']=''      # the row itself says which service is in use now (debrid.status)
+ props.update(debrid_services.accounts_props(signed,choice or debrid_choice.read() or debrid_choice.DEFAULT))
  shown=list(playlists)[:PLAYLISTS]
  keys=['src.%d'%i for i in range(1,len(shown)+1)]+['srcadd']
  props.update({'pos.'+k:v for k,v in _positions(keys).items()})

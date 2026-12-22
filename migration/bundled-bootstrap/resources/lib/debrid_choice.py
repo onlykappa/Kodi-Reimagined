@@ -1,7 +1,6 @@
 """Which streaming service the app uses when AllDebrid and TorBox are both signed in (DEC-103, owner-approved mockup docs/design/debrid-choice-mockups.html).
 
-Two pill switches on the Accounts page: one on greys the other out, both off means peer-to-peer. There is no automatic backup. With one service signed in the choice
-does not apply: that service is always in use. The choice is one word in a small file in the app's profile ('debrid', 'torbox' or 'off'); nothing here knows Kodi except
+Two pill switches on the Accounts page: one on greys the other out, both off means peer-to-peer. There is no automatic backup. The choice is one word in a small file in the app's profile ('debrid', 'torbox' or 'off'); nothing here knows Kodi except
 the profile folder lookup, so host tests pass a folder. No folder (a host test that names none) means no choice and every signed-in service stays in the pool."""
 import os
 import tempfile
@@ -60,16 +59,17 @@ def write(value, profile=None):
 
 
 def names(found, profile=None):
-    """The service names (Service.name) that may be used now. Fewer than two signed in: all of them, the choice does not apply."""
+    """The service names (Service.name) that may be used now: the one that is switched on, none when all are off (then Kodi uses no debrid, as V1 does without one). With
+    no choice saved the first signed in is used. No profile folder (a host test that names none): every signed-in service stays in the pool."""
     every = [s.name for s in found]
     use = read(profile)
-    if len(every) < 2 or not use:
+    if not every or not use:
         return every
     if use == OFF:
         return []
     if use in every:
         return [use]
-    return every[:1]      # the saved service is not signed in (it was signed out): the first one signed in, as the Debrid services menu shows it
+    return every[:1]      # the saved service is not signed in (it was signed out): the first one signed in, as the Debrid services page shows it
 
 
 def apply(found, profile=None):

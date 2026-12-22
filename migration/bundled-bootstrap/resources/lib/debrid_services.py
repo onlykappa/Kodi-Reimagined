@@ -1,8 +1,7 @@
-"""The Debrid services menu (Version 1.1, owner-approved board docs/design/debrid-services-mockups.html, 2026-12-22): one menu of four services, AllDebrid, TorBox, Real-Debrid and
-Premiumize, opened from the first-run tile and from Accounts. One service is in use at a time (DEC-103): the choice is the word in debrid_choice's file. Rules:
-the first service signed in becomes the one in use, a later sign-in never switches it, Use switches it after one question, and signing out of the one in use while another
-is signed in asks which to use next. Plain Python: the sheets and every action are injected, so each rule is tested without Kodi. Streams through Real-Debrid and Premiumize
-arrive in Version 1.1 step 5b; until then, when one of them is in use, Kodi uses peers and the menu says so."""
+"""The Debrid services page (Version 1.1, owner-approved board docs/design/debrid-services-mockups.html): one page of four services, AllDebrid, TorBox, Real-Debrid and
+Premiumize, opened from the first-run tile and from the Debrid services row in Accounts. One service is in use at a time (DEC-103) and each signed-in row has an on/off switch:
+turning one on turns the others off, turning the one in use off means none is in use (Kodi then streams from peers, as V1 does with no debrid). The first service signed in
+becomes the one in use and a later sign-in never switches it. Plain Python: Kodi, the sign-in pages and every sheet are injected, so each rule is tested without Kodi."""
 import debrid_choice as dc
 
 ORDER = ('alldebrid', 'torbox', 'realdebrid', 'premiumize')
@@ -10,8 +9,6 @@ NAME = {'alldebrid': 'AllDebrid', 'torbox': 'TorBox', 'realdebrid': 'Real-Debrid
 WORD = {'alldebrid': dc.ALLDEBRID, 'torbox': dc.TORBOX, 'realdebrid': dc.REALDEBRID, 'premiumize': dc.PREMIUMIZE}   # the word saved in debrid_use.json
 LOOK = {'alldebrid': ('FFE8A317', 'cloud-arrow-down.png'), 'torbox': ('FF3FB950', 'box.png'), 'realdebrid': ('FF5E5CE6', 'bolt.png'), 'premiumize': ('FFFF375F', 'star.png')}
 LINE = {'alldebrid': 'Faster, higher-quality sources', 'torbox': 'Cached links and downloads', 'realdebrid': 'Cached links and fast downloads', 'premiumize': 'Cached links and cloud storage'}
-LATER = ()      # Version 1.1 step 5b: Real-Debrid and Premiumize stream and download like the other two, nothing is left for later
-LATER_TEXT = '%s streams arrive in the next update. Until then Kodi uses peers.'
 
 
 def signed_keys(signed):
@@ -21,16 +18,22 @@ def signed_keys(signed):
 
 def active(signed, saved):
     """The key in use: the saved word when that service is signed in; with none saved for a signed-in service, the first signed in; None when nothing is signed in or
-    the person turned everything off (saved 'off')."""
+    the person turned the switch off (saved 'off': Kodi then uses no debrid service, even with only one signed in)."""
     keys = signed_keys(signed)
-    if not keys:
-        return None
-    if saved == dc.OFF and len(keys) > 1:      # one service signed in is always in use, as in V1 (DEC-103)
+    if not keys or saved == dc.OFF:
         return None
     for k in keys:
         if WORD[k] == saved:
             return k
     return keys[0]
+
+
+def toggle(key, signed, saved):
+    """The word to save after the switch of `key` is flipped. A service that is not signed in has no switch (the word stays). Turning the one in use off saves 'off';
+    turning any other on saves its word, which is what turns the one before it off."""
+    if not signed.get(key):
+        return saved
+    return dc.OFF if active(signed, saved) == key else WORD[key]
 
 
 def after_sign_in(key, signed_before, profile=None):
@@ -40,52 +43,13 @@ def after_sign_in(key, signed_before, profile=None):
     return dc.write(WORD[key], profile)
 
 
-def menu_spec(signed, saved, details=None):
-    """The menu sheet. `details` is {key: 'account · expires ...'} for signed-in services."""
-    details = details or {}
-    now = active(signed, saved)
-    rows = []
-    for key in ORDER:
-        tint, glyph = LOOK[key]
-        if signed.get(key):
-            row = {'label': NAME[key], 'detail': details.get(key) or 'Signed in', 'tint': tint, 'glyph': glyph, 'status': 'ok'}
-            if key == now:
-                row['tag'] = 'IN USE'
-                row['tag_kind'] = 'best'
-            else:
-                row['detail'] = (row['detail'] + ' · tap to use or sign out') if len(row['detail']) < 20 else row['detail']
-        else:
-            row = {'label': NAME[key], 'detail': LINE[key], 'tint': tint, 'glyph': glyph, 'status': 'add'}
-        rows.append(row)
-    if not signed_keys(signed):
-        sub = 'Sign in to one service to start. When you add more, you choose which one Kodi uses.'
-    elif now in LATER:
-        sub = LATER_TEXT % NAME[now]
-    else:
-        sub = 'Kodi uses one service at a time. Tap a signed-in one to use it. Nothing switches by itself.'
-    return {'heading': 'Debrid services', 'sub': sub, 'rows': rows, 'button': 'Done', 'capsule': True}
-
-
 def service_spec(key, signed, saved, detail=''):
-    """A signed-in service's page: who it is, Use (when it is not the one in use) and a red Sign out."""
+    """A signed-in service's sheet: who it is and a red Sign out. (The on/off switch on its row replaces the old Use button.)"""
     tint, glyph = LOOK[key]
     now = active(signed, saved)
-    rows = []
-    if key != now:
-        rows.append({'label': 'Use %s' % NAME[key], 'detail': ('Kodi uses %s now' % NAME[now]) if now else 'Kodi uses none now', 'primary': True})
-    rows.append({'label': 'Sign out', 'detail': 'Removes the key from this device. Nothing in your %s account is deleted.' % NAME[key], 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'})
-    return {'heading': NAME[key], 'sub': detail, 'chip': 'Signed in' + (' · In use' if key == now else ''), 'chip_kind': 'good', 'tile_tint': tint, 'tile_glyph': glyph,
+    rows = [{'label': 'Sign out', 'detail': 'Removes the key from this device. Nothing in your %s account is deleted.' % NAME[key], 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}]
+    return {'heading': NAME[key], 'sub': detail, 'chip': 'Signed in' + (' \u00b7 In use' if key == now else ''), 'chip_kind': 'good', 'tile_tint': tint, 'tile_glyph': glyph,
             'rows': rows, 'button': 'Done'}
-
-
-def use_spec(key, signed, saved):
-    now = active(signed, saved)
-    body = 'Kodi will use %s for streams and downloads.' % NAME[key]
-    if now:
-        body += ' %s stays signed in and is not used until you choose it again.' % NAME[now]
-    if key in LATER:
-        body += ' ' + LATER_TEXT % NAME[key]
-    return {'heading': 'Use %s?' % NAME[key], 'sub': body, 'rows': [{'label': 'Use %s' % NAME[key], 'detail': '', 'primary': True}], 'button': 'Not now', 'capsule': True}
 
 
 def next_spec(key, others):
@@ -95,47 +59,106 @@ def next_spec(key, others):
     return {'heading': 'Sign out of %s?' % NAME[key], 'sub': '%s is the one Kodi uses. Choose what Kodi uses next.' % NAME[key], 'rows': rows, 'button': 'Cancel', 'capsule': True}
 
 
-def run(choose, ops, profile=None):
-    """Show the menu until Done. `ops` gives: signed() -> {key: bool}; details() -> {key: text}; sign_in(key) (opens that service's code page and returns when it is done);
-    sign_out(key); notify(kind, title, text). The saved choice is read and written through debrid_choice (`profile` for host tests)."""
-    while True:
-        signed = ops.signed()
-        saved = dc.read(profile) or dc.DEFAULT
-        picked = choose(menu_spec(signed, saved, ops.details()))
-        if not isinstance(picked, int) or not 0 <= picked < len(ORDER):
-            return
-        key = ORDER[picked]
-        if not signed.get(key):
-            ops.sign_in(key)
-            now_signed = ops.signed()
-            if now_signed.get(key):
-                after_sign_in(key, signed, profile)
-            continue
-        service(choose, ops, key, profile)
+# --- what the pages show -------------------------------------------------------------------------------------------------------------------------------------
+
+def status_of(key, signed, now):
+    """(word, tone) of one row: 'In use' (ok), 'Signed in' (grey), 'Not signed in' (dim)."""
+    if not signed.get(key):
+        return 'Not signed in', 'dim'
+    return ('In use', 'ok') if key == now else ('Signed in', 'grey')
 
 
-def service(choose, ops, key, profile=None):
-    signed = ops.signed()
-    saved = dc.read(profile) or dc.DEFAULT
+def account_line(signed, saved):
+    """(text, tone) on the right of the Accounts row: the service in use by name, 'None in use' when signed in but switched off, 'Not signed in'."""
     now = active(signed, saved)
-    spec = service_spec(key, signed, saved, ops.details().get(key, ''))
-    picked = choose(spec)
-    if not isinstance(picked, int) or not 0 <= picked < len(spec['rows']):
-        return
-    label = spec['rows'][picked]['label']
-    if label.startswith('Use '):
-        if choose(use_spec(key, signed, saved)) == 0:
-            dc.write(WORD[key], profile)
-            ops.notify('info', '%s is in use' % NAME[key], LATER_TEXT % NAME[key] if key in LATER else 'Streams and downloads use it now.')
-        return
-    others = [k for k in signed_keys(signed) if k != key]
-    if key == now and others:
-        pick = choose(next_spec(key, others))
-        if not isinstance(pick, int) or not 0 <= pick <= len(others):
+    if now:
+        return '%s in use' % NAME[now], 'ok'
+    if signed_keys(signed):
+        return 'None in use', 'grey'
+    return 'Not signed in', 'dim'
+
+
+def note(signed, saved):
+    """The line under the list."""
+    if not signed_keys(signed):
+        return 'Sign in to one service to start. Most people only use one at a time.'
+    if active(signed, saved):
+        return 'One service is on at a time. Turning one on turns the others off. The one that is on streams and downloads.'
+    return 'None is on, so Kodi streams from peers and downloads need a service. Turn one on to use it.'
+
+
+def page_props(signed, saved, details=None):
+    """Window properties of IOSDebridServices.xml for service n (1-4, ORDER): svc.n.name / sub / status / tone / tint / icon / switch (on | off | '' = none) / signin ('true' when
+    not signed in) and `note`."""
+    details = details or {}
+    now = active(signed, saved)
+    props = {'note': note(signed, saved)}
+    for n, key in enumerate(ORDER, 1):
+        tint, glyph = LOOK[key]
+        word, tone = status_of(key, signed, now)
+        on = bool(signed.get(key))
+        props.update({'svc.%d.name' % n: NAME[key], 'svc.%d.sub' % n: (details.get(key) or 'Signed in') if on else LINE[key], 'svc.%d.status' % n: word, 'svc.%d.tone' % n: tone,
+                      'svc.%d.tint' % n: tint, 'svc.%d.icon' % n: glyph, 'svc.%d.switch' % n: ('on' if key == now else 'off') if on else '', 'svc.%d.signin' % n: '' if on else 'true'})
+    return props
+
+
+def accounts_props(signed, saved):
+    """Window properties of the Accounts row: debrid.line (the grey line under the name), debrid.status and debrid.tone."""
+    text, tone = account_line(signed, saved)
+    return {'debrid.line': ', '.join(NAME[k] for k in ORDER), 'debrid.status': text, 'debrid.tone': tone}
+
+
+class Page(object):
+    """What the page does. `choose(spec)` shows a sheet and returns the row picked (an int) or None; `ops` gives signed() -> {key: bool}; details() -> {key: text};
+    sign_in(key) (opens that service's code page and returns when it is done); sign_out(key); notify(kind, title, text). The saved choice is read and written through
+    debrid_choice (`profile` for host tests)."""
+
+    def __init__(self, choose, ops, profile=None):
+        self.choose, self.ops, self.profile = choose, ops, profile
+
+    def saved(self):
+        return dc.read(self.profile) or dc.DEFAULT
+
+    def props(self):
+        return page_props(self.ops.signed(), self.saved(), self.ops.details())
+
+    def tap_switch(self, n):
+        """The switch of row n (1-4) was pressed. Returns True when the choice changed."""
+        key = ORDER[n - 1]
+        signed, saved = self.ops.signed(), self.saved()
+        if not signed.get(key):
+            return False
+        word = toggle(key, signed, saved)
+        dc.write(word, self.profile)
+        now = active(signed, word)
+        self.ops.notify('info', '%s is on' % NAME[now] if now else 'No service is on', 'Streams and downloads use it now.' if now else 'Kodi streams from peers until you turn one on.')
+        return True
+
+    def tap_row(self, n):
+        """Row n was pressed: sign in when it is not signed in, otherwise its own sheet (account, Sign out)."""
+        key = ORDER[n - 1]
+        signed = self.ops.signed()
+        if not signed.get(key):
+            self.ops.sign_in(key)
+            if self.ops.signed().get(key):
+                after_sign_in(key, signed, self.profile)
             return
-        ops.sign_out(key)
-        dc.write(WORD[others[pick]] if pick < len(others) else dc.OFF, profile)
-        return
-    ops.sign_out(key)
-    if key == now and not others:
-        dc.write(dc.DEFAULT, profile)      # nothing signed in: back to the plain default
+        self.service(key)
+
+    def service(self, key):
+        signed, saved = self.ops.signed(), self.saved()
+        now = active(signed, saved)
+        spec = service_spec(key, signed, saved, self.ops.details().get(key, ''))
+        if self.choose(spec) != 0:
+            return
+        others = [k for k in signed_keys(signed) if k != key]
+        if key == now and others:
+            pick = self.choose(next_spec(key, others))
+            if not isinstance(pick, int) or not 0 <= pick <= len(others):
+                return
+            self.ops.sign_out(key)
+            dc.write(WORD[others[pick]] if pick < len(others) else dc.OFF, self.profile)
+            return
+        self.ops.sign_out(key)
+        if not others:
+            dc.write(dc.DEFAULT, self.profile)      # nothing signed in: back to the plain default

@@ -620,6 +620,61 @@ def stream_row(p,n,w,moves):
  inner=pos_back(p,w,'acct.%d'%n)+'<control type="group"><left>%d</left>%s</control>'%(p.SIDE,content)
  return '<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>%s</control>'%(p.WIDTH,ROW2,shown,inner)
 
+DEBRID_TONES=(('ok',GREEN),('grey','FFEBEBF5'),('dim','99EBEBF5'))    # green In use, light grey Signed in, dim grey Not signed in
+def tone_label(p,x,y,w,h,prop,align='right',font='p_foot_b'):
+ """The word in window property `prop`, in the colour its tone property (<prop minus .status>.tone, or tone for the Accounts row) names."""
+ base=prop.rsplit('.',1)[0]+'.tone'
+ return ''.join(p.label(x,y,w,h,'$INFO[Window().Property(%s)]'%prop,font,color,align,'<visible>String.IsEqual(Window().Property(%s),%s)</visible><scroll>false</scroll>'%(base,tone))
+                for tone,color in DEBRID_TONES)
+
+def debrid_row(p,button,w,moves,cond):
+ """The one Debrid services row of Accounts (owner-approved board docs/design/debrid-services-mockups.html, Windows 3a): a tile, the name, the grey line of the four services and, on the right,
+ which one is in use ("Real-Debrid in use", "None in use" or "Not signed in") and a chevron. Properties debrid.line / debrid.status / debrid.tone."""
+ x=PAD+TILE+38;tile=100
+ inner=(pos_back(p,w,'add')+'<control type="group"><left>%d</left>'%p.SIDE+
+        '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(button,w,ROW2,highlight(p,w,ROW2),nav_xml(p,moves))+
+        p.surface(PAD,(ROW2-tile)//2,tile,tile,'tile100.png',BLUE,28)+p.icon(PAD+15,(ROW2-70)//2,70,'cloud-arrow-down.png',p.WHITE)+
+        p.label(x,24,w-x-440,64,'Debrid services','p_body',p.WHITE)+
+        tone_label(p,w-PAD-34-30-420,24,420,64,'debrid.status')+
+        p.label(x,88,w-x-90,56,'$INFO[Window().Property(debrid.line)]','p_foot',p.GREY,'left','<scroll>false</scroll>')+
+        p.icon(w-PAD-34,(ROW2-34)//2,34,'chevron-right.png',p.DIM)+'</control>')
+ return '<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>%s</control>'%(p.WIDTH,ROW2,cond,inner)
+
+DEBRID_BASE,DEBRID_SWITCH=9610,9640     # the Debrid services page: row n is button 9610+n, its switch 9640+n
+def debrid_services_page(p):
+ """portrait/IOSDebridServices.xml for debrid_choose_page.py (owner-approved board docs/design/debrid-services-mockups.html, screen 2, with the on/off switch of 2026-12-22): one full-width
+ page, a row per service in a fixed order (AllDebrid, TorBox, Real-Debrid, Premiumize). Properties for service n (1-4): svc.n.name / sub / status / tone / tint / icon / switch (on | off | none)
+ / signin (true when not signed in), and note. Buttons: 9611-9614 a row (Sign in, or the service's own sheet), 9641-9644 its switch, 9001 back."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(svc.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ ids=[DEBRID_BASE+n for n in range(1,5)];moves=nav([(i,'') for i in ids])
+ def row(n):
+  tex={1:'row_first.png',4:'row_last.png'}.get(n)
+  back=p.image(S,0,w,h,M+tex,p.SURFACE,border=43) if tex else p.image(S,0,w,h,M+'white.png',p.SURFACE)
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n>1 else ''
+  has='!String.IsEmpty(Window().Property(svc.%d.switch))'%n;sw=lambda v:'String.IsEqual(Window().Property(svc.%d.switch),%s)'%(n,v)
+  right=nav_xml(p,moves[DEBRID_BASE+n])+'<onright condition="%s">%d</onright>'%(has,DEBRID_SWITCH+n)
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+back+sep+
+          '<control type="group"><left>%d</left>'%S+
+          '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(DEBRID_BASE+n,w,h,highlight(p,w,h),right)+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE)+p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          tone_label(p,w-PAD-300,14,300,60,'svc.%d.status'%n)+
+          p.label(w-PAD-300,86,300,64,'Sign in','p_foot_b',p.ACCENT,'right','<visible>!%s</visible>'%has)+
+          p.image(w-PAD-130,96,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%sw('on'))+
+          p.image(w-PAD-130,96,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%sw('off'))+'</control>'+
+          '<control type="button" id="%d"><left>%d</left><top>%d</top><width>230</width><height>%d</height><label></label><visible>%s</visible>%s'
+          '<texturefocus border="44" colordiffuse="1FFFFFFF">%shl.png</texturefocus><texturenofocus /><onleft>%d</onleft></control>'
+          %(DEBRID_SWITCH+n,S+w-230,0,h,has,nav_xml(p,moves[DEBRID_BASE+n]),M,DEBRID_BASE+n)+'</control>')
+ note=('<control type="group"><width>%d</width><height>200</height>'%p.WIDTH+
+       p.label(S+PAD,10,w-2*PAD,180,'$INFO[Window().Property(note)]','p_foot',p.GREY,'left','<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>')+'</control>')
+ body=section(p,'Services')+''.join(row(n) for n in range(1,5))+note+spacer(160)
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Debrid services','')],down='<ondown>%d</ondown>'%ids[0])+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
+
+
 def accounts_page(p):
  """portrait/IOSAccounts.xml (owner-approved mockup docs/design/live-tv-mockups.html, boards 1-2): the profile card, then Streaming (only the services signed in, Add a service,
  and the backup line), Your sources (playlists, Add a playlist) and Storage & History (Google Drive, Trakt)."""
@@ -641,7 +696,7 @@ def accounts_page(p):
   p.label(p.SIDE,ay+430,w,60,P('summary'),'p_sub',p.GREY,'center')+'</control>')
  body=head+section(p,accounts.SECTIONS[0])
  body+=''.join(stream_row(p,n,w,moves[9600+n]) for n in stream)
- body+=action_row(p,ADD_SERVICE_ID,w,'add','Debrid services',moves[ADD_SERVICE_ID],'!String.IsEmpty(Window().Property(stream.add))')
+ body+=debrid_row(p,ADD_SERVICE_ID,w,moves[ADD_SERVICE_ID],'!String.IsEmpty(Window().Property(stream.add))')
  note=lambda prop,color:('<control type="group"><width>%d</width><height>110</height><visible>!String.IsEmpty(Window().Property(%s))</visible>'%(p.WIDTH,prop)+
    p.label(p.SIDE+PAD,0,w-2*PAD,110,P(prop),'p_foot',color,'left','<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>')+'</control>')
  body+=note('stream.note.ok',GREEN)+note('stream.note',p.GREY)+spacer(GAP-30)
@@ -1261,6 +1316,7 @@ def files(p,read):
  out={p.FOLDER+'/Settings.xml':settings_window(p,read('Settings.xml')).encode(),
       p.FOLDER+'/IOSAccounts.xml':accounts_page(p).encode(),
       p.FOLDER+'/IOSDriveAccounts.xml':drive_accounts_page(p).encode(),
+      p.FOLDER+'/IOSDebridServices.xml':debrid_services_page(p).encode(),
       p.FOLDER+'/IOSDriveAccount.xml':drive_account_page(p).encode(),
       p.FOLDER+'/IOSSection.xml':section_page(p).encode(),
       p.FOLDER+'/IOSSkinList.xml':skin_list_page(p).encode(),

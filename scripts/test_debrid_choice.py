@@ -38,9 +38,11 @@ class Choice(unittest.TestCase):
         dc.write('off', self.p)
         self.assertEqual(dc.apply(BOTH, self.p), [])
 
-    def test_one_service_is_always_in_use_whatever_is_saved(self):
+    def test_off_means_none_even_with_one_service_signed_in(self):
         dc.write('off', self.p)
-        self.assertEqual([s.name for s in dc.apply(BOTH[1:], self.p)], ['torbox'])
+        self.assertEqual(dc.apply(BOTH[1:], self.p), [])        # the switch of the only service can be turned off: Kodi then uses no debrid (Version 1.1)
+        dc.write('debrid', self.p)
+        self.assertEqual([s.name for s in dc.apply(BOTH[1:], self.p)], ['torbox'])      # the saved one is not signed in: the one that is
         self.assertEqual(dc.apply([], self.p), [])
 
     def test_no_profile_means_no_choice(self):
@@ -89,16 +91,16 @@ class Page(unittest.TestCase):
     def test_the_note_says_who_is_in_use_and_no_pills_are_drawn(self):
         # Version 1.1: the Accounts page has one Debrid services row; the per-service pills moved into the menu (debrid_services)
         for ad, tb, choice, ok in ((True, True, 'debrid', '✓ Streams and downloads use AllDebrid'), (True, True, 'torbox', '✓ Streams and downloads use TorBox'),
-                                   (True, False, '', '✓ Streams and downloads use AllDebrid'), (False, True, 'off', '✓ Streams and downloads use TorBox'),
+                                   (True, False, '', '✓ Streams and downloads use AllDebrid'), (False, True, 'torbox', '✓ Streams and downloads use TorBox'),
                                    (True, True, 'realdebrid', None)):
             p = self.props(ad, tb, choice)
             self.assertEqual((p['acct.1.pill'], p['acct.2.pill'], p['stream.add']), ('', '', 'true'))
             if ok:
-                self.assertEqual(p['stream.note.ok'], ok)
+                self.assertEqual(p['debrid.status'], ok.replace('\u2713 Streams and downloads use ', '') + ' in use')      # the row says who is in use
         p = self.props(True, True, 'off')
-        self.assertEqual((p['stream.note'], p['stream.note.ok']), ('Streams use peers. Downloads need a service.', ''))
+        self.assertEqual((p['debrid.status'], p['debrid.tone']), ('None in use', 'grey'))
         p = self.props(False, False, '')
-        self.assertEqual((p['stream.note'], p['stream.note.ok']), ('Streams use peers. Downloads need a service.', ''))
+        self.assertEqual((p['debrid.status'], p['debrid.tone']), ('Not signed in', 'dim'))
 
 
 class Pool(unittest.TestCase):
