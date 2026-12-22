@@ -430,6 +430,7 @@ def mfra(tracks):
 
 
 class WindowsTrust(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows behaviour: patching os.name to nt makes pathlib build Windows paths on Linux')
     def test_one_open_asks_drive_for_the_identity_once_on_the_pc(self):
         drive, logs, now = Drive(), [], [1]
         with tempfile.TemporaryDirectory() as folder, patch.object(di, 'WINDOWS_TRUST', 10), patch.object(di.os, 'name', 'nt'):
