@@ -92,11 +92,11 @@ class Rules(unittest.TestCase):
 
     def test_status_words_and_switches_with_three_signed_in(self):
         signed = {'alldebrid': True, 'torbox': True, 'realdebrid': True, 'premiumize': False}
-        props = ds.page_props(signed, 'realdebrid', {'realdebrid': 'Onlykappa \u00b7 expires 6 Jan 2027'})
+        props = ds.page_props(signed, 'realdebrid', {'realdebrid': 'Example \u00b7 expires 6 Jan 2027'})
         self.assertEqual([props['svc.%d.status' % n] for n in range(1, 5)], ['Signed in', 'Signed in', 'In use', 'Not signed in'])
         self.assertEqual([props['svc.%d.tone' % n] for n in range(1, 5)], ['grey', 'grey', 'ok', 'dim'])
         self.assertEqual([props['svc.%d.switch' % n] for n in range(1, 5)], ['off', 'off', 'on', ''])
-        self.assertEqual(props['svc.3.sub'], 'Onlykappa \u00b7 expires 6 Jan 2027')
+        self.assertEqual(props['svc.3.sub'], 'Example \u00b7 expires 6 Jan 2027')
         self.assertEqual(props['svc.4.sub'], 'Cached links and cloud storage')
         self.assertEqual(props['svc.1.sub'], 'Signed in')           # nothing known yet: no made-up date
 
