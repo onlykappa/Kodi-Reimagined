@@ -24,6 +24,7 @@ MAX_WAIT = 600
 RD_CLIENT_ID = 'X245A4XAIBGVM'
 PREMIUMIZE_CLIENT_ID = ''
 NOT_SET_UP = 'not-set-up'
+APIKEY = 'apikey'
 
 
 class Problem(Exception):
@@ -227,6 +228,24 @@ def sign_in(service, show, request=default_request, cancel=None, sleep=time.slee
         if isinstance(error, Problem) and error.code == NOT_SET_UP:
             raise source_contract.Outcome(source_contract.UNSUPPORTED)
         raise source_contract.Outcome(outcome_for(error))
+
+
+def sign_in_with_key(key, request=default_request, profile=None):
+    """Premiumize with an API key (premiumize.me/account shows it): asked once with the key, saved only when Premiumize accepts it. Returns 'signed-in', 'empty', 'wrong-key', 'offline',
+    'timeout' or 'refused'; the key is never in the answer, a log or an exception. The saved record says method=apikey so every later call sends it as Premiumize's apikey field."""
+    key = (key or '').strip()
+    if not key:
+        return 'empty'
+    try:
+        data = call(request, 'GET', Premiumize.API + '/api/account/info?apikey=' + urllib.parse.quote(key, safe=''))
+    except Problem:
+        return 'wrong-key'
+    except Busy as error:
+        return {'timeout': 'timeout', 'refused': 'refused'}.get(getattr(error, 'kind', ''), 'offline')
+    if data.get('status') != 'success':
+        return 'wrong-key'      # Premiumize answers 200 with status=error for a key it does not know
+    record = {'access': key, 'method': APIKEY, 'account': str(data.get('customer_id') or ''), 'until': _expiry_text(data.get('premium_until'), True)}
+    return 'signed-in' if more_token.save('premiumize', record, profile) else 'offline'
 
 
 def sign_out(key, profile=None):

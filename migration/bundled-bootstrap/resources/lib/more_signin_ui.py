@@ -29,6 +29,38 @@ def pin_spec(service, code, short='', can_open=False):
             'signin': {'window': service.WINDOW, 'copy': os.name == 'nt', 'code': str(code), 'expires': 'Works for 10 minutes', 'can_open': bool(can_open)}}
 
 
+KEY_PAGE = 'premiumize.me/account'
+KEY_PROBLEMS = {
+    'wrong-key': ('That key was not accepted', 'Copy it again from %s.' % KEY_PAGE),
+    'offline': ("Can't reach Premiumize", 'Check your connection and try again.'),
+    'timeout': ('Premiumize did not answer', 'Try again in a moment.'),
+    'refused': ('Premiumize asked to wait', 'Try again in a minute.'),
+}
+
+
+def method_spec(code_ready):
+    """Premiumize asks how to sign in: an API key first (needs nothing from the app's owner), the code only when this build has a client id for it."""
+    rows = [{'label': 'Use an API key', 'detail': 'Copy it from %s and paste it here.' % KEY_PAGE}]
+    if code_ready:
+        rows.append({'label': 'Sign in with a code', 'detail': 'Enter a code at %s.' % more_debrid.Premiumize.PAGE})
+    return {'heading': 'Sign in to Premiumize', 'sub': 'Choose how', 'rows': rows, 'button': 'Cancel'}
+
+
+def run_key(ask, notify, request=more_debrid.default_request, profile=None):
+    """The API-key sign-in: `ask()` shows the keyboard (hidden input) and returns what was typed, '' when cancelled. Returns 'signed-in', 'canceled' or the failure word. The key is
+    checked with Premiumize before it is saved, and is never put in a notice, a log or the return value."""
+    typed = (ask() or '').strip()
+    if not typed:
+        return 'canceled'
+    result = more_debrid.sign_in_with_key(typed, request, profile)
+    if result == 'signed-in':
+        notify('info', 'Premiumize is signed in', 'Key saved on this device.')
+        return result
+    title, text = KEY_PROBLEMS.get(result, KEY_PROBLEMS['offline'])
+    notify('problem', title, text)
+    return result
+
+
 def run(service, choose, close, notify, request=more_debrid.default_request, profile=None, sleep=None, clock=None, open_link=None):
     """Sign in. Returns 'signed-in', 'canceled' or the outcome name of a failure."""
     stop, shown, result = threading.Event(), threading.Event(), {}

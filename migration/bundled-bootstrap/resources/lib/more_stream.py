@@ -399,9 +399,21 @@ class Premiumize(object):
             except Exception:
                 pass
 
+    def _auth(self, path, data):
+        """(path, data, headers) carrying the sign-in: the device-code token as a Bearer header, an API key (more_debrid.sign_in_with_key) as Premiumize's apikey field."""
+        access = self.record['access']
+        if self.record.get('method') != more_debrid.APIKEY:
+            return path, data, {'Authorization': 'Bearer ' + access}
+        if data is None:
+            return path + ('&' if '?' in path else '?') + 'apikey=' + urllib.parse.quote(access, safe=''), data, {}
+        if isinstance(data, dict):
+            return path, dict(data, apikey=access), {}
+        return path, list(data) + [('apikey', access)], {}
+
     def _call(self, method, path, data):
         try:
-            raw = self.request(method, PM_API + path, data, {'Authorization': 'Bearer ' + self.record['access']})
+            path, data, head = self._auth(path, data)
+            raw = self.request(method, PM_API + path, data, head)
         except urllib.error.HTTPError as error:
             status = getattr(error, 'code', 0)
             if status == 429:
