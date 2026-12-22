@@ -2434,7 +2434,10 @@ class HandOverCard(unittest.TestCase):
         self.assertNotIn('<left>-460</left>', text)                   # the portrait card's own glow and poster are gone
         # Owner 2026-12-14 (build 143): after a quality is picked the get-it page came back with a loader and "Finding sources". Static now, and drawn by nothing while the sheet holds the screen.
         self.assertNotIn('Finding sources', text)
-        self.assertNotIn('qc_arc.png', text)
+        # Owner 2026-12-21: the unchanged copy read as the card popping up again, so Stream was pressed twice. Only the pressed capsule turns: one ring, "Opening", no play glyph.
+        self.assertEqual(text.count('qc_arc.png'), 1)
+        self.assertIn('<label>Opening</label>', text)
+        self.assertNotIn('portrait/play.png', text.split('KodiIOS.WatchHold.Title', 1)[1])
         self.assertIn('KodiIOS.SheetHolds', text)
         page = watch.watch_xml()
         self.assertNotIn('Finding sources', page)

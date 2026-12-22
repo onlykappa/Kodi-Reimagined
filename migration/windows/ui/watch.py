@@ -83,6 +83,26 @@ SHEET = ' + String.IsEmpty(Window(home).Property(KodiIOS.SheetHolds))'    # page
 HOLD_LINES = {'head': 'How would you like to get it?', 'hint': 'Stream it now, or keep it to watch any time'}
 
 
+def pressed(root):
+    """Owner, 2026-12-21: after Stream the held copy looked exactly like the card for the ~6 s the source search takes, so it read as the card popping up again and Stream was
+    pressed a second time. In the copy the Stream capsule shows it was taken: its play glyph becomes the turning ring and its word "Opening", and Download and Cancel are dimmed."""
+    for group in root.iter('control'):
+        kids = [kid for kid in group if kid.tag == 'control']
+        ident = next((kid.get('id') for kid in kids if kid.get('type') == 'button'), None)
+        if group.get('type') != 'group' or ident is None:
+            continue
+        if ident == str(STREAM):
+            for node in group.iter('control'):
+                if node.get('type') == 'image' and 'play.png' in (node.findtext('texture') or ''):
+                    node.find('texture').text = p.MEDIA + 'qc_arc.png'
+                    ET.SubElement(node, 'animation', {'effect': 'rotate', 'end': '-360', 'center': 'auto', 'time': '900', 'tween': 'linear', 'loop': 'true',
+                                                      'reversible': 'false', 'condition': 'true'}).text = 'Conditional'
+                if node.get('type') == 'label':
+                    node.find('label').text = 'Opening'
+        elif ident in (str(DOWNLOAD), str(CANCEL)):
+            ET.SubElement(group, 'animation', {'effect': 'fade', 'start': '100', 'end': '40', 'time': '0', 'condition': 'true'}).text = 'Conditional'
+
+
 def hold_xml(visible=HOLD + SHEET):
     """The wide card for the hand-over after Stream (`KodiIOS.WatchHold`). The shared busy dialog draws it as the phone's portrait card, which on this wide window sat in the top left
     corner over the poster (owner, PC 2026-12-12: "when a video opens this opens again in the corner and it's awful"). This is the same wide card as IOSWatchGet.xml, filled from the
@@ -95,6 +115,7 @@ def hold_xml(visible=HOLD + SHEET):
     for key, line in HOLD_LINES.items():
         body = body.replace('$INFO[Window().Property(%s)]' % key, line)
     root = ET.fromstring('<g>' + body + '</g>')
+    pressed(root)
     for node in list(root.iter('control')):
         if node.get('id') == str(OUTSIDE):
             for holder in root.iter():
