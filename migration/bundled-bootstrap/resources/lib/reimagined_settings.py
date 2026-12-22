@@ -105,10 +105,11 @@ def debrid_value(signed, saved):
     return 'None in use' if ds.signed_keys(signed) else 'Not signed in'
 
 
-def card_line(signed, saved):
-    """The grey line of the Reimagined settings card on Settings home."""
+def card_line(signed, saved, short=False):
+    """The grey line of the Reimagined settings card on Settings home. `short` (Windows, where the card is 560 units wide and the line would be cut) drops \"storage\"."""
     now = ds.active(signed, saved)
-    return ('%s in use \u00b7 streaming, storage & more' % ds.NAME[now]) if now else 'Streaming, library, storage & more'
+    more = 'streaming & more' if short else 'streaming, storage & more'
+    return ('%s in use \u00b7 %s' % (ds.NAME[now], more)) if now else ('Streaming, library & more' if short else 'Streaming, library, storage & more')
 
 
 def drive_value(count):
@@ -119,10 +120,10 @@ def premiumize_value(signed, used_text):
     return 'Not signed in' if not signed else ('%s used' % used_text if used_text else 'Signed in')
 
 
-def values(signed, saved, where_text, drive_count, premiumize_signed, premiumize_used):
+def values(signed, saved, where_text, drive_count, premiumize_signed, premiumize_used, short=False):
     """{property name: text} for Home: KodiIOS.Rv.debrid / where / drive / premiumize / card."""
     return {'KodiIOS.Rv.debrid': debrid_value(signed, saved), 'KodiIOS.Rv.where': where_text, 'KodiIOS.Rv.drive': drive_value(drive_count),
-            'KodiIOS.Rv.premiumize': premiumize_value(premiumize_signed, premiumize_used), 'KodiIOS.Rv.card': card_line(signed, saved)}
+            'KodiIOS.Rv.premiumize': premiumize_value(premiumize_signed, premiumize_used), 'KodiIOS.Rv.card': card_line(signed, saved, short)}
 
 
 # --- the quick switch ------------------------------------------------------------------------------------------------------------------------------------------
@@ -141,11 +142,7 @@ def switch_spec(signed, saved, details=None):
     out = []
     for key in keys:
         tint, glyph = ds.LOOK[key]
-        row = {'label': ds.NAME[key], 'tint': tint}
-        if key == 'premiumize':
-            row['glyph'] = glyph
-        else:
-            row['letter'] = ds.NAME[key][0]
+        row = {'label': ds.NAME[key], 'tint': tint, 'glyph': glyph}      # the tile is the service's own glyph, as on the Debrid services page
         if not signed.get(key):
             row.update({'detail': 'Not signed in', 'tag': 'Sign in'})
         else:

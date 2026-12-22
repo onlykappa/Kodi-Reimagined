@@ -214,10 +214,10 @@ def card_row(ident, y, w, h, spec, first, nav, tile=56, x0=32, badge=''):
     g = tile * 5 // 8                                     # the glyph fills the tile as on the board
     out += p.surface(x0, ty, tile, tile, 'tile84.png', tint, 21) + p.icon(x0 + (tile - g) // 2, ty + (tile - g) // 2, g, glyph, p.WHITE)
     out += p.label(tx, y + 8, w - tx - 80, 42, label, 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
-    out += p.label(tx, y + 46, w - tx - 80, 32, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+    out += p.label(tx, y + 46, w - tx - 36, 32, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
     out += p.icon(w - 48, y + (h - 22) // 2, 22, 'chevron-right.png', p.GREY)
     if badge:
-        out += p.surface(w - 48 - 24 - 96, y + 10, 96, 36, 'pill_56.png', BLUE, 18) + p.label(w - 48 - 24 - 96, y + 10, 96, 36, '[B]%s[/B]' % badge, 'wd_caption', p.WHITE, 'center', '<aligny>center</aligny><scroll>false</scroll>')
+        out += p.surface(tx + 322, y + 10, 66, 36, 'pill_56.png', BLUE, 18) + p.label(tx + 322, y + 10, 66, 36, '[B]%s[/B]' % badge, 'wd_caption', p.WHITE, 'center', '<aligny>center</aligny><scroll>false</scroll>')
     return out
 
 
@@ -365,6 +365,7 @@ def search_xml():
 
 
 REIMAGINED_FIRST = 9700
+RROW = 78                              # the page has the room: taller rows than the Settings lists
 COL_W = (ROW_W - GAP) // 2
 
 
@@ -387,16 +388,18 @@ def reimagined_rows(table=None):
 def value_row(ident, y, w, spec, value, first, nav):
     """A row of the Reimagined page: tile, name with its grey line under it, the live value (when there is one) and a chevron."""
     label, text, action, glyph, tint, _ = spec
-    out = button(ident, 0, y, w, ROW_H, action, nav) + rim(ident, 0, y, w, ROW_H, CARD_R)
+    tile = 52
+    out = button(ident, 0, y, w, RROW, action, nav)
+    out += rim(ident, 0, y, w, RROW, CARD_R)
     if not first:
-        out += p.image(96, y, w - 96 - 24, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % ident)
-    out += p.surface(24, y + (ROW_H - TILE) // 2, TILE, TILE, 'tile84.png', tint, 21) + p.icon(24 + 5, y + (ROW_H - TILE) // 2 + 5, TILE - 10, glyph, p.WHITE)
-    room = w - 96 - 64 - (330 if value else 0)
-    out += p.label(96, y + 4, room, 32, '[B]%s[/B]' % label, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
-    out += p.label(96, y + 31, room, 26, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+        out += p.image(110, y, w - 110 - 24, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % ident)
+    out += p.surface(24, y + (RROW - tile) // 2, tile, tile, 'tile84.png', tint, 24) + p.icon(24 + 8, y + (RROW - tile) // 2 + 8, tile - 16, glyph, p.WHITE)
+    room = w - 110 - 64 - (260 if value else 0)
+    out += p.label(110, y + 9, room, 34, '[B]%s[/B]' % label, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
+    out += p.label(110, y + 43, room, 26, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
     if value:
-        out += p.label(w - 64 - 320, y, 320, ROW_H, value, 'wd_caption', p.GREY, 'right', '<aligny>center</aligny><scroll>false</scroll>')
-    return out + p.icon(w - 52, y + (ROW_H - 22) // 2, 22, 'chevron-right.png', p.GREY)
+        out += p.label(w - 64 - 250, y, 250, RROW, value, 'wd_caption', p.GREY, 'right', '<aligny>center</aligny><scroll>false</scroll>')
+    return out + p.icon(w - 52, y + (RROW - 22) // 2, 22, 'chevron-right.png', p.GREY)
 
 
 def reimagined_xml(table=None):
@@ -420,7 +423,7 @@ def reimagined_xml(table=None):
         for heading, items in half:
             body += p.label(x + 24, y + 4, 600, 30, heading.upper(), 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
             y += 34
-            inner = p.surface(0, 0, COL_W, ROW_H * len(items), 'round_s.png', p.SURFACE, CARD_R)
+            inner = p.surface(0, 0, COL_W, RROW * len(items), 'round_s.png', p.SURFACE, CARD_R)
             for i, (key, spec, value) in enumerate(items):
                 col = columns[c]
                 up = col[index - 1] if index else BACK
@@ -428,10 +431,10 @@ def reimagined_xml(table=None):
                 side = columns[1 - c]
                 sideways = side[min(index, len(side) - 1)] if side else col[index]
                 nav = '<onup>%d</onup><ondown>%d</ondown><on%s>%d</on%s>' % (up, down, 'right' if c == 0 else 'left', sideways, 'right' if c == 0 else 'left')
-                inner += value_row(ids[key], i * ROW_H, COL_W, spec, value, i == 0, nav)
+                inner += value_row(ids[key], i * RROW, COL_W, spec, value, i == 0, nav)
                 index += 1
-            body += group(x, y, COL_W, ROW_H * len(items), inner)
-            y += ROW_H * len(items) + GROUP_GAP
+            body += group(x, y, COL_W, RROW * len(items), inner)
+            y += RROW * len(items) + GROUP_GAP
     body += p.nav_button(BACK, M - 10 + 18, 16, 'chevron-left.png', 'Action(Back)', '<ondown>%d</ondown>' % first)
     body += p.label(M + 90, 32, 900, 76, rs.TITLE, 'wd_page', p.WHITE, 'left')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<window type="window" id="%d"><onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload>'

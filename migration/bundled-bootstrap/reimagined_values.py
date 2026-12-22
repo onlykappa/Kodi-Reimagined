@@ -23,7 +23,7 @@ def refresh(profile):
  info=premiumize_account.read(profile) or {}
  used=premiumize_account.size_text(info.get('used')) if pm and 'used' in info else ''
  home=xbmcgui.Window(10000)
- for key,value in rs.values(signed,saved,where,drive_count(),pm,used).items():home.setProperty(key,value)
+ for key,value in rs.values(signed,saved,where,drive_count(),pm,used,os.name=='nt').items():home.setProperty(key,value)
 
 def run(argv=()):
  import xbmc,xbmcvfs

@@ -107,6 +107,7 @@ class Values(unittest.TestCase):
     def test_the_card_and_the_row_name_the_service_in_use(self):
         self.assertEqual(rs.card_line(SIGNED, debrid_choice.REALDEBRID), 'Real-Debrid in use \u00b7 streaming, storage & more')
         self.assertIn('\u25cf Real-Debrid in use', rs.debrid_value(SIGNED, debrid_choice.REALDEBRID))
+        self.assertEqual(rs.card_line(SIGNED, debrid_choice.REALDEBRID, short=True), 'Real-Debrid in use \u00b7 streaming & more')      # Windows: the card is narrow
         self.assertEqual(rs.card_line({k: False for k in SIGNED}, debrid_choice.DEFAULT), 'Streaming, library, storage & more')
         self.assertEqual(rs.debrid_value(SIGNED, debrid_choice.OFF), 'None in use')
         self.assertEqual(rs.debrid_value({k: False for k in SIGNED}, debrid_choice.DEFAULT), 'Not signed in')
