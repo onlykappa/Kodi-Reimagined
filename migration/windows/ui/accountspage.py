@@ -169,7 +169,7 @@ def page():
                                 p.label(24, 4, W - 48, 48, P(prop), 'wd_caption', color, 'left', '<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>') + '</control>')
     body = _heading(shared_accounts.SECTIONS[0])
     body += ''.join(stream_row(n, moves[9600 + n]) for n in stream)
-    body += action_row(sp.ADD_SERVICE_ID, 'add', 'Add a service', moves[sp.ADD_SERVICE_ID], '!String.IsEmpty(Window().Property(stream.add))')
+    body += action_row(sp.ADD_SERVICE_ID, 'add', 'Debrid services', moves[sp.ADD_SERVICE_ID], '!String.IsEmpty(Window().Property(stream.add))')
     body += note('stream.note.ok', GREEN) + note('stream.note', p.GREY) + _gap(GAP)
     body += _heading(shared_accounts.SECTIONS[1])
     body += ''.join(playlist_row(i, moves[sp.PLAYLIST_BASE + i]) for i in range(1, shared_accounts.PLAYLISTS + 1))
