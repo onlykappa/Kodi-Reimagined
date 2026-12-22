@@ -7,6 +7,32 @@
       <wheelup>Up</wheelup>
       <wheeldown>Down</wheeldown>
     </mouse>
+    <!-- PC 2026-12-22 (Version 1.1): Kodi's own keys that open its Live TV / Radio windows (E guide, H channels, J radio, K recordings, B timers, red, Ctrl+G/O/T/A, the remote's
+         guide / live TV / radio / recorded TV / EPG search keys) showed the stock "No PVR add-on enabled" box, because this app has no PVR add-on (Live is its own page).
+         M is Kodi's "Menu" key, which opened Arctic Fuse's old Options side bar (window 1170). All of them do nothing here. Text fields still take every letter. -->
+    <keyboard>
+      <e>noop</e>
+      <h>noop</h>
+      <j>noop</j>
+      <k>noop</k>
+      <b>noop</b>
+      <m>noop</m>
+      <red>noop</red>
+      <epg>noop</epg>
+      <g mod="ctrl">noop</g>
+      <o mod="ctrl">noop</o>
+      <t mod="ctrl">noop</t>
+      <t mod="ctrl,shift">noop</t>
+      <a mod="ctrl">noop</a>
+    </keyboard>
+    <remote>
+      <guide>noop</guide>
+      <livetv>noop</livetv>
+      <liveradio>noop</liveradio>
+      <recordedtv>noop</recordedtv>
+      <epgsearch>noop</epgsearch>
+      <red>noop</red>
+    </remote>
   </global>
   <!-- Live TV and pictures keep Kodi's own wheel actions. In a video the wheel is the volume (PC 2026-12-12: it did nothing you could see; the skin's volume bar shows the change).
        F8 opens the video settings, where View mode, Zoom and Pixel ratio are (the small picture on the 2880 x 1920 screen). -->
