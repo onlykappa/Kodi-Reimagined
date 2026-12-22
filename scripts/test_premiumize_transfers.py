@@ -33,9 +33,10 @@ class Transfers(unittest.TestCase):
         ended = pt.poll(self.p, self.listing({'id': 'x', 'status': 'finished', 'progress': 1}))
         self.assertEqual(pt.label(ended[0][0]), 'Show \u00b7 S01 E02')
 
-    def test_an_unlisted_transfer_is_taken_as_moved_into_my_files(self):
+    def test_an_unlisted_transfer_is_dropped_without_a_finished_notice(self):
         pt.add(self.p, 'gone', 'movie', 'Old')
-        self.assertEqual(pt.poll(self.p, self.listing())[0][1], 'done')
+        self.assertEqual(pt.poll(self.p, self.listing()), [])
+        self.assertEqual(pt.active_rows(self.p), [])
 
     def test_errors_end_it_as_failed_and_a_network_failure_changes_nothing(self):
         pt.add(self.p, 'bad', 'movie', 'Bad')

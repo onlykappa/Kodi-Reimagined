@@ -64,7 +64,7 @@ def open_jobs(data):
 
 def poll(profile, call):
     """One look at Premiumize for the open transfers. `call('GET', path)` answers the parsed JSON. Returns the jobs that ended on this look as [(job, 'done' | 'failed')].
-    A transfer Premiumize no longer lists is taken as finished (it was moved into My Files); an answer that cannot be had changes nothing."""
+    A transfer Premiumize no longer lists is dropped quietly (cleared or deleted there); an answer that cannot be had changes nothing."""
     data = load(profile)
     if not open_jobs(data):
         return []
@@ -76,8 +76,7 @@ def poll(profile, call):
     for job in open_jobs(data):
         t = listed.get(job['id'])
         if t is None:
-            job.update(status='done', percent=100)
-            ended.append((job, 'done'))
+            job.update(status='gone')      # cleared or deleted at premiumize.me: no longer ours to show, and not said to be finished
             continue
         status = str(t.get('status') or '').lower()
         try:
