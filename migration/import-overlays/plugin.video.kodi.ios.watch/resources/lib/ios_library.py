@@ -560,6 +560,8 @@ def pm_browse(handle,folder_id=''):
    xbmcplugin.addDirectoryItem(handle,ME+'?'+urllib.parse.urlencode({'action':'pm_browse','id':item['id']}),li,isFolder=True);continue
   li.setProperty('IsPlayable','true');li.setLabel2('%.1f GB'%(item['size']/1e9) if item['size']>=1e9 else '%d MB'%round(item['size']/1e6))
   li.getVideoInfoTag().setTitle(item['name'])
+  try:li.setInfo('video',{'size':int(item['size'])})      # the files browser page reads the size from Files.GetDirectory, which ignores label2
+  except Exception:pass
   route=ME+'?'+urllib.parse.urlencode({'action':'library_play','path':pm.play_url(item['id']),'title':item['name'],'kind':'movie','ask':'0','show':'','year':'','season':'0','episode':'0','tmdb_id':'','resume':0,'total':0})
   xbmcplugin.addDirectoryItem(handle,route,li,isFolder=False)
  xbmcplugin.setContent(handle,'files');xbmcplugin.endOfDirectory(handle,cacheToDisc=False)

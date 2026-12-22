@@ -38,6 +38,13 @@ FINDING_HINT = 'Checking for the best fit'
 ENDED = {'none': ('No sources found', 'Try another one, or check Providers'),
          'failed': ('Could not start it', 'None would start. Try again soon')}
 NOTE = 'Always pick for me \u00b7 Settings \u203a Streaming'
+CHANGE = 'Change'                    # Download: the foot line reads "Saves to Premiumize cloud \u00b7 Change"; a tap on it opens Where downloads go (Version 1.1)
+CHANGE_ID = 9814
+
+
+def save_note(line):
+    """The Download card's foot line for a place: 'Saves to Premiumize cloud \u00b7 Change', or '' when there is no place line."""
+    return ('%s \u00b7 %s' % (line, CHANGE)) if line else ''
 
 
 def label(bucket):
@@ -142,13 +149,15 @@ def _glow(poster):
         return ''
 
 
-def props(cards, title, sub, auto=False, tapped=None, art=None, meta='', searching=False, verb='play', ended=''):
+def props(cards, title, sub, auto=False, tapped=None, art=None, meta='', searching=False, verb='play', ended='', save=''):
     """The window's properties; slot N (q.N.*) is the Nth box of `arrange(cards)`. `tapped` is a quality key once the person tapped it: that box shows its spinner and "Opening…", the
     others dim and stop answering, the hint becomes "Opening 1080p…" and the footer goes. `art` and `meta` are accepted and ignored (the card sits over the page, it draws no picture)."""
     art = art or {}
     words = WORDS.get(verb) or WORDS['play']
     out = {'title': title, 'sub': sub, 'poster': art.get('poster', ''), 'glow': _glow(art.get('poster', '')), 'busy_word': words['box'], 'head': FINDING if searching else words['head'], 'hint': FINDING_HINT if searching else HINT, 'note': NOTE,
-           'auto': 'on' if auto else '', 'busy': ''}
+           'auto': 'on' if auto else '', 'busy': '', 'save': ''}
+    if save and verb == 'download':
+        out['note'], out['save'] = save_note(save), '1'      # the place this download goes to, with a way to change it
     for number, card in enumerate(arrange(cards), 1):
         base = 'q.%d.' % number
         out[base + 'label'] = card['label']
@@ -161,14 +170,14 @@ def props(cards, title, sub, auto=False, tapped=None, art=None, meta='', searchi
         out[base + 'tone'] = card.get('tone', '') if card['found'] else ''
     if auto:
         out['head'] = AUTO_HEAD
-        out['note'] = ''
+        out['note'], out['save'] = '', ''
     if ended in ENDED:       # the search is over and nothing can be played: the card says so and stays until Close (never a hop back to the Stream/Download question)
         out['head'], out['hint'] = ENDED[ended]
-        out['note'] = ''
+        out['note'], out['save'] = '', ''
     if tapped:
         out['busy'] = '1'
         out['hint'] = (AUTO_BUSY if auto else words['busy']) % label(tapped)
-        out['note'] = ''
+        out['note'], out['save'] = '', ''
     return out
 
 
@@ -257,21 +266,33 @@ def banner(played, wanted='', how=''):
 class Sheet(object):
     """The sheet while a play is prepared. `ask()` shows it and waits for a tap -> a quality key, or
     None when cancelled. The sheet stays open on the tapped card (spinner) until `close()`. xbmcgui, xbmc and wait are injected so the rig can drive it."""
-    def __init__(self, cards, title, sub, art=None, xbmcgui=None, xbmc=None, home=None, meta='', verb='play'):
+    def __init__(self, cards, title, sub, art=None, xbmcgui=None, xbmc=None, home=None, meta='', verb='play', kind=''):
         if xbmcgui is None:
             import xbmcgui
         if xbmc is None:
             import xbmc
-        self.xbmcgui, self.xbmc, self.verb = xbmcgui, xbmc, verb
+        self.xbmcgui, self.xbmc, self.verb, self.kind = xbmcgui, xbmc, verb, kind
         self.cards, self.title, self.sub, self.art, self.meta = cards, title, sub, art or {}, meta
         self.home = home or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.state = {'answer': None, 'closed': False, 'tapped': None, 'auto': auto_on(xbmc.getCondVisibility), 'searching': not cards}
         if not cards:       # opened before the search is done: four greyed boxes saying Searching…, until fill() has the real ones
             self.cards = model([])
         self.window = None
+        self.state['save'] = self.place_line() if verb == 'download' else ''
+
+    def place_line(self):
+        """'Saves to Premiumize cloud' for a Download card (download_route.save_line); '' when it cannot be told (the card then keeps its old foot)."""
+        try:
+            import download_route
+            import xbmcvfs
+            profile = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
+            kind = 'episode' if str(getattr(self, 'kind', '') or '') == 'episode' else 'movie'
+            return download_route.save_line(profile, kind, download_route.drive_signed(), download_route.premiumize_signed(profile), download_route.pc_available())[1]
+        except Exception:
+            return ''
 
     def props(self):
-        return props(self.cards, self.title, self.sub, self.state['auto'], self.state['tapped'], self.art, self.meta, self.state['searching'], self.verb, self.state.get('ended', ''))
+        return props(self.cards, self.title, self.sub, self.state['auto'], self.state['tapped'], self.art, self.meta, self.state['searching'], self.verb, self.state.get('ended', ''), self.state.get('save', ''))
 
     def fill(self, cards, art=None, meta=''):
         """The search is done: the real boxes replace the greyed ones, focus goes to the best fit. The picture is kept when this has none yet."""
@@ -368,6 +389,9 @@ class Sheet(object):
                     pass
 
             def onClick(self, control):
+                if control == CHANGE_ID:
+                    me.change_place()
+                    return
                 if control in (CANCEL, BACK, CANCEL_BUSY):
                     state['closed'] = True
                     self.close()
@@ -392,6 +416,25 @@ class Sheet(object):
 
         self.window = Window(WINDOW, self.home, 'Default', '1080i')
         threading.Thread(target=self.window.doModal, daemon=True).start()
+
+    def change_place(self):
+        """The foot line was tapped: Where downloads go opens over the card, and the line follows the choice (looked at once a second while the card is open)."""
+        import threading
+        try:
+            self.xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,download_route_page)')
+        except Exception:
+            return
+
+        def follow():
+            for _ in range(180):
+                self.xbmc.sleep(1000)
+                if self.window is None or self.state['closed'] or self.state.get('tapped'):
+                    return
+                now = self.place_line()
+                if now and now != self.state.get('save'):
+                    self.state['save'] = now
+                    self.apply()
+        threading.Thread(target=follow, daemon=True).start()
 
     def cancelled(self):
         return self.state['closed']

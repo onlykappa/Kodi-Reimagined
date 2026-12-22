@@ -92,11 +92,13 @@ def card_state(busy):
     boxes = ''.join(box(n, right + (n - 1) % 2 * (bw + GAP), grid_y + (n - 1) // 2 * (BOX_H + GAP), bw, busy) for n in (1, 2, 3, 4))
     cancel_y = grid_y + 2 * BOX_H + GAP + 22
     cancel_id = 9813 if busy else 9811
-    cancel = p.pill_button(cancel_id, right, cancel_y, inner_w, 72, 'Cancel', [], 'glass', '', '<onup>9803</onup>').replace('p_btn', 'wd_button')
+    cancel = p.pill_button(cancel_id, right, cancel_y, inner_w, 72, 'Cancel', [], 'glass', '', '<onup>9803</onup><ondown>9814</ondown>').replace('p_btn', 'wd_button')
     if busy:
         cancel = cancel.replace('FFFFFFFF', 'FFFF453A')
     note = '' if busy else p.label(right, CARD_Y + CARD_H - 78, inner_w, 30, prop('note'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
-    return '<control type="group">%s%s%s%s</control>' % (vis(has('busy') if busy else empty('busy')), boxes, cancel, note)
+    change = '' if busy else ('<control type="button" id="9814"><left>%d</left><top>%d</top><width>%d</width><height>36</height><texturefocus border="18" colordiffuse="1AFFFFFF">%sqc_btn.png</texturefocus><texturenofocus /><onup>9811</onup><visible>%s</visible></control>'
+                             % (right, CARD_Y + CARD_H - 81, inner_w, p.MEDIA, has('save')))
+    return '<control type="group">%s%s%s%s%s</control>' % (vis(has('busy') if busy else empty('busy')), boxes, cancel, note, change)
 
 
 # Owner 2026-12-21 (3:2, 1280 canvas): the card sat near the top. screenshape.centre_dialog wraps a flat card, but this one holds groups placed by their children (no top of

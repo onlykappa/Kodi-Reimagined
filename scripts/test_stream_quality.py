@@ -361,7 +361,7 @@ class DownloadWords(unittest.TestCase):
         made = []
 
         class Sheet(object):
-            def __init__(self, cards, title, sub, art=None, meta='', verb='play'):
+            def __init__(self, cards, title, sub, art=None, meta='', verb='play', kind=''):
                 made.append(verb)
 
             def open(self):
@@ -371,6 +371,30 @@ class DownloadWords(unittest.TestCase):
         made[:] = []
         own_play.make_chooser({'title': 'T'}, None, None, sheet_factory=Sheet, visible=lambda c: False)[2]['begin']()
         self.assertEqual(made, ['play'])
+
+
+class DownloadPlaceLine(unittest.TestCase):
+    """Version 1.1: the Download card says where it saves, with a Change link (the Where downloads go board)."""
+
+    def test_the_foot_names_the_place_and_offers_change(self):
+        out = q.props([], 'x', '', verb='download', save='Saves to Premiumize cloud')
+        self.assertEqual((out['note'], out['save']), ('Saves to Premiumize cloud \u00b7 Change', '1'))
+
+    def test_a_play_card_and_a_busy_card_keep_their_own_foot(self):
+        self.assertEqual(q.props([], 'x', '', verb='play', save='Saves to This PC')['note'], q.NOTE)
+        busy = q.props([], 'x', '', tapped='720p', verb='download', save='Saves to This PC')
+        self.assertEqual((busy['note'], busy['save']), ('', ''))
+        self.assertEqual(q.props([], 'x', '', auto=True, verb='download', save='Saves to This PC')['save'], '')
+
+    def test_no_place_line_leaves_the_old_foot(self):
+        out = q.props([], 'x', '', verb='download')
+        self.assertEqual((out['note'], out['save']), (q.NOTE, ''))
+
+    def test_the_card_has_a_change_button_the_cards_wire_to(self):
+        import pages, portrait
+        text = pages.stream_quality_sheet(portrait)
+        self.assertIn('id="9814"', text)
+        self.assertIn('<ondown>9814</ondown>', text)
 
 
 class CancelPumpsKodi(unittest.TestCase):

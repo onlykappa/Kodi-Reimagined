@@ -432,7 +432,7 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
     import own_pipeline
     import stream_quality
     state = {'sheet': None, 'how': 'auto', 'begin': (lambda: None)}
-    extra = {} if verb == 'play' else {'verb': verb}       # only the Download card asks for other words
+    extra = {} if verb == 'play' else {'verb': verb, 'kind': str(values.get('type') or '')} if verb == 'download' else {'verb': verb}       # only the Download card asks for other words
     auto = stream_quality.auto_on(visible)
     if auto and verb != 'play':
         return None, (lambda: None), state
