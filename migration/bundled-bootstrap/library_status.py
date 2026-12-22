@@ -64,7 +64,7 @@ def snapshot(profile,downloads,uploads):
  if os.name=='nt':
   try:
    import pc_downloads
-   view=pc_downloads.add_to_view(view,*pc_downloads.status_rows(str(profile)))   # downloads saved to This PC: Downloading while they run, Ready once they are in Library
+   view=pc_downloads.add_to_view(view,*pc_downloads.status_rows(os.path.join(str(profile),'addon_data','service.kodi.ios.bootstrap')))   # downloads saved to This PC: Downloading while they run, Ready once they are in Library
   except Exception:pass
  return state,view
 
