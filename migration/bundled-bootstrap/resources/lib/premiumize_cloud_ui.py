@@ -8,6 +8,16 @@ import premiumize_library
 ROWS = 4
 LIBRARY, BROWSE, ROUTE, SIGN_OUT = 1, 2, 3, 4
 BROWSE_PATH = 'ActivateWindow(Videos,plugin://plugin.video.kodi.ios.watch/?action=pm_browse,return)'
+BROWSE_URL = 'plugin://plugin.video.kodi.ios.watch/?action=pm_browse'
+
+
+def browse_command(windows=None):
+    """What Browse My Files runs: the app's own folder page on Windows (Kodi's stock Videos window is not drawn by the PC skin), the stock window on the phone as before."""
+    import os
+    import files_browser_rules
+    if windows is None:
+        windows = os.name == 'nt'
+    return files_browser_rules.command('Premiumize cloud', BROWSE_URL) if windows else BROWSE_PATH
 SIGN_OUT_LINE = 'This signs Premiumize out everywhere: streaming, downloads and your cloud in the Library. Nothing in your Premiumize account is deleted.'
 
 

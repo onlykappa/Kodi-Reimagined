@@ -124,6 +124,15 @@ def list_page(xbmc, xbmcgui):
 
 
 def account_page(xbmc, xbmcgui, account_id):
+    def browse(account, action, more, title, search=False):
+        """My Drive, Search and Exports: the app's own folder page on Windows, Kodi's stock Videos window on the phone as before."""
+        if os.name == 'nt':
+            import files_browser_rules
+            path = 'plugin://plugin.googledrive/?action=%s&content_type=video&driveid=%s%s' % (action, drive_target.drive_id(account), more)
+            xbmc.executebuiltin(files_browser_rules.command('%s \u00b7 %s' % (drive_target.name_of(account), title) if not search else drive_target.name_of(account), path, search))
+        else:
+            xbmc.executebuiltin(BROWSE % (action, drive_target.drive_id(account), more))
+
     class Page(xbmcgui.WindowXMLDialog):
         def onInit(self):
             self.refresh()
@@ -150,9 +159,9 @@ def account_page(xbmc, xbmcgui, account_id):
                     self.refresh()
                     say(xbmcgui, 'Downloads now go to %s' % drive_target.name_of(account))
             elif control == 9612:
-                xbmc.executebuiltin(BROWSE % ('_list_folder', drive_target.drive_id(account), '&path=%2F'))
+                browse(account, '_list_folder', '&path=%2F', 'My Drive')
             elif control == 9613:
-                xbmc.executebuiltin(BROWSE % ('_search', drive_target.drive_id(account), ''))
+                browse(account, '_search', '', 'Google Drive', search=True)
             elif control == 9002:
                 self.more(found, account)
 
@@ -167,7 +176,7 @@ def account_page(xbmc, xbmcgui, account_id):
             if pick == 0:
                 self.remove(found, name)
             elif pick == 1:
-                xbmc.executebuiltin(BROWSE % ('_list_exports', drive_target.drive_id(account), ''))
+                browse(account, '_list_exports', '', 'Exports')
 
         def remove(self, found, name):
             try:

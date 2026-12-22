@@ -41,7 +41,7 @@ def run(argv=()):
     on=ui.flip_library(profile)
     xbmc.log('Kodi iOS Premiumize cloud in the Library: %s'%('on' if on else 'off'),xbmc.LOGINFO)
     import notices;notices.note('info','Premiumize cloud %s'%('is in the Library' if on else 'is hidden from the Library'),'Movies and TV shows update by themselves.')
-   elif n==ui.BROWSE:xbmc.executebuiltin(ui.BROWSE_PATH)
+   elif n==ui.BROWSE:xbmc.executebuiltin(ui.browse_command())
    elif n==ui.ROUTE:xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,download_route_page)',True)
    elif n==ui.SIGN_OUT:
     if choose(ui.sign_out_spec())==0 and logic.sign_out_flow('premiumize'):self.finish();return
