@@ -11,9 +11,9 @@
 ![Kodi](https://img.shields.io/badge/Kodi-21.3_Omega-1f9ce0)
 [![CI](https://img.shields.io/github/actions/workflow/status/onlykappa/Kodi-Reimagined/import-review.yml?label=CI)](https://github.com/onlykappa/Kodi-Reimagined/actions/workflows/import-review.yml)
 
-[![Watch the one-minute tour](docs/media/kodi-reimagined-v1-tour.jpg)](docs/media/kodi-reimagined-v1-tour.mp4)
+<!-- VIDEO: drag kodi-reimagined-github-1min.mp4 onto this line in GitHub's editor -->
 
-<sub>▶ A one-minute tour of Version 1. Click to play.</sub>
+<sub>A one-minute tour of Version 1.</sub>
 
 ### [Download Version 1](https://github.com/onlykappa/Kodi-Reimagined/releases)
 
