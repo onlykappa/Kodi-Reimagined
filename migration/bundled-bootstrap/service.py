@@ -1354,6 +1354,27 @@ def drive_uploads(monitor,home,profile):
     failed+=1
     diagnostics.log_exception(xbmc,'premiumize_lists',error)
  threading.Thread(target=defer(30,premiumize_lists),daemon=True).start()
+ # Version 1.1: downloads sent to Premiumize cloud: ask how far Premiumize is while one is open (premiumize_transfers.py); the pages read the saved rows. When one finishes the cloud's list is made again
+ # at once, so the title is in the Library without waiting for the next scan.
+ def premiumize_transfers_loop():
+  import premiumize_transfers,premiumize_library,more_stream,notices
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  while not calm.waitForAbort(4):
+   try:
+    if not premiumize_transfers.open_jobs(premiumize_transfers.load(state_dir)):continue
+    api=more_stream.Premiumize(state_dir)
+    ended=premiumize_transfers.poll(state_dir,api.call)
+    for job,how in ended:
+     name=premiumize_transfers.label(job)
+     if how=='done':notices.note('download','In Premiumize cloud','%s \u00b7 in Library'%name)
+     else:notices.note('download',"Premiumize couldn't finish it",name)
+    if any(how=='done' for _,how in ended):
+     premiumize_library.refresh(state_dir)
+     xbmcgui.Window(10000).setProperty('KodiIOS.LibRefreshedAt',repr(time.time()))
+     log('Library list refreshed from Premiumize cloud (a transfer finished)')
+   except Exception as error:
+    diagnostics.log_exception(xbmc,'premiumize_transfers',error)
+ threading.Thread(target=defer(35,premiumize_transfers_loop),daemon=True).start()
  # Version 1.1, Windows only: downloads sent to This PC are fetched here, one at a time, into Videos\Kodi Downloads (pc_downloads.py); the Library lists them when they are done.
  def pc_downloads_loop():
   if os.name!='nt':return

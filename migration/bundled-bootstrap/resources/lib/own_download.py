@@ -297,6 +297,11 @@ def _to_premiumize(profile, torrent, kind, title, season, episode, notice, reque
             head, text = premiumize_cloud.say(error)
             notice(head, '%s: %s' % (label, text))
         return {'status': 'failed', 'destination': 'premiumize', 'error': type(error).__name__}
+    try:      # remember it so its progress shows in the download list (premiumize_transfers.py)
+        import premiumize_transfers
+        premiumize_transfers.add(profile, job.get('transfer'), kind, title, season, episode)
+    except Exception:
+        pass
     if notice:
         notice('Sent to Premiumize cloud', '%s \u00b7 Premiumize fetches it, then it is in Library' % label)
     return job
