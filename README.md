@@ -4,47 +4,48 @@
 
 ### Kodi, rebuilt for iPhone and Windows. Your library. Your accounts. Any screen.
 
-[![iPhone build](https://img.shields.io/github/v/release/onlykappa/Kodi-Reimagined?include_prereleases&filter=build-*&label=iPhone&color=0a84ff)](https://github.com/onlykappa/Kodi-Reimagined/releases)
-[![Windows test build](https://img.shields.io/github/v/release/onlykappa/Kodi-Reimagined?include_prereleases&filter=windows-*&label=Windows%20test%20build&color=bf8700)](https://github.com/onlykappa/Kodi-Reimagined/releases)
-![Status](https://img.shields.io/badge/status-beta-bf8700)
+[![Version 1](https://img.shields.io/badge/Version-1-0a84ff)](https://github.com/onlykappa/Kodi-Reimagined/releases)
+[![iPhone](https://img.shields.io/badge/iPhone-Version%201-0a84ff)](https://github.com/onlykappa/Kodi-Reimagined/releases/tag/build-1373)
+[![Windows](https://img.shields.io/badge/Windows-Version%201-0a84ff)](https://github.com/onlykappa/Kodi-Reimagined/releases/tag/windows-201)
 ![iOS](https://img.shields.io/badge/iOS-15.4%2B-111827)
 ![Kodi](https://img.shields.io/badge/Kodi-21.3_Omega-1f9ce0)
 [![CI](https://img.shields.io/github/actions/workflow/status/onlykappa/Kodi-Reimagined/import-review.yml?label=CI)](https://github.com/onlykappa/Kodi-Reimagined/actions/workflows/import-review.yml)
 
-https://github.com/user-attachments/assets/f3a96726-c508-493f-bc9b-ba9c70755876
+<!-- VIDEO: drag kodi-reimagined-github-1min.mp4 onto this line in GitHub's editor -->
 
-<sub>A one-minute tour, built from the app's design boards. Windows builds are test builds.</sub>
+<sub>A one-minute tour of Version 1.</sub>
 
-### [Download from Releases](https://github.com/onlykappa/Kodi-Reimagined/releases)
+### [Download Version 1](https://github.com/onlykappa/Kodi-Reimagined/releases)
 
-[Install](#install) · [Features](#features) · [Setup](#first-launch) · [FAQ](#faq) · [Report a bug](#reporting-a-bug)
+[Install](#install) · [Features](#features) · [Setup](#first-launch) · [FAQ](#faq) · [Report a bug](#reporting-a-bug) · [Roadmap](ROADMAP.md)
 
 </div>
 
 ---
 
+> **Version 1 is here.** This is the first official release of Kodi Reimagined for iPhone and Windows. It's out of beta.
+
 ## What it is
 
 A customized **Kodi 21.3** with its own skin for each screen:
 
-- **iPhone:** a portrait, touch-first app. One unsigned IPA that sets itself up on first launch. **Works on iOS 15.4 and later (tested).**
-- **Windows:** a wide, mouse-and-keyboard app. Test builds.
+- **iPhone:** a portrait, touch-first app with a native Liquid Glass tab bar. One unsigned IPA that sets itself up on first launch. **Works on iOS 15.4 and later.**
+- **Windows:** a wide app for mouse, keyboard and touch, on 16:9, 16:10 and 3:2 screens. One installer that updates itself.
 
-Free. No account needed for Live TV and Sports. Bring your own accounts for the rest.
+Free. **On Windows, accounts are optional:** P2P streaming and downloading, Live TV and Sports all work without signing in to anything. On iPhone, Live TV and Sports need no account; bring your own debrid account for movies and shows.
 
 ## Features
 
-| Feature | What it does | What you need |
-| --- | --- | --- |
-| **Streaming** | Pick a title, pick a quality, and the app picks the best source. | Needs your own **AllDebrid or TorBox** account |
-| **Downloading** | Save titles to your own Google Drive, or to the phone's Files. Library shows what is ready and what is working. | Needs **AllDebrid or TorBox** |
-| **Live TV** | Free channels from Pluto, Plex, Samsung, Roku, Tubi and more in one list. If one source fails, the app tries the next. | **No account** |
-| **Sports** | Live and upcoming games from ESPN, a page per game with its sources, reminders and league filters. | **No account** |
-| **AirPlay** | Send the player to your TV. | iPhone (Windows: on hold) |
+| Feature | What it does | iPhone | Windows |
+| --- | --- | --- | --- |
+| **Streaming** | Pick a title, pick a quality (or let one tap choose), and it plays. | AllDebrid or TorBox | **P2P, no account**, or AllDebrid / TorBox for faster starts |
+| **Downloading** | Save movies and whole seasons. Library shows what's ready, what's downloading and what's next. | AllDebrid or TorBox | **P2P, no account**, or AllDebrid / TorBox |
+| **Live TV** | Free channels from Pluto, Plex, Samsung, Roku, Tubi and more, plus your own IPTV playlists. If one source fails, the app tries the next. | No account | No account |
+| **Sports** | Live and upcoming games from ESPN: Live Now, a page per game, reminders and league filters. | No account | No account |
+| **AirPlay** | Send the player to your TV and control it from the app. | Yes | Yes |
+| **P2P** | Stream and download straight from peers with the built-in Elementum engine. Runs only while a VPN carries the traffic, and is bound to the VPN connection. | In development | **Yes** |
 
-**P2P streaming and downloading are in development.** Until then, streaming and downloading need AllDebrid or TorBox.
-
-<details open>
+<details>
 <summary><b>iPhone and Windows, side by side</b></summary>
 <br>
 
@@ -71,27 +72,28 @@ Free. No account needed for Live TV and Sports. Bring your own accounts for the 
 </tr>
 </table>
 
-<sub>Design boards with made-up titles, not device screenshots. Windows boards: [docs/design/windows](docs/design/windows).</sub>
+<sub>Design boards with made-up titles. The video above shows the real app.</sub>
 
 | | iPhone | Windows |
 | --- | --- | --- |
 | **Layout** | Portrait, touch first, native tab bar | Wide top bar: Home, Movies, Live, TV, Library, Search |
-| **Controls** | Tap and swipe | Mouse hover and click, right-click menu, arrow keys |
-| **AirPlay** | From the player | From the player |
-| **Get it** | Unsigned IPA, install with SideStore | Installer or portable zip (test builds) |
+| **Controls** | Tap and swipe | Mouse hover and click, right-click menu, arrow keys, touch |
+| **Get it** | Unsigned IPA, install with SideStore | Installer |
 
 </details>
 
 <details>
-<summary><b>More details: streaming, downloading, Live TV, Sports</b></summary>
+<summary><b>More details: streaming, P2P, downloading, Live TV, Sports</b></summary>
 
-**Streaming.** Tap a movie or episode and the app asks *How would you like to watch?* A title you downloaded once opens straight from its copy. Sources are found by the app itself once a debrid account is connected, with no add-on to install.
+**Streaming.** Tap a movie or episode and the app asks how you'd like to watch, then shows the qualities to pick from. A title you downloaded once opens straight from its copy. Sources are found by the app itself, with no add-on to install.
 
-**Downloading.** **Download** on a movie, or **Download Season** on a show. The source is fetched through your debrid account, uploaded to a *Kodi Downloads* folder in your Google Drive, checked and prepared for Kodi and AirPlay, then shown as ready in Library. Nothing large is kept on the phone. A failed check keeps the original and explains the problem in Notifications. More: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+**P2P (Windows).** With no debrid account, Stream and Download use peers through the bundled Elementum engine. P2P only starts while a VPN carries the traffic, and the engine is bound to the VPN connection so your home address isn't shared. It's slower to start than debrid.
 
-**Live TV.** For you, Local, Sports, News and More, with an Edit page to choose what shows. Local news follows the area you type in. You can add your own playlists; yours rank first. ABC, CBS, NBC, Fox, CNN, ESPN and similar channels are not free outside their own apps, so they are not here. Free alternatives are listed under their own names (ABC News Live, CBS News 24/7, NBC News NOW, NFL Channel).
+**Downloading.** **Download** on a movie, or **Download Season** on a show. On iPhone the file is fetched through your debrid account into your Google Drive (or Files), checked and prepared for Kodi and AirPlay, then shown as ready in Library. On Windows it's saved to your PC. More: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
-**Sports.** Each game page lists the sources found for that exact game (same league, both teams, start time). If one will not open, try another from the list. Set a reminder before a game starts.
+**Live TV.** For you, Local, Sports, News and More, with an Edit page to choose what shows. Local news follows the area you type in. Add your own playlists; yours rank first. ABC, CBS, NBC, Fox, CNN, ESPN and similar channels are not free outside their own apps, so they are not here. Free alternatives are listed under their own names (ABC News Live, CBS News 24/7, NBC News NOW, NFL Channel).
+
+**Sports.** Each game page lists the sources found for that exact game (same league, both teams, start time). If one will not open, try another. Set a reminder before a game starts.
 
 </details>
 
@@ -99,22 +101,21 @@ Free. No account needed for Live TV and Sports. Bring your own accounts for the 
 
 | Device | Requirement | Tested on | Cost |
 | --- | --- | --- | --- |
-| **iPhone** | iOS 15.4 or later | iOS 15.4 (Iphone 7), and iOS 27.0.1 (Iphone 16 Pro) | Free |
+| **iPhone** | iOS 15.4 or later | iOS 15.4 (iPhone 7) and iOS 27.0.1 (iPhone 16 Pro) | Free |
 | **Windows** | Windows 10/11, x64 | A real PC | Free |
 
 **iPhone**
 
-1. Download the IPA from [Releases](https://github.com/onlykappa/Kodi-Reimagined/releases). It is **unsigned** on purpose.
+1. Download the Version 1 IPA from [Releases](https://github.com/onlykappa/Kodi-Reimagined/releases/tag/build-1373). It is **unsigned** on purpose.
 2. Install it with **SideStore**: tap **+**, choose the file and wait for it to sign and install.
 3. Open the app and let first-launch setup finish. That's it.
 
-**Windows (test builds, published as pre-releases)**
+**Windows**
 
-1. Download `Kodi-Reimagined-Setup-x64.exe` from [Releases](https://github.com/onlykappa/Kodi-Reimagined/releases) (the `windows-N` entries).
-2. Run it. The build is unsigned, so SmartScreen warns you: choose **More info**, then **Run anyway**.
-3. Newer builds install over the old one and keep your accounts and library. **Check for updates** is also inside the app.
-
-> The portable zip has run on a real PC. The installer and the in-app updater are built by CI but not yet confirmed on a clean PC.
+1. Download `Kodi-Reimagined-Setup-x64.exe` from the [Version 1 release](https://github.com/onlykappa/Kodi-Reimagined/releases/tag/windows-201).
+2. Run it. The installer is unsigned, so SmartScreen warns you: choose **More info**, then **Run anyway**.
+3. Updates install over the old version and keep your accounts and library. **Check for updates** is inside the app.
+4. For P2P, turn on your VPN first.
 
 ## First launch
 
@@ -122,12 +123,12 @@ A short **Set up Kodi** checklist lets you sign in to only what you want. Each s
 
 | Service | Needed for |
 | --- | --- |
-| **AllDebrid or TorBox** | Streaming and downloading (either one) |
+| **AllDebrid or TorBox** | Streaming and downloading on iPhone (either one). Optional on Windows |
 | **Google Drive** | Your download library (otherwise downloads stay in Files) |
 | **Trakt** | A personalized Home (optional) |
 | **Notifications** | Sports and new-episode alerts (optional) |
 
-Live TV and Sports work without signing in to anything.
+Live TV and Sports work without signing in to anything. On Windows, P2P streaming and downloading do too.
 
 ## FAQ
 
@@ -146,7 +147,7 @@ First launch installs the bundled add-ons and turns on the skin. Let it finish b
 <details>
 <summary><b>Do I need AllDebrid or TorBox?</b></summary>
 
-For streaming and downloading titles, yes: either one. P2P is in development. Live TV and Sports need no account.
+On iPhone, for streaming and downloading movies and shows, yes: either one. On Windows, no: P2P streams and downloads without an account (use a VPN). Live TV and Sports need no account on either.
 </details>
 
 <details>
@@ -163,12 +164,9 @@ Those channels are not free outside their own apps, so they are not included. Fr
 
 ## Status
 
-- **iPhone (beta):** works on iOS 15.4 and later. Expect rough edges.
-- **Windows (test builds):** runs on a real PC. Known issues: mouse-wheel steps on some pages, double-clicking an episode row.
-- **In development:** P2P streaming and downloading.
+- **Version 1** on iPhone and Windows (2026-12-21).
+- Known issues and what's next: [ROADMAP.md](ROADMAP.md). Details: [docs/ISSUES.md](docs/ISSUES.md).
 - Every change is built and tested by CI. Account state, tokens, logs and media are never committed.
-
-Roadmap and day-to-day notes: [ROADMAP.md](ROADMAP.md) · [docs/PROGRESS.md](docs/PROGRESS.md) · [docs/ISSUES.md](docs/ISSUES.md)
 
 ## Reporting a bug
 
@@ -179,7 +177,7 @@ Roadmap and day-to-day notes: [ROADMAP.md](ROADMAP.md) · [docs/PROGRESS.md](doc
 
 ## Your content, your responsibility
 
-Kodi Reimagined is a **player**. It ships no movies, shows, sports or subscriptions. You choose what you connect (Google Drive, AllDebrid, TorBox, Trakt), under those services' own terms. Live TV lists are public streams from third parties and can change at any time. The app does not bypass logins, DRM or region limits. Copyright and licensing where you live are your responsibility; if you use torrent sources, use a P2P VPN. Not affiliated with or endorsed by Kodi, Apple, ESPN or any service named here.
+Kodi Reimagined is a **player**. It ships no movies, shows, sports or subscriptions. You choose what you connect (Google Drive, AllDebrid, TorBox, Trakt), under those services' own terms. Live TV lists are public streams from third parties and can change at any time. The app does not bypass logins, DRM or region limits. Copyright and licensing where you live are your responsibility; if you use P2P or torrent sources, use a VPN (on Windows the app requires one for P2P). Not affiliated with or endorsed by Kodi, Apple, ESPN or any service named here.
 
 ## Credits and license
 
