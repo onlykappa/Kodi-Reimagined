@@ -131,7 +131,7 @@ def layout(states,playlists,choice=''):
   if svc['section']==STREAM and svc['key'] in signed:signed[svc['key']]=bool(st['signed'])
  try:
   import more_token
-  for key in more_token.KEYS:signed[key]=more_token.has(key)
+  for key in (k for k in more_token.KEYS if k!='simkl'):signed[key]=more_token.has(key)
  except Exception:pass
  props['stream.note.ok']='';props['stream.note']=''      # the row itself says which service is in use now (debrid.status)
  props.update(debrid_services.accounts_props(signed,choice or debrid_choice.read() or debrid_choice.DEFAULT))

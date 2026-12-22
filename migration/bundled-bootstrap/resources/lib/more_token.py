@@ -4,7 +4,7 @@ Plain Python; the profile folder is a parameter so host tests pass a temporary o
 import json
 import os
 
-KEYS = ('realdebrid', 'premiumize')
+KEYS = ('realdebrid', 'premiumize', 'simkl')
 FIELDS = ('access', 'refresh', 'client_id', 'client_secret', 'expires_at', 'account', 'until', 'method')
 
 
