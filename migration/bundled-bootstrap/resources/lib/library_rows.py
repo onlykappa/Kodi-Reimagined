@@ -214,6 +214,10 @@ def page_properties(view, checking=False, index=None):
                 c['total'], c['ready'], c['working'], c['kept'], c['problems'], len((index or {}).get('videos', []))), xbmc.LOGINFO)
         except Exception:
             pass
+    if view.get('pc_ready') and index is not None:      # saved to This PC: ready in Library, not in the Drive index (without an index the view's own counts already hold them)
+        counts['ready'] += view['pc_ready']
+        view = dict(view, ready=view['ready'] + view['pc_ready'], total=view['total'] + view['pc_ready'])
+        view['pct'] = round(100 * view['ready'] / max(1, view['total']))
     peers = 0
     try:   # Windows: downloads from peers are not in the Drive index, so "0 Working" and "Not checked yet" stood above a working row (PC 2026-12-19)
         import peer_view

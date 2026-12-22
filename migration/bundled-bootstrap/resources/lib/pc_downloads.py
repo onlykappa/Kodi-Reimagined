@@ -217,12 +217,17 @@ def run_one(profile, job, resolve, open_url=_open, notify=None, base=None, cance
             update(profile, job['id'], status='done', percent=100, path=path)
             notify('Already on this PC', label(job))
             return 'done'
-        last = [0]
+        mark = [time.time(), 0, 0.0]               # when, bytes then, bytes per second (smoothed)
 
         def progress(done, total):
-            if total and done * 100 // total >= last[0] + 5:
-                last[0] = done * 100 // total
-                update(profile, job['id'], percent=last[0])
+            now = time.time()
+            if not mark[1]:
+                mark[1] = done
+            if now - mark[0] >= 1.0:
+                rate = (done - mark[1]) / (now - mark[0])
+                mark[2] = rate if not mark[2] else mark[2] * 0.6 + rate * 0.4
+                mark[0], mark[1] = now, done
+                update(profile, job['id'], percent=int(done * 100 // total) if total else 0, sent=done, total=total, rate=int(mark[2]))
         save(link, path, open_url, progress, cancel)
     except Canceled:
         update(profile, job['id'], status='queued')
@@ -234,6 +239,33 @@ def run_one(profile, job, resolve, open_url=_open, notify=None, base=None, cance
     update(profile, job['id'], status='done', percent=100, path=path)
     notify('Saved to this PC', '%s \u00b7 in Library' % label(job))
     return 'done'
+
+
+def _mb(n):
+    n = float(n or 0)
+    return '%.1f GB' % (n / 1024 ** 3) if n >= 1024 ** 3 else '%d MB' % (n // 1024 ** 2)
+
+
+def active_rows(profile):
+    """Queued and working jobs in the shape notices.downloads() gives torrents, so Library status, the bell and the Notification centre draw them with percent, size and speed."""
+    out = []
+    for job in load(profile)['jobs']:
+        if job.get('status') not in ('queued', 'working'):
+            continue
+        working = job.get('status') == 'working'
+        sent, total, rate = float(job.get('sent') or 0), float(job.get('total') or 0), float(job.get('rate') or 0)
+        percent = int(job.get('percent') or 0)
+        eta = (total - sent) / rate if rate > 0 and total > sent else 0
+        if not working:
+            line, speed = 'Waiting to save to This PC', ''
+        elif total:
+            line = '%d%%  \u00b7  %s of %s' % (percent, _mb(sent), _mb(total))
+            speed = '%.1f MB/s%s' % (rate / 1024 ** 2, '  \u00b7  %d min left' % max(1, int(eta // 60)) if eta >= 60 else '  \u00b7  under a minute left' if eta > 0 else '') if rate > 0 else 'Starting\u2026'
+        else:
+            line, speed = 'Finding the file\u2026', ''
+        out.append({'id': 'pc:' + str(job.get('id')), 'title': label(job), 'progress': percent, 'paused': False, 'sent': sent, 'total': total, 'rate': rate, 'eta_s': eta,
+                    'line': line, 'speed': speed, 'peer_line': ' \u00b7 '.join(x for x in (line, speed) if x)})
+    return out
 
 
 def status_rows(profile):
@@ -265,6 +297,7 @@ def add_to_view(view, downloading, ready):
         rows['downloading'].append({'id': r['id'], 'title': r['title'], 'state': 'downloading', 'pct': r['progress'], 'sent': 0, 'total': 0, 'rate': 0, 'eta_s': 0,
                                     'sub': 'Downloading \u00b7 %s' % r['line']})
     rows['ready'].extend(ready)
+    view['pc_ready'] = len(ready)                # page_properties adds these to the Library index's Ready count
     view['downloading'] = len(rows['downloading'])
     view['ready'] = len(rows['ready'])
     view['total'] = view['ready'] + view['todo'] + view['kept']

@@ -207,5 +207,14 @@ class StatusRows(Tmp):
         self.assertEqual(out['rows']['downloading'][0]['pct'], 40)
 
 
+    def test_active_rows_carry_percent_size_and_speed(self):
+        pc._save(self.p, {'jobs': [{'id': '9', 'status': 'working', 'kind': 'movie', 'title': 'Sintel', 'percent': 40, 'sent': 50 * 1024 ** 2, 'total': 125 * 1024 ** 2, 'rate': 4 * 1024 ** 2},
+                                  {'id': '8', 'status': 'queued', 'kind': 'movie', 'title': 'Next'}]})
+        rows = pc.active_rows(self.p)
+        self.assertEqual((rows[0]['progress'], rows[0]['line']), (40, '40%  \u00b7  50 MB of 125 MB'))
+        self.assertTrue(rows[0]['speed'].startswith('4.0 MB/s'))
+        self.assertEqual(rows[1]['line'], 'Waiting to save to This PC')
+
+
 if __name__ == '__main__':
     unittest.main()

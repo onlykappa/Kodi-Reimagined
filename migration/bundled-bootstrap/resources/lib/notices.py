@@ -320,6 +320,11 @@ def downloads(get=None):
    import peer_download
    out.extend(peer_download.for_library())
   except Exception as error:_quiet('notices:peer_download',error)
+  if os.name=='nt':      # downloads being saved to This PC (pc_downloads.py): the same rows, so the bell, Notification centre and Library status show percent and speed
+   try:
+    import pc_downloads,xbmcvfs
+    out.extend(pc_downloads.active_rows(os.path.join(xbmcvfs.translatePath('special://profile/'),'addon_data','service.kodi.ios.bootstrap')))
+   except Exception as error:_quiet('notices:pc_downloads',error)
  if torrents is None:return out
  for t in torrents or []:
   progress=float(t.get('progress') or 0);status=str(t.get('status') or '')
