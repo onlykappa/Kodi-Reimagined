@@ -293,6 +293,17 @@ class TapTargets(unittest.TestCase):
         self.assertTrue(shared <= set(re.findall(r'Window\(\)\.Property\(([^)]+)\)', text)), shared)
         self.assertEqual(ET.fromstring(text).findtext('defaultcontrol'), '9801')
 
+    def test_quality_picker_card_stays_centred_on_a_taller_screen(self):
+        # Owner 2026-12-21 (3:2): the card sat near the top. Boxes, Cancel and poster sit in one group centred on the canvas; the backdrop and outside tap stay full-canvas.
+        root = ET.fromstring(quality.quality_xml())
+        top = list(root.find('controls'))[0]
+        held = [c for c in top if c.get('type') == 'group' and c.findtext('centertop') == '50%']
+        self.assertEqual(len(held), 1)
+        self.assertEqual((held[0].findtext('width'), held[0].findtext('height')), ('1920', '1080'))
+        inside = {n.get('id') for n in held[0].iter('control') if n.get('id')}
+        self.assertTrue({'9801', '9802', '9803', '9804', '9811', '9813'} <= inside, inside)
+        self.assertNotIn('9812', inside)
+
     def test_season_sheets_become_centred_cards_with_the_shared_contract(self):
         for name in sheets.PAGES:
             original = generated(name)

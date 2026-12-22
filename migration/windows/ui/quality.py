@@ -99,6 +99,15 @@ def card_state(busy):
     return '<control type="group">%s%s%s%s</control>' % (vis(has('busy') if busy else empty('busy')), boxes, cancel, note)
 
 
+# Owner 2026-12-21 (3:2, 1280 canvas): the card sat near the top. screenshape.centre_dialog wraps a flat card, but this one holds groups placed by their children (no top of
+# their own), so it was skipped. The card goes in a group centred on the canvas, as watch.hold_xml does; the backdrop, glow and outside tap stay full-canvas. No change on 16:9.
+CENTRED = '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>' % (W, H)
+
+
+def centred(body):
+    return CENTRED + body + '</control>'
+
+
 def quality_xml():
     right = CARD_X + 2 * PAD + POSTER[0]
     inner_w = CARD_W - POSTER[0] - 3 * PAD
@@ -112,7 +121,7 @@ def quality_xml():
     outside = '<control type="button" id="9812"><left>0</left><top>0</top><width>%d</width><height>%d</height><texturefocus /><texturenofocus /></control>' % (W, H)
     anim = '<animation effect="fade" start="100" end="0" time="160">WindowClose</animation>'
     body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', 'FF000000') + glow + p.image(0, 0, W, H, p.MEDIA + 'white.png', '66000000') + outside +
-            p.image(CARD_X, CARD_Y, CARD_W, CARD_H, p.MEDIA + 'qc_card.png', 'F52C2C2E', border=96) + poster + text + card_state(False) + card_state(True))
+            centred(p.image(CARD_X, CARD_Y, CARD_W, CARD_H, p.MEDIA + 'qc_card.png', 'F52C2C2E', border=96) + poster + text + card_state(False) + card_state(True)))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<window type="dialog"><defaultcontrol always="true">9801</defaultcontrol><controls>'
             '<control type="group">%s%s</control></controls></window>\n') % (anim, body)
 
