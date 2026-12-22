@@ -56,6 +56,22 @@ def key_spec(can_open):
     return {'heading': 'Premiumize API key', 'sub': 'Your key is shown at %s.' % KEY_PAGE, 'rows': rows, 'button': 'Cancel'}
 
 
+def card_step(action, typed, request=more_debrid.default_request, profile=None):
+    """One press on the Windows key card (IOSPremiumizeKey.xml, like the Subtitles key card): returns (state, note); state is 'ask' (stay), 'saved' or 'closing'. The key never appears in the note."""
+    if action == 'later':
+        return 'closing', ''
+    if action == 'open':
+        return 'ask', 'Copy your key on that page, then choose Paste key.'
+    if action == 'paste':
+        if not (typed or '').strip():
+            return 'ask', 'No key entered.' if typed is not None else ''
+        result = more_debrid.sign_in_with_key(typed, request, profile)
+        if result == 'signed-in':
+            return 'saved', 'Saved. Premiumize is signed in.'
+        return 'ask', '%s. %s' % KEY_PROBLEMS.get(result, KEY_PROBLEMS['offline'])
+    return 'ask', ''
+
+
 def run_key(ask, notify, request=more_debrid.default_request, profile=None, choose=None, open_link=None):
     """The API-key sign-in: `ask()` shows the keyboard (hidden input) and returns what was typed, '' when cancelled. Returns 'signed-in', 'canceled' or the failure word. The key is
     checked with Premiumize before it is saved, and is never put in a notice, a log or the return value."""

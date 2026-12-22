@@ -149,5 +149,40 @@ class Ui(unittest.TestCase):
         self.assertEqual([r['label'] for r in ui.method_spec(True)['rows']], ['Use an API key', 'Sign in with a code'])
 
 
+class Card(KeySignIn):
+    def test_card_steps_open_paste_wrong_and_later(self):
+        self.assertEqual(ui.card_step('open', None)[0], 'ask')
+        self.assertEqual(ui.card_step('later', None), ('closing', ''))
+        self.assertEqual(ui.card_step('paste', None), ('ask', ''))                     # the keyboard was cancelled
+        self.assertEqual(ui.card_step('paste', '  ')[1], 'No key entered.')
+        state, note = ui.card_step('paste', 'WRONG', Premiumize(), self.p)
+        self.assertEqual(state, 'ask')
+        self.assertIn('premiumize.me/account', note)
+        self.assertNotIn('WRONG', note)
+        self.assertFalse(more_token.has('premiumize', self.p))
+        state, note = ui.card_step('paste', KEY, Premiumize(), self.p)
+        self.assertEqual(state, 'saved')
+        self.assertNotIn(KEY, note)
+        self.assertTrue(more_token.has('premiumize', self.p))
+
+    def test_the_windows_card_is_the_subtitles_card_with_premiumize_words(self):
+        import importlib.util
+        import xml.etree.ElementTree as ET
+
+        def load(name):
+            spec = importlib.util.spec_from_file_location(name, ROOT / ('migration/windows/ui/%s.py' % name))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+        text = load('premiumizekey').window()
+        ids = sorted(int(c.get('id')) for c in ET.fromstring(text.split('\n', 1)[1]).iter('control') if c.get('id'))
+        self.assertEqual(ids, [9841, 9842, 9843])
+        for word in ('Open key page', 'Paste key', 'Not now', 'Premiumize', 'PmKey.note'):
+            self.assertIn(word, text)
+        self.assertNotIn('SubDL', text)
+        old = load('subtitlekey').window()
+        self.assertEqual(len(text.splitlines()), len(old.splitlines()))          # same layout, only words and ids differ
+
+
 if __name__ == '__main__':
     unittest.main()

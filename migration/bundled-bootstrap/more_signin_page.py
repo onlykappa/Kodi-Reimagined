@@ -31,6 +31,8 @@ def run(argv=()):
   ready=bool(more_debrid.Premiumize.client_id())
   picked=0 if not ready else plain(more_signin_ui.method_spec(True))
   if picked not in (0,1):return      # Cancel or Back
+  if picked==0 and os.name=='nt':
+   import premiumize_key_card;premiumize_key_card.run();return      # Windows: the same card as the Subtitles key page
   if picked==0:
    ask=lambda:xbmcgui.Dialog().input('Premiumize API key',type=xbmcgui.INPUT_ALPHANUM,option=xbmcgui.ALPHANUM_HIDE_INPUT)
    result=more_signin_ui.run_key(ask,notices.note,profile=profile,choose=plain,open_link=_opener())
