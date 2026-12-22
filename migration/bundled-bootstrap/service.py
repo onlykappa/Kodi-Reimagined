@@ -1370,6 +1370,7 @@ def drive_uploads(monitor,home,profile):
      else:notices.note('download',"Premiumize couldn't finish it",name)
     if any(how=='done' for _,how in ended):
      premiumize_library.refresh(state_dir)
+     __import__('premiumize_account').refresh(state_dir,force=True)      # the Accounts row's "used" space moved; its ten-minute copy would show the old size
      xbmcgui.Window(10000).setProperty('KodiIOS.LibRefreshedAt',repr(time.time()))
      log('Library list refreshed from Premiumize cloud (a transfer finished)')
    except Exception as error:
