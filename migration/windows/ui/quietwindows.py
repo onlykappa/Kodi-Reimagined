@@ -6,7 +6,8 @@ user, Quit) on the right. This app has no PVR add-on (Live is its own page), and
 Openers found in the skin: Fuse's window 1170 (Custom_1170_Dialog_Options.xml) is opened by ActivateWindow(1170) in the hubs' invisible top-left button, by the context menu's
 "Home menu" row (label 33061) and by DialogButtonMenu.xml (Kodi's "Menu" action, the M key). Kodi's own PVR windows are opened by the skin's tvchannels / tvguide / tvrecordings /
 tvtimers / tvsearch / radio* actions and by Kodi's keys (see keymaps/desktop.xml, which turns those keys off). Here:
-  - the two windows 1170 and DialogButtonMenu close themselves the moment they load (whatever still tries to open them shows nothing);
+  - the two windows 1170 and DialogButtonMenu are deleted (there is no side bar left to open, and nothing opens them);
+  - the hubs' invisible top-left button that opened it is removed;
   - no skin file opens window 1170 or a PVR window any more (the call becomes Dialog.Close(1170), which does nothing when it is not open);
   - the context menu's "Home menu" row is removed.
 The phone skin does not go through this module (its window 1170 is the More menu, built by portrait.py).
@@ -15,31 +16,29 @@ Compatible with Kodi's embedded Python 3.8.
 from pathlib import Path
 import re
 
-STUB = '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows: this window never shows (Version 1.1) -->\n<window type="dialog"><onload>Close</onload><controls/></window>\n'
-STUBBED = ('Custom_1170_Dialog_Options.xml', 'DialogButtonMenu.xml')
+GONE = ('Custom_1170_Dialog_Options.xml', 'DialogButtonMenu.xml')
 NOTHING = 'Dialog.Close(1170)'
 OPENERS = re.compile(r'(?:ActivateWindow|ReplaceWindow)\(\s*(?:1170|tv(?:channels|guide|recordings|timers|timerrules|search)|radio(?:channels|guide|recordings|timers|timerrules|search)'
                      r'|pvrguidecontrols|pvrchannelguide|pvrosdchannels|pvrosdguide)\b[^)<]*\)', re.I)
+HUB_BUTTON = re.compile(r'<control type="group">\s*<width>80</width>\s*<height>80</height>\s*<visible>[^<]*</visible>\s*<control type="button" id="98234">(?:(?!</control>).)*?</control>\s*</control>\s*', re.S)
 MENU_ROW = re.compile(r'<item>(?:(?!</item>).)*?ActivateWindow\(1170\)(?:(?!</item>).)*?</item>\s*', re.S)
 
 
 def clean(text):
     """One skin file with no way left to open window 1170 or a PVR window."""
-    text = MENU_ROW.sub('', text)
+    text = HUB_BUTTON.sub('', MENU_ROW.sub('', text))
     return OPENERS.sub(NOTHING, text)
 
 
 def install(skin):
     changed = []
     folder = Path(skin) / '1080i'
-    for name in STUBBED:
+    for name in GONE:
         target = folder / name
-        if target.is_file() and target.read_text(encoding='utf-8') != STUB:
-            target.write_text(STUB, encoding='utf-8')
+        if target.is_file():
+            target.unlink()
             changed.append(name)
     for target in sorted(folder.glob('*.xml')):
-        if target.name in STUBBED:
-            continue
         text = target.read_text(encoding='utf-8')
         out = clean(text)
         if out != text:

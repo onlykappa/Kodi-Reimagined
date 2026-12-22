@@ -35,14 +35,23 @@ class QuietWindows(unittest.TestCase):
         self.assertIn('ActivateWindow(1171)', out)              # the views menu is a different window
         self.assertEqual(quiet.install(skin), [])               # placing twice changes nothing
 
-    def test_the_options_window_and_the_button_menu_close_themselves(self):
-        skin = self.skin({n: '<window type="dialog"><onload>ActivateWindow(1170)</onload><controls><control type="group"/></controls></window>' for n in quiet.STUBBED})
-        self.assertEqual(sorted(quiet.install(skin)), sorted(quiet.STUBBED))
-        for name in quiet.STUBBED:
-            root = ET.fromstring((Path(skin) / '1080i' / name).read_text(encoding='utf-8').split('\n', 2)[2])
-            self.assertEqual(root.findtext('onload'), 'Close')
-            self.assertEqual(list(root.find('controls')), [])
+    def test_the_options_window_and_the_button_menu_are_deleted(self):
+        skin = self.skin({n: '<window type="dialog"><controls/></window>' for n in quiet.GONE})
+        self.assertEqual(sorted(quiet.install(skin)), sorted(quiet.GONE))
+        for name in quiet.GONE:
+            self.assertFalse((Path(skin) / '1080i' / name).exists())
         self.assertEqual(quiet.install(skin), [])
+
+    def test_the_hubs_top_left_button_that_opened_it_is_removed(self):
+        hub = ('<window><controls><control type="group"><width>80</width><height>80</height><visible>!$EXP[Exp_Hubs_Menu_Loopback]</visible>'
+               '<control type="button" id="98234"><width>80</width><height>80</height><onclick>ActivateWindow(1170)</onclick></control></control>'
+               '<control type="button" id="1"><onclick>ReplaceWindow(1101)</onclick></control></controls></window>')
+        skin = self.skin({'Custom_1101_Hub.xml': hub})
+        quiet.install(skin)
+        out = (Path(skin) / '1080i' / 'Custom_1101_Hub.xml').read_text(encoding='utf-8')
+        root = ET.fromstring(out)
+        self.assertEqual([c.get('id') for c in root.iter('control') if c.get('id')], ['1'])
+        self.assertNotIn('1170', out)
 
     def test_the_context_menu_has_no_home_menu_row(self):
         menu = ('<window><item><label>$LOCALIZE[33060]</label><onclick>Dialog.Close(contextmenu,true)</onclick></item>'
