@@ -227,17 +227,19 @@ def run_season(requests, search_fn, pool, queue_fn, choose=None, skip=(), cancel
 
 # ---- the phone glue --------------------------------------------------------------------------------------------------------------------------------
 
-def make_queue(profile, notice=None, queue=None, paused=None):
+def make_queue(profile, notice=None, queue=None, paused=None, route=None):
     """-> queue_fn(item, request, quality) for debrid_drive.queue. Download only (no "download and watch" question: the card is the one tap). The job is named for the
     show and filed by its season and episode from the request, never guessed from the release name, so an episode never lands under Movies and is never copied twice
     (debrid_drive._queue already refuses a second job for the same torrent or the same episode). `notice(status, text)` goes to the notification center."""
-    def queue_fn(item, request, quality):
+    def queue_fn(item, request, quality, deps_request=None):
         import debrid_drive
         kind = 'movie' if request.get('media_type') == 'movie' else 'episode'
         title = (request.get('title') if kind == 'movie' else request.get('show_title') or request.get('title')) or ''
         season = str(request.get('season') or '') if kind == 'episode' else ''
         episode = str(request.get('episode') or '') if kind == 'episode' else ''
         torrent = {'id': _hash(item), 'name': str(item.get('name') or title)}
+        if _destination(profile, queue, route) == 'premiumize':
+            return _to_premiumize(profile, torrent, kind, title, season, episode, notice, deps_request)
         # The service that said "cached" fetches it (instant there), and the magnet this job adds is removed once the file is on Drive (DEC-103).
         prefer = {'debrid': 'debrid', 'alldebrid': 'debrid', 'torbox': 'torbox', 'realdebrid': 'realdebrid', 'premiumize': 'premiumize'}.get(item.get('cache_service') or '', '') if item.get('cache') == 'cached' else ''
         job = (queue or debrid_drive.queue)(profile, torrent, kind, title, season, episode, watch=False,
@@ -255,12 +257,44 @@ def make_queue(profile, notice=None, queue=None, paused=None):
     return queue_fn
 
 
+def _destination(profile, queue, route):
+    """'premiumize' when new downloads are routed to the Premiumize cloud (download_route.py), else 'drive'. A test that passes its own queue is never routed."""
+    if route is not None:
+        return route()
+    if queue is not None:
+        return 'drive'
+    try:
+        import download_route
+        return download_route.current(profile, download_route.drive_signed(), download_route.premiumize_signed(profile)) or 'drive'
+    except Exception:
+        return 'drive'
+
+
+def _to_premiumize(profile, torrent, kind, title, season, episode, notice, request=None):
+    """The job for a download sent to Premiumize cloud: Premiumize fetches it itself. A failure is said in plain words and ends this download (it is never quietly done another way)."""
+    import premiumize_cloud
+    label = '%s%s' % (title, ' \u00b7 S%02d E%02d' % (int(season), int(episode)) if str(season).isdigit() and str(episode).isdigit() else '')
+    try:
+        job = premiumize_cloud.send(profile, torrent['id'], kind, title, request)
+    except Exception as error:
+        if notice:
+            head, text = premiumize_cloud.say(error)
+            notice(head, '%s: %s' % (label, text))
+        return {'status': 'failed', 'destination': 'premiumize', 'error': type(error).__name__}
+    if notice:
+        notice('Sent to Premiumize cloud', '%s \u00b7 Premiumize fetches it, then it is in Library' % label)
+    return job
+
+
 def _services(deps):
     if 'pool' in deps:
         return deps['pool']
     import debrid_pick
     import debrid_token
-    return debrid_pick.services(alldebrid_token=debrid_token.get())
+    pool = debrid_pick.services(alldebrid_token=debrid_token.get())
+    if not pool and _destination(None, None, None) == 'premiumize':      # downloads go to Premiumize cloud and no streaming service is on: Premiumize itself looks the sources up
+        pool = [service for service in debrid_pick.services(alldebrid_token=debrid_token.get(), choose=False) if service.name == 'premiumize']
+    return pool
 
 
 def _search(deps):

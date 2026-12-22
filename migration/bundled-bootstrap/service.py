@@ -1337,6 +1337,22 @@ def drive_uploads(monitor,home,profile):
     drive_health.update(ok=False,error="Can't reach Google Drive")
     diagnostics.log_exception(xbmc,'library_lists',error)
  threading.Thread(target=defer(25,library_lists),daemon=True).start()
+ # Version 1.1: signed in to Premiumize, the cloud's videos are in the Library like Drive's: the saved list is made now and scanned again when it is older than premiumize_library.TTL
+ def premiumize_lists():
+  import premiumize_library
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  failed=0
+  while not calm.waitForAbort(10 if not failed else min(300,60*failed)):
+   try:
+    done=premiumize_library.refresh_stale(state_dir)
+    failed=0
+    if done:
+     log('Library list refreshed from Premiumize cloud')
+     xbmcgui.Window(10000).setProperty('KodiIOS.LibRefreshedAt',repr(time.time()))
+   except Exception as error:
+    failed+=1
+    diagnostics.log_exception(xbmc,'premiumize_lists',error)
+ threading.Thread(target=defer(30,premiumize_lists),daemon=True).start()
  # PC #119 hot fix 5 (Windows only): posters of new Drive titles were grey until the Library page had been open 15 s or more (the page asks TMDb 6 titles per 15 s, and only while
  # it is open). This fetches them in the background as soon as a title is in the saved Drive lists, so the page opens with its posters. Not while a video plays. The iPhone is unchanged.
  def library_art_prefetch():

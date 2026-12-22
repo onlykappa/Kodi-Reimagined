@@ -27,8 +27,13 @@ class Ops(object):
   if key=='alldebrid':import debrid_account;debrid_account.sign_out(self.profile)
   elif key=='torbox':import torbox_account;torbox_account.sign_out(self.profile)
   else:import more_debrid;more_debrid.sign_out(key,self.profile)
+  if key=='premiumize':
+   try:import premiumize_library;premiumize_library.forget(self.profile)   # its videos leave the Library with the sign-in
+   except Exception:pass
   import debrid_expiry;debrid_expiry.forget(key,self.profile)
   self.notify('info','%s signed out'%__import__('debrid_services').NAME[key],'This device no longer holds a key.')
+ def drive_signed(self):
+  import download_route;return download_route.drive_signed()
  def notify(self,kind,title,text):
   import notices;notices.note(kind,title,text)
 
@@ -39,7 +44,7 @@ def run(argv=()):
  import threading,xbmc,xbmcgui,xbmcvfs
  import choice_sheet,debrid_services,debrid_expiry,page_wait
  here=os.path.dirname(os.path.abspath(__file__))
- choose=lambda spec:choice_sheet.choose(spec,xbmcgui=xbmcgui,xbmc=xbmc,path=here)
+ choose=lambda spec,toggle=None:choice_sheet.choose(spec,xbmcgui=xbmcgui,xbmc=xbmc,path=here,toggle=toggle)
  profile=xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
  logic=debrid_services.Page(choose,Ops(xbmc,profile),profile)
 

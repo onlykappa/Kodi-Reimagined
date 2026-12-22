@@ -55,6 +55,9 @@ def run(argv):
    if boot not in sys.path:sys.path.append(boot)
    import driveupload
    driveupload.invalidate_library(xbmcvfs.translatePath(STATE))
+   try:
+    import premiumize_library;premiumize_library.invalidate(xbmcvfs.translatePath(STATE))
+   except Exception:pass
    if current_params(xbmc.getInfoLabel('Container.FolderPath')) is None:
     xbmcgui.Dialog().notification('Library','Library will be refreshed when opened',xbmcgui.NOTIFICATION_INFO,3000)
   refresh_current(xbmc.getInfoLabel,xbmc.executebuiltin);return

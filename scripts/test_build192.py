@@ -45,7 +45,7 @@ class Lists(unittest.TestCase):
   self.assertEqual(done,['tv:','tv:x']);self.assertEqual(calls,[('tv',None,True),('tv','x',True)])   # movie: is 100 s old
  def test_wiring(self):
   page=(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_library.py').read_text()
-  self.assertEqual(page.count('stale_ok=True)'),3);self.assertIn("'Kodi iOS Library: %s page in %.2f s'",page)
+  self.assertEqual(page.count('stale_ok=True)'),6);self.assertIn("'Kodi iOS Library: %s page in %.2f s'",page)   # 3 Google Drive and 3 Premiumize cloud listings (Version 1.1)
   self.assertIn('done=drivelibrary.refresh_stale(state_dir)',(BOOT/'service.py').read_text())
 
 if __name__=='__main__':unittest.main()

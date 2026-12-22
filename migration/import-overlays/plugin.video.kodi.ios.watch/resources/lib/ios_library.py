@@ -202,6 +202,21 @@ def drive_rows(kind,folder,show,lib,state_dir,art_cache,key,get,fresh=False,loos
                 {'year':e['year'],'plot':art.get('plot',''),'mediatype':'tvshow','source':'drive'},True))
  return rows
 
+def pm_rows(kind,lib,state_dir,art_cache,key,get,fresh=False,cached_only=False):
+ """Premiumize cloud (My Files): [(path, label, art, info, is_folder)] for the movies or the shows list, like drive_rows; a show opens its merged page by name (cloud_entries finds its episodes)."""
+ import premiumize_library as pm
+ entries,_=pm.listing(kind,state_dir,fresh=fresh,stale_ok=True)
+ rows=[]
+ for e in entries:
+  art=lib.artwork(kind,e['title'],e['year'],key,art_cache,get,cached_only=cached_only)
+  base={'poster':art.get('poster',''),'fanart':art.get('fanart','')}
+  if kind=='movie':
+   rows.append((pm.play_url(e['id']),e['title'],base,{'year':e['year'],'plot':art.get('plot',''),'mediatype':'movie','source':'premiumize'},False))
+  else:
+   rows.append((page_url({'type':'tv','show':e['title'],'year':e['year'],'merge':'1'}),e['title'],base,
+                {'year':e['year'],'plot':art.get('plot',''),'mediatype':'tvshow','source':'premiumize'},True))
+ return rows
+
 # Owner (build 146): one show was listed three times (phone episode, a season pack still seeding with "(2026)" in its
 # folder name, and the Drive folder), and the same movie can be both on the phone and on Drive.
 def merge_shows(rows):
@@ -210,7 +225,7 @@ def merge_shows(rows):
  order=[];groups={}
  for row in rows:
   info=row[3]
-  if info.get('mediatype')!='tvshow' or info.get('source') not in ('local','drive'):order.append(row);continue
+  if info.get('mediatype')!='tvshow' or info.get('source') not in ('local','drive','premiumize'):order.append(row);continue
   k=show_key(row[1])
   if k not in groups:groups[k]=[];order.append(k)
   groups[k].append(row)
@@ -227,7 +242,7 @@ def merge_shows(rows):
     if found.get('loose'):params.update(loose='1',year=found.get('year',''))
   art=next((r[2] for r in group if r[2].get('poster')),group[0][2])
   sources={r[3]['source'] for r in group}
-  info=dict(group[0][3],source='both' if len(sources)>1 else sources.pop())
+  info=dict(group[0][3],source=(('both' if sources<={'local','drive'} else 'multi') if len(sources)>1 else sources.pop()))
   out.append((page_url(params),group[0][1],art,info,True))
  return out
 
@@ -236,7 +251,7 @@ def merge_movies(rows):
  out=[];seen=set()
  for row in rows:
   info=row[3]
-  if info.get('mediatype')=='movie' and info.get('source') in ('local','drive'):
+  if info.get('mediatype')=='movie' and info.get('source') in ('local','drive','premiumize'):
    k=(show_key(row[1]),str(info.get('year') or ''))
    if k in seen:continue
    seen.add(k)
@@ -286,6 +301,18 @@ def cloud_entries(params,lib,state_dir,fresh=False):
    if folder.get('loose') and (show_key(entry.get('title'))!=show_key(show) or entry.get('year','')!=folder.get('year','')):continue
    if entry['id'] in seen:continue
    seen.add(entry['id']);out.append(dict(entry,_driveid=driveid))
+ try:   # Premiumize cloud: the same show by name (its episodes are not in a Drive folder)
+  import premiumize_library as pm
+  shows,_=pm.listing('tv',state_dir,stale_ok=True)
+  for found in shows:
+   if show_key(found.get('title'))!=show_key(show):continue
+   episodes,_=pm.listing('tv',state_dir,found['id'],stale_ok=True)
+   for entry in episodes:
+    if entry['id'] not in seen:seen.add(entry['id']);out.append(dict(entry,_driveid=pm.ID,_pm=True))
+ except Exception as error:
+  try:
+   import xbmc;xbmc.log('Kodi iOS Library: Premiumize cloud listing failed: '+type(error).__name__,xbmc.LOGWARNING)
+  except Exception:pass
  return out
 
 def downloaded_rows(params,lib,state_dir,local,art_cache,key,cloud=()):
@@ -293,9 +320,11 @@ def downloaded_rows(params,lib,state_dir,local,art_cache,key,cloud=()):
  show=params.get('show','')
  rows=local_rows('tv',show,params.get('year',''),local,lib,art_cache,key,None,cached_only=True,any_year=True)
  for entry in cloud:
-  rows.append((lib.play_url(entry['_driveid'],entry['id']),entry.get('title') or entry['name'],{},
+  pm=bool(entry.get('_pm'))
+  if pm:import premiumize_library as _pm
+  rows.append(((_pm.play_url(entry['id']) if pm else lib.play_url(entry['_driveid'],entry['id'])),entry.get('title') or entry['name'],{},
                {'mediatype':'episode','season':entry.get('season') or '0','episode':entry.get('episode') or '0',
-                'tvshowtitle':show,'source':'drive'},False))
+                'tvshowtitle':show,'source':'premiumize' if pm else 'drive'},False))
  return episode_rows(rows,show,lib,art_cache,key,None)
 
 def resume_rows(rows,show,rpc,history):
@@ -349,7 +378,7 @@ def movie_resume_rows(rows,rpc,history):
  bookmarks.update({e['file']:e for e in entries if e.get('file')})
  out=[]
  for path,label,art,info,folder in rows:
-  if folder or info.get('mediatype')!='movie' or info.get('source') not in ('local','drive'):
+  if folder or info.get('mediatype')!='movie' or info.get('source') not in ('local','drive','premiumize'):
    out.append((path,label,art,info,folder));continue
   info=dict(info);details=bookmarks.get(path) or {};point=details.get('resume') or {}
   position,total=seconds(point.get('position')),seconds(point.get('total'));stamp=0
@@ -520,10 +549,11 @@ def play_downloaded(handle,params):
  path=params.get('path','');url=urllib.parse.urlsplit(path);query=urllib.parse.parse_qs(url.query)
  local=os.path.isabs(path) and os.path.isfile(path) and os.path.getsize(path)>0
  drive=url.scheme=='plugin' and url.netloc=='plugin.googledrive' and query.get('action')==['play'] and bool(query.get('item_id'))
+ cloud=url.scheme=='plugin' and url.netloc=='plugin.video.kodi.ios.watch' and query.get('action')==['pm_play'] and bool(query.get('id'))   # Premiumize cloud: the link is asked for below
  if local:
   from ios_downloaded import completed_files
   local=os.path.realpath(path) in {os.path.realpath(copy) for copy in completed_files('movie' if params.get('kind')=='movie' else 'tv')}
- if not (local or drive):
+ if not (local or drive or cloud):
   xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
  position=seconds(params.get('resume'));total=seconds(params.get('total'))
  if total and position>=0.92*total:position=0
@@ -545,6 +575,17 @@ def play_downloaded(handle,params):
   if choice==1:position=0
  li=xbmcgui.ListItem(label=params.get('title',''),path=path);li.setProperty('IsPlayable','true')
  mark_open('library')
+ if cloud:
+  try:
+   boot_path(xbmcvfs)
+   import premiumize_library
+   link=premiumize_library.resolve(query['id'][0],xbmcvfs.translatePath(STATE))
+  except Exception as error:
+   xbmc.log('Kodi iOS Library: Premiumize cloud link failed: '+type(error).__name__,xbmc.LOGWARNING);link=''
+  if not link:
+   xbmcgui.Dialog().notification('Premiumize cloud','Could not open this file. Try again.',xbmcgui.NOTIFICATION_WARNING,4000)
+   xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
+  li.setPath(link)
  try:
   boot_path(xbmcvfs)
   import drivelibrary as lib
@@ -695,6 +736,13 @@ def _directory(handle,params):
  except Exception as error:
   xbmc.log('Kodi iOS Library: Google Drive listing failed: '+type(error).__name__,xbmc.LOGWARNING)
   xbmcgui.Dialog().notification('Library','Google Drive could not be listed',xbmcgui.NOTIFICATION_WARNING,4000)
+ try:   # Premiumize cloud: signed in, its videos are in the Library by themselves (a person with Drive and Premiumize has both)
+  if not show_page and not local and not folder and not merge:
+   import premiumize_library as _pml
+   if _pml.signed(state_dir):rows+=pm_rows(kind,lib,state_dir,art_cache,key,get,params.get('fresh')=='1',cached_only=True)
+ except Exception as error:
+  xbmc.log('Kodi iOS Library: Premiumize cloud listing failed: '+type(error).__name__,xbmc.LOGWARNING)
+  xbmcgui.Dialog().notification('Library','Premiumize cloud could not be listed',xbmcgui.NOTIFICATION_WARNING,4000)
  if kind=='tv' and episodes and not show_page:rows=episode_rows(rows,show,lib,art_cache,key,get)
  elif kind=='tv':rows=merge_shows(rows)
  else:
@@ -718,7 +766,7 @@ def _directory(handle,params):
   import ios_remove
   li.addContextMenuItems([('Refresh Library',REFRESH)]+[e for e in (ios_remove.menu_entry(path,label,info),) if e])
   for name,value in info.get('properties',{}).items():li.setProperty(name,value)
-  if info.get('source'):li.setLabel2({'local':'On this iPhone','drive':'Google Drive'}.get(info['source'],'iPhone and Google Drive'))
+  if info.get('source'):li.setLabel2({'local':'On this iPhone','drive':'Google Drive','premiumize':'Premiumize cloud','multi':'In several places'}.get(info['source'],'iPhone and Google Drive'))
   tag=li.getVideoInfoTag();tag.setMediaType(info.get('mediatype','video'));tag.setTitle(label)
   if info.get('year'):
    try:tag.setYear(int(info['year']))

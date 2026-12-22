@@ -61,6 +61,15 @@ def progress_stamp(path):
   stat=os.stat(path);return (stat.st_mtime_ns,stat.st_size)
  except FileNotFoundError:return None
 
+def _premiumize(kind,params,state_dir):
+ """The Premiumize cloud's entries for the page being watched (the saved list; the service and a Library refresh scan again)."""
+ if params.get('folder') or params.get('local')=='1' or params.get('merge')=='1':return []
+ try:
+  import premiumize_library as pm
+  return pm.listing(kind,state_dir,stale_ok=True)[0] if pm.signed(state_dir) else []
+ except Exception as error:
+  _quiet('library_watch:pm',error);return []
+
 def watch(info,busy,refresh,wait,page,drive,state_dir,clock=time.monotonic,every=5,cloud_every=30,hydrate=None,art_every=15,art_busy=lambda:False,progress_signature=None):
  last_path=None;last=None;cloud_at=-1e9;art_at=-1e9;cloud=[];cache_seen=False;art_pending=False
  while not wait(every):
@@ -80,6 +89,7 @@ def watch(info,busy,refresh,wait,page,drive,state_dir,clock=time.monotonic,every
     try:
      if params.get('show') and hasattr(page,'cloud_entries'):cloud=page.cloud_entries(params,drive,state_dir,fresh=True)
      else:cloud=[] if params.get('local')=='1' or (params.get('merge')=='1' and not params.get('folder')) else drive.listing(kind,state_dir,params.get('folder'),strict=True,fresh=True)[0]
+     if not params.get('show'):cloud=list(cloud)+_premiumize(kind,params,state_dir)   # a Premiumize cloud change refreshes the page too (scanned by its own timer, not each look)
     except Exception as error:_quiet('library_watch:51',error)  # offline Drive must not hide a newly completed phone download
     cache_seen=os.path.exists(os.path.join(state_dir,'drive-library.json'))
    # Art is cosmetic; only media membership/paths need to refresh the page.
