@@ -143,20 +143,23 @@ class Rules(unittest.TestCase):
         self.assertEqual([r['label'] for r in ds.service_spec('torbox', signed, 'debrid')['rows']], ['Use TorBox', 'Sign out'])
         self.assertIn('In use', ds.service_spec('alldebrid', signed, 'debrid')['chip'])
 
-    def test_real_debrid_in_use_says_so_and_does_not_fall_over(self):
+    def test_real_debrid_in_use_streams_like_the_others(self):
         signed = {'alldebrid': True, 'torbox': False, 'realdebrid': True, 'premiumize': False}
         spec = ds.menu_spec(signed, 'realdebrid')
-        self.assertIn('Real-Debrid streams arrive in the next update', spec['sub'])
-        self.assertIn('Its streams arrive in the next update', accounts.debrid_note(signed, 'realdebrid')[0])
+        self.assertNotIn('next update', spec['sub'])
+        self.assertEqual(accounts.debrid_note(signed, 'realdebrid')[0], '\u2713 Streams and downloads use Real-Debrid')
 
         class Svc(object):
             def __init__(self, name):
                 self.name = name
         dc.write('realdebrid', self.p)
-        self.assertEqual(dc.names([Svc('debrid')], self.p), [])              # AllDebrid is signed in, Real-Debrid is in use: peers, no crash
-        self.assertEqual(dc.names([Svc('debrid'), Svc('torbox')], self.p), [])
-        self.assertEqual(dc.rows(['debrid', 'torbox'], 'realdebrid')['debrid']['pill'], 'dim')
-        self.assertEqual(dc.note(['debrid', 'torbox'], 'realdebrid')[1], 'ok')
+        self.assertEqual(dc.names([Svc('debrid')], self.p), ['debrid'])      # one service signed in is always the one in use
+        self.assertEqual(dc.names([Svc('debrid'), Svc('realdebrid')], self.p), ['realdebrid'])
+        self.assertEqual(dc.names([Svc('debrid'), Svc('torbox')], self.p), ['debrid'])      # Real-Debrid in use but not signed in: the first one signed in
+        dc.write('premiumize', self.p)
+        self.assertEqual(dc.names([Svc('torbox'), Svc('realdebrid'), Svc('premiumize')], self.p), ['premiumize'])
+        dc.write('off', self.p)
+        self.assertEqual(dc.names([Svc('torbox'), Svc('realdebrid')], self.p), [])
 
     def test_v1_choices_still_work(self):
         class Svc(object):

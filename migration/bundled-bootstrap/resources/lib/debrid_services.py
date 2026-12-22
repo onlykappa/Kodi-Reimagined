@@ -10,7 +10,7 @@ NAME = {'alldebrid': 'AllDebrid', 'torbox': 'TorBox', 'realdebrid': 'Real-Debrid
 WORD = {'alldebrid': dc.ALLDEBRID, 'torbox': dc.TORBOX, 'realdebrid': dc.REALDEBRID, 'premiumize': dc.PREMIUMIZE}   # the word saved in debrid_use.json
 LOOK = {'alldebrid': ('FFE8A317', 'cloud-arrow-down.png'), 'torbox': ('FF3FB950', 'box.png'), 'realdebrid': ('FF5E5CE6', 'bolt.png'), 'premiumize': ('FFFF375F', 'star.png')}
 LINE = {'alldebrid': 'Faster, higher-quality sources', 'torbox': 'Cached links and downloads', 'realdebrid': 'Cached links and fast downloads', 'premiumize': 'Cached links and cloud storage'}
-LATER = ('realdebrid', 'premiumize')      # sign-in is built; streams are step 5b
+LATER = ()      # Version 1.1 step 5b: Real-Debrid and Premiumize stream and download like the other two, nothing is left for later
 LATER_TEXT = '%s streams arrive in the next update. Until then Kodi uses peers.'
 
 

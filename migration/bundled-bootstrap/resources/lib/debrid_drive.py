@@ -1195,6 +1195,11 @@ def sweep_magnets(profile, state, api, clock=time.time, log=lambda text: None):
     return changed
 
 
+def _tagged(ident):
+    import debrid_pick
+    return debrid_pick.tagged(ident)
+
+
 def start_magnet(api, job):
     """Associate newly submitted records with this credential, privately on disk.
     This is NOT exclusive ownership and never authorizes remote deletion.
@@ -1202,7 +1207,7 @@ def start_magnet(api, job):
     if job.get('prefer') and hasattr(api,'prefer_service'):api.prefer_service(job['prefer'])
     ident,ready=api.add(job['hash'])
     job['magnet']=ident
-    if getattr(api,'account_key',None) and not str(ident).startswith('tb:'):job['magnet_account']=api.account_key   # AllDebrid's id only; TorBox's are tagged 'tb:'
+    if getattr(api,'account_key',None) and not _tagged(ident):job['magnet_account']=api.account_key   # AllDebrid's id only; the other services' are tagged ('tb:', 'rd:', 'pm:')
     return ready
 
 
@@ -1330,7 +1335,8 @@ FETCH_STALL = 30 * 60       # no progress for this long: nobody shares this vers
 
 def service_of(job):
     """Which debrid service holds this job's torrent: debrid_pick tags TorBox's ids 'tb:'; AllDebrid's (and every id saved before TorBox) are bare."""
-    return 'TorBox' if str(job.get('magnet') or '').startswith('tb:') else 'AllDebrid'
+    import debrid_pick
+    return debrid_pick.LABELS.get(debrid_pick.tag_name(job.get('magnet') or ''), 'AllDebrid')
 
 
 def poll_fetching(jobs, api, clock=time.time, recover=lambda job:False):
@@ -1933,7 +1939,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
         if isinstance(error, alldebrid.Busy):
             # DEC-103 (a): the service did not answer (down, refused, busy, an unreadable answer). The download stays queued, says who it waits for and tries again by itself;
             # it never counts toward giving up. (AllDebrid's real refusals of the key or the torrent are alldebrid.Problem and end the job above.)
-            who = 'TorBox' if str(error).startswith('TorBox') else 'AllDebrid'
+            who = next((n for n in ('TorBox', 'Real-Debrid', 'Premiumize') if str(error).startswith(n)), 'AllDebrid')
             job['svc_waits'] = job.get('svc_waits', 0) + 1
             job['error'] = 'Busy: waiting for %s' % who
             wait = net_wait(job['svc_waits'])

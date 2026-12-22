@@ -62,14 +62,14 @@ def write(value, profile=None):
 def names(found, profile=None):
     """The service names (Service.name) that may be used now. Fewer than two signed in: all of them, the choice does not apply."""
     every = [s.name for s in found]
-    if read(profile) in (REALDEBRID, PREMIUMIZE):
-        return []        # Real-Debrid or Premiumize is in use: its streams are not built yet (step 5b), so Kodi uses peers rather than another service
-    if len(every) < 2:
-        return every
     use = read(profile)
-    if not use:
+    if len(every) < 2 or not use:
         return every
-    return [] if use in (OFF, REALDEBRID, PREMIUMIZE) else [n for n in every if n == use]
+    if use == OFF:
+        return []
+    if use in every:
+        return [use]
+    return every[:1]      # the saved service is not signed in (it was signed out): the first one signed in, as the Debrid services menu shows it
 
 
 def apply(found, profile=None):

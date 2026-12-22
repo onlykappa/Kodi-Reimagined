@@ -23,6 +23,14 @@ def _look(api,code,fraction,words):
     return ' '.join(parts)
 
 
+def _discard(api,ident,note=None):
+    """Real-Debrid and Premiumize keep every torrent the app adds in the account's list: one the app did not use is removed so the list does not fill up. AllDebrid and TorBox have no discard (nothing changes for them)."""
+    drop=getattr(api,'discard',None)
+    if drop is None:return
+    drop(ident)
+    if note:note('removed from the account (not used)')
+
+
 def kick(candidate,request,token,pool=None,log=lambda text:None):
     """Only start the service fetching a torrent it does not hold (add, no waiting): called for the best few sources the moment a play starts, so the fetch runs while the person
     picks a quality and the race that follows finds it under way. The same torrent added twice is one torrent on the service."""
@@ -48,7 +56,9 @@ def probe(candidate,request,token,pool=None):
     import debrid_pick
     pool=pool if pool is not None else debrid_pick.services(alldebrid_token=token)
     if not pool:return None
-    ident,ready=pool[0].make().add(digest)
+    api=pool[0].make()
+    ident,ready=api.add(digest)
+    if not ready:_discard(api,ident)       # a torrent the service does not hold is not left in the account of a service that keeps them
     return bool(ready)
 
 
@@ -78,7 +88,9 @@ def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time
                 if mark!=shown or clock()-last>=5:     # every change, and at least every 5 s: a stall shows as the same line repeating
                     shown,last=mark,clock()
                     note(_look(api,code,fraction,words))
-                if code>=alldebrid.FAILED:raise RuntimeError('%s could not fetch this version. Choose another source.'%label)
+                if code>=alldebrid.FAILED:
+                    _discard(api,ident,note)
+                    raise RuntimeError('%s could not fetch this version. Choose another source.'%label)
                 ready=code==alldebrid.READY
                 if not ready:sleep(.5)
         except BaseException as error:
@@ -88,7 +100,9 @@ def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time
         check(label)
         kind='episode' if request.get('media_type')=='episode' else 'movie'
         picked=alldebrid.pick(api.files(ident),kind,request.get('season'),request.get('episode'),offset=request.get('absolute_base'))
-        if not picked:raise ValueError('This version has no matching video')
+        if not picked:
+            _discard(api,ident,note)
+            raise ValueError('This version has no matching video')
         check(label)
         url,_,_=api.unlock(picked[0][2])
         check(label)

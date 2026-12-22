@@ -19,7 +19,11 @@ torbox.py, so a TorBox torrent that never finishes ends through debrid_drive's s
 import source_contract
 
 FAILOVER = (source_contract.OFFLINE, source_contract.TIMEOUT, source_contract.REFUSED, source_contract.ACCOUNT_REQUIRED)
+PREFIXES = (('tb:', 'torbox'), ('rd:', 'realdebrid'), ('pm:', 'premiumize'))     # Version 1.1: the tag a Drive-queue id or link carries for each service but AllDebrid
 TORBOX_PREFIX = 'tb:'      # a TorBox torrent id or file link inside the Drive queue's saved state ('tb:<torrent>' / 'tb:<torrent>:<file>'); AllDebrid's stay bare
+
+
+LABELS = {'debrid': 'AllDebrid', 'torbox': 'TorBox', 'realdebrid': 'Real-Debrid', 'premiumize': 'Premiumize'}
 
 
 class Service(object):
@@ -31,6 +35,26 @@ class Service(object):
 
     def failover(self, error):
         return isinstance(error, self.errors) and self.outcome(error) in FAILOVER
+
+
+def tag_name(text):
+    """The service a saved id or link belongs to: 'torbox', 'realdebrid', 'premiumize', or 'debrid' (AllDebrid's are bare)."""
+    for prefix, name in PREFIXES:
+        if str(text).startswith(prefix):
+            return name
+    return 'debrid'
+
+
+def tag_of(name):
+    for prefix, other in PREFIXES:
+        if other == name:
+            return prefix
+    return ''
+
+
+def tagged(text):
+    """True when the id or link carries another service's tag (not AllDebrid's)."""
+    return tag_name(text) != 'debrid'
 
 
 def _safe(fn, default=''):
@@ -60,6 +84,14 @@ def services(profile=None, alldebrid_token=None, torbox_key=None, keys=True, val
     if tkey:
         found.append(Service('torbox', 'TorBox', lambda: TorBoxApi(torbox.TorBox(tkey, observe=torbox_account.observer())),
                              (torbox.Problem, torbox.Busy), torbox_account.outcome_for, torbox_account.is_unavailable, torbox_account.unavailable))
+    import more_stream
+    import more_token
+    for key, label, client, api in (('realdebrid', 'Real-Debrid', more_stream.RealDebrid, more_stream.RealDebridApi), ('premiumize', 'Premiumize', more_stream.Premiumize, more_stream.PremiumizeApi)):
+        if not _safe(lambda: more_token.has(key, profile), False):
+            continue
+        found.append(Service(key, label, (lambda client=client, api=api, key=key: api(client(profile, observe=more_stream.observer(key)))),
+                             (more_stream.Problem, more_stream.Busy), more_stream.outcome_for, (lambda key=key: more_stream.is_unavailable(key)),
+                             (lambda health, key=key: more_stream.unavailable(health, key))))
     if choose:
         import debrid_choice
         found = debrid_choice.apply(found, profile)
@@ -166,23 +198,36 @@ class Pooled(object):
         return self.apis[service.name]
 
     def _by_tag(self, text):
-        name = 'torbox' if str(text).startswith(TORBOX_PREFIX) else 'debrid'
+        name = tag_name(text)
         for service in self.pool:
             if service.name == name:
                 return service
         import alldebrid
-        raise alldebrid.Problem('%s is not signed in any more; sign in again to carry on with this download.' % ('TorBox' if name == 'torbox' else 'AllDebrid'))
+        raise alldebrid.Problem('%s is not signed in any more; sign in again to carry on with this download.' % LABELS.get(name, 'AllDebrid'))
+
+    def _raw(self, service, ident):
+        """The id the service itself knows: TorBox, Real-Debrid and Premiumize ids are tagged here, AllDebrid's are bare."""
+        prefix = tag_of(service.name)
+        return str(ident)[len(prefix):] if prefix and str(ident).startswith(prefix) else ident
 
     def _wrapped(self, service, call):
-        """TorBox's own errors become the AllDebrid ones debrid_drive knows: a Problem ends the job with its words, a Busy is waited out."""
+        """The other services' own errors become the AllDebrid ones debrid_drive knows: a Problem ends the job with its words, a Busy is waited out."""
         try:
             return call(self._api(service))
         except Exception as error:
-            if service.name == 'torbox' and isinstance(error, service.errors):
+            if service.name != 'debrid' and isinstance(error, service.errors):
                 import alldebrid
-                import torbox
-                if isinstance(error, torbox.Problem):
-                    raise alldebrid.Problem(str(error), getattr(error, 'code', None))
+                if service.name == 'torbox':
+                    import torbox
+                    if isinstance(error, torbox.Problem):
+                        raise alldebrid.Problem(str(error), getattr(error, 'code', None))
+                else:
+                    import more_stream
+                    if isinstance(error, more_stream.Problem):
+                        raise alldebrid.Problem(str(error), getattr(error, 'code', None))
+                    busy = alldebrid.Busy(str(error))
+                    busy.kind = getattr(error, 'kind', 'offline')
+                    raise busy
             raise
 
     def prefer_service(self, name):
@@ -196,16 +241,17 @@ class Pooled(object):
     def add(self, info_hash):
         service, (ident, ready) = attempt(self._first(), lambda s: self._wrapped(s, lambda api: api.add(info_hash)), self.log)
         self.label = service.label
-        return (TORBOX_PREFIX + ident if service.name == 'torbox' else ident), ready
+        prefix = tag_of(service.name)
+        return (prefix + str(ident) if prefix else ident), ready
 
     def status(self, ident):
         service = self._by_tag(ident)
-        raw = str(ident)[len(TORBOX_PREFIX):] if service.name == 'torbox' else ident
+        raw = self._raw(service, ident)
         return self._wrapped(service, lambda api: api.status(raw))
 
     def files(self, ident):
         service = self._by_tag(ident)
-        raw = str(ident)[len(TORBOX_PREFIX):] if service.name == 'torbox' else ident
+        raw = self._raw(service, ident)
         return self._wrapped(service, lambda api: api.files(raw))
 
     def unlock(self, link):
@@ -222,23 +268,23 @@ class Pooled(object):
 
     def magnet_info(self, ident):
         """AllDebrid's record of one magnet; TorBox ids have none ({} means: no recovery)."""
-        if str(ident).startswith(TORBOX_PREFIX):
+        if tagged(ident):
             return {}
         return self._wrapped(self._by_tag(ident), lambda api: api.magnet_info(ident))
 
     def created(self, ident):
         """When the service first saw this torrent (epoch seconds), or None."""
         service = self._by_tag(ident)
-        raw = str(ident)[len(TORBOX_PREFIX):] if service.name == 'torbox' else ident
+        raw = self._raw(service, ident)
         return self._wrapped(service, lambda api: api.created(raw))
 
     def delete(self, ident):
         service = self._by_tag(ident)
-        raw = str(ident)[len(TORBOX_PREFIX):] if service.name == 'torbox' else ident
+        raw = self._raw(service, ident)
         return self._wrapped(service, lambda api: api.delete(raw))
 
     def restart(self, ident):
-        if str(ident).startswith(TORBOX_PREFIX):
+        if tagged(ident):
             raise ValueError('only an AllDebrid magnet can be restarted')
         return self._wrapped(self._by_tag(ident), lambda api: api.restart(ident))
 

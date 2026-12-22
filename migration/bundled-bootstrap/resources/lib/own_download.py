@@ -239,7 +239,7 @@ def make_queue(profile, notice=None, queue=None, paused=None):
         episode = str(request.get('episode') or '') if kind == 'episode' else ''
         torrent = {'id': _hash(item), 'name': str(item.get('name') or title)}
         # The service that said "cached" fetches it (instant there), and the magnet this job adds is removed once the file is on Drive (DEC-103).
-        prefer = {'debrid': 'debrid', 'alldebrid': 'debrid', 'torbox': 'torbox'}.get(item.get('cache_service') or '', '') if item.get('cache') == 'cached' else ''
+        prefer = {'debrid': 'debrid', 'alldebrid': 'debrid', 'torbox': 'torbox', 'realdebrid': 'realdebrid', 'premiumize': 'premiumize'}.get(item.get('cache_service') or '', '') if item.get('cache') == 'cached' else ''
         job = (queue or debrid_drive.queue)(profile, torrent, kind, title, season, episode, watch=False,
                                             show_tmdb=(request.get('tmdb') if kind == 'episode' else None), quality=quality or '',
                                             prefer=prefer, cleanup=True)
