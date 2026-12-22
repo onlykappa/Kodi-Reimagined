@@ -124,7 +124,7 @@ def _page(root, body, bar):
 
 LIBRARY_ROW = 92
 SECTIONS = (('YOUR LIBRARY', 5000, ('Movies', 'TV Shows', 'Favourites')), ('WATCH LIVE', 5001, ('Live', 'Sports')))
-ROW_LOOK = {'Movies': ('FF0A84FF', 'Movies', 'Movies you downloaded or added from Google Drive'),
+ROW_LOOK = {'Movies': ('FF0A84FF', 'Movies', 'Movies from Google Drive and Premiumize cloud'),
             'TV Shows': ('FFBF5AF2', 'TV Shows', 'Shows and their episodes'),
             'Favourites': ('FFFFD60A', 'Favourites', 'Titles you saved'),
             'Live': ('FFFF453A', 'Live TV', 'Channels and the TV guide'),

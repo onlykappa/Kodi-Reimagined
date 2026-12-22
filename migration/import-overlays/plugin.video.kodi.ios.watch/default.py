@@ -83,6 +83,8 @@ def run(argv):
   from ios_onepace import download;download(params);return
  if params.get('action')=='library_remove':
   from ios_remove import run;run(params);return
+ if params.get('action')=='pm_browse':   # Premiumize cloud page > Browse My Files
+  from ios_library import pm_browse;pm_browse(handle,params.get('id',''));return
  if params.get('action')=='library_play':
   from ios_library import play_downloaded;play_downloaded(handle,params);return
  if params.get('action')=='continue':

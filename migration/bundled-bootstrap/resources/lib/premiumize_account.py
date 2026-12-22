@@ -1,0 +1,109 @@
+"""What the Premiumize cloud row and page show about the account (Version 1.1): how much storage is used and when the subscription ends, from Premiumize's own account/info.
+
+Premiumize says how many bytes are used (`space_used`) and when premium ends (`premium_until`, unix time); it does not say a total size, so the page shows "used" and never a made-up
+total. The answer is kept in `premiumize-account.json` in the profile for ten minutes so the Accounts page, which redraws every two seconds, never asks the network; `refresh`
+asks again when it is old. Plain Python: the lookup and the clock are injected."""
+import json
+import os
+import tempfile
+import time
+
+NAME = 'premiumize-account.json'
+KEEP = 600
+
+
+def _path(profile):
+    return os.path.join(str(profile), NAME) if profile else ''
+
+
+def read(profile):
+    """{'account', 'used', 'until', 'at'} as last kept, {} when there is none."""
+    try:
+        with open(_path(profile), 'r', encoding='utf-8') as handle:
+            data = json.loads(handle.read())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write(profile, data):
+    where = _path(profile)
+    try:
+        os.makedirs(os.path.dirname(where), exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(where), prefix='.pmacct-')
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(json.dumps(data))
+        os.replace(tmp, where)
+        return True
+    except OSError:
+        return False
+
+
+def old(profile, now=None, keep=KEEP):
+    now = time.time() if now is None else now
+    at = read(profile).get('at')
+    return not isinstance(at, (int, float)) or now - at > keep
+
+
+def refresh(profile, lookup=None, now=None, force=False):
+    """Ask Premiumize again when the kept answer is old (or `force`). `lookup()` returns account/info's dict. True when something new was kept."""
+    now = time.time() if now is None else now
+    if not force and not old(profile, now):
+        return False
+    try:
+        if lookup is None:
+            import more_stream
+            lookup = more_stream.Premiumize(profile).user
+        data = lookup() or {}
+    except Exception:
+        return False
+    try:
+        used = int(float(data.get('space_used') or 0))
+    except (TypeError, ValueError):
+        used = 0
+    try:
+        until = float(data.get('premium_until') or 0)
+    except (TypeError, ValueError):
+        until = 0
+    return _write(profile, {'account': str(data.get('customer_id') or ''), 'used': used, 'until': until, 'at': now})
+
+
+def forget(profile):
+    try:
+        os.unlink(_path(profile))
+    except OSError:
+        pass
+
+
+def size_text(count):
+    """'12.4 GB', '1.2 TB', '830 MB' (decimal units, as Premiumize shows them)."""
+    try:
+        value = float(count)
+    except (TypeError, ValueError):
+        return ''
+    for unit, size in (('TB', 1e12), ('GB', 1e9), ('MB', 1e6)):
+        if value >= size:
+            number = value / size
+            return ('%.1f %s' % (number, unit)) if number < 100 else ('%d %s' % (round(number), unit))
+    return '%d MB' % round(value / 1e6) if value >= 5e5 else '0 MB'
+
+
+def line(profile):
+    """The green line under 'Premiumize cloud' in Accounts: 'Account 4821 · 12.4 GB used', 'Signed in' while nothing is kept yet."""
+    info = read(profile)
+    if not info or 'used' not in info:
+        return 'Signed in'
+    used = '%s used' % size_text(info.get('used'))
+    return ('Account %s \u00b7 %s' % (info['account'], used)) if info.get('account') else used
+
+
+def until_text(profile):
+    """'premium until 14 Mar 2027' / 'free account' / '' (nothing kept)."""
+    import debrid_expiry
+    info = read(profile)
+    if not info or 'until' not in info:
+        return ''
+    stamp = info.get('until') or 0
+    if stamp > 0:
+        return debrid_expiry.line(True, stamp).replace('expires', 'premium until').replace('expired', 'premium ended')
+    return debrid_expiry.FREE

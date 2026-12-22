@@ -64,13 +64,28 @@ class Route(unittest.TestCase):
         dr.write('premiumize', self.p)
         self.assertEqual(dr.current(self.p, True, False), 'drive')
 
-    def test_the_sheet_of_premiumize_has_the_switch_only_with_drive_signed_in(self):
-        with_switch = ds.service_spec('premiumize', {'premiumize': True}, 'premiumize', '', 'premiumize')
-        self.assertEqual([r['label'] for r in with_switch['rows']], ['Download to Premiumize cloud', 'Sign out'])
-        self.assertTrue(with_switch['rows'][0]['switch'])
+    def test_the_sheet_of_premiumize_is_only_sign_out_now_the_switch_moved_to_where_downloads_go(self):
         self.assertEqual([r['label'] for r in ds.service_spec('premiumize', {'premiumize': True}, 'premiumize')['rows']], ['Sign out'])
 
-    def test_flipping_the_switch_on_the_sheet_saves_it_and_sign_out_still_works(self):
+    def test_where_downloads_go_sheet_ticks_the_place_in_use_and_greys_the_one_not_signed_in(self):
+        spec = dr.route_spec(self.p, True, True)
+        self.assertEqual((spec['heading'], spec['check']), ('Where downloads go', True))
+        self.assertEqual([(r['label'], r['current'], r['inert']) for r in spec['rows']], [('Google Drive', True, False), ('Premiumize cloud', False, False)])
+        only = dr.route_spec(self.p, False, True)
+        self.assertEqual([(r['detail'], r['current'], r['inert']) for r in only['rows']], [('Not signed in', False, True), ('New downloads go here', True, False)])
+        none = dr.route_spec(self.p, False, False)
+        self.assertIn('Sign in', none['sub'])
+        self.assertTrue(all(r['inert'] for r in none['rows']))
+
+    def test_picking_a_place_saves_it_only_when_it_is_signed_in_and_different(self):
+        self.assertEqual(dr.pick(1, self.p, True, True), 'premiumize')
+        self.assertEqual(dr.read(self.p), 'premiumize')
+        self.assertIsNone(dr.pick(1, self.p, True, True))          # already in use
+        self.assertIsNone(dr.pick(0, self.p, False, True))         # Google Drive is not signed in
+        self.assertIsNone(dr.pick(-1, self.p, True, True))         # Cancel
+        self.assertEqual(dr.pick(0, self.p, True, True), 'drive')
+
+    def test_signing_out_of_premiumize_goes_through_the_flow_the_cloud_page_uses(self):
         notes = []
 
         class Ops(object):
@@ -80,23 +95,13 @@ class Route(unittest.TestCase):
             def details(self_):
                 return {}
 
-            def drive_signed(self_):
-                return True
-
             def notify(self_, *a):
                 notes.append(a)
 
             def sign_out(self_, key):
                 notes.append(('out', key))
-
-        def choose(spec, toggle=None):
-            self.assertEqual(spec['rows'][0]['switch'], False)
-            self.assertTrue(toggle(0))          # on: downloads go to Premiumize cloud
-            self.assertEqual(dr.read(self.p), 'premiumize')
-            return 1                            # then Sign out
-        ds.Page(choose, Ops(), self.p).service('premiumize')
+        self.assertTrue(ds.Page(lambda spec, toggle=None: 0, Ops(), self.p).sign_out_flow('premiumize'))
         self.assertIn(('out', 'premiumize'), notes)
-        self.assertTrue(any('Premiumize cloud' in n[1] for n in notes if len(n) > 1 and n[0] == 'info'))
 
 
 class Cloud(unittest.TestCase):

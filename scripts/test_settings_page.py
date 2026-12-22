@@ -21,7 +21,7 @@ class AccountStatus(unittest.TestCase):
   self.assertEqual((s['signed'],s['button'],s['action']),(False,'Sign In','RunScript(script.trakt,action=auth_info)'))
  def test_elementum_umbrella_and_tmdb_have_no_row_any_more(self):
   for gone in ('elementum','umbrella','tmdb'):self.assertNotIn(gone,SVC)
-  self.assertEqual([x['key'] for x in accounts.SERVICES],['alldebrid','torbox','drive','trakt'])
+  self.assertEqual([x['key'] for x in accounts.SERVICES],['alldebrid','torbox','drive','trakt','premiumize'])
  def test_only_signed_in_streaming_services_are_listed(self):
   def lay(*signed):
    states=[{'signed':k in signed,'text':'','button':'' if k in signed else 'Sign In','action':''} for k in ('alldebrid','torbox','drive','trakt')];return accounts.layout(states,[])

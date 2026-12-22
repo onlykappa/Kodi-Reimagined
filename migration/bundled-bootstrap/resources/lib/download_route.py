@@ -1,5 +1,5 @@
 """Where a new download goes when both Google Drive and Premiumize are signed in (Version 1.1, board docs/design/download-routing-mockups.html, approved by the owner 2026-12-22):
-one place at a time, switched on the Premiumize row's sheet (Settings › Accounts › Debrid services) the way the downloads account is picked among several Google Drive accounts.
+one place at a time, picked on the Where downloads go sheet (Settings › Accounts › Where downloads go, and from the Premiumize cloud page) the way the downloads account is picked among several Google Drive accounts.
 Signed in to only one of them, that one is where downloads go and nothing is asked. The saved choice is one word in `download_route.json` in the profile folder. Plain Python: whether
 each is signed in is passed in (host tests), `drive_signed()` reads it on the device."""
 import os
@@ -93,3 +93,23 @@ def switch(word, on, profile, drive, premiumize):
     other = PREMIUMIZE if word == DRIVE else DRIVE
     write(word if on else other, profile)
     return current(profile, drive, premiumize)
+
+
+def route_spec(profile, drive, premiumize):
+    """The Where downloads go sheet: both places, the one in use ticked, a place that is not signed in greyed out ("Not signed in", cannot be picked)."""
+    now = current(profile, drive, premiumize)
+    rows = [{'label': LABEL[w], 'detail': ('New downloads go here' if w == now else 'Signed in') if on else 'Not signed in', 'current': w == now, 'inert': not on}
+            for w, on in ((DRIVE, drive), (PREMIUMIZE, premiumize))]
+    sub = 'New downloads are sent to one place. Streams are not affected.' if (drive or premiumize) else 'Sign in to Google Drive or Premiumize cloud first. Downloads need one of them.'
+    return {'heading': 'Where downloads go', 'sub': sub, 'check': True, 'rows': rows, 'button': 'Done'}
+
+
+def pick(index, profile, drive, premiumize):
+    """The row picked on the sheet: returns the place now in use, or None when nothing changed (a greyed row, Cancel, or the place already in use)."""
+    if not isinstance(index, int) or not 0 <= index < len(WORDS):
+        return None
+    word = WORDS[index]
+    if not (drive if word == DRIVE else premiumize) or word == current(profile, drive, premiumize):
+        return None
+    write(word, profile)
+    return word

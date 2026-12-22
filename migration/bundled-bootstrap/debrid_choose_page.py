@@ -28,7 +28,8 @@ class Ops(object):
   elif key=='torbox':import torbox_account;torbox_account.sign_out(self.profile)
   else:import more_debrid;more_debrid.sign_out(key,self.profile)
   if key=='premiumize':
-   try:import premiumize_library;premiumize_library.forget(self.profile)   # its videos leave the Library with the sign-in
+   try:
+    import premiumize_library,premiumize_account;premiumize_library.forget(self.profile);premiumize_account.forget(self.profile)   # its videos and its storage line leave with the sign-in
    except Exception:pass
   import debrid_expiry;debrid_expiry.forget(key,self.profile)
   self.notify('info','%s signed out'%__import__('debrid_services').NAME[key],'This device no longer holds a key.')

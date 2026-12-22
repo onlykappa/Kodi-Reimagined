@@ -36,6 +36,29 @@ def signed(profile=None):
         return False
 
 
+OPTIONS = 'premiumize-options.json'
+
+
+def shown(profile):
+    """The 'Show in Library' switch on the Premiumize cloud page: on unless the person turned it off."""
+    try:
+        with open(os.path.join(str(profile), OPTIONS), 'r', encoding='utf-8') as handle:
+            return json.loads(handle.read()).get('library') is not False
+    except (OSError, ValueError, AttributeError, TypeError):
+        return True
+
+
+def set_shown(profile, on):
+    where = os.path.join(str(profile), OPTIONS)
+    try:
+        os.makedirs(os.path.dirname(where), exist_ok=True)
+        with open(where, 'w', encoding='utf-8') as handle:
+            handle.write(json.dumps({'library': bool(on)}))
+        return True
+    except OSError:
+        return False
+
+
 def play_url(item_id):
     """The Library's play link for one cloud file; pm_play (the watch add-on) asks Premiumize for the real link when it is pressed."""
     return ME + '?' + urllib.parse.urlencode({'action': 'pm_play', 'id': item_id})
@@ -76,6 +99,26 @@ def scan(api, folders=MAX_FOLDERS, depth=DEPTH):
                 files.append({'id': str(item['id']), 'name': name, 'size': size, 'trail': trail})
     walk(None, [], depth, root=True)
     return files
+
+
+def folder_items(api, folder_id=''):
+    """One folder of My Files for the Browse page: [{'kind': 'folder'|'video', 'id', 'name', 'size'}], folders first, then videos, each in name order. Files that are not videos are left out."""
+    path = '/api/folder/list' + ('?id=' + urllib.parse.quote(str(folder_id), safe='') if folder_id else '')
+    folders, videos = [], []
+    for item in (api.call('GET', path).get('content') or []):
+        name = str(item.get('name') or '')
+        if not item.get('id'):
+            continue
+        if item.get('type') == 'folder':
+            folders.append({'kind': 'folder', 'id': str(item['id']), 'name': name, 'size': 0})
+        elif dl.is_video(name):
+            try:
+                size = int(float(item.get('size') or 0))
+            except (TypeError, ValueError):
+                size = 0
+            videos.append({'kind': 'video', 'id': str(item['id']), 'name': name, 'size': size})
+    key = lambda row: row['name'].lower()
+    return sorted(folders, key=key) + sorted(videos, key=key)
 
 
 # --- names ------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -163,7 +206,7 @@ def files_of(state_dir, now=time.time, fresh=False, stale_ok=False, profile=None
 def listing(kind, state_dir, folder=None, now=time.time, strict=False, fresh=False, stale_ok=False, profile=None, request=None):
     """drivelibrary.listing's twin: (entries, 'premiumize'), or ([], None) when Premiumize is not signed in."""
     profile = profile or state_dir
-    if not signed(profile):
+    if not signed(profile) or not shown(profile):
         return [], None
     return entries(kind, files_of(state_dir, now, fresh, stale_ok, profile, request), folder), ID
 
@@ -171,7 +214,7 @@ def listing(kind, state_dir, folder=None, now=time.time, strict=False, fresh=Fal
 def refresh_stale(state_dir, now=time.time, ttl=TTL, profile=None, request=None):
     """The service's part: scan again when the saved list is older than ttl. Returns ['premiumize'] when it did."""
     profile = profile or state_dir
-    if not signed(profile):
+    if not signed(profile) or not shown(profile):
         return []
     saved = held(state_dir)
     if saved and now() - float(saved.get('time') or 0) < ttl:

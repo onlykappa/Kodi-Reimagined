@@ -1345,6 +1345,7 @@ def drive_uploads(monitor,home,profile):
   while not calm.waitForAbort(10 if not failed else min(300,60*failed)):
    try:
     done=premiumize_library.refresh_stale(state_dir)
+    if premiumize_library.signed(state_dir):__import__('premiumize_account').refresh(state_dir)      # the Accounts row's used space and premium date
     failed=0
     if done:
      log('Library list refreshed from Premiumize cloud')

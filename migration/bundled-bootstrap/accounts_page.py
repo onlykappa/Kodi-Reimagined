@@ -37,6 +37,8 @@ def run():
   except Exception:return []
  def own_signed(key):
   try:
+   if key=='premiumize':
+    import more_token;return more_token.has('premiumize')
    if key=='torbox':
     import torbox_token;return torbox_token.has()
    import debrid_token;return debrid_token.has()
@@ -53,13 +55,22 @@ def run():
   out=[]
   sample=xbmcgui.Window(10000).getProperty('KodiIOS.AccountsSample')   # the rig: 'attention' draws the Google Drive row as Google having refused its sign-in
   for s in accounts.SERVICES:
-   ok=True if s.get('own') else installed(s['addon'])
+   ok=True if (s.get('own') or s.get('pm')) else installed(s['addon'])
    if sample == 'attention' and s.get('drive'):
     out.append(accounts.status(s,True,lambda key:'',[{'name':'Jane Doe'}],drive_signed_out=True));continue
    out.append(accounts.status(s,ok,reader(s['addon']) if ok else (lambda key:''),drive_accounts() if ok and s.get('drive') else (),own=own_signed,
-                              drive_signed_out=signed_out(),own_refused=bool(s.get('own')) and bool(refused(s['key']))))
+                              drive_signed_out=signed_out(),own_refused=bool(s.get('own')) and bool(refused(s['key'])),pm_line=pm_line() if s.get('pm') else ''))
   return out
 
+ def pm_line():
+  try:
+   import premiumize_account;return premiumize_account.line(profile_dir())
+  except Exception:return ''
+ def profile_dir():return xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
+ def debrid_signed():
+  try:
+   import debrid_services;return any(own_signed(k) if k in ('alldebrid','torbox') else __import__('more_token').has(k) for k in debrid_services.ORDER)
+  except Exception:return False
  def choice():
   try:
    import debrid_choice;return debrid_choice.read() or ''
@@ -67,19 +78,29 @@ def run():
 
  class Page(xbmcgui.WindowXMLDialog):
   def onInit(self):
-   self.stop=threading.Event();self.states=[];self.refresh()
+   self.stop=threading.Event();self.states=[];self.refresh();self.asking=False
    threading.Thread(target=self.loop,daemon=True).start()
   def refresh(self):
    self.states=states()
-   props=accounts.properties(self.states,xbmc.getInfoLabel('System.ProfileName'),xbmc.getInfoLabel('System.ProfileThumb'),playlists(),choice())
+   props=accounts.properties(self.states,xbmc.getInfoLabel('System.ProfileName'),xbmc.getInfoLabel('System.ProfileThumb'),playlists(),choice(),debrid_signed())
    for key,value in props.items():self.setProperty(key,value)
   def loop(self):
    # Sign-ins finish in other windows (the add-on's settings, a code on trakt.tv); pick them up when they do.
    monitor=xbmc.Monitor()
    while not page_wait.idle(self.stop,monitor,2):
     if self.stop.is_set():break
-    try:self.refresh()
+    try:self.refresh();self.look()
     except Exception as error:_quiet('accounts_page:54',error)
+  def look(self):
+   # Premiumize cloud: the used space and premium date come from Premiumize itself, asked in the background when the kept answer is old (never on this redraw's own thread)
+   if self.asking or not own_signed('premiumize'):return
+   import premiumize_account
+   if not premiumize_account.old(profile_dir()):return
+   self.asking=True
+   def ask():
+    try:premiumize_account.refresh(profile_dir())
+    finally:self.asking=False
+   threading.Thread(target=ask,daemon=True).start()
   def onAction(self,action):
    if action.getId() in BACK:self.finish()
   def flip(self,n):

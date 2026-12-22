@@ -542,6 +542,28 @@ def play_stream(handle,entry,url,position,total):
  mark_resolved()
  xbmcplugin.setResolvedUrl(handle,True,li)
 
+def pm_browse(handle,folder_id=''):
+ """Browse My Files: one Premiumize folder as a list (folders open, videos play through library_play like the Library's own rows)."""
+ import xbmc,xbmcgui,xbmcplugin,xbmcvfs
+ try:
+  boot_path(xbmcvfs)
+  import premiumize_library as pm
+  api=pm.client(xbmcvfs.translatePath(STATE))
+  items=pm.folder_items(api,folder_id)
+ except Exception as error:
+  xbmc.log('Kodi iOS Premiumize browse failed: '+type(error).__name__,xbmc.LOGWARNING)
+  xbmcgui.Dialog().notification('Premiumize cloud','Could not open this folder. Try again.',xbmcgui.NOTIFICATION_WARNING,4000)
+  xbmcplugin.endOfDirectory(handle,succeeded=False);return
+ for item in items:
+  li=xbmcgui.ListItem(label=item['name'],offscreen=True)
+  if item['kind']=='folder':
+   xbmcplugin.addDirectoryItem(handle,ME+'?'+urllib.parse.urlencode({'action':'pm_browse','id':item['id']}),li,isFolder=True);continue
+  li.setProperty('IsPlayable','true');li.setLabel2('%.1f GB'%(item['size']/1e9) if item['size']>=1e9 else '%d MB'%round(item['size']/1e6))
+  li.getVideoInfoTag().setTitle(item['name'])
+  route=ME+'?'+urllib.parse.urlencode({'action':'library_play','path':pm.play_url(item['id']),'title':item['name'],'kind':'movie','ask':'0','show':'','year':'','season':'0','episode':'0','tmdb_id':'','resume':0,'total':0})
+  xbmcplugin.addDirectoryItem(handle,route,li,isFolder=False)
+ xbmcplugin.setContent(handle,'files');xbmcplugin.endOfDirectory(handle,cacheToDisc=False)
+
 def play_downloaded(handle,params):
  """Resolve a completed copy directly and retain progress in the same history used by Continue Watching."""
  import xbmc,xbmcgui,xbmcplugin,xbmcvfs

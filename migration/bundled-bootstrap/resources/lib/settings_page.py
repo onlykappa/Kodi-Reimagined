@@ -675,6 +675,43 @@ def debrid_services_page(p):
          '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
 
 
+PREMIUMIZE_BASE=9610     # the Premiumize cloud page: row n is button 9610+n
+def premiumize_cloud_page(p):
+ """portrait/IOSPremiumizeCloud.xml for premiumize_cloud_page.py: a storage card (cloud tile, card.name, card.line in green, card.until in grey) over a grouped list of four rows, each one
+ button 9611-9614 (tile, row.n.name / sub, then by row.n.kind: switch = toggle by row.n.on, chevron = row.n.value and a chevron, danger = the name in red). Back is 9001."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(row.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ ids=[PREMIUMIZE_BASE+n for n in range(1,5)];moves=nav([(i,'') for i in ids])
+ kind=lambda n,v:'String.IsEqual(Window().Property(row.%d.kind),%s)'%(n,v)
+ def row(n):
+  tex={1:'row_first.png',4:'row_last.png'}.get(n)
+  back=p.image(S,0,w,h,M+tex,p.SURFACE,border=43) if tex else p.image(S,0,w,h,M+'white.png',p.SURFACE)
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n>1 else ''
+  on=lambda v:'%s + String.IsEqual(Window().Property(row.%d.on),%s)'%(kind(n,'switch'),n,v)
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+back+sep+
+          '<control type="group"><left>%d</left>'%S+
+          '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(PREMIUMIZE_BASE+n,w,h,highlight(p,w,h),nav_xml(p,moves[PREMIUMIZE_BASE+n]))+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE,'left','<visible>!%s</visible>'%kind(n,'danger'))+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',RED,'left','<visible>%s</visible>'%kind(n,'danger'))+
+          p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.label(w-PAD-34-20-300,0,300,h,P(n,'value'),'p_foot',p.GREY,'right','<aligny>center</aligny><scroll>false</scroll><visible>%s</visible>'%kind(n,'chevron'))+
+          p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>%s</visible>'%kind(n,'chevron'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%on('on'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%on('off'))+'</control></control>')
+ ct=160;cx=PAD+ct+38;C=lambda k:'$INFO[Window().Property(card.%s)]'%k
+ card=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,ct+2*PAD)+p.image(S,0,w,ct+2*PAD,M+'white.png',p.SURFACE,border=43)+
+       '<control type="group"><left>%d</left>'%S+p.surface(PAD,PAD,ct,ct,'tile100.png','FFFF375F',28)+p.icon(PAD+30,PAD+30,ct-60,icon_path(p,'cloud.png'),p.WHITE)+
+       p.label(cx,PAD+6,w-cx-PAD,64,C('name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+
+       p.label(cx,PAD+6+64,w-cx-PAD,48,C('line'),'p_foot',GREEN,'left','<scroll>false</scroll>')+
+       p.label(cx,PAD+6+64+48,w-cx-PAD,48,C('until'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+'</control></control>')
+ body=card+spacer(40)+''.join(row(n) for n in range(1,5))+spacer(160)
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Premiumize cloud','')],down='<ondown>%d</ondown>'%ids[0])+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
+
+
 def accounts_page(p):
  """portrait/IOSAccounts.xml (owner-approved mockup docs/design/live-tv-mockups.html, boards 1-2): the profile card, then Streaming (only the services signed in, Add a service,
  and the backup line), Your sources (playlists, Add a playlist) and Storage & History (Google Drive, Trakt)."""
@@ -1317,6 +1354,7 @@ def files(p,read):
       p.FOLDER+'/IOSAccounts.xml':accounts_page(p).encode(),
       p.FOLDER+'/IOSDriveAccounts.xml':drive_accounts_page(p).encode(),
       p.FOLDER+'/IOSDebridServices.xml':debrid_services_page(p).encode(),
+      p.FOLDER+'/IOSPremiumizeCloud.xml':premiumize_cloud_page(p).encode(),
       p.FOLDER+'/IOSDriveAccount.xml':drive_account_page(p).encode(),
       p.FOLDER+'/IOSSection.xml':section_page(p).encode(),
       p.FOLDER+'/IOSSkinList.xml':skin_list_page(p).encode(),

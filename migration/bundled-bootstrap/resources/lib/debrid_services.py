@@ -43,14 +43,11 @@ def after_sign_in(key, signed_before, profile=None):
     return dc.write(WORD[key], profile)
 
 
-def service_spec(key, signed, saved, detail='', route=None):
+def service_spec(key, signed, saved, detail=''):
     """A signed-in service's sheet: who it is and a red Sign out. (The on/off switch on its row replaces the old Use button.)"""
     tint, glyph = LOOK[key]
     now = active(signed, saved)
-    rows = []
-    if route is not None:      # Premiumize with Google Drive also signed in: where new downloads go (download_route.py)
-        rows.append({'label': 'Download to Premiumize cloud', 'detail': 'On: new downloads go to your cloud. Off: they go to Google Drive.', 'switch': route == 'premiumize'})
-    rows += [{'label': 'Sign out', 'detail': 'Removes the key from this device. Nothing in your %s account is deleted.' % NAME[key], 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}]
+    rows = [{'label': 'Sign out', 'detail': 'Removes the key from this device. Nothing in your %s account is deleted.' % NAME[key], 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}]
     return {'heading': NAME[key], 'sub': detail, 'chip': 'Signed in' + (' \u00b7 In use' if key == now else ''), 'chip_kind': 'good', 'tile_tint': tint, 'tile_glyph': glyph,
             'rows': rows, 'button': 'Done'}
 
@@ -148,46 +145,26 @@ class Page(object):
             return
         self.service(key)
 
-    def route_state(self, key):
-        """'premiumize' / 'drive' (where downloads go now) for Premiumize's sheet when both Premiumize and Google Drive are signed in; else None (no switch)."""
-        if key != 'premiumize':
-            return None
-        try:
-            import download_route
-            drive, pm = self.ops.drive_signed(), bool(self.ops.signed().get('premiumize'))
-            return download_route.current(self.profile, drive, pm) if download_route.choosable(drive, pm) else None
-        except Exception:
-            return None
-
-    def flip_route(self):
-        """The switch on Premiumize's sheet: returns True/False for what the switch shows after (on = downloads go to Premiumize cloud)."""
-        import download_route
-        drive, pm = self.ops.drive_signed(), bool(self.ops.signed().get('premiumize'))
-        now = download_route.current(self.profile, drive, pm)
-        after = download_route.switch(download_route.PREMIUMIZE, now != download_route.PREMIUMIZE, self.profile, drive, pm)
-        self.ops.notify('info', 'Downloads go to %s' % download_route.LABEL[after], 'New downloads are sent there now.')
-        return after == download_route.PREMIUMIZE
-
     def service(self, key):
         signed, saved = self.ops.signed(), self.saved()
-        now = active(signed, saved)
-        route = self.route_state(key)
-        spec = service_spec(key, signed, saved, self.ops.details().get(key, ''), route)
-        if route is None:
-            picked = self.choose(spec)
-        else:
-            picked = self.choose(spec, toggle=lambda index: self.flip_route())
-            picked = picked - 1 if isinstance(picked, int) and picked > 0 else -1      # the switch row is index 0; Sign out is the one after it
-        if picked != 0:
+        spec = service_spec(key, signed, saved, self.ops.details().get(key, ''))
+        if self.choose(spec) != 0:
             return
+        self.sign_out_flow(key)
+
+    def sign_out_flow(self, key):
+        """Sign `key` out. When it is the one in use and others are signed in, first ask which one is used next. Returns True when it was signed out."""
+        signed, saved = self.ops.signed(), self.saved()
+        now = active(signed, saved)
         others = [k for k in signed_keys(signed) if k != key]
         if key == now and others:
             pick = self.choose(next_spec(key, others))
             if not isinstance(pick, int) or not 0 <= pick <= len(others):
-                return
+                return False
             self.ops.sign_out(key)
             dc.write(WORD[others[pick]] if pick < len(others) else dc.OFF, self.profile)
-            return
+            return True
         self.ops.sign_out(key)
         if not others:
             dc.write(dc.DEFAULT, self.profile)      # nothing signed in: back to the plain default
+        return True
