@@ -1,5 +1,6 @@
 """Backup playback (roadmap step 7): controlled HLS server, fake player, torrent hash checks. Host tests; no iOS engine or receiver."""
 import hashlib,sys,threading,types,unittest,base64
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(Path(__file__).resolve().parent))
 import backup_playback as b, source_contract as c
@@ -118,8 +119,21 @@ class Kodi(unittest.TestCase):
    def setProperty(s,k,v):s.p[k]=v
   sys.modules['xbmc']=types.SimpleNamespace(Player=P);sys.modules['xbmcgui']=types.SimpleNamespace(ListItem=Item)
   try:
-   k=b.KodiPlayer();k.play('https://a.invalid/m.m3u8',{'X-Token':'1'},30);k.stop()
+   k=b.KodiPlayer();k.play('https://a.invalid/m.m3u8',{'X-Token':'1'},30)
+   with patch.object(b.os,'name','posix'):k.stop()
    self.assertEqual(seen['t'],'https://a.invalid/m.m3u8|X-Token=1');self.assertEqual(seen['i'].p,{'StartOffset':'30.0'});self.assertEqual(k.time(),3.5);self.assertTrue(seen['stop'])
   finally:sys.modules.pop('xbmc',None);sys.modules.pop('xbmcgui',None)
+
+ def test_windows_stop_is_queued_to_kodi_and_never_blocks_the_caller(self):
+  # PC 2026-12-19: Kodi froze inside Player.stop() after an Elementum socket.timeout.
+  calls=[]
+  class P:
+   def stop(s):raise AssertionError('Player.stop() blocks until Kodi\'s player thread is done: not called on Windows')
+  sys.modules['xbmc']=types.SimpleNamespace(Player=P,executebuiltin=lambda c,w=True:calls.append((c,w)))
+  try:
+   k=b.KodiPlayer()
+   with patch.object(b.os,'name','nt'):k.stop()
+   self.assertEqual(calls,[('PlayerControl(Stop)',False)])
+  finally:sys.modules.pop('xbmc',None)
 
 if __name__=='__main__':unittest.main()

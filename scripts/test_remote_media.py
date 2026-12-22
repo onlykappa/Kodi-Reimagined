@@ -215,6 +215,7 @@ class KodiPlays(Broker):
  def setUp(self):
   super().setUp()
   self._kodi=patch.object(remote,'KODI_PLAYBACK',True);self._kodi.start();self.addCleanup(self._kodi.stop)
+  self._direct=patch.object(remote,'DIRECT_ONLY',False);self._direct.start();self.addCleanup(self._direct.stop)
  def test_the_route_is_on_by_default(self):
   # Owner, build 442: no Umbrella stream played. Kodi reads the real link (build 430's route) until proven.
   # ISSUE-300: back on, now that the ISSUE-282 restart loop is fixed and the fallback sees the first answer at once.
@@ -238,6 +239,8 @@ class KodiPlays(Broker):
   nobody=type('Home',(),{'getProperty':lambda _,key:''})()
   self.assertEqual(remote.for_kodi(self.SRC,nobody),self.SRC)
   with patch.object(remote,'KODI_PLAYBACK',False):self.assertEqual(remote.for_kodi(self.SRC,self.home),self.SRC)
+  with patch.object(remote,'DIRECT_ONLY',True):self.assertEqual(remote.for_kodi(self.SRC,self.home),self.SRC)   # Windows: no cache wait, the link plays at once
+  self.assertEqual(remote.DIRECT_ONLY,__import__('os').name=='nt')
  def test_play_on_tv_gets_the_real_link_and_shares_the_cache(self):
   url=remote.for_kodi(self.SRC,self.home);current=self.broker.current
   self.assertEqual(remote.original(url+'|User-Agent=Kodi',self.home),self.SRC)    # never 127.0.0.1 for a TV

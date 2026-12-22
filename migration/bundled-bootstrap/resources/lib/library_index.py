@@ -21,6 +21,7 @@ Rules decided once, here, for every screen:
 counts(index, scope) gives every screen the same numbers. Pure: no Kodi, no network, so it is host-tested against the
 owner's real states.
 """
+import os
 import time
 
 COPYING, CONVERTING, READY, KEPT, PROBLEM, CANCELLED = 'copying', 'converting', 'ready', 'kept', 'problem', 'cancelled'
@@ -57,6 +58,10 @@ def _quality(name):
         return ''
 
 
+def _pc():
+    return os.name == 'nt'
+
+
 def _prep_state(job):
     """(state, reason, problem key) for a video on Drive from its preparation job (None: no job, it is ready as it is)."""
     if not job:
@@ -74,6 +79,8 @@ def _prep_state(job):
         return READY, '', ''
     if status == 'failed':
         return PROBLEM, error or 'Preparation stopped', 'prep:' + source_id
+    if _pc():
+        return READY, '', ''          # the PC never converts (owner 2026-12-20): a video waiting to be prepared plays as it is, so it is Ready
     return CONVERTING, '', ''
 
 
@@ -239,8 +246,8 @@ def shows(index):
     """Every show with episodes on Drive or on their way: [{'key', 'title', 'tmdb', 'seasons': {n: counts}}]."""
     out = {}
     for e in (index or {}).get('videos', []):
-        if e['kind'] != 'episode' or e['state'] == CANCELLED:
-            continue
+        if e['kind'] != 'episode' or e['state'] == CANCELLED or (e['state'] == PROBLEM and e.get('hidden') and not e.get('id')):
+            continue   # the same entries show_rows() and episode_rows() leave out: a show with only those read "0 episodes"
         s = out.setdefault(e['show_key'], {'key': e['show_key'], 'title': e['show'], 'tmdb': e['tmdb'], 'seasons': {}})
         s['tmdb'] = s['tmdb'] or e['tmdb']
         s['seasons'].setdefault(e['season'], None)

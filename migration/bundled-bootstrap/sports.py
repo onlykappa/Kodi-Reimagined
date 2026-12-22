@@ -19,6 +19,7 @@ from sports_routes import available  # noqa: E402,F401  (the page tests and the 
 
 ROUTES = {sp.LIVE: 'sports_live', sp.UPCOMING: 'sports_upcoming', sp.LEAGUES: 'sports_leagues', sp.SEE_ALL: 'sports_upcoming'}
 BACK_KEYS = (9, 10, 92, 110)
+DESK_RELOAD_EVERY = 60   # Windows: seconds between real data reloads while the hub is open
 REFRESH_EVERY = 15   # seconds between the hub's own refreshes while it is open
 ERROR = {'state': 'error', 'sub': 'Not updated', 'err.title': 'Can’t load sports right now',
          'err.text': 'The sports add-ons didn’t answer. Check the connection, then try again.', 'err.button': 'Try again'}
@@ -87,6 +88,45 @@ def props_for(overview, now, offset):
     return props
 
 
+DESK = os.name == 'nt'   # the Windows desktop home (approved board round 3b): one Live Now box with the count, Leagues a plain tile, Refresh button, Finished today
+
+
+def desk_props(props, overview, now, offset):
+    """The desktop wording over the shared properties (the phone's stay as they are)."""
+    out = dict(props)
+    out['dim'] = ''
+    for key in ('up.day', 'up.n', 'up.until'):
+        out[key] = ''
+    live = overview.get('live') or 0
+    if live:
+        out['live.title'] = '%d game%s on' % (live, '' if live == 1 else 's')
+        out['live.detail'] = 'Tap to see them all'
+    else:
+        out['live.detail'] = (props.get('live.detail') or '').rstrip() + (' ' if props.get('live.detail') else '') + 'Tap to open anyway.'
+    out['lg.d1'] = '%s \u00b7 pick one to see only its games' % sm.count_text(overview.get('leagues') or 0, 'league')
+    nxt = overview.get('next_game')
+    if nxt:
+        import sports_rows
+        if nxt.get('home', {}).get('name'):
+            who = '%s v %s' % (sports_rows.team_name(nxt['away']), sports_rows.team_name(nxt['home']))
+        else:
+            who = str(nxt['away'].get('name') or nxt.get('title') or '')
+        out['up.d1'] = 'Next: %s \u00b7 %s' % (who, sm.clock_text(nxt['start'], offset))
+        left = overview.get('today_left') or 0
+        if left:
+            until = sm.until_text(nxt['start'], now)
+            out['up.d2'] = 'Today %s%s' % (sm.count_text(left, 'game'), ' \u00b7 ' + until if until else '')
+            out['up.day'], out['up.n'], out['up.until'] = 'Today', sm.count_text(left, 'game'), until
+        else:
+            out['up.d2'] = 'Next %s' % sm.day_label(nxt['start'], now, offset).lower()
+            out['up.day'], out['up.n'], out['up.until'] = '', '', ''
+    seen = overview.get('live') or overview.get('upcoming') or 0
+    out['seen'] = 'Last seen %s \u00b7 %s' % (time.strftime('%a %b ', time.gmtime(now + offset)) + str(time.gmtime(now + offset).tm_mday), sm.count_text(seen, 'game')) if seen else ''
+    finished = overview.get('finished_today')
+    out['fin.count'] = sm.count_text(finished, 'game') if finished else ''
+    return out
+
+
 KICKOFF_GRACE = 600   # ESPN keeps a game "pre" for a few minutes after kickoff (rig, 2026-11-29: 2:54 after a 1 PM kickoff, four games still pre): it stays in the lists, not gone
 
 
@@ -94,6 +134,14 @@ def up_next(games, now, offset, count=sp.NEXT_ROWS):
     """The games for the hub's Up next: today's games that have not started, soonest first (owner, 2026-11-20: today's only, not every game)."""
     return sorted((g for g in games if g.get('state') == 'upcoming' and g['start'] >= now - KICKOFF_GRACE and sm.day_label(g['start'], now, offset) == 'Today'),
                   key=lambda g: g['start'])[:count]
+
+
+def _badge_letters(team):
+    code = str(team.get('code') or '').strip()
+    if code and code != '???':
+        return code[:4].upper()
+    words = [w for w in str(team.get('short') or team.get('name') or '').replace('-', ' ').split() if w]
+    return (''.join(w[0] for w in words[:3]) or '?').upper()
 
 
 def next_props(games, now, offset, crests=None, count=sp.NEXT_ROWS):
@@ -108,6 +156,10 @@ def next_props(games, now, offset, crests=None, count=sp.NEXT_ROWS):
         row = sports_rows.row_props(game, now, offset, crests, pos)
         for key in sports_rows.KEYS:
             props['next.%d.%s' % (n, key)] = row.get(key, '')
+        if DESK:   # the letters for a team whose crest has not come (a round badge, never an empty ring)
+            props['next.%d.event.code' % n] = str(game.get('league') or '')[:4].upper() if game and row.get('lines') == '2' else ''
+            for side in ('away', 'home'):
+                props['next.%d.%s.code' % (n, side)] = _badge_letters(game[side]) if game and row.get('lines') == '1' else ''
     return props
 
 
@@ -119,6 +171,9 @@ def props_updating(last=None):
                   'live.title': props.get('live.title') or 'Checking what is on', 'live.detail': props.get('live.detail', '')})
     _lines(props, 'up', 'Checking games')
     _lines(props, 'lg', 'Checking leagues')
+    if DESK:   # the last seen data is not shown as live while the answer is on its way (board 3b)
+        props.update({'sub': 'Updating\u2026', 'live.mode': 'idle', 'live.title': 'Updating\u2026', 'dim': 'true',
+                      'live.detail': (props.get('seen') or 'The last answer is being replaced.')})
     return props
 
 
@@ -136,9 +191,15 @@ def load(provider, now=None, offset=None, refresh=False, lap=None):
             if lap:lap('load: upcoming')
             overview['upcoming'] = len([g for g in games if g['start'] >= now - KICKOFF_GRACE])   # the tile says "59 games"
             overview['starting'] = len([g for g in games if now - KICKOFF_GRACE <= g['start'] < now])
+            if DESK:   # board 3b: the Upcoming tile names the next game and counts today's, from the same list (no new request)
+                coming = sorted((g for g in games if g.get('state') == 'upcoming' and g['start'] >= now - KICKOFF_GRACE), key=lambda g: g['start'])
+                overview['next_game'] = coming[0] if coming else None
+                overview['today_left'] = len([g for g in coming if sm.day_label(g['start'], now, offset) == 'Today'])
         except Exception:
             pass
         found = props_for(overview, now, offset)
+        if DESK:
+            found = desk_props(found, overview, now, offset)
         if lap:lap('load: props')
         return found
     except sm.SportsUnavailable:
@@ -168,10 +229,22 @@ def draw_first(page, provider_module, laps=None):
             if props.get('state') != 'ok':
                 return False
             props.update(sf.edit_state(provider))
+            if sf.none_selected(provider):
+                props['fin.count'] = ''   # Windows: with every league off, 'Finished today' would count games the owner turned off
             lap('edit state')
             games = provider.upcoming_games()
             lap('upcoming')
-            props.update(next_props(games, now, sm.device_offset(now)))
+            logos = {}
+            try:      # the crests already saved on the device: the first frame shows them, never the teams' letters first (PC 2026-12-19)
+                import sports_logos
+                import sports_rows
+                import xbmcvfs
+                logos = sports_logos.saved_crests(xbmcvfs.translatePath('special://profile/'), sports_rows.crest_urls(up_next(games, now, sm.device_offset(now))))
+            except Exception:   # noqa: BLE001
+                logos = {}
+            lap('saved crests')
+            props.update(next_props(games, now, sm.device_offset(now), logos))
+            page.logos = logos
             if props.get('edit.summary'):
                 props['sub'] = '%s \u00b7 %s' % (props['edit.summary'], props.get('sub', ''))
             lap('next game')
@@ -201,6 +274,8 @@ def run(args=()):
             try:
                 import sports_warm
                 sports_warm.start(lambda text: xbmc.log('Kodi iOS Sports: ' + text, xbmc.LOGINFO))   # an Up next game opens without waiting for the game page's imports
+                if DESK:   # the first open of Leagues took 2.4 s on a fresh start (a 78 ms reopen): that was the imports and the byte-code compile, so load them while the home is on screen
+                    sports_warm.start(lambda text: xbmc.log('Kodi iOS Sports: ' + text, xbmc.LOGINFO), modules=sports_warm.DESK_MODULES)
             except Exception:
                 pass
             try:   # DEC-082: the Live channels row shows only when a playlist has sports channels
@@ -227,6 +302,7 @@ def run(args=()):
             if sports_fresh.remembered(sports_provider.get()):
                 self.fetch(False)   # last time's answer at once, the real one right behind it
             self.fetch(True)
+            self.reloaded = time.monotonic()
             def refresh_loop():   # the hub keeps itself current: live count, next game, up next (owner: times must be live)
                 import page_wait
                 monitor = xbmc.Monitor()
@@ -234,7 +310,12 @@ def run(args=()):
                 while not page_wait.idle(self.stop, monitor, 1):
                     if time.monotonic() - last >= REFRESH_EVERY:
                         last = time.monotonic()
-                        self.fetch(False)
+                        now = time.monotonic()
+                        if DESK and now - self.reloaded >= DESK_RELOAD_EVERY:   # Windows: the data itself is re-read every minute while the hub is open, so "Updated N min ago" does not age on a page left open (PC test 2026-12-17: 14 min)
+                            self.reloaded = now
+                            self.fetch(True)
+                        else:
+                            self.fetch(False)
             threading.Thread(target=refresh_loop, daemon=True).start()
             if args and args[0] == 'scrolltest':   # started from Settings search ("scroll test"): the hub scrolls itself, part by part (ISSUE-429)
                 def scroll_test():
@@ -253,9 +334,20 @@ def run(args=()):
                     provider = sports_provider.get()
                     props = load(provider, refresh=refresh)
                     props.update(sf.edit_state(provider))
+                    if sf.none_selected(provider):
+                        props['fin.count'] = ''
                     if props.get('state') == 'ok':
                         self.games = provider.upcoming_games()
-                        props.update(next_props(self.games, time.time(), sm.device_offset(time.time()), getattr(self, 'logos', {})))
+                        logos = getattr(self, 'logos', None)
+                        if not logos:      # the first draw: the crests already saved on the device, so they never show as letters first
+                            try:
+                                import sports_logos
+                                import sports_rows
+                                logos = sports_logos.saved_crests(xbmcvfs.translatePath('special://profile/'),
+                                                                  sports_rows.crest_urls(up_next(self.games, time.time(), sm.device_offset(time.time()))))
+                            except Exception:   # noqa: BLE001
+                                logos = {}
+                        props.update(next_props(self.games, time.time(), sm.device_offset(time.time()), logos))
                     if props.get('state') == 'ok' and props.get('edit.summary'):   # "Showing NFL and NBA · Updated just now"
                         props['sub'] = '%s · %s' % (props['edit.summary'], props.get('sub', ''))
                 except Exception as error:   # the page must never stay on "Updating"

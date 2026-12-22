@@ -322,6 +322,27 @@ def skip_arrow(size,stroke):
   return (255,255,255,int(255*hit/16))
  return png(size,size,pixel)
 
+def remote_icon(size=136):
+ """A small TV remote (Playing on TV page): a rounded body outline, one round button and two short keys, from the mockup's 24-unit drawing, white on clear."""
+ u=size/24.0
+ def pixel(x,y):
+  hit=0
+  for i in range(4):
+   for j in range(4):
+    px,py=(x+(i+.5)/4)/u,(y+(j+.5)/4)/u
+    bx,by=px-8,py-2   # body 8 wide, 20 high, corner 3, stroke 2 (drawn centred on the edge: 1 inside, 1 outside)
+    def box(inset):
+     w,h,r=8+inset*2,20+inset*2,3+inset;qx,qy=bx+inset,by+inset
+     if qx<0 or qy<0 or qx>w or qy>h:return False
+     cx=min(max(qx,r),w-r);cy=min(max(qy,r),h-r)
+     return (qx-cx)**2+(qy-cy)**2<=r*r
+    ring=box(1) and not box(-1)
+    dot=(px-12)**2+(py-8)**2<=1.6**2
+    key=any(abs(py-ky)<=1 and 10.5<=px<=13.5 or (px-10.5)**2+(py-ky)**2<=1 or (px-13.5)**2+(py-ky)**2<=1 for ky in (13,16.5))
+    if ring or dot or key:hit+=1
+  return (255,255,255,int(255*hit/16))
+ return png(size,size,pixel)
+
 def glass(size,radius,fill,stroke):
  """Frosted surface: translucent fill with a hairline light edge (iOS materials)."""
  def pixel(x,y):
@@ -484,7 +505,7 @@ def textures():
          'hero_fade.png':fade(lambda t:0 if t<0.3 else ((t-0.3)/0.7)**1.25),
          'poster_mask.png':rounded(POSTER[0],POSTER[1],RADIUS),'qc_card.png':rounded(256,256,96),'qc_track.png':loader_ring(132,20),'qc_arc.png':loader_ring(132,20,290),'qc_box.png':rounded(192,192,62),'qc_box_line.png':outline(192,192,62,7),'qc_tag.png':rounded(64,64,31),'qc_btn.png':rounded(200,200,75),   # the quality card (DEC-102): radii of the mockup at 3.42 units per px
          'card_mask.png':rounded(CARD[0],CARD[1],RADIUS),
-         'thumb_mask.png':rounded(400,225,20),'tile_mask.png':rounded(80,80,18),'dot.png':rounded(24,24,12),'scrub_card.png':scrub_card(470,264,26,5),'skip_arrow.png':skip_arrow(160,8),'knob.png':rounded(48,48,24),'clear48.png':png(4,48,lambda x,y:(0,0,0,0)),
+         'thumb_mask.png':rounded(400,225,20),'tile_mask.png':rounded(80,80,18),'dot.png':rounded(24,24,12),'scrub_card.png':scrub_card(470,264,26,5),'skip_arrow.png':skip_arrow(160,8),'remote.png':remote_icon(136),'pill_6.png':rounded(6,6,3),'knob.png':rounded(48,48,24),'clear48.png':png(4,48,lambda x,y:(0,0,0,0)),
          'white.png':png(4,4,lambda x,y:(255,255,255,255)),'play.png':triangle(64),'airplay.png':player_osd.airplay_png(png),'ring.png':ring(132,7),'circle_line.png':circle_line(132,12),
          # Capsules per height: 9-slice borders of h/2 keep the ends perfectly round at any width.
          **{'pill_%d.png'%h:rounded(h,h,h/2) for h in CAPSULES},

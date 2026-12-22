@@ -36,10 +36,39 @@ class Pick(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_play_hands_kodi_the_picked_quality_and_watch_retries_the_menu_before_another_source(self):
         s = (ROOT / 'migration/bundled-bootstrap/live.py').read_text()
-        self.assertIn('live_hls.pick(card[\'url\'])', s)
+        self.assertIn('live_hls.pick(card[\'url\'], seen=seen)', s)
         self.assertIn('xbmc.Player().play(picked or card[\'url\'], item)', s)
         self.assertIn("if card.get('picked'):\n        urls.insert(1, card['url'])", s)
         self.assertIn("if n == 0 and card.get('picked'):", s)
+
+
+SEPARATE = ('#EXTM3U\n#EXT-X-VERSION:5\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",URI="sub/p.m3u8?t=1"\n'
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Description",URI="ad/a.m3u8?t=1"\n'
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",DEFAULT=YES,URI="en/a.m3u8?t=1"\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=900000,SUBTITLES="subs",AUDIO="audio"\n900/p.m3u8?t=1\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=3321280,SUBTITLES="subs",AUDIO="audio"\n3321/p.m3u8?t=1\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=6500000,SUBTITLES="subs",AUDIO="audio"\n6500/p.m3u8?t=1\n')
+
+
+class Trim(unittest.TestCase):
+    def test_a_master_with_separate_sound_is_cut_to_one_quality_and_its_default_track(self):
+        text = h.trim(SEPARATE, 'https://a.tv/x/master.m3u8?jwt=1')
+        self.assertEqual(text.count('#EXT-X-STREAM-INF'), 1)
+        self.assertEqual(text.count('#EXT-X-MEDIA'), 1)
+        self.assertIn('https://a.tv/x/en/a.m3u8?t=1', text)
+        self.assertIn('https://a.tv/x/3321/p.m3u8?t=1', text)
+        self.assertNotIn('SUBTITLES', text)
+        self.assertNotIn('Description', text)
+
+    def test_what_cannot_be_cut_is_left_alone(self):
+        self.assertEqual(h.trim('#EXTM3U\n#EXTINF:6,\nseg.ts\n', 'https://a.tv/m.m3u8'), '')
+        text = SEPARATE.replace('URI="en/a.m3u8?t=1"', '').replace('URI="ad/a.m3u8?t=1"', '')
+        self.assertEqual(h.trim(text, 'https://a.tv/m.m3u8'), '')
+
+    def test_pick_hands_back_what_it_read(self):
+        seen = []
+        h.pick('https://a.tv/m.m3u8', reader=lambda u: (SEPARATE, u), seen=seen)
+        self.assertEqual(seen, [(SEPARATE, 'https://a.tv/m.m3u8')])
 
 
 if __name__ == '__main__':

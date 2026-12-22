@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlsplit
 
 
 class Proxy:
-    def __init__(self, address, headers, session=None):
+    def __init__(self, address, headers, session=None, lan=None):   # lan: this PC's address on the home network, so a TV (Play on TV, Windows) can read the proxy; None keeps it on loopback only
         if session is None:
             import requests
             session = requests.Session()
@@ -33,9 +33,9 @@ class Proxy:
                 owner.serve(self, False)
             def do_HEAD(self):
                 owner.serve(self, True)
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server = ThreadingHTTPServer(('0.0.0.0' if lan else '127.0.0.1', 0), Handler)
         self.server.daemon_threads = True
-        self.base = 'http://127.0.0.1:%d' % self.server.server_port
+        self.base = 'http://%s:%d' % (lan or '127.0.0.1', self.server.server_port)
         self.url = self.register(address, 'm3u8')
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

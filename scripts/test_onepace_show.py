@@ -91,7 +91,7 @@ class Tracking(unittest.TestCase):
             notes, logs, now = [], [], [5000.0]
             net = Net()
             self.assertEqual(show.check(tmp, net, lambda t, x: notes.append((t, x)), logs.append, lambda: now[0]), []); self.assertEqual(notes, [])
-            state = json.loads((Path(tmp) / show.FOLDER / show.STATE).read_text())
+            state = json.loads((Path(tmp) / show.FOLDER / show.STATE).read_text(encoding="utf-8"))
             self.assertEqual((state['arcs'], state['episodes'], state['last_error']), (3, 8, ''))
             state['signature']['romance-dawn'] = [3, 3]; del state['signature']['thriller-bark']
             (Path(tmp) / show.FOLDER / show.STATE).write_text(json.dumps(state))
@@ -106,13 +106,13 @@ class Tracking(unittest.TestCase):
             net.down = True
             self.assertEqual(show.check(tmp, net, lambda t, x: notes.append(t), logs.append), []); self.assertEqual(notes, [])
             self.assertTrue(any('could not be read' in l for l in logs))
-            self.assertIn('OSError', json.loads((Path(tmp) / show.FOLDER / show.STATE).read_text())['last_error'])
+            self.assertIn('OSError', json.loads((Path(tmp) / show.FOLDER / show.STATE).read_text(encoding="utf-8"))['last_error'])
     def test_a_failing_notice_does_not_stop_the_check(self):
         with tempfile.TemporaryDirectory() as tmp:
             net = Net(); show.check(tmp, net)
-            path = Path(tmp) / show.FOLDER / show.STATE; state = json.loads(path.read_text()); state['signature']['romance-dawn'] = [1, 1]; path.write_text(json.dumps(state))
+            path = Path(tmp) / show.FOLDER / show.STATE; state = json.loads(path.read_text(encoding="utf-8")); state['signature']['romance-dawn'] = [1, 1]; path.write_text(json.dumps(state))
             def boom(t, x): raise RuntimeError('x')
-            self.assertTrue(show.check(tmp, net, boom, lambda text: None)); self.assertEqual(json.loads(path.read_text())['signature']['romance-dawn'], [4, 4])
+            self.assertTrue(show.check(tmp, net, boom, lambda text: None)); self.assertEqual(json.loads(path.read_text(encoding="utf-8"))['signature']['romance-dawn'], [4, 4])
     def test_the_service_loop_waits_checks_and_stops(self):
         class Monitor:
             def __init__(self): self.n = 0
@@ -133,7 +133,7 @@ class Search(unittest.TestCase):
             self.assertEqual(show.search_rows(q), [], q)
     def test_the_search_list_puts_it_first_in_tv_shows(self):
         import ios_search
-        text = (OVERLAY / 'resources/lib/ios_search.py').read_text()
+        text = (OVERLAY / 'resources/lib/ios_search.py').read_text(encoding="utf-8")
         self.assertIn("mine = onepace_show.search_rows(query, profile)", text); self.assertIn("found['tv'] = mine + (found.get('tv') or [])", text)
 
 
@@ -146,7 +146,7 @@ class Menus(unittest.TestCase):
         for bad in (m.action('download', 'movie', 1, 1), m.action('download', 'episode', '', 1), m.action('japanese', 'season', 1, ''), m.action('x', 'episode', 1, 1)):
             self.assertEqual(bad, '')
     def test_addon_xml_wires_both_items_and_keeps_other_downloads_off_one_pace(self):
-        text = (BOOT / 'addon.xml').read_text()
+        text = (BOOT / 'addon.xml').read_text(encoding="utf-8")
         self.assertIn('library="onepace_download_menu.py"', text); self.assertIn('library="onepace_japanese_menu.py"', text)
         first = text[text.index('library="download.py"'):text.index('library="choose_source.py"')]
         self.assertIn('!String.Contains(ListItem.FolderPath,plugin.video.kodi.ios.watch/?action=onepace)', first)   # the Elementum Download item steps aside
@@ -194,7 +194,7 @@ class Sluggish(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             net = Net(); self.assertEqual(len(show.seasons(tmp, net, stale_ok=True)[0]), 3); self.assertEqual(net.calls, 1)   # no copy at all: the site is read
     def test_the_routes_and_the_service_use_it(self):
-        text = (OVERLAY / 'resources/lib/ios_onepace.py').read_text(); self.assertEqual(text.count('stale_ok=True'), 3)
+        text = (OVERLAY / 'resources/lib/ios_onepace.py').read_text(encoding="utf-8"); self.assertEqual(text.count('stale_ok=True'), 3)
     def test_an_arc_pick_updates_the_page_instead_of_going_up_and_across(self):
         # ISSUE-507, now through the season menu (ISSUE-516): One Pace goes straight into the arc, every other show goes up one page and across; `replace` would clear the history
         import importlib.util
@@ -206,7 +206,7 @@ class Sluggish(unittest.TestCase):
         self.assertNotIn('replace', ''.join(menu.after('library', arc, 0) + menu.after('tmdb', other, 0)))
     def test_a_season_page_keeps_play_and_download(self):
         # ISSUE-509 (owner log cb100bd2, IMG_0771): opening a season hid Play and Download on every streaming show
-        text = (LIB / 'portrait.py').read_text()
+        text = (LIB / 'portrait.py').read_text(encoding="utf-8")
         self.assertIn("STREAM_EP='Container.Content(episodes) + !'+DOWNLOADED_SHOW", text)
         self.assertIn("play_visible='Container.Content(seasons) | [Container.Content(episodes) + '+DOWNLOADED_SHOW+'] | ['+STREAM_EP+']'", text)
         self.assertIn('PlayMedia($ESCINFO[Container(52).ListItemAbsolute(0).FileNameAndPath])', text)
@@ -239,7 +239,7 @@ class Pages(unittest.TestCase):
             net = Net(); found, error = show.seasons(tmp, net, lambda: 1001.0)
             self.assertEqual((net.calls, len(found)), (1, 3))
     def test_the_show_page_reads_the_arc_name_and_downloads_through_our_route(self):
-        text = (LIB / 'portrait.py').read_text()
+        text = (LIB / 'portrait.py').read_text(encoding="utf-8")
         self.assertIn('Portrait_Chip_Label"><value condition="!String.IsEmpty(ListItem.Property(KodiIOS.ChipLabel))">', text)
         self.assertIn('<value condition="!String.IsEmpty(Container(50).ListItem.Property(KodiIOS.ChipLabel))">$INFO[Container(50).ListItem.Property(KodiIOS.ChipLabel)]', text)
         self.assertIn("action=onepace_download&season=$INFO[Container(50).ListItem.Season]", text)
@@ -312,7 +312,7 @@ class Plugin(unittest.TestCase):
         k = self.run_route({'action': 'onepace_play', 'season': '1', 'episode': '99'})
         self.assertEqual(k.resolved[0][0], False); self.assertIn('not available', k.notes[0])
     def test_the_routes_are_in_the_plugin(self):
-        text = (OVERLAY / 'default.py').read_text()
+        text = (OVERLAY / 'default.py').read_text(encoding="utf-8")
         for needle in ("action')=='onepace'", "action')=='onepace_play'", "action')=='onepace_download'"): self.assertIn(needle, text)
 
 

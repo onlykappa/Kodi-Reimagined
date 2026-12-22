@@ -14,6 +14,7 @@ States (the state file `peer-download.json`, read by notices.downloads for Libra
   downloading  data arrives: the engine's own row takes over (notices.downloads reads /torrents/list)
   failed       nothing started: the reason, kept ten minutes so Library status can say it
 """
+import os
 import json
 import time
 import urllib.parse
@@ -52,6 +53,38 @@ def usable(ranked):
         return out
 
 
+PACK_FACTOR = 3            # an episode's torrent more than 3x the usual single-episode size is a pack
+PACK_FLOOR = 3 * 1024 ** 3  # never call anything under 3 GB a pack by size alone (a 4K episode can be 2-3 GB)
+
+
+def looks_like_pack(name, season=None, episode=None):
+    """True when a release name is a season or series pack rather than one episode. PC 2026-12-19: a search row for The Office S02E01 listed 1.1 GB and was a 23 GB
+    pack in the engine; 'Add all files' would have fetched all of it."""
+    import re
+    text = ' %s ' % re.sub(r'[._\-\[\]()]+', ' ', str(name or '')).lower()
+    if re.search(r' s\d{1,2} ?e\d{1,3} ?(?:-|to|e) ?e?\d{1,3} ', text):        # S02E01-E06, S02E01E02
+        return True
+    if re.search(r' s\d{1,2} ?e\d{1,3} ', text) or re.search(r' \d{1,2}x\d{2,3} ', text):
+        return False                                                        # one episode named as such
+    return bool(re.search(r' (complete|season|seasons|pack|collection|series) ', text) or re.search(r' s\d{1,2}(?: ?- ?s?\d{1,2})? ', text))
+
+
+def pack_limit(rows):
+    """Bytes above which an episode's torrent counts as a pack: PACK_FACTOR x the median size of the single-episode rows, at least PACK_FLOOR."""
+    sizes = sorted(float(r.get('size') or 0) for r in rows if float(r.get('size') or 0) > 0 and not looks_like_pack(r.get('name')))
+    middle = sizes[len(sizes) // 2] if sizes else 0
+    return max(PACK_FLOOR, PACK_FACTOR * middle)
+
+
+def for_one_episode(rows, log=None):
+    """The rows an episode download may try: no pack by name, none listed bigger than pack_limit. Says how many were left out."""
+    limit = pack_limit(rows)
+    kept = [r for r in rows if not looks_like_pack(r.get('name')) and float(r.get('size') or 0) <= limit]
+    if log and len(kept) != len(rows):
+        log('peer download: %d of %d versions left out: season packs (by name, or bigger than %.1f GB)' % (len(rows) - len(kept), len(rows), limit / 1024 ** 3))
+    return kept, limit
+
+
 # ---- the engine ----------------------------------------------------------------------------------------------------------------------------------------------------
 
 def _num(row, *names):
@@ -66,9 +99,13 @@ def _num(row, *names):
 
 
 def normal(row):
-    """One /torrents/list entry -> {id, name, progress, status, rate (bytes/s), size, seeders, peers, connected}. The field names beyond id/name/progress/status/size_bytes/download_rate
-    are not verified against the engine (the log line `peer download: engine fields` names the ones it sent), so several spellings are read."""
-    return {'id': str(row.get('id') or '').lower(), 'name': str(row.get('name') or ''), 'progress': _num(row, 'progress', 'total_progress'),
+    """One /torrents/list entry -> {id, name, progress, status, rate (bytes/s), size, seeders, peers, connected}. The engine's fields, read live on the PC 2026-12-19: added_time
+    download_rate (KB/s) id name peers peers_total progress ratio seed_time seed_time_limit seeders seeders_total seeding_time size size_bytes status status_code time_ratio
+    total_download total_upload upload_rate. `peers` / `seeders` are the connected ones, the *_total ones those the swarm knows."""
+    progress = _num(row, 'progress', 'total_progress')
+    if str(row.get('status') or '').lower() in ('stalled', 'queued', 'checking', 'finding') and not _num(row, 'total_download', 'download_rate'):
+        progress = 0.0      # PC 2026-12-19: a row just added reads 100 % "Stalled" before its file list is known; that is no data
+    return {'id': str(row.get('id') or '').lower(), 'name': str(row.get('name') or ''), 'progress': progress,
             'status': str(row.get('status') or ''), 'rate': _num(row, 'download_rate') * 1024, 'size': _num(row, 'size_bytes', 'size'),
             'seeders': _num(row, 'seeders', 'num_seeds', 'seeds'), 'peers': _num(row, 'peers', 'num_peers'),
             'connected': _num(row, 'peers_connected', 'connected_peers', 'active_peers')}
@@ -99,8 +136,10 @@ class Engine:
         return [normal(r) for r in rows or () if isinstance(r, dict)]
 
     def start(self, magnet):
-        """Hand the magnet to the engine's download route. The request answers when the file list is known (or its own 60 s wait is over), so it runs beside the loop."""
-        url = self.base + '/download?uri=' + urllib.parse.quote(magnet, safe='')
+        """Add the magnet to the engine with every file wanted: /torrents/add?uri=...&all=1, what Elementum's own web page calls for "Add all files". PC 2026-12-19
+        (VPN on, a live swarm): /download only answers 302 to plugin://plugin.video.elementum/play?background=true&uri=..., which urllib cannot follow, so no torrent was ever
+        added and every try ended "no file list after 40 s". With /torrents/add the row was there and data arrived within 2 s. Runs beside the loop."""
+        url = self.base + '/torrents/add?uri=' + urllib.parse.quote(magnet, safe='') + '&all=1'
 
         def work():
             try:
@@ -157,6 +196,35 @@ def read(path, clock=time.time):
     return data if data.get('stage') in ('finding', 'failed') else {}
 
 
+ADDED_NAME = 'peer-downloads-added.json'
+ADDED_KEEP = 200
+
+
+def added_path(state_path):
+    return state_path.parent / ADDED_NAME
+
+
+def remember_added(path, info_hash):
+    """The info hashes of the peer downloads this app started (newest last, at most ADDED_KEEP). Kept on the PC only, never logged."""
+    if not info_hash:
+        return
+    hashes = [h for h in added(path) if h != info_hash] + [info_hash]
+    try:
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(hashes[-ADDED_KEEP:]), encoding='utf-8')
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
+def added(path):
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    return [str(h).lower() for h in data if isinstance(h, str)] if isinstance(data, list) else []
+
+
 def cancel_path(path):
     return path.with_suffix('.cancel')
 
@@ -189,8 +257,9 @@ def line_of(data):
 
 # ---- the loop ------------------------------------------------------------------------------------------------------------------------------------------------------
 
-def watch(engine, found, began, clock, sleep, cancel, patience, state=None, log=None):
-    """Wait on one swarm. -> STARTED (data arrives), NONE (nothing in time), CANCELED or ENGINE_DOWN, and a one-word reason."""
+def watch(engine, found, began, clock, sleep, cancel, patience, state=None, log=None, most=0):
+    """Wait on one swarm. -> STARTED (data arrives), NONE (nothing in time), CANCELED or ENGINE_DOWN, and a one-word reason. With `most` (bytes, an episode), a torrent the
+    engine says is bigger is a pack whatever its name or listed size said: NONE at once, before it is called started (the caller drops it with its files)."""
     meta_at = None
     last_answer = clock()
     while True:
@@ -209,6 +278,8 @@ def watch(engine, found, began, clock, sleep, cancel, patience, state=None, log=
         if row is not None:
             if meta_at is None:
                 meta_at = now
+            if most and row['size'] > most:
+                return NONE, 'a season pack (%.1f GB) for one episode' % (row['size'] / 1024 ** 3)
             if row['progress'] > 0 or row['rate'] > 0:
                 return STARTED, 'data arriving'
         if state is not None:
@@ -223,7 +294,7 @@ def watch(engine, found, began, clock, sleep, cancel, patience, state=None, log=
         sleep(POLL)
 
 
-def run(candidates, engine, state, magnet_of, cancel=lambda: False, clock=time.monotonic, sleep=time.sleep, log=None, title='', note=None):
+def run(candidates, engine, state, magnet_of, cancel=lambda: False, clock=time.monotonic, sleep=time.sleep, log=None, title='', note=None, most=0):
     """Try the swarms in order. -> (kind, item): STARTED with the row whose data arrives, else NONE / CANCELED / ENGINE_DOWN / UNSUPPORTED.
     `magnet_of(item)` -> the magnet text (trackers included). `state` is a State; `note(text)` is the one-line log."""
     rows = list(candidates or ())[:MAX_TRIES]
@@ -250,13 +321,15 @@ def run(candidates, engine, state, magnet_of, cancel=lambda: False, clock=time.m
         patience = {'meta': DEAD_WAIT if item.get('dead') else METADATA_WAIT}
         began = clock()
         engine.start(magnet_of(item))
-        kind, reason = watch(engine, found, began, clock, sleep, lambda: cancel() or cancel_requested(state.path), patience, state, log)
+        kind, reason = watch(engine, found, began, clock, sleep, lambda: cancel() or cancel_requested(state.path), patience, state, log, most)
         if note:
             note('peer download: try %d of %d (%s) %s: %s' % (number, len(rows), item.get('quality') or '?', kind, reason))
         if kind == STARTED:
             if note and engine.fields:
                 note('peer download: engine fields ' + ' '.join(engine.fields))
             state.clear()           # the engine's own row (notices.downloads) is the one Library status shows from here
+            if os.name == 'nt':
+                remember_added(added_path(state.path), found)   # Windows: Elementum's "Keep downloading?" is answered Yes only for these (file_pick.rpc_confirm)
             return STARTED, item
         engine.drop(found)
         last, why = kind, reason
@@ -276,7 +349,8 @@ def run(candidates, engine, state, magnet_of, cancel=lambda: False, clock=time.m
 def _failed_words(kind, why):
     if kind == ENGINE_DOWN:
         return 'The download engine did not answer. Try again in a moment.'
-    return "Couldn't find anyone sharing it. A VPN can block people from reaching this phone: try another version, or sign in to AllDebrid."
+    device = 'PC' if os.name == 'nt' else 'phone'      # PC 2026-12-20: the toast on Windows said "this phone"
+    return "Couldn't find anyone sharing it. A VPN can block people from reaching this %s: try another version, or sign in to AllDebrid." % device
 
 
 # ---- the phone: Download with nothing signed in -------------------------------------------------------------------------------------------------------------------
@@ -308,7 +382,14 @@ def for_library(path=None, clock=time.time):
     if data.get('stage') != 'finding':
         return []
     title, line, speed = line_of(data)
-    return [{'id': data.get('id', ''), 'title': title, 'progress': 0, 'paused': False, 'sent': 0, 'total': 0, 'rate': 0, 'eta_s': 0, 'line': line, 'speed': speed, 'finding': True}]
+    row = {'id': data.get('id', ''), 'title': title, 'progress': 0, 'paused': False, 'sent': 0, 'total': 0, 'rate': 0, 'eta_s': 0, 'line': line, 'speed': speed, 'finding': True}
+    try:
+        import peer_view
+        if peer_view.windows():
+            row['peer_line'] = peer_view.finding_line(data)      # Windows board: 'Finding peers · version 2 of 5 · 6 found so far'
+    except Exception:
+        pass
+    return [row]
 
 
 def start_one(values, deps=None):
@@ -319,7 +400,7 @@ def start_one(values, deps=None):
     import own_download
     import own_pipeline
     try:
-        choose, close, how = own_download._chooser(values, deps)
+        choose, close, how = own_download._chooser(values, deps, verb='peers' if os.name == 'nt' else 'download')
     except Exception as error:
         own_pipeline.line(log, 'peer download card: not opened (%s)' % type(error).__name__)
         choose, close, how = None, (lambda: None), {'sheet': None}
@@ -379,8 +460,14 @@ def _download(order, request, values, deps, cancel, log):
             return ENGINE_DOWN, _failed_words(ENGINE_DOWN, '')
     title = _label(request, values)
     state = deps.get('state') or State(state_path())
+    limit = 0
+    if request.get('media_type') == 'episode':      # one episode never fetches a season: packs are left out, and one the engine shows is too big is dropped
+        order, limit = for_one_episode(order, log=lambda text: own_pipeline.line(log, text))
+        if not order:
+            own_pipeline.line(log, 'peer download result=none why=only_packs')
+            return NONE, 'Only whole-season versions were found, not this episode on its own.'
     kind, item = run(order, engine, state, lambda it: direct_stream.magnet_with_trackers(_hash(it), it), cancel=cancel,
-                     clock=deps.get('clock') or time.monotonic, sleep=deps.get('sleep') or time.sleep, note=lambda text: own_pipeline.line(log, text), title=title)
+                     clock=deps.get('clock') or time.monotonic, sleep=deps.get('sleep') or time.sleep, note=lambda text: own_pipeline.line(log, text), title=title, most=limit)
     own_pipeline.line(log, 'peer download result=%s' % kind)
     if kind == STARTED:
         return STARTED, 'Downloading from peers'

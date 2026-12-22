@@ -72,7 +72,7 @@ def queue_snapshot(profile, now=None):
     model = work_state.current(profile, now)
     state = work_state.align(prepare_downloads.snapshot(profile), model)   # build 193: the status model
     state = prepare_downloads.apply_to(state, prepare_downloads.pending_requests(profile), now)
-    view = prepare_downloads.library_view(state, now=lambda: now)
+    view = prepare_downloads.library_view(state, now=lambda: now, pc_ready=os.name == 'nt')   # the PC never converts: a waiting video is Ready there
     import library_rows
     view=library_rows.with_model(view,model)
     return lt.queue_view(view, now=now)

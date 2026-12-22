@@ -6,6 +6,7 @@ checked list in one small file in the profile. own_play reads it (or waits for i
 when the page closes, the focus moves, a video starts or Kodi quits, so a search never runs in the background of anything else. A saved list is good for FRESH seconds.
 
 Pure apart from the profile file: the search, the debrid pool and the clock are injected. Never stores links, tokens or magnets: only what the search returned."""
+from file_lock import replace as atomic_replace
 import json
 import os
 import threading
@@ -77,7 +78,7 @@ class Store(object):
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with open(target + '.tmp', 'w', encoding='utf-8') as handle:
                 json.dump({'entries': entries}, handle, default=str)
-            os.replace(target + '.tmp', target)
+            atomic_replace(target + '.tmp', target)
             return True
         except (OSError, TypeError, ValueError):
             return False

@@ -7,6 +7,7 @@ same list with that account first, so uploads, the AllDebrid copies, the Library
 
 The choice is the account's id in drive-target.json. A missing, removed or unreadable choice means the first account, as before.
 """
+from file_lock import replace as atomic_replace
 import json
 import os
 
@@ -52,7 +53,7 @@ def set_target(account_id, path=None, was=None):
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(data, handle)
-    os.replace(tmp, path)
+    atomic_replace(tmp, path)
 
 
 def legacy(path=None):

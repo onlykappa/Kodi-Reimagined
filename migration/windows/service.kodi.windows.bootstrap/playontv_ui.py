@@ -1,0 +1,1016 @@
+"""Play on TV, the pages and the flow (IOSWinPlayOnTV.xml and IOSWinPlayOnTVNow.xml, drawn by migration/windows/ui/playontv.py). Compatible with Kodi's embedded Python 3.8.
+
+Flow: look for TVs (airplay_client.Helper, pyatv in the add-on's own Python 3.11) -> choose one -> PIN when the TV has none saved -> connecting (ring, three steps) -> the Now page that plays,
+pauses and skips on the TV -> Stop or Watch on this PC. Window properties pt.* carry the text the skin shows; the card follows pt.state (search, choose, pin, connect, error).
+Nothing is logged but counts, timings and error names (no TV names, addresses, PINs or keys). Unproven on a real TV until the PC tester confirms it (docs/ISSUES.md ISSUE-WIN-130).
+"""
+import json
+import os
+import sys
+import threading
+import time
+
+try:
+    import queue
+except ImportError:   # pragma: no cover (Python 2 names are never used by Kodi 21)
+    import Queue as queue
+
+SCAN_SECONDS = 6
+CARD_FILE, NOW_FILE = 'IOSWinPlayOnTV.xml', 'IOSWinPlayOnTVNow.xml'
+SEARCH_CANCEL, CHOOSE_CANCEL, ROWS, PIN_CANCEL, STOP, PRIMARY, SECONDARY = 9701, 9710, (9711, 9712, 9713, 9714, 9715), 9720, 9730, 9741, 9742
+TRACK, THUMB = 9717, 9718      # the scroll bar of the TV list (migration/windows/ui/playontv.py)
+TRACK_TOP, TRACK_HEIGHT, TRACK_X = 180, 5 * 96 - 8, 820 - 28
+WHEEL_UP, WHEEL_DOWN, MOVE_UP, MOVE_DOWN = 104, 105, 3, 4
+PAUSE, WATCH, END = 9812, 9821, 9822
+FILL = 9804
+BAR_LEFT, BAR_WIDTH = 820, 940   # migration/windows/ui/playontv.py RX, RW
+CANCELS = (SEARCH_CANCEL, CHOOSE_CANCEL, PIN_CANCEL, STOP, SECONDARY)
+NUMBER_0 = 58          # ACTION_NUMBER_0 .. ACTION_NUMBER_9
+BACKSPACE = 80
+ACTIONS_BACK = (9, 10, 92)
+MOVE_LEFT, MOVE_RIGHT = 1, 2
+ACTIONS_PAUSE = (12, 68, 79, 229)   # Pause (the Space key), Play, Player Play, PlayPause (media keys)
+PIN_MODELS = ('appletv', 'audioaccessory', 'gen2', 'gen3', 'gen4', 'homepod')    # Apple TV and HomePod ask for a PIN the first time; the PIN is asked before a long preparation, not after it
+
+
+SLOW_WHY = {
+    'off': 'Outline bolt: the slow method. The fast method is switched off, so it prepares the whole file first.',
+    'too_slow': 'Outline bolt: the slow method. This PC converts slower than the video plays, so it prepares the whole file first.',
+    'prepared': 'Outline bolt: the slow method. This video was already being prepared in the background, so it finishes that file first.',
+}
+FAST_LINE = 'Green bolt: this is the fast method. The TV starts in seconds.'
+
+
+def method_props(maker):
+    """pt.bolt (fast | slow | '') and pt.why for the Preparing card (approved board v4, 2026-12-19): the green bolt while pieces feed the TV as they are made, the outline bolt and its real
+    reason for the whole-file route. Nothing for a video sent as it is (no converter)."""
+    if maker is None or not hasattr(maker, 'cancelled'):
+        return {'pt_bolt': '', 'pt_why': ''}
+    try:
+        kind, why = maker.method() if callable(getattr(maker, 'method', None)) else ('slow', 'prepared' if getattr(maker, 'adopt', None) else 'off')
+    except Exception:   # noqa: BLE001
+        return {'pt_bolt': '', 'pt_why': ''}
+    if kind == 'fast':
+        return {'pt_bolt': 'fast', 'pt_why': FAST_LINE}
+    return {'pt_bolt': 'slow', 'pt_why': SLOW_WHY.get(why, SLOW_WHY['off'])}
+
+
+def asks_pin(model):
+    """True for an Apple TV or HomePod. The scan gives pyatv's model name ('DeviceModel.AppleTV4KGen3', 'DeviceModel.Gen4K'), not the raw 'AppleTV14,1': PC 2026-12-18, the
+    check looked for 'AppleTV' at the start, never matched, and an unpaired Apple TV 4K was asked for its PIN only after 4.4 min of preparing (the send then failed)."""
+    low = str(model or '').lower().replace(' ', '').replace('devicemodel.', '')
+    return low.startswith(PIN_MODELS)
+LIVE_HOURS = 4      # a live link has no end of its own: the page stops it after this long (the TV is told to stop, the PC goes back)
+STOP_LIMIT = 3.0               # Stop closes when the TV confirms or after this long (board E)
+SETTLE = 0.45                  # a drag is sent to the TV this long after the handle last moved
+DEFAULT_TINT = 'FF3A2A10'
+
+ERRORS = {
+    'notv': ('No TV found', 'The TV must be on and on the same Wi-Fi as this PC (not a guest network). If Windows asks, choose Allow.', 'Search again', 'Close'),
+    'badpin': ('That PIN did not work', 'Check the 4 digits on the TV and try again.', 'Enter PIN', 'Cancel'),
+    'failed': ('Could not play on %s', 'The TV did not start the video. It keeps playing on this PC.', 'Try again', 'Close'),
+    'unsupported': ('This video cannot be sent yet', 'It comes through the app in a way a TV cannot reach. Videos downloaded to this PC and Drive movies can be sent.', 'Close', ''),
+    'weblink': ('This web link cannot be sent yet', 'The TV asked this PC to fetch the link for it, which is not supported yet. Videos on this PC, Drive movies and Apple streams can be sent.', 'Close', ''),
+    'nohelper': ('AirPlay is not ready', 'This build could not start its AirPlay part. Please tell the tester what it says in the log.', 'Close', ''),
+}
+
+
+def clock(seconds):
+    """'38:12', or '1:02:53' from an hour up; blank for an unknown time."""
+    if seconds is None:
+        return ''
+    seconds = max(0, int(seconds))
+    hours, rest = divmod(seconds, 3600)
+    return '%d:%02d:%02d' % (hours, rest // 60, rest % 60) if hours else '%d:%02d' % (rest // 60, rest % 60)
+
+
+def percent(position, total):
+    try:
+        return max(0.0, min(100.0, 100.0 * float(position) / float(total))) if total else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+PREPARING = 'Preparing the video for the TV'
+HEARTBEAT = 30      # seconds between two heartbeat lines while a video plays
+
+
+def heartbeat_line(since_playing, device_state, kind, now, last, seconds):
+    """One line for the log every HEARTBEAT seconds while the TV plays: time since playing, state, the kind of source ('relay', 'file', 'url'; never a title, address or name), and for the
+    relay the bytes served so far, the requests, where the last one started, the speed since the last line and the errors since then (counts and timings only)."""
+    state = {'loading': 'buffering', 'playing': 'playing', 'paused': 'paused'}.get(str(device_state), str(device_state or 'unknown'))
+    text = 'heartbeat: %d s since playing, %s, source %s' % (since_playing, state, kind or 'unknown')
+    if now:
+        last = last or {}
+        text += ', relay served %.0f MB, %d requests, last range from byte %d, %.1f MB/s, %d errors since the last line' % (
+            now['bytes'] / 1048576.0, now['requests'], now['last'], (now['bytes'] - last.get('bytes', 0)) / 1048576.0 / max(seconds, 1), now['errors'] - last.get('errors', 0))
+    return text
+
+
+LENGTH_UNKNOWN = 'Getting the length…'
+
+
+def now_props(position, total, device_state, facts, live=False):
+    """The Now page's text: pt.bar 1 with time played and '-time left' once the TV named the length (boards A-C); without a length the bar slides and only the time played shows
+    (board F); 'Preparing the video for the TV' in place of the facts while it loads and nothing is known."""
+    if live:      # a live link has no length (the TV names a short window as one): no bar, no times, the page says Live
+        return {'pt.bar': '0', 'pt.live': '1', 'pt.at': '', 'pt.left': '', 'pt.facts': facts}
+    known = bool(total) and position is not None
+    loading = str(device_state or '') in ('loading', '')
+    return {'pt.bar': '1' if known else '0', 'pt.at': clock(position) if position is not None else '',
+            'pt.left': '-' + clock(max(0, total - position)) if known else '', 'pt.facts': PREPARING if loading and position is None else facts}
+
+
+def drag_props(target, total):
+    """Board B: while the handle is dragged the bubble and the left time show where the TV will jump to, the right time what will be left."""
+    return {'pt.drag': '1', 'pt.target': clock(target), 'pt.at': clock(target), 'pt.left': '-' + clock(max(0, total - target))}
+
+
+def step(position, total, seconds):
+    """The position 10 s on or back (never before 0, never past the end)."""
+    position = float(position or 0) + seconds
+    return max(0.0, min(position, float(total))) if total else max(0.0, position)
+
+
+def bubble_x(left, width, bubble, target, total):
+    """Where the time bubble goes so its middle sits over the handle (kept on the bar)."""
+    fraction = max(0.0, min(1.0, float(target) / float(total))) if total else 0.0
+    return int(round(left + fraction * width - bubble / 2.0))
+
+
+def fill_width(position, total, width=BAR_WIDTH):
+    """Pixels of the played part of the bar: the share of the length played, clamped to the track, 0 when the length or the position is not known."""
+    if not total or position is None:
+        return 0
+    share = max(0.0, min(1.0, float(position) / float(total)))
+    return 0 if share == 0 else max(6, int(round(share * width)))      # at least the two 3 px round ends of the 6 px track, so the cap never draws squashed
+
+
+def scrolled(offset, step, total, size=5):
+    """The first row shown after moving the list `step` rows (-1 up, +1 down): never before the first TV, never past the last one, and 0 when everything fits."""
+    return max(0, min(offset + step, max(0, total - size)))
+
+
+def thumb_box(offset, total, size=5, top=180, height=5 * 96 - 8, minimum=40):
+    """(top, height) of the scroll bar's thumb inside the track: its size is the share of the list on screen, its place is how far down the list is."""
+    if total <= size:
+        return top, height
+    thumb = max(minimum, int(height * size / float(total)))
+    return top + int((height - thumb) * offset / float(total - size)), thumb
+
+
+def device_props(devices, saved, offset=0, size=5):
+    """The window properties of the choose list: the `size` TVs from row `offset` in pt.n1.. , 'ready' when a key is saved for the TV, else 'pin'; pt.more is 1 when the list scrolls."""
+    props = {'pt.more': '1' if len(devices) > size else '0'}
+    devices = devices[offset:offset + size]
+    for k in range(1, size + 1):
+        item = devices[k - 1] if k <= len(devices) else None
+        props['pt.n%d' % k] = item['name'] if item else ''
+        props['pt.s%d' % k] = ('ready' if item['id'] in saved else 'pin') if item else ''
+    return props
+
+
+def pin_step(digits, action):
+    """The PIN so far after a key: ('digit', 0-9) adds one (at most four), ('back', None) removes the last one."""
+    kind, value = action
+    if kind == 'digit' and len(digits) < 4:
+        return digits + str(value)
+    if kind == 'back':
+        return digits[:-1]
+    return digits
+
+
+def needs_pin(reply):
+    name = str(reply.get('error') or '').lower()
+    return not reply.get('ok') and ('auth' in name or 'credential' in name or 'pair' in name or 'pair' in str(reply.get('text')).lower())
+
+
+def facts_line(year, quality):
+    return ' · '.join(str(x) for x in (year, quality) if x)
+
+
+H264_FILE = 'h264_receivers.json'     # device ids of receivers that did not play a copied HEVC picture (this PC only, never in Git)
+NEVER_PLAYED = []                     # now_page notes here that the TV never started playing
+
+
+def _h264_ids(profile):
+    try:
+        with open(os.path.join(profile, H264_FILE), encoding='utf-8') as handle:
+            return list(json.load(handle))
+    except (OSError, ValueError):
+        return []
+
+
+def wants_h264(profile, device):
+    """This receiver gets an H.264 picture: a third-party model (airplay_convert.third_party) or one remembered after it did not play the copied picture."""
+    if device.get('id') in _h264_ids(profile):
+        return True
+    try:
+        import airplay_convert
+        return airplay_convert.third_party(device.get('model'))
+    except Exception:
+        return False
+
+
+def remember_h264(profile, device_id, log=None):
+    ids = _h264_ids(profile)
+    if device_id and device_id not in ids:
+        ids.append(device_id)
+        os.makedirs(profile, exist_ok=True)
+        with open(os.path.join(profile, H264_FILE), 'w', encoding='utf-8') as handle:
+            json.dump(ids, handle)
+        if log:
+            log('this TV did not play the copied picture: next time it gets H.264')
+
+
+def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', length=0, stats=None, kind='', pressed=None, game=None):
+    """Open the card and walk the flow for one video address. Returns when the person is done (the video keeps playing on the TV only while the Now page is open)."""
+    import xbmc
+    import xbmcgui
+    import xbmcaddon
+    import xbmcvfs
+    import airplay_client
+    log = log or (lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO))
+    pressed = pressed or time.monotonic()
+    stamp = lambda: '+%.1f s' % (time.monotonic() - pressed)   # every timeline line says how long after the press it is (owner: the whole life of a send in the log)
+    log('timeline %s: pressed, source %s' % (stamp(), kind or 'unknown'))
+    here = xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.windows.bootstrap').getAddonInfo('path'))
+    skin_path = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
+    profile = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/')
+    keys_file = os.path.join(profile, 'airplay_keys.json')
+    helper = airplay_client.Helper(here, log=lambda text: log(text))
+    served = []
+    events = queue.Queue()
+    shown = {}
+
+    def keys():
+        try:
+            with open(keys_file, encoding='utf-8') as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return {}
+
+    def save_key(identifier, credentials):
+        found = keys()
+        found[identifier] = credentials
+        os.makedirs(profile, exist_ok=True)
+        with open(keys_file, 'w', encoding='utf-8') as handle:
+            json.dump(found, handle)
+
+    class Card(xbmcgui.WindowXMLDialog):
+        def onClick(self, control):
+            events.put(('click', control))
+
+        def onAction(self, action):
+            aid = action.getId()
+            if aid in (WHEEL_UP, WHEEL_DOWN):
+                events.put(('scroll', 1 if aid == WHEEL_DOWN else -1))
+            elif aid in (MOVE_UP, MOVE_DOWN) and self.getFocusId() == (ROWS[-1] if aid == MOVE_DOWN else ROWS[0]):
+                events.put(('scroll', 1 if aid == MOVE_DOWN else -1))      # on the last or first row the list moves one TV (the focus is put back by the flow)
+            if aid in ACTIONS_BACK:
+                events.put(('cancel', None))
+            elif NUMBER_0 <= aid <= NUMBER_0 + 9:
+                events.put(('pin', ('digit', aid - NUMBER_0)))
+            elif aid == BACKSPACE:
+                events.put(('pin', ('back', None)))
+
+    card = Card(CARD_FILE, skin_path, 'Default', '1080i')
+
+    def say(**props):
+        for key, value in props.items():
+            card.setProperty(key.replace('_', '.'), str(value))
+
+    def wait(match):
+        """The next event for which match(kind, value) returns something; ('cancel', None) always wins."""
+        while True:
+            kind, value = events.get()
+            if kind == 'cancel':
+                return None
+            found = match(kind, value)
+            if found is not None:
+                return found
+
+    def error(kind, tv=''):
+        title, text, primary, secondary = ERRORS[kind]
+        log('timeline %s: failed (%s)' % (stamp(), kind))
+        say(pt_title=title % tv if '%s' in title else title, pt_text=text, pt_primary=primary, pt_secondary=secondary, pt_state='error')
+        card.setFocusId(PRIMARY)
+        return wait(lambda k, v: ('primary' if v == PRIMARY else 'secondary') if k == 'click' and v in (PRIMARY, SECONDARY) else None) == 'primary'
+
+    def stage(number, title, text):
+        say(pt_stage=number, pt_title=title, pt_text=text, pt_state='connect')
+        card.setFocusId(STOP)
+
+    def ask_pin(device):
+        begun = helper.call({'cmd': 'pair_begin', 'id': device['id']})
+        log('pair begin: %s' % ('ok' if begun.get('ok') else '%s' % begun.get('error')))
+        if not begun.get('ok'):
+            return False
+        digits = ''
+        say(pt_d1='', pt_d2='', pt_d3='', pt_d4='', pt_pos=0, pt_state='pin')
+        card.setFocusId(PIN_CANCEL)
+        began = time.monotonic()
+        while len(digits) < 4:
+            got = wait(lambda k, v: v if k == 'pin' else (('cancel', None) if k == 'click' and v == PIN_CANCEL else None))
+            if got is None or got == ('cancel', None):
+                helper.call({'cmd': 'pair_cancel'})
+                return None
+            digits = pin_step(digits, got)
+            say(pt_d1=digits[0:1], pt_d2=digits[1:2], pt_d3=digits[2:3], pt_d4=digits[3:4], pt_pos=min(len(digits), 3))
+        log('PIN entered after %.0f s' % (time.monotonic() - began))
+        done = helper.call({'cmd': 'pair_pin', 'pin': digits})
+        if done.get('paired'):
+            save_key(device['id'], done.get('credentials'))
+            log('pairing worked')
+            return True
+        log('pairing did not work: %s' % done.get('error'))
+        return False
+
+    cache = []
+    making = threading.Lock()
+    early = {}
+
+    def link_for():
+        """The address the TV gets: `url` itself, or what it returns (the relay starts only now, after a TV was chosen; one per play)."""
+        if not callable(url):
+            return url
+        with making:      # the early start (begin_early) and the pick never make it twice
+            if not cache:
+                cache.append(url())
+            return cache[0]
+
+    def preparing(box):
+        def make():
+            try:
+                box['link'] = link_for()
+            except Exception as err:   # noqa: BLE001
+                box['error'] = err
+        worker = threading.Thread(target=make, name='kodi-windows-play-on-tv-prepare')
+        worker.daemon = True
+        worker.start()
+        return worker
+
+    def begin_early():
+        """Owner 2026-12-18 ('could be quicker'): the TV search took 6-9 s and the video was only started after the pick. A converter whose picture does not depend on the TV (TS pieces:
+        an HEVC picture is made H.264 for every TV) starts at the press, so the first pieces are made while the TVs are searched. Backing out stops it as before (start() -> stop())."""
+        maker = getattr(url, '__self__', None)
+        try:
+            ok = kind == 'convert' and maker is not None and callable(getattr(maker, 'early', None)) and maker.early()
+        except Exception:   # noqa: BLE001
+            ok = False
+        if ok:
+            log('timeline %s: preparing the video while the TVs are searched' % stamp())
+            early['box'] = {}
+            early['worker'] = preparing(early['box'])
+
+    def link_for_cancellable(maker):
+        """link_for() on a worker thread, so Stop (or Back) on the card works while the video is being prepared (owner 2026-12-15, build 154: Stop did nothing for as long as the file took,
+        because this thread was the one waiting for it). False when the person backed out: the converter is told to stop and its download and ffmpeg end."""
+        if cache or not callable(url):
+            return link_for()
+        if early.get('worker') is not None:
+            box, worker = early.pop('box'), early.pop('worker')      # the run started at the press: wait for that one (a later retry, after cache is cleared, makes a new one)
+        else:
+            box = {}
+            worker = preparing(box)
+        while worker.is_alive():
+            show_method(maker)      # a run found too slow turns the bolt to the outline one while the card is up
+            try:
+                kind_, value = events.get(timeout=0.25)
+            except queue.Empty:
+                continue
+            if kind_ == 'cancel' or (kind_ == 'click' and value in CANCELS):
+                log('timeline %s: stopped while the video was being prepared' % stamp())
+                if maker is not None and hasattr(maker, 'cancelled'):
+                    maker.cancelled.set()
+                    process = getattr(maker, 'process', None)
+                    if process is not None and process.poll() is None:
+                        try:
+                            process.kill()
+                        except Exception:   # noqa: BLE001
+                            pass
+                return False
+        if 'error' in box:
+            raise box['error']
+        return box.get('link')
+
+    def show_method(maker):
+        props = method_props(maker)
+        if props != shown.get('method'):
+            shown['method'] = props
+            say(**props)
+            log('timeline %s: method %s%s' % (stamp(), props['pt_bolt'] or 'none', (' (%s)' % props['pt_why']) if props['pt_bolt'] == 'slow' else ''))
+
+    def start(device):
+        """True when the TV started the video. Pairs first when the TV asks; None when the person backed out."""
+        if kind == 'convert':
+            stage(1, 'Preparing for your TV', 'Making the video TV friendly. This can take a minute.')
+        else:
+            stage(1, 'Connecting to your TV', 'Please wait.')
+        log('timeline %s: TV picked, sending' % stamp())   # with the relay's and the helper's lines this is the whole way from the pick to the picture (PC #139)
+        if kind == 'convert' and not keys().get(device['id']) and asks_pin(device.get('model')):
+            # Owner 2026-12-15, build 154 (fresh data, no saved pairing): the movie was prepared for 25 minutes and only then did the Apple TV ask for its PIN. It is asked first now.
+            log('timeline %s: this TV needs a PIN and none is saved: pairing before the video is prepared' % stamp())
+            paired = ask_pin(device)
+            while paired is False:
+                if not error('badpin'):
+                    return None
+                paired = ask_pin(device)
+            if paired is None:
+                return None
+            stage(1, 'Preparing for your TV', 'Making the video TV friendly. This can take a minute.')
+        maker = getattr(url, '__self__', None)       # the converter's start: tell it what this receiver needs
+        if kind == 'convert':
+            show_method(maker)
+        if maker is not None and hasattr(maker, 'h264'):
+            maker.h264 = wants_h264(profile, device)
+            if maker.h264:
+                log('this TV gets an H.264 picture')
+        link = link_for_cancellable(maker)
+        if link is False:
+            return None
+        log('timeline %s: relay or address ready' % stamp())
+        if link is None:
+            log('start: no address to send')
+            return False
+        reply = helper.call({'cmd': 'start', 'id': device['id'], 'url': link, 'link': web, 'length': length, 'since': time.monotonic() - pressed, 'credentials': keys().get(device['id'])}, wait=60)
+        tried_pin = False
+        while needs_pin(reply):
+            if tried_pin and not error('badpin'):
+                return None
+            tried_pin = True
+            paired = ask_pin(device)
+            if paired is None:
+                return None
+            if not paired:
+                continue
+            stage(2, 'Sending to %s' % device['name'], 'Please wait.')
+            reply = helper.call({'cmd': 'start', 'id': device['id'], 'url': link, 'link': web, 'length': length, 'since': time.monotonic() - pressed, 'credentials': keys().get(device['id'])}, wait=60)
+        if not reply.get('ok'):
+            log('start failed: %s' % reply.get('error'))
+            if reply.get('error') == 'WebLink':
+                error('weblink')
+                return None
+            if maker is not None and getattr(maker, 'copied_hevc', False):
+                remember_h264(profile, device['id'], log)       # a copied HEVC picture did not start: "Try again" sends H.264
+                cache[:] = []
+            return False
+        log('timeline %s: connected, the TV took the video' % stamp())
+        stage(2, 'Sending to %s' % device['name'], 'Please wait.')
+        time.sleep(0.6)
+        stage(3, 'Starting on %s' % device['name'], 'The picture is coming up.')
+        time.sleep(0.9)
+        return True
+
+    def flow():
+        picked = None
+        try:
+            if url is None:
+                log('not sendable (see the line before)')
+                error('unsupported')
+                return
+            begin_early()
+            if not helper.start():
+                said = helper.ready or {}
+                log('library did not load: %s' % said.get('error'))
+                error('nohelper')
+                return
+            while picked is None:
+                say(pt_state='search')
+                card.setFocusId(SEARCH_CANCEL)
+                scan = helper.call({'cmd': 'scan', 'timeout': SCAN_SECONDS}, wait=SCAN_SECONDS + 20)
+                devices = (scan.get('devices') or []) if scan.get('ok') else []
+                log('scan: %d TVs' % len(devices))
+                log('timeline %s: TV found' % stamp()) if devices else None
+                if not devices:
+                    if error('notv'):
+                        continue
+                    return
+                top = [0]
+
+                def rows_shown():
+                    say(pt_count=len(devices), **device_props(devices, keys(), top[0]))
+                    if len(devices) > len(ROWS):
+                        at, height = thumb_box(top[0], len(devices))
+                        try:
+                            card.getControl(THUMB).setPosition(TRACK_X, at)
+                            card.getControl(THUMB).setHeight(height)
+                        except Exception:
+                            pass
+                rows_shown()
+                say(pt_state='choose')   # the names first, then the card: it never draws empty rows (PC #133 photo)
+                xbmc.sleep(150)
+                card.setFocusId(ROWS[0])
+
+                def pick(k, v):
+                    if k == 'scroll':
+                        moved = scrolled(top[0], v, len(devices))
+                        if moved != top[0]:
+                            top[0] = moved
+                            rows_shown()
+                        card.setFocusId(ROWS[-1] if v > 0 else ROWS[0])
+                        return None
+                    if k == 'click' and v in ROWS and top[0] + ROWS.index(v) < len(devices):
+                        return ('row', top[0] + ROWS.index(v))
+                    return ('cancel', None) if k == 'click' and v == CHOOSE_CANCEL else None
+                got = wait(pick)
+                if got is None or got[0] == 'cancel':
+                    return
+                device = devices[got[1]]
+                result = start(device)
+                if result is None:
+                    return
+                if result:
+                    picked = device
+                elif not error('failed', device['name']):
+                    return
+            shown['device'] = picked
+        except Exception as err:
+            log('failed: %s' % type(err).__name__)
+        finally:
+            card.close()
+
+    thread = threading.Thread(target=flow, name='kodi-windows-play-on-tv')
+    thread.daemon = True
+    thread.start()
+    card.doModal()
+    events.put(('cancel', None))
+    thread.join(5)
+    del card
+    device = shown.get('device')
+    if device is None:
+        helper.stop()
+        return
+    del NEVER_PLAYED[:]
+    now_page(helper, device, name, poster, facts, tint, skin_path, log, local, stats, kind, stamp, game)
+    maker = getattr(url, '__self__', None)
+    if NEVER_PLAYED and maker is not None and getattr(maker, 'copied_hevc', False):
+        remember_h264(profile, device.get('id'), log)
+    helper.stop()
+
+
+def now_page(helper, device, name, poster, facts, tint, skin_path, log, local='', stats=None, kind='', stamp=lambda: '', game=None):
+    """The Playing on TV page (round 2, boards A-F). Every press is put on a worker thread, so the page answers at once; Watch on this PC and Stop show their busy state before any
+    call to the TV. The PC player is paused while the TV plays and resumed at the TV's position by Watch on this PC."""
+    import xbmc
+    import xbmcgui
+    state = {'paused': False, 'run': True, 'position': None, 'total': None, 'drag_at': 0.0, 'target': None, 'busy': '', 'reason': 'page closed'}
+    jobs = queue.Queue()
+    player = xbmc.Player()
+    if player.isPlayingVideo() and not xbmc.getCondVisibility('Player.Paused'):
+        player.pause()   # one picture at a time: the PC waits while the TV plays
+        log('PC player paused while the TV plays')
+
+    class Now(xbmcgui.WindowXMLDialog):
+        def onClick(self, control):
+            if state['busy']:
+                return
+            if control == PAUSE:
+                jobs.put(('pause', None))
+            elif control == WATCH:
+                busy('watch', 'Opening at %s on this PC' % (clock(state['position']) if state['position'] is not None else 'the same point'))
+            elif control == END:
+                busy('stop', 'Stopping on %s' % device['name'])
+
+        def onAction(self, action):
+            aid = action.getId()
+            if state['busy']:
+                return
+            if aid in ACTIONS_BACK:
+                busy('stop', 'Stopping on %s' % device['name'])
+            elif aid in ACTIONS_PAUSE:
+                jobs.put(('pause', None))
+
+    page = Now(NOW_FILE, skin_path, 'Default', '1080i')
+    shown_props = {}
+    lock = threading.Lock()
+
+    def show(props):
+        with lock:
+            for key, value in props.items():
+                if shown_props.get(key) != value:   # a setProperty takes Kodi's graphics lock: write only what changed
+                    shown_props[key] = value
+                    page.setProperty(key, value)
+
+    show({'pt.tv': device['name'], 'pt.name': name, 'pt.poster': poster, 'pt.facts': facts, 'pt.paused': '0', 'pt.at': '', 'pt.left': '', 'pt.bar': '0', 'pt.drag': '0',
+          'pt.busy': '', 'pt.status': '', 'pt.target': '',
+          'pt.tint': tint or xbmc.getInfoLabel('Window(Home).Property(Fanart_Color1)') or DEFAULT_TINT})
+
+    def busy(kind, status):
+        """Boards D and E: the busy face and its line at once (before anything is sent), then the work on the worker thread."""
+        state['busy'] = kind
+        state['reason'] = {'watch': 'Watch on this PC pressed', 'stop': 'Stop pressed'}.get(kind, kind)
+        show({'pt.status': status, 'pt.busy': kind})
+        jobs.put((kind, None))
+
+    def watch_here():
+        """Board D: the PC player opens at the TV's position while the TV is told to stop, in parallel."""
+        began = time.monotonic()
+        position = state['position']
+        stopper = threading.Thread(target=lambda: helper.call({'cmd': 'end'}, wait=6), name='kodi-windows-play-on-tv-end')
+        stopper.daemon = True
+        stopper.start()
+        try:
+            if player.isPlayingVideo():
+                if position is not None:
+                    player.seekTime(float(position))
+                if xbmc.getCondVisibility('Player.Paused'):
+                    player.pause()
+            elif local:
+                item = xbmcgui.ListItem(name)
+                if position:
+                    item.setProperty('StartOffset', str(int(position)))
+                player.play(local, item)
+            log('watch on this PC: the PC player resumed in %.1f s' % (time.monotonic() - began))
+        except Exception as err:
+            log('watch on this PC: %s' % type(err).__name__)
+        page.close()
+        stopper.join(STOP_LIMIT)
+        log('watch on this PC: the TV was told to stop (%.1f s)' % (time.monotonic() - began))
+
+    def stop_here():
+        """Board E: close when the TV confirms the stop, or after 3 s at the most."""
+        began = time.monotonic()
+        stopper = threading.Thread(target=lambda: helper.call({'cmd': 'end'}, wait=6), name='kodi-windows-play-on-tv-end')
+        stopper.daemon = True
+        stopper.start()
+        stopper.join(STOP_LIMIT)
+        log('stop: %s after %.1f s' % ('the TV confirmed' if not stopper.is_alive() else 'closed without the TV', time.monotonic() - began))
+        page.close()
+
+    def worker():
+        while state['run']:
+            try:
+                kind, value = jobs.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if kind == 'pause':
+                reply = helper.call({'cmd': 'remote', 'action': 'toggle'}, wait=8)   # the helper decides from the TV's own state (PC #139: a stale button state sent 'pause' to a paused TV)
+                if reply.get('ok'):
+                    state['paused'] = reply.get('did') == 'pause'
+                    show({'pt.paused': '1' if state['paused'] else '0'})
+            elif kind == 'watch':
+                watch_here()
+                return
+            elif kind == 'stop':
+                stop_here()
+                return
+
+    beat = {'since': None, 'last': 0.0, 'stats': stats() if stats else None}
+
+    def poll():
+        opened = time.monotonic()
+        while state['run']:
+            if kind == 'live' and time.monotonic() - opened > LIVE_HOURS * 3600 and not state['busy']:
+                state['reason'] = 'the live limit (%d hours) was reached' % LIVE_HOURS
+                log('live: stopped after %d hours (the limit)' % LIVE_HOURS)
+                stop_here()
+                return
+            if not state['busy']:
+                reply = helper.call({'cmd': 'state'}, wait=10)
+                if state['busy']:
+                    continue
+                if reply.get('ok') and reply.get('ended'):
+                    state['reason'] = 'the TV ended the video'
+                    log('the TV ended the video')
+                    page.close()
+                    return
+                if reply.get('ok'):
+                    position, total = reply.get('position'), reply.get('total')
+                    state['total'] = None if kind == 'live' else (total or None)
+                    state['position'] = position
+                    show(now_props(position, total, reply.get('device_state'), facts, live=(kind == 'live')))
+                    if total and position is not None:
+                        try:
+                            page.getControl(FILL).setWidth(fill_width(position, total))
+                        except Exception:
+                            pass
+                    now = time.monotonic()
+                    if str(reply.get('device_state')) == 'failed' and not state.get('failed'):
+                        state['failed'] = True
+                        state['reason'] = 'the TV could not play the video'
+                        log('the TV took the video but cannot play it')
+                        show({'pt.status': 'This TV could not play the video. Press Stop to go back.'})
+                    if str(reply.get('device_state')) == 'playing' and beat['since'] is None:
+                        beat['since'] = beat['last'] = now
+                        log('timeline %s: playing' % stamp())
+                    if beat['since'] is not None and now - beat['last'] >= HEARTBEAT:
+                        seen = stats() if stats else None
+                        log('timeline %s: %s' % (stamp(), heartbeat_line(now - beat['since'], reply.get('device_state'), kind, seen, beat['stats'], now - beat['last'])))
+                        beat['last'], beat['stats'] = now, seen
+                    if str(reply.get('device_state')) in ('paused', 'playing'):
+                        paused = str(reply.get('device_state')) == 'paused'
+                        if paused != state['paused']:
+                            state['paused'] = paused
+                            show({'pt.paused': '1' if paused else '0'})
+            time.sleep(1)
+
+    threads = [threading.Thread(target=worker, name='kodi-windows-play-on-tv-do'), threading.Thread(target=poll, name='kodi-windows-play-on-tv-now')]
+    if game:      # a live game: the teams, logos, score and clock on the page (sports_now; docs/design/windows-sports-now-mockups.html)
+        import sports_now
+        show(sports_now.static_props(game))
+
+        def logos():
+            try:
+                import xbmcvfs
+                sports_now.fetch_logos(game, xbmcvfs.translatePath('special://profile/'), lambda key, path: show({'pt.s.' + key: path}), log)
+            except Exception as err:
+                log('game card: logos failed (%s)' % type(err).__name__)
+        threads.append(threading.Thread(target=logos, name='kodi-windows-play-on-tv-logos'))
+        threads.append(threading.Thread(target=lambda: sports_now.loop(game, show, lambda: state['run'], log), name='kodi-windows-play-on-tv-score'))
+    for thread in threads:
+        thread.daemon = True
+        thread.start()
+    page.doModal()
+    state['run'] = False
+    threads[0].join(STOP_LIMIT + 1)
+    if beat['since'] is None and 'ressed' not in str(state['reason']):      # the person pressing Stop early is not the TV failing
+        NEVER_PLAYED.append(1)
+    log('timeline %s: ended after %s, reason: %s' % (stamp(), ('%d s of playing' % (time.monotonic() - beat['since'])) if beat['since'] is not None else 'never playing', state['reason']))   # the last line of every send
+    del page
+
+
+def classify(path):
+    """What can be sent of the file Kodi is playing: ('file', path) a file on this PC, ('url', address) a web link a TV can reach, or ('none', '') anything else (the app's own loopback proxy,
+    plugin routes, special:// and library addresses)."""
+    path = str(path or '')
+    low = path.lower()
+    if low.startswith(('http://', 'https://')):
+        host = low.split('/')[2].split('@')[-1].split(':')[0]
+        if host in ('127.0.0.1', 'localhost', '::1', '[::1]'):
+            return ('relay', path)      # the app's own loopback servers (the Drive proxy, the stream broker): the relay reads them with Range requests and the TV reads the relay
+        return ('url', path)
+    if '://' in path:
+        return ('none', '')
+    return ('file', path) if os.path.isfile(path) else ('none', '')
+
+
+def _shared_paths():
+    """Puts the shared library folder and the add-on root on the path (a script run by RunScript does not have them): sports_hls_proxy, hls_bridge, tracks.py."""
+    import xbmcvfs
+    folder = ''
+    for base in ('special://home/addons/service.kodi.ios.bootstrap/resources/lib', 'special://xbmc/addons/service.kodi.ios.bootstrap/resources/lib'):
+        folder = xbmcvfs.translatePath(base)
+        if os.path.isdir(folder) and folder not in sys.path:
+            sys.path.insert(0, folder)
+    root = os.path.dirname(folder)
+    while root and os.path.basename(root) != 'service.kodi.ios.bootstrap' and os.path.dirname(root) != root:
+        root = os.path.dirname(root)
+    if os.path.isdir(root) and root not in sys.path:
+        sys.path.insert(0, root)      # tracks.py (the subtitle downloads' HTTP) sits beside default.py
+
+
+def _converter(source, playing, pressed, background=False):
+    """A Converter when the source is not an MP4 / MOV and the packaged ffmpeg is there, else None (the old direct route). A background run the service already started for this
+    source (airplay_prewarm) is adopted: the tap only waits for the rest. With `background` True it returns a function that makes the Converter for a given folder (the service's run)."""
+    import xbmc
+    import xbmcvfs
+    try:
+        _shared_paths()
+        import airplay_convert
+        import airplay_prewarm
+        from windows_convert import find
+        exe = find(xbmcvfs.translatePath)
+        ready = None if background else airplay_prewarm.existing(source)
+        if exe and ready:
+            xbmc.log('Kodi Windows play on TV: the video was already being prepared in the background', xbmc.LOGINFO)
+        elif not exe or not airplay_convert.needs_convert(source):
+            if not background:
+                xbmc.log('Kodi Windows play on TV: container ok for the TV, sent as it is' if exe else 'Kodi Windows play on TV: no ffmpeg, sent as it is', xbmc.LOGINFO)
+            return None
+        elif not background:
+            xbmc.log('Kodi Windows play on TV: container is not MP4, remuxing for the TV', xbmc.LOGINFO)
+        video, sound = (xbmc.getInfoLabel('VideoPlayer.VideoCodec') or '').lower(), (xbmc.getInfoLabel('VideoPlayer.AudioCodec') or '').lower()
+        facts = {'streams': ([{'kind': 'video', 'codec': {'h265': 'hevc'}.get(video, video)}] if video else []) + ([{'kind': 'audio', 'codec': sound}] if sound else [])}   # Kodi already knows them: no second look at the file
+        try:      # the whole length: the TV is given every piece ahead with an end (airplay_stream.full_length). PC 2026-12-18: without it the TV said LIVE and offered 20 min of a 50 min episode
+            facts['duration'] = float(xbmc.Player().getTotalTime() or 0)
+        except Exception:   # noqa: BLE001
+            facts['duration'] = 0.0
+        facts['hdr'] = bool((xbmc.getInfoLabel('VideoPlayer.HdrType') or '').strip())      # hdr10 / dolbyvision / hlg: an H.264 picture gets normal colours (airplay_convert.hdr_video)
+
+        own = 'action=own_play' in (xbmc.getInfoLabel('Player.Filenameandpath') or '')      # the app's own stream route (never a Drive library film): its loopback link takes several connections
+
+        def make(folder=None):
+            cls = airplay_convert.Converter
+            live_kind = 'fmp4'
+            try:
+                import airplay_stream
+                if not background and not ready and airplay_stream.enabled(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/')):
+                    cls = airplay_stream.StreamConverter      # the test switch is on: the TV starts after a few segments, the rest is made while it plays
+                    live_kind = airplay_stream.mode(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/'))
+                    xbmc.log('Kodi Windows play on TV: live remux on (HLS), the TV starts in seconds', xbmc.LOGINFO)
+            except Exception:   # noqa: BLE001
+                cls = airplay_convert.Converter
+            converter = cls(source, exe, english=lambda: _english_subtitle(xbmc, xbmcvfs), log=lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO),
+                                                  since=lambda: time.monotonic() - pressed, info=facts if video else None, folder=folder, adopt=ready)
+            converter.parallel = own
+            if cls is not airplay_convert.Converter:
+                converter.kind = live_kind
+            return converter
+        return make if background else make()
+    except Exception as error:
+        xbmc.log('Kodi Windows play on TV: convert not available (%s)' % type(error).__name__, xbmc.LOGWARNING)
+        return None
+
+
+def _english_subtitle(xbmc, xbmcvfs):
+    """(file name, bytes) of an English subtitle for the video playing, from the app's subtitle source; 'no key' when no source has a key; None when none was found."""
+    import subtitle_sources as ss
+    import tracks as net
+    keys = ss.load_keys(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/'))
+    if not ss.sources(keys):
+        return 'no key'
+    label = xbmc.getInfoLabel
+    show = label('VideoPlayer.TVShowTitle')
+    title = show or label('VideoPlayer.Title')
+    year, season, episode = label('VideoPlayer.Year') or None, label('VideoPlayer.Season') or None, label('VideoPlayer.Episode') or None
+    tmdb = label('VideoPlayer.UniqueID(tmdb)') or None
+    if not show:
+        season = episode = None
+    found = ss.find(net.http_get, keys, 'en', title, year, season, episode, '', tmdb, log=lambda m: xbmc.log('Kodi Windows play on TV: subtitles ' + m, xbmc.LOGINFO))
+    for result in found[:3]:
+        got = ss.fetch(net.http_get, net.http_post, keys, result, season, episode)
+        if got:
+            return got
+    return None
+
+
+def live_link(address):
+    """True for a link that is a stream, not a file: an HLS or DASH playlist has no size to relay, the TV reads it itself."""
+    path = str(address or '').lower().split('?')[0]
+    return path.endswith(('.m3u8', '.mpd')) or '.m3u8' in str(address or '').lower()
+
+
+def readable_title(name, live=False):
+    """A stream's token (one long word of letters and digits, how a source names its file) is not a title: say 'Live game' for a live link, else nothing."""
+    name = str(name or '').strip()
+    if len(name) >= 16 and ' ' not in name:
+        return 'Live game' if live else ''
+    return name
+
+
+def start():
+    """The player's Play on TV icon: send the video playing now. Without a video playing it is the AirPlay test."""
+    import xbmc
+    if not xbmc.Player().isPlayingVideo():
+        test()
+        return
+    pressed = time.monotonic()
+    playing = xbmc.Player().getPlayingFile()
+    kind, where = classify(playing)
+    try:
+        length = float(xbmc.Player().getTotalTime())   # the TV names no length; Kodi's own player knows the film's
+    except Exception:
+        length = 0
+    if kind == 'url' and not live_link(where) and '|' not in where:
+        try:      # an ordinary web link goes through this PC when its host answers Range requests: the TV asks the sender to fetch a web link itself (PC #137), a relay it can read
+            import airplay_relay
+            size, _ = airplay_relay.upstream_head(where, timeout=8)
+        except Exception:
+            size = None
+        if size:
+            kind = 'relay'
+            xbmc.log('Kodi Windows play on TV: web link answers ranges (%d MB): sent through this PC' % (size // 1048576), xbmc.LOGINFO)
+    xbmc.log('Kodi Windows play on TV: stream kind=%s%s' % (kind, '' if kind != 'none' else ' (not sendable: ' + _why_not(xbmc.Player().getPlayingFile()) + ')'), xbmc.LOGINFO)
+    name = xbmc.getInfoLabel('VideoPlayer.Title') or xbmc.getInfoLabel('Player.Title') or ''
+    name = readable_title(name, '|' in where)
+    facts = ' · '.join(x for x in (xbmc.getInfoLabel('VideoPlayer.Year'), xbmc.getInfoLabel('VideoPlayer.VideoResolution')) if x)
+    poster = xbmc.getInfoLabel('Player.Art(poster)') or xbmc.getInfoLabel('VideoPlayer.Cover')
+    converter = None
+    if kind in ('relay', 'file'):      # a streamed link or a file the TV cannot read as it is (Matroska, AVI, TS) is remuxed into an MP4 first (airplay_convert)
+        converter = _converter(where, playing, pressed)
+    if converter is not None:
+        try:
+            run(converter.start, name, poster, facts, local=playing, length=length, kind='convert', pressed=pressed)
+        finally:
+            converter.stop()
+        return
+    game = None
+    streaming = kind in ('url', 'relay') and ('|' in where or live_link(where))      # a live stream: a web playlist, one with headers, or the app's own loopback playlist
+    if streaming:
+        try:
+            _shared_paths()
+            import sports_now
+            import xbmcgui
+            game = sports_now.recent(xbmcgui.Window(10000).getProperty(sports_now.KEY))
+        except Exception:
+            game = None
+    if streaming and (kind == 'relay' or '|' in where):      # a live playlist with web headers, or the app's own loopback playlist: through a bridge on this PC the TV can read (airplay_hls)
+        _shared_paths()
+        import airplay_hls
+        if kind == 'relay' or airplay_hls.guarded(where):
+            bridge = airplay_hls.Bridge(where, log=lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO), since=lambda: time.monotonic() - pressed)
+            try:
+                run(bridge.start, name, poster, facts, local=playing, length=length, kind='live', pressed=pressed, game=game)
+            finally:
+                bridge.stop()
+            return
+    if kind == 'file':
+        from airplay_spike import serve_file
+        server, url = serve_file(where)
+        try:
+            run(url, name, poster, facts, local=playing, length=length, kind='file', pressed=pressed)
+        finally:
+            server.shutdown()
+    elif kind == 'relay':
+        import airplay_relay
+        relay = airplay_relay.Relay(where, log=lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO), since=lambda: time.monotonic() - pressed)
+        try:
+            run(relay.start, name, poster, facts, local=playing, length=length, stats=relay.stats, kind='relay', pressed=pressed)
+        finally:
+            relay.stop()
+    else:
+        if kind == 'url' and live_link(where):
+            _say_playlist(where)
+        run(where if kind == 'url' else None, name, poster, facts, web=(kind == 'url'), local=playing, length=length, kind=('live' if live_link(where) else 'url') if kind == 'url' else 'unsupported', pressed=pressed, game=game if live_link(where) else None)
+
+
+def _say_playlist(where):
+    """One log line about the playlist a live link hands the TV (never the address): is it live, how many pieces, how long. A link that is not live, or lists only a minute, explains a TV that stops early."""
+    import xbmc
+    try:
+        import urllib.request
+        _shared_paths()
+        import airplay_hls
+        with urllib.request.urlopen(urllib.request.Request(where.split('|', 1)[0], headers={'User-Agent': 'Mozilla/5.0'}), timeout=6) as response:
+            text = response.read(200000).decode('utf-8', 'replace')
+        xbmc.log('Kodi Windows play on TV: the TV is given a playlist: ' + airplay_hls.describe(text), xbmc.LOGINFO)
+    except Exception as error:
+        xbmc.log('Kodi Windows play on TV: could not read the playlist the TV is given (%s)' % type(error).__name__, xbmc.LOGINFO)
+
+
+def _why_not(path):
+    """The reason a stream is not sendable, for the log: the kind only, never the address (it can carry ids)."""
+    path = str(path or '').lower()
+    if path.startswith(('http://', 'https://')):
+        return 'loopback address that is not the Drive proxy'
+    if '://' in path:
+        return 'scheme %s' % path.split('://')[0][:20]
+    return 'file not found on this PC'
+
+
+def make_test_video():
+    """A 20 s test picture with a tone made with the ffmpeg of this install (H.264 + AAC in an .mp4, the plainest thing a TV plays), or '' when ffmpeg or the encoder is missing."""
+    import subprocess
+    import tempfile
+    import xbmcvfs
+    import sys
+    for base in ('special://home/addons/service.kodi.ios.bootstrap/resources/lib', 'special://xbmc/addons/service.kodi.ios.bootstrap/resources/lib'):   # PC #134: a script run by RunScript does not have the shared folder on its path
+        try:
+            folder = xbmcvfs.translatePath(base)
+        except Exception:
+            continue
+        if os.path.isdir(folder) and folder not in sys.path:
+            sys.path.insert(0, folder)
+    from windows_convert import find
+    exe = find(xbmcvfs.translatePath)
+    if not exe:
+        return ''
+    packed = os.path.join(os.path.dirname(exe), 'test-pattern.mp4')   # made when the package was built (scripts/windows_ffmpeg.py)
+    if os.path.isfile(packed) and os.path.getsize(packed) > 10000:
+        return packed
+    out = os.path.join(tempfile.gettempdir(), 'kodi-windows-test-pattern.mp4')
+    source = ['-f', 'lavfi', '-i', 'testsrc=duration=20:size=1280x720:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=20']
+    for video in (['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-profile:v', 'high'], ['-c:v', 'h264_mf', '-pix_fmt', 'yuv420p'], ['-c:v', 'mpeg4']):
+        try:
+            done = subprocess.run([exe, '-y', '-loglevel', 'error'] + source + video + ['-c:a', 'aac', '-shortest', '-movflags', '+faststart', out], capture_output=True, timeout=60,
+                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except Exception:
+            continue
+        if done.returncode == 0 and os.path.isfile(out):
+            return out
+    return ''
+
+
+PLAIN_MP4 = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
+
+
+def test():
+    """Settings > Tools and help > AirPlay test through the real pages. Four things to send, so the tester can tell which one a TV starts (PC #134: the TV spins on Apple's HLS sample): a test picture made
+    on this PC and served on this network, a video file from this PC, a plain .mp4 web link, Apple's sample stream."""
+    import xbmcgui
+    from airplay_spike import SAMPLE, serve_file
+    picked = xbmcgui.Dialog().select('Send what?', ['Test picture made on this PC (served on this network)', 'A video file from this PC (served on this network)',
+                                                    'Plain .mp4 web link (needs internet on the TV)', 'Apple sample stream (needs internet on the TV)'])
+    if picked < 0:
+        return
+    if picked == 3:
+        run(SAMPLE, 'Apple sample stream', '', 'Test video')
+        return
+    if picked == 2:
+        run(PLAIN_MP4, 'Plain mp4 sample', '', 'Test video')
+        return
+    if picked == 0:
+        path = make_test_video()
+        if not path:
+            xbmcgui.Dialog().ok('AirPlay test', 'This PC could not make a test picture. Choose a video file instead.')
+            return
+    else:
+        path = xbmcgui.Dialog().browse(1, 'Choose a video (an .mp4 with H.264 video and AAC audio works best)', 'video')
+        if not path:
+            return
+    server, url = serve_file(path)
+    try:
+        run(url, os.path.splitext(os.path.basename(path))[0], '', 'From this PC', local=path)
+    finally:
+        server.shutdown()

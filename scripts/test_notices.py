@@ -162,6 +162,10 @@ class OverlapTests(unittest.TestCase):
   self.assertEqual(notices.drivelibrary.display_title('Lanterns.S01E01.Pilot.2160p.10bit.WEB-DL.mkv'),'Lanterns · S1 E1')
   self.assertEqual(notices.drivelibrary.display_title('INCEPTION.2010.PROPER.1080p.BluRay.x264'),'Inception (2010)')
   self.assertEqual(notices.drivelibrary.display_title('Movies and shows'),'Movies and shows')
+  # PC 2026-12-19: a P2P row read "www UIndex org - The Office US · S2 E1"
+  self.assertEqual(notices.drivelibrary.display_title('www.Example.org - The.Office.US.S02E01.720p.mkv'),'The Office US · S2 E1')
+  self.assertEqual(notices.drivelibrary.display_title('[ www.example.com ] - Inception.2010.1080p.mkv'),'Inception (2010)')
+  self.assertEqual(notices.drivelibrary.display_title('Agent.Smith - The.Movie.2019.mkv'),'Agent Smith - The Movie (2019)')
 
 class BellMatchesPage(unittest.TestCase):
  def test_every_job_the_bell_counts_has_a_card(self):

@@ -507,7 +507,9 @@ def build(inp, now):
     for d in inp.get('torrents') or ():
         add({'kind': 'down', 'title': d.get('title', ''), 'name': d.get('title', ''), 'step': STEP['down'],
              'pct': int(d.get('progress') or 0), 'indeterminate': False, 'rate': float(d.get('rate') or 0),
-             'eta_s': float(d.get('eta_s') or 0), 'tint': BLUE, 'id': d.get('id', '')}, held=bool(d.get('paused')))
+             'eta_s': float(d.get('eta_s') or 0), 'tint': BLUE, 'id': d.get('id', ''),
+             **{k: d[k] for k in ('peer', 'peer_line', 'up_rate', 'peers', 'peers_total', 'seeders', 'seeders_total', 'added', 'got', 'sent', 'total') if k in d}},
+            held=bool(d.get('paused')))
         if d.get('finding'):      # ISSUE-742: "Finding peers · version 2 of 5" instead of a percentage that cannot exist yet
             jobs[-1].update(line=d.get('line', ''), speed=d.get('speed', ''), indeterminate=True)
     needs = list(inp.get('needs') or ())
@@ -698,14 +700,19 @@ def pending_cancels(debrid, leaving, now):
     return out
 
 
-def current(profile, now=None):
+def current(profile, now=None, torrents=None):
     """Refresh durable Drive transfers immediately; retain the service's other jobs and their freshness.
 
     No network calls. Rereading the queue must not revive stale conversion or torrent measurements.
-    """
+    `torrents` (notices.downloads entries): the PC passes the engine's rows read just now. The PC's service
+    (service.kodi.windows.bootstrap) never runs publish(), so without them a peer download never reached Library status
+    (PC, 2026-12-19: a P2P download ran at 9.8 MB/s while the page said "No downloaded videos here yet")."""
     import debrid_drive,transfer_control
     now=time.time() if now is None else now
     state=load(profile,now) or build({},now)
+    if torrents is not None:
+        down=[j for j in build({'torrents':torrents},now)['jobs'] if j.get('kind')=='down']
+        state=dict(state,jobs=[j for j in state.get('jobs',[]) if j.get('kind')!='down']+down)
     paused={k:transfer_control.paused(profile,k) for k in transfer_control.KINDS}
     debrid=pending_cancels(debrid_drive.load(profile),transfer_control.cancelled_copies(profile),now)
     copies=build({'debrid':debrid,'paused':paused,'slow':state.get('slow',''),'show_names':show_names(profile)},now)

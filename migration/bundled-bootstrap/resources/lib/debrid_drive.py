@@ -9,7 +9,7 @@ Drive copy. A restart resumes acknowledged Drive ranges. Legacy local torrents s
 State: addon_data/service.kodi.ios.bootstrap/debrid-drive.json {'jobs': [...], 'current': {...}}.
 """
 import json
-import fcntl
+from file_lock import exclusive, replace as atomic_replace
 import os
 import threading
 import time
@@ -411,8 +411,7 @@ def save(profile, state, enqueue=False):
     # jobs and watch requests under a short cross-process lock; never lose that enqueue.
     path = location(profile)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(str(path)+'.lock','a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX)
+    with exclusive(str(path)+'.lock'):
         current=load(profile)
         attempts=list(dict.fromkeys((current.get('magnet_restart_attempts') or []) + (state.get('magnet_restart_attempts') or [])))
         if attempts:state['magnet_restart_attempts']=attempts
@@ -434,7 +433,7 @@ def save(profile, state, enqueue=False):
         state.setdefault('jobs',[]).extend(pending.values())
         tmp = path.with_suffix('.tmp')
         tmp.write_text(json.dumps(state, indent=1), encoding='utf-8')
-        os.replace(tmp, path)
+        atomic_replace(tmp, path)
 
 
 
@@ -450,8 +449,7 @@ def info_hash(torrent):
 def queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',prefer='',cleanup=False):
     # Serialize the read/deduplicate/save transaction across the foreground picker and opening watcher.
     target=location(profile);target.parent.mkdir(parents=True,exist_ok=True)
-    with open(str(target)+'.enqueue.lock','a') as guard:
-        fcntl.flock(guard,fcntl.LOCK_EX)
+    with exclusive(str(target)+'.enqueue.lock'):
         return _queue(profile,torrent,kind,title,season,episode,now,episodes,watch,show_tmdb,quality,prefer=prefer,cleanup=cleanup)
 
 
@@ -526,8 +524,7 @@ def queue_direct(profile, url, candidate, request, watch=False, open_url=None, c
     kind='movie' if request.get('media_type')=='movie' else 'episode'
     name=str(candidate.get('name') or request.get('title') or 'Video')
     if not name.lower().endswith(('.mkv','.mp4','.avi','.webm','.mov','.m4v','.ts')): name+='.mkv'
-    with open(str(target)+'.enqueue.lock','a') as guard:
-        fcntl.flock(guard,fcntl.LOCK_EX)
+    with exclusive(str(target)+'.enqueue.lock'):
         check()
         if kind=='movie' and request.get('tmdb'):
             for queued in load(profile).get('jobs',[]):
@@ -599,8 +596,7 @@ def order_season(profile, show_tmdb, season):
     """Build Season adds three episodes at once (owner, 2026-11-12: "fix the speed for shows"), so they can land out of
     order; the season's jobs not started yet go back into episode order, in the same places of the queue."""
     target=location(profile)
-    with open(str(target)+'.enqueue.lock','a') as guard:
-        fcntl.flock(guard,fcntl.LOCK_EX)
+    with exclusive(str(target)+'.enqueue.lock'):
         state=load(profile)
         jobs=state.get('jobs',[])
         mine=[i for i,j in enumerate(jobs) if j.get('status')=='new' and str(j.get('show_tmdb') or '')==str(show_tmdb)
@@ -1214,15 +1210,14 @@ def claim_magnet_restart(profile, key):
     """Atomically reserve a restart across interpreters, without overwriting jobs."""
     path=location(profile)
     path.parent.mkdir(parents=True,exist_ok=True)
-    with open(str(path)+'.lock','a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX)
+    with exclusive(str(path)+'.lock'):
         current=load(profile)
         attempts=current.setdefault('magnet_restart_attempts',[])
         if key in attempts:return False
         attempts.append(key)
         tmp=path.with_suffix('.tmp')
         tmp.write_text(json.dumps(current,indent=1),encoding='utf-8')
-        os.replace(tmp,path)
+        atomic_replace(tmp,path)
     return True
 
 
@@ -1711,6 +1706,8 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
                 # Each lane works on its own copy of the resumable session, copied back when it is saved.
                 with guard:
                     session = dict(entry.get('session') or {})
+                if session.get('url'):   # PC #124: nothing said a copy was picked up again after a restart, so a stuck job looked like a working one
+                    log('Drive copy: resuming an earlier upload session (%s)' % os.path.basename(str(name)))
 
                 def keep():
                     with guard:
@@ -1907,6 +1904,14 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             log('%s: waiting for you (%s); again in %d min' % (title, str(error)[:100], copy_errors.OWNER_WAIT // 60))
             commit()
             return copy_errors.OWNER_WAIT
+        if _pc_no_account(error):
+            # Owner 2026-12-20: with no AllDebrid account on the PC a queued download retried 'account-required' for hours and never reached the peer download. It stops now and says why.
+            end_permanent(job, RuntimeError(PC_NO_ACCOUNT))
+            state.pop('current', None)
+            state.pop('current_also', None)
+            state.pop('lanes', None)
+            commit()
+            return 1
         if copy_errors.is_terminal(error):
             end_permanent(job, error)
             state.pop('current', None)
@@ -1965,6 +1970,14 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             return 1
         return min(600, 30 * job['tries'])
     return 5
+
+
+PC_NO_ACCOUNT = 'AllDebrid is not signed in on this PC. Sign in, or download it directly from peers.'
+
+
+def _pc_no_account(error):
+    """True on the PC when AllDebrid refused for want of an account: retrying cannot help, so the job stops with a plain message."""
+    return os.name == 'nt' and 'account-required' in str(error or '').lower()
 
 
 SLOW_CELL_RATE = 0.25 * 1048576   # ISSUE-484 (owner log 9ba9b5b5: 10 min on cellular copied 30 MB at 0.03-0.2 MB/s): below this ...

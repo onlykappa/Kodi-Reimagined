@@ -736,7 +736,10 @@ def search_all(request, fetch=independent_search.default_fetch, cancel=None, tim
             # Late, not failed: a site still answering when we had enough (or when time ran out) is not penalised in health.
             report[jobs[job].name] = source_contract.TIMEOUT if clock() >= deadline else 'pending'
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        try:
+            pool.shutdown(wait=False, cancel_futures=True)
+        except TypeError:   # Python 3.8 (Kodi on Windows) has no cancel_futures
+            pool.shutdown(wait=False)
     if cancel and cancel():
         return source_contract.CANCELED, [], report
     if health is not None:

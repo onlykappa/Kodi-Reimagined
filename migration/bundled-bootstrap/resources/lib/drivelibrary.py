@@ -8,6 +8,10 @@ menu's Google Drive browser (2026-11-02). The watch add-on lists them (plugin://
 Names come from Elementum's release folders, so titles, years and SxxEyy are read from them; posters and
 backgrounds are looked up on TMDb once per title (TMDb Helper's API key, read from its add-on at run time) and kept.
 """
+try:  # the page add-on loads this file without the shared lib on its path
+ from file_lock import replace as atomic_replace
+except ImportError:
+ from os import replace as atomic_replace
 import json,os,re,tempfile,time,urllib.parse
 API='https://www.googleapis.com/drive/v3/files'
 FOLDER='application/vnd.google-apps.folder'
@@ -81,6 +85,9 @@ def parse(name):
  base=os.path.splitext(str(name))[0] if is_video(name) else str(name)
  text=re.sub(r'[._]+',' ',base)
  text=re.sub(r'\[[^\]]*\]','',text).strip()
+ # PC 2026-12-19 (a P2P download's row read "www UIndex org - The Office US · S2 E1"): a leading site tag is not the title
+ text=re.sub(r'^(?:www\s+)?[a-z0-9-]+\s+(?:com|org|net|to|io|me|cc|tv|ws|se|mx|nz|co|is|info|xyz|lol)\s*[-–]+\s*','',text,flags=re.I).strip() or text
+ text=re.sub(r'^[\s\-–]+','',text) or text      # '[ www.site.com ] - Movie' leaves the dash behind
  found={'title':'','year':'','season':'','episode':''}
  m=re.search(r'\bS(\d{1,2})[ .-]?E(\d{1,3})\b',text,re.I) or re.search(r'\b(\d{1,2})x(\d{2,3})\b',text)
  if m:found.update(season=str(int(m.group(1))),episode=str(int(m.group(2))))
@@ -396,7 +403,7 @@ def save_json(path,data):
   try:json.dump(data,f)
   except Exception:
    os.unlink(temp);raise
- try:os.replace(temp,path)
+ try:atomic_replace(temp,path)
  finally:
   if os.path.exists(temp):os.unlink(temp)
 

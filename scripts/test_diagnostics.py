@@ -139,4 +139,10 @@ class Network(unittest.TestCase):
    driveupload.sender(None,log=self.logs.append)('PUT','https://upload.example/private-session',b'x'*(256*1024),{})
   item=json.loads(self.logs[0].split('Kodi iOS diagnostic ',1)[1]);self.assertEqual(item['request_bytes'],256*1024);self.assertEqual(item['response_bytes'],2)
   self.assertIn('elapsed_s',item);self.assertNotIn('private-session',self.logs[0])
+class WindowsUserName(unittest.TestCase):
+ def test_the_user_name_in_a_windows_path_is_masked(self):
+  self.assertEqual(diag.redact(r'Loaded C:\Users\Jane Doe\AppData\x',limit=0),r'Loaded C:\Users\<user>\AppData\x')
+  self.assertEqual(diag.redact('path C:/Users/bob/Documents',limit=0),'path C:/Users/<user>/Documents')
+  self.assertEqual(diag.redact(r'Home C:\\Users\\bob\\x',limit=0),r'Home C:\\Users\\<user>\\x')
+  self.assertEqual(diag.redact('/var/mobile/Containers/x',limit=0),'/var/mobile/Containers/x')
 if __name__=='__main__':unittest.main()

@@ -146,7 +146,10 @@ class Domains:
         except Exception:
             pass
         finally:
-            pool.shutdown(wait=False, cancel_futures=True)
+            try:
+                pool.shutdown(wait=False, cancel_futures=True)
+            except TypeError:   # Python 3.8 (Kodi on Windows) has no cancel_futures
+                pool.shutdown(wait=False)
         with self.lock:
             self.tried[site] = set(todo)
             if found:

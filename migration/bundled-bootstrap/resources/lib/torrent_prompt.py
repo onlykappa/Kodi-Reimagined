@@ -2,6 +2,7 @@
 
 Almost everything goes through AllDebrid (elementum_cloud.route consumes every selected torrent), so this is a safety net at the one place this app's code hands a request
 to the engine itself. It says what would happen, says whether a VPN looks active (a hint from vpn_hint, never a guarantee), and makes Cancel the default."""
+import os
 import time
 import vpn_hint
 
@@ -61,8 +62,21 @@ def ask(found, dialog, log=lambda text: None, stream=False, clock=None):
         log('torrent prompt: not asked again; the person said yes %d s ago (another script)' % (time.time() - said))
         return True
     text, yes = message(found, stream)
-    log('torrent prompt: asked (%s)%s' % (vpn_hint.line(found), ' to stream' if stream else ''))
-    answer = bool(dialog.yesno(STREAM_HEADING if stream else HEADING, text, nolabel='Cancel', yeslabel=yes))
+    # On the PC the card runs the real VPN check, so the phone's hint line would only say 'cannot tell' (owner log 2026-12-20: the card said VPN on)
+    log('torrent prompt: asked (%s)%s' % ('the PC card checks the VPN' if os.name == 'nt' else vpn_hint.line(found), ' to stream' if stream else ''))
+    answer = None
+    if os.name == 'nt':      # Windows: the app's own card (peer_window.py, board p2p-dialogs.png), for a stream and for a download; the words are the same ones
+        import peer_window
+        try:      # the real VPN check (board vpn-home-network.png): cards D, E, F; None when no card could be shown. It also ties the engine to the VPN adapter, so a download is bound too
+            import vpn_flow
+            answer = vpn_flow.question(vpn_flow.profile(), peer_window.info, stream=bool(stream))
+        except Exception as error:
+            __import__('quiet').note('vpn check card', error)
+            answer = None
+        if answer is None:
+            answer = peer_window.ask(STREAM_HEADING if stream else HEADING, (STREAM_HEAD if stream else HEAD) + (STREAM_TAIL if stream else {k: v[1] for k, v in STATUS.items()})[found['state']], STATUS[found['state']][0], yes)
+    if answer is None:
+        answer = bool(dialog.yesno(STREAM_HEADING if stream else HEADING, text, nolabel='Cancel', yeslabel=yes))
     if answer:
         _approved[bool(stream)] = (clock or time.monotonic)()
         _shared(stream, time.time())

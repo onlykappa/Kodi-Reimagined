@@ -29,6 +29,27 @@ def until(predicate):
     assert predicate(),'background refresh did not finish'
 
 
+
+class PcSearchWindow(unittest.TestCase):
+    def test_the_page_comes_back_after_the_video_without_looking_the_game_up_again(self):
+        """PC 2026-12-18: provider.game() after Stop took 19 s; Home took the person's taps and the page then came up over what they had opened."""
+        text = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/sports_game.py').read_text(encoding='utf-8')
+        self.assertIn("run(game,provider=provider,clock=clock,search=(why=='again'))", text)
+        self.assertNotIn('again=provider.game(game_id)', text)
+
+    def test_windows_says_no_sources_after_30_s_or_2_s_after_an_empty_search_and_the_phone_keeps_its_windows(self):
+        self.assertEqual(game_page.search_window(True), (30, 2))   # owner PC 2026-12-18: the first streams came 18 s in
+        self.assertEqual(game_page.search_window(False), (game_page.AUTO_SEARCH, 20))
+        now = 1000.0
+        self.assertTrue(game_page.auto_wanted(True, False, now + 29, now + game_page.search_window(True)[0]))
+        self.assertFalse(game_page.auto_wanted(True, False, now + 31, now + game_page.search_window(True)[0]))
+        self.assertFalse(game_page.auto_wanted(True, True, now + 1, now + 10))      # a game with sources never shows the searching card
+
+    def test_windows_page_reads_found_sources_every_second_while_it_has_none(self):
+        """Owner PC 2026-12-18: streams found 18 s in and late answers never reached a page that had none after its search window (the read ran only with sources)."""
+        text = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/sports_game.py').read_text(encoding='utf-8')
+        self.assertIn("elif os.name == 'nt' and clock() < self.opened + 120 and auto_due(time.monotonic(), self.auto_last, False, 5 if self.sources else 1):", text)
+
 class Projection(unittest.TestCase):
     def setUp(self):
         self.provider=sm.Sample(now=NOW)
@@ -246,6 +267,26 @@ class Structure(unittest.TestCase):
         self.assertIn("'sports_game'",(BOOT/'default.py').read_text())
 
 
+class ReminderOpen(unittest.TestCase):
+    def test_a_reminder_for_a_game_no_longer_listed_says_so(self):
+        """PC 2026-12-19: the reminder's RunScript form opened the page in 217 ms; a game that left the schedule opened nothing and said nothing."""
+        said = []
+        dialog = type('D', (), {'notification': lambda self, *a: said.append(a[1])})
+        xbmcgui = type(sys)('xbmcgui')
+        xbmcgui.Dialog = dialog
+        provider = type('P', (), {'game': lambda self, gid: None})()
+        with patch.dict(sys.modules, {'xbmcgui': xbmcgui}), patch.object(game_page.sports_provider, 'get', lambda: provider), \
+                patch.object(game_page, 'run', lambda *a, **k: self.fail('no page for a game that is not there')):
+            game_page.main(['espn%3ANFL%3A1'])
+        self.assertEqual(said, ['That game is no longer on the schedule'])
+        opened = []
+        provider.game = lambda gid: {'id': gid}
+        type(provider).game = lambda self, gid: {'id': gid}
+        with patch.object(game_page.sports_provider, 'get', lambda: provider), patch.object(game_page, 'run', lambda g, **k: opened.append(g['id'])):
+            game_page.main(['espn%3ANFL%3A1'])
+        self.assertEqual(opened, ['espn:NFL:1'])      # the id is unquoted (the notification quotes it so RunScript's commas do not split it)
+
+
 class Controller(unittest.TestCase):
     def test_refused_workers_do_not_abort_page_or_leave_refresh_stuck(self):
         provider = sm.Sample(now=NOW)
@@ -292,6 +333,78 @@ class Controller(unittest.TestCase):
             game_page.run(seed,provider=provider,clock=lambda:NOW,search=search)
         self.assertFalse(writes_after_close)
         return windows[0],played
+
+    def test_windows_set_up_does_not_wait_for_the_search_request(self):
+        """PC #137: "set up in 4796 ms after the first frame". On Windows the source search request runs on a worker; the published sources are read at once."""
+        import time as _time
+        provider=sm.Sample(now=NOW);calls=[]
+        def slow(ident):
+            _time.sleep(1.5);calls.append('asked');return 'token'
+        provider.request_game=slow
+        provider.searching_game=lambda ident,token:True
+        provider.cancel_game_search=lambda token:None
+        lines=[]
+        timing={}
+        def scenario(window):
+            timing['returned']=_time.monotonic()
+            self.assertEqual(calls,[])                      # onInit came back before the slow request finished
+            until(lambda:calls)
+        began=_time.monotonic()
+        with patch.object(game_page.os,'name','nt'):
+            self.exercise(provider,scenario,search=True)
+        self.assertLess(timing['returned']-began,1.2)
+        self.assertEqual(calls,['asked'])
+
+    def test_return_after_play_waits_for_the_video_to_start_and_stop(self):
+        class Player:
+            def __init__(self, states):self.states=list(states)
+            def isPlayingVideo(self):return self.states.pop(0) if len(self.states)>1 else self.states[0]
+        class Monitor:
+            def waitForAbort(self, seconds):return False
+            def abortRequested(self):return False
+        self.assertEqual(game_page.return_after_play(Player([False, False, True, True, False]), Monitor()), 'video')
+        self.assertEqual(game_page.return_after_play(Player([False]), Monitor(), start_wait=1), '')   # nothing started: the page stays closed
+        self.assertEqual(game_page.return_after_play(Player([False]), Monitor(), start_wait=1, after=lambda:'again'), 'again')   # Look again on the failed card
+        ticks=[]
+        def busy():
+            ticks.append(1);return len(ticks)<5          # the card keeps trying sources for a while: that time is not counted
+        self.assertEqual(game_page.return_after_play(Player([False]), Monitor(), start_wait=1, busy=busy), '')
+        self.assertGreaterEqual(len(ticks), 6)
+        class Closing(Monitor):
+            def waitForAbort(self, seconds):return True
+            def abortRequested(self):return True
+        self.assertFalse(game_page.return_after_play(Player([True, True]), Closing()))
+
+    def test_the_page_comes_back_only_on_windows_after_a_handoff(self):
+        import inspect
+        source = inspect.getsource(game_page.run)
+        self.assertIn("handoff['on']=True", source)
+        self.assertIn("if os.name == 'nt' and handoff['on']:", source)
+        self.assertIn("run(game,provider=provider,clock=clock,search=(why=='again'))", source)
+
+    def test_on_windows_a_row_tap_opens_its_sheet_and_does_not_play(self):
+        """Approved Windows sources mockup ("Tap a source: what was checked"); PC #139: a tap played at once. Play this source in the sheet plays it."""
+        provider=sm.Sample(now=NOW)
+        def scenario(window):
+            until(lambda:not window.fetching)
+            window.setFocusId=lambda ident:window.props.__setitem__('_focus',ident)
+            window.onClick(page.SOURCE)
+            self.assertEqual(window.props.get('sheet.on'),'true')
+            self.assertEqual(window.props.get('_focus'),page.SHEET_PLAY)
+            self.assertNotEqual(window.props.get('sheet.title'),'Stream')
+        with patch.object(game_page.os,'name','nt'):
+            _,played=self.exercise(provider,scenario)
+        self.assertEqual(played.call_count,0)
+
+    def test_on_windows_the_round_play_button_plays(self):
+        provider=sm.Sample(now=NOW)
+        def scenario(window):
+            until(lambda:not window.fetching)
+            window.onClick(game_page.PLAY_SOURCE)
+            until(lambda:self.events.count('play')==1)
+        with patch.object(game_page.os,'name','nt'):
+            _,played=self.exercise(provider,scenario)
+        self.assertEqual(played.call_count,1)
 
     def test_focused_search_opens_loading_and_cancels_with_page(self):
         provider=sm.Sample(now=NOW);calls=[]

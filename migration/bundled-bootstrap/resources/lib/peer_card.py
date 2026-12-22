@@ -8,6 +8,7 @@ compose() is pure and tested. Card() is the thin part that reads Elementum's box
 Owner decisions: Details always visible; dropped versions stay on the card; no separate no-VPN page (P2P needs the VPN, the torrent prompt already asks); no "Try again".
 """
 import json
+import os
 import re
 import time
 
@@ -18,11 +19,12 @@ START_MB = 12                          # the Elementum start buffer (bootstrap.S
 MAX_LINES = 6
 MAX_HISTORY = 3                        # older dropped versions fold into one line so the card keeps its size
 KEYS = (['Active', 'Owner', 'Mode', 'Rows', 'Kicker', 'Title', 'Hint', 'Pct', 'Bar.Mode', 'Bar.Left', 'Bar.Right', 'DetailRows', 'Chip', 'Chip.Kind', 'Connected']
-        + ['Line.%d.%s' % (n, k) for n in range(1, MAX_LINES + 1) for k in ('Text', 'Sub', 'Count', 'State')])
+        + ['Step', 'Head', 'Sub', 'Drop'] + ['Tile.%d.%s' % (n, k) for n in (1, 2, 3) for k in ('Label', 'Value')] + ['Line.%d.%s' % (n, k) for n in range(1, MAX_LINES + 1) for k in ('Text', 'Sub', 'Count', 'State')])
 
 WORDS = {'nopeers': 'No peers answered in %(a)d s', 'silent': 'Peers answered but sent nothing in %(a)d s',
-         'stalled': 'Stopped at %(a)d %% and went quiet', 'late': 'Ran out of time at %(a)d %%', 'other': 'Did not start'}
-SUMMARY = {'nopeers': 'had no peers answering', 'silent': 'sent nothing after connecting', 'stalled': 'stalled part-way', 'late': 'ran out of time', 'other': 'did not start'}
+         'stalled': 'Stopped at %(a)d %% and went quiet', 'late': 'Ran out of time at %(a)d %%', 'other': 'Did not start',
+         'pack': 'Was a season pack, not one video'}
+SUMMARY = {'nopeers': 'had no peers answering', 'silent': 'sent nothing after connecting', 'stalled': 'stalled part-way', 'late': 'ran out of time', 'other': 'did not start', 'pack': 'was a season pack'}
 FAILED_HINT = 'Peers can be slow to find through a VPN. Another version or another service may start faster.'
 
 
@@ -127,9 +129,35 @@ def compose(s):
             out['Line.%d.%s' % (n, key)] = value
     out['DetailRows'] = json.dumps(details(s))
     out['Connected'] = '1' if (s.get('mode') != 'failed' and (bool(seeds and seeds[0] > 0) or speed > 0 or pct > 0)) else ''   # what Patience reads: peers really answered
+    out.update(window_words(s, out, pct, speed, peers))
     chip = {'Looks active': ('VPN looks active', 'ok'), 'Not active': ('VPN not active', 'warn')}.get(s.get('vpn_text'), ('', ''))
     out['Chip'], out['Chip.Kind'] = chip
     return out
+
+
+def window_words(s, out, pct, speed, peers):
+    """The words of the Windows card (windows/ui/peercard.py, board p2p-dialogs.png): which of the three steps it is at, the three tiles and the line about the version just dropped.
+    Step 1 Finding peers, 2 Connecting (peers answered), 3 Buffering (the start of the picture is arriving); 0 once no version started."""
+    history = s['history']
+    failed = s.get('mode') == 'failed'
+    connected = out.get('Connected') == '1'
+    step = 0 if failed else 3 if pct > 0 else 2 if connected else 1
+    words = {'Step': str(step), 'Head': 'No version started' if failed else 'Starting the picture' if step == 3 else 'Streaming from peers'}
+    words['Sub'] = (' \u00b7 '.join(x for x in (s.get('kicker'), '%d versions tried' % len(history)) if x) if failed else
+                    ' \u00b7 '.join(x for x in (s.get('kicker'), s.get('label'), 'version %d of %d' % (s['number'], s['total']) if s.get('total') else '') if x))
+    known = ('%d of %d' % (peers[0], peers[1])) if peers else '0'
+    if step == 3:
+        tiles = [('Peers', known), ('Speed', _speed(speed) if speed > 0 or os.name == 'nt' else 'Working it out'), ('Buffer', '%.0f of %d MB' % (pct * START_MB / 100.0, START_MB))]
+    else:
+        left = s.get('left')
+        tiles = [('Peers found', known), ('Waiting', '%d s' % s.get('waited', 0)), ('Moves on in', ('%d s' % left) if left is not None else '\u2014')]
+    for n, (label, value) in enumerate(tiles, 1):
+        words['Tile.%d.Label' % n], words['Tile.%d.Value' % n] = label, value
+    words['Drop'] = ''
+    if history and not failed:
+        last = history[-1]
+        words['Drop'] = 'Version %d dropped: %s' % (last['number'], why_words(last['code'], last['a']).lower() if last['code'] != 'other' else 'did not start')
+    return words
 
 
 def _speed(kbs):
@@ -246,6 +274,8 @@ def classify(reason):
         return 'silent', int(later[-1]) if later else n
     if text.startswith('buffer stalled'):
         return 'stalled', n
+    if text.startswith('opened a file list'):
+        return 'pack', 0
     if text.startswith('time ran out'):
         return 'late', n
     return 'other', n

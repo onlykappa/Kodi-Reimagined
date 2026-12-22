@@ -25,13 +25,13 @@ class Budget(unittest.TestCase):
         self.assertTrue(rm.hopeless({'opening_blocks': 3, 'read_bytes': int(0.2e6 * 2)}, 2.0, rm.FIRST_ANSWER))          # 0.2 MB/s: about a minute
     def test_a_link_the_cache_does_not_take_names_its_file_type_only(self):
         home = Home()
-        with mock.patch.object(rm, 'KODI_PLAYBACK', True):
+        with mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, 'DIRECT_ONLY', False):
             link = 'https://host.example/dl/abc123token/Show.S01E01.mp4'
             self.assertEqual(rm.for_kodi(link, home), link)
         self.assertEqual(home['KodiIOS.OpenRoute'], 'not cached (.mp4)')
         self.assertNotIn('abc123', home['KodiIOS.OpenRoute'])
         home = Home()
-        with mock.patch.object(rm, 'KODI_PLAYBACK', True):
+        with mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, 'DIRECT_ONLY', False):
             rm.for_kodi('https://host.example/stream/12345', home)
         self.assertEqual(home['KodiIOS.OpenRoute'], 'not cached (.none)')
 

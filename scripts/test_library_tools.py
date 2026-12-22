@@ -10,6 +10,8 @@ sys.path[:0]=[str(LIB),str(Path(__file__).resolve().parent)]
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 import prepare_downloads as prep
+import library_index as _li
+_li._pc = lambda: False   # these tests describe the phone's waiting queue; the PC never waits (test_windows_prepare_ready)
 import library_tools as lt
 import transfer_history as th
 import test_library_status as ls

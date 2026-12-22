@@ -142,7 +142,7 @@ def room_props(store):
     ours = int(store['total'])
     other = max(0, used - ours)
     free = max(0, limit - used)
-    name = str(store.get('name') or '')
+    name = '' if os.name == 'nt' else str(store.get('name') or '')   # the PC page has no room for the account name and does not need it (owner 2026-12-13)
     out.update({'store.quota': '1', 'store.low': '1' if free < drive_storage.LOW else '',
                 'store.line': '%s of %s' % (_size(ours) or '0 MB', _size(limit)),
                 'store.legend': 'Kodi %s · Other files %s' % (_size(ours) or '0 MB', _size(other) or '0 MB'),
@@ -233,6 +233,8 @@ def _views(state_dir):
 
 def load_view(state_dir, tab='movie'):
     """The view the owner chose last for a side ('movie' or 'tv'): 'list' (the default, owner's choice) or 'grid'."""
+    if os.name == 'nt':   # the Windows page draws the poster grid only (docs/design/windows-library-transfers-mockups.html, Board C)
+        return 'grid'
     view = _views(state_dir).get('movies' if tab == 'movie' else 'tv')
     return view if view in ('list', 'grid') else 'list'
 
@@ -686,7 +688,7 @@ def run():
 
         def onAction(self, action):
             # The phone sends a long press on a row as action 10 too (build 347): only a real Back closes the sheet.
-            if action.getId() in (9, 10, 92, 110) and not (action.getId() == 10 and select_page.ROW <= self.getFocusId() < select_page.ROW + select_page.SLOTS):
+            if action.getId() in (9, 10, 92, 110) and not (action.getId() == 10 and os.name != 'nt' and select_page.ROW <= self.getFocusId() < select_page.ROW + select_page.SLOTS):
                 self.close()
 
         def onClick(self, control):
@@ -844,7 +846,7 @@ def run():
 
         def onAction(self, action):
             # The phone sends a long press on a row as action 10 too (build 347): only a real Back closes the sheet.
-            if action.getId() in (9, 10, 92, 110) and not (action.getId() == 10 and freeup_page.ROW <= self.getFocusId() < freeup_page.ROW + freeup_page.SLOTS):
+            if action.getId() in (9, 10, 92, 110) and not (action.getId() == 10 and os.name != 'nt' and freeup_page.ROW <= self.getFocusId() < freeup_page.ROW + freeup_page.SLOTS):
                 self.close()
 
         def onClick(self, control):
@@ -1100,7 +1102,7 @@ def run():
                 focus = self.getFocusId()
                 if self.getProperty('menu'):
                     self.close_menu()
-                elif code == 10 and (show_page.EP <= focus < show_page.EP + show_page.SLOTS or show_page.REPAIR <= focus < show_page.REPAIR + show_page.SLOTS):
+                elif code == 10 and os.name != 'nt' and (show_page.EP <= focus < show_page.EP + show_page.SLOTS or show_page.REPAIR <= focus < show_page.REPAIR + show_page.SLOTS):
                     return
                 else:
                     self.finish()

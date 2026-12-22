@@ -204,7 +204,7 @@ class Integration(unittest.TestCase):
    prep.request(p,'next','y');self.assertFalse(prep.interrupts(p))      # build 179: Prepare next waits its turn
    prep.request(p,'now','y');self.assertTrue(prep.interrupts(p))        # Start converting now does not
  def test_service_scans_on_boot_and_after_uploads_and_settings_enable_it(self):
-  service=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  service=(ROOT/'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
   self.assertIn("preparation.scan(can_prepare,force=bool(count) or not getattr(preparation,'checked_at_start',False))",service);self.assertIn('preparation.process_one(converting)',service)
   # A requested check no longer stops the running conversion (build-170 log); only Prepare next / Keep do.
   self.assertIn('converting=lambda:can_prepare() and not prepare_downloads.interrupts(profile)',service)
@@ -213,14 +213,14 @@ class Integration(unittest.TestCase):
   setting=ET.parse(ROOT/'migration/bundled-bootstrap/resources/settings.xml').find(".//setting[@id='prepare_downloads']")
   self.assertEqual(setting.findtext('default'),'true')
  def test_notifications_have_preparation_progress(self):
-  source=(ROOT/'migration/bundled-bootstrap/notifications.py').read_text();self.assertIn('model=work_state.current(profile)',source);self.assertIn("j['kind'] in ('copy','upload')",source)   # build 193: the status model
+  source=(ROOT/'migration/bundled-bootstrap/notifications.py').read_text(encoding='utf-8');self.assertIn('model=work_state.current(profile)',source);self.assertIn("j['kind'] in ('copy','upload')",source)   # build 193: the status model
   self.assertIn("self.setProperty(pre+'pct',str(j.get('pct') or 0))",source)
   import portrait
   # Build 194: the card's bar has an id and is filled with setPercent (a property-bound bar stays empty in Kodi 21).
   import notifications_skin
   self.assertIn('id="%d"'%notifications_skin.BARS,portrait.notices_page());self.assertIn('self.guard.percent(control',source)   # ISSUE-123: only while the page is open
  def test_framework_exports_probe_and_preparation(self):
-  source=(ROOT/'migration/airplay-ios/build-airplay.sh').read_text()
+  source=(ROOT/'migration/airplay-ios/build-airplay.sh').read_text(encoding='utf-8')
   self.assertIn('_kodi_airplay_prepare\\n_kodi_airplay_probe\\n',source)
   self.assertIn('[link hasSuffix:@"/prepared.mp4"]',source)
 
@@ -336,8 +336,8 @@ class LibraryCheck(unittest.TestCase):
   self.assertFalse(prep.check_requested(self.tmp.name));self.assertIn('library',self.queue.state)
  def test_settings_button(self):
   # Build 158: the row now opens Settings › Library › Library status (test_library_status.py); the old script stays callable.
-  self.assertIn("'prepare_check'",(ROOT/'migration/bundled-bootstrap/default.py').read_text())
-  self.assertIn("R(9457,'Library status',LIBRARY_STATUS",(ROOT/'migration/bundled-bootstrap/resources/lib/settings_page.py').read_text())
+  self.assertIn("'prepare_check'",(ROOT/'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8'))
+  self.assertIn("R(9457,'Library status',LIBRARY_STATUS",(ROOT/'migration/bundled-bootstrap/resources/lib/settings_page.py').read_text(encoding='utf-8'))
 
 class NeverRunsOutOfSpace(unittest.TestCase):
  """Owner (build 157): "we need to ensure storage is never an issue" (the same 'Free phone space' message five times)."""
@@ -490,7 +490,7 @@ class StreamFromDrive(unittest.TestCase):
   tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
   self.assertIsNone(prep.Queue(tmp.name,Drive(),Native(),stream=self.stream).stream)
  def test_service_creates_the_stream_for_r14(self):
-  source=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  source=(ROOT/'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
   self.assertIn('stream=drive_stream.DriveStream(drive.token,context=tls_context(),open_url=native_reader,refresh_token=drive.token)',source)
 
 class EpisodeOrder(unittest.TestCase):

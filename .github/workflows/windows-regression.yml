@@ -1,0 +1,115 @@
+name: Windows shared backend regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'migration/bundled-bootstrap/**'
+      - 'migration/windows/**'
+      - 'scripts/test_file_lock.py'
+      - 'scripts/windows_initialize.py'
+      - 'scripts/windows_initializer_probe.py'
+      - 'scripts/windows_payload.py'
+      - 'scripts/windows_apply_ui.py'
+      - 'scripts/windows_package.py'
+      - 'scripts/windows_application_probe.py'
+      - 'scripts/test_*.py'
+      - '.github/workflows/windows-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profile-locks:
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -B scripts/test_windows_payload.py
+      - run: python -B scripts/test_windows_runtime.py
+      - run: python -B scripts/test_windows_initialize.py
+      - run: python -B scripts/test_windows_ui.py
+      - run: python -B scripts/test_windows_package.py
+      - run: python -B scripts/test_windows_installer.py
+      - run: python -B scripts/test_python38_compat.py
+      - run: python -B scripts/test_windows_capabilities.py
+      - run: python -B scripts/test_private_file.py
+      - run: python -B scripts/test_file_lock.py
+      - run: python -B scripts/test_prepare_downloads.py
+      - run: python -B scripts/test_debrid_drive.py
+      - run: python -B scripts/test_episode_watch.py
+      - run: python -B scripts/test_drive_upload_pieces.py
+      - run: python -B scripts/test_debrid_token.py
+      - run: python -B scripts/test_debrid_account.py
+      - run: python -B scripts/test_torbox.py
+      - run: python -B scripts/test_torbox_downloads.py
+      - run: python -B scripts/test_prepare_accounts.py
+      - run: python -B scripts/test_account_switch.py
+      - run: python -B scripts/test_elementum_cloud.py
+      - run: python -B scripts/test_drive_accounts_page.py
+      - run: python -B scripts/test_drive_target.py
+      - run: python -B scripts/test_download_e2e.py
+      - if: runner.os == 'Linux'
+        run: python -B scripts/check_project.py
+  native-runtime:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -B scripts/windows_runtime_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-runtime-evidence
+          path: windows-runtime-evidence/
+          retention-days: 7
+
+  initializer-native:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -B scripts/windows_initializer_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-initializer-smoke
+          path: windows-initializer-evidence/
+          retention-days: 7
+
+  application-native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      GH_TOKEN: ${{ github.token }}
+      GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+      GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+    steps:
+      - name: Preserve pinned source bytes on Windows
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -B scripts/windows_application_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-application-evidence
+          path: windows-application-evidence/
+          retention-days: 7

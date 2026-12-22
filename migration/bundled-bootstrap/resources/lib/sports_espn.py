@@ -7,6 +7,7 @@ provider fills the contract of sports_model.py: live games (score, clock, how mu
 streams under a game) come from add-ons and are added by sports_provider; here every game starts with none ("No sources yet").
 """
 import json
+import os
 import threading
 import time
 import urllib.request
@@ -20,6 +21,11 @@ BASE = 'https://site.api.espn.com/apis/site/v2/sports/%s/scoreboard'
 # while that day's games (4:00 PM onwards) were on Apple Sports (ISSUE-399). So each league is asked three times: the plain scoreboard, today's date and
 # tomorrow's (the answers are merged by event id). The feed's days are US Eastern days: a game that starts at 01:00 UTC belongs to the previous day.
 EXTRA_DAYS = (0, 1)
+# (owner 2026-12-15, a Tuesday: "nfl says none coming up", and a college game could not be opened): ESPN's plain scoreboard of a weekly league is the week just played
+# (all FINAL) and the two days asked for above hold nothing until the weekend, so NFL showed no game until Thursday's kickoff day was one day away. The two football leagues ask for the
+# next week day by day, on the phone too (the owner allowed the change to the shared file so iOS is not left without it).
+WEEK_DAYS = tuple(range(7))
+WEEKLY = ('football/nfl', 'football/college-football')
 FEED_DAY_SHIFT = 5 * 3600   # seconds from UTC to the feed's day (US Eastern, standard time)
 TTL = 45           # seconds a fetched answer is reused (a page asks three or four things in a row)
 TIMEOUT = 8        # seconds for one league
@@ -234,11 +240,17 @@ def parse(code, name, sport, joiner, cfg, body, now):
                     except (TypeError, ValueError):
                         out['score'] = None
                 return out
+            # Windows (4c, owner 2026-12-17): a game past its start time that ESPN has not yet flipped to in progress moves to Live Now at its start time (it used to sit in
+            # Upcoming for 600 s and then be in neither list). It stays there, as "Starting", until ESPN says in progress or final (or 4 hours pass).
+            starting = state == 'pre' and now - 4 * 3600 <= start <= now
             game = {'id': 'espn:%s:%s' % (code, event.get('id')), 'league': code, 'league_name': name, 'sport': sport,
-                    'state': 'live' if state == 'in' else 'upcoming', 'away': team(teams['away']), 'home': team(teams['home']),
+                    'state': 'live' if (state == 'in' or starting) else 'upcoming', 'away': team(teams['away']), 'home': team(teams['home']),
                     'joiner': joiner, 'start': start, 'sources': [], 'path': path_of(code),
                     'venue': _venue(comp.get('venue')), 'week': ((event.get('week') or {}).get('number') or 0)}
-            if state == 'in':
+            if starting:
+                game.update({'clock': 'Starting', 'left': None, 'starting': True})
+                live.append(game)
+            elif state == 'in':
                 # Football's situation, drawn under the clock on the Live Now rows (owner, 2026-11-21): the down and distance ("2nd & 10"), the yard line
                 # ("WVU 45"; red inside the 20, ESPN's isRedZone) and the team id that has the ball (the football icon sits on that side).
                 situation = comp.get('situation') or {}
@@ -259,11 +271,34 @@ def parse(code, name, sport, joiner, cfg, body, now):
                     game.update({'clock_secs': float(seconds), 'clock_mark': _mark(code, cfg, status.get('period') or 0),
                                  'clock_state': (status.get('type') or {}).get('name') or ''})
                 live.append(game)
-            elif start >= now - 600:   # a game that should have started a few minutes ago still shows as upcoming
+            elif start > now:
                 upcoming.append(game)
         except (AttributeError, TypeError, KeyError):
             continue   # one odd event never costs the league
     return live, upcoming, finished
+
+
+def annotate(values, previous, now):
+    """Windows: stamps each live countdown game with when its clock was read (clock_at) and whether it is running (it moved since the last answer, or ESPN says in progress), so the pages
+    can tick it every second and stop at a timeout (sports_model.live_clock; only the retired Loop scores path did this before, so an ESPN clock stood still between answers and jumped)."""
+    before = {g.get('id'): g for g in previous or [] if g.get('clock_secs') is not None and g.get('clock_at') is not None}
+    for game in values:
+        if game.get('clock_secs') is None:
+            continue
+        old = before.get(game.get('id'))
+        if old and now - old['clock_at'] >= 3:
+            game['clock_running'] = abs(old['clock_secs'] - game['clock_secs']) >= 1.0
+            game['clock_at'] = now
+        elif old:
+            game['clock_running'] = old.get('clock_running', True)
+            game['clock_at'] = now if game['clock_secs'] != old['clock_secs'] else old['clock_at']
+        else:
+            game['clock_at'] = now
+            game['clock_running'] = game.get('clock_state') == 'STATUS_IN_PROGRESS'
+    return values
+
+
+LIVE_EVERY = 4      # Windows: seconds between the quick reads of the leagues that have a game on (refresh_live)
 
 
 def fetch_json(url, timeout=TIMEOUT):
@@ -398,7 +433,6 @@ class EspnProvider:
                 remembered = self._read_disk()
                 if remembered:   # the first read after a start: what was true last time, now; the real answer follows in the background
                     try:
-                        import os
                         self.disk_seen = os.path.getmtime(self.snapshot_path)
                     except OSError:
                         pass
@@ -424,8 +458,9 @@ class EspnProvider:
             with self.lock:   # an answer that arrived while this call waited for its turn is as good as asking again
                 if not force and self.snapshot and not self.snapshot.get('remembered') and now - self.snapshot['at'] < self.ttl:
                     return self.snapshot
-            days = [_date(now - FEED_DAY_SHIFT + d * 86400) for d in EXTRA_DAYS]
-            jobs = [(entry, [BASE % entry[3]] + ['%s?dates=%s' % (BASE % entry[3], day) for day in days]) for entry in self.league_defs]
+            def days_for(entry):
+                return [_date(now - FEED_DAY_SHIFT + d * 86400) for d in (WEEK_DAYS if entry[3] in WEEKLY else EXTRA_DAYS)]
+            jobs = [(entry, [BASE % entry[3]] + ['%s?dates=%s' % (BASE % entry[3], day) for day in days_for(entry)]) for entry in self.league_defs]
 
             def one(job):
                 entry, urls = job
@@ -464,6 +499,8 @@ class EspnProvider:
                 if self.snapshot:
                     return self.snapshot   # the last good answer is better than none
                 raise sm.SportsUnavailable('no league answered')
+            if os.name == 'nt':
+                live = annotate(live, (self.snapshot or {}).get('live'), time.time())
             fresh = {'at': now, 'live': live, 'upcoming': upcoming, 'leagues': leagues, 'finished': finished}
             with self.lock:
                 self.snapshot = fresh
@@ -475,6 +512,12 @@ class EspnProvider:
         """Bring the answer up to date. A page (block=False) never waits when an answer is saved: under REFRESH_SKIP old it is current (the service's loop
         keeps it so), under SHOW_SAVED it is drawn now and the newer one is fetched in the background (the pages re-read every second or two). Only with
         nothing usable does a page wait for ESPN. The service's loop (block=True) always fetches."""
+        if os.name == 'nt' and not block:
+            try:
+                if self.refresh_live():
+                    return
+            except Exception:
+                pass
         with self.lock:   # an answer another process wrote a moment ago is as good as asking again
             self._adopt_newer_disk()
             if self.snapshot is None and self.snapshot_path:
@@ -500,6 +543,42 @@ class EspnProvider:
         self._load(force=True)
         if not block:
             self._log('a page waited %.1f s for ESPN (no saved answer)' % (self.clock() - started))
+
+    def refresh_live(self):
+        """Windows: asks only the leagues that have a game on right now (one plain scoreboard each, a few requests) and swaps in their live games with their clocks stamped, so scores and clocks
+        follow the game every few seconds without the full read of every league. At most one read per LIVE_EVERY seconds; True when it read. The snapshot's own age is left alone, so the full
+        read still happens on its normal turn."""
+        with self.lock:
+            snap = self.snapshot
+            if not snap or not snap.get('live') or self.clock() - getattr(self, 'live_read', 0) < LIVE_EVERY:
+                return False
+            self.live_read = self.clock()
+            codes = {g['league'] for g in snap['live']}
+            before = list(snap['live'])
+        entries = [entry for entry in self.league_defs if entry[0] in codes]
+
+        def one(entry):
+            try:
+                return entry, (self.fetch or fetch_json)(BASE % entry[3])
+            except Exception:
+                return entry, None
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            answers = list(pool.map(one, entries))
+        stamp = time.time()
+        now = int(self.clock())
+        replaced, fresh_live = set(), []
+        for (code, name, sport, _path, joiner, cfg), body in answers:
+            if body is None:
+                continue
+            replaced.add(code)
+            fresh_live += parse(code, name, sport, joiner, cfg, body, now)[0]
+        if not replaced:
+            return False
+        kept = [g for g in before if g['league'] not in replaced]
+        merged = annotate(fresh_live, before, stamp) + kept
+        with self.lock:
+            self.snapshot = dict(self.snapshot, live=merged)
+        return True
 
     def live_games(self, league=None):
         return sm.filter_league(sm.order_live(self._load()['live']), league)

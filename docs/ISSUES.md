@@ -40,8 +40,9 @@ Add new issues at the bottom: what happened, the build, how to reproduce it, the
 | BOTH-1 | AllDebrid refuses VPN addresses until the VPN is allowed in the AllDebrid account. | Explained in the app. Nothing to fix in the app. |
 | BOTH-2 | A show with one huge TMDb season (for example C.I.D., 1,547 episodes) finds no sources by episode code. | Also search by plain episode number. |
 | BOTH-3 | Host tests: 68 known failing files, including `test_windows_airplay` (3 tests), `test_own_cache_route` and `test_own_sources` (timing). `check_project` reports 54 known issues. | Clean up: iPhone tests, then Windows, then shared files. |
-| BOTH-4 | `main` doesn't have the Version 1 code yet: Windows is on `feature/windows-feel`, iPhone on `claude/airplay-sports-1219`. | iPhone review of shared files, then merge both, with the owner's yes. |
 
 ## Fixed since Version 1
 
-*None yet.*
+| ID | Issue | Fix |
+| --- | --- | --- |
+| BOTH-4 | `main` didn't have the Version 1 code. | Both Version 1 apps merged to `main` on 2026-12-22 (iPhone 04196b34, Windows 5dd65265), with the owner's yes. |

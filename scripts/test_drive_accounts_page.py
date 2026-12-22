@@ -74,11 +74,11 @@ class Entry(unittest.TestCase):
         self.assertEqual(accounts.DRIVE.split('  #')[0].strip(), 'RunScript(service.kodi.ios.bootstrap,drive_accounts_page)')
         drive = next(s for s in accounts.SERVICES if s.get('drive'))
         self.assertEqual(drive['manage'], accounts.DRIVE)
-        self.assertIn('drive_accounts_page', (BOOT / 'resources/lib/settings_page.py').read_text())
-        self.assertIn("'drive_accounts_page'", (BOOT / 'default.py').read_text())
+        self.assertIn('drive_accounts_page', (BOOT / 'resources/lib/settings_page.py').read_text(encoding='utf-8'))
+        self.assertIn("'drive_accounts_page'", (BOOT / 'default.py').read_text(encoding='utf-8'))
 
     def test_the_script_uses_the_downloads_account_helpers(self):
-        text = (BOOT / 'drive_accounts_page.py').read_text()
+        text = (BOOT / 'drive_accounts_page.py').read_text(encoding='utf-8')
         for needle in ('drive_target.switch', 'drive_target.after_removal', 'remove_account', '_add_account', 'choice_sheet.choose'):
             self.assertIn(needle, text)
 

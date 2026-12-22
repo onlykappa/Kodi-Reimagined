@@ -121,8 +121,8 @@ class Race(unittest.TestCase):
         # PC log 2026-12-12: 720p chosen, every 720p row unstored on the service (zero seeders), a stored 1080p sat unused and the play waited 104 s.
         import threading
         rows = [row(c, '720p', 1, 9 - i) for i, c in enumerate('abc')] + [row('d', '1080p', 2, 5)]
-        old = p.RACE_SECONDS
-        p.RACE_SECONDS = 0.3
+        old = (p.RACE_SECONDS, p.RACE_STORED_SECONDS)
+        p.RACE_SECONDS = p.RACE_STORED_SECONDS = 0.3
         release, lines = threading.Event(), []
         try:
             def resolve_fn(item, request, token, cancel=None, timeout=0):
@@ -134,10 +134,55 @@ class Race(unittest.TestCase):
             result = p.run({'media_type': 'movie'}, search_of(rows), pool, 't', resolve_fn, choose=lambda ranked: '720p', log=lines.append)
             release.set()
         finally:
-            p.RACE_SECONDS = old
+            p.RACE_SECONDS, p.RACE_STORED_SECONDS = old
         self.assertEqual(result.kind, p.PLAY)
         self.assertEqual((result.quality, result.wanted), ('1080p', '720p'))
         self.assertTrue(any('still fetching' in t and 'another quality' in t for t in lines))
+
+    def test_a_chosen_quality_the_service_does_not_hold_is_asked_together_and_raced_briefly_when_another_quality_is_stored(self):
+        # PC log 2026-12-12, second run: three unchecked 720p rows waited 8.4 s each in turn, then a 30 s race, 64 s in all, with stored 1080p unused.
+        # The first probe covers eight rows; ten 720p rows leave three nobody asked about.
+        import threading
+        hashes = 'abcdefghij'
+        rows = [row(c, '720p', 1, 20 - i) for i, c in enumerate(hashes)] + [row('z', '1080p', 2, 5)]
+        old = (p.RACE_STORED_SECONDS, p.RACE_SECONDS)
+        p.RACE_STORED_SECONDS, p.RACE_SECONDS = 0.3, 30
+        release, lines, asked, waits = threading.Event(), [], [], []
+        try:
+            def resolve_fn(item, request, token, cancel=None, timeout=0):
+                waits.append(timeout)
+                if item['torrent_hash'] == 'z' * 40:
+                    return 'https://h/1080.mkv'
+                release.wait(2)
+                raise TimeoutError('slow')
+            def probe(item, request, token):
+                asked.append(item['torrent_hash'][0])
+                return item['torrent_hash'][0] == 'z'
+            result = p.run({'media_type': 'movie'}, search_of(rows), [Service('debrid')], 't', resolve_fn, choose=lambda ranked: '720p', log=lines.append, probe=probe)
+            release.set()
+        finally:
+            p.RACE_STORED_SECONDS, p.RACE_SECONDS = old
+        self.assertEqual(result.kind, p.PLAY)
+        self.assertEqual((result.quality, result.wanted), ('1080p', '720p'))
+        self.assertEqual(sorted(asked), sorted(hashes + 'z'))            # every 720p row was asked about, none twice
+        self.assertNotIn(p.UNCHECKED_SECONDS, waits)                     # none was waited for on its own
+        self.assertTrue(any('prepare state=preparing race' in t and 'first=0s' in t for t in lines))    # the race was the short one
+
+    def test_the_chosen_quality_keeps_the_long_race_when_nothing_else_is_stored(self):
+        import threading
+        rows = [row(c, '720p', 1, 9 - i) for i, c in enumerate('abc')] + [row('d', '1080p', 2, 5)]
+        old = (p.RACE_STORED_SECONDS, p.RACE_SECONDS)
+        p.RACE_STORED_SECONDS, p.RACE_SECONDS = 0.1, 1.2
+        release, lines = threading.Event(), []
+        try:
+            def resolve_fn(item, request, token, cancel=None, timeout=0):
+                release.wait(2)
+                raise TimeoutError('slow')
+            p.run({'media_type': 'movie'}, search_of(rows), [Service('torbox', cached=set())], 't', resolve_fn, choose=lambda ranked: '720p', log=lines.append, probe=lambda i, r, t: False)
+            release.set()
+        finally:
+            p.RACE_STORED_SECONDS, p.RACE_SECONDS = old
+        self.assertTrue(any('prepare state=preparing race' in t and 'first=1s' in t for t in lines))
 
     def test_a_chosen_quality_that_is_only_fetchable_still_goes_to_peers_when_nothing_is_stored(self):
         import threading

@@ -4,7 +4,6 @@ setting `torboxtoken`, a key Umbrella holds is mirrored here, and the key lives 
 A sign-in made in the app is also handed to Umbrella (`share_with_umbrella`), so streams can use TorBox at once.
 """
 import os
-import tempfile
 
 NAME = 'torbox.token'
 OWN = 'torbox.own'          # present when the key was obtained by the app's own sign-in: it then wins over Umbrella's setting
@@ -45,25 +44,8 @@ def _read(path):
 
 
 def _write(path, token):
-    if not path:
-        return False
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.token-')
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-                handle.write(token)
-            os.replace(tmp, path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-        return True
-    except OSError:
-        return False
+    from private_file import write
+    return write(path, token)
 
 
 def save_own(token, profile=None):

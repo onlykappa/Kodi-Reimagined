@@ -37,6 +37,36 @@ ENV = 'KODIIOS_OWN_SOURCES'
 SETTING = 'own_sources'
 TIMEOUT = 12          # seconds one extractor may take in all (listing plus resolving)
 STEP = 6              # seconds one request may take
+YIELD_WHEN = None     # Windows service only (sports_prefetch sets it): returns True while the person is using the screen, so the background search lets the key handling go first
+YIELD_CAP = 4.0       # most seconds one request waits for the person to stop (the search is never abandoned: it goes on after the cap)
+YIELD_STEP = 0.05
+YIELD_PAUSE = 0.004   # a few ms between requests so Kodi's one interpreter is free for keys
+
+
+def polite():
+    """Called before each request of a background search. With no YIELD_WHEN (the phone, the game page's own search) it does nothing at all."""
+    ask = YIELD_WHEN
+    if ask is None:
+        return
+    try:
+        waited = 0.0
+        while waited < YIELD_CAP and ask():
+            time.sleep(YIELD_STEP)
+            waited += YIELD_STEP
+        time.sleep(YIELD_PAUSE)
+    except Exception:
+        pass
+
+
+def _below_normal():
+    """Windows: this scraper thread runs a notch under the others (THREAD_PRIORITY_BELOW_NORMAL) while the background search yields. Never raises."""
+    if YIELD_WHEN is None or os.name != 'nt':
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), -1)
+    except Exception:
+        pass
 MAX_SOURCES = 8
 PER_EXTRACTOR = 5     # streams resolved per extractor
 TWIN = 120            # two listings of one game whose starts differ by less than this are one listing seen twice
@@ -55,6 +85,15 @@ def enabled(env=None, setting=None):
         if str(value or '').strip().lower() in ('0', 'false', 'off', 'no'):
             return False
     return True
+
+
+def _trace(text):
+    """One log line from inside Kodi (counts and error names only, never an address); nothing outside it."""
+    try:
+        import xbmc
+        xbmc.log(text, xbmc.LOGINFO)
+    except Exception:
+        pass
 
 
 def host_of(url):
@@ -696,7 +735,9 @@ class CrackStreams:
     time and both teams, so they are matched by those alone (`any_league`)."""
     key = 'n'
     BASE = 'https://crackstreams.st'
-    PAGES = {'NBA': 'NBA', 'NFL': 'NFL', 'MLB': 'MLB', 'NHL': 'NHL', 'F1': 'F1', 'UFC': 'MMA-Boxing', 'PGA': 'Golf', 'LPGA': 'Golf'}
+    # Owner 2026-12-15 ("no sources for college games"): the site has no college pages, it lists college basketball on its NBA page and college football on its NFL page (checked
+    # live: Duke, UConn and Ole Miss on /NBA, Tulsa on /NFL). A college game asked for no page, so the site answered "no match" for every one of them.
+    PAGES = {'NBA': 'NBA', 'NFL': 'NFL', 'MLB': 'MLB', 'NHL': 'NHL', 'F1': 'F1', 'UFC': 'MMA-Boxing', 'PGA': 'Golf', 'LPGA': 'Golf', 'NCAAB': 'NBA', 'NCAAF': 'NFL'}
     MAX_FEEDS = 3
     _EVENT = re.compile(r'<a\b[^>]*href="(/event/[^"#?]+)"[^>]*>', re.S)
 
@@ -732,18 +773,29 @@ class CrackStreams:
         final, page = fetch(event['ref'], {'Referer': self.BASE + '/'})
         feeds = list(dict.fromkeys(f for f in re.findall(r'href="(https://[^"]+/event/[^"]+/main/\d+)"', page) if si.public_url(f)))[:self.MAX_FEEDS]
         out = []
+        _trace('crackstreams: %d feed page(s) on the event page (%d bytes)' % (len(feeds), len(page or '')))
         for feed in feeds:
             try:
                 ref = self.issuer_ref(feed, final, fetch)
                 if not ref:
+                    _trace('crackstreams: a feed page named no issuer player')
                     continue
                 import own_taifood
                 address = own_taifood.mint(ref)
                 if not address:
                     continue
                 playlist_url, playlist = fetch(address, {'Referer': own_taifood.HOST + '/'})
-            except Exception:
+            except Exception as error:
+                try:
+                    heads = getattr(error, 'headers', None)
+                    seen = ' server=%s cf=%s' % ((heads.get('server') if heads else '') or '-', (heads.get('cf-mitigated') or heads.get('cf-ray') or '-') if heads else '-')
+                    body = (error.read(160) or b'').decode('utf-8', 'replace').replace('\n', ' ')[:100] if hasattr(error, 'read') else ''
+                except Exception:
+                    seen, body = '', ''
+                _trace('crackstreams: a feed failed (%s %s)%s %s' % (type(error).__name__, str(getattr(error, 'reason', '') or error)[:60], seen, body))
                 continue
+            if not is_playlist(playlist):
+                _trace('crackstreams: the minted address answered something that is not a playlist')
             if is_playlist(playlist):
                 out.append({'address': playlist_url, 'referer': own_taifood.HOST + '/', 'body': playlist, 'embed': TAIFOOD + ref, 'embed_referer': own_taifood.HOST + '/',
                             'viewers': 0, 'quality': sports_jet.quality_of(playlist), 'language': ''})
@@ -1083,6 +1135,10 @@ def pick(game, events, now=None):
     return found
 
 
+def _windows():
+    return os.name == 'nt'
+
+
 class Breaker:
     """Per-site circuit breaker: after FAILS failures in a row (a listing that errors, times out, or answers 403/429/5xx) the site is left alone for REST seconds, doubling
     up to REST_MAX, so a blocked or dead site is never hammered. A listing that answered (even with no match) closes it."""
@@ -1104,6 +1160,9 @@ class Breaker:
             count, _, rest = self.state.get(key, (0, 0.0, self.REST / 2))
             count += 1
             rate = getattr(error, 'code', None) in (403, 429)        # an answer that says no: rest at once
+            if _windows() and not rate:                                # Windows (PC #125): a site that answers with something unreadable or cannot be reached rests at once too
+                import urllib.error
+                rate = isinstance(error, (json.JSONDecodeError, urllib.error.URLError))
             if count >= self.FAILS or rate:
                 rest = min(self.REST_MAX, rest * 2)
                 self.state[key] = (count, self.clock() + rest, rest)
@@ -1115,9 +1174,35 @@ BREAKER = Breaker()
 LIVE_SOON = 15 * 60        # a game is walked only when live or starting within this many seconds: a channel that is not on air is not asked for
 
 
+LISTING_KEEP = 25      # seconds a site's list of events is kept for the next game's search
+_LISTINGS, _LISTING_LOCK = {}, threading.Lock()
+
+
+def _listing(extractor, game, fetch):
+    """The extractor's events for this game. With the real network the list is kept for LISTING_KEEP seconds and shared: every game's search asked every site for its whole list (OnDemand
+    330 KB, CdnLive 216 KB, three or four pages for crackstreams) and a page search ran beside the prefetch's, so the same lists were fetched again and again (owner 2026-12-15: sources
+    should be found faster). One fetch at a time per list: a second search waits for the first and reads its answer. Fakes in tests are never cached."""
+    def fresh():
+        return extractor.events_for(game, fetch) if hasattr(extractor, 'events_for') else extractor.events(fetch)
+    if fetch is not real_fetch:
+        return fresh()
+    key = (extractor.key, extractor.page_of(game) if hasattr(extractor, 'page_of') else '')
+    with _LISTING_LOCK:
+        entry = _LISTINGS.setdefault(key, {'lock': threading.Lock(), 'at': 0, 'events': None, 'base': None})
+    with entry['lock']:
+        if entry['events'] is not None and time.time() - entry['at'] < LISTING_KEEP:
+            if entry['base']:
+                extractor.BASE = entry['base']      # listing a site sets its live address on the instance, the stream step reads it
+            return entry['events']
+        events = fresh()
+        entry['events'], entry['at'], entry['base'] = events, time.time(), getattr(extractor, 'BASE', None)
+        return events
+
+
 def one_extractor(extractor, game, fetch, now, note, breaker=None):
     """Sources of one extractor for the game: [] on no match, ambiguity or any failure (a failure is a note, never an exception)."""
     breaker = BREAKER if breaker is None else breaker
+    _below_normal()
     if game.get('state') != 'live' and (game.get('start') or 0) - now > LIVE_SOON:
         note('%s: not live yet' % extractor.key)
         return []
@@ -1125,7 +1210,7 @@ def one_extractor(extractor, game, fetch, now, note, breaker=None):
         note('%s: resting' % extractor.key)
         return []
     try:
-        listed = extractor.events_for(game, fetch) if hasattr(extractor, 'events_for') else extractor.events(fetch)
+        listed = _listing(extractor, game, fetch)
         breaker.ok(extractor.key)
         events = pick(game, listed, now)
         if not events:
@@ -1155,8 +1240,9 @@ def source_of(game, stream, key, n):
 
 
 WORKERS_MIN = 4       # scrapers running at once, at least
-WORKERS_MAX = 8       # ... and at most (the iPhone 7 refused new threads at about 38 alive)
-THREAD_BUDGET = 30    # threads alive, counting the scrapers, that a search aims to stay under
+WORKERS_MAX = 16 if os.name == 'nt' else 8   # ... and at most (the iPhone 7 refused new threads at about 38 alive; Windows has room: PC #125 hot fix 1, all 14 at once)
+LATE = 25.0           # Windows: how long to keep listening for slow scrapers when fewer than 3 sources came by the cut, and how long a late answer is still added to the list (PC #125 hot fix 2)
+THREAD_BUDGET = 30 if os.name != 'nt' else 400   # threads alive, counting the scrapers, that a search aims to stay under (Windows: Kodi alone has 20 to 60 alive, which left the search 4 scrapers at once, queued in rounds of 4: first answers 7 to 13 s)
 
 
 def thread_names(threading, top=8):
@@ -1203,6 +1289,7 @@ def find(game, fetch, extractors=None, timeout=TIMEOUT, now=None, note=lambda te
                 pass
 
     def bound(url, headers=None, _fetch=fetch):
+        polite()
         return _fetch(url, headers, step)
 
     def build(finished):
@@ -1246,8 +1333,10 @@ def find(game, fetch, extractors=None, timeout=TIMEOUT, now=None, note=lambda te
                     emit(ranked)
                 except Exception:
                     pass
-        while pending and time.time() < end:
-            done, pending = wait(pending, timeout=max(0.0, end - time.time()), return_when=FIRST_COMPLETED)
+        late = LATE if _windows() else 0.0
+        while pending and (time.time() < end or (late and len(ranked) < 3 and time.time() < end + late)):
+            limit = end if (len(ranked) >= 3 or not late) else end + late
+            done, pending = wait(pending, timeout=max(0.0, limit - time.time()), return_when=FIRST_COMPLETED)
             for f in done:
                 finished[futures[f].key] = f.result()
                 done_with(futures[f].key)
@@ -1259,10 +1348,55 @@ def find(game, fetch, extractors=None, timeout=TIMEOUT, now=None, note=lambda te
                     except Exception:
                         pass
         for f in pending:
-            note('%s: timed out' % futures[f].key)
+            note('%s: %s' % (futures[f].key, 'late, still listening' if late and emit is not None else 'timed out'))
+        if late and emit is not None and pending:
+            keep_open = True
+            _late_answers(pool, set(pending), futures, finished, done_with, build, emit, late, note)
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        if not locals().get('keep_open'):
+            _shutdown(pool)
     return ranked
+
+
+def _shutdown(pool):
+    try:
+        pool.shutdown(wait=False, cancel_futures=True)
+    except TypeError:   # Python 3.8 (Kodi on Windows) has no cancel_futures
+        pool.shutdown(wait=False)
+
+
+def _late_answers(pool, pending, futures, finished, done_with, build, emit, seconds, note):
+    """Windows (PC #125: 'h/d/j/g: 1 streams, c: 2, p: 3, l: 3' arrived 7 to 20 s after the cut and were thrown away): the scrapers still running when find() returns are
+    listened to for `seconds` more; each answer is added to the list through emit(), so the page lists it and its source check picks it up. One daemon thread; never raises."""
+    def listen():
+        try:
+            stop = time.time() + seconds
+            left = set(pending)
+            while left and time.time() < stop:
+                done, left = wait(left, timeout=max(0.0, stop - time.time()), return_when=FIRST_COMPLETED)
+                for f in done:
+                    try:
+                        finished[futures[f].key] = f.result()
+                    except Exception:
+                        continue
+                    done_with(futures[f].key)
+                    note('%s: late answer added' % futures[f].key)
+                if done:
+                    ranked = build(finished)
+                    if ranked:
+                        try:
+                            emit(ranked)
+                        except Exception:
+                            pass
+            for f in left:
+                note('%s: timed out' % futures[f].key)
+        finally:
+            _shutdown(pool)
+    try:
+        t = threading.Thread(target=listen, name='kodi-own-late-answers', daemon=True)
+        t.start()
+    except RuntimeError:
+        _shutdown(pool)
 
 
 def sources_for(game, fetch=None, env=None, setting=None, **kw):
@@ -1275,7 +1409,8 @@ def sources_for(game, fetch=None, env=None, setting=None, **kw):
 
 
 _JAR = http.cookiejar.CookieJar()          # in memory only, for this Kodi session: some sites bounce through a cookie handoff and loop without one
-_OPENER = urllib.request.build_opener(si.PublicRedirect(), urllib.request.HTTPCookieProcessor(_JAR))
+import own_tls
+_OPENER = urllib.request.build_opener(si.PublicRedirect(), urllib.request.HTTPCookieProcessor(_JAR), *own_tls.handlers())
 PAGE_MAX = 2 * 1024 * 1024    # a few sites' pages are 1.4 MB (streamseast); still capped
 
 

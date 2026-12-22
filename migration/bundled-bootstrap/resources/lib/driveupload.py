@@ -2,8 +2,9 @@
 Drive › Kodi Downloads › Movies / TV Shows, resuming interrupted uploads, then removes the phone copy once Drive
 reports the same size and checksum. Uses the Google Drive add-on's sign-in, which needs the drive.file permission from
 direct Google consent; drive.file only reaches files this app created."""
-import contextlib,fcntl,hashlib,json,os,re,threading,time,urllib.error,urllib.parse,urllib.request
+import contextlib,hashlib,json,os,re,threading,time,urllib.error,urllib.parse,urllib.request
 import copy_errors
+from file_lock import replace as atomic_replace
 API='https://www.googleapis.com/drive/v3/files'
 UPLOAD='https://www.googleapis.com/upload/drive/v3/files'
 FOLDER='application/vnd.google-apps.folder'
@@ -45,11 +46,11 @@ class Stop(Exception):pass
 def transfer_lock(state_dir):
  """The automatic uploader and manual scan must not upload/delete the same phone file concurrently."""
  os.makedirs(state_dir,exist_ok=True)
- with open(os.path.join(state_dir,'drive-transfer.lock'),'a') as lock:
-  try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ from file_lock import exclusive
+ with contextlib.ExitStack() as stack:
+  try:stack.enter_context(exclusive(os.path.join(state_dir,'drive-transfer.lock'),blocking=False))
   except BlockingIOError:raise Stop('A Drive transfer is already running')
-  try:yield
-  finally:fcntl.flock(lock,fcntl.LOCK_UN)
+  yield
 
 def fingerprint(path):
  stat=os.stat(path,follow_symlinks=False)
@@ -87,7 +88,7 @@ def invalidate_library(state_dir):
    if isinstance(hit,dict):hit['time']=0
   tmp=path+'.tmp'
   with open(tmp,'w',encoding='utf-8') as f:json.dump(cache,f)
-  os.replace(tmp,path)
+  atomic_replace(tmp,path)
  except (OSError,ValueError,AttributeError):pass
  # Both automatic and manual uploads ask the idle preparation worker for a fresh scan.
  os.makedirs(state_dir,exist_ok=True)
@@ -477,7 +478,7 @@ def run_once(root,drive,state_path,log,keep_going=lambda:True,delete_after=True,
  def save():
   temp=state_path+'.tmp'
   with open(temp,'w') as f:json.dump(state,f)
-  os.replace(temp,state_path)
+  atomic_replace(temp,state_path)
  count=0;torrent_files={};torrent_ok={}
  for path,parts,tid in seeding:torrent_files.setdefault(tid,set()).add(path)
  work=[(p,parts,None) for p,parts in pending(root)]+list(seeding)

@@ -26,6 +26,43 @@ def fresh():
     return {'alldebrid': si.TODO, 'drive': si.TODO, 'trakt': si.TODO, 'notify': si.TODO}
 
 
+class WindowsCard(unittest.TestCase):
+    """Owner 2026-12-20: the PC's Settings card lists every Set up Kodi step, so a person who skipped the sheet (VPN, subtitles) can finish later."""
+    def test_the_pc_lists_the_six_sheet_steps_in_order_and_the_phone_keeps_four(self):
+        import onboarding_page
+        self.assertEqual([i[0] for i in si.items(True)], list(onboarding_page.KEYS_WINDOWS))
+        self.assertEqual(si.max_rows(True), 6)
+        self.assertEqual(si.items(False), si.ITEMS)
+        self.assertEqual(si.max_rows(False), 4)
+
+    def test_a_fresh_pc_shows_six_left_and_finished_steps_leave_the_count(self):
+        states = dict(fresh(), home=si.TODO, subtitles=si.TODO)
+        props = si.Tracker(windows=True).update(states, 0)
+        self.assertEqual((props['KodiIOS.SetupV'], props['KodiIOS.SetupLeft']), ('6', '6 left'))
+        self.assertEqual([props['KodiIOS.Setup.%d.name' % n] for n in range(1, 7)],
+                         ['Google Drive', 'Streaming', 'Home network', 'Trakt', 'Subtitles', 'Notifications'])
+        self.assertIn('setup_home', props['KodiIOS.Setup.3.action'])
+        self.assertIn('subtitlekey', props['KodiIOS.Setup.5.action'])
+        tracker = si.Tracker(windows=True)
+        tracker.update(states, 0)
+        props = tracker.update(dict(states, home=si.DONE, subtitles=si.DONE), 1)
+        self.assertEqual(props['KodiIOS.SetupLeft'], '4 left')                   # done rows are not counted
+        self.assertEqual(props['KodiIOS.Setup.3.tag'], 'DONE \u2713')             # shown done for a moment ...
+        props = tracker.update(dict(states, home=si.DONE, subtitles=si.DONE), 1 + si.DONE_SECONDS)
+        self.assertEqual((props['KodiIOS.SetupV'], props['KodiIOS.SetupLeft']), ('4', '4 left'))   # ... then gone
+        self.assertNotIn('Home network', [props['KodiIOS.Setup.%d.name' % n] for n in range(1, 7)])
+
+    def test_home_network_and_subtitles_are_read_from_the_saved_files(self):
+        import json, vpn_check, subtitle_sources
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(ss.windows_states(folder + os.sep), {'home': si.TODO, 'subtitles': si.TODO})
+            with open(vpn_check.store_path(folder), 'w', encoding='utf-8') as f:
+                json.dump({'address': '203.0.113.7', 'saved': 1766000000}, f)
+            with open(os.path.join(folder, subtitle_sources.KEYS_FILE), 'w', encoding='utf-8') as f:
+                json.dump({subtitle_sources.KEY_NAMES[0]: 'abc'}, f)
+            self.assertEqual(ss.windows_states(folder + os.sep), {'home': si.DONE, 'subtitles': si.DONE})
+
+
 class Card(unittest.TestCase):
     def test_fresh_phone_lists_four_and_everything_is_optional(self):
         # Owner, 2026-12-03: Google Drive and AllDebrid are optional too (downloads go to the phone's Files without Drive; torrents work without AllDebrid).

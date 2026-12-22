@@ -6,23 +6,26 @@ import debrid_token as d
 
 class Token(unittest.TestCase):
  def setUp(self):
+  d._CACHE.update(at=-1e9,value=None)
   self.dir=tempfile.TemporaryDirectory();self.addCleanup(self.dir.cleanup);self.p=self.dir.name
  def file(self):return Path(self.p)/d.NAME
  def test_umbrella_value_is_returned_and_mirrored_owner_only(self):
-  self.assertEqual(d.get(self.p,lambda:'KEY1'),'KEY1');self.assertEqual(self.file().read_text(),'KEY1')
-  self.assertEqual(stat.S_IMODE(os.stat(self.file()).st_mode),0o600)
+  self.assertEqual(d.get(self.p,lambda:'KEY1'),'KEY1');self.assertEqual(self.file().read_text(encoding='utf-8'),'KEY1')
+  if os.name != 'nt':self.assertEqual(stat.S_IMODE(os.stat(self.file()).st_mode),0o600) # Windows DACL checked in test_private_file
  def test_survives_umbrella_missing_or_empty(self):
   d.get(self.p,lambda:'KEY1')
   self.assertEqual(d.get(self.p,lambda:''),'KEY1');self.assertTrue(d.has(self.p,lambda:''))
   def gone():raise RuntimeError('Unknown addon id')
   self.assertEqual(d.get(self.p,gone) if False else d.get(self.p,lambda:''),'KEY1')
  def test_a_new_sign_in_replaces_the_copy(self):
-  d.get(self.p,lambda:'KEY1');self.assertEqual(d.get(self.p,lambda:'KEY2'),'KEY2');self.assertEqual(self.file().read_text(),'KEY2')
+  d.get(self.p,lambda:'KEY1');self.assertEqual(d.get(self.p,lambda:'KEY2'),'KEY2');self.assertEqual(self.file().read_text(encoding='utf-8'),'KEY2')
   self.assertEqual(d.get(self.p,lambda:''),'KEY2')
  def test_never_signed_in_is_empty_and_has_false(self):
   self.assertEqual(d.get(self.p,lambda:''),'');self.assertFalse(d.has(self.p,lambda:''));self.assertFalse(self.file().exists())
  def test_unwritable_profile_still_returns_the_live_value(self):
-  self.assertEqual(d.get('/proc/does/not/exist',lambda:'KEY1'),'KEY1')
+  parent=Path(self.p)/'not-a-directory';parent.write_text('file')
+  self.assertEqual(d.get(str(parent/'profile'),lambda:'KEY1'),'KEY1')
+  self.assertEqual(list(Path(self.p).iterdir()),[parent])
  def test_no_kodi_means_mirror_off_not_a_crash(self):
   self.assertEqual(d.get(None,lambda:'KEY1'),'KEY1');self.assertEqual(d.get(None,lambda:''),'')
  def test_umbrella_reader_failure_is_quiet(self):
@@ -34,7 +37,7 @@ class Token(unittest.TestCase):
   with patch.dict(sys.modules,{'xbmc':xbmc,'xbmcaddon':SimpleNamespace(Addon=addon)}):
    self.assertEqual(d._umbrella(),'');addon.assert_not_called()
  def test_stored_key_is_not_in_the_module_or_repo_text(self):
-  src=Path(d.__file__).read_text();self.assertNotIn('KEY1',src)
+  src=Path(d.__file__).read_text(encoding='utf-8');self.assertNotIn('KEY1',src)
 
 class Slow(unittest.TestCase):
  def setUp(self):d._CACHE.update(at=-1e9,value=None)

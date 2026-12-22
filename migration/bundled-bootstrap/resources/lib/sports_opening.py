@@ -90,6 +90,44 @@ def details(source,crests=None):
     return props
 
 
+def fetch_crests(profile,urls,set_logo,log,get=None,timeout=4):
+    """Windows: both teams' crests ({'away': address, 'home': address}) fetched at once, each handed to `set_logo(side, file)` the moment it is on disk (a cached one at once).
+    Logs `sports: opening crests: away ok, home missing (reason)`; the reason is the error's name, 'no address' or 'not an ESPN image host'. Never raises."""
+    import sports_logos
+    results={}
+    def one(side):
+        url=urls.get(side) or ''
+        if not url:
+            results[side]=(False,'no address');return
+        if not sports_logos.crest_url(url):
+            results[side]=(False,'not an ESPN image host');return
+        failure=[]
+        def download(address):
+            try:return (get or (lambda a:sports_logos.download(a,timeout)))(address)
+            except Exception as error:
+                failure.append(type(error).__name__);raise
+        try:
+            path=sports_logos.crest(profile,url,get=download)
+        except Exception as error:
+            results[side]=(False,type(error).__name__);return
+        if path:
+            try:set_logo(side,path)
+            except Exception as error:
+                results[side]=(False,'window: '+type(error).__name__);return
+            results[side]=(True,'')
+        else:
+            results[side]=(False,failure[0] if failure else 'download failed')
+    workers=[threading.Thread(target=one,args=(side,),daemon=True) for side in ('away','home')]
+    for worker in workers:worker.start()
+    for worker in workers:worker.join(timeout+2)
+    parts=[]
+    for side in ('away','home'):
+        ok,why=results.get(side,(False,'timed out'))
+        parts.append('%s ok'%side if ok else '%s missing (%s)'%(side,why))
+    log('sports: opening crests: '+', '.join(parts))
+    return results
+
+
 def clock_text(seconds):
     return '%d:%02d'%(int(seconds)//60,int(seconds)%60)
 
@@ -123,6 +161,8 @@ STEADY_TICKS = 8   # 8 x 0.2 s of steady playback
 EARLY='KodiIOS.SportsOpeningEarly'     # '1' while a card opened by the game page's tap waits for the play script to take it over
 CANCEL='KodiIOS.SportsOpeningCancel'   # '1' when that early card was cancelled before the play script started
 CARD='KodiIOS.SportsOpeningWindow'
+AFTER='KodiIOS.SportsOpeningAfter'   # 'game' or 'again': the button that closed a failed card (Windows reopens the game page with it)
+LOOK=9004                          # Look again, only on the Windows card
 
 
 def open_early(game,home):
@@ -181,7 +221,10 @@ class Opening:
                 parent.ready.set()
             def onClick(self,control):
                 if control==page.CANCEL:parent.cancel()
-                elif control==page.BACK:parent.dismissed.set()
+                elif control in (page.BACK,LOOK):   # Windows card (migration/windows/ui/sportsopening.py): Back to the game / Look again; the game page reads which (sports_game)
+                    try:parent.home.setProperty(AFTER,'again' if control==LOOK else 'game')
+                    except Exception:pass
+                    parent.dismissed.set()
             def onAction(self,action):
                 if action.getId() in (9,10,92,110):parent.cancel()
         class Observer(xbmc.Player):
@@ -280,6 +323,17 @@ class Opening:
 
     def crests(self):
         """The crests already on the phone (the hub and the lists fetched them), given to the card as they are found; the team's code shows until then."""
+        if os.name=='nt':   # Windows: the owner wants the real logos on this card, so they are fetched now, and the log says what happened to each
+            try:
+                import xbmc,xbmcvfs
+                game=enrich(game_of(self.source))
+                fetch_crests(xbmcvfs.translatePath('special://profile/'),{side:crest_url(game.get(side) or {}) for side in ('away','home')},
+                             lambda side,path:None if self.closed.is_set() else self.window.setProperty(side+'.logo',path),lambda text:xbmc.log(text,xbmc.LOGINFO))
+            except Exception as error:
+                try:
+                    import xbmc;xbmc.log('sports: opening crests: failed (%s)'%type(error).__name__,xbmc.LOGINFO)
+                except Exception:pass
+            return
         try:
             import xbmcvfs,sports_logos,sports_rows
             profile=xbmcvfs.translatePath('special://profile/')
@@ -295,8 +349,8 @@ class Opening:
         if self.closed.is_set() or self.cancelled or not hasattr(self,'window'):return False
         self.failed=True
         try:
-            self.window.setProperty('stage',FAILED_STAGE);self.window.setProperty('sub',FAILED_SUB);self.window.setProperty('failed','1')
-            try:self.window.setFocusId(page.BACK)
+            self.window.setProperty('stage',FAILED_STAGE);self.window.setProperty('sub',FAILED_SUB);self.window.setProperty('tried',str(self.total));self.window.setProperty('failed','1')
+            try:self.window.setFocusId(LOOK if os.name=='nt' else page.BACK)   # Windows: Look again is the first button (approved Windows card, board C)
             except Exception:pass
         except Exception:return False
         self.dismissed.wait(wait)

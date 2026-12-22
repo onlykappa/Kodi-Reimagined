@@ -95,7 +95,7 @@ def run(choose, close, notify, request=alldebrid.default_request, manage=False, 
             result['kind'] = outcome.kind
         finally:
             shown.set()
-            close()                                    # the key arrived, or it failed: the sheet goes away by itself
+            if not stop.is_set():close()               # the key arrived, or it failed: the sheet goes away by itself
     worker = threading.Thread(target=work, daemon=True)
     worker.start()
     shown.wait(30)

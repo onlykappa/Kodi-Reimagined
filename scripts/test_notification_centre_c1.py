@@ -3,6 +3,7 @@ repeats fold into one row, Today and Earlier are separate cards, nothing is cut 
 import sys
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,3 +57,28 @@ class Model(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WindowsToastsAndCounts(unittest.TestCase):
+    """Owner approved 2026-12-19 (windows-notifications-board): every message is also a toast on the PC, and the filter column counts its rows."""
+
+    def test_a_message_becomes_a_toast_with_its_kind_once_in_10_s(self):
+        import notices
+        shown, t = [], [100.0]
+        with mock.patch.object(notices.os, 'name', 'nt'):
+            notices._TOASTED.clear()
+            self.assertTrue(notices.toast('download', 'Downloading from peers', 'Naruto', show=lambda *a: shown.append(a), clock=lambda: t[0]))
+            self.assertFalse(notices.toast('download', 'Downloading from peers', 'Naruto', show=lambda *a: shown.append(a), clock=lambda: t[0]))
+            t[0] += 11
+            self.assertTrue(notices.toast('problem', 'Sign in to Google Drive again', '', show=lambda *a: shown.append(a), clock=lambda: t[0]))
+        self.assertTrue(shown[0][2].endswith('circle-down.png'))
+        self.assertTrue(shown[1][2].endswith('triangle-exclamation.png'))
+        self.assertEqual(shown[1][3], 12000)                 # a problem stays longer
+        with mock.patch.object(notices.os, 'name', 'posix'):
+            self.assertFalse(notices.toast('info', 'Something else', show=lambda *a: shown.append(a)))     # the iPhone keeps its own way
+        self.assertEqual(len(shown), 2)
+
+    def test_the_filter_counts(self):
+        import notifications
+        items = [{'kind': 'download', 'title': 'a', 'text': ''}, {'kind': 'download', 'title': 'a', 'text': ''}, {'kind': 'problem', 'title': 'b'}, {'kind': 'info', 'title': 'c'}]
+        self.assertEqual(notifications.filter_counts(items), {'count.all': '3', 'count.general': '1', 'count.downloads': '1', 'count.problems': '1'})

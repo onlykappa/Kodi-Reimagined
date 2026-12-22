@@ -186,7 +186,7 @@ class LaneLearning(unittest.TestCase):
   quick={}
   debrid_drive.learn_lanes(quick,2,1024,5)                   # a few seconds say nothing
   self.assertEqual(quick,{})
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/debrid_drive.py').read_text()
+  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/debrid_drive.py').read_text(encoding='utf-8')
   self.assertIn('if not busy and not converting():',src)       # E19: runs beside a conversion are not learned from
  def test_old_lane_speeds_are_forgotten_so_a_faster_line_gets_more_lanes(self):
   # ISSUE-206 (build-356 log: 3 lanes at 13-17 MB/s on a 22 MB/s uplink, never 4): the slow 4-6 lane numbers from the
@@ -471,9 +471,9 @@ class DownloadProblemsPage(unittest.TestCase):
   self.assertEqual(cp.sheet(dict(found[3],why='Cancelled',group='cancelled'))[1],['retry','ignore','remove'])
   self.assertEqual([r.get('glyph') for r in spec['rows'] if r.get('tint')],['eye-slash.png','trash.png'])   # no bare red square
   # ISSUE-329: Download problems opens from Notifications (its help's "Open Download problems"), not Settings.
-  self.assertNotIn("'Download problems'",(root/'resources/lib/settings_page.py').read_text())
-  self.assertIn("'problems': 'RunScript(service.kodi.ios.bootstrap,copy_problems)'",(root/'resources/lib/notice_help.py').read_text())
-  self.assertIn("'copy_problems'",(root/'default.py').read_text())
+  self.assertNotIn("'Download problems'",(root/'resources/lib/settings_page.py').read_text(encoding='utf-8'))
+  self.assertIn("'problems': 'RunScript(service.kodi.ios.bootstrap,copy_problems)'",(root/'resources/lib/notice_help.py').read_text(encoding='utf-8'))
+  self.assertIn("'copy_problems'",(root/'default.py').read_text(encoding='utf-8'))
  def test_dont_show_again_hides_a_problem_until_it_fails_another_way(self):
   # Owner (2026-11-14, screenshot of Naruto S1 E30): "clears it for good and only will show up if there is a different issue".
   import tempfile,problem_ignore as pi
@@ -524,8 +524,8 @@ class DownloadProblemsPage(unittest.TestCase):
   xml=page.page(portrait)
   self.assertEqual(len(page.FILTERS),5);self.assertIn('id="%d"'%(page.FILTER0+4),xml);self.assertIn('Not ready',xml)
   root,_=self.load()
-  self.assertIn("'prepare' in sys.argv[1:]",(root/'copy_problems.py').read_text())
-  self.assertIn('prepare_downloads.problem_need(prep,problem_ignore.hidden_prep_ids(profile,prep))',(root/'service.py').read_text())
+  self.assertIn("'prepare' in sys.argv[1:]",(root/'copy_problems.py').read_text(encoding='utf-8'))
+  self.assertIn('prepare_downloads.problem_need(prep,problem_ignore.hidden_prep_ids(profile,prep))',(root/'service.py').read_text(encoding='utf-8'))
  def test_retry_and_remove_one_problem_by_its_key(self):
   with tempfile.TemporaryDirectory() as p:
    state={'jobs':[{'hash':'a'*40,'title':'A','kind':'movie','status':'failed','error':'Problem: x','added':1},
@@ -541,7 +541,7 @@ class DownloadProblemsPage(unittest.TestCase):
   for ident in (page.BACK,page.RETRY,page.CLEAR,page.ROW,page.ACT+page.SLOTS-1,page.FILTER0+3,page.HEAD_CLEAR,page.HEAD_CLEAR+page.SLOTS-1):
    self.assertIn('id="%d"'%ident,xml)
   self.assertIn('No download problems',xml);self.assertIn(page.WINDOW,portrait.__dict__.get('copy_problems_page').WINDOW)
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/copy_problems.py').read_text()
+  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/copy_problems.py').read_text(encoding='utf-8')
   self.assertIn("elif control == page.CLEAR or page.HEAD_CLEAR <= control < page.HEAD_CLEAR + page.SLOTS:",src)   # same alert as the red Clear
 
 class TwoLanes(unittest.TestCase):
@@ -585,6 +585,22 @@ class TwoLanes(unittest.TestCase):
   self.assertEqual(len(drive.folders_made),3)
   self.assertTrue(any(c.get('parallel')==3 for c in self.shown))      # the pages show all three lanes' speed
   state=debrid_drive.load(self.p);self.assertNotIn('current',state);self.assertNotIn('current_also',state)
+ def test_a_state_save_refused_by_a_reader_does_not_remake_a_folder(self):
+  # PR 102, Windows run 48430316840: "4 != 3". Windows refuses os.replace while a page has the state file open for reading;
+  # the lane's save failed, the lane retried the episode and made a fourth folder. Saves now wait out the reader.
+  import os
+  real=os.replace;busy={'left':2,'hits':0}
+  def reader_has_it(a,b):
+   if str(b).endswith('debrid-drive.json') and busy['left']:
+    busy['left']-=1;busy['hits']+=1;error=PermissionError(13,'in use');error.winerror=32;raise error
+   return real(a,b)
+  names=['Show.S01E0%d.mkv'%n for n in (1,2,3)]
+  debrid_drive.queue(self.p,{'id':H,'name':'Show.S01'},'season','Show',season='1')
+  drive=self.drive()
+  with patch('file_lock._windows',lambda:True),patch.object(os,'replace',reader_has_it):
+   self.run_job(self.season(names),drive)
+  self.assertEqual(busy['hits'],2);self.assertEqual(len(drive.folders_made),3)
+  self.assertEqual(sorted(self.uploaded),names)
  def test_build_season_episodes_one_job_each_copy_three_at_a_time(self):
   # Owner log 31996cd8 (build 309, 182/101 Mbps line): one job per episode went up one at a time (~2.8 MB/s).
   class Episodes(FakeAPI):
@@ -787,14 +803,14 @@ class RememberShows(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
  def test_download_uses_the_shared_pre_selection_interceptor(self):
-  src=(BOOT/'download.py').read_text()
+  src=(BOOT/'download.py').read_text(encoding='utf-8')
   self.assertIn('dl.follow(url)',src)
   self.assertNotIn('dl.added(',src)
   self.assertNotIn('to_drive(',src)
-  hook=(BOOT/'resources/lib/elementum_cloud.py').read_text()
+  hook=(BOOT/'resources/lib/elementum_cloud.py').read_text(encoding='utf-8')
   self.assertIn('watch=mode == 1',hook)
  def test_service_runs_the_queue(self):
-  src=(BOOT/'service.py').read_text()
+  src=(BOOT/'service.py').read_text(encoding='utf-8')
   self.assertIn("debrid_pick.drive_api(profile/'addon_data'/'service.kodi.ios.bootstrap',",src);self.assertIn('threading.Thread(target=defer(30,debrid_loop),daemon=True).start()',src)
   self.assertIn('prepare_downloads.request_check(profile)',src[src.index('def debrid_loop'):])
 
@@ -816,7 +832,7 @@ class PlayedVersions(unittest.TestCase):
   self.assertEqual([debrid_drive.kind_of(n) for n in ('Fall.2022.mkv','Lanterns.S01E02.mkv','Lanterns.S01.2160p','Show Season 2 Complete')],
                    ['movie','episode','season','season'])
  def test_service_takes_them_back_from_elementum(self):
-  src=(BOOT/'service.py').read_text()
+  src=(BOOT/'service.py').read_text(encoding='utf-8')
   self.assertIn("debrid_drive.adopt(profile,notices.torrent_list(),xbmc.Player().isPlayingVideo())",src)
   self.assertIn("driveupload.remove_torrent(tid)",src[src.index('def debrid_loop'):])
 
@@ -831,7 +847,7 @@ class OneAtATimeOnTheConnection(unittest.TestCase):
    debrid_drive.save(p,{'jobs':[],'current':{'stage':'fetching','sent':1,'total':2}});self.assertFalse(debrid_drive.copying(p))
   # build 170: preparation no longer waits for copies (they run at 6-8 MB/s now)
  def test_each_chunk_reports_both_sides(self):
-  src=(LIB/'driveupload.py').read_text()
+  src=(LIB/'driveupload.py').read_text(encoding='utf-8')
   self.assertIn("MB/s from the source), sent in %.1f s (%.2f MB/s to Google Drive)",src)
 
 class ProblemTitles(unittest.TestCase):

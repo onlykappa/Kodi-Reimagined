@@ -1,5 +1,6 @@
 """Peer download (ISSUE-742): the swarm loop for a Download with nothing signed in, against a fake engine. No Kodi, no network."""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -78,6 +79,8 @@ class Loop(unittest.TestCase):
         engine = FakeEngine(self.clock, appears={H2: 2}, data={H2: 5})
         kind, got = self.run_loop(engine, [item(H1, peers=12), item(H2, peers=4)])
         self.assertEqual((kind, got['torrent_hash']), (pd.STARTED, H2))
+        if os.name == 'nt':   # only the started one is the app's download; the dropped one is not remembered
+            self.assertEqual(pd.added(pd.added_path(self.state.path)), [H2.lower()])
         self.assertEqual(engine.dropped, [H1])
         self.assertTrue(any('try 1 of 2' in n and 'none' in n for n in self.notes))
 
@@ -134,6 +137,22 @@ class Loop(unittest.TestCase):
         rows = [item('%040x' % n) for n in range(1, 10)]
         self.run_loop(engine, rows)
         self.assertLessEqual(len(engine.started), pd.MAX_TRIES)
+
+
+class Added(unittest.TestCase):
+    """Windows: the hashes of the peer downloads the app started, so Elementum's "Keep downloading?" keeps those going (file_pick.confirm_answer)."""
+    def test_remembered_newest_last_without_repeats_and_capped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pd.added_path(Path(folder) / pd.STATE_NAME)
+            self.assertEqual(pd.added(path), [])
+            for n in range(pd.ADDED_KEEP + 5):
+                pd.remember_added(path, '%040x' % n)
+            pd.remember_added(path, '%040x' % 7)
+            pd.remember_added(path, '')
+            kept = pd.added(path)
+            self.assertEqual(len(kept), pd.ADDED_KEEP)
+            self.assertEqual(kept[-1], '%040x' % 7)
+            self.assertEqual(kept.count('%040x' % 7), 1)
 
 
 class Words(unittest.TestCase):
@@ -237,5 +256,79 @@ class LibraryRow(unittest.TestCase):
         self.assertEqual(pd.for_library(path, clock=lambda: 505.0), [])
 
 
+class FailedWords(unittest.TestCase):
+    def test_the_failed_toast_says_pc_on_windows_and_phone_elsewhere(self):
+        # PC 2026-12-20: "A VPN can block people from reaching this phone" on a Windows PC.
+        from unittest.mock import patch
+        with patch.object(pd.os, 'name', 'nt'):
+            self.assertIn('reaching this PC', pd._failed_words(pd.NONE, ''))
+        with patch.object(pd.os, 'name', 'posix'):
+            self.assertIn('reaching this phone', pd._failed_words(pd.NONE, ''))
+
+
 if __name__ == '__main__':
     unittest.main()
+
+
+class RealEngine(unittest.TestCase):
+    """PC 2026-12-19, VPN on, a live swarm through the real Elementum engine."""
+
+    def test_the_magnet_is_added_with_every_file_not_sent_to_the_play_redirect(self):
+        asked = []
+        engine = pd.Engine('http://127.0.0.1:18220', get=lambda url, timeout: asked.append(url) or b'', spawn=lambda work: work())
+        engine.start('magnet:?xt=urn:btih:' + 'a' * 40)
+        self.assertEqual(len(asked), 1)
+        self.assertTrue(asked[0].startswith('http://127.0.0.1:18220/torrents/add?uri=magnet%3A'), asked[0])      # /download only answered 302 to plugin://...
+        self.assertTrue(asked[0].endswith('&all=1'))
+
+    def test_a_row_just_added_at_100_percent_stalled_is_not_data(self):
+        fresh = {'id': 'A' * 40, 'name': 'x', 'status': 'Stalled', 'progress': 100.0, 'download_rate': 0, 'total_download': 0, 'size_bytes': 0}
+        self.assertEqual(pd.normal(fresh)['progress'], 0.0)
+        live = {'id': 'a' * 40, 'name': 'x', 'status': 'Downloading', 'progress': 0.2, 'download_rate': 1690.6, 'total_download': 47114003, 'size_bytes': 23320714835,
+                'seeders': 6, 'seeders_total': 21, 'peers': 2, 'peers_total': 24}
+        row = pd.normal(live)
+        self.assertEqual((row['progress'], round(row['rate'])), (0.2, round(1690.6 * 1024)))
+        self.assertEqual((row['seeders'], row['peers']), (6, 2))
+
+
+class OneEpisodeNotASeason(unittest.TestCase):
+    """PC 2026-12-19: an episode's pick was listed at 1.1 GB and was a 23 GB season pack in the engine; 'Add all files' would fetch all of it."""
+
+    def test_pack_names(self):
+        for name in ('The.Office.S02.720p.WEB', 'Show Season 2 Complete 1080p', 'Show S01-S05 pack', 'Show S02E01-E06 720p', 'Show.S02E01E02.1080p', 'Show Complete Series'):
+            self.assertTrue(pd.looks_like_pack(name), name)
+        for name in ('The.Office.S02E01.720p.WEB', 'Squid.Game.2x03.1080p', 'Naruto S01E01 1080p', 'Movie (2024) 1080p'):
+            self.assertFalse(pd.looks_like_pack(name), name)
+
+    def test_packs_are_left_out_and_the_limit_follows_single_episodes(self):
+        rows = [{'name': 'Show S02E01 720p', 'size': 1.0e9}, {'name': 'Show S02E01 1080p', 'size': 1.4e9}, {'name': 'Show.S02.720p', 'size': 9e9},
+                {'name': 'Show S02E01 x265', 'size': 25e9}]
+        said = []
+        kept, limit = pd.for_one_episode(rows, log=said.append)
+        self.assertEqual([r['name'] for r in kept], ['Show S02E01 720p', 'Show S02E01 1080p'])
+        self.assertEqual(limit, max(pd.PACK_FLOOR, 3 * 1.4e9))
+        self.assertIn('2 of 4 versions left out', said[0])
+
+    def test_a_torrent_the_engine_shows_is_a_pack_is_dropped_before_it_counts_as_started(self):
+        clock = Clock()
+        state = pd.State(Path(tempfile.mkdtemp()) / pd.STATE_NAME, clock=clock)
+
+        class Big(FakeEngine):
+            def torrents(self):
+                return [dict(r, size=23e9) for r in FakeEngine.torrents(self)]
+        engine = Big(clock, appears={H1: 2, H2: 2}, data={H1: 3, H2: 3})
+        notes = []
+        kind, got = pd.run([item(H1), item(H2)], engine, state, lambda it: 'magnet:?xt=urn:btih:' + it['torrent_hash'], clock=clock, sleep=clock.sleep,
+                           note=notes.append, title='x', most=5e9)
+        self.assertEqual(kind, pd.NONE)
+        self.assertEqual(engine.dropped, [H1, H2])          # each dropped with its files
+        self.assertTrue(any('a season pack (21.4 GB)' in n for n in notes), notes)
+
+    def test_only_packs_found_says_so_and_starts_nothing(self):
+        started = []
+        engine = type('E', (), {'start': lambda self, m: started.append(m), 'torrents': lambda self: [], 'drop': lambda self, t: None, 'fields': None, 'errors': []})()
+        kind, text = pd._download([{'torrent_hash': 'a' * 40, 'name': 'Show.S02.720p', 'size': 9e9}], {'media_type': 'episode'}, {'type': 'episode'},
+                                  {'engine': engine, 'gate': lambda: None, 'state': pd.State(Path(tempfile.mkdtemp()) / pd.STATE_NAME)}, lambda: False, None)
+        self.assertEqual(kind, pd.NONE)
+        self.assertIn('whole-season', text)
+        self.assertEqual(started, [])

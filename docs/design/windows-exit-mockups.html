@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Windows: Exit page</title>
+<!-- MOCKUP (evidence class: mockup, docs/design/APPLE-UI-POLICY.md section 9). Not a render of Kodi. Owner request, 2026-12-10: on the Windows Home a way to press Exit and a page with Close, Quit Kodi and Restart. Same tokens as the app (BG, SURFACE, SURFACE2, GREY, 4FA8FF blue text, FF453A red). Owner, 2026-12-10: the Exit choice is a small pop-up card like the confirm card (800 wide), over the dimmed Home, not a whole page. Nothing here is implemented. -->
+<style>
+:root{--grey:rgba(235,235,245,.6);--sep:rgba(235,235,245,.16);--blue:#4fa8ff;--s1:#1c1c1e;--s2:#2c2c2e;--red:#ff453a;--green:#30d158;--orange:#ff9f0a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a0b;color:#fff;font-family:Inter,system-ui,sans-serif;padding:32px 24px 64px}
+.intro,.board{max-width:1920px;margin:0 auto}.mk{display:inline-block;background:#ffd60a;color:#000;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;margin-bottom:10px}
+h1{font-size:32px;font-weight:800;margin-bottom:8px}.intro p{color:#b4b4ba;font-size:15px;line-height:1.5;max-width:900px;margin-bottom:6px}
+.grid{display:flex;flex-wrap:wrap;gap:36px;margin-top:28px}.slot{width:960px}.n{color:var(--blue);font-size:12px;font-weight:700;letter-spacing:.06em}.slot h2{font-size:18px;margin:2px 0 4px}
+.cap{color:var(--grey);font-size:13px;line-height:1.5;margin:8px 0 0;max-width:940px}.cap b{color:#fff}
+.frame{width:960px;height:540px;position:relative;overflow:hidden;border-radius:10px;box-shadow:0 0 0 1px #333;background:#000}
+.scr{width:1920px;height:1080px;transform:scale(.5);transform-origin:0 0;position:absolute;left:0;top:0;background:#000}
+/* Home */
+.hero{position:absolute;inset:0;background:linear-gradient(100deg,#000 0%,#1b0f12 35%,#46222a 62%,#2a3a58 100%)}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(#000 0,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 55%,#000 100%)}
+.top{position:absolute;left:90px;right:90px;top:20px;height:84px;z-index:2;display:flex;align-items:center;gap:30px}
+.top .h{font-size:34px;font-weight:700;width:150px}
+.pill{height:78px;border-radius:39px;background:#1c1c1ee6;border:1.5px solid #3a3a3c;display:flex;align-items:center;gap:6px;padding:0 14px;font-size:26px;font-weight:600}
+.pill span{padding:0 20px}.pill .on{background:#2c2c2e;border-radius:30px;padding:10px 24px}
+.sp{flex:1}.ring{width:84px;height:84px;border-radius:50%;border:2px solid #5a5a5e;background:#000a;display:grid;place-items:center;font-size:36px}
+.ring.new{outline:4px solid var(--blue);outline-offset:6px}
+.title{position:absolute;left:90px;top:300px;font-size:104px;font-weight:800;font-style:italic;color:#e0202b;z-index:2}
+.meta{position:absolute;left:90px;top:440px;font-size:26px;color:var(--grey);z-index:2}
+.btnrow{position:absolute;left:90px;top:520px;display:flex;gap:20px;z-index:2}.b1{height:80px;width:300px;border-radius:40px;background:#fff;color:#000;font-size:28px;font-weight:700;display:grid;place-items:center}.b2{height:80px;width:240px;border-radius:40px;background:#2c2c2e;font-size:28px;font-weight:700;display:grid;place-items:center}
+.rowt{position:absolute;left:90px;top:780px;font-size:36px;font-weight:700;z-index:2}.posters{position:absolute;left:90px;top:850px;display:flex;gap:26px;z-index:2}.posters i{display:block;width:230px;height:200px;border-radius:20px;background:#26262a}
+/* pages */
+.back{position:absolute;left:90px;top:44px;font-size:70px;line-height:1}
+.pt{position:absolute;left:150px;top:150px;font-size:96px;font-weight:800;line-height:1}.ps{position:absolute;left:150px;top:268px;font-size:34px;color:var(--grey)}
+.list{position:absolute;left:90px;right:90px;top:360px;background:var(--s1);border-radius:40px;overflow:hidden}
+.li{height:200px;display:flex;align-items:center;gap:40px;padding:0 44px;border-top:2px solid var(--sep);position:relative}.li:first-child{border-top:0}
+.tile{width:112px;height:112px;border-radius:30px;display:grid;place-items:center;font-size:56px;flex:none}
+.li .t b{display:block;font-size:48px;font-weight:700}.li .t span{display:block;font-size:34px;color:var(--grey);margin-top:8px}
+.li .ch{margin-left:auto;font-size:60px;color:rgba(235,235,245,.3)}
+.foc{background:var(--s2)}.foc:after{content:"";position:absolute;inset:6px;border:4px solid #fff;border-radius:34px;opacity:.9}
+.note{position:absolute;left:150px;right:150px;top:1000px;font-size:32px;color:var(--grey);line-height:1.4}
+.warn{position:absolute;left:90px;right:90px;top:360px;background:rgba(255,159,10,.16);border-radius:40px;padding:34px 44px;display:flex;gap:30px;align-items:center}
+.warn .tile{background:rgba(255,159,10,.3);color:var(--orange)}.warn b{font-size:42px;display:block}.warn span{font-size:34px;color:var(--grey);display:block;margin-top:6px;line-height:1.35}
+/* dialog */
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.66);z-index:5}
+.card{position:absolute;z-index:6;left:560px;top:250px;width:800px;background:var(--s2);border-radius:44px;padding:56px 56px 48px;text-align:center}
+.card h3{font-size:58px;font-weight:800}.card p{font-size:34px;color:var(--grey);line-height:1.4;margin:22px 0 40px}
+.pb{height:96px;border-radius:48px;display:grid;place-items:center;font-size:36px;font-weight:700;margin-top:18px}.pb.pr{background:#fff;color:#000}.pb.dn{background:var(--red);color:#fff}.pb.sc{background:#3a3a3c}
+.mid{position:absolute;inset:0;display:grid;place-items:center;text-align:center}.mid .k{width:150px;height:150px;border-radius:38px;background:#0a84ff;margin:0 auto 40px;display:grid;place-items:center;font-size:80px}
+.mid h3{font-size:64px;font-weight:800}.mid p{font-size:34px;color:var(--grey);margin-top:16px}.bar{width:560px;height:10px;border-radius:5px;background:rgba(255,255,255,.2);margin:40px auto 0;overflow:hidden}.bar i{display:block;width:40%;height:100%;background:#0a84ff}
+.card{position:absolute;z-index:6;left:560px;top:230px;width:800px;background:var(--s2);border-radius:44px;padding:56px 56px 48px;text-align:center}
+.card h3{font-size:58px;font-weight:800}.card p{font-size:34px;color:var(--grey);line-height:1.4;margin:22px 0 36px}
+.pb{height:96px;border-radius:48px;display:grid;place-items:center;font-size:36px;font-weight:700;margin-top:18px;position:relative}.pb.pr{background:#fff;color:#000}.pb.dn{background:var(--red);color:#fff}.pb.sc{background:#3a3a3c;color:#fff}
+.pb.f:after{content:"";position:absolute;inset:-8px;border:4px solid #fff;border-radius:56px}.pb.tx{background:none;color:var(--blue);height:80px;margin-top:10px}
+.amber{background:rgba(255,159,10,.16);border-radius:26px;padding:22px 28px;text-align:left;margin:-6px 0 22px;font-size:32px;line-height:1.35;color:var(--grey)}.amber b{color:#fff;display:block;font-size:36px;margin-bottom:4px}
+.card .k{width:130px;height:130px;border-radius:34px;background:#0a84ff;margin:0 auto 30px;display:grid;place-items:center;font-size:70px}
+</style></head><body>
+<div class="intro"><span class="mk">MOCKUP</span><h1>Exit: Close, Quit Kodi, Restart (Windows)</h1>
+<p>On Home a new round Exit button sits after Settings (top right). It opens a small pop-up card over the dimmed Home, the same size and style as the other pop-ups. Keyboard: Down and Up move, Enter chooses, Back (Esc/Backspace) or Cancel closes the card.</p>
+<p><b>Close</b> hides Kodi but keeps it running, so downloads, uploads and Continue Watching keep going. <b>Restart</b> quits and opens Kodi again by itself. <b>Quit Kodi</b> stops everything and closes it. If transfers are running, Quit and Restart ask first.</p>
+<p>Mockup only: browser rendering of the intended look, not Kodi. 1920×1080 drawn at half size.</p></div>
+<div class="board"><div class="grid">
+<div class="slot"><div class="n">1</div><h2>Home: the Exit button</h2><div class="frame"><div class="scr"><div class="hero"></div>
+<div class="top"><div class="h">Home</div><div class="pill"><span class="on">Home</span><span>Movies</span><span>Live</span><span>TV</span><span>Library</span><span>Search</span></div><div class="sp"></div>
+<div class="ring">⟳</div><div class="ring">🔔</div><div class="ring">⚙</div><div class="ring new">⏻</div></div>
+<div class="title">Avengers: Doomsday</div><div class="meta">Science Fiction · Action · 2026 · PG-13</div>
+<div class="btnrow"><div class="b1">▶  Play</div><div class="b2">Info</div></div>
+<div class="rowt">Popular Movies</div><div class="posters"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div><p class="cap"><b>New:</b> a fourth round button after Settings, same size as the others (84). Keyboard: Right from Settings reaches it; Down goes to the hero. Mouse tooltip: “Exit”.</p></div>
+<div class="slot"><div class="n">2</div><h2>Exit card</h2><div class="frame"><div class="scr"><div class="hero"></div>
+<div class="top"><div class="h">Home</div><div class="pill"><span class="on">Home</span><span>Movies</span><span>Live</span><span>TV</span><span>Library</span><span>Search</span></div><div class="sp"></div>
+<div class="ring">⟳</div><div class="ring">🔔</div><div class="ring">⚙</div><div class="ring new">⏻</div></div>
+<div class="title">Avengers: Doomsday</div><div class="meta">Science Fiction · Action · 2026 · PG-13</div>
+<div class="btnrow"><div class="b1">▶  Play</div><div class="b2">Info</div></div>
+<div class="rowt">Popular Movies</div><div class="posters"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="dim"></div><div class="card"><h3>Exit Kodi</h3><p>Your accounts, library and settings are kept.</p><div class="pb pr f">Close</div><div class="pb sc">Restart</div><div class="pb dn">Quit Kodi</div><div class="pb tx">Cancel</div></div></div></div><p class="cap">800 wide, same card as the Quit confirmation. Close is the white primary (safe, first focus), Restart is grey, Quit Kodi is red, Cancel is a text button. Home stays visible behind.</p></div>
+<div class="slot"><div class="n">3</div><h2>Exit card while transfers are running</h2><div class="frame"><div class="scr"><div class="hero"></div>
+<div class="top"><div class="h">Home</div><div class="pill"><span class="on">Home</span><span>Movies</span><span>Live</span><span>TV</span><span>Library</span><span>Search</span></div><div class="sp"></div>
+<div class="ring">⟳</div><div class="ring">🔔</div><div class="ring">⚙</div><div class="ring new">⏻</div></div>
+<div class="title">Avengers: Doomsday</div><div class="meta">Science Fiction · Action · 2026 · PG-13</div>
+<div class="btnrow"><div class="b1">▶  Play</div><div class="b2">Info</div></div>
+<div class="rowt">Popular Movies</div><div class="posters"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="dim"></div><div class="card" style="top:150px"><h3>Exit Kodi</h3><div class="amber" style="margin-top:22px"><b>2 transfers are running</b>Close keeps them going. Quit or Restart pauses them until you open Kodi again.</div><div class="pb pr f">Close</div><div class="pb sc">Restart</div><div class="pb dn">Quit Kodi</div><div class="pb tx">Cancel</div></div></div></div><p class="cap">The amber note appears only when something is running (copies, uploads, preparing), with the same count as Notifications. Idle: board 2.</p></div>
+<div class="slot"><div class="n">4</div><h2>Confirm Quit with transfers</h2><div class="frame"><div class="scr"><div class="hero"></div>
+<div class="top"><div class="h">Home</div><div class="pill"><span class="on">Home</span><span>Movies</span><span>Live</span><span>TV</span><span>Library</span><span>Search</span></div><div class="sp"></div>
+<div class="ring">⟳</div><div class="ring">🔔</div><div class="ring">⚙</div><div class="ring new">⏻</div></div>
+<div class="title">Avengers: Doomsday</div><div class="meta">Science Fiction · Action · 2026 · PG-13</div>
+<div class="btnrow"><div class="b1">▶  Play</div><div class="b2">Info</div></div>
+<div class="rowt">Popular Movies</div><div class="posters"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="dim"></div><div class="card" style="top:270px"><h3>Quit Kodi?</h3><p>2 transfers will pause. They continue the next time you open Kodi.</p><div class="pb pr f">Keep Kodi open</div><div class="pb dn">Quit anyway</div></div></div></div><p class="cap">Same card size. “Keep Kodi open” is the white primary; “Quit anyway” is red. Back also cancels. Restart shows the same card titled “Restart Kodi?” with “Restart anyway”.</p></div>
+<div class="slot"><div class="n">5</div><h2>While restarting</h2><div class="frame"><div class="scr"><div class="hero"></div>
+<div class="top"><div class="h">Home</div><div class="pill"><span class="on">Home</span><span>Movies</span><span>Live</span><span>TV</span><span>Library</span><span>Search</span></div><div class="sp"></div>
+<div class="ring">⟳</div><div class="ring">🔔</div><div class="ring">⚙</div><div class="ring new">⏻</div></div>
+<div class="title">Avengers: Doomsday</div><div class="meta">Science Fiction · Action · 2026 · PG-13</div>
+<div class="btnrow"><div class="b1">▶  Play</div><div class="b2">Info</div></div>
+<div class="rowt">Popular Movies</div><div class="posters"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="dim"></div><div class="card" style="top:300px"><div class="k">K</div><h3>Restarting Kodi</h3><p style="margin-bottom:10px">This takes a few seconds.</p></div></div></div><p class="cap">Shown for the moment between closing and the normal start-up cover. Quit shows nothing: the window just closes.</p></div>
+</div></div></body></html>

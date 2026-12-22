@@ -189,6 +189,14 @@ def auto_flow(Menu, xbmc, xbmcgui, log, lang, lang_name):
     for name in ('item', 'video', 'played', 'search', 'fetch_result', 'apply'):
         setattr(Auto, name, getattr(Menu, name))
     auto = Auto()
+    if os.name == 'nt':
+        import xbmcvfs
+        if keys_tag(xbmcvfs) == 'NOT SET':
+            # PC (#124 test 8): with no key the search only fails. Open the Add a subtitle key card (the key is copied once; it never reaches the log).
+            xbmcgui.Dialog().notification('Add a subtitle key first', 'Opening the key card', xbmcgui.NOTIFICATION_INFO, 3000, False)
+            log('auto: no subtitle key, opening the key card')
+            xbmc.executebuiltin('RunScript(service.kodi.windows.bootstrap,subtitlekey)')
+            return False
     auto.lang, auto.lang_name, auto.added, auto.paths, auto.track_evidence, auto.episode = lang, lang_name, set(), {}, {}, (None, None)
     try:
         results = auto.search()
@@ -863,7 +871,13 @@ def run(mode):
                     self.pick(n)
             elif control == CTA:
                 if self.getProperty('cta_state') != 'busy':
-                    threading.Thread(target=self.download_and_apply, daemon=True).start()
+                    if os.name == 'nt' and keys_tag(xbmcvfs) == 'NOT SET':
+                        # PC: with no key the search can only fail; say so and open the key page (#122 tester).
+                        xbmcgui.Dialog().notification('Add a subtitle key first', 'Opening the key page', xbmcgui.NOTIFICATION_INFO, 3500, False)
+                        self.state('nokey')
+                        self.more('keys')
+                    else:
+                        threading.Thread(target=self.download_and_apply, daemon=True).start()
             elif control == MORE:
                 self.more()
             elif control == SYNC:

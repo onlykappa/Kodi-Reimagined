@@ -67,6 +67,31 @@ class Check(unittest.TestCase):
         self.assertEqual(rows[0]['cache'], p.UNKNOWN)
         self.assertTrue(any('error:OSError' in t for t in lines))
 
+    @unittest.skipUnless(__import__('os').name == 'nt', 'Windows only')
+    def test_a_service_that_stalls_does_not_hold_the_check_past_the_cap(self):      # build 152 rerun: Severance waited 30 s for one slow service
+        import time
+
+        class Slow(object):
+            name, label = 'slow', 'Slow'
+
+            def make(self):
+                class Client(object):
+                    def cached(self, hashes):
+                        time.sleep(2.0)
+                        return {}
+                return type('Api', (), {'client': Client()})()
+        saved = p.CHECK_CAP
+        p.CHECK_CAP = 1.0
+        try:
+            rows, lines = [row('a', '1080p', 2, 5)], []
+            began = time.time()
+            p.check(rows, [Slow(), Service('torbox', cached={'a' * 40})], log=lines.append)
+            self.assertLess(time.time() - began, 1.8)
+            self.assertTrue(any('outcome=slow' in t for t in lines))
+            self.assertIn(rows[0]['cache'], (p.UNKNOWN, p.UNCHECKED))
+        finally:
+            p.CHECK_CAP = saved
+
     def test_alldebrid_then_torbox_cached_wins(self):
         rows = [row('a', '1080p', 2, 5)]
         p.check(rows, [Service('debrid'), Service('torbox', cached={'a' * 40})], log=lambda t: None)

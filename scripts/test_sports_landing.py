@@ -25,6 +25,7 @@ def load(name, path):
 
 
 ctl = load('sports_controller', BOOT / 'sports.py')
+ctl.DESK = False   # these tests are the phone page's; the desktop wording is tested in test_windows_sports_home.py
 NOW = calendar.timegm((2026, 11, 15, 18, 45, 0))
 
 

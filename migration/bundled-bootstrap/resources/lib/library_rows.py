@@ -16,7 +16,8 @@ SHOWN = {'ready': ('ready',), 'waiting': ('waiting',), 'kept': ('kept',),
 TITLES = {'all': 'Library status', 'ready': 'Ready', 'waiting': 'Waiting', 'kept': 'Kept as it is', 'todo': 'To do',
           'downloading': 'Downloading'}
 DOT = '[COLOR %s]●[/COLOR]'
-NOTE = 'Kodi prepares one video at a time; it slows down while a video plays.'
+FETCH_HINT = 'Rarely cached quality: can take a long time. Cancel and pick another if it stays at 0%.'
+NOTE = 'Kodi prepares one video at a time. Uploads and preparation pause or slow down while a video plays.'
 
 
 def ring_name(pct):
@@ -207,10 +208,25 @@ def page_properties(view, checking=False, index=None):
         counts = {'ready': c['ready'], 'working': c['working'], 'next': 0,
                   'kept': c['kept']}
         view = dict(view, ready=c['ready'], total=c['total'], pct=round(100 * c['ready'] / max(1, c['total'])))
+        try:   # PC #124: "0 of 0 ready" with a finished movie on Drive: say what the index held
+            import xbmc
+            xbmc.log('Kodi iOS Library index: total=%d ready=%d working=%d kept=%d problems=%d videos=%d' % (
+                c['total'], c['ready'], c['working'], c['kept'], c['problems'], len((index or {}).get('videos', []))), xbmc.LOGINFO)
+        except Exception:
+            pass
+    peers = 0
+    try:   # Windows: downloads from peers are not in the Drive index, so "0 Working" and "Not checked yet" stood above a working row (PC 2026-12-19)
+        import peer_view
+        if peer_view.windows():
+            peers = sum(1 for r in rows['downloading'] if r.get('peer') or r.get('peer_line'))
+            if index is not None:
+                counts['working'] += peers
+    except Exception:
+        peers = 0
     total = sum(counts.values())
     eta = sum(float(r.get('eta_s') or 0) for group in rows.values() for r in group)
     props = {'sub': 'Kodi Downloads on Google Drive · '+(('waiting for videos to finish…' if checking == 'waiting' else 'checking now…') if checking else view['checked']),
-             'headline': '%d of %d ready'%(view['ready'],view['total']) if view['total'] else 'Not checked yet',
+             'headline': '%d of %d ready'%(view['ready'],view['total']) if view['total'] else ('%d downloading from peers'%peers if peers else 'Not checked yet'),
              'ring': ring_name(view['pct']), 'pct': str(view['pct']), 'legend': ''}
     import work_state
     remaining=work_state.remaining_text(view.get('model')) if 'model' in view else ('about '+minutes_text(eta) if eta else '')
@@ -341,7 +357,7 @@ def details(row, view):
         fetching = row.get('stage') == 'fetching'
         debrid = state == 'uploading'
         sheet.update(status=('AllDebrid is fetching it' if fetching else 'Downloading') + ' · %s%%' % row.get('pct', 0),
-                     tone='down', quality='Straight to Google Drive, not the phone' if debrid else 'To this iPhone, then to Google Drive',
+                     tone='down', quality=(FETCH_HINT if fetching and not row.get('pct') else 'Straight to Google Drive, not the phone' if debrid else 'To this iPhone, then to Google Drive'),
                      card='up' if debrid else 'down',
                      facts=[f for f in (('Downloaded', '%.1f of %.1f GB' % (sent / GB, total / GB)) if total and not fetching else None,
                                         ('Done around', clock_text(row.get('eta_s')) or 'working it out'),
@@ -411,6 +427,12 @@ def details(row, view):
         sheet['steps'] = [('Fetching on AllDebrid' if fetching else 'Found on AllDebrid', DOWN if fetching else 'FF30D158'),
                           ('Copying to Drive' + ('' if fetching else ' \u00b7 %d%%' % pct), 'FF3A3A3C' if fetching else DOWN),
                           ('Ready for Kodi and AirPlay', 'FF3A3A3C')]
+    if live and live.get('kind') == 'down' and live.get('peer'):
+        import peer_view
+        if peer_view.windows():      # Windows P2P board (owner approved 2026-12-19): the sheet of a download from peers
+            sheet.update(peer=peer_view.tiles(live, row.get('size')), peer_hint=peer_view.hint_for(live), steps=peer_view.steps(live),
+                         status='Downloading from peers', sentence='',
+                         actions=[a if a[1] != 'cancel' else ('Cancel download', 'cancel') for a in sheet['actions']])
     sheet['live'] = live
     sheet['need'] = ((model or {}).get('needs') or [{}])[0]
     sheet['facts'] = sheet['facts'][:FACTS]
@@ -447,8 +469,9 @@ def speed_card_text(live, history_job, size=0, bar=0):
             'card.left': prepare_downloads.eta_text(live.get('eta_s')).replace('about ', '') if moving and live.get('eta_s') else '',
             'card.avg': th.mb(avg) if avg > 0 else '—',
             'card.done': ('%.1f of %.1f GB' % (done / GB, float(size) / GB)) if size and done else '%d%%' % int(float(bar or 0)),
-            'card.started': clock12(j['start']) if j.get('start') else clock12(float(live['speed_history'][0][0]))
-                            if live.get('speed_history') else '—'}   # board 3's third step label
+            # PC #122: the old fallback, the first point of the speed history, is a rolling window, so "Started" read the time the sheet was opened. A start time the job or the live row
+            # really carries is used; otherwise a dash.
+            'card.started': clock12(j.get('start') or live.get('started_at') or live.get('start') or live.get('added')) if (j.get('start') or live.get('started_at') or live.get('start') or live.get('added')) else '—'}   # board 3's third step label
 
 
 def name_quality(name):

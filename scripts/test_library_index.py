@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.modules.setdefault('xbmc', types.SimpleNamespace(log=lambda *a, **k: None, LOGINFO=1))
 import library_index as li  # noqa: E402
+li._pc = lambda: False   # these tests describe the phone, which converts; the PC's Ready rule is in test_windows_prepare_ready
 import problem_ignore  # noqa: E402
 
 MB = 1024 ** 2
@@ -263,6 +264,19 @@ class StalledFetchIsAProblemEverywhere(unittest.TestCase):
             self.assertEqual(li.counts(index, scope)['problems'], 1)
         problem = li.problems(index)[0]
         self.assertEqual((problem['episode'], problem['reason']), (7, why))
+
+
+class ShowWithOnlyHiddenFailures(unittest.TestCase):
+    """ISSUE-WIN-120: a show whose only episodes are hidden failed copies (never on Drive) was listed with "0 episodes"
+    and an empty page; it is not a show to list until something real is on its way or on Drive."""
+    def test_hidden_failures_only_is_not_listed(self):
+        entry = lambda **k: dict({'kind': 'episode', 'show': 'Crime in Progress', 'show_key': li.show_key('Crime in Progress'), 'tmdb': '',
+                                  'season': 1, 'episode': 1, 'state': li.PROBLEM, 'hidden': True, 'id': '', 'size': 0}, **k)
+        index = {'videos': [entry(), entry(episode=2)]}
+        self.assertEqual(li.shows(index), [])
+        self.assertEqual(li.show_rows(index), [])
+        index['videos'].append(entry(episode=3, hidden=False))   # one real problem the owner can act on: the show is listed
+        self.assertEqual([r['episodes'] for r in li.show_rows(index)], [1])
 
 
 if __name__ == '__main__':

@@ -27,7 +27,9 @@ BUSY_NOTE = 'Opening %s…'
 HEAD = 'Tap a quality to play'
 # DEC-103: the same card for Download. Only these words differ; the heading, the line under it after a tap and the word inside the tapped box.
 WORDS = {'play': {'head': HEAD, 'busy': BUSY_NOTE, 'box': 'Opening\u2026'},
-         'download': {'head': 'Tap a quality to download', 'busy': 'Adding %s to Drive…', 'box': 'Adding\u2026'}}
+         'download': {'head': 'Tap a quality to download', 'busy': 'Adding %s to Drive…', 'box': 'Adding\u2026'},
+         # PC 2026-12-19: a download from peers is not added to Drive
+         'peers': {'head': 'Tap a quality to download', 'busy': 'Starting %s from peers\u2026', 'box': 'Starting\u2026'}}
 HINT = 'Best fit is highlighted'
 AUTO_HEAD = 'Picking for you'                 # Auto select on (board 1, 2026-12-08): the same card, already opening the best fit
 AUTO_BUSY = 'Opening the best fit, %s\u2026'
@@ -282,6 +284,10 @@ class Sheet(object):
             self.art = art
         self.meta = meta or self.meta
         self.state['searching'] = False
+        if self.state.pop('early', False) and not self.state['tapped']:
+            best = next((c for c in arrange(cards) if c.get('top') and c['found']), next((c for c in arrange(cards) if c['found']), None))
+            if best:
+                self.state['tapped'] = self.state['answer'] = best['key']
         self.apply()
         try:
             order = arrange(cards)
@@ -371,6 +377,9 @@ class Sheet(object):
                     self.close()
                     return
                 if state['tapped']:
+                    return
+                if state.get('searching') and os.name == 'nt' and ROW0 <= control < ROW0 + len(me.cards):
+                    state['early'] = True      # PC (#122): an Enter before the sources are ranked is kept and answered with the best fit the moment they are
                     return
                 if ROW0 <= control < ROW0 + len(me.cards):
                     card = arrange(me.cards)[control - ROW0]

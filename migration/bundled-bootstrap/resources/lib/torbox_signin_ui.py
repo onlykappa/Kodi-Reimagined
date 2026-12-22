@@ -93,7 +93,7 @@ def run(choose, close, notify, request=torbox.default_request, manage=False, pro
             result['kind'] = outcome.kind
         finally:
             shown.set()
-            close()
+            if not stop.is_set():close()   # the person already left the sheet: closing "all" again dropped Kodi out of Accounts (PC build 90)
     worker = threading.Thread(target=work, daemon=True)
     worker.start()
     shown.wait(30)

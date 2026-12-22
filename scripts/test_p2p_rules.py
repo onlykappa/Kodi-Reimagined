@@ -40,6 +40,22 @@ class Waiting(unittest.TestCase):
   self.assertEqual(w(),30);self.assertEqual(w.reason(),'no peers or metadata after 31 s')
  def test_late_connection_is_capped_by_the_full_wait(self):
   h=Home();clk=Clock();w=p2p.Patience(h,40,clk);w();clk.t=25;h.setProperty('IOSTorrent.Line.2.State','ok');self.assertEqual(w(),40)
+ def test_windows_full_buffer_is_a_handoff_not_a_stall(self):
+  # PC log 2026-12-19 (NCIS try 4): the buffer hit 100 % at ~15 s, the player never opened, and 20 s later it was dropped as "buffer stalled at 100 %".
+  with patch.object(p2p.os,'name','nt'):
+   h=Home();clk=Clock();w=p2p.Patience(h,90,clk,files_open=lambda:False);w()
+   clk.t=10;h.setProperty('IOSTorrent.Pct','60');w()
+   clk.t=15;h.setProperty('IOSTorrent.Pct','100');self.assertEqual(w(),15+p2p.HANDOFF_WAIT)
+   clk.t=40;self.assertEqual(w(),15+p2p.HANDOFF_WAIT,'25 s after full: still handing over, not 0.001')
+   clk.t=15+p2p.HANDOFF_WAIT+1;self.assertGreater(w(),0.001);self.assertIn('buffer full, the player did not open in 46 s',w.reason())
+ def test_windows_handoff_never_passes_the_time_left(self):
+  with patch.object(p2p.os,'name','nt'):
+   h=Home();clk=Clock();w=p2p.Patience(h,90,clk,ceiling=30,files_open=lambda:False);w()
+   clk.t=15;h.setProperty('IOSTorrent.Pct','100');self.assertEqual(w(),30)
+ def test_other_platforms_still_call_a_full_buffer_that_stops_moving_a_stall(self):
+  with patch.object(p2p.os,'name','posix'):
+   h=Home();clk=Clock();w=p2p.Patience(h,90,clk);w();clk.t=15;h.setProperty('IOSTorrent.Pct','100');w()
+   clk.t=15+p2p.STALL_WAIT;self.assertEqual(w(),0.001);self.assertIn('buffer stalled at 100 %',w.reason())
  def test_each_try_that_ends_is_logged_with_its_reason(self):
   clk,player,pb=setup([]);out=[]
   with self.assertRaises(c.Outcome):p2p.stream_best([cand(1)],REQ,pb,Home(),lambda:None,clock=clk,note=out.append)
@@ -188,5 +204,51 @@ class Chain(unittest.TestCase):
  def test_wrong_title_candidates_are_skipped_without_penalty(self):
   clk,pl,pb=setup(['%040x'%2]);hl=sh.Health('',clk);bad=cand(1,99,name='Other.Film.2024.1080p');good=cand(2,10)
   got,_=p2p.stream_best([bad,good],REQ,pb,self.home,lambda:None,health=hl,clock=clk);self.assertEqual(got['torrent_hash'][-1],'2');self.assertEqual(hl.state(p2p.key(bad)),'unknown')
+
+class EpisodeStreamNotAPack(unittest.TestCase):
+ """PC 2026-12-19: 3 of 4 versions of an episode were season packs and Elementum opened its raw Files list; a pack is never tried for a one-episode stream (Windows only)."""
+ EP=dict(REQ,media_type='episode',season=2,episode=1)
+ def rows(self):
+  return [cand(1,name='Show.S02.720p.WEB',size=9e9),cand(2,name='Show S02E01 720p',size=1e9),cand(3,name='Show Season 2 Complete',size=30e9)]
+ def run_it(self,rows,os_name):
+  tried=[];out=[]
+  def fake(candidate,*a,**k):tried.append(candidate['torrent_hash']);return 'playing'
+  with patch.object(p2p.os,'name',os_name),patch.object(p2p.direct_stream,'stream',fake):
+   try:p2p.stream_best(rows,self.EP,None,Home(),lambda:None,note=out.append);err=None
+   except c.Outcome as e:err=e
+  return tried,out,err
+ def test_packs_are_never_tried_on_the_pc(self):
+  tried,out,err=self.run_it(self.rows(),'nt')
+  self.assertEqual(tried,[cand(2)['torrent_hash']]);self.assertTrue(any('2 of 3 versions left out' in n for n in out),out)
+ def test_only_packs_found_is_empty(self):
+  tried,out,err=self.run_it([r for r in self.rows() if 'E01' not in r['name']],'nt')
+  self.assertEqual(tried,[]);self.assertEqual(err.kind,c.EMPTY)
+ def test_not_on_the_phone(self):
+  tried,out,err=self.run_it(self.rows(),'posix')
+  self.assertEqual(len(tried),1);self.assertFalse(any('left out' in n for n in out),out)
+
+class FilesListIsNotWaiting(unittest.TestCase):
+ """PC 2026-12-19: Elementum opened its raw Files list for a pack and the loop counted it as waiting until time ran out."""
+ def test_a_files_list_ends_the_try_at_once_with_its_own_reason(self):
+  h=Home();clk=Clock();open_=[False];w=p2p.Patience(h,90,clk,files_open=lambda:open_[0])
+  self.assertEqual(w(),30);open_[0]=True;clk.t=5
+  self.assertLess(w(),1);self.assertIn('file list',w.reason())
+  import peer_card;self.assertEqual(peer_card.classify(w.reason())[0],'pack')
+  self.assertIn('season pack',peer_card.why_words('pack'))
+ def test_a_files_list_on_screen_ends_the_try_even_when_the_engine_shows_data(self):
+  # PC 2026-12-20 (Night of the Living Dead, 11 files): the engine said 81 % while the Files list sat on screen; the try ran on 20 s to "buffer stalled".
+  h=Home();clk=Clock();open_=[False];w=p2p.Patience(h,90,clk,files_open=lambda:open_[0]);h.setProperty('IOSTorrent.Pct','81');w();open_[0]=True;clk.t=3
+  self.assertLess(w(),1);self.assertIn('file list',w.reason())
+ def test_data_arriving_is_not_cut_when_no_list_is_open(self):
+  h=Home();clk=Clock();w=p2p.Patience(h,90,clk,files_open=lambda:False);h.setProperty('IOSTorrent.Pct','10');w.pct=5
+  self.assertGreater(w(),1)
+ def test_windows_publishes_what_the_files_question_is_about(self):
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/windows'))
+  clk,player,pb=setup([]);h=Home()
+  with patch.object(p2p.os,'name','nt'):
+   with self.assertRaises(c.Outcome):p2p.stream_best([cand(1)],dict(REQ,media_type='movie',title='Night of the Living Dead',year=1968),pb,h,lambda:None,clock=clk)
+  self.assertIn('Night of the Living Dead',h.getProperty('IOSTorrent.Want'))
+ def test_not_on_the_phone(self):
+  with patch.object(p2p.os,'name','posix'):self.assertIsNone(p2p.Patience(Home(),90,Clock()).files_open)
 
 if __name__=='__main__':unittest.main()

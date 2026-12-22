@@ -4,6 +4,7 @@ The native converter can spend minutes opening an index before its first progres
 callback. That does not mean the worker is idle. This small separate file avoids
 concurrent writes to the queue/checkpoint JSON and expires after a process exit.
 """
+from file_lock import replace as atomic_replace
 import contextlib,json,os,re,threading,time,urllib.error
 from pathlib import Path
 
@@ -89,7 +90,7 @@ class Lease:
   try:item.update(self.stats() or {})
   except Exception:pass
   item['updated']=self.clock();self.path.parent.mkdir(parents=True,exist_ok=True)
-  tmp=self.path.with_suffix('.tmp');tmp.write_text(json.dumps(item));os.replace(tmp,self.path)
+  tmp=self.path.with_suffix('.tmp');tmp.write_text(json.dumps(item));atomic_replace(tmp,self.path)
  def _run(self):
   while not self.stop.wait(self.every):
    try:self.pulse()

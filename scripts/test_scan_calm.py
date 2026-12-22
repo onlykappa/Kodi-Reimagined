@@ -1,4 +1,5 @@
 import sys, unittest
+from unittest import mock
 from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
@@ -25,9 +26,17 @@ class ScanCalm(unittest.TestCase):
         r.now += 11; self.assertTrue(r.calm.ok())
 
     def test_no_scan_right_after_a_touch(self):
-        r = Rig(); r.idle = 2
-        self.assertFalse(r.calm.ok())
-        r.idle = 8; self.assertTrue(r.calm.ok())
+        with mock.patch.object(scan_calm.os, 'name', 'posix'):
+            r = Rig(); r.idle = 2
+            self.assertFalse(r.calm.ok())
+            r.idle = 8; self.assertTrue(r.calm.ok())
+
+    def test_on_a_pc_busy_input_does_not_hold_the_scan(self):
+        with mock.patch.object(scan_calm.os, 'name', 'nt'):
+            r = Rig(); r.idle = 0
+            self.assertTrue(r.calm.ok())
+            r.media = True
+            self.assertFalse(r.calm.ok())
 
     def test_a_failing_probe_never_blocks_the_scan_forever(self):
         calm = scan_calm.Calm(lambda: 1 / 0, lambda: 'x', lambda: 5.0)

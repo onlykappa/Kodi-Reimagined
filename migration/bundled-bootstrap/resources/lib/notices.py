@@ -89,11 +89,32 @@ def add(profile,kind,title,text='',action='',now=None,group='',extra=None):
    if not old.get('read') and old.get('group')==group and old.get('kind')==kind and old.get('title')==title:
     count=int(old.get('count') or 1)+1
     old.update(time=now,count=count,text=grouped_text(text,count),last=text)
-    save(profile,[old]+items[:n]+items[n+1:]);return old
+    save(profile,[old]+items[:n]+items[n+1:]);toast(kind,title,old.get('text','') or text);return old
  item={'id':'%d-%d'%(int(now*1000),len(items)),'time':now,'kind':kind,'title':title,'text':text,'action':action,'read':False}
  if group:item['group']=group
  if extra:item.update({k:v for k,v in extra.items() if k not in item})   # what a detail page shows beyond the text (an update's installed build and release notes)
- save(profile,[item]+items);return item
+ save(profile,[item]+items);toast(kind,title,text);return item
+
+# Windows (owner approved 2026-12-19, 40 Design/windows-notifications-board/toasts.png): every message also shows as a toast card, drawn by the Windows
+# DialogNotification.xml (windows/ui/toasts.py). The kind travels in the icon, which the card turns into its tile and eyebrow. The iPhone keeps its own way.
+TOAST_ICON={'download':'circle-down.png','drive':'cloud-arrow-up.png','problem':'triangle-exclamation.png'}
+TOAST_SECONDS={'problem':12000}
+_TOASTED={}
+def toast(kind,title,text='',show=None,clock=None):
+ """Show a message as a toast on the PC. Not on the iPhone, never the same title twice within 10 s, never raises."""
+ import time
+ if os.name!='nt' or not title:return False
+ now=(clock or time.monotonic)()
+ if now-_TOASTED.get(title,-1e9)<10:return False
+ _TOASTED[title]=now
+ icon=('special://skin/extras/icons/'+TOAST_ICON[kind]) if kind in TOAST_ICON else ''
+ try:
+  if show is None:
+   import xbmcgui
+   show=lambda h,t,i,ms:xbmcgui.Dialog().notification(h,t,i or xbmcgui.NOTIFICATION_INFO,ms,False)
+  show(str(title)[:120],str(text or '')[:200],icon,TOAST_SECONDS.get(kind,6000));return True
+ except Exception as error:
+  _quiet('notices:toast',error);return False
 
 def note_group(kind,title,text='',action='',group=''):
  """note() with a season group (ISSUE-268)."""
@@ -309,6 +330,11 @@ def downloads(get=None):
               'sent':done,'total':size,'rate':0 if paused else rate,'eta_s':(size-done)/rate if rate>0 and not paused else 0,
               'line':'%d%%  ·  %s of %s'%(progress,size_text(done),size_text(size)),
               'speed':'Paused' if paused else ('%.1f MB/s  ·  %s'%(rate/1024**2,eta_text((size-done)/rate)) if rate>0 else 'Waiting for peers')})
+  try:      # Windows P2P page (owner approved 2026-12-19): up speed, peers and seeds from the same engine row, and the row's own line
+   import peer_view
+   out[-1].update(peer_view.fields(t))
+   if peer_view.windows():out[-1]['peer_line']=peer_view.row_line(out[-1])
+  except Exception as error:_quiet('notices:peer_view',error)
  return out
 
 def uploads(profile):

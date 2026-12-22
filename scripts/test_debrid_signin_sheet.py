@@ -56,6 +56,30 @@ class Answers(unittest.TestCase):
         self.assertEqual(signin_sheet.choose(spec, lambda s: 5, xbmcgui=Broken), 5)
 
 
+class Closing(unittest.TestCase):
+    def test_the_flow_closes_only_the_code_sheet_never_every_dialog(self):
+        """PC 2026-12-12: Dialog.Close(all,true) from the worker closed Accounts under the sheet (Kodi dropped to Settings) and left input dead."""
+        import threading
+        calls = []
+        class Gui(object):
+            class WindowXMLDialog(object):
+                def __init__(self, *a):self.gone = threading.Event()
+                def setProperty(self, k, v):pass
+                def setFocusId(self, i):pass
+                def doModal(self):self.gone.wait(3)
+                def close(self):calls.append('sheet.close');self.gone.set()
+        spec = debrid_signin_ui.pin_spec('ABCD', can_open=False)
+        threading.Timer(0.1, lambda:signin_sheet.close_open_sheet(lambda:calls.append('Dialog.Close(all)'))).start()
+        self.assertEqual(signin_sheet.choose(spec, lambda s:5, xbmcgui=Gui), -1)
+        self.assertEqual(calls, ['sheet.close'])
+        self.assertEqual(signin_sheet._OPEN_SHEETS, [])
+
+    def test_with_no_code_sheet_open_the_fallback_runs(self):
+        calls = []
+        self.assertFalse(signin_sheet.close_open_sheet(lambda:calls.append('fallback')))
+        self.assertEqual(calls, ['fallback'])
+
+
 class Specs(unittest.TestCase):
     def test_pin_specs_carry_the_code_and_keep_their_rows(self):
         for module, window in ((debrid_signin_ui, 'IOSSignInAllDebrid.xml'), (torbox_signin_ui, 'IOSSignInTorBox.xml')):

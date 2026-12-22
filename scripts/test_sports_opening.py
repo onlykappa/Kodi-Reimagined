@@ -100,4 +100,43 @@ class Tests(unittest.TestCase):
   self.assertIn("if self.early and not self.home.getProperty(EARLY)",src)
   self.assertLess(src.index("if taking:self.home.clearProperty(EARLY)   # now"),src.index("threading.Thread(target=tick"))   # cleared only after the new card is ready
 
+
+
+class WindowsCrests(unittest.TestCase):
+    """Owner: the Windows opening card must show real team logos; each crest is fetched now and the log says what happened to each."""
+    def test_each_crest_is_set_when_it_arrives_and_the_log_says_why_one_is_missing(self):
+        import tempfile
+        import sports_opening as so
+        png = b'\x89PNG' + b'x' * 200
+        away, home = 'https://a.espncdn.com/combiner/i?img=/i/teamlogos/nfl/500-dark/lac.png', 'https://a1.espncdn.com/combiner/i?img=/i/teamlogos/nfl/500-dark/lv.png'
+
+        def get(url):
+            if 'lv.png' in url:
+                raise OSError('no route')
+            return png
+        set_, lines = {}, []
+        with tempfile.TemporaryDirectory() as profile:
+            results = so.fetch_crests(profile, {'away': away, 'home': home}, lambda side, path: set_.__setitem__(side, path), lines.append, get=get)
+        self.assertEqual(list(set_), ['away'])
+        self.assertEqual(lines, ['sports: opening crests: away ok, home missing (OSError)'])
+        self.assertEqual(results['away'], (True, ''))
+
+    def test_no_address_and_a_foreign_host_are_named(self):
+        import tempfile
+        import sports_opening as so
+        lines = []
+        with tempfile.TemporaryDirectory() as profile:
+            so.fetch_crests(profile, {'away': '', 'home': 'https://example.com/x.png'}, lambda *a: None, lines.append, get=lambda u: b'')
+        self.assertEqual(lines, ['sports: opening crests: away missing (no address), home missing (not an ESPN image host)'])
+
+    def test_both_ok_and_the_card_shows_the_code_until_then(self):
+        import tempfile
+        import sports_opening as so
+        png = b'\x89PNG' + b'y' * 200
+        lines = []
+        with tempfile.TemporaryDirectory() as profile:
+            so.fetch_crests(profile, {'away': 'https://a.espncdn.com/a.png', 'home': 'https://a3.espncdn.com/b.png'}, lambda *a: None, lines.append, get=lambda u: png)
+        self.assertEqual(lines, ['sports: opening crests: away ok, home ok'])
+
+
 if __name__=='__main__':unittest.main()

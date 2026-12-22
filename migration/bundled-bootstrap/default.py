@@ -7,7 +7,7 @@ this add-on. Without a page this is the recovery script, as the add-on's script 
 """
 import os,runpy,sys
 HERE=os.path.dirname(os.path.abspath(__file__))
-PAGES=('stop_cut','onboarding','source_watch','drive_accounts_page','addon_changelog','addon_search','addon_zip','notify_test','setup_open','setup_banner_action','open_url','drive_attention','debrid_signin_page','torbox_signin_page','live','live_edit','playlist_page','tabs_sync','debrid_choose_page','export_logs','notifications','cast','airplay_settings','speed','accounts_page','profiles_page','favourites_page','item_state','how_it_works_page','providers_page','favourites_manager','favourites_import_page','anticipated_bell','settings_search','addon_updates','navigation_menu','check_updates','download','season_menu','library_scan','prepare_check','library_status','tool_pages','refresh_rows','customise_counts','customise_rows','sports','sports_live','sports_jet_run','next_episode','tracks','resume_uploads','section_page','settings_category','subtitle_test','addon_settings','skin_settings_page','upscale_test','upscale_settings','library_manager','library_repair_page','picture_page','copy_problems','quality_choice','sports_upcoming','sports_leagues','sports_edit','sports_game','sports_league','peer_details','recover')
+PAGES=('stop_cut','onboarding','source_watch','drive_accounts_page','addon_changelog','addon_search','addon_zip','notify_test','setup_open','setup_home','setup_banner_action','open_url','drive_attention','debrid_signin_page','torbox_signin_page','live','live_edit','playlist_page','tabs_sync','debrid_choose_page','export_logs','notifications','cast','airplay_settings','speed','accounts_page','profiles_page','favourites_page','item_state','how_it_works_page','providers_page','favourites_manager','favourites_import_page','anticipated_bell','settings_search','addon_updates','navigation_menu','check_updates','download','season_menu','library_scan','prepare_check','library_status','tool_pages','refresh_rows','customise_counts','customise_rows','sports','sports_live','sports_jet_run','next_episode','tracks','resume_uploads','section_page','settings_category','subtitle_test','addon_settings','skin_settings_page','upscale_test','upscale_settings','library_manager','library_repair_page','picture_page','copy_problems','quality_choice','sports_upcoming','sports_leagues','sports_edit','sports_game','sports_league','peer_details','recover')
 
 def target(argv):
  """(script path, its argv) for RunScript's arguments."""
@@ -23,7 +23,7 @@ if __name__=='__main__':
  import diagnostics
  diagnostics.attach(HERE,xbmcvfs.translatePath('special://profile/'))
  write=lambda message:xbmc.log(message,xbmc.LOGINFO)
- page=os.path.basename(path).removesuffix('.py');begun=time.monotonic()
+ page=os.path.basename(path);page=page[:-3] if page.endswith('.py') else page;begun=time.monotonic()   # not str.removesuffix: Kodi on Windows runs Python 3.8
  diagnostics.event(write,'ui','open',page=page)
  if page.startswith('sports') and page not in ('sports_jet_run','sports_remind'):   # a Sports page was opened: source prefetch may run for a few hours (sports_sources_prefetch)
   try:

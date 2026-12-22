@@ -73,7 +73,7 @@ def run(args):
 
     class Page(xbmcgui.WindowXMLDialog):
         def onInit(self):
-            self.etab, self.query, self.pack = 0, '', ''
+            self.etab, self.query, self.pack = (2 if args[:1] == ['channels'] else 0), '', ''     # the search icon on the Windows Live page opens All channels
             self.cat = model(profile)
             self.paint()
 

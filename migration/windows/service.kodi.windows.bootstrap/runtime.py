@@ -1,0 +1,162 @@
+"""Windows lifetime owner for unchanged shared application workers.
+
+Does not execute the iOS launch function, portrait service or Apple native APIs.
+Workers have independent retries; shutdown follows Kodi's monitor. Receipts contain
+only worker names, state and exception classes, never account or media data.
+"""
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import threading
+import time
+import traceback
+
+
+class WorkerMonitor:
+    """Cancel this service instance without changing Kodi's global abort state."""
+    def __init__(self, kodi):self.kodi,self.stopping=kodi,threading.Event()
+    def abortRequested(self):return self.stopping.is_set() or self.kodi.abortRequested()
+    def cancel(self):self.stopping.set()
+    def waitForAbort(self, seconds):
+        end=time.monotonic()+seconds
+        while not self.abortRequested():
+            remaining=end-time.monotonic()
+            if remaining<=0:return False
+            if self.kodi.waitForAbort(min(.25,remaining)):return True
+        return True
+
+
+class Supervisor:
+    def __init__(self, monitor, report, log):
+        self.monitor,self.report,self.log=monitor,report,log
+        self.states={};self.threads=[];self.lock=threading.Lock()
+
+    def mark(self,name,state,**fields):
+        with self.lock:self.states[name]=dict(state=state,**fields)
+
+    def start(self,name,work):
+        if name in self.states:raise ValueError('Duplicate worker')
+        self.mark(name,'starting')
+        def loop():
+            failures=0
+            while not self.monitor.abortRequested():
+                self.mark(name,'running',retries=failures)
+                try:
+                    work()
+                    if self.monitor.abortRequested():break
+                    # An unexpectedly returned worker must not silently vanish.
+                    raise RuntimeError('Worker returned before shutdown')
+                except Exception as error:
+                    failures+=1
+                    self.mark(name,'retrying',retries=failures,error_type=type(error).__name__,
+                        frames=[{'file':Path(f.filename).name,'line':f.lineno,'function':f.name}
+                                for f in traceback.extract_tb(error.__traceback__)[-4:]])
+                    self.log('Windows worker %s failed: %s%s'%(name,type(error).__name__,''.join(' %s:%d'%(Path(f.filename).name,f.lineno) for f in traceback.extract_tb(error.__traceback__)[-3:])))
+                    if self.monitor.waitForAbort(min(300,30*2**min(failures-1,4))):break
+            self.mark(name,'stopped')
+        thread=threading.Thread(target=loop,name='Windows '+name,daemon=True)
+        try:thread.start()
+        except RuntimeError:
+            self.mark(name,'failed_to_start');raise
+        self.threads.append(thread)
+
+    def run(self):
+        try:
+            while not self.monitor.waitForAbort(1):
+                with self.lock:snapshot={k:dict(v) for k,v in self.states.items()}
+                self.report(snapshot)
+        finally:self.close()
+
+    def close(self):
+        if hasattr(self.monitor,'cancel'):self.monitor.cancel()
+        for thread in self.threads:thread.join(timeout=2)
+        with self.lock:snapshot={k:dict(v) for k,v in self.states.items()}
+        self.report(snapshot)
+
+
+def load(name,path):
+    spec=importlib.util.spec_from_file_location(name,str(path));module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module);return module
+
+
+def run(root,profile,monitor,report):
+    import xbmc,xbmcaddon,xbmcgui,xbmcvfs
+    monitor=WorkerMonitor(monitor)
+    shared=Path(root)/'addons/service.kodi.ios.bootstrap'
+    sys.path.insert(0,str(shared/'resources/lib'))
+    sys.path.insert(0,str(shared))
+    import diagnostics,slowdown,notices
+    log=lambda message:xbmc.log(message,xbmc.LOGINFO)
+    diagnostics.configure(shared,profile)
+    window=xbmcgui.Window(10000)
+    # Module import defines the shared transfer workers; it does not call run().
+    transfers=load('windows_shared_transfer_workers',shared/'service.py')
+    workers=Supervisor(monitor,report,log)
+    def uploads():
+        attempt=WorkerMonitor(monitor)
+        try:transfers.drive_uploads(attempt,Path(xbmcvfs.translatePath('special://home/')),Path(profile))
+        finally:attempt.cancel()  # shared child loops stop before the next attempt
+    def proxy():
+        import drivelibrary,drive_proxy
+        while not monitor.abortRequested():
+            drive,_=drivelibrary.client()
+            if not drive:
+                if monitor.waitForAbort(10):return
+                continue
+            def publish(port):
+                if port:window.setProperty(drive_proxy.PROPERTY,str(port))
+                else:window.clearProperty(drive_proxy.PROPERTY)
+            try:
+                drive_proxy.supervise(lambda port:drive_proxy.start(drive.token,port=port,
+                    state_dir=Path(profile)/'addon_data/service.kodi.ios.bootstrap',log=log,
+                    cache_dir=xbmcvfs.translatePath('special://temp/drive-playback-cache'),wifi_ok=lambda:True),
+                    monitor.waitForAbort,publish,log)
+            finally:publish(None)
+            return
+    def history():
+        import portrait
+        module=load('windows_continue',Path(root)/'addons/plugin.video.kodi.ios.watch/resources/lib/ios_continue.py')
+        def read(path):
+            handle=xbmcvfs.File(path)
+            try:return handle.read()
+            finally:handle.close()
+        def write(path,text):
+            xbmcvfs.mkdirs(path.rsplit('/',1)[0])
+            handle=xbmcvfs.File(path,'w')
+            try:handle.write(text)
+            finally:handle.close()
+        def keep_opening(entry):
+            # Item H: a stream that stopped keeps its opening (the blocks Kodi reads to open it and the ones around the resume point) on disk, so playing it again opens from disk, as on the phone.
+            # A PC has no cellular link to spare: it counts as 'wifi'. The capture stops the moment a title is asked for or a video plays.
+            import resume_cache,remote_media
+            home=xbmcgui.Window(10000);began=home.getProperty('KodiIOS.OpenWanted')
+            resume_cache.capture_later(entry,lambda link:remote_media.Foreground(link),kind=lambda:'wifi',log=lambda text:log('Kodi iOS '+text),
+                                       stop=lambda:home.getProperty('KodiIOS.OpenWanted')!=began or xbmc.Player().isPlayingVideo(),idle=lambda:xbmc.getGlobalIdleTime()>=resume_cache.IDLE_SECONDS)
+        tick=portrait.progress_tracker(xbmc.Player(),module,read,write,time.monotonic,log=log,on_stop=keep_opening)
+        while not monitor.waitForAbort(1):tick()
+        tick()
+    def episodes():
+        import episode_watch_runtime
+        episode_watch_runtime.run(monitor,Path(profile),lambda:True)
+    def setup():
+        import setup_state
+        setup_state.loop(xbmc,xbmcgui,xbmcaddon,xbmcvfs,monitor)
+    def timing():
+        # Item H (owner baseline 2026-12-14: Windows must log the same open line as the phone): 'Kodi iOS open timing' / 'open record' with the first picture, tap to playback clock moving.
+        import open_timing
+        open_timing.watch(window,lambda:xbmc.getCondVisibility('Player.HasVideo + Player.Playing'),log,monitor.waitForAbort,
+                          moving=lambda:xbmc.getCondVisibility('Player.Playing + !Player.Caching') and xbmc.Player().getTime()>0.4,
+                          alive=lambda:xbmc.getCondVisibility('Player.HasVideo'),
+                          probe=lambda:{'media':xbmc.getCondVisibility('Player.HasMedia'),'video':xbmc.getCondVisibility('Player.HasVideo')})
+    def notifications():
+        notices.publish(window,Path(profile),monitor.waitForAbort,lambda:xbmc.Player().isPlayingVideo())
+    slowdown.configure(lambda:slowdown.play_reason(False,xbmc.getCondVisibility('Player.Caching'),
+        xbmc.getCondVisibility('Player.HasVideo'),window.getProperty('KodiIOS.Open')))
+    try:
+        for name,work in [('transfers',uploads),('drive_proxy',proxy),('continue_watching',history),
+                          ('episode_watch',episodes),('setup_status',setup),
+                          ('open_timing',timing),('notifications',notifications),('playback_pacing',lambda:slowdown.watch(monitor.waitForAbort,log=log))]:
+            workers.start(name,work)
+        workers.run()
+    finally:workers.close()

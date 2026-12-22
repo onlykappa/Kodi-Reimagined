@@ -47,7 +47,7 @@ class FirstBlockMemory(unittest.TestCase):
         home = Home()
         rm.note_first_block(home, LINK, 2.3)
         asked = []
-        with mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, '_endpoint', lambda h: asked.append('endpoint') or 'http://127.0.0.1:9'), \
+        with mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, 'DIRECT_ONLY', False), mock.patch.object(rm, '_endpoint', lambda h: asked.append('endpoint') or 'http://127.0.0.1:9'), \
                 mock.patch.object(rm, '_kept', lambda s: False), mock.patch.object(rm, '_direct', lambda s, h, proven=False: s + '#direct'):
             self.assertEqual(rm.for_kodi(LINK, home, bare=True), LINK + '#direct')
         self.assertEqual(asked, ['endpoint'])   # the cache service was looked up, then not asked to open the link

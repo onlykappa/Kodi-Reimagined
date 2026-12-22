@@ -76,6 +76,9 @@ class Drive:
 
 class CacheTests(unittest.TestCase):
     def setUp(self):
+        patcher = patch.object(di, 'WINDOWS_TRUST', 0)   # these tests are about Drive being asked afresh; the PC's short reuse has its own test
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.drive = Drive()
@@ -333,6 +336,9 @@ class BackgroundAdmission(unittest.TestCase):
 
 class HTTPTests(unittest.TestCase):
     def setUp(self):
+        patcher = patch.object(di, 'WINDOWS_TRUST', 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.drive = Drive()
@@ -421,6 +427,24 @@ def mfra(tracks):
         boxes += struct.pack('>I4sIIII', 24 + len(entries), b'tfra', 1 << 24, track, 0, len(rows)) + entries
     length = 8 + len(boxes) + 16
     return struct.pack('>I4s', length, b'mfra') + boxes + struct.pack('>I4sII', 16, b'mfro', 0, length)
+
+
+class WindowsTrust(unittest.TestCase):
+    def test_one_open_asks_drive_for_the_identity_once_on_the_pc(self):
+        drive, logs, now = Drive(), [], [1]
+        with tempfile.TemporaryDirectory() as folder, patch.object(di, 'WINDOWS_TRUST', 10), patch.object(di.os, 'name', 'nt'):
+            cache = di.Cache(folder, logs.append, lambda: now[0])
+            first = cache.begin('synthetic-file', drive, head=True)
+            asked = drive.meta_calls
+            now[0] += 3
+            again = cache.begin('synthetic-file', drive, head=True)
+            front = cache.begin('synthetic-file', drive, front=True)
+            self.assertEqual(first, again)
+            self.assertEqual(first, front)
+            self.assertEqual(drive.meta_calls, asked)
+            now[0] += 11
+            self.assertEqual(cache.begin('synthetic-file', drive, head=True), first)
+            self.assertEqual(drive.meta_calls, asked + 1)   # after the short window Drive is asked again
 
 
 class ResumeOffsets(unittest.TestCase):

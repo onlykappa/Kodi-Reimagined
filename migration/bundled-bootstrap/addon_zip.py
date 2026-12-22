@@ -11,6 +11,7 @@ import zip_install
 PICK_WAIT=600     # seconds the Files picker may stay open
 DEP_WAIT=180      # seconds each dependency may take
 TITLE='Install from zip file'
+WINDOWS=os.name=='nt'   # the Windows edition has no Share sheet, AirDrop or Files app (shared file, guarded: the phone's wording is unchanged)
 
 def roots(xbmcvfs):
  from pathlib import Path
@@ -64,10 +65,10 @@ def choose_file(xbmc,xbmcgui,xbmcvfs,lib):
   facts+=[zip_install.size_text(item['size']),zip_install.when_text(item['mtime']),item['where']]
   rows.append({'label':label,'detail':' · '.join(facts),'tint':'FFFF9F0A','glyph':'file-zipper.png'});targets.append(item['path'])
  if not rows:
-  xbmcgui.Dialog().ok(TITLE,'No zip files yet. Send one to Kodi with Share or AirDrop, or copy it into the Kodi folder with the Files app.')
+  xbmcgui.Dialog().ok(TITLE,'No zip files yet. Copy one into the Kodi folder.' if WINDOWS else 'No zip files yet. Send one to Kodi with Share or AirDrop, or copy it into the Kodi folder with the Files app.')
   return ''
  spec={'heading':TITLE,'sub':'Pick the file to install','rows':rows,
-       'foot':'Zips sent with Share or AirDrop and ones copied into the Kodi folder are listed, newest first.'}
+       'foot':'Zips copied into the Kodi folder are listed, newest first.' if WINDOWS else 'Zips sent with Share or AirDrop and ones copied into the Kodi folder are listed, newest first.'}
  index=choice_sheet.choose(spec,xbmcgui=xbmcgui,xbmc=xbmc)
  if not 0<=index<len(rows):return ''
  return pick_from_files(lib,xbmc) if targets[index] is None else targets[index]
