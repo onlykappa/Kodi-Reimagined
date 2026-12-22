@@ -9,6 +9,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import own_pipeline as p  # noqa: E402
 import own_download as d  # noqa: E402
+import download_route  # noqa: E402
+
+download_route.pc_available = lambda: False      # these tests are about the Google Drive route; on a Windows host This PC would otherwise be a place too
 
 GB = 1 << 30
 

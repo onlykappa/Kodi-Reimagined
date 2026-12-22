@@ -95,7 +95,17 @@ def default_completed_folder(kind):
   home=Path(xbmcvfs.translatePath('special://home/'))
   if not home.is_absolute():return []
   parent=next((p for p in (home,*home.parents) if p.name=='Documents'),home.parent)
-  return [str(parent/'Kodi Downloads'/('Movies' if kind=='movie' else 'TV Shows'))]
+  found=[str(parent/'Kodi Downloads'/('Movies' if kind=='movie' else 'TV Shows'))]
+  if os.name=='nt':   # Windows: downloads sent to This PC are saved in Videos\\Kodi Downloads (pc_downloads.py), which the Library lists too
+   try:
+    import sys
+    import xbmcaddon
+    boot=os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'),'resources','lib')
+    if boot not in sys.path:sys.path.append(boot)
+    import pc_downloads
+    found.append(os.path.join(pc_downloads.root(),'Movies' if kind=='movie' else 'TV Shows'))
+   except Exception:pass
+  return found
  except (ImportError,AttributeError,TypeError,ValueError):return []
 
 def completed_files(kind,folder_list=None,names=None):

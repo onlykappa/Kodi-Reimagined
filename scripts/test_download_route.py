@@ -70,12 +70,13 @@ class Route(unittest.TestCase):
     def test_where_downloads_go_sheet_ticks_the_place_in_use_and_greys_the_one_not_signed_in(self):
         spec = dr.route_spec(self.p, True, True)
         self.assertEqual((spec['heading'], spec['check']), ('Where downloads go', True))
-        self.assertEqual([(r['label'], r['current'], r['inert']) for r in spec['rows']], [('Google Drive', True, False), ('Premiumize cloud', False, False)])
+        self.assertEqual([(r['label'], r['current'], r['inert']) for r in spec['rows'][:-1]], [('Google Drive', True, False), ('Premiumize cloud', False, False)])
+        self.assertEqual(spec['rows'][-1]['label'], 'Advanced: per type')
         only = dr.route_spec(self.p, False, True)
-        self.assertEqual([(r['detail'], r['current'], r['inert']) for r in only['rows']], [('Not signed in', False, True), ('New downloads go here', True, False)])
+        self.assertEqual([(r['detail'], r['current'], r['inert']) for r in only['rows'][:-1]], [('Not signed in', False, True), ('New downloads go here', True, False)])
         none = dr.route_spec(self.p, False, False)
         self.assertIn('Sign in', none['sub'])
-        self.assertTrue(all(r['inert'] for r in none['rows']))
+        self.assertTrue(all(r['inert'] for r in none['rows'][:-1]))
 
     def test_picking_a_place_saves_it_only_when_it_is_signed_in_and_different(self):
         self.assertEqual(dr.pick(1, self.p, True, True), 'premiumize')
@@ -102,6 +103,67 @@ class Route(unittest.TestCase):
                 notes.append(('out', key))
         self.assertTrue(ds.Page(lambda spec, toggle=None: 0, Ops(), self.p).sign_out_flow('premiumize'))
         self.assertIn(('out', 'premiumize'), notes)
+
+
+class PcAndPerType(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.p = tmp.name + '/'
+
+    def test_this_pc_is_a_place_only_when_asked_for_and_needs_no_sign_in(self):
+        self.assertEqual(dr.places(False, False), [])
+        self.assertEqual(dr.places(False, False, pc=True), ['pc'])
+        self.assertEqual(dr.current(self.p, False, False, pc=True), 'pc')            # nothing signed in: This PC
+        self.assertEqual(dr.current(self.p, True, False, pc=True), 'drive')          # nothing saved: Google Drive, as V1
+        dr.write('pc', self.p)
+        self.assertEqual(dr.current(self.p, True, True, pc=True), 'pc')
+        self.assertEqual(dr.current(self.p, True, True), 'drive')                    # the phone has no This PC: the saved word is not available there
+
+    def test_the_sheet_lists_this_pc_first_with_its_folder_and_the_advanced_row_last(self):
+        spec = dr.route_spec(self.p, True, False, pc=True)
+        self.assertEqual([r['label'] for r in spec['rows']], ['This PC', 'Google Drive', 'Premiumize cloud', 'Advanced: per type'])
+        self.assertFalse(spec['rows'][0]['inert'])
+        self.assertTrue(spec['rows'][2]['inert'])
+        self.assertEqual(dr.advanced_row(pc=True), 3)
+        self.assertEqual(dr.advanced_row(), 2)
+        self.assertEqual(dr.pick(0, self.p, True, False, pc=True), 'pc')
+        self.assertEqual(dr.read(self.p), 'pc')
+
+    def test_per_type_sends_films_and_shows_to_different_places_and_off_keeps_the_film_choice(self):
+        dr.write('drive', self.p)
+        self.assertEqual(dr.for_kind(self.p, 'movie', True, True), 'drive')
+        dr.set_per_type(True, self.p, True, True)
+        self.assertTrue(dr.per_type(self.p))
+        self.assertEqual((dr.for_kind(self.p, 'movie', True, True), dr.for_kind(self.p, 'episode', True, True)), ('drive', 'drive'))
+        self.assertEqual(dr.pick_kind('movie', 1, self.p, True, True), 'premiumize')       # places listed: Drive, Premiumize
+        self.assertEqual((dr.for_kind(self.p, 'movie', True, True), dr.for_kind(self.p, 'episode', True, True)), ('premiumize', 'drive'))
+        spec = dr.per_type_spec(self.p, True, True)
+        self.assertEqual([(r['label'], r['detail']) for r in spec['rows'][:2]], [('Films', 'Goes to Premiumize cloud'), ('Shows', 'Goes to Google Drive')])
+        dr.set_per_type(False, self.p, True, True)
+        self.assertFalse(dr.per_type(self.p))
+        self.assertEqual((dr.for_kind(self.p, 'movie', True, True), dr.for_kind(self.p, 'episode', True, True)), ('premiumize', 'premiumize'))
+
+    def test_a_kind_whose_place_was_signed_out_falls_back_to_the_single_choice(self):
+        dr.write('drive', self.p)
+        dr.set_per_type(True, self.p, True, True)
+        dr.set_kind('episode', 'premiumize', self.p)
+        self.assertEqual(dr.for_kind(self.p, 'episode', True, False), 'drive')
+
+    def test_the_kind_picker_lists_only_usable_places(self):
+        spec = dr.kind_spec('movie', self.p, False, True, pc=True)
+        self.assertEqual([r['label'] for r in spec['rows']], ['This PC', 'Premiumize cloud'])
+        self.assertEqual(spec['heading'], 'Films go to')
+
+    def test_the_old_one_word_file_still_reads(self):
+        (Path(self.p) / 'download_route.json').write_text('premiumize', encoding='utf-8')
+        self.assertEqual(dr.read(self.p), 'premiumize')
+        self.assertFalse(dr.per_type(self.p))
+
+    def test_the_download_sheet_line_names_the_place_or_is_empty(self):
+        dr.write('premiumize', self.p)
+        self.assertEqual(dr.save_line(self.p, 'movie', True, True), ('premiumize', 'Saves to Premiumize cloud'))
+        self.assertEqual(dr.save_line(self.p, 'movie', False, False), ('', ''))
 
 
 class Cloud(unittest.TestCase):

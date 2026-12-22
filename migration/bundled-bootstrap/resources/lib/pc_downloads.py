@@ -1,0 +1,236 @@
+"""Downloads that go to This PC (Version 1.1, Windows only; board docs/design/download-routing-mockups.html): the file is fetched from the debrid service's direct link straight into
+`Videos\\Kodi Downloads` (the folder Windows already saves peer downloads to, peer_folder.py): `Movies\\<Title>.<ext>` and `TV Shows\\<Show>\\<Show> S01E02.<ext>`. Nothing is uploaded and
+no PC copy is removed. The job (which release, which title) is kept in `pc-downloads.json` in the profile, so the service, which is always running, does the work even after the Download
+card's script has ended; it resumes a half-finished file. A partial file is `<name>.part`, which the Library never lists. Plain Python: the link lookup, the network and the clock are injected."""
+import json
+import os
+import re
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+
+NAME = 'pc-downloads.json'
+TOP = 'Kodi Downloads'
+SECTION = {'movie': 'Movies', 'episode': 'TV Shows'}
+VIDEO = ('.mkv', '.mp4', '.avi', '.m4v', '.mov', '.ts', '.wmv')
+VIDEOS_ID = '{18989B1D-99B5-455B-841C-AB7C74E4DDFC}'      # FOLDERID_Videos (follows a Videos folder the user moved)
+CHUNK = 1 << 20
+
+
+def videos_folder(environ=None, known=None):
+    """The user's Videos folder: Windows' known folder first, else %USERPROFILE%\\Videos."""
+    try:
+        found = (known or _known_folder)(VIDEOS_ID)
+        if found:
+            return found
+    except Exception:
+        pass
+    environ = os.environ if environ is None else environ
+    return os.path.join(environ.get('USERPROFILE') or os.path.expanduser('~'), 'Videos')
+
+
+def _known_folder(folder_id):
+    import ctypes
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [('Data1', wintypes.DWORD), ('Data2', wintypes.WORD), ('Data3', wintypes.WORD), ('Data4', ctypes.c_ubyte * 8)]
+    guid = GUID()
+    ctypes.oledll.ole32.CLSIDFromString(ctypes.c_wchar_p(folder_id), ctypes.byref(guid))
+    path = ctypes.c_wchar_p()
+    ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(path))
+    try:
+        return path.value
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(path)
+
+
+def root(videos=None):
+    """Videos\\Kodi Downloads."""
+    return os.path.join(videos or videos_folder(), TOP)
+
+
+def clean(name):
+    """A name Windows accepts as a file or folder name: no \\ / : * ? " < > |, no trailing dot or space, never empty."""
+    text = re.sub(r'[\\/:*?"<>|]+', ' ', str(name or '')).strip().rstrip('. ')
+    return re.sub(r'\s+', ' ', text) or 'Download'
+
+
+def ext_of(url, default='.mkv'):
+    """The video extension a link's file name ends with, else `default`."""
+    path = urllib.parse.unquote(urllib.parse.urlsplit(str(url).split('|', 1)[0]).path)
+    ext = os.path.splitext(path)[1].lower()
+    return ext if ext in VIDEO else default
+
+
+def target(kind, title, season='', episode='', ext='.mkv', base=None):
+    """Where the finished file goes."""
+    base = base or root()
+    name = clean(title)
+    if kind == 'episode':
+        label = '%s S%02dE%02d' % (name, int(season), int(episode)) if str(season).isdigit() and str(episode).isdigit() else name
+        return os.path.join(base, SECTION['episode'], name, label + ext)
+    return os.path.join(base, SECTION['movie'], name + ext)
+
+
+# --- the kept jobs -----------------------------------------------------------------------------------------------------------------------------------------------
+
+def _path(profile):
+    return os.path.join(str(profile), NAME)
+
+
+def load(profile):
+    try:
+        with open(_path(profile), 'r', encoding='utf-8') as handle:
+            data = json.loads(handle.read())
+    except (OSError, ValueError):
+        return {'jobs': []}
+    return data if isinstance(data, dict) and isinstance(data.get('jobs'), list) else {'jobs': []}
+
+
+def _save(profile, data):
+    where = _path(profile)
+    try:
+        os.makedirs(os.path.dirname(where), exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(where), prefix='.pcdl-')
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(json.dumps(data))
+        os.replace(tmp, where)
+        return True
+    except OSError:
+        return False
+
+
+def _same(job, kind, title, season, episode):
+    return (job.get('kind'), str(job.get('title')).lower(), str(job.get('season') or ''), str(job.get('episode') or '')) == (kind, str(title).lower(), str(season or ''), str(episode or ''))
+
+
+def add(profile, item, request, kind, title, season='', episode='', now=None):
+    """Queue one download to This PC. The same title (or episode) already queued, working or done is not queued twice. Returns the job."""
+    data = load(profile)
+    for job in data['jobs']:
+        if _same(job, kind, title, season, episode) and job.get('status') in ('queued', 'working', 'done'):
+            return dict(job, duplicate=True)
+    now = time.time() if now is None else now
+    job = {'id': '%d-%d' % (now * 1000, len(data['jobs'])), 'status': 'queued', 'kind': kind, 'title': title, 'season': str(season or ''), 'episode': str(episode or ''),
+           'item': item, 'request': request, 'at': now, 'percent': 0, 'destination': 'pc'}
+    data['jobs'].append(job)
+    data['jobs'] = data['jobs'][-60:]          # finished jobs are only kept for the duplicate check
+    _save(profile, data)
+    return job
+
+
+def update(profile, job_id, **fields):
+    data = load(profile)
+    for job in data['jobs']:
+        if job.get('id') == job_id:
+            job.update(fields)
+    _save(profile, data)
+
+
+def next_job(profile):
+    for job in load(profile)['jobs']:
+        if job.get('status') == 'queued':
+            return job
+    return None
+
+
+def recover(profile):
+    """At start-up a job that was working when the app closed is queued again (its .part file is resumed)."""
+    data = load(profile)
+    changed = False
+    for job in data['jobs']:
+        if job.get('status') == 'working':
+            job['status'] = 'queued'
+            changed = True
+    if changed:
+        _save(profile, data)
+    return changed
+
+
+# --- the download ------------------------------------------------------------------------------------------------------------------------------------------
+
+def _open(url, headers=None, start=0):
+    request = urllib.request.Request(url, headers=dict(headers or {}, **({'Range': 'bytes=%d-' % start} if start else {})))
+    return urllib.request.urlopen(request, timeout=60)
+
+
+def split_link(link):
+    """('https://...', {headers}) from a link that may carry '|Header=value&...' after it."""
+    url, _, extra = str(link).partition('|')
+    return url, dict(urllib.parse.parse_qsl(extra, keep_blank_values=True)) if extra else {}
+
+
+def save(link, path, open_url=_open, progress=None, cancel=None):
+    """Download `link` to `path` (through `path`.part, resumed when it is there) and return the size. `progress(done, total)`; `cancel()` true stops with a Canceled."""
+    url, headers = split_link(link)
+    part = path + '.part'
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    have = os.path.getsize(part) if os.path.isfile(part) else 0
+    response = open_url(url, headers, have)
+    status = getattr(response, 'status', 200)
+    if have and status != 206:
+        have = 0                                     # the server sent the whole file again
+    try:
+        length = int(response.headers.get('Content-Length') or 0)
+    except (TypeError, ValueError):
+        length = 0
+    total = (have + length) if length else 0
+    done = have
+    with open(part, 'ab' if have else 'wb') as handle:
+        while True:
+            if cancel and cancel():
+                raise Canceled('stopped')
+            block = response.read(CHUNK)
+            if not block:
+                break
+            handle.write(block)
+            done += len(block)
+            if progress:
+                progress(done, total)
+    if total and done < total:
+        raise IOError('The download stopped early (%d of %d bytes).' % (done, total))
+    os.replace(part, path)
+    return done
+
+
+class Canceled(Exception):
+    pass
+
+
+def label(job):
+    s, e = job.get('season'), job.get('episode')
+    return '%s%s' % (job.get('title') or 'Download', ' \u00b7 S%02d E%02d' % (int(s), int(e)) if str(s).isdigit() and str(e).isdigit() else '')
+
+
+def run_one(profile, job, resolve, open_url=_open, notify=None, base=None, cancel=None):
+    """Do one queued job: ask the service for the direct link (`resolve(item, request)`), save it, say so. Returns the status it ended with ('done' or 'failed')."""
+    notify = notify or (lambda head, text: None)
+    update(profile, job['id'], status='working', percent=0)
+    try:
+        link = resolve(job['item'], job['request'])
+        if not link:
+            raise ValueError('The service did not give a link.')
+        path = target(job['kind'], job['title'], job.get('season'), job.get('episode'), ext_of(link), base)
+        if os.path.isfile(path) and os.path.getsize(path) > 0:
+            update(profile, job['id'], status='done', percent=100, path=path)
+            notify('Already on this PC', label(job))
+            return 'done'
+        last = [0]
+
+        def progress(done, total):
+            if total and done * 100 // total >= last[0] + 5:
+                last[0] = done * 100 // total
+                update(profile, job['id'], percent=last[0])
+        save(link, path, open_url, progress, cancel)
+    except Canceled:
+        update(profile, job['id'], status='queued')
+        return 'queued'
+    except Exception as error:
+        update(profile, job['id'], status='failed', error=type(error).__name__)
+        notify("Couldn't save to this PC", '%s: %s' % (label(job), str(error) or type(error).__name__))
+        return 'failed'
+    update(profile, job['id'], status='done', percent=100, path=path)
+    notify('Saved to this PC', '%s \u00b7 in Library' % label(job))
+    return 'done'

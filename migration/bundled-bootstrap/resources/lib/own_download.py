@@ -238,8 +238,11 @@ def make_queue(profile, notice=None, queue=None, paused=None, route=None):
         season = str(request.get('season') or '') if kind == 'episode' else ''
         episode = str(request.get('episode') or '') if kind == 'episode' else ''
         torrent = {'id': _hash(item), 'name': str(item.get('name') or title)}
-        if _destination(profile, queue, route) == 'premiumize':
+        where = _destination(profile, queue, route, kind)
+        if where == 'premiumize':
             return _to_premiumize(profile, torrent, kind, title, season, episode, notice, deps_request)
+        if where == 'pc':
+            return _to_pc(profile, item, request, kind, title, season, episode, notice)
         # The service that said "cached" fetches it (instant there), and the magnet this job adds is removed once the file is on Drive (DEC-103).
         prefer = {'debrid': 'debrid', 'alldebrid': 'debrid', 'torbox': 'torbox', 'realdebrid': 'realdebrid', 'premiumize': 'premiumize'}.get(item.get('cache_service') or '', '') if item.get('cache') == 'cached' else ''
         job = (queue or debrid_drive.queue)(profile, torrent, kind, title, season, episode, watch=False,
@@ -257,17 +260,30 @@ def make_queue(profile, notice=None, queue=None, paused=None, route=None):
     return queue_fn
 
 
-def _destination(profile, queue, route):
-    """'premiumize' when new downloads are routed to the Premiumize cloud (download_route.py), else 'drive'. A test that passes its own queue is never routed."""
+def _destination(profile, queue, route, kind='movie'):
+    """'pc', 'premiumize' or 'drive': where this download goes (download_route.py: the single choice, or the one for its kind with Advanced: per type). A test that passes its own queue is never routed."""
     if route is not None:
-        return route()
+        try:
+            return route(kind)
+        except TypeError:
+            return route()
     if queue is not None:
         return 'drive'
     try:
         import download_route
-        return download_route.current(profile, download_route.drive_signed(), download_route.premiumize_signed(profile)) or 'drive'
+        return download_route.for_kind(profile, kind, download_route.drive_signed(), download_route.premiumize_signed(profile), download_route.pc_available()) or 'drive'
     except Exception:
         return 'drive'
+
+
+def _to_pc(profile, item, request, kind, title, season, episode, notice):
+    """The job for a download to This PC (Windows): kept in pc-downloads.json; the service fetches the direct link and saves it into Videos\\Kodi Downloads (pc_downloads.py)."""
+    import pc_downloads
+    job = pc_downloads.add(profile, item, request, kind, title, season, episode)
+    if notice and not job.get('duplicate'):
+        label = '%s%s' % (title, ' \u00b7 S%02d E%02d' % (int(season), int(episode)) if str(season).isdigit() and str(episode).isdigit() else '')
+        notice('Saving to This PC', '%s \u00b7 It is in Library when it finishes' % label)
+    return dict(job, status=job.get('status', 'queued'))
 
 
 def _to_premiumize(profile, torrent, kind, title, season, episode, notice, request=None):

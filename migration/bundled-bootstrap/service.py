@@ -1354,6 +1354,26 @@ def drive_uploads(monitor,home,profile):
     failed+=1
     diagnostics.log_exception(xbmc,'premiumize_lists',error)
  threading.Thread(target=defer(30,premiumize_lists),daemon=True).start()
+ # Version 1.1, Windows only: downloads sent to This PC are fetched here, one at a time, into Videos\Kodi Downloads (pc_downloads.py); the Library lists them when they are done.
+ def pc_downloads_loop():
+  if os.name!='nt':return
+  import pc_downloads
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  pc_downloads.recover(state_dir)
+  while not calm.waitForAbort(5):
+   try:
+    job=pc_downloads.next_job(state_dir)
+    if not job:continue
+    import integrated_stream,debrid_token,notices,own_download
+    def resolve(item,request):
+     pool=own_download._services({})
+     return integrated_stream.resolve(item,request,debrid_token.get(),pool=pool,timeout=600)
+    log('PC download: %s'%pc_downloads.label(job))
+    result=pc_downloads.run_one(state_dir,job,resolve,notify=lambda head,text:notices.note('download',head,text),cancel=monitor.abortRequested)
+    log('PC download %s: %s'%(result,pc_downloads.label(job)))
+   except Exception as error:
+    diagnostics.log_exception(xbmc,'pc_downloads',error)
+ threading.Thread(target=defer(40,pc_downloads_loop),daemon=True).start()
  # PC #119 hot fix 5 (Windows only): posters of new Drive titles were grey until the Library page had been open 15 s or more (the page asks TMDb 6 titles per 15 s, and only while
  # it is open). This fetches them in the background as soon as a title is in the saved Drive lists, so the page opens with its posters. Not while a video plays. The iPhone is unchanged.
  def library_art_prefetch():

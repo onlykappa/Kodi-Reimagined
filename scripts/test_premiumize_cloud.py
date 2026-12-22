@@ -74,7 +74,7 @@ class Account(unittest.TestCase):
         self.assertEqual(pa.line(self.p), 'Signed in')
         calls = []
         self.assertTrue(pa.refresh(self.p, lambda: calls.append(1) or {'customer_id': 4821, 'space_used': 12.4e9, 'premium_until': 1800000000}, now=1000))
-        self.assertEqual(pa.line(self.p), 'Account 4821 \u00b7 12.4 GB used')
+        self.assertEqual(pa.line(self.p), 'Account 4821 \u00b7 12.4 GB used \u00b7 <1% of fair use')
         self.assertTrue(pa.until_text(self.p).startswith('premium until '))
 
     def test_it_asks_again_only_when_the_kept_answer_is_old(self):
@@ -91,9 +91,16 @@ class Account(unittest.TestCase):
         def broken():
             raise OSError('offline')
         self.assertFalse(pa.refresh(self.p, broken, now=99999))
-        self.assertEqual(pa.line(self.p), 'Account 7 \u00b7 2.0 GB used')
+        self.assertEqual(pa.line(self.p), 'Account 7 \u00b7 2.0 GB used \u00b7 <1% of fair use')
         pa.forget(self.p)
         self.assertEqual(pa.line(self.p), 'Signed in')
+
+    def test_no_total_is_ever_made_up_and_fair_use_is_a_percent(self):
+        pa.refresh(self.p, lambda: {'customer_id': 9, 'space_used': 0, 'limit_used': 6.8e-05}, now=1)
+        self.assertEqual(pa.line(self.p), 'Account 9 \u00b7 0 MB used \u00b7 <1% of fair use')
+        pa.refresh(self.p, lambda: {'customer_id': 9, 'space_used': 300e9, 'limit_used': 0.123}, now=2, force=True)
+        self.assertEqual(pa.line(self.p), 'Account 9 \u00b7 300 GB used \u00b7 12% of fair use')
+        self.assertNotIn(' of 1 TB', pa.line(self.p))
 
     def test_free_account(self):
         pa.refresh(self.p, lambda: {'customer_id': 1, 'space_used': 0, 'premium_until': 0}, now=1)

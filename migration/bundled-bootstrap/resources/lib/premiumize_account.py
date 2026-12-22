@@ -1,7 +1,8 @@
 """What the Premiumize cloud row and page show about the account (Version 1.1): how much storage is used and when the subscription ends, from Premiumize's own account/info.
 
-Premiumize says how many bytes are used (`space_used`) and when premium ends (`premium_until`, unix time); it does not say a total size, so the page shows "used" and never a made-up
-total. The answer is kept in `premiumize-account.json` in the profile for ten minutes so the Accounts page, which redraws every two seconds, never asks the network; `refresh`
+Premiumize says how many bytes are used (`space_used`), when premium ends (`premium_until`, unix time) and `limit_used`, the fair-use fraction (0 to 1) of the account's
+download allowance. It does not say a total storage size, and `limit_used` is not storage (on the owner's account space_used was 0 while limit_used was 0.00007, so space_used / limit_used
+would be 0), so the row shows "x GB used" and "y% of fair use", never a made-up total. The answer is kept in `premiumize-account.json` in the profile for ten minutes so the Accounts page, which redraws every two seconds, never asks the network; `refresh`
 asks again when it is old. Plain Python: the lookup and the clock are injected."""
 import json
 import os
@@ -65,7 +66,11 @@ def refresh(profile, lookup=None, now=None, force=False):
         until = float(data.get('premium_until') or 0)
     except (TypeError, ValueError):
         until = 0
-    return _write(profile, {'account': str(data.get('customer_id') or ''), 'used': used, 'until': until, 'at': now})
+    try:
+        limit = max(0.0, float(data.get('limit_used') or 0))
+    except (TypeError, ValueError):
+        limit = 0.0
+    return _write(profile, {'account': str(data.get('customer_id') or ''), 'used': used, 'limit': limit, 'until': until, 'at': now})
 
 
 def forget(profile):
@@ -88,12 +93,20 @@ def size_text(count):
     return '%d MB' % round(value / 1e6) if value >= 5e5 else '0 MB'
 
 
+def fair_use_text(fraction):
+    """'<1% of fair use', '12% of fair use' (Premiumize's limit_used is a fraction from 0 to 1)."""
+    percent = max(0.0, float(fraction)) * 100
+    return '<1% of fair use' if percent < 1 else '%d%% of fair use' % round(percent)
+
+
 def line(profile):
     """The green line under 'Premiumize cloud' in Accounts: 'Account 4821 · 12.4 GB used', 'Signed in' while nothing is kept yet."""
     info = read(profile)
     if not info or 'used' not in info:
         return 'Signed in'
     used = '%s used' % size_text(info.get('used'))
+    if isinstance(info.get('limit'), (int, float)):
+        used += ' \u00b7 %s' % fair_use_text(info['limit'])
     return ('Account %s \u00b7 %s' % (info['account'], used)) if info.get('account') else used
 
 
