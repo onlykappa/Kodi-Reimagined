@@ -875,6 +875,60 @@ static void test_receivers(const char *hevc, const char *h264, const char *work)
     kr_remux_stop();
 }
 
+// Build 1371 (HDR10 film, hvc1.2.4, PQ: -19601 on the phone's own player, a TV that took one segment and never played): with the setting on an HDR10 film is offered to
+// EVERY receiver as H.264 SDR; off, the HEVC HDR copy; an SDR film never changes. The log says which copy and why, and gives the master text and the init's boxes.
+static void test_sdr_for_hdr(const char *hdr, const char *sdr) {
+    static char log[1 << 16];
+    char m3u8[256];
+    kr_video_set_encoder("mpeg4");
+    kr_remux_set_sdr_for_hdr(1);
+    while (kr_remux_log(log, sizeof log) > 0) {}
+    int st = start_session(hdr, 0, m3u8, sizeof m3u8);
+    CHECK(st == KR_READY, "sdr-for-hdr: session %d %s", st, kr_remux_message());
+    if (st == KR_READY) {
+        int port = kr_remux_port();
+        reply phone = get_as(UA_PHONE, port, "/master.m3u8"), atv = get_as(UA_APPLETV, port, "/master.m3u8");
+        const char *p = phone.body ? phone.body : "", *a = atv.body ? atv.body : "";
+        CHECK(strstr(p, "avc1.") && strstr(p, "/cvideo/index.m3u8") && !strstr(p, "hvc1") && strstr(p, "VIDEO-RANGE=SDR") && !strstr(p, "VIDEO-RANGE=PQ"),
+              "setting on: the phone's own player gets H.264 SDR:\n%s", p);
+        CHECK(strstr(a, "avc1.") && strstr(a, "/cvideo/index.m3u8") && !strstr(a, "hvc1") && strstr(a, "VIDEO-RANGE=SDR"), "setting on: an Apple TV gets H.264 SDR:\n%s", a);
+        reply cinit = get_as(UA_APPLETV, port, "/cvideo/init.mp4");
+        CHECK(cinit.status == 200 && cinit.len > 0, "setting on: the converted init is served (%d)", cinit.status);
+        kr_remux_log(log, sizeof log);
+        CHECK(strstr(log, "copy: H.264 SDR because the film is HDR10 (setting on)"), "setting on: the log says which copy and why:\n%.2000s", log);
+        CHECK(strstr(log, "master.m3u8 for ") && strstr(log, "[1]: #EXTM3U"), "the master text is logged:\n%.2000s", log);
+        CHECK(strstr(log, "init: converted (H.264) video/init.mp4 ") && strstr(log, "moov["), "the init's boxes are logged:\n%.3000s", log);
+        free(phone.body); free(atv.body); free(cinit.body);
+    }
+    kr_remux_stop();
+    kr_remux_set_sdr_for_hdr(0);
+    while (kr_remux_log(log, sizeof log) > 0) {}
+    st = start_session(hdr, 0, m3u8, sizeof m3u8);
+    CHECK(st == KR_READY, "sdr-for-hdr off: session %d", st);
+    if (st == KR_READY) {
+        int port = kr_remux_port();
+        reply atv = get_as(UA_APPLETV, port, "/master.m3u8");
+        const char *a = atv.body ? atv.body : "";
+        CHECK(strstr(a, "hvc1.") && strstr(a, "VIDEO-RANGE=PQ") && strstr(a, "/video/index.m3u8") && !strstr(a, "cvideo"), "setting off: the HEVC HDR10 copy as it is:\n%s", a);
+        reply tv = get_as(UA_TV, port, "/master.m3u8");
+        CHECK(tv.body && strstr(tv.body, "avc1.") && strstr(tv.body, "/cvideo/index.m3u8"), "setting off: a third-party TV still gets H.264 (as before)");
+        kr_remux_log(log, sizeof log);
+        CHECK(strstr(log, "copy: HEVC HDR10 as it is (the film is HDR10, setting off)"), "setting off: logged:\n%.2000s", log);
+        free(atv.body); free(tv.body);
+    }
+    kr_remux_stop();
+    kr_remux_set_sdr_for_hdr(1);
+    while (kr_remux_log(log, sizeof log) > 0) {}
+    st = start_session(sdr, 0, m3u8, sizeof m3u8);
+    CHECK(st == KR_READY, "sdr-for-hdr: an SDR film session %d", st);
+    if (st == KR_READY) {
+        kr_remux_log(log, sizeof log);
+        CHECK(strstr(log, "copy: the picture as it is (the film is not HDR10)"), "an SDR film is not changed:\n%.2000s", log);
+    }
+    kr_remux_stop();
+    kr_remux_set_sdr_for_hdr(0);
+}
+
 static void test_extra_format(const char *url, const char *name, const char *work, int force) {
     char master_url[256], out[512];
     int st = start_session(url, force, master_url, sizeof master_url);
@@ -2425,7 +2479,7 @@ static void test_subtitle_retention(const char *base) {
 }
 
 static void test_startup_repairs(const char *base) {
-    char url[512],list[512],err[256]="",log[8192];
+    char url[512],list[512],err[256]="";static char log[1<<16];   // (8 KiB held the log before the master text was logged too: its pieces filled it and cut the startup lines off)
     snprintf(url,sizeof url,"%s/slow/h264_aac_srt.mkv",base);
     kr_remux_set_prefetch(0);unsigned ticket=kr_remux_begin(0);
     usleep(150000); // queued dispatch time belongs to the same startup clock
@@ -2816,6 +2870,7 @@ int main(int argc, char **argv) {
      char cmd[1200];snprintf(cmd,sizeof cmd,"rm -rf '%s'",kf);if(system(cmd)){}}   // ISSUE-335: a fresh saved-scan folder
     // r10: the copy/compat checks below run without burned subtitles (the files' default SRT would be picked).
     kr_remux_set_subtitles(-1, NULL, NULL);
+    kr_remux_set_sdr_for_hdr(0);   // the older checks look at the HEVC copy of the HDR fixture; test_sdr_for_hdr turns the rule on for its own
     kr_subs_set_font_file(getenv("KR_TEST_FONT"));
     if (argc > 3 && !strcmp(argv[3], "--source-only")) {
         test_source_transport(argv[2]);test_shared_source(argv[2]);test_metadata_init(argv[2]);test_audio_seek_replay(argv[2]);
@@ -2945,6 +3000,7 @@ int main(int argc, char **argv) {
         printf("-- r8 receivers (a TV's AirPlay gets H.264, the phone the HEVC copy)\n"); fflush(stdout);
         char h264[1024]; snprintf(h264, sizeof h264, "file:%s/h264_aac_srt.mkv", argv[1]);
         test_receivers(url, h264, work);
+        test_sdr_for_hdr(url, h264);
         printf("-- r10 burned-in subtitles (libass)\n"); fflush(stdout);
         test_burn_render();
         test_burn_video(work, "h264_aac_srt.mkv", NULL);

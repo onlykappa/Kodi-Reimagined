@@ -97,6 +97,28 @@ class BackToBack(unittest.TestCase):
         pf.watch(lambda:P(),lambda:False,wait,every=60,first=20,poke=lambda:False)
         self.assertEqual(ticks[:2],[20,80])
 
+class NewLive(unittest.TestCase):   # a game that goes live after the first look is searched at once, ahead of the others, and again soon
+    def make(self,games):
+        self.provider=Provider(games);self.now=[1000.0];self.logs=[]
+        return pf.Prefetch(lambda:self.provider,lambda:False,self.logs.append,clock=lambda:self.now[0],sleep=lambda s:self.now.__setitem__(0,self.now[0]+s))
+    def test_a_game_that_just_flipped_to_live_goes_ahead_of_an_older_game_of_a_bigger_league(self):
+        p=self.make([dict(game('old',100),league='NFL')])
+        p.tick();self.now[0]+=pf.NEW_LIVE_FOR+1
+        self.provider.games['fresh']=game('fresh',2000)
+        self.assertEqual(p.tick(),'fresh')
+    def test_games_already_live_at_the_first_look_are_not_new(self):
+        p=self.make([dict(game('a',100),league='NBA'),dict(game('b',200),league='NFL')])
+        self.assertEqual([p.tick(),p.tick()],['b','a'])   # league order, as before
+    def test_a_new_game_without_a_source_is_searched_again_after_45_seconds_not_five_minutes(self):
+        p=self.make([dict(game('old',100),league='NFL')])
+        p.tick();self.now[0]+=pf.NEW_LIVE_FOR+1
+        self.provider.games['fresh']=game('fresh',2000)
+        p.tick();self.now[0]+=pf.NEW_LIVE_RETRY-5;self.assertNotEqual(p.tick(),'fresh')
+        self.now[0]+=10;self.assertEqual(p.tick(),'fresh')
+    def test_the_log_says_when_a_game_went_live_and_how_long_its_search_took(self):
+        p=self.make([game('a',100)]);p.tick()
+        self.assertTrue(any('went live' in l for l in self.logs));self.assertTrue(any('search started' in l for l in self.logs))
+
 class Watch(unittest.TestCase):
     """A Sports page opened pokes the loop: the look happens at once, not at the next minute (owner, build 618)."""
     def run_watch(self,pokes,seconds):

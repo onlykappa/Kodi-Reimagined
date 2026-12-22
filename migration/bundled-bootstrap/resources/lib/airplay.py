@@ -223,6 +223,12 @@ def restart(lib,window,position,now=None,log=lambda text:None):
  except Exception as error:
   log('airplay recover: restart failed (%s)'%type(error).__name__);return False
  return True
+def settle(window):
+ """A cast that has ended or been given up (the TV never played, a restart failed): nothing about it may still read as going on. Owner log 2026-12-20 (build 1371): after a failed restart the
+ timeline printed "stage opening, native canceled" for another minute, because the restart's busy mark lasts 90 s and the stage was never cleared."""
+ for name in (BUSY,STARTING,'KodiIOS.AirPlay.Stage','KodiIOS.AirPlay.Card','KodiIOS.AirPlay.Pressed','KodiIOS.TV.Starting'):
+  try:window.clearProperty(name)
+  except Exception:pass
 def mark_busy(window,now):window.setProperty(BUSY,'%.0f'%now)
 def clear_busy(window):window.setProperty(BUSY,'')
 # Roadmap 1G.3: Play on TV has paused Kodi and is starting. Kodi's file cache keeps reading ahead of a paused video

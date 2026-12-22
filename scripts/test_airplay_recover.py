@@ -110,6 +110,28 @@ class Wiring(unittest.TestCase):
         diag = (ROOT / 'migration/bundled-bootstrap/resources/lib/airplay_diagnostics.py').read_text(); self.assertIn('recover.observe(player)', diag)
 
 
+class Settle(unittest.TestCase):
+    """Build 1371: after a failed restart the timeline kept printing 'stage opening, native canceled' for a minute (the busy mark lasts 90 s, the stage was never cleared)."""
+    class Window:
+        def __init__(self): self.p = {}
+        def setProperty(self, k, v): self.p[k] = v
+        def getProperty(self, k): return self.p.get(k, '')
+        def clearProperty(self, k): self.p.pop(k, None)
+
+    def test_a_ended_cast_leaves_nothing_that_reads_as_going_on(self):
+        w = self.Window()
+        airplay.mark_busy(w, 1000.0); airplay.mark_starting(w, 1000.0)
+        for k in ('KodiIOS.AirPlay.Stage', 'KodiIOS.AirPlay.Card', 'KodiIOS.AirPlay.Pressed', 'KodiIOS.TV.Starting'): w.setProperty(k, 'x')
+        airplay.settle(w)
+        self.assertFalse(airplay.busy(w, 1001.0)); self.assertFalse(airplay.starting(w, 1001.0))
+        self.assertEqual(w.p, {})
+
+    def test_the_send_flow_and_the_recover_notices_call_it(self):
+        self.assertIn('airplay.settle(home)', (ROOT / 'migration/bundled-bootstrap/cast.py').read_text(encoding='utf-8'))
+        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+        self.assertGreaterEqual(service.count('airplay.settle(xbmcgui.Window(10000))'), 2)
+
+
 if __name__ == '__main__':
     unittest.main()
 
@@ -136,6 +158,22 @@ class Reconnect(unittest.TestCase):
         self.play(10)
         self.clock.t += 5
         self.assertIsNone(self.guard.observe(sample(1020.0, external=0)))
+
+    def test_a_cast_that_never_moved_off_its_first_position_is_not_a_healthy_cast(self):
+        # Owner log 2026-12-19 (build 1366): "the TV route ended at 0.0 s while playing; starting the stream on the TV again". The first look at a cast used to count as
+        # movement, so a start whose TV never left 0.0 s and was looked at again 20 s or more later (the route ending in between) was reconnected as if it had played.
+        self.guard.observe(sample(0.0))
+        self.clock.t += r.PLAYED + 5
+        self.assertIsNone(self.guard.observe(sample(0.0, external=0)))
+        self.assertEqual((self.actions, self.said), ([], []))
+
+    def test_a_cast_that_moved_even_a_little_and_then_drops_is_still_reconnected(self):
+        self.guard.observe(sample(0.0))
+        for i in range(1, 6):
+            self.clock.t += 5
+            self.guard.observe(sample(float(i) * 5))
+        self.clock.t += 5
+        self.assertEqual(self.guard.observe(sample(26.0, external=0)), 'reconnect')
 
     def test_the_person_closing_it_is_never_reconnected(self):
         self.play(60)

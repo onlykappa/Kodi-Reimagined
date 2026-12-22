@@ -315,6 +315,9 @@ def airplay_outcome(state,wait,timeout=25,network=None,stage=None,startup_limit=
   reached=bool(net and net.get('tv_requests',0)>0)
   phase=(net or {}).get('phase','')
   now=state()
+  # Owner log 2026-12-19 (build 1366): Apple's player failed (-19601, state -1) and the native side then cancelled its own stream
+  # while closing. Read in the old order the cancel won, the failure was reported as the owner's cancel and no card said what happened.
+  if now<0 and phase=='canceled':return 'failed'
   if phase=='canceled':return 'aborted'
   if net and net.get('roku_copy'):return 'roku_copy'
   if phase=='idle' and had_phase and now==0:return 'aborted'

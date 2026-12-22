@@ -383,7 +383,16 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
         threading.Thread(target=fetch, daemon=True).start()
 
     def choose(ranked):
-        cards = stream_quality.model(ranked, fit() if callable(fit) else fit)
+        # A quality that did not play on the TV (airplay_failed, for the session) is marked and never leads: the same one is not offered first again.
+        failed = set()
+        try:
+            import airplay_failed
+            import xbmcgui
+            failed = airplay_failed.failed_for(xbmcgui.Window(10000), values)
+            ranked = airplay_failed.demote(ranked, failed, own_pipeline.bucket_of)
+        except Exception:
+            failed = set()
+        cards = stream_quality.model(ranked, fit() if callable(fit) else fit, failed)
         if auto:       # board 1: the same card opens at once and says it is picking; Best match plays (no tap needed) and the best fit's box shows the spinner
             sheet = state['sheet']
             if sheet is None:
@@ -486,6 +495,13 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
 def announce(values, result, how):
     """After a start: remember a tapped quality for the season and say which quality plays (short banner)."""
     import stream_quality
+    try:   # which quality is on the screen: a failed send to a TV then knows which version it was (airplay_failed)
+        import airplay_failed
+        import xbmcgui
+        import own_pipeline
+        airplay_failed.note_played(xbmcgui.Window(10000), values, own_pipeline.bucket_of(result.quality))   # the bucket ('4k', '1080p'...): what the chooser's boxes are keyed by
+    except Exception:
+        pass
     try:
         if how.get('how') == 'picked' and result.wanted and result.quality:
             stream_quality.remember(profile_dir(), values, result.quality)

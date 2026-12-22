@@ -346,4 +346,31 @@ class HideControls(unittest.TestCase):
   self.assertIn('!Player.Paused',osd.ARM_WHEN)                                          # they stay while paused
   self.assertIn('!String.IsEqual(Skin.String(OSD_Timeout),0)',osd.ARM_WHEN)            # 0 still means never
 
+class ShowDetails(unittest.TestCase):
+ """Owner screenshot 2026-12-19: a show opened as an episode drew the movie page (Play, Download, "· 56m", no plot)."""
+ def setUp(self):self.page=portrait.video_info('<window><controls/></window>')
+
+ def test_an_episode_that_names_its_show_gets_the_episodes_button_not_play_and_download(self):
+  self.assertIn('String.IsEqual(ListItem.DBType,episode)',self.page)
+  self.assertIn('info=seasons&amp;tmdb_type=tv&amp;tmdb_id=$VAR[Portrait_Info_ShowId]',self.page.replace('&tmdb_type','&amp;tmdb_type').replace('&tmdb_id','&amp;tmdb_id'))
+  ET.fromstring(self.page)
+
+ def test_the_facts_line_never_starts_with_a_separator(self):
+  variables=portrait.info_meta_variables()
+  root=ET.fromstring('<v>'+variables+'</v>')
+  meta=[v for v in root if v.get('name')=='Portrait_Info_Meta'][0]
+  lines=[(v.get('condition'),v.text.split('[/COLOR]',1)[1]) for v in meta]
+  self.assertTrue(lines[2][1].startswith('$INFO[ListItem.Duration(mins),,m]'))          # no year, no genre: the duration leads, with no dot before it
+  self.assertTrue(lines[0][1].startswith('$INFO[ListItem.Year]'))
+
+ def test_details_on_a_show_or_an_episode_opens_the_show_page_and_movies_keep_the_page(self):
+  # Owner 2026-12-20: "tv show details make no sense but movie details do". Seen in the desktop rig: the page closed and the show's page was asked for.
+  self.assertIn('<onload condition=',self.page);self.assertIn('SetFocus(9010)',self.page)
+  start=self.page.index('id="9010"');button=self.page[start:self.page.index('</control>',start)]
+  self.assertIn('<onfocus>Close</onfocus>',button)
+  self.assertIn('Portrait_Info_ShowId',button)
+
+ def test_a_show_title_comes_from_the_show_when_the_item_is_an_episode(self):
+  self.assertIn('Portrait_Info_Title',portrait.info_meta_variables())
+
 if __name__=='__main__':unittest.main()
