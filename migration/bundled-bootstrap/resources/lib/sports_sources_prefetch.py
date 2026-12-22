@@ -72,8 +72,9 @@ class Prefetch:
             del self.first_seen[gone]
         for game in games:
             if game['id'] not in self.first_seen:
-                # The first look after launch sees every live game at once; only a game seen live AFTER that is new.
-                self.first_seen[game['id']] = now if self.looked else now - NEW_LIVE_FOR
+                # Phone: the first look after launch sees every live game at once, so only a game seen live AFTER that is new.
+                # Windows keeps its Version 1 rule: every game seen live counts as new, at launch too (asked again within a minute).
+                self.first_seen[game['id']] = now if (self.looked or os.name == 'nt') else now - NEW_LIVE_FOR
                 self.log('prefetch: %s %s went live (seen at tick; start %s s ago; %s)' % (game.get('league'), game['id'], int(now - (game.get('start') or now)), 'has sources' if game.get('sources') else 'no source yet'))
         self.looked = True
         chosen = None
