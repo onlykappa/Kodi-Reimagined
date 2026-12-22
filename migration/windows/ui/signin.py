@@ -73,9 +73,15 @@ def window(spec):
                 '<onup>%d</onup><ondown>%d</ondown>%s%s</control>' % (ident, PAD, y, INNER, BUTTON_H, text, 'FF000000' if dark else p.WHITE, 'FF000000' if dark else p.WHITE,
                                                                        fill, p.MEDIA, fill, p.MEDIA, onup, ondown, click(ident), away if (ident == spec['later'] and not spec.get('copy')) else ''))
     if simple:
-        card += pill(spec['open'], 494, p.WHITE, '↗ Open link', spec['cancel'], spec['cancel'])
-        card += pill(spec['cancel'], 586, p.SURFACE2, 'Cancel', spec['open'], spec['open'])
-        foot_y = 686
+        if copy:
+            card += pill(spec['open'], 494, p.WHITE, '↗ Open link', spec['cancel'], spec['later'])
+            card += pill(spec['later'], 586, p.SURFACE2, 'Copy code', spec['open'], spec['cancel'])
+            card += pill(spec['cancel'], 678, p.SURFACE2, 'Cancel', spec['later'], spec['open'])
+            foot_y = 778
+        else:
+            card += pill(spec['open'], 494, p.WHITE, '↗ Open link', spec['cancel'], spec['cancel'])
+            card += pill(spec['cancel'], 586, p.SURFACE2, 'Cancel', spec['open'], spec['open'])
+            foot_y = 686
     else:
         card += ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>52</height><label>[B]Get a new code[/B]</label><font>wd_body</font>'
                  '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny><texturefocus /><texturenofocus />'
