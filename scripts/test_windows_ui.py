@@ -778,7 +778,7 @@ class DesktopShowPage(unittest.TestCase):
 
 class DesktopSettings(unittest.TestCase):
     def test_rows_follow_the_capability_table(self):
-        names = lambda t: [r[0] for r in settings.supported(settings.KODI, t) + settings.supported(settings.TOOLS, t)]
+        names = lambda t: [row[1][0] for _, items in settings.reimagined_rows(t) for row in items]
         table = {k: {'status': 'supported'} for k in settings.NAMES}
         self.assertIn('AI Upscale', names(table))
         self.assertEqual(settings.note(table), '')
@@ -790,13 +790,15 @@ class DesktopSettings(unittest.TestCase):
         text = settings.xml()
         for gone in ('AI Upscale', 'Notifications', 'AirPlay'):
             self.assertNotIn('>[B]%s[/B]<' % gone, text)
-        for page_xml in (text, settings.tools_xml()):
+            self.assertNotIn('>[B]%s[/B]<' % gone, settings.reimagined_xml())      # AI Upscale and Notifications are off on Windows; AirPlay test is hidden everywhere
+        for page_xml in (text, settings.reimagined_xml()):
             ids = [c.get('id') for c in ET.fromstring(page_xml).iter('control') if c.get('id')]
             self.assertEqual(len(ids), len(set(ids)))
         self.assertNotIn('Not on Windows', text)
-        self.assertNotIn('Notifications', settings.tools_xml())
-        self.assertIn('Tools and help', text)
-        self.assertIn('ActivateWindow(1130)', text)
+        self.assertNotIn('Tools and help', text)
+        self.assertIn('Reimagined settings', text)
+        self.assertIn('reimagined_values,open)', text)
+        self.assertIn('window type="window" id="%d"' % settings.TOOLS_WINDOW, settings.reimagined_xml())
 
     def page(self):
         return ET.fromstring(settings.xml().split('\n', 1)[1])
@@ -808,10 +810,10 @@ class DesktopSettings(unittest.TestCase):
     def test_two_columns_as_the_board(self):
         root = self.page()
         self.assertEqual([r[0] for r in settings.right_rows()],
-                         ['Profiles', 'Skin', 'Interface', 'Customisation', 'Player', 'Streaming', 'Media', 'Providers', 'Library status', 'System', 'Services'])
-        card = next(c for c in root.find('controls').findall('control') if c.findtext('left') == str(settings.RIGHT_X))
-        self.assertEqual((int(card.findtext('top')), int(card.findtext('width'))), (settings.TOP, settings.RIGHT_W))
-        self.assertLessEqual(settings.TOP + int(card.findtext('height')), 1080)
+                         ['Profiles', 'Skin', 'Customisation', 'Interface', 'Player', 'Media', 'System', 'Services', 'Add-ons'])
+        card = next(c for c in root.find('controls').findall('control') if c.findtext('left') == str(settings.RIGHT_X) and c.get('type') == 'group')
+        self.assertEqual((int(card.findtext('top')), int(card.findtext('width'))), (settings.RIGHT_TOP, settings.RIGHT_W))
+        self.assertLessEqual(settings.RIGHT_TOP + int(card.findtext('height')), 1080)
         left = next(c for c in root.iter('control') if c.get('id') == str(settings.LEFT_LIST))
         self.assertEqual((left.get('type'), left.findtext('left'), left.findtext('width')), ('grouplist', str(settings.LEFT_X), str(settings.LEFT_W)))
         for v in range(settings.SETUP_MAX + 1):           # the tallest left column (four setup rows) still fits
@@ -822,7 +824,7 @@ class DesktopSettings(unittest.TestCase):
 
     def test_the_left_column_keeps_every_way_in(self):
         text = settings.xml()
-        for action in ('settings_search)', 'accounts_page)', 'profiles_page)', 'ActivateWindow(1130)', 'setup_open,1)', 'setup_open,4)'):
+        for action in ('settings_search)', 'accounts_page)', 'profiles_page)', 'reimagined_values,open)', 'setup_open,1)', 'setup_open,4)'):
             self.assertIn(action, text)
         self.assertEqual(settings.MASTER[:2], ('Accounts', 'Debrid services & more'))      # owner 2026-12-22
         self.assertNotIn('Trakt, Drive', text)
@@ -859,15 +861,15 @@ class DesktopSettings(unittest.TestCase):
         """Owner-approved 2026-12-20 (40 Design/windows-settings-board/settings-finish-setup.png): six full setup rows fit, Tools and help alone under them,
         Profiles first on the right, no review tags."""
         self.assertEqual([r[0] for r in settings.right_rows()][0], 'Profiles')
-        self.assertEqual([r[0] for r in settings.MORE], ['Tools and help'])
-        self.assertLessEqual(settings.TOP + len(settings.right_rows()) * settings.RIGHT_ROW, 1040)
+        self.assertEqual([r[0] for r in settings.MORE], ['Reimagined settings'])
+        self.assertLessEqual(settings.RIGHT_TOP + len(settings.right_rows()) * settings.RIGHT_ROW, 1040)
         ident, top, height = settings.left_items(6)[-1]
         self.assertEqual(ident, settings.TOOLS_ID)
         self.assertLessEqual(top + height, settings.PAGE_BOTTOM)
         text = settings.xml()
         self.assertIn('setup_open,6)', text)
-        for tag in ('MOVED HERE', '[B]NEW[/B]'):
-            self.assertNotIn(tag, text)
+        self.assertNotIn('MOVED HERE', text)
+        self.assertEqual(text.count('[B]NEW[/B]'), 1)        # the Reimagined settings card only (board reimagined-settings-mockups, 2026-12-22)
 
     def test_keys_go_across_the_columns_and_back_sits_on_top(self):
         root = self.page()
@@ -3146,8 +3148,10 @@ class CustomisePages(unittest.TestCase):
 
     def test_settings_lists_the_pages(self):
         labels = [r[0] for r in settings.KODI]
-        for name in ('Customisation', 'Streaming'):
-            self.assertIn(name, labels)
+        self.assertIn('Customisation', labels)
+        for name in ('Streaming', 'Providers', 'Library status'):          # these moved to the Reimagined settings page
+            self.assertNotIn(name, labels)
+            self.assertIn(name, [row[1][0] for _, items in settings.reimagined_rows({}) for row in items])
 
     def test_the_customisation_list_is_the_phones(self):
         rows = [r['text'] for r in customise.sp.flat('custom')]

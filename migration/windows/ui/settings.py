@@ -17,12 +17,13 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
 import portrait as p
 import capabilities
+import reimagined_settings as rs
 
 W, H = 1920, 1080
 M = 72
 GAP = 24
 ROW_W = W - 2 * M                      # 1776: margin to margin
-ROW_H, ROW_GAP = 60, 10                # 60: with Customisation and Streaming the home has 13 rows and 68 ran past the bottom of the 1080 screen (1166)
+ROW_H, ROW_GAP = 60, 10                # 60: with Customisation and Streaming the home had 13 rows and 68 ran past the bottom of the 1080 screen (1166)
 LIST_Y = 124
 TILE = 42
 GROUP_GAP = 30
@@ -37,34 +38,18 @@ KODI = [
     ('Profiles', 'Master profile, login screen and other profiles', BOOT % 'profiles_page', 'user.png', BLUE, ''),
     ('Skin', 'Menus, looks and details', 'ActivateWindow(skinsettings)', 'paintbrush.png', PURPLE, ''),
     ('Customisation', 'Tabs, controls, badges, views', 'RunScript(service.kodi.windows.bootstrap,custom,custom)', 'sliders.png', BLUE, ''),
-    ('Streaming', 'Quality, seasons, downloads, next episode', 'RunScript(service.kodi.windows.bootstrap,custom,streaming)', 'film.png', TEAL, ''),
     ('Interface', 'Language, regional, screensaver', 'ActivateWindow(interfacesettings)', 'palette.png', BLUE, ''),
     ('Player', 'Playback, subtitles', 'ActivateWindow(playersettings)', 'circle-play.png', GREEN, ''),
     ('Media', 'Library and metadata', 'ActivateWindow(mediasettings)', 'film.png', ORANGE, ''),
-    ('Providers', 'Where sources come from', BOOT % 'providers_page', 'tower-broadcast.png', TEAL, ''),
-    ('Library status', 'What is ready, waiting or paused', BOOT % 'library_status', 'file-waveform.png', PURPLE, ''),
-    ('AI Upscale', 'Sharper new downloads', BOOT % 'upscale_settings', 'wand-magic-sparkles.png', PURPLE, 'preparation_conversion'),
 ]
 DEVICE = [
     ('System', 'Display, audio, internet', 'ActivateWindow(systemsettings)', 'gear.png', SILVER, ''),
     ('Services', 'Control, UPnP, weather', 'ActivateWindow(servicesettings)', 'sitemap.png', TEAL, ''),
+    ('Add-ons', 'Install, update, manage', 'ActivateWindow(addonbrowser)', 'puzzle-piece.png', ORANGE, ''),
 ]
-TOOLS_WINDOW = 1130
+TOOLS_WINDOW = 1130                    # the Reimagined settings window (it was Tools and help; the id and file are kept so an update replaces it in place)
 TOOLS_FILE = 'Custom_1130_Tools.xml'
-TOOLS_ROW = ('Tools and help', 'Updates, add-ons, logs, favourites', 'ActivateWindow(%d)' % TOOLS_WINDOW, 'wrench.png', SILVER, '')
-TOOLS = [
-    ('Google Drive', 'Accounts and the Kodi Downloads folder', BOOT % 'drive_accounts_page', 'cloud.png', BLUE, ''),
-    ('Favourites', 'Your lists and imports', BOOT % 'favourites_manager', 'star.png', ORANGE, ''),
-    ('Notifications', 'Sends a test notice while Kodi is open', BOOT % 'notify_test', 'bell.png', RED, 'notifications_when_closed'),
-    ('Check for updates', 'Updates the app in place', 'RunScript(service.kodi.windows.bootstrap,update)', 'cloud-arrow-down.png', GREEN, ''),
-    ('How it works', 'A short walk through the app', BOOT % 'how_it_works_page', 'circle-info.png', SILVER, ''),
-    ('Add-ons', 'Installed and updates', 'ActivateWindow(addonbrowser)', 'puzzle-piece.png', ORANGE, ''),
-    ('File manager', 'Folders and sources', 'ActivateWindow(filemanager)', 'folder.png', TEAL, ''),
-    ('Event log', 'What Kodi noted', 'ActivateWindow(eventlog)', 'list.png', SILVER, ''),
-    ('Export diagnostic log', 'A log to share, no accounts in it', BOOT % 'export_logs', 'list.png', BLUE, ''),
-    ('AirPlay test', 'Send a test video to a TV (build test)', 'RunScript(service.kodi.windows.bootstrap,playontv)', 'tv.png', PURPLE, ''),
-    ('Information', 'Version, storage, hardware', 'ActivateWindow(systeminfo)', 'circle-info.png', SILVER, ''),
-]
+REIMAGINED_ROW = (rs.TITLE, '$INFO[Window(Home).Property(KodiIOS.Rv.card)]', BOOT % 'reimagined_values,open', 'wand-magic-sparkles.png', PURPLE, '')
 # What the bottom line calls each capability that is switched off.
 NAMES = {'preparation_conversion': 'AI upscale and the converter', 'airplay': 'AirPlay sending',
          'notifications_when_closed': 'notices while Kodi is closed'}
@@ -145,8 +130,9 @@ LEFT_X, LEFT_W = M, 560
 RIGHT_X, RIGHT_W = 672, 1176
 TOP = 124
 PAGE_BOTTOM = 1040
-RIGHT_ROW = 82                         # eleven rows with Profiles first: 124 + 902 = 1026, inside 1080
-RIGHT_ORDER = ('Profiles', 'Skin', 'Interface', 'Customisation', 'Player', 'Streaming', 'Media', 'Providers', 'Library status', 'AI Upscale', 'System', 'Services')
+RIGHT_ROW = 82                         # nine rows: 158 + 738 = 896, inside 1080
+RIGHT_ORDER = rs.KODI_PAGES            # Kodi's own pages only (board reimagined-settings-mockups, Option A); ours are on the Reimagined settings page
+RIGHT_TOP = TOP + 34                   # under the KODI heading
 RIGHT_ID = 9100
 SEARCH_ID, MASTER_ID, TOOLS_ID = 9140, 9141, 9146
 LEFT_LIST = 9139
@@ -164,7 +150,7 @@ def setup_geometry(v):
 SMALL_ROW = 86
 AVATAR = 'FF5E5CE6'
 MASTER = ('Accounts', 'Debrid services & more', BOOT % 'accounts_page')      # owner 2026-12-22: the card is called Accounts, not the profile name
-MORE = [TOOLS_ROW]
+MORE = [REIMAGINED_ROW]
 COUNT = 'Window(Home).Property(KodiIOS.SetupCount)'
 
 
@@ -217,7 +203,7 @@ def button(ident, x, y, w, h, action, nav):
             '%s<onclick>%s</onclick></control>' % (ident, x, y, w, h, nav, sx.escape(action)))
 
 
-def card_row(ident, y, w, h, spec, first, nav, tile=56, x0=32):
+def card_row(ident, y, w, h, spec, first, nav, tile=56, x0=32, badge=''):
     """A row: coloured tile with a white glyph, the name with one grey line under it, a chevron (the board's right card)."""
     label, text, action, glyph, tint, _ = spec
     out = button(ident, 0, y, w, h, action, nav) + rim(ident, 0, y, w, h, CARD_R)
@@ -230,6 +216,8 @@ def card_row(ident, y, w, h, spec, first, nav, tile=56, x0=32):
     out += p.label(tx, y + 8, w - tx - 80, 42, label, 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
     out += p.label(tx, y + 46, w - tx - 80, 32, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
     out += p.icon(w - 48, y + (h - 22) // 2, 22, 'chevron-right.png', p.GREY)
+    if badge:
+        out += p.surface(w - 48 - 24 - 96, y + 10, 96, 36, 'pill_56.png', BLUE, 18) + p.label(w - 48 - 24 - 96, y + 10, 96, 36, '[B]%s[/B]' % badge, 'wd_caption', p.WHITE, 'center', '<aligny>center</aligny><scroll>false</scroll>')
     return out
 
 
@@ -243,15 +231,15 @@ def right_card(rows):
     h = RIGHT_ROW * len(rows)
     inner = p.surface(0, 0, RIGHT_W, h, 'round_s.png', p.SURFACE, CARD_R)
     for i, spec in enumerate(rows):
-        centre = TOP + i * RIGHT_ROW + RIGHT_ROW / 2
+        centre = RIGHT_TOP + i * RIGHT_ROW + RIGHT_ROW / 2
         nav = '<onup>%d</onup><ondown>%d</ondown>' % (ids[i - 1] if i else BACK, ids[i + 1] if i + 1 < len(ids) else ids[i])
         nav += by_count('onleft', lambda v, c=centre: nearest(left_items(v), c))
         inner += card_row(ids[i], i * RIGHT_ROW, RIGHT_W, RIGHT_ROW, spec, i == 0, nav)
-    return group(RIGHT_X, TOP, RIGHT_W, h, inner), ids
+    return group(RIGHT_X, RIGHT_TOP, RIGHT_W, h, inner), ids
 
 
 def right_of(centre, ids):
-    return ids[max(0, min(len(ids) - 1, int((centre - TOP) // RIGHT_ROW)))]
+    return ids[max(0, min(len(ids) - 1, int((centre - RIGHT_TOP) // RIGHT_ROW)))]
 
 
 def left_column(ids):
@@ -310,11 +298,11 @@ def left_column(ids):
             inner += p.label(100, y + 44, w - 170, 30, P("sub", k), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
             inner += p.icon(w - 48, y + (row - 22) // 2, 22, 'chevron-right.png', p.GREY)
         out += group(0, 0, w, h, inner, shown(v))
-    # Tools and help only (Drive, favourites, updates, how it works, add-ons, file manager, event log, diagnostics, AirPlay test, information); Profiles is on the right.
+    # The Reimagined settings card only (it replaced Tools and help); Kodi's own pages are on the right.
     h = SMALL_ROW * len(MORE)
     inner = p.surface(0, 0, w, h, 'round_s.png', p.SURFACE, CARD_R)
     up = by_count('onup', last_setup)
-    inner += card_row(TOOLS_ID, 0, w, SMALL_ROW, MORE[0], False, nav(TOOLS_ID, up, '<ondown>%d</ondown>' % TOOLS_ID), 52, 28)
+    inner += card_row(TOOLS_ID, 0, w, SMALL_ROW, MORE[0], False, nav(TOOLS_ID, up, '<ondown>%d</ondown>' % TOOLS_ID), 52, 28, badge='NEW')
     out += group(0, 0, w, h, inner)
     return ('<control type="grouplist" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
             '<itemgap>%d</itemgap><usecontrolcoords>true</usecontrolcoords>%s</control>' % (LEFT_LIST, LEFT_X, TOP, LEFT_W, PAGE_BOTTOM - TOP, LEFT_GAP, out))
@@ -326,7 +314,8 @@ def xml(table=None):
     body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + left_column(ids) + card
     body += p.nav_button(BACK, M - 10 + 18, 16, 'chevron-left.png', 'Action(Back)', '<ondown>%d</ondown><onright>%d</onright>' % (SEARCH_ID, ids[0]))
     body += p.label(M + 90, 26, 900, 90, 'Settings', 'wd_s_title', p.WHITE, 'left')
-    return '<?xml version="1.0" encoding="UTF-8"?>\n<window><defaultcontrol always="true">%d</defaultcontrol><controls>%s</controls></window>' % (ids[0], body)
+    body += p.label(RIGHT_X + 24, TOP + 2, 400, 30, 'KODI', 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<window><onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload><defaultcontrol always="true">%d</defaultcontrol><controls>%s</controls></window>' % (ids[0], body)
 
 
 SEARCH_FILE = 'IOSSettingsSearch.xml'
@@ -375,9 +364,81 @@ def search_xml():
             '<animation effect="fade" start="0" end="100" time="120">WindowOpen</animation><controls>%s</controls></window>' % (SEARCH_FIELD, body))
 
 
-def tools_xml(table=None):
-    """Tools and help: the rows that used to fill the second half of Settings."""
-    return page('Tools and help', [('', supported(TOOLS, table), False)], 9200, window=' type="window" id="%d"' % TOOLS_WINDOW)
+REIMAGINED_FIRST = 9700
+COL_W = (ROW_W - GAP) // 2
+
+
+def reimagined_rows(table=None):
+    """[(heading, [(key, spec, value label)])] of the Reimagined settings page on Windows (capability table applied, AirPlay test never listed)."""
+    table = table or capabilities.table()
+    supported_cap = lambda cap: table.get(cap, {}).get('status') != 'unsupported'
+    out = []
+    for heading, keys in rs.rows('win', supported_cap):
+        items = []
+        for key in keys:
+            label, text, glyph, tint, _, _ = rs.ITEMS[key]
+            if key == 'where':
+                text = 'This PC, Google Drive or Premiumize'
+            items.append((key, (label, text, rs.WINDOWS_ACTION[key], glyph, tint, ''), rs.VALUE_LABEL.get(key, '')))
+        out.append((heading, items))
+    return out
+
+
+def value_row(ident, y, w, spec, value, first, nav):
+    """A row of the Reimagined page: tile, name with its grey line under it, the live value (when there is one) and a chevron."""
+    label, text, action, glyph, tint, _ = spec
+    out = button(ident, 0, y, w, ROW_H, action, nav) + rim(ident, 0, y, w, ROW_H, CARD_R)
+    if not first:
+        out += p.image(96, y, w - 96 - 24, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % ident)
+    out += p.surface(24, y + (ROW_H - TILE) // 2, TILE, TILE, 'tile84.png', tint, 21) + p.icon(24 + 5, y + (ROW_H - TILE) // 2 + 5, TILE - 10, glyph, p.WHITE)
+    room = w - 96 - 64 - (330 if value else 0)
+    out += p.label(96, y + 4, room, 32, '[B]%s[/B]' % label, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
+    out += p.label(96, y + 31, room, 26, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+    if value:
+        out += p.label(w - 64 - 320, y, 320, ROW_H, value, 'wd_caption', p.GREY, 'right', '<aligny>center</aligny><scroll>false</scroll>')
+    return out + p.icon(w - 52, y + (ROW_H - 22) // 2, 22, 'chevron-right.png', p.GREY)
+
+
+def reimagined_xml(table=None):
+    """Reimagined settings (board reimagined-settings-mockups.html, Option A): Watching, Library & storage, App and Help. Four groups of four rows do not fit one 1080 column without
+    scrolling, so the page has two: Watching and Library & storage on the left, App and Help on the right."""
+    groups = reimagined_rows(table)
+    halves = (groups[:2], groups[2:])
+    ids = {}
+    n = REIMAGINED_FIRST
+    for half in halves:
+        for _, items in half:
+            for key, _, _ in items:
+                ids[key] = n
+                n += 1
+    columns = [[ids[key] for _, items in half for key, _, _ in items] for half in halves]
+    first = columns[0][0] if columns[0] else columns[1][0]
+    body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG)
+    for c, half in enumerate(halves):
+        x = M + c * (COL_W + GAP)
+        y, index = LIST_Y, 0
+        for heading, items in half:
+            body += p.label(x + 24, y + 4, 600, 30, heading.upper(), 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
+            y += 34
+            inner = p.surface(0, 0, COL_W, ROW_H * len(items), 'round_s.png', p.SURFACE, CARD_R)
+            for i, (key, spec, value) in enumerate(items):
+                col = columns[c]
+                up = col[index - 1] if index else BACK
+                down = col[index + 1] if index + 1 < len(col) else col[index]
+                side = columns[1 - c]
+                sideways = side[min(index, len(side) - 1)] if side else col[index]
+                nav = '<onup>%d</onup><ondown>%d</ondown><on%s>%d</on%s>' % (up, down, 'right' if c == 0 else 'left', sideways, 'right' if c == 0 else 'left')
+                inner += value_row(ids[key], i * ROW_H, COL_W, spec, value, i == 0, nav)
+                index += 1
+            body += group(x, y, COL_W, ROW_H * len(items), inner)
+            y += ROW_H * len(items) + GROUP_GAP
+    body += p.nav_button(BACK, M - 10 + 18, 16, 'chevron-left.png', 'Action(Back)', '<ondown>%d</ondown>' % first)
+    body += p.label(M + 90, 32, 900, 76, rs.TITLE, 'wd_page', p.WHITE, 'left')
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<window type="window" id="%d"><onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload>'
+            '<defaultcontrol always="true">%d</defaultcontrol><controls>%s</controls></window>' % (TOOLS_WINDOW, first, body))
+
+
+tools_xml = reimagined_xml                # the old name (the file is still Custom_1130_Tools.xml)
 
 
 def install(skin):
@@ -387,6 +448,6 @@ def install(skin):
     if original.exists() and not backup.exists():
         backup.write_bytes(original.read_bytes())
     original.write_text(xml(), encoding='utf-8')
-    (landscape / TOOLS_FILE).write_text(tools_xml(), encoding='utf-8')
+    (landscape / TOOLS_FILE).write_text(reimagined_xml(), encoding='utf-8')
     (landscape / SEARCH_FILE).write_text(search_xml(), encoding='utf-8')
     return [WINDOW_FILE, TOOLS_FILE, SEARCH_FILE]

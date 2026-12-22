@@ -15,6 +15,8 @@ def page_entries(settings_page):
  out=[(r[1],'Settings',r[2]) for group in settings_page.ROOT for r in group]
  out+=[(r[1],settings_find.crumb('Customisation',title),r[2]) for title,rows,_ in settings_page.CUSTOM for r in rows]
  out+=[(r[1],settings_find.crumb('Library',title),r[2]) for title,rows,_ in settings_page.LIBRARY for r in rows]
+ import os
+ out+=settings_page.reimagined_entries(os.name=='nt')   # Streaming, Providers, Where downloads go and the rest, in their new place (Reimagined settings)
  return out
 
 def kodi_entries(xml_text,localize):

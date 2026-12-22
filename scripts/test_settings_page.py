@@ -74,8 +74,7 @@ class SettingsPages(unittest.TestCase):
   for id,action in ((9111,'RunScript(service.kodi.ios.bootstrap,skin_settings_page)'),(9112,'RunScript(service.kodi.ios.bootstrap,section_page,interface)'),(9114,'RunScript(service.kodi.ios.bootstrap,section_page,player)'),
                     (9115,'RunScript(service.kodi.ios.bootstrap,section_page,media)'),
                     (9131,'RunScript(service.kodi.ios.bootstrap,section_page,system)'),(9132,'RunScript(service.kodi.ios.bootstrap,section_page,services)'),(9133,'RunScript(service.kodi.ios.bootstrap,profiles_page)'),
-                    (9141,'ActivateWindow(addonbrowser)'),(9142,'ActivateWindow(filemanager)'),(9143,'ActivateWindow(eventlog)'),
-                    (9151,'ActivateWindow(systeminfo)'),(9102,'RunScript(service.kodi.ios.bootstrap,addon_updates)')):
+                    (9141,'ActivateWindow(addonbrowser)'),(9102,'RunScript(service.kodi.ios.bootstrap,addon_updates)')):
    self.assertEqual(self.clicks(root,id),[action])
  def test_no_pvr_or_games_rows(self):
   # Owner (2026-11-12): the app ships without PVR clients and game cores, so Settings has no page for them.
@@ -100,7 +99,7 @@ class SettingsPages(unittest.TestCase):
  def test_library_page_has_movie_tv_and_status_only(self):
   # ISSUE-329 (owner, 2026-11-15): Scan iPhone files, Refresh Library, Check Drive for problems and Download problems went.
   root=self.read('Settings.xml');settings=portrait.settings_page
-  self.assertEqual(self.clicks(root,9116),['SetProperty(Settings.Page,library,10004)','SetFocus(9453)'])
+  self.assertEqual(self.clicks(root,9709),['SetProperty(Settings.Page,library,10004)','SetFocus(9453)'])      # the Library row now sits on the Reimagined settings page
   self.assertEqual(self.clicks(root,9453),['RunScript(service.kodi.ios.bootstrap,library_manager,movie)'])
   self.assertEqual(self.clicks(root,9454),['RunScript(service.kodi.ios.bootstrap,library_manager,tv)'])
   for gone in ('9451','9452','9458','9459'):self.assertIsNone(root.find(".//control[@id='%s']"%gone),gone)
@@ -115,8 +114,10 @@ class SettingsPages(unittest.TestCase):
   root=self.read('Settings.xml');settings=portrait.settings_page
   back=root.find(".//control[@id='9001']")
   actions=[(o.get('condition'),o.text) for o in back.findall('onclick')]
-  self.assertIn((settings.ON_LIBRARY,'ClearProperty(Settings.Page,10004)'),actions)
-  self.assertIn((settings.ON_LIBRARY,'SetFocus(9116)'),actions)
+  self.assertIn((settings.ON_LIBRARY,'SetProperty(Settings.Page,reimagined,10004)'),actions)      # back from Library lands on Reimagined settings
+  self.assertIn((settings.ON_LIBRARY,'SetFocus(9709)'),actions)
+  self.assertIn((settings.ON_REIMAGINED,'ClearProperty(Settings.Page,10004)'),actions)
+  self.assertIn((settings.ON_REIMAGINED,'SetFocus(9119)'),actions)
   self.assertIn((settings.ON_LIBRARY,'9453'),[(o.get('condition'),o.text) for o in back.findall('ondown')])
   first=root.find(".//control[@id='9453']")
   self.assertEqual(first.findtext('onup'),'9001')
@@ -137,7 +138,7 @@ class SettingsPages(unittest.TestCase):
  def test_navigation_skips_the_hidden_updates_banner(self):
   root=self.read('Settings.xml');card=[c for c in root.iter('control') if c.get('id')=='9101'][0]
   downs=[(o.get('condition'),o.text) for o in card.findall('ondown') if not 9800<int(o.text)<9900]   # the setup card's rows are tested in test_setup_items.py
-  self.assertEqual([t for _,t in downs],['9102','9111']);self.assertTrue('![' in downs[1][0])
+  self.assertEqual([t for _,t in downs],['9102','9119']);self.assertTrue('![' in downs[1][0])
   ids=[c.get('id') for c in root.iter('control') if c.get('id')];self.assertEqual(len(ids),len(set(ids)))
  def back_top(self,root):
   return int([g for g in root.iter('control') if g.get('type')=='group' and any(c.get('id')=='9001' for c in g)][0].findtext('top'))

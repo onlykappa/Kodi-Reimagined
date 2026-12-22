@@ -21,6 +21,7 @@ PAGE='Window(%s).Property(Settings.Page)'%WINDOW
 ON_ROOT='String.IsEmpty(%s)'%PAGE
 ON_CUSTOM='String.IsEqual(%s,custom)'%PAGE
 ON_LIBRARY='String.IsEqual(%s,library)'%PAGE
+ON_REIMAGINED='String.IsEqual(%s,reimagined)'%PAGE
 ON_BADGES='String.IsEqual(%s,badges)'%PAGE
 ON_OSD='String.IsEqual(%s,osd)'%PAGE
 ON_TABS='String.IsEqual(%s,tabs)'%PAGE
@@ -65,37 +66,22 @@ LIBRARY_PAGE='SetProperty(Settings.Page,library,%s)\x00SetFocus(9453)'%WINDOW
 LIBRARY_SCAN='RunScript(service.kodi.ios.bootstrap,library_scan)'
 LIBRARY_STATUS='RunScript(service.kodi.ios.bootstrap,library_status)'
 LIBRARY_REFRESH='RunPlugin(plugin://plugin.video.kodi.ios.watch/?action=library_refresh&all=1)'
+REIMAGINED_PAGE='SetProperty(Settings.Page,reimagined,%s)\x00SetFocus(9701)\x00RunScript(service.kodi.ios.bootstrap,reimagined_values)'%WINDOW
+# Settings home (Version 1.1, owner-approved board reimagined-settings-mockups.html, Option A): the Reimagined settings card where the Tools and help rows were, then Kodi's own pages.
+# Everything else moved onto the Reimagined settings page (reimagined_settings.GROUPS); nothing was dropped (reimagined_settings.MOVES).
 ROOT=[
+ [R(9119,'Reimagined settings',REIMAGINED_PAGE,'wand-magic-sparkles.png',PURPLE,'',badge=('NEW',BLUE))],
  [R(9111,'Skin','RunScript(service.kodi.ios.bootstrap,skin_settings_page)','paintbrush.png',PURPLE),
   R(9112,'Interface','RunScript(service.kodi.ios.bootstrap,section_page,interface)','palette.png',BLUE),
   R(9113,'Customisation',CUSTOM_PAGE,'sliders.png','FFD1D1D6'),
   R(9114,'Player','RunScript(service.kodi.ios.bootstrap,section_page,player)','circle-play.png',GREEN),
   R(9115,'Media','RunScript(service.kodi.ios.bootstrap,section_page,media)','film.png',ORANGE),
-  R(9118,'Providers','RunScript(service.kodi.ios.bootstrap,providers_page)','tower-broadcast.png',TEAL),
-  R(9116,'Library',LIBRARY_PAGE,'folder.png',BLUE),
-  # Settings › AI Upscale (ai-upscale-settings-mockups.html board A, DEC-042): right under Library, a purple wand.
-  R(9117,'AI Upscale','RunScript(service.kodi.ios.bootstrap,upscale_settings)','wand-magic-sparkles.png',PURPLE,
-    '$INFO[Window(Home).Property(KodiIOS.UpscaleSummary)]')],
- # What the profile button's More menu held (round 5: the gear in the header opens Settings instead).
- [R(9171,'Google Drive','RunScript(service.kodi.ios.bootstrap,drive_accounts_page)','cloud.png',BLUE),
-  R(9172,'Favourites','RunScript(service.kodi.ios.bootstrap,favourites_manager)','star.png',ORANGE),
-  # Settings > Notifications (owner, 2026-11-29: "I'm not seeing a notifications tab"): asks iOS for permission if needed and sends a test notification; the value is what iOS answered.
-  R(9175,'Notifications','RunScript(service.kodi.ios.bootstrap,notify_test)','bell.png',RED,'$INFO[Window(Home).Property(KodiIOS.NotifyStatus)]'),
-  R(9173,'Check for updates','RunScript(service.kodi.ios.bootstrap,check_updates)','cloud-arrow-down.png',GREEN),
-  R(9176,'How it works','RunScript(service.kodi.ios.bootstrap,how_it_works_page)','circle-info.png',SILVER),
-  R(9174,'iPhone navigation / recovery','RunScript(service.kodi.ios.bootstrap,navigation_menu)','life-ring.png',RED)],
- # PVR & Live TV and Games are gone (owner, 2026-11-12): the app ships without the PVR clients and game cores
- # (build_customized_ipa.prune_unused_addons), so those pages had nothing to set.
- [R(9131,'System','RunScript(service.kodi.ios.bootstrap,section_page,system)','gear.png',SILVER),
+  R(9131,'System','RunScript(service.kodi.ios.bootstrap,section_page,system)','gear.png',SILVER),
   R(9132,'Services','RunScript(service.kodi.ios.bootstrap,section_page,services)','sitemap.png',TEAL),
-  R(9133,'Profiles','RunScript(service.kodi.ios.bootstrap,profiles_page)','user.png',BLUE)],
- [R(9141,'Add-ons','ActivateWindow(addonbrowser)','puzzle-piece.png',ORANGE,badge=UPDATES),
-  R(9142,'File Manager','ActivateWindow(filemanager)','folder.png',TEAL),
-  R(9143,'Event Log','ActivateWindow(eventlog)','list.png',SILVER),
-  R(9145,'Export diagnostic log','RunScript(service.kodi.ios.bootstrap,export_logs)','list.png',BLUE),
-  R(9144,'Activity','Addon.OpenSettings(service.kodi.ios.bootstrap)','bars-progress.png',BLUE)],
- [R(9151,'Information','ActivateWindow(systeminfo)','circle-info.png',SILVER)],
+  R(9133,'Profiles','RunScript(service.kodi.ios.bootstrap,profiles_page)','user.png',BLUE),
+  R(9141,'Add-ons','ActivateWindow(addonbrowser)','puzzle-piece.png',ORANGE,badge=UPDATES)],
 ]
+ROOT_HEADINGS={1:'Kodi'}      # the heading over a ROOT group
 # Fuse's Customisation list (1080i/Settings.xml), same actions.
 def fuse_dialog(items,title):
  return 'SetProperty(CustomDialogSettingsItems,%s,Home)\x00SetProperty(CustomDialogSettingsTitle,%s,Home)\x00ActivateWindow(1118)'%(items,title)
@@ -103,6 +89,14 @@ def subpage(name):
  first=[f for n,_,f,_,_ in SUBPAGES if n==name][0]
  return 'SetProperty(Settings.Page,%s,%s)\x00SetFocus(%d)'%(name,WINDOW,first)+('\x00SetFocus(%d)'%(first+40) if name=='tabs' else '')   # the Tabs page has a variant without Live, whose ids sit 40 higher
 BADGES_PAGE,OSD_PAGE,TABS_PAGE,INFO_PAGE,VIEWS_PAGE,STREAM_PAGE=(subpage(n) for n in ('badges','osd','tabs','info','views','streaming'))
+# The phone's action of each Reimagined settings row (key: reimagined_settings.ITEMS), and the id of its row on the page.
+BOOT='RunScript(service.kodi.ios.bootstrap,%s)'
+REIMAGINED_ACTION={
+ 'debrid':BOOT%'debrid_quick_switch','streaming':STREAM_PAGE, 'providers':BOOT%'providers_page','upscale':BOOT%'upscale_settings','library_status':LIBRARY_STATUS,
+ 'where':BOOT%'download_route_page','drive':BOOT%'drive_accounts_page','premiumize':BOOT%'reimagined_values,premiumize','library':LIBRARY_PAGE,
+ 'favourites':BOOT%'favourites_manager','notifications':BOOT%'notify_test','updates':BOOT%'check_updates','how':BOOT%'how_it_works_page',
+ 'export':BOOT%'export_logs','files':'ActivateWindow(filemanager)','events':'ActivateWindow(eventlog)','info':'ActivateWindow(systeminfo)',
+ 'recovery':BOOT%'navigation_menu','activity':'Addon.OpenSettings(service.kodi.ios.bootstrap)'}
 COUNT=lambda key:'$INFO[Window(%s).Property(custom.%s)]'%(WINDOW,key)
 CUSTOM=[
  ('Home Screen',[R(9401,'Tabs',TABS_PAGE,'table-cells-large.png',BLUE,COUNT('rows'))],
@@ -247,7 +241,10 @@ def row_xml(p,r,y,first,moves,w,height=ROW,check=''):
  xml+=p.label(x,y,w-x-300,height,text,'p_body')
  right=w-PAD-34
  if value:xml+=p.label(right-420+(0 if actions else 34),y,400,height,value,'p_body',p.GREY,'right')
- if badge:
+ if isinstance(badge,tuple):      # a word on a coloured pill (the NEW of the Reimagined settings card)
+  xml+=('<control type="group"><left>%d</left><top>%d</top>'%(right-190,y+(height-60)//2)+p.surface(0,0,150,60,'pill_56.png',badge[1],28)+
+        p.label(0,0,150,60,'[B]%s[/B]'%badge[0],'p_foot_b',p.WHITE,'center')+'</control>')
+ elif badge:
   xml+=('<control type="group"><left>%d</left><top>%d</top><visible>%s</visible>'%(right-100,y+(height-60)//2,badge)+
         p.surface(0,0,80,60,'pill_56.png',RED,28)+p.label(0,0,80,60,'$INFO[System.AddonUpdateCount]','p_foot_b',p.WHITE,'center')+'</control>')
  if check:xml+=p.icon(right-10,y+(height-50)//2,50,'check.png',BLUE,'<visible>%s</visible>'%check)
@@ -430,7 +427,7 @@ def custom_ids():
 def root_list(p):
  moves=setup_moves(nav(root_ids()))
  body=search_field(p,moves[9100])+spacer(40)+profile_card(p,moves[9101])+setup_cards(p,moves)+spacer(40,UPDATES)+updates_banner(p,moves)+spacer(GAP)
- for group in ROOT:body+=card(p,group,moves)+spacer(GAP)
+ for n,group in enumerate(ROOT):body+=(section(p,ROOT_HEADINGS[n]) if n in ROOT_HEADINGS else '')+card(p,group,moves)+spacer(GAP)
  body+=('<control type="group"><width>%d</width><height>120</height>'%p.WIDTH+
         p.label(p.SIDE,0,p.WIDTH-2*p.SIDE,60,'Kodi $INFO[System.BuildVersionShort]$INFO[Window(Home).Property(KodiIOS.Build), (build ,)]'
                 '  ·  $INFO[System.AddonTitle(%s)] $INFO[System.AddonVersion(%s)]'%(FUSE,FUSE),
@@ -442,6 +439,35 @@ def custom_list(p):
  for title,rows,note in CUSTOM:
   body+=(section(p,title) if title else '')+card(p,rows,moves)+(footer(p,note) if note else spacer(20))+spacer(GAP-30)
  return body+spacer(160)
+
+REIMAGINED_FIRST=9701
+def reimagined_groups(windows=False):
+ """[(heading, [(id, key)])] of the Reimagined settings page: ids from 9701 in screen order."""
+ import reimagined_settings as rs
+ out=[];n=REIMAGINED_FIRST
+ for heading,keys in rs.rows('win' if windows else 'phone'):
+  items=[]
+  for key in keys:items.append((n,key));n+=1
+  out.append((heading,items))
+ return out
+
+def reimagined_rows_of(items):
+ import reimagined_settings as rs
+ return [R(n,rs.label(key),REIMAGINED_ACTION[key],rs.ITEMS[key][2],rs.ITEMS[key][3],rs.VALUE_LABEL.get(key,'')) for n,key in items]
+
+def reimagined_list(p):
+ """Reimagined settings (board reimagined-settings-mockups.html, Option A): Watching, Library & storage, App, Help; values on the right are live (reimagined_values.py)."""
+ groups=reimagined_groups();moves=nav([(n,'') for _,items in groups for n,_ in items]);body=''
+ for heading,items in groups:body+=section(p,heading)+card(p,reimagined_rows_of(items),moves)+spacer(GAP-30)
+ return body+spacer(160)
+
+def reimagined_entries(windows=False):
+ """[(label, 'Reimagined settings › group', action)] for the search: every row of the page in its new place."""
+ import reimagined_settings as rs,settings_find
+ out=[]
+ for heading,keys in rs.rows('win' if windows else 'phone'):
+  for key in keys:out.append((rs.label(key),settings_find.crumb(rs.TITLE,heading),rs.WINDOWS_ACTION[key] if windows else REIMAGINED_ACTION[key]))
+ return out
 
 def library_list(p):
  moves=nav([(r[0],'') for _,rows,_ in LIBRARY for r in rows]);body=''
@@ -471,24 +497,27 @@ def settings_window(p,original):
  lst=lambda id,cond,body,top:('<control type="grouplist" id="%d"><left>0</left><top>%d</top><width>%d</width><bottom>0</bottom>'
   '<orientation>vertical</orientation><itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><visible>%s</visible>%s</control>')%(id,top,p.WIDTH,cond,body)
  back=[(ON_CUSTOM,'ClearProperty(Settings.Page,%s)'%WINDOW),(ON_CUSTOM,'SetFocus(9113)'),
-       (ON_LIBRARY,'ClearProperty(Settings.Page,%s)'%WINDOW),(ON_LIBRARY,'SetFocus(9116)'),
+       (ON_REIMAGINED,'ClearProperty(Settings.Page,%s)'%WINDOW),(ON_REIMAGINED,'SetFocus(9119)'),
+       (ON_LIBRARY,'SetProperty(Settings.Page,reimagined,%s)'%WINDOW),(ON_LIBRARY,'SetFocus(9709)'),
        # A Customisation page goes back to Customisation (its rows' values counted again).
        # Kodi checks every condition first and then runs the actions in order, so the page changes before the focus.
        (ON_SUBPAGE,'SetProperty(Settings.Page,custom,%s)'%WINDOW)]+[(c,'SetFocus(%d)'%row) for _,c,_,row,_ in SUBPAGES]+[
        (ON_SUBPAGE,COUNTS),(ON_ROOT,'Action(Back)')]
  body=('<controls>'+p.backdrop()+lst(9300,ON_ROOT,root_list(p),SETTINGS_TOP)+lst(9310,ON_CUSTOM,custom_list(p),SETTINGS_TOP)+
-       lst(9320,ON_LIBRARY,library_list(p),SETTINGS_TOP)+
+       lst(9320,ON_LIBRARY,library_list(p),SETTINGS_TOP)+lst(9390,ON_REIMAGINED,reimagined_list(p),SETTINGS_TOP)+
        lst(9330,ON_BADGES,switch_list(p,BADGES,top=badges_preview(p)),SETTINGS_TOP)+lst(9340,ON_OSD,switch_list(p,OSD),SETTINGS_TOP)+
        lst(9350,ON_TABS,when(switch_list(p,TABS_PAGE_ROWS),HAS_LIVE)+when(switch_list(p,TABS_PAGE_NO_LIVE),'!'+HAS_LIVE),SETTINGS_TOP)+lst(9360,ON_INFO,switch_list(p,INFO),SETTINGS_TOP)+
        lst(9370,ON_VIEWS,switch_list(p,VIEWS),SETTINGS_TOP)+lst(9380,ON_STREAM,switch_list(p,STREAM),SETTINGS_TOP)+
-       header(p,back,[('Settings',ON_ROOT),('Customisation',ON_CUSTOM),('Library',ON_LIBRARY)]+[(t,c) for _,c,_,_,t in SUBPAGES],SETTINGS_Y,
-              '<ondown condition="%s">9300</ondown><ondown condition="%s">9401</ondown><ondown condition="%s">9453</ondown>'%(ON_ROOT,ON_CUSTOM,ON_LIBRARY)+
+       header(p,back,[('Settings',ON_ROOT),('Customisation',ON_CUSTOM),('Library',ON_LIBRARY),('Reimagined settings',ON_REIMAGINED)]+[(t,c) for _,c,_,_,t in SUBPAGES],SETTINGS_Y,
+              '<ondown condition="%s">9300</ondown><ondown condition="%s">9401</ondown><ondown condition="%s">9453</ondown><ondown condition="%s">9701</ondown>'%(ON_ROOT,ON_CUSTOM,ON_LIBRARY,ON_REIMAGINED)+
               ''.join('<ondown condition="%s">%d</ondown>'%(c,f) for _,c,f,_,_ in SUBPAGES))+'</controls>')
  extra=('<onload condition="Window.Previous(home)">ClearProperty(Settings.Page,%s)</onload>'%WINDOW+
         '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>')
  # Back from a category opened on the Customisation page: the home rows are hidden, so focus that page instead.
  extra+='<onload condition="%s">SetFocus(9401)</onload>'%ON_CUSTOM
  extra+='<onload condition="%s">SetFocus(9453)</onload>'%ON_LIBRARY
+ extra+='<onload condition="%s">SetFocus(9701)</onload>'%ON_REIMAGINED
+ extra+='<onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload>'
  extra+='<onload condition="%s">%s</onload>'%(ON_CUSTOM,COUNTS)
  extra+=''.join('<onload condition="%s">SetFocus(%d)</onload>'%(c,f) for _,c,f,_,_ in SUBPAGES)
  extra+='<onload condition="%s">%s</onload>'%(ON_TABS,COUNTS)   # back from a tab's rows: its count again
