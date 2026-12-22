@@ -96,7 +96,7 @@ class Card(unittest.TestCase):
         o,_=self.make();shown={}
         o.window=NS(setProperty=lambda k,v:shown.__setitem__(k,v),setFocusId=lambda i:shown.__setitem__('focus',i),close=lambda:None)
         o.dismissed.set();self.assertTrue(o.fail(wait=1))
-        self.assertEqual((shown['failed'],shown['stage'],shown['sub'],shown['focus']),('1',op.FAILED_STAGE,op.FAILED_SUB,pg.BACK))
+        self.assertEqual((shown['failed'],shown['stage'],shown['sub'],shown['focus']),('1',op.FAILED_STAGE,op.FAILED_SUB,op.LOOK if __import__('os').name=='nt' else pg.BACK))   # Windows focuses Look again first (WIN-145, board C)
         self.assertTrue(o.failed)
     def test_a_cancelled_or_closed_card_is_not_shown_as_failed(self):
         o,_=self.make();o.window=NS(setProperty=lambda k,v:None,close=lambda:None);o.cancelled=True;self.assertFalse(o.fail(wait=0))
@@ -108,5 +108,8 @@ class Card(unittest.TestCase):
         lib=ROOT/'migration/bundled-bootstrap/resources/lib'
         self.assertIn("home.setProperty('KodiIOS.SportsOpeningChoice'",(lib/'sports_loop_router.py').read_text())
         jet=(lib/'sports_jet.py').read_text();self.assertIn('shown = bool(opening and opening.fail())',jet);self.assertIn("stage('Opening your game')",jet)
-        self.assertIn("elif control==page.BACK:parent.dismissed.set()",(lib/'sports_opening.py').read_text())
+        text=(lib/'sports_opening.py').read_text()
+        self.assertIn("elif control in (page.BACK,LOOK):",text)                        # Back (and Look again on the Windows card) closes the failed card
+        self.assertIn("parent.home.setProperty(AFTER,'again' if control==LOOK else 'game')",text)
+        self.assertIn("parent.dismissed.set()",text)
 if __name__=='__main__':unittest.main()

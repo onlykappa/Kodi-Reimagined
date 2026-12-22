@@ -284,12 +284,12 @@ def _notice(deps):
     return lambda status, text: notices.note('download', status, text)
 
 
-def _chooser(values, deps, keep=True):
+def _chooser(values, deps, keep=True, verb='download'):
     """The one card, opened at once (the tap is answered before anything is searched): (choose, closer, state)."""
     if 'chooser' in deps:
         return deps['chooser']
     import own_play
-    chooser = own_play.make_chooser(values, lambda: deps.get('fit'), None, deps.get('log'), verb='download', keep=keep)
+    chooser = own_play.make_chooser(values, lambda: deps.get('fit'), None, deps.get('log'), verb=verb, keep=keep)
     chooser[2]['begin']()
     return chooser
 

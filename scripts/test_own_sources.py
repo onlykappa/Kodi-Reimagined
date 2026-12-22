@@ -176,4 +176,48 @@ class MoreSites(unittest.TestCase):
   class E(Exception):code=429
   b2=o.Breaker(clock=lambda:0.0);b2.fail('x',E());self.assertFalse(b2.allow('x'))      # a 429 rests at once
   b2.ok('x');self.assertTrue(b2.allow('x'))
+class WindowsLateAnswers(unittest.TestCase):
+  """PC #125: on Windows a scraper that answers after the cut is still listened to and added to the list (it used to be thrown away)."""
+  class Fake:
+    def __init__(self,key): self.key=key
+
+  def run_find(self,windows,delays,**kw):
+    got=[]
+    def one(extractor,game_,fetch,now,note,breaker=None):
+      time.sleep(delays[extractor.key])
+      return [{'address':'http://x.example/%s.m3u8'%extractor.key,'quality':'720p','language':'English'}]
+    with patch.object(o,'one_extractor',one),patch.object(o,'_windows',lambda:windows),patch.object(o,'LATE',1.5):
+      out=o.find(game(),lambda *a,**k:None,[self.Fake(k) for k in delays],now=NOW,timeout=0.2,step=0.1,emit=got.append,**kw)
+    return out,got
+
+  def test_a_late_answer_is_added_on_windows(self):
+    out,got=self.run_find(True,{'a':0.0,'b':0.6,'c':0.9})
+    self.assertEqual(len(out),3)                    # fewer than 3 at the cut: find() keeps listening
+    out,got=self.run_find(True,{'a':0.0,'b':0.0,'c':0.0,'d':0.5})
+    self.assertEqual(len(out),3)                    # three came in time: the cut stands, the fourth is added through emit()
+    deadline=time.time()+3
+    while time.time()<deadline and not (got and len(got[-1])==4):time.sleep(0.05)
+    self.assertEqual(len(got[-1]),4)
+
+  def test_phone_keeps_the_cut(self):
+    out,got=self.run_find(False,{'a':0.0,'b':0.6})
+    self.assertEqual(len(out),1)
+    time.sleep(0.8)
+    self.assertTrue(all(len(x)<2 for x in got))
+
+  def test_unreadable_answer_rests_a_site_at_once_on_windows(self):
+    with patch.object(o,'_windows',lambda:True):
+      b=o.Breaker();b.fail('k',json.JSONDecodeError('x','',0));self.assertFalse(b.allow('k'))
+    with patch.object(o,'_windows',lambda:False):
+      b=o.Breaker();b.fail('k',json.JSONDecodeError('x','',0));self.assertTrue(b.allow('k'))
+
+
+class CrackStreamsColleges(unittest.TestCase):
+    def test_college_games_ask_for_the_pages_the_site_lists_them_on(self):
+        # owner 2026-12-15: crackstreams.st lists college basketball on /NBA and college football on /NFL; a college game asked for no page and never matched
+        ex = o.CrackStreams()
+        self.assertEqual(ex.page_of({'league': 'NCAAB', 'sport': 'Basketball'}), 'NBA')
+        self.assertEqual(ex.page_of({'league': 'NCAAF', 'sport': 'American football'}), 'NFL')
+
+
 if __name__=='__main__':unittest.main()

@@ -147,7 +147,7 @@ class RepositoryHygiene(unittest.TestCase):
         patterns = ['workers' + '.dev', 'signin' + '_server', 'sign-in' + '-server', 'signin' + '-server', 'patch_signin' + '_server']
         paths = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=ROOT).decode().split('\0')
         for name in paths:
-            if not name or name in ('docs/ISSUES.md', 'docs/DECISIONS.md') or (Path(name).parent == Path('reports') and name.endswith('.json')): continue
+            if not name or name in ('docs/ISSUES.md', 'docs/DECISIONS.md') or name.startswith('docs/archive/ISSUES-HISTORY') or (Path(name).parent == Path('reports') and name.endswith('.json')): continue
             if name.startswith('migration/own-extractors/'): continue  # vendored upstream extractors (DEC-088): their own third-party hosts, not our retired sign-in server
             p = ROOT/name
             if not p.is_file(): continue

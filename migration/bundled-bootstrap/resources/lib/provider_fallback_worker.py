@@ -87,7 +87,7 @@ def module_paths(addon, xbmcaddon):
         for extension in manifest.findall("extension[@point='xbmc.python.module']"):
             library=extension.get('library') or ''
             target=(root/library).resolve()
-            if not target.is_relative_to(root):raise ValueError('Invalid provider module path')
+            if root.resolve() not in (target,)+tuple(target.parents):raise ValueError('Invalid provider module path')   # Path.is_relative_to needs Python 3.9
             if target.is_dir() and str(target) not in paths:paths.append(str(target))
         for dependency in manifest.findall('requires/import'):
             ident=dependency.get('addon') or ''

@@ -27,7 +27,7 @@ The `windows-N` and `build-N` tags stay because the apps' updaters read them. Re
 
 ## Next, in order
 
-1. **Bring `main` up to Version 1.** Review the shared files the Windows work changed on an iPhone, then merge `feature/windows-feel`, and merge the iPhone Version 1 work from `claude/airplay-sports-1219`. Owner approval for each merge.
+1. **Version 1.1: Debrid services.** One "Debrid services" entry with AllDebrid, TorBox, and new Real-Debrid and Premiumize; then a refreshed Add-ons section in Settings. `main` now carries both Version 1 apps (merged 2026-12-22), so new work branches from `main`.
 2. **Known Windows issues** (below), starting with Escape from Search and the slow first screens.
 3. **P2P on iPhone.**
 4. **New sign-in screens** that show P2P and "no account needed" on Windows.

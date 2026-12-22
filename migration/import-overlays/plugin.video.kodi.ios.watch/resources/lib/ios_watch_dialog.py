@@ -247,6 +247,11 @@ def choose_player(player):
   return None
  if action in NOT_READY:
   log('%s is not available here'%action);xbmcgui.Dialog().ok(*NOT_READY[action]);return None
+ import sys
+ if item is engine and sys.platform.startswith('win'):
+  # Windows (tester, package #82): Download opened Elementum's own stream list, froze Kodi for a minute and downloaded nothing. The PC has no Elementum
+  # engine that hands a torrent to a service, so Download goes through the app's own search, quality card and queue (own_download), and says so when it cannot.
+  return windows_download(player,info,log)
  if resume:player._ios_resume_selected=True
  if saved.get('version') and saved.get('player')==kind_of(item):
   # deck_picker.py (Elementum's and Umbrella's version page) takes this once and plays the same version.
@@ -275,6 +280,38 @@ def choose_player(player):
 
 SHEET_DETAIL={'elementum':'Saved to Google Drive \u00b7 watch any time','umbrella':'Plays now from your AllDebrid account',
               'drive':'Already on your Google Drive','local':'Already on this iPhone'}
+def windows_download(player,info,log):
+ """Download on the PC: the app's own search, quality card and queue. Returns None (nothing is played). When no service can take the download, one clear message and nothing else."""
+ import xbmc,xbmcgui
+ try:
+  import os,sys,xbmcaddon
+  lib=os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'),'resources','lib')
+  if lib not in sys.path:sys.path.insert(0,lib)
+  import own_download
+  tv=getattr(player,'tmdb_type','')=='tv'
+  season,episode=str(getattr(player,'season','') or ''),str(getattr(player,'episode','') or '')
+  values={'type':'episode' if tv and season and episode else 'movie','title':str((info.get('tvshowtitle') if tv else info.get('title')) or ''),
+          'year':str(info.get('year') or '') if not (tv and season and episode) else '','tmdb':str(getattr(player,'tmdb_id','') or ''),
+          'season':season if tv else '','episode':episode if tv else ''}
+  try:      # PC 2026-12-19 (AllDebrid off, owner's P2P test): with nothing signed in this button only said "Sign in to AllDebrid or TorBox"; download.py's
+   import peer_download      # peer route (ISSUE-742) was never reached from here. Nothing signed in: download from peers, as download.py does.
+   if peer_download.wanted():
+    log('windows download: nothing signed in, from peers')
+    if peer_download.start_one(values):return None
+  except Exception as error:_quiet('ios_watch_dialog:peer_download',error)
+  log('windows download: own route for a %s'%values['type'])
+  if own_download.start_one(values):
+   try:
+    import time
+    xbmcgui.Window(10000).setProperty('KodiIOS.DownloadQueuedAt',str(time.time()))   # the PC's queued_box closes the "Playback failed" box TMDb Helper shows next
+   except Exception as error:_quiet('ios_watch_dialog:queued_at',error)
+   return None
+  log('windows download: no service could take it')
+ except Exception as error:
+  _quiet('ios_watch_dialog:windows_download',error)
+ xbmcgui.Dialog().ok('Download','The download could not be started. Sign in to AllDebrid or TorBox in Settings > Accounts, then try again. Nothing was downloaded.')
+ return None
+
 def watch_get_choice(rows,art,info,name,player):
  """The owner-approved "How would you like to get it?" page (board 1, 2026-12-08): Stream, Download and Cancel in the quality picker's own layout, with a foot line that says
  whether the sources are found yet (the search is already running: ios_watch_dialog sets KodiIOS.TitleHint just before). None when the page is not available or the rows are
@@ -483,6 +520,18 @@ def _link_alive(url,timeout=6):
  except urllib.error.URLError as error:return isinstance(getattr(error,'reason',None),(socket.timeout,TimeoutError))
  except Exception:return False
 
+WINDOWS_CHECK_CAP=1.0      # seconds the link check may hold a Windows re-entry (a link younger than WINDOWS_YOUNG hours)
+WINDOWS_YOUNG=6
+WINDOWS_SKIP_CHECK=WINDOWS_YOUNG*3600   # seconds: a link recorded this recently (its first play, not the last: 'at' is not refreshed) is not checked at all on Windows (build 152 rerun: the check held every re-entry for its whole 1.0 s cap; the continue guard plays the normal way if the link does not open)
+
+def _alive_capped(url,cap=WINDOWS_CHECK_CAP):
+ """Windows only (item H, PC log 2026-12-14: the check took 3.3 to 4.9 s inside Kodi's Python, 0.9 s outside it: certificate loading and the first connection): the
+ answer is waited for at most `cap` seconds; no answer in time counts as alive, as a timeout already does in _link_alive. A refusal that comes back in time still says no."""
+ import threading
+ box=[]
+ worker=threading.Thread(target=lambda:box.append(_link_alive(url)),daemon=True);worker.start();worker.join(cap)
+ return box[0] if box else True
+
 def _opening_kept(url):
  """True when the service has this link's opening on the phone."""
  try:
@@ -526,6 +575,7 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
  try:
   import time,ios_continue
   now=now or time.time
+  marks=[('start',time.time())]   # Windows only: where the seconds of a re-entry go (item H)
   if read is None:
    import xbmcvfs
    def read(location):
@@ -544,7 +594,11 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
   # a title stopped before 5 s has no place to resume, and every re-open took the whole way again (details, a 5-13 s scrape, the version list, the pick). Its remembered
   # link is as good as one with a resume point: it starts again from the beginning, and the continue guard (service) plays the normal way if the link does not open.
   if position<5:position=0.0
-  if not (alive or _link_alive)(url):return _declined('the remembered link was refused')
+  marks.append(('loaded',time.time()))
+  young=__import__('os').name=='nt' and now()-float(stream.get('at') or 0)<WINDOWS_YOUNG*3600   # a link seen playing in the last hours: do not hold the open for the check
+  fresh=__import__('os').name=='nt' and alive is None and now()-float(stream.get('at') or 0)<WINDOWS_SKIP_CHECK
+  if not fresh and not (alive or (_alive_capped if young else _link_alive))(url):return _declined('the remembered link was refused')
+  marks.append(('link check',time.time()))
   # Step 2 (owner, build 620 log 80ea6c76: Continue took 12.3 s to the first picture; Kodi read the debrid link itself over one connection: 2.8 s to
   # connect, 5.1 s for the file's start, 3.6 s for the resume seek). Umbrella's own path hands Kodi the service's cache (several connections, the
   # start, the end and now the resume point asked for at once: remote_media.for_kodi); Continue skipped Umbrella and with it the cache. It uses it
@@ -558,10 +612,16 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
   if route is None and _opening_kept(url):route=_cache_route
   remembered=url
   if route is not None:url=route(url,position/total if total else None)
+  marks.append(('route',time.time()))
   if play is None:
    import ios_library
    play=ios_library.play_stream
   play(handle if handle is not None else -1,entry,url,position,total)
+  marks.append(('hand to Kodi',time.time()))
+  if __import__('os').name=='nt':
+   try:
+    import xbmc;xbmc.log('Kodi iOS watch: re-entry stages: '+', '.join('%s %.2f s'%(name,at-before) for (_,before),(name,at) in zip(marks,marks[1:])),xbmc.LOGINFO)
+   except Exception:pass
   try:   # leave a note for the continue guard (service): if this link does not open it plays the title the normal way (continue_guard.py)
    import xbmcgui,xbmcvfs,ios_library
    ios_library.boot_path(xbmcvfs);import continue_guard

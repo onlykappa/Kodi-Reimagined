@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Windows: opening a game (sports)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif;padding:32px 0 60px}
+.wrap{width:960px;margin:0 auto}
+h1{font-size:26px;margin-bottom:10px}
+.tag{display:inline-block;border:1px solid #ff9f0a;color:#ff9f0a;border-radius:6px;padding:2px 8px;font-size:13px}
+.note{color:#aaa;font-size:15px;line-height:1.45;margin:12px 0 8px}
+.cap{color:#bbb;font-size:15px;margin:34px 0 8px}.cap b{color:#fff}
+.win{position:relative;width:960px;height:540px;border-radius:12px;overflow:hidden;background:#000}
+/* the game page behind, dimmed */
+.behind{position:absolute;inset:0;opacity:.38;filter:blur(1px)}
+.behind .glow{position:absolute;width:300px;height:300px;border-radius:50%;top:20px}
+.behind .t{position:absolute;top:60px;left:0;right:0;text-align:center;font-size:40px;font-weight:800}
+.behind .rows{position:absolute;left:22px;right:22px;top:330px}
+.behind .rows i{display:block;height:44px;border-radius:10px;background:#1c1c1e;margin-bottom:8px}
+.shade{position:absolute;inset:0;background:rgba(0,0,0,.62)}
+/* the card */
+.card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;background:#1c1c1e;border-radius:26px;padding:26px 30px 22px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.live{text-align:center;font-size:14px;font-weight:800;color:#ff453a;letter-spacing:.04em;display:flex;justify-content:center;align-items:center;gap:7px}
+.live:before{content:"";width:9px;height:9px;border-radius:50%;background:#ff453a}
+.lg{text-align:center;font-size:13px;color:rgba(235,235,245,.6);margin-top:4px}
+.teams{display:grid;grid-template-columns:1fr 48px 1fr;align-items:center;margin-top:18px}
+.team{text-align:center}
+.crest{width:84px;height:84px;margin:0 auto;display:flex;align-items:center;justify-content:center}.crest svg{width:84px;height:84px;filter:drop-shadow(0 4px 14px rgba(0,0,0,.45))}
+.nm{font-size:18px;font-weight:700;margin-top:10px}
+.at{text-align:center;font-size:15px;color:rgba(235,235,245,.6)}
+.ring{width:44px;height:44px;margin:22px auto 0;border-radius:50%;border:4px solid rgba(255,255,255,.18);border-top-color:#0a84ff}
+.stage{text-align:center;font-size:18px;font-weight:700;margin-top:12px}
+.sub{text-align:center;font-size:14px;color:rgba(235,235,245,.6);margin-top:4px}
+.marks{display:flex;gap:9px;justify-content:center;margin-top:12px}
+.marks i{width:42px;height:4px;border-radius:2px;background:rgba(255,255,255,.2)}
+.marks i.d{background:#0a84ff}.marks i.on{background:linear-gradient(90deg,#0a84ff 50%,rgba(255,255,255,.2) 50%)}
+.btns{display:flex;justify-content:center;gap:12px;margin-top:20px}
+.b{height:44px;border-radius:22px;padding:0 30px;display:flex;align-items:center;font-weight:700;font-size:16px;background:#2c2c2e;white-space:nowrap}
+.b.w{background:#fff;color:#000}
+.b.f{outline:3px solid rgba(255,255,255,.5);outline-offset:3px}
+.icon{width:64px;height:64px;margin:6px auto 0;border-radius:50%;background:rgba(255,69,58,.16);display:flex;align-items:center;justify-content:center}
+</style></head><body><div class="wrap">
+<h1>Windows: opening a game (sports)</h1>
+<span class="tag">MOCKUP (evidence class: mockup, not a Kodi render)</span>
+<div class="note">Owner, build #139 photo: on the PC the phone's portrait opening card is drawn over a 1920 &times; 1080 screen, so the crests sit outside the card, the team glow
+bleeds behind it, LIVE and its dot are apart, and the card is cut at the bottom. This is the same approved card (docs/design/sports-opening-options.html: LIVE and the league,
+the two crests with their names, one turning ring, the stage line, Cancel) laid out for the PC: one centred card, 1040 wide at 1920 &times; 1080, everything inside it, the game
+page dimmed behind. Drawn 960 &times; 540 (half size). Team logos only, never circles or boxes: each team shows its own logo on the black card with no frame (the drawings here are stand-ins for the real logos the app loads; when a logo is missing, the team's short code is shown as plain text, still without a circle).</div>
+
+<div class="cap"><b>A. Opening.</b> Shown at once after Play best source (or a source row). Three marks: found, connecting, starting. Esc or Cancel stops.</div>
+<div class="win">
+ <div class="behind"><div class="glow" style="left:60px;background:radial-gradient(#2a6fa0,transparent 65%)"></div><div class="glow" style="right:60px;background:radial-gradient(#666,transparent 65%)"></div><div class="t">34 &ndash; 12</div><div class="rows"><i></i><i></i><i></i></div></div>
+ <div class="shade"></div>
+ <div class="card">
+  <div class="live">LIVE</div><div class="lg">NFL &middot; Q4 5:10</div>
+  <div class="teams"><div class="team"><div class="crest"><svg viewBox="0 0 84 84"><path d="M8 52c10-22 30-30 68-22-12 4-20 10-26 18 8-4 16-6 24-6-18 4-34 14-46 24-8-2-14-8-20-14z" fill="#ffc20e"/><path d="M14 54c10-16 28-22 52-18-10 2-18 8-24 14z" fill="#0080c6"/></svg></div><div class="nm">Chargers</div></div><div class="at">at</div><div class="team"><div class="crest"><svg viewBox="0 0 84 84"><path d="M42 6 74 18v26c0 18-14 28-32 34C24 72 10 62 10 44V18z" fill="#c4c9cc" stroke="#fff" stroke-width="3"/><path d="M42 16 64 24v20c0 12-9 19-22 24-13-5-22-12-22-24V24z" fill="#101010"/><circle cx="42" cy="42" r="11" fill="#c4c9cc"/><path d="M30 38l24 8M54 38 30 46" stroke="#fff" stroke-width="3"/></svg></div><div class="nm">Raiders</div></div></div>
+  <div class="ring"></div><div class="stage">Opening your game</div><div class="sub">1080p &middot; 18.4 Mb/s</div>
+  <div class="marks"><i class="d"></i><i class="on"></i><i></i></div>
+  <div class="btns"><span class="b f">Cancel</span></div>
+ </div></div>
+
+<div class="cap"><b>B. A source did not start: the next one is tried by itself.</b> "Source 2 of 4" appears only after one failed.</div>
+<div class="win">
+ <div class="behind"><div class="glow" style="left:60px;background:radial-gradient(#2a6fa0,transparent 65%)"></div><div class="glow" style="right:60px;background:radial-gradient(#666,transparent 65%)"></div><div class="t">34 &ndash; 12</div><div class="rows"><i></i><i></i><i></i></div></div>
+ <div class="shade"></div>
+ <div class="card">
+  <div class="live">LIVE</div><div class="lg">NFL &middot; Q4 5:10</div>
+  <div class="teams"><div class="team"><div class="crest"><svg viewBox="0 0 84 84"><path d="M8 52c10-22 30-30 68-22-12 4-20 10-26 18 8-4 16-6 24-6-18 4-34 14-46 24-8-2-14-8-20-14z" fill="#ffc20e"/><path d="M14 54c10-16 28-22 52-18-10 2-18 8-24 14z" fill="#0080c6"/></svg></div><div class="nm">Chargers</div></div><div class="at">at</div><div class="team"><div class="crest"><svg viewBox="0 0 84 84"><path d="M42 6 74 18v26c0 18-14 28-32 34C24 72 10 62 10 44V18z" fill="#c4c9cc" stroke="#fff" stroke-width="3"/><path d="M42 16 64 24v20c0 12-9 19-22 24-13-5-22-12-22-24V24z" fill="#101010"/><circle cx="42" cy="42" r="11" fill="#c4c9cc"/><path d="M30 38l24 8M54 38 30 46" stroke="#fff" stroke-width="3"/></svg></div><div class="nm">Raiders</div></div></div>
+  <div class="ring"></div><div class="stage">Trying the next source</div><div class="sub">Source 2 of 4 &middot; 720p</div>
+  <div class="marks"><i class="on"></i><i></i><i></i></div>
+  <div class="btns"><span class="b f">Cancel</span></div>
+ </div></div>
+
+<div class="cap"><b>C. Every source failed.</b> The ring and marks give way to one message and two buttons; Back returns to the game page (not to Library).</div>
+<div class="win">
+ <div class="behind"><div class="glow" style="left:60px;background:radial-gradient(#2a6fa0,transparent 65%)"></div><div class="glow" style="right:60px;background:radial-gradient(#666,transparent 65%)"></div><div class="t">34 &ndash; 12</div><div class="rows"><i></i><i></i><i></i></div></div>
+ <div class="shade"></div>
+ <div class="card">
+  <div class="live">LIVE</div><div class="lg">NFL &middot; Q4 5:10</div>
+  <div class="teams"><div class="team"><div class="crest"><svg viewBox="0 0 84 84"><path d="M8 52c10-22 30-30 68-22-12 4-20 10-26 18 8-4 16-6 24-6-18 4-34 14-46 24-8-2-14-8-20-14z" fill="#ffc20e"/><path d="M14 54c10-16 28-22 52-18-10 2-18 8-24 14z" fill="#0080c6"/></svg></div><div class="nm">Chargers</div></div><div class="at">at</div><div class="team"><div class="crest"><svg viewBox="0 0 84 84"><path d="M42 6 74 18v26c0 18-14 28-32 34C24 72 10 62 10 44V18z" fill="#c4c9cc" stroke="#fff" stroke-width="3"/><path d="M42 16 64 24v20c0 12-9 19-22 24-13-5-22-12-22-24V24z" fill="#101010"/><circle cx="42" cy="42" r="11" fill="#c4c9cc"/><path d="M30 38l24 8M54 38 30 46" stroke="#fff" stroke-width="3"/></svg></div><div class="nm">Raiders</div></div></div>
+  <div class="icon"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#ff453a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 27 25H3Z"/><path d="M15 12v6M15 22v.5"/></svg></div>
+  <div class="stage">None of the 4 sources started</div><div class="sub">Games often get new sources in a few minutes.</div>
+  <div class="btns"><span class="b w f">Look again</span><span class="b">Back to the game</span></div>
+ </div></div>
+
+<div class="cap"><b>D. Long team names.</b> The name wraps onto two lines under its crest; nothing is cut.</div>
+<div class="win">
+ <div class="behind"><div class="t">2 &ndash; 1</div><div class="rows"><i></i><i></i><i></i></div></div>
+ <div class="shade"></div>
+ <div class="card">
+  <div class="live">LIVE</div><div class="lg">Premier League &middot; 67'</div>
+  <div class="teams"><div class="team"><div class="crest"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="#6cabdd" stroke="#fff" stroke-width="3"/><path d="M42 18 54 42 42 66 30 42z" fill="#fff" opacity=".9"/><circle cx="42" cy="42" r="8" fill="#1c2c5b"/></svg></div><div class="nm">Manchester City</div></div><div class="at">at</div><div class="team"><div class="crest"><svg viewBox="0 0 84 84"><path d="M42 6c14 14 28 14 30 22-2 26-12 42-30 50-18-8-28-24-30-50 2-8 16-8 30-22z" fill="#d71920" stroke="#fff" stroke-width="3"/><path d="M42 24c-8 10-10 20-8 30 4 4 12 4 16 0 2-10 0-20-8-30z" fill="#fff"/></svg></div><div class="nm">Nottingham Forest</div></div></div>
+  <div class="ring"></div><div class="stage">Opening your game</div><div class="sub">720p &middot; 9.2 Mb/s</div>
+  <div class="marks"><i class="d"></i><i class="d"></i><i class="on"></i></div>
+  <div class="btns"><span class="b f">Cancel</span></div>
+ </div></div>
+</div></body></html>

@@ -23,6 +23,7 @@ import sports_f1_map as fmap
 import sports_reminders as sr
 
 BACK_KEYS = (9,10,92,110)
+PLAY_SOURCE, SCROLL_PLAY = 51000, 51100   # Windows only: the round play button of source row n (drawn by migration/windows/ui/wide.py source_cards)
 LIVE_EVERY = 5   # seconds between score refreshes while a game is live
 
 
@@ -88,7 +89,7 @@ def model(game, now, offset, state='ready', searching=False, reminder=None, chec
     if wanted:   # a page whose sources can only be judged by playing them has nothing to wait for
         import sports_source_probe as probe_mod
         wanted = any(probe_mod.checkable(x) for x in sources)
-    view = source_view.build(sources, checks, now, found_at, checking, wanted, searching, expanded, records, bool((check or {}).get('finished')))
+    view = source_view.build(sources, checks, now, found_at, checking, wanted, searching, expanded, records, bool((check or {}).get('finished')), desktop=(os.name == 'nt'))   # Windows: its approved sources mockup
     sources = [row['source'] for row in view['rows']]
     props['sources.head'] = view['head'] if sources else ''
     # Approved streams mockup (2026-12-05): a thin blue bar under the heading while streams are being found and checked, tenths of the work done; gone when it is done.
@@ -144,18 +145,29 @@ def model(game, now, offset, state='ready', searching=False, reminder=None, chec
     if game and not sources and state != 'error' and not reminder and not game.get('state')=='live':
         props['remind.note'] = "No source yet. Tap Remind me for a notification when one is ready."
     shown = view['shown']
+    props['sources.all'] = 'Show all %d sources' % sum(1 for r in view['rows'] if r['pill'] != 'dead') if sum(1 for r in view['rows'] if r['pill'] != 'dead') > 3 else ''   # Windows: the first three are on the page, the rest open over it
     for n in range(page.SLOTS):
         values = {}
         if n < len(shown):
             row = shown[n]
-            values = {'title':row['title'],'hd':'true' if row['hd'] else '','meta':row['meta'],'bars':str(row['bars']),'pill':row['pill'],
+            values = {'title':row['title'],'hd':'true' if row['hd'] else '','meta':row['meta'],'speed':row.get('speed',''),'watch':row.get('watch',''),'bars':str(row['bars']),'pill':row['pill'],
                       'best':'true' if view['best'] >= 0 and row['source'] is view['rows'][view['best']]['source'] else '',
                       'pos':'only' if len(shown)==1 else 'first' if n==0 else 'last' if n==len(shown)-1 else 'mid'}
-        for key in ('title','hd','meta','bars','pill','best','pos'):props['source.%d.%s' % (n,key)] = values.get(key,'')
+        for key in ('title','hd','meta','speed','watch','bars','pill','best','pos'):props['source.%d.%s' % (n,key)] = values.get(key,'')
     return props,sources
 
 
 AUTO_SEARCH = 180   # seconds a live game's page keeps looking for sources by itself
+# Owner PC 2026-12-18 (Jazz v Celtics, live): 'No source for this game yet' 10 s in, while the scrapers' first streams came 18 s in (4 by 19 s) and late answers up to 35 s in.
+# A PC search takes TIMEOUT (12 s) and listens LATE (25 s) more, so the page keeps saying it is looking for 30 s.
+PC_SEARCH, PC_GRACE = 30, 2   # was 10; Windows (owner, 2026-12-14): a game with no source says "No sources yet" after 10 s, or 2 s after its search ended with nothing; sources found later (a late answer, the service's prefetch) still appear by themselves
+
+
+def search_window(desktop):
+    """(seconds a live game's page shows "Finding sources" by itself, seconds it keeps that after a finished search found nothing)."""
+    return (PC_SEARCH, PC_GRACE) if desktop else (AUTO_SEARCH, 20)
+
+
 AUTO_EVERY = 5      # seconds between those looks: a cheap read of what the service's own search has found (the page asks the provider for the game again)
 AUTO_ASK = 90       # seconds between real searches while it waits: a search makes Crew walk its menus again, so one is not started every few seconds
 
@@ -172,6 +184,25 @@ def auto_due(now, last, searching, every=AUTO_EVERY):
     return not searching and now - last >= every
 
 
+def return_after_play(player, monitor, start_wait=90, log=lambda text:None, after=lambda:'', busy=lambda:False):
+    """What to do once a game's video was handed to the player: 'video' when one started and has stopped since (Esc, Stop or its end), 'game' or 'again' when the
+    opening card closed on Back to the game / Look again (every source failed), '' when nothing started within `start_wait` seconds of the card being gone, or Kodi is closing."""
+    waited = 0.0
+    while not player.isPlayingVideo():
+        choice = after()
+        if choice:
+            return choice
+        if not busy():
+            waited += 0.5
+        if waited >= start_wait or monitor.waitForAbort(0.5):
+            log('sports: game page: no video started, the page stays closed')
+            return ''
+    while player.isPlayingVideo():
+        if monitor.waitForAbort(1):
+            return ''
+    return '' if monitor.abortRequested() else 'video'
+
+
 def run(game, provider=None, clock=time.time, search=False):
     import xbmc
     import xbmcgui
@@ -180,6 +211,8 @@ def run(game, provider=None, clock=time.time, search=False):
     provider = provider or sports_provider.get()
     log = lambda text:xbmc.log(text,xbmc.LOGINFO)
     game_id = game['id']
+    if os.name == 'nt' and game.get('state') != 'live':
+        search = False   # Windows (owner rule): a game that has not started is not searched for; the page says it has not started
 
     class Game(xbmcgui.WindowXMLDialog):
         def onInit(self):
@@ -192,7 +225,8 @@ def run(game, provider=None, clock=time.time, search=False):
             self.search_token = None
             self.search_failed = False
             self.checked = clock()   # when the sources were last looked for (the Sources card says so)
-            self.auto_until = clock() + AUTO_SEARCH   # a live game keeps looking for sources by itself for this long (auto_wanted)
+            self.auto_until = clock() + search_window(os.name == 'nt')[0]   # a live game keeps looking for sources by itself for this long (auto_wanted)
+            self.opened = clock()
             self.auto_last = 0.0
             self.auto_asked = time.monotonic()   # the page's own first search (find_sources at open) counts as the first ask
             self.sources = []
@@ -223,13 +257,35 @@ def run(game, provider=None, clock=time.time, search=False):
             self.detail = gd.saved(profile,str((game or {}).get('path') or ''),game_id.rsplit(':',1)[-1])   # last time's details at once, fresh ones a moment later
             # Owner log 62675475 (iPhone 7, build 1074): the page stayed black (only the tab line) for about 7 s while the crest, detail and source-search threads
             # started and ran ahead of the first draw. The first frame comes from what is already known; the workers start after it.
+            began_frame = time.monotonic()
             self.draw()
+            if os.name == 'nt':   # PC #134: the page was black for about 6 s after it loaded; this says how long the first frame itself took and whether its facts were known
+                log('sports: game page: first frame drawn in %d ms (teams %s, saved detail %s)' % ((time.monotonic() - began_frame) * 1000, bool(self.data), bool(self.detail)))
             start_worker(self.load_crests, log=log)
-            self.load_detail()
-            if search:
-                self.find_sources()
-            self.draw()
-            self.refresh(reload=False)
+            if os.name == 'nt':
+                # PC #137 (Rams v 49ers): "set up in 4796 ms after the first frame". onInit waited for the source search request (provider.request_game) and a second draw
+                # before the refresh that reads the sources the service already published could even start. On Windows the request runs on a worker and each step is timed.
+                steps = []
+                lap = lambda name, since: steps.append('%s %d' % (name, (time.monotonic() - since) * 1000))
+                at = time.monotonic();self.load_detail();lap('detail', at)
+                if search:
+                    def asked():
+                        at = time.monotonic()
+                        self.find_sources()
+                        log('sports: game page: source search asked in %d ms' % ((time.monotonic() - at) * 1000))
+                    if start_worker(asked, log=log) is None:
+                        asked()   # no thread to spare: ask here, as before
+                at = time.monotonic();self.refresh(reload=False);lap('refresh', at)
+                at = time.monotonic()
+                with self.lock:self.draw()
+                lap('draw', at)
+                log('sports: game page: set up in %d ms after the first frame (ms: %s)' % ((time.monotonic() - began_frame) * 1000, ', '.join(steps)))
+            else:
+                self.load_detail()
+                if search:
+                    self.find_sources()
+                self.draw()
+                self.refresh(reload=False)
             def tick():
                 monitor=xbmc.Monitor()
                 last=clock()
@@ -244,6 +300,8 @@ def run(game, provider=None, clock=time.time, search=False):
                             try:self.search_failed = self.search_failed or getattr(provider,'game_search_failed',lambda value:False)(token)
                             except Exception:self.search_failed = True
                             self.search_token = None
+                            if not self.sources and not self.search_failed:   # PC #132: a finished search that found nothing kept "Searching for sources" for the whole 180 s; now 20 s, then "No sources available yet" with Check now
+                                self.auto_until = min(self.auto_until, clock() + search_window(os.name == 'nt')[1])
                         self.refresh(reload=False)
                     if auto_wanted((self.data or {}).get('state') == 'live', bool(self.sources), clock(), self.auto_until, self.search_failed):
                         if auto_due(time.monotonic(), self.auto_asked, bool(self.search_token), AUTO_ASK):
@@ -252,6 +310,13 @@ def run(game, provider=None, clock=time.time, search=False):
                         elif auto_due(time.monotonic(), self.auto_last, bool(self.search_token)):
                             self.auto_last = time.monotonic()
                             self.refresh(reload=False)   # only reads what the service's search has published for this game
+                    elif os.name == 'nt' and clock() < self.opened + 120 and auto_due(time.monotonic(), self.auto_last, False, 5 if self.sources else 1):
+                        # Owner PC 2026-12-18: a game with none yet after PC_SEARCH was never read again (this ran only with sources), so the streams its search found 18 s in, and
+                        # late answers 16 s before the list moved, never reached the page: with none it now reads every second (a read of what the search published, no request).
+                        # PC #134: sources the service found after the first ones (and the checks that followed) never reached the list of a game that already had some: the page now reads
+                        # what the service has published every 5 s for its first two minutes.
+                        self.auto_last = time.monotonic()
+                        self.refresh(reload=False)
                     # Every second: the clock and "in 1 h 14 min" are worked out again (only what changed is written). A live game asks for fresh
                     # scores every 5 s, any other every 30 s (owner: scores and times must be live).
                     with self.lock:
@@ -310,9 +375,15 @@ def run(game, provider=None, clock=time.time, search=False):
                 try:
                     if xbmc.Player().isPlaying():return
                 except Exception:return
-            elif self.check_thread is not None or not self.sources or self.stop.is_set() or not self.checks_wanted():return
+            elif not self.sources or self.stop.is_set() or not self.checks_wanted():return
             import sports_source_probe as probe_mod
+            if only is None and self.check_thread is not None:
+                # Windows (PC #125): a source that arrives after the first check began (a slow provider) is checked too: the finished checker runs again over the longer list
+                # (sources already checked keep their result). The phone keeps one run per page.
+                if os.name != 'nt' or self.check_thread.is_alive() or self.stop.is_set() or len([s for s in self.sources if probe_mod.checkable(s)]) <= getattr(self,'check_count',0):return
+                self.check_thread = None
             sources = [only] if only is not None else [s for s in self.sources if probe_mod.checkable(s)]
+            if only is None:self.check_count = len(sources)
             if not sources:return   # Crew and Loop sources are only judged when played: nothing to check, no bar
             home = xbmcgui.Window(10000)
             running = home.getProperty('KodiIOS.SourceChecking')   # one check at a time on the phone: there is one player (owner log 96635bbe: pages opened in a row each started their own)
@@ -368,7 +439,7 @@ def run(game, provider=None, clock=time.time, search=False):
             import sports_source_check as sc
             import sports_source_view as sv
             height = sv._height(source,self.check_results.get(sc.source_key(source)))
-            return '%dp' % height if height else 'Stream'
+            return '%dp' % height if height else (sv.SIZE_UNKNOWN if os.name == 'nt' else 'Stream')   # Windows: never "Stream" (approved Windows sources mockup)
 
         def show_sheet(self,source):
             """The tap-a-source sheet: what was checked for this source (sports_source_rows.sheet_rows)."""
@@ -385,6 +456,16 @@ def run(game, provider=None, clock=time.time, search=False):
             self.setProperty('sheet.note','' if probe_mod.checkable(source) else 'Check again opens this stream in the player for a few seconds, then stops it.')
             for n,(tone,label,value) in enumerate(rows):
                 self.setProperty('sheet.%d.tone' % n,tone);self.setProperty('sheet.%d.label' % n,label);self.setProperty('sheet.%d.value' % n,value)
+            result = self.check_results.get(sc.source_key(source))   # Windows sheet: the connection speed and who is watching, each only when known
+            try:
+                import sports_source_rank as rank_mod
+                import sports_source_view as sv
+                people = rank_mod.viewers(source)
+                speed = sv.speed_text(result)
+            except Exception:
+                people, speed = 0, ''
+            self.setProperty('sheet.speed',speed)
+            self.setProperty('sheet.watch','{:,} watching'.format(people) if people else '')
             self.setProperty('sheet.on','true')
 
         def close_sheet(self):
@@ -395,6 +476,8 @@ def run(game, provider=None, clock=time.time, search=False):
             searching = bool(self.search_token and getattr(provider,'searching_game',lambda *args:False)(game_id,self.search_token))
             # A live game with no source yet is still being looked for: "Searching for sources", not "None yet" (auto_wanted).
             searching = searching or auto_wanted((self.data or {}).get('state') == 'live', bool(self.sources), clock(), self.auto_until, self.search_failed)
+            if os.name == 'nt' and not self.sources and clock() >= self.opened + PC_SEARCH:
+                searching = False   # the search itself may listen for late answers for 25 s more; the page says "No sources yet" after PC_SEARCH and adds sources when they arrive
             if self.check_snap is None and self.check_results and self.sources:   # saved results from an earlier visit: the count and bar show at once
                 import sports_source_check as sc
                 class _Saved:
@@ -403,7 +486,9 @@ def run(game, provider=None, clock=time.time, search=False):
             props,self.sources = model(self.data,clock(),sm.device_offset(clock()),'error' if error else 'ready',searching,
                                        sr.get(xbmcvfs.translatePath('special://profile/'),game_id),self.checked,self.crests,self.health(),self.check_results,self.check_snap,self.checking,
                                        getattr(provider,'search_progress',lambda *args:None)(game_id),self.found_at,self.checks_wanted(),self.expanded)
-            if self.sources and self.found_at is None:self.found_at = clock()
+            if self.sources and self.found_at is None:
+                self.found_at = clock()
+                if os.name == 'nt':log('sports: game page: first %d sources shown %.1f s after opening' % (len(self.sources), clock() - self.opened))   # PC #139: listed about 30 s after opening; is it the search or the page?
             keep_hero(props, self.__dict__.setdefault('_hero', {}))
             props.update(__import__('sports_glow_file').glow_props(props))   # the colour baked into a picture per team (no tint at draw time, so no white frame)
             if self.search_failed and not self.sources:
@@ -577,6 +662,11 @@ def run(game, provider=None, clock=time.time, search=False):
                 with self.lock:current=self.data
                 urls = ([srow.league_url(current, False)] if srow.is_event(current) else [current[side].get('crest','') for side in ('away','home')]) if current else []
                 found = sports_logos.crests(xbmcvfs.translatePath('special://profile/'),urls)
+                if os.name == 'nt':   # PC #139: the away crest stayed a plain ring; say which side is missing and why (no address, a host that is not ESPN's, or the download)
+                    sides = ('event',) if current and srow.is_event(current) else ('away','home')
+                    missing = ['%s (%s)' % (side,'no address' if not u else 'not an ESPN image host' if not sports_logos.crest_url(u) else 'download failed')
+                               for side,u in zip(sides,urls) if not found.get(u)]
+                    if missing:log('sports: crests: missing %s' % ', '.join(missing))
                 with self.lock:
                     if found and not self.stop.is_set():
                         self.crests = found
@@ -690,10 +780,23 @@ def run(game, provider=None, clock=time.time, search=False):
                 self.start_checks(only=source)
                 if self.check_thread is None or not self.check_thread.is_alive():
                     self.sheet_again = False;self.show_sheet(source)
+            elif os.name == 'nt' and (PLAY_SOURCE<=ident<PLAY_SOURCE+page.SLOTS or SCROLL_PLAY<=ident<SCROLL_PLAY+page.SLOTS):
+                # Windows: the round play button of a row (its own focus target, windows/ui/wide.py source_cards) plays that source; the row itself opens its sheet
+                n=ident-PLAY_SOURCE if ident<SCROLL_PLAY else ident-SCROLL_PLAY
+                with self.lock:source=self.sources[n] if n<len(self.sources) else None
+                if source is not None:
+                    import sports_loop_router
+                    with self.lock:every=list(self.sources)
+                    self.start_play(sports_loop_router.tapped_source(source,every))
             elif page.SOURCE<=ident<page.SOURCE+page.SLOTS or page.SCROLL_SOURCE<=ident<page.SCROLL_SOURCE+page.SLOTS:
                 n=ident-page.SOURCE if ident<page.SCROLL_SOURCE else ident-page.SCROLL_SOURCE
                 with self.lock:source=self.sources[n] if n<len(self.sources) else None
-                if source is not None:   # the round play button on a row plays that stream at once (owner, 2026-12-05); if it fails the next ones follow by themselves
+                if source is not None and os.name == 'nt':
+                    # Windows (approved sources mockup, "Tap a source: what was checked"; PC #139: a tap played at once): the row opens its sheet; "Play this source" plays it
+                    self.show_sheet(source)
+                    try:self.setFocusId(page.SHEET_PLAY)
+                    except Exception:pass
+                elif source is not None:   # the round play button on a row plays that stream at once (owner, 2026-12-05); if it fails the next ones follow by themselves
                     import sports_loop_router
                     with self.lock:every=list(self.sources)
                     self.start_play(sports_loop_router.tapped_source(source,every))
@@ -758,6 +861,7 @@ def run(game, provider=None, clock=time.time, search=False):
                 xbmc.sleep(250)
                 import sports_jet
                 handed=True
+                handoff['on']=True   # Windows: the page comes back when this video stops (return_after_play)
                 try:
                     for args in pending:sports_jet._launch(*args)
                 except Exception as error:
@@ -786,6 +890,8 @@ def run(game, provider=None, clock=time.time, search=False):
         def onAction(self,action):
             if action.getId() in BACK_KEYS and self.getProperty('sheet.on'):   # Back closes the sheet first, then the page
                 self.close_sheet();return
+            if action.getId() in BACK_KEYS and self.getProperty('allsources'):   # Windows: the full source list is over the page; Back closes it first
+                self.clearProperty('allsources');return
             import gesture_note
             if not hasattr(self,'_gestures'):self._gestures=gesture_note.Tracker(lambda text:__import__('xbmc').log(text,__import__('xbmc').LOGINFO))
             self._gestures.feed(action)
@@ -800,6 +906,7 @@ def run(game, provider=None, clock=time.time, search=False):
                     except Exception:pass
                 self.close()
 
+    handoff={'on':False}
     try:window=Game(page.WINDOW,HERE,'Default','1080i')
     except RuntimeError:
         xbmcvfs.listdir(os.path.join(xbmcvfs.translatePath('special://skin/'),'portrait')+'/')
@@ -813,6 +920,25 @@ def run(game, provider=None, clock=time.time, search=False):
         home=xbmcgui.Window(10000);until=time.monotonic()+12
         while home.getProperty('KodiIOS.SportsOpeningEarly') and time.monotonic()<until:xbmc.sleep(100)
     except Exception:pass
+    if os.name == 'nt' and handoff['on']:
+        # PC #139: Esc or Stop in a game's video went back to the Library (the page closes before the player opens, so Kodi showed the window under it). On Windows
+        # this script waits for that video and opens the game page again when it stops.
+        try:
+            import sports_opening
+            home=xbmcgui.Window(10000);home.clearProperty(sports_opening.AFTER)
+            def after():
+                value=home.getProperty(sports_opening.AFTER)
+                if value:home.clearProperty(sports_opening.AFTER)
+                return value
+            busy=lambda:bool(home.getProperty(sports_opening.CARD) or home.getProperty(sports_opening.EARLY))   # the opening card is still trying sources
+            why=return_after_play(xbmc.Player(),xbmc.Monitor(),log=log,after=after,busy=busy)
+            if why:
+                # The game as the page had it, not provider.game(): on the PC (2026-12-18) that lookup took 19 s after Stop, so Home showed, took the person's taps and
+                # the page then came up over whatever they had opened. The page refreshes the score itself as it opens.
+                log('sports: game page: back after %s' % {'video':'the video','game':'Back to the game','again':'Look again'}.get(why,why))
+                run(game,provider=provider,clock=clock,search=(why=='again'))
+        except Exception as error:
+            log('sports: game page: return after the video failed (%s)' % type(error).__name__)
 
 
 def main(args):
@@ -826,6 +952,18 @@ def main(args):
         found = None
     if found is not None:
         run(found, provider=provider)
+        return
+    # PC 2026-12-19: a reminder for a game the schedule no longer lists (it ended, or was moved) opened nothing and said nothing
+    try:
+        import xbmc
+        xbmc.log('sports: game page: a reminder asked for a game the schedule no longer lists', xbmc.LOGINFO)
+    except Exception:   # noqa: BLE001
+        pass
+    try:
+        import xbmcgui
+        xbmcgui.Dialog().notification('Sports', 'That game is no longer on the schedule', '', 4000)
+    except Exception:   # noqa: BLE001
+        pass
 
 
 if __name__ == '__main__':

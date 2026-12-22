@@ -159,6 +159,18 @@ class Sources(unittest.TestCase):
         self.assertFalse(p.searching_game(gid, token))
         self.assertEqual(len(calls), 1)
 
+    def test_check_now_searches_again_when_the_first_search_found_nothing(self):
+        calls = []
+        p = provider(lambda game, emit=None: calls.append(1) or [])
+        gid = p.upcoming_games()[0]['id']
+        token = p.request_game(gid)
+        self.assertTrue(wait_until(lambda: not p.searching_game(gid, token)))
+        p.request_game(gid)    # a plain repeat is answered at once
+        self.assertEqual(len(calls), 1)
+        token = p.request_game(gid, fresh=True)   # PC #132: "Check now" and a repeat open never searched again
+        self.assertTrue(wait_until(lambda: not p.searching_game(gid, token)))
+        self.assertEqual(len(calls), 2)
+
     def test_the_code_names_neither_the_crew_nor_the_loop_any_more(self):
         text = (ROOT / 'migration/bundled-bootstrap/resources/lib/sports_hybrid.py').read_text()
         for word in ('crew_sources', 'extra_sources', 'use_crew', 'loop_sources'):

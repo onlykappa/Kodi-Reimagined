@@ -262,3 +262,15 @@ class StartingMark(unittest.TestCase):
         self.assertLess(src.index('airplay.mark_starting(home,time.time())'),src.index("airplay.clear_starting(home)"))
 
 if __name__=='__main__':unittest.main()
+
+
+class ContainerKind(unittest.TestCase):
+    """PC #139: 69 hops to open one film; the proxy now logs what each hop read and what the file is (Windows only)."""
+    def test_kinds_from_the_first_bytes(self):
+        import drive_proxy
+        self.assertEqual(drive_proxy.container_kind(b'\x00\x00\x00\x20ftypisom'), 'mp4')
+        self.assertEqual(drive_proxy.container_kind(b'\x1a\x45\xdf\xa3\x01\x00\x00\x00'), 'mkv')
+        self.assertEqual(drive_proxy.container_kind(b'RIFF....AVI '), 'avi')
+        self.assertEqual(drive_proxy.container_kind(b'\x47\x40\x00\x10'), 'ts')
+        self.assertEqual(drive_proxy.container_kind(b'hello world!'), 'other')
+        self.assertEqual(drive_proxy.container_kind(b''), 'other')

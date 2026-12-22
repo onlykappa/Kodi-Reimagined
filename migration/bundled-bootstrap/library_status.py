@@ -17,6 +17,12 @@ LONG=(101,117)   # right click, context menu (a long press on the phone; it can 
 ADDON='service.kodi.ios.bootstrap'
 FILTER_BASE=9101
 
+
+def cancel_words(title):
+ """The Cancel download question. PC #122: the Windows dialog cut the long second sentence off, so there it is one short line."""
+ if os.name=='nt':return 'Stop copying %s? What was copied is dropped.'%title
+ return 'Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.'%title
+
 def folder_size(path):
  total=0
  for root,_,names in os.walk(str(path)):
@@ -31,19 +37,29 @@ def quality_key(height):
  except (TypeError,ValueError):return ''
  return '4k' if height>=2000 else '1440p' if height>=1400 else '1080p' if height>=1000 else '720p' if height>=700 else '480p' if height>=400 else ''
 
+def _pc_torrents(downloads):
+ """The engine's rows on the PC, where no service writes them into the status model (work_state.current); None elsewhere."""
+ try:
+  import peer_view
+  rows=downloads() if peer_view.windows() else None
+  return rows or None      # nothing on the engine: the model as it is (the PC has no saved engine rows to replace)
+ except Exception:return None
+
+
 def snapshot(profile,downloads,uploads):
  """library_view() for the page right now (never raises: an empty library on any error)."""
  # Choices not yet applied by the service show at once (it applies them before its next video).
  import work_state
  # Build 193: "preparing" and its words come from the status model, as on every other page and the bell.
- model=work_state.current(profile)
+ torrents=_pc_torrents(downloads)
+ model=work_state.current(profile) if torrents is None else work_state.current(profile,torrents=torrents)
  state=work_state.align(prepare_downloads.snapshot(profile),model)
  state=prepare_downloads.apply_to(state,prepare_downloads.pending_requests(profile),time.time())
  work=prepare_downloads.location(profile).parent/'preparing-videos'
  import phone_space
  try:free=phone_space.free(str(work if work.exists() else work.parent))
  except OSError:free=None
- view=prepare_downloads.library_view(state,[],[],free,folder_size(work) if work.exists() else 0)
+ view=prepare_downloads.library_view(state,[],[],free,folder_size(work) if work.exists() else 0,pc_ready=os.name=='nt')
  view=library_rows.with_model(view,model)
  return state,view
 
@@ -101,6 +117,7 @@ def slim_rows(slots):
   speed,left=library_rows.speed_left(j) if j else ('','')
   step=j.get('step') or j.get('line') or j.get('fallback') or ''
   status=' \u00b7 '.join(x for x in map(part,(step,speed,left)) if x) if moving else part(j.get('line') or step)
+  if j.get('peer_line'):status=j['peer_line']      # Windows P2P board: down, up, peers and time left (peer_view.row_line)
   pct=0 if j.get('indeterminate') else float(j.get('pct') or 0)
   tint=(str(j.get('tint') if j.get('state')=='slowed' else j.get('tint_now','')) or
         ('FF0A84FF' if k.startswith('down.') else 'FFBF5AF2')) if j else ''
@@ -164,6 +181,7 @@ def run(args=()):
    for n,(label,tint) in enumerate(s.get('steps',[])):
     self.setProperty('step%d.label'%n,label);self.setProperty('step%d.tint'%n,tint)
     pct=(100 if self.row['state']=='ready' else float(s.get('bar') or 0)) if n==2 else (100 if tint=='FF30D158' else 50)
+    if s.get('peer') and n==1:pct=float((s.get('live') or {}).get('pct') or (s.get('live') or {}).get('progress') or 0)   # a download from peers: the bar is the real percentage
     # Build 194: Kodi cannot size a progress bar from a window property, so the script sets each step bar.
     self.guard.percent(library_page.STEP_BARS+n,pct)
    for k in ('title','text','button'):self.setProperty('need.'+k,s.get('need',{}).get(k,''))
@@ -179,8 +197,14 @@ def run(args=()):
     label,action=s['actions'][n] if n<len(s['actions']) else ('','')
     self.setProperty('action%d.label'%(n+1),label)
     # "Keep as it is" stays red (it gives up on preparing); the others are ordinary buttons.
-    if n:self.setProperty('action%d.colour'%(n+1),'FFFF453A' if action in ('keep','') else 'FFFFFFFF')
-   if s.get('card'):self.speed(s)
+    if n:self.setProperty('action%d.colour'%(n+1),'FFFF453A' if action in ('keep','') or (s.get('peer') and action=='cancel') else 'FFFFFFFF')
+   # Windows P2P board (owner approved 2026-12-19): eight tiles and the VPN hint for a download from peers; empty otherwise
+   peer=s.get('peer') or []
+   self.setProperty('peer','true' if peer else '');self.setProperty('peer.hint',s.get('peer_hint','') if peer else '')
+   for n in range(8):
+    label,value=peer[n] if n<len(peer) else ('','')
+    self.setProperty('peer%d.label'%n,label);self.setProperty('peer%d.value'%n,value)
+   if s.get('card') and not peer:self.speed(s)
   def speed(self,s):
    import transfer_history
    history=transfer_history.load(profile)
@@ -219,7 +243,7 @@ def run(args=()):
      fresh=self.fresh() if self.fresh else None
      if fresh:self.sheet,self.row=fresh
      elif self.fresh:
-      self.sheet=dict(self.sheet,live={'state':'stale','line':'Updating…'},status='Updating…',actions=[])
+      self.sheet=dict(self.sheet,live={'state':'stale','line':'Updating…'},status='Updating…',actions=self.sheet['actions'] if self.sheet.get('peer') else [])   # a peer download keeps its Pause and Cancel when one refresh misses the row
      self.show(self.sheet)
     except Exception as error:
      import diagnostics;xbmc.log('Library status sheet: %s: %s'%(type(error).__name__,diagnostics.error_text(error)),xbmc.LOGWARNING)
@@ -458,7 +482,7 @@ def run(args=()):
     dialog.notification('Kodi iOS','Uploads paused' if now else 'Uploads resumed',xbmcgui.NOTIFICATION_INFO,2500)
    elif action=='cancel_all':
     self.cancel_all();return
-   elif action=='cancel' and dialog.yesno('Cancel download','Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.'%title,
+   elif action=='cancel' and dialog.yesno('Cancel download',cancel_words(title),
                                          nolabel='Keep',yeslabel='Stop'):
     transfer_control.cancel_copy(profile,item['hash'])
    self.refresh(force=True)
@@ -574,7 +598,7 @@ def run(args=()):
      channel='conv' if kind in ('conv','repack') else 'up'
      transfer_control.set_paused(profile,channel,not transfer_control.paused(profile,channel))
     elif kind=='copy' and live.get('hash'):
-     if dialog.yesno('Cancel download','Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.'%live.get('title','this video')):
+     if dialog.yesno('Cancel download',cancel_words(live.get('title','this video'))):
       transfer_control.cancel_copy(profile,live['hash'])
     self.refresh(force=True);return
    if chosen and chosen[1]=='quicker':

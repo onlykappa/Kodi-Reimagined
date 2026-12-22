@@ -10,8 +10,16 @@ def run():
  profile=Path(xbmcvfs.translatePath('special://profile/'))
  home=Path(xbmcvfs.translatePath('special://home/'))
  destination=updates.updates_folder(home).with_name('Kodi Logs')
+ if os.name=='nt':
+  # PC #119 T018: the log went to a folder inside the install, the box talked about the iPhone's Files app and closed itself after 6 s. On Windows it goes to Documents\Kodi Logs
+  # (easy to find, and not lost when the portable folder is replaced) and the box names the full path and stays until it is closed.
+  documents=Path(os.path.expanduser('~'))/'Documents'
+  if documents.is_dir():destination=documents/'Kodi Logs'
  try:
   dest=diagnostics.export(root,profile,xbmcvfs.translatePath('special://logpath/'),destination)
+  if os.name=='nt':
+   xbmcgui.Dialog().textviewer('Diagnostic log saved','Build '+diagnostics.build_info(root)['build']+'\n\nSaved as:\n'+diagnostics.redact(str(dest),0)+'\n(your Documents folder, Kodi Logs)'+'\n\nSend this .log file when reporting a problem. Accounts, passwords and links are removed from it.')
+   return
   xbmcgui.Dialog().ok('Diagnostic log saved','Build '+diagnostics.build_info(root)['build']+' · '+dest.name+'\nFiles → On My iPhone → Kodi → Kodi Logs. Share this .log when reporting a problem.')
  except Exception as error:
   diagnostics.log_exception(xbmc,'log_export',error)

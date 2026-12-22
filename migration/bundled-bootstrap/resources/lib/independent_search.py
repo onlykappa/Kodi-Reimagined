@@ -142,7 +142,10 @@ def search(request, fetch=default_fetch, cancel=None, timeout=TOTAL_SECONDS, clo
                 if detail:
                     found.append(dict(row, **detail, resolver=None))
         finally:
-            pool.shutdown(wait=False, cancel_futures=True)
+            try:
+                pool.shutdown(wait=False, cancel_futures=True)
+            except TypeError:   # Python 3.8 (Kodi on Windows) has no cancel_futures
+                pool.shutdown(wait=False)
         if cancel and cancel():
             return source_contract.CANCELED, []
         candidates = provider_fallback.verified([{'name': r['name'], 'torrent_hash': r['torrent_hash'], 'magnet': r['magnet'], 'size': r['size'], 'seeders': r['seeders']} for r in found], request, PROVIDER)

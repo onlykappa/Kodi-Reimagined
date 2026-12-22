@@ -1,5 +1,5 @@
 """engine_progress: the buffer line of Elementum's log (owner iPhone 7 log 18efd33f: the buffering box was empty while the engine's log said 28 %)."""
-import sys, tempfile, unittest
+import os, sys, tempfile, unittest
 from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
@@ -35,7 +35,21 @@ class Reading(unittest.TestCase):
             self.assertIsNone(r.read())
             with open(log, 'a') as f:
                 f.write(LINE % (3, 1)); f.write(LINE % (28, 1))
-            self.assertEqual(r.read(), {'pct': 28, 'peers': (1, 33), 'seeds': (1, 8), 'speed': 0.0, 'connected': 1})
+            self.assertEqual(r.read(), {'pct': 28, 'peers': (1, 33), 'seeds': (1, 8), 'speed': 758.0 if os.name == 'nt' else 0.0, 'connected': 1})
+
+    @unittest.skipUnless(os.name == 'nt', 'the live speed is read on the PC only')
+    def test_the_pc_card_reads_the_download_speed_from_the_buffer_line(self):
+        """Owner 2026-12-20: the Speed tile said "Working it out" while the log line said "Sp: 2.1 MB / 0 B"."""
+        self.assertAlmostEqual(ep.kb_per_second('2.1 MB / 0 B'), 2.1 * 1024)
+        self.assertEqual(ep.kb_per_second('758 kB / 0 B'), 758.0)
+        self.assertEqual(ep.kb_per_second('0 B / 0 B'), 0.0)
+        self.assertEqual(ep.kb_per_second('nonsense'), 0.0)
+        self.assertEqual(ep.kb_per_second(''), 0.0)
+
+    def test_the_phone_keeps_its_zero_speed(self):
+        from unittest.mock import patch
+        with patch.object(ep.os, 'name', 'posix'):
+            self.assertEqual(ep.kb_per_second('2.1 MB / 0 B'), 0.0)
 
     def test_a_truncated_log_and_a_missing_one_are_not_errors(self):
         with tempfile.TemporaryDirectory() as t:

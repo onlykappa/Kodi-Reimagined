@@ -111,6 +111,10 @@ def message_properties(items,filter_key,now=None,posters=None):
   props['msg.%d.pos'%n]='only' if prev!=sec and nxt!=sec else 'first' if prev!=sec else 'last' if nxt!=sec else 'mid'
  return props,shown
 
+def filter_counts(items):
+ """{'count.all': '14', 'count.general': '5', ...}: how many rows each filter shows (repeats folded, as the list shows them), for the Windows page's filter column."""
+ return {'count.'+key:str(len(fold([i for i in items if i.get('kind','info') in kinds]))) for key,kinds in notices.FILTERS.items()}
+
 def fold(items):
  """C1: the same notice again (same kind, title and text) joins the newest one as a count ("×2"), read once all are."""
  out,seen=[],{}
@@ -281,7 +285,7 @@ def run():
    except Exception:return ''
   def show_messages(self):
    props,self.shown=message_properties(self.items,self.filter,posters=self.poster_of)
-   props['filter']=self.filter;self.set_all(props);self.update_empty()
+   props['filter']=self.filter;props.update(filter_counts(self.items));self.set_all(props);self.update_empty()
    self.poster_names=[notice_help.poster_name(i) for i in self.shown if notice_help.poster_name(i)]
   def show_posters(self):
    """Posters arrive after the page is open (art_loop): set the rows' once they are there."""
@@ -297,7 +301,11 @@ def run():
    with self.lock:
     show_live=self.filter in ('all','downloads')
     import work_state
-    model=work_state.current(profile) if show_live else None
+    if show_live:      # the PC's service never writes the engine's rows into the model: read them here (as Library status does)
+     import library_status
+     torrents=library_status._pc_torrents(notices.downloads)
+     model=work_state.current(profile) if torrents is None else work_state.current(profile,torrents=torrents)
+    else:model=None
     jobs=(model or {}).get('jobs') or []
     self.downloads=[transfer_card(j) for j in jobs if j['kind']=='down']
     ups=[transfer_card(j) for j in jobs if j['kind'] in ('copy','upload')]
@@ -308,6 +316,7 @@ def run():
     current=transfer_card(conv,prepare_downloads.running_id(prepare_downloads.load(profile))) if conv else {}
     self.ups,self.current=ups,current
     self.setProperty('live','true' if jobs else '')
+    self.setProperty('live.count',str(len(jobs)) if jobs else '')      # the Windows page's "Working now: N" card (noticepage.py)
     self.setProperty('has.prepare','true' if current else '')
     self.setProperty('has.dl','true' if self.downloads else '')
     self.setProperty('has.up','true' if ups else '')

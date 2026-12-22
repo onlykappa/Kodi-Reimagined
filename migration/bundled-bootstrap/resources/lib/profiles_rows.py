@@ -26,7 +26,9 @@ def avatar(thumb):
 def entries(profiles, current):
     """[{'name', 'current', 'initials', 'thumb'}] from Profiles.GetProfiles; current is System.ProfileName."""
     out = []
-    for profile in (profiles or [])[:MAX]:
+    # The master profile first, as Kodi lists it; the rest keep their order.
+    profiles = sorted(profiles or [], key=lambda x: str(x.get('label') or '').strip().lower() not in ('master user', 'master'))
+    for profile in profiles[:MAX]:
         name = str(profile.get('label') or '')
         if name:
             out.append({'name': name, 'current': name == current, 'initials': initials(name),

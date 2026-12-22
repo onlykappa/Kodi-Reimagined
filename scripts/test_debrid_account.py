@@ -97,7 +97,7 @@ class SignIn(unittest.TestCase):
   svc=Service(2);self.assertTrue(self.go(svc));self.assertEqual(self.shown,[('ABCD','https://alldebrid.com/pin/?pin=ABCD')])
   self.assertEqual([c[1].rsplit('/',1)[-1] for c in svc.calls],['get','check','check','user']);self.assertEqual(svc.calls[1][2]['pin'],'ABCD')   # the last call asks whether the account is paid
   self.assertEqual(dt.get(self.dir.name,lambda:'OLD-UMBRELLA-KEY'),'SECRETKEY');self.assertTrue(dt.own(self.dir.name))
-  self.assertEqual(oct(os.stat(Path(self.dir.name)/dt.NAME).st_mode&0o777),'0o600')
+  if os.name != 'nt':self.assertEqual(oct(os.stat(Path(self.dir.name)/dt.NAME).st_mode&0o777),'0o600') # Windows DACL checked in test_private_file
  def test_sign_out_returns_to_umbrellas_key_or_nothing(self):
   self.go(Service(1));self.assertTrue(da.sign_out(self.dir.name));self.assertFalse(dt.own(self.dir.name))
   self.assertEqual(dt.get(self.dir.name,lambda:'UMB'),'UMB');self.assertEqual(dt.get(self.dir.name,lambda:''),'UMB' if False else 'UMB')

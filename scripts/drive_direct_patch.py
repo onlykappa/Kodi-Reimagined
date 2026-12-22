@@ -56,6 +56,18 @@ class AccountSignin(object):
         return self._monitor.abortRequested() or self._progress_dialog.iscanceled() or (
             self.pin_dialog is not None and self.pin_dialog.iscanceled())
 
+    def _sheet_gone(self):
+        """The code sheet must not stay up after the sign-in finished (PC 2026-12-12: it stayed over the checklist with the green check behind it). close() is asked first; if that sheet
+        is still the top dialog half a second later, it alone is closed by its window id (never Dialog.Close(all), which closes the pages under it)."""
+        try:
+            import xbmc
+            import xbmcgui
+            sheet = getattr(self, '_sheet_id', 0)
+            if sheet and self._monitor.waitForAbort(0.5) is False and xbmcgui.getCurrentWindowDialogId() == sheet:
+                xbmc.executebuiltin('Dialog.Close(%d,true)' % sheet)
+        except Exception:
+            pass
+
     def _text(self, string_id):
         return self._common_addon.getLocalizedString(string_id)
 
@@ -100,6 +112,11 @@ class AccountSignin(object):
         self.pin_dialog.open_link = pin_info['url']
         self.TIMEOUT = pin_info.get('expires_in') or 300
         self.pin_dialog.show()
+        try:
+            import xbmcgui
+            self._sheet_id = xbmcgui.getCurrentWindowDialogId()
+        except Exception:
+            self._sheet_id = 0
         max_waiting_time = time.time() + self.TIMEOUT
         while not self.cancelled() and max_waiting_time > time.time():
             remaining = round(max_waiting_time-time.time())
@@ -114,6 +131,7 @@ class AccountSignin(object):
             if self._monitor.waitForAbort(1):
                 break
         self.pin_dialog.close()
+        self._sheet_gone()
         if self.cancelled() or time.time() >= max_waiting_time:
             return None
         if not tokens_info:

@@ -154,7 +154,13 @@ def direct(selected,request,cancel=None):
     if bar:trace.mark('p2p','progress dialog close',home);bar.pop().close();trace.mark('p2p','progress dialog closed',home)
     return
    if not bar:
-    trace.mark('p2p','progress dialog create',home);dialog=xbmcgui.DialogProgress();dialog.create('Streaming from peers',text);bar.append(dialog);trace.mark('p2p','progress dialog created',home)
+    trace.mark('p2p','progress dialog create',home)
+    dialog=None
+    if os.name=='nt':   # Windows: the app's own card (peer_window.py, board p2p-dialogs.png); any trouble falls back to Kodi's box
+     try:import peer_window;dialog=peer_window.progress()
+     except Exception as _e:__import__('quiet').note('peer card window',_e)
+    if dialog is None:dialog=xbmcgui.DialogProgress();dialog.create('Streaming from peers',text)
+    bar.append(dialog);trace.mark('p2p','progress dialog created',home)
    bar[0].update(percent or 0,text)
   except Exception as _e:__import__('quiet').note('peer progress dialog',_e)
  said=[]
@@ -249,7 +255,9 @@ def direct(selected,request,cancel=None):
      note('p2p: none of the versions started (%s)'%', '.join('%s %d'%kv for kv in sorted(card.summary().items())))
      card.fail();show('')
      trace.mark('p2p','asking: try another stream?',home)
-     _another=xbmcgui.Dialog().yesno('Streaming from peers','None of the versions started.',nolabel='Close',yeslabel='Try another stream')
+     _another=None
+     if os.name=='nt':import peer_window;_another=peer_window.another()    # Windows: the app's own card
+     if _another is None:_another=xbmcgui.Dialog().yesno('Streaming from peers','None of the versions started.',nolabel='Close',yeslabel='Try another stream')
      trace.mark('p2p','the person answered',home,another=bool(_another))
      if _another:
       note('p2p: the person chose Try another stream');return 'another'

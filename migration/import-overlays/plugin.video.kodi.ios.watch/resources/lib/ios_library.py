@@ -96,10 +96,22 @@ def prefetch_copy(path,xbmcvfs=None,ask=None,at=None):
   if not port.isdigit():return False
   if ask is None:
    boot_path(xbmcvfs);import drive_proxy;ask=drive_proxy.ask_prefetch
-  args=(int(port),file_id)
-  threading.Thread(target=ask,args=args,kwargs={'at':at} if at else {},daemon=True).start()
+  args=(int(port),file_id);kwargs={'at':at} if at else {}
+  listing=LISTING[0]
+  if os.name=='nt' and listing is not None:
+   # PC only (2026-12-18): the first open of a downloaded show's season took 3.39 s while the proxy's prefetch reads ran in the same Python
+   # (one shared lock for every add-on): asked while a Library page is being listed, the reads start once that listing is handed to Kodi,
+   # plus PC_PREFETCH_AFTER. Asked from anywhere else, or on the phone, they start at once as before.
+   target,after,most=ask,PC_PREFETCH_AFTER,PC_PREFETCH_WAIT
+   def ask(*a,**k):
+    listing.wait(most);time.sleep(after);return target(*a,**k)
+  threading.Thread(target=ask,args=args,kwargs=kwargs,daemon=True).start()
   return True
  except Exception:return False
+
+PC_PREFETCH_AFTER=1.0     # seconds after the listing before a PC prefetch starts
+PC_PREFETCH_WAIT=10.0     # at most this long waiting for the listing
+LISTING=[None]            # the Event of the Library listing being built now (_directory), else None
 
 def live_proxy_port(xbmc,xbmcgui,xbmcvfs):
  """The app's Drive proxy port as a string, or '' when it does not answer (ISSUE-355)."""
@@ -395,6 +407,9 @@ def season_rows(rows,params,lib,art_cache,key):
  for number in sorted({int(row[3].get('season') or 0) for row in rows}):
   episodes=[row for row in rows if int(row[3].get('season') or 0)==number]
   props=play_properties(episodes);art={}
+  # The show page's cast, crew, similar and videos rows and its Download button read the show's TMDb id from the season row, as on a streamed show (PC 2026-12-18:
+  # a downloaded show such as Lanterns had no cast or similar rows).
+  if metadata.get('tmdb_id'):props['tvshow.tmdb_id']=str(metadata['tmdb_id'])
   for name in ('poster','fanart','clearlogo'):
    if metadata.get(name):art[name]=metadata[name];art['tvshow.'+name]=metadata[name]
   info={'mediatype':'season','season':str(number),'tvshowtitle':show,'year':metadata.get('year') or params.get('year',''),
@@ -518,6 +533,8 @@ def play_downloaded(handle,params):
   xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
  position=seconds(params.get('resume'));total=seconds(params.get('total'))
  if total and position>=0.92*total:position=0
+ if drive and os.name=='nt':   # PC 2026-12-15: the proxy reads the file's start and end, and the fragment the video starts at, now, while the rest of this resolves and Kodi opens it (threaded, never waited for)
+  prefetch_copy(path,xbmcvfs,at=position/total if position and total and params.get('ask')!='1' and 0<position<total else 0.0001)
  if position and params.get('kind')=='movie' and params.get('ask')=='1':
   stamp='%d:%02d:%02d'%(int(position)//3600,int(position)//60%60,int(position)%60)
   # Roadmap 2.11/U.1: the approved sheet, not Kodi's select box (its taps could come back as "nothing picked").
@@ -601,8 +618,11 @@ def directory(handle,params):
  # Build 192 (owner: "pressing movies under library takes a few seconds"): how long a Library page took, in kodi.log.
  import time as _time
  started=_time.monotonic()
+ import threading
+ listing=LISTING[0]=threading.Event()
  try:return _directory(handle,params)
  finally:
+  listing.set();LISTING[0]=None    # the PC's prefetches asked during the listing (prefetch_copy) start now
   try:
    import xbmc
    xbmc.log('Kodi iOS Library: %s page in %.2f s'%(params.get('type','?'),_time.monotonic()-started),xbmc.LOGINFO)

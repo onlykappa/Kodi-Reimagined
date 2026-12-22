@@ -13,6 +13,7 @@ BOOT=ROOT/'migration/bundled-bootstrap'
 sys.path[:0]=[str(BOOT),str(BOOT/'resources/lib')]
 import sports_model as sm
 import sports_upcoming as upcoming
+upcoming.DESK = False   # these tests are the phone page's; the desktop list is tested in test_windows_sports_upcoming.py
 import sports_upcoming_page as page
 
 NOW=1794768300

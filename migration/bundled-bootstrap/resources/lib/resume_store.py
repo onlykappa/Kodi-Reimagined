@@ -4,6 +4,7 @@ One file per video in addon_data/service.kodi.ios.bootstrap/preparation-resume/<
 how far Drive confirmed, the few bytes from there to the mark (under 256 KiB) and the mark itself (KodiAirPlay's
 text). The picture subtitle files wait in the same folder (<slot>.side<track>). Written after Drive confirms a piece
 that ends at a mark; read when the conversion starts again; removed when the movie is done or cannot carry on."""
+from file_lock import replace as atomic_replace
 import base64,json,os
 from pathlib import Path
 
@@ -16,7 +17,7 @@ def save(profile,slot,identity,checkpoint):
        'pieces':[list(p) for p in checkpoint.get('pieces') or []]}
  path=folder(profile)/(slot+'.json');tmp=path.with_suffix('.tmp')
  with open(tmp,'w',encoding='utf-8') as f:json.dump(data,f);f.flush();os.fsync(f.fileno())
- os.replace(tmp,path)
+ atomic_replace(tmp,path)
 
 def load(profile,slot,identity):
  """The checkpoint for this exact Drive file (same id, checksum, size, version), or None."""

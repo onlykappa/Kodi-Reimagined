@@ -23,6 +23,7 @@ class Fallback(unittest.TestCase):
     # Exercise the cache route explicitly; opening readiness is validated bytes, not a known file size.
     def setUp(self):
         on = mock.patch.object(rm, 'KODI_PLAYBACK', True); on.start(); self.addCleanup(on.stop)
+        cache = mock.patch.object(rm, 'DIRECT_ONLY', False); cache.start(); self.addCleanup(cache.stop)
 
     def run_for_kodi(self, states):
         calls, seen = [], iter(states)

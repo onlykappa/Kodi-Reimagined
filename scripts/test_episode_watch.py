@@ -202,7 +202,7 @@ class Runtime(unittest.TestCase):
   fixture.mods['xbmcgui'].Window=lambda ident:home;fixture.mods['xbmcgui'].ListItem=lambda label='',label2='':label+'\x1f'+label2
   return fixture,home,props
  def test_startup_wiring_never_runs_an_episode_check_on_the_main_thread(self):
-  source=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  source=(ROOT/'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
   self.assertIn('target=defer(30,episode_watch_runtime.run)',source);self.assertIn('setup_done.is_set',source)
  def test_queue_requires_request_result_not_just_a_source_pick(self):
   from test_elementum_cloud import Route
@@ -214,14 +214,14 @@ class Runtime(unittest.TestCase):
   self.assertEqual(fixture.jobs(),[]);fixture.dialog.select.assert_not_called()
   properties['KodiIOS.AutoPick.Result']=json.dumps({'request_id':'request','found':True,'name':'Show.S01E02.2160p.HDR'})
   self.assertTrue(elementum_cloud.route(url(uri=magnet(),season='1',episode='2'),quiet=True,request_id='request'))
-  self.assertEqual(len(fixture.jobs()),1);self.assertEqual(fixture.jobs()[0]['show_tmdb'],'123')
+  self.assertEqual(len(fixture.jobs()),1, repr(fixture.dialog.mock_calls));self.assertEqual(fixture.jobs()[0]['show_tmdb'],'123')
   self.assertTrue(json.loads(properties['KodiIOS.AutoPick.Queued'])['queued']);fixture.dialog.select.assert_not_called()
  def test_actual_download_selection_enrolls_the_show_and_tags_the_inflight_job(self):
   fixture,home,props=self.setup_runtime()
   props['KodiIOS.SeasonPick']=json.dumps({'show_tmdb':'123','season':1,'episode':2,'selection_name':'Show.S01E02.2160p.HDR',
                                        'time':time.time(),'quality':'4k'})
   elementum_cloud.route(url(uri=magnet(),season='1',episode='2'))
-  self.assertIn('123',watch.load(fixture.tmp.name)['shows']);self.assertEqual(fixture.jobs()[0]['show_tmdb'],'123')
+  self.assertIn('123',watch.load(fixture.tmp.name)['shows'], repr(fixture.dialog.mock_calls));self.assertEqual(fixture.jobs()[0]['show_tmdb'],'123')
  def test_runtime_catalog_picker_and_queue_work_together_without_dialogs(self):
   import drivelibrary,library_scan,source_match
   spec=importlib.util.spec_from_file_location('episode_picker',ROOT/'migration/deck-picker/deck_picker.py')

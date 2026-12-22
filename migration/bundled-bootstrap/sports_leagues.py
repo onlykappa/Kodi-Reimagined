@@ -23,7 +23,59 @@ def _lines(text, width):
     return choice_sheet.lines(words,width)
 
 
-def model(leagues, updated, now, offset, state='ready', logos=None):
+ORDER_FILE = 'leagues-order.json'
+
+
+def _order_path():
+    import xbmcvfs
+    return os.path.join(xbmcvfs.translatePath('special://profile/'), 'addon_data', 'service.kodi.ios.bootstrap', ORDER_FILE)
+
+
+def saved_order():
+    """The league codes in the order the last settled page showed them ([] when none): the first frame uses it so tiles do not reorder 3 s later."""
+    try:
+        import json
+        with open(_order_path(), encoding='utf-8') as handle:
+            codes = json.load(handle)
+        return [str(c) for c in codes] if isinstance(codes, list) else []
+    except Exception:
+        return []
+
+
+def keep_order(rows):
+    try:
+        import json
+        codes = [r['code'] for r in rows if r.get('code')]
+        path = _order_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(codes, handle)
+    except Exception:
+        pass
+
+
+def catalog():
+    """Every league the app knows, with no times: what the Windows page draws at once while the real list loads (it opened blank for ~22 s).
+    Ordered as the last settled page showed them (a far-future 'next' only carries the rank; no time is shown for a placeholder)."""
+    import sports_espn
+    rank = {c: n for n, c in enumerate(saved_order())}
+    return [{'code':c,'name':n,'sport':sport,'live':0,'next':(4000000000 + rank[c]) if c in rank else None,'placeholder':True}
+            for c,n,sport,*_ in sports_espn.LEAGUES]
+
+
+def saved_logos(leagues):
+    """The league logos already saved on this device (no network), keyed by league code; {} when there are none or anything fails."""
+    try:
+        import sports_logos
+        import xbmcvfs
+        profile = xbmcvfs.translatePath('special://profile/')
+        found = {l['code']: sports_logos.cached(profile, l['code']) for l in leagues}
+        return {code: path for code, path in found.items() if path}
+    except Exception:
+        return {}
+
+
+def model(leagues, updated, now, offset, state='ready', logos=None, pad=False):
     """Flat grouped rows for Kodi; order, live counts and next-game wording remain the shared helpers' decisions."""
     props = {'state':state,'subtitle':'%s · %s' % (sm.count_text(len(leagues),'league'),
              sm.updated_text(updated,now,offset).lower()) if updated else 'Updating',
@@ -31,8 +83,8 @@ def model(leagues, updated, now, offset, state='ready', logos=None):
     rows = []
     for sport, entries in sm.order_leagues(leagues):
         for n, league in enumerate(entries):
-            live, nxt = sm.league_detail(league,now,offset)
-            plain = ' · '.join(s for s in (live,nxt) if s) or 'Nothing coming up'
+            live, nxt = ('','') if league.get('placeholder') else sm.league_detail(league,now,offset)
+            plain = ' · '.join(s for s in (live,nxt) if s) or ('Updating times…' if league.get('placeholder') else 'Nothing coming up')
             detail = ' · '.join(s for s in ('[COLOR FFFF453A]%s[/COLOR]'%live if live else '',nxt) if s) or plain
             title_lines,detail_lines = _lines(league['name'],22),_lines(plain,30)
             form = page.FORMS.index((title_lines,detail_lines))
@@ -42,10 +94,24 @@ def model(leagues, updated, now, offset, state='ready', logos=None):
                          'logo':(logos or {}).get(league['code'],''),
                          'live':live,'next':nxt,'detail':detail,'form':str(form),
                          'pos':'only' if len(entries)==1 else 'first' if n==0 else 'last' if n==len(entries)-1 else 'mid'})
+        while pad and len(rows)%3:   # Windows: every sport starts a new line of three tiles, so a tile's column is its slot number mod 3
+            rows.append({'league':None})
+    groups,seen = [],{}
+    for n,row in enumerate(rows):   # Windows grid: three tiles to a line inside each sport (sports_filter.grid_nav); the phone page ignores these
+        if row['league'] is None:
+            continue
+        sport_of = row['league']['sport']
+        if sport_of not in seen:
+            seen[sport_of] = []
+            groups.append(seen[sport_of])
+        seen[sport_of].append(n)
+    nav = sf.grid_nav(groups)
     for n in range(page.SLOTS):
         row = rows[n] if n<len(rows) else {}
         for key in ('sport','sport.count','firstsport','code','title','logo','live','next','detail','form','pos'):
             props['row.%d.%s'%(n,key)] = row.get(key,'')
+        for key in ('col','lf','rt','up','dn'):
+            props['row.%d.%s'%(n,key)] = nav.get(n,{}).get(key,'')
     if state=='loading' and not rows:
         for n in range(3):
             props['row.%d.form'%n]='0'
@@ -70,6 +136,8 @@ def open_league(code, log):
     xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,sports_league,%s)'%code)
 
 
+DESK_RELOAD_EVERY=60   # Windows: seconds between real data reloads while the Leagues page is open
+
 def run(args=(), provider=None, clock=time.time, on_league=None, seed=None):
     import xbmc
     import xbmcgui
@@ -91,7 +159,7 @@ def run(args=(), provider=None, clock=time.time, on_league=None, seed=None):
             self.fetching = False
             self.failed = False
             self.data = seed if seed is not None else _CACHE
-            self.logos = {}
+            self.logos = saved_logos(self.data[0] if self.data is not None else (catalog() if os.name == 'nt' else []))   # the saved logos are there from the first frame: no letter badge that turns into a logo a moment later (owner: tiles turn to boxes)
             self.draw()
             clock_now.lap('rows drawn')
             clock_now.done('first frame' if self.data is not None else 'opened empty (nothing saved to draw)')
@@ -101,7 +169,11 @@ def run(args=(), provider=None, clock=time.time, on_league=None, seed=None):
             def tick():
                 monitor=xbmc.Monitor()
                 last=clock()
+                reloaded=clock()
                 while not page_wait.idle(self.stop,monitor,1):
+                    if os.name=='nt' and clock()-reloaded>=DESK_RELOAD_EVERY:   # Windows: the data itself is re-read every minute while the page is open, so "N live" and the next-game lines do not go stale (PC test 2026-12-17: "Updated 9 min ago" at 17:01)
+                        reloaded=clock()
+                        self.refresh()
                     if clock()-last>=30:
                         with self.lock:
                             if self.stop.is_set():return
@@ -112,11 +184,28 @@ def run(args=(), provider=None, clock=time.time, on_league=None, seed=None):
         def draw(self,error=None):
             if error is not None:self.failed=error
             leagues,updated = self.data if self.data is not None else ([],0)
-            props,self.rows = model(leagues,updated,clock(),sm.device_offset(clock()),
-                                   'error' if self.failed and self.data is None else 'ready' if self.data is not None else 'loading',
-                                   logos=self.logos)
+            state = 'error' if self.failed and self.data is None else 'ready' if self.data is not None else 'loading'
+            if self.data is None and state == 'loading' and os.name == 'nt':
+                try:   # Windows: the leagues and their logos are on screen at once, only the times wait (owner 2026-12-17)
+                    leagues,state = catalog(),'ready'
+                except Exception:
+                    pass
+            props,self.rows = model(leagues,updated,clock(),sm.device_offset(clock()),state,logos=self.logos,pad=os.name=='nt')
             props.update(sf.edit_state(provider))
-            for key,value in props.items():self.setProperty(key,value)
+            if props.get('empty.text') and sf.none_selected(provider):
+                props['empty.text'] = sf.NONE_TITLE + '. ' + sf.NONE_TEXT
+            if os.name=='nt':   # Windows: set only the properties that changed, so the 30 s tick and the 60 s reload do not make Kodi re-lay-out every tile for the same text (owner: Leagues hitches while scrolling)
+                shown=getattr(self,'shown',None)
+                if shown is None:shown=self.shown={}
+                for key,value in props.items():
+                    if shown.get(key)!=value:
+                        shown[key]=value
+                        self.setProperty(key,value)
+                for key in [k for k in shown if k not in props]:
+                    del shown[key]
+                    self.setProperty(key,'')
+            else:
+                for key,value in props.items():self.setProperty(key,value)
 
         def refresh(self, reload=True):
             with self.lock:
@@ -131,13 +220,15 @@ def run(args=(), provider=None, clock=time.time, on_league=None, seed=None):
                         if self.stop.is_set():return
                         self.data=_CACHE=data
                         self.draw(error=False)
+                        if os.name == 'nt':
+                            keep_order(self.rows)
                     # Real league logos: fetched once, kept on the phone; the rows draw first and gain them a moment later.
                     try:
                         import sports_logos
                         found=sports_logos.paths(xbmcvfs.translatePath('special://profile/'),[l['code'] for l in data[0]])
                         with self.lock:
                             if not self.stop.is_set():
-                                self.logos=found
+                                self.logos={**self.logos,**{c:p for c,p in found.items() if p}}   # keep a logo already on screen when a refresh could not fetch it (it blanked the tile on the next redraw)
                                 self.draw()
                     except Exception as error:
                         log('sports: league logos: %s'%type(error).__name__)
@@ -157,7 +248,7 @@ def run(args=(), provider=None, clock=time.time, on_league=None, seed=None):
                 if sports_edit.run():self.refresh(reload=False)
             elif page.ROW<=ident<page.ROW+page.SLOTS*len(page.FORMS):
                 n=(ident-page.ROW)//len(page.FORMS)
-                with self.lock:league=self.rows[n]['league'] if n<len(self.rows) else None
+                with self.lock:league=self.rows[n]['league'] if n<len(self.rows) else None   # a padding slot (Windows) has none
                 if league is not None:on_league(league['code'],log)
 
         def onAction(self,action):

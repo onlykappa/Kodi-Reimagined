@@ -56,7 +56,7 @@ class Address(unittest.TestCase):
 
 class Loop(unittest.TestCase):
     def setUp(self):
-        for patcher in (mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, '_LAST', [0.0]),
+        for patcher in (mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, 'DIRECT_ONLY', False), mock.patch.object(rm, '_LAST', [0.0]),
                         mock.patch.object(rm.umbrella_recovery, 'selected', lambda *a: None)):
             patcher.start()
             self.addCleanup(patcher.stop)

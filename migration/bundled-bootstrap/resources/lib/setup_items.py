@@ -5,8 +5,11 @@ downloads, Trakt and Notifications are OPTIONAL (grey), and a service that was s
 yellow ("SIGN IN NEEDED"). A finished item turns green with DONE for DONE_SECONDS, then the card drops it, and the rest of
 Settings moves up. With nothing to do there is no card. Plain Python: the services' states are passed in, the clock is passed in.
 """
+import os
+
 DONE_SECONDS = 5
 MAX_ROWS = 4
+WINDOWS_ROWS = 6     # the PC lists every step of its Set up Kodi sheet (owner 2026-12-20: "in case someone installs and skips everything like the VPN and subtitles")
 TODO, DONE, ATTENTION, SUBSCRIBE, UNKNOWN = 'todo', 'done', 'attention', 'subscribe', 'unknown'
 
 OPEN = 'RunScript(service.kodi.ios.bootstrap,setup_open,%d)'
@@ -15,10 +18,35 @@ OPEN = 'RunScript(service.kodi.ios.bootstrap,setup_open,%d)'
 # (brand_*.png, made by brand_icons.py), one short grey line each.
 ITEMS = [
     ('drive', 'Google Drive', 'Your media library', False, 'brand_drive.png', 'FFFFFFFF', 'RunPlugin(plugin://plugin.googledrive/?action=_add_account&content_type=video)'),
-    ('alldebrid', 'Streaming', 'AllDebrid or TorBox', False, 'special://skin/extras/portrait/play.png', 'FFFF9F0A', 'RunScript(service.kodi.ios.bootstrap,debrid_signin_page)'),
+    ('alldebrid', 'Streaming', 'AllDebrid or TorBox', False, 'special://skin/extras/portrait/play.png', 'FFFF9F0A', 'RunScript(service.kodi.ios.bootstrap,debrid_choose_page)'),
     ('trakt', 'Trakt', 'History and picks', False, 'brand_trakt.png', 'FFFFFFFF', 'RunScript(script.trakt,action=auth_info)'),
     ('notify', 'Notifications', 'Episodes and games', False, 'bell.png', 'FF30B0C7', 'RunScript(service.kodi.ios.bootstrap,notify_test)'),
 ]
+# The PC: the same six steps, in the same order, as its Set up Kodi sheet (onboarding_page.KEYS_WINDOWS); Home network opens the same learn card.
+WINDOWS_EXTRA = {
+    'home': ('home', 'Home network', 'Lets the app confirm your VPN', False, 'house.png', 'FF0A84FF', 'RunScript(service.kodi.ios.bootstrap,setup_home)'),
+    'subtitles': ('subtitles', 'Subtitles', 'A free key, copied once', False, 'closed-captioning.png', 'FF5E5CE6', 'RunScript(service.kodi.windows.bootstrap,subtitlekey)'),
+}
+WINDOWS_ORDER = ('drive', 'alldebrid', 'home', 'trakt', 'subtitles', 'notify')
+
+
+def on_windows(windows=None):
+    return os.name == 'nt' if windows is None else bool(windows)
+
+
+def items(windows=None):
+    """The rows this device lists: the phone's four, or the PC's six."""
+    if not on_windows(windows):
+        return ITEMS
+    by_key = dict((item[0], item) for item in ITEMS)
+    by_key.update(WINDOWS_EXTRA)
+    return [by_key[key] for key in WINDOWS_ORDER]
+
+
+def max_rows(windows=None):
+    return WINDOWS_ROWS if on_windows(windows) else MAX_ROWS
+
+
 ATTENTION_SUB = 'Google needs your sign-in'
 ATTENTION_TEXT = {'alldebrid': 'Your streaming service refused the sign-in'}   # per item; others use ATTENTION_SUB
 ATTENTION_ACTION = {'alldebrid': 'RunScript(service.kodi.ios.bootstrap,debrid_signin_page,again)'}
@@ -30,14 +58,15 @@ DONE_SUB = 'Signed in. You are all set'
 class Tracker:
     """Remembers when each item was seen finishing, so DONE shows for DONE_SECONDS. update() returns the card as window properties."""
 
-    def __init__(self, seconds=DONE_SECONDS):
+    def __init__(self, seconds=DONE_SECONDS, windows=None):
         self.seconds = seconds
+        self.items, self.rows = items(windows), max_rows(windows)
         self.last = {}        # key -> the state seen last time
         self.finished = {}    # key -> clock time it turned done after having been todo or attention
 
     def update(self, states, now, snoozed=()):
         rows = []
-        for key, name, sub, required, glyph, tint, action in ITEMS:
+        for key, name, sub, required, glyph, tint, action in self.items:
             state = states.get(key, UNKNOWN)
             if state == UNKNOWN:
                 continue
@@ -62,7 +91,7 @@ class Tracker:
                 rows.append({'key': key, 'name': name, 'sub': sub, 'tag': 'REQUIRED', 'kind': 'red', 'icon': glyph, 'tint': tint, 'action': action})
             elif key not in snoozed:
                 rows.append({'key': key, 'name': name, 'sub': sub, 'tag': 'OPTIONAL', 'kind': 'grey', 'icon': glyph, 'tint': tint, 'action': action})
-        return properties(rows[:MAX_ROWS])
+        return properties(rows[:self.rows], self.rows)
 
     def waiting(self):
         """True while a DONE row is on screen, so the caller keeps ticking every second."""
@@ -74,7 +103,7 @@ def variant(count, note):
     return '%d%s' % (count, 'n' if note else '') if count else ''
 
 
-def properties(rows):
+def properties(rows, slots=MAX_ROWS):
     """Window properties (Home) for settings_page.setup_card: KodiIOS.Setup.* ."""
     kinds = [r['kind'] for r in rows]
     open_items = [r for r in rows if r['kind'] in ('red', 'yellow')]
@@ -91,7 +120,7 @@ def properties(rows):
              'KodiIOS.SetupNote': 'true' if 'green' in kinds else '',
              'KodiIOS.SetupV': variant(len(rows), 'green' in kinds),
              'KodiIOS.SetupDot': 'true' if open_items else ''}
-    for n in range(1, MAX_ROWS + 1):
+    for n in range(1, slots + 1):
         row = rows[n - 1] if n <= len(rows) else {}
         for field in ('key', 'name', 'sub', 'tag', 'kind', 'icon', 'tint', 'action'):
             props['KodiIOS.Setup.%d.%s' % (n, field)] = row.get(field, '')

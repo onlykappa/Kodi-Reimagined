@@ -23,12 +23,15 @@ BACK_KEYS = (9, 10, 92, 110)
 LONG = (101, 117)   # right click, context menu: a long press on the phone (iOS sends Back, 10, first; see favourites_page.onAction)
 ERROR = {'tab': 'foryou', 'state': 'error', 'sub': 'Not updated', 'err.title': 'Can’t load your playlist', 'err.text': 'The playlist link did not answer. Check the link, then try again.'}
 NONE = {'state': 'none', 'sub': '', 'none.title': 'No playlist yet', 'none.text': 'Add a playlist in Settings › Accounts to watch live channels.'}
-LISTS = ({lp.CONT, lp.FAVS, lp.LOCAL_ALL, lp.CAT_ALL} | set(range(lp.LOC0, lp.LOC0 + 3)) | set(range(lp.CAT0, lp.CAT0 + 7)))
+SEARCH = 9004                  # Windows only: the search icon beside Edit opens the channel chooser on All channels (liveshell.py draws it)
+QUICK = 9506                   # Windows only: Quick switch, the last three channels (windows/ui/liveshell.py draws the list; the phone page has no such control)
+LISTS = ({lp.CONT, lp.FAVS, QUICK, lp.LOCAL_ALL, lp.CAT_ALL} | set(range(lp.LOC0, lp.LOC0 + 3)) | set(range(lp.CAT0, lp.CAT0 + 7)))
 STILL_MAX = 24     # most pictures fetched for one tab
 STILL_LIFE = 600   # seconds a still of a live channel is kept
 WAIT_ALT = 15    # seconds each other source of the same channel gets
 WAIT_PICKED = 12  # seconds the one quality gets before the whole menu is tried (it opened in 1.2 s in the rig)
-WAIT_PLAY = 30   # seconds a channel gets to start before the app says it is not working (ABC News Live took 12-14 s to open on the phone)
+WAIT_PLAY = 16 if os.name == 'nt' else 30   # Windows (owner photo 2026-12-15: CNN Headlines sat 30 s on its first source before trying the second; good opens take 7-9 s, the slowest seen 14-17 s). Phone: unchanged.
+# seconds a channel gets to start before the app says it is not working (ABC News Live took 12-14 s to open on the phone)
 
 
 SHORT = {'docs': 'Docs', 'ent': 'Shows', 'other': 'Other'}   # tab labels that fit the tab (the full name stays in the page line)
@@ -44,7 +47,7 @@ def items(cards, xbmcgui):
         item = xbmcgui.ListItem(c.get('label', ''), sub_line(c))
         logo = live_logos.local(c.get('logo', ''))   # a saved file when there is one (Kodi's own fetch of a remote picture times out on a busy link)
         item.setArt({'thumb': logo, 'icon': logo, 'fanart': c.get('frame', '')})
-        for key in ('tint', 'initials', 'bar', 'fav', 'times', 'url', 'key', 'plot', 'poster', 'meta', 'next', 'next_at', 'kind', 'cat', 'ver'):
+        for key in ('tint', 'initials', 'bar', 'fav', 'times', 'url', 'key', 'plot', 'poster', 'meta', 'next', 'next_at', 'kind', 'cat', 'ver', 'num', 'when'):
             item.setProperty(key, str(c.get(key, '')))
         item.setProperty('header', '1' if c.get('kind') == 'header' else '')
         item.setProperty('alts', '\n'.join(c.get('alts') or []))
@@ -77,24 +80,96 @@ def mark_opening(xbmcgui, now=None):
         pass
 
 
+def _trimmed(card, read, xbmc):
+    """Path of a one-quality copy of the channel's master playlist (live_hls.trim), or ''. Kodi opens it as a local file; the pictures still come from the channel's own servers."""
+    try:
+        text = live_hls.trim(read[0], read[1])
+        if not text:
+            return ''
+        import xbmcvfs
+        folder = xbmcvfs.translatePath('special://temp/')
+        path = os.path.join(folder, 'live-%s.m3u8' % ''.join(c for c in str(card.get('key', 'channel')) if c.isalnum())[:40])
+        with open(path, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(text)
+        xbmc.log('Kodi iOS live: %s: playing a one-quality copy of the playlist' % card.get('label', ''), xbmc.LOGINFO)
+        return path
+    except Exception as err:  # noqa: BLE001 - the channel simply plays from its own address
+        xbmc.log('Kodi iOS live: one-quality copy failed: %s' % err, xbmc.LOGWARNING)
+        return ''
+
+
+PREPARED = {}            # Windows: address -> (time, what to play instead of it), filled by read_ahead while the Live page is open
+PREPARED_LIFE = 100      # seconds a read-ahead playlist is trusted (its addresses carry a session)
+AHEAD = 8                # channels read ahead, the first ones of the tab
+
+
+def _prepare(card, xbmc):
+    """(address or local playlist file to play first, seconds the read took, why); '' when the channel's own address should play."""
+    seen = []
+    picked, took, why = live_hls.pick(card['url'], seen=seen)
+    if not picked and os.name == 'nt' and not seen and why == 'not an HLS address':
+        found = live_hls.sniff(card['url'])       # a redirect address (no .m3u8 in it) that answers with a playlist
+        if found:
+            seen.append(found)
+            picked = live_hls.choose(*found)
+            xbmc.log('Kodi iOS live: %s: the address answers with a playlist' % card.get('label', ''), xbmc.LOGINFO)
+    if not picked and os.name == 'nt' and seen:
+        picked = _trimmed(card, seen[0], xbmc)      # Windows: a master with separate sound tracks is cut to one quality and one sound track (8 playlists became 2)
+    return picked, took, why
+
+
+def read_ahead(cards, xbmc, stop=None):
+    """Windows: read and cut the playlists of the first channels on the page now, three at a time, so a tap finds its one-quality playlist ready (read 0.3-1.0 s -> 0).
+    A channel is read once per page; failures are silent (the tap reads it as before)."""
+    if os.name != 'nt':
+        return
+    todo = [c for c in cards if c.get('url') and c['url'] not in PREPARED][:AHEAD]
+    lock = threading.Lock()
+
+    def work():
+        while True:
+            with lock:
+                if not todo or (stop is not None and stop.is_set()):
+                    return
+                card = todo.pop(0)
+            try:
+                picked, took, why = _prepare(card, xbmc)
+                if picked:
+                    PREPARED[card['url']] = (time.time(), picked)
+            except Exception:   # noqa: BLE001
+                pass
+    for _ in range(3):
+        threading.Thread(target=work, daemon=True).start()
+
+
 def play(card, profile, xbmc, xbmcgui, notify, note):
     """Start a channel (the Live page is closed by the caller first: Sports does the same, because a modal page left open sits over the video
     while it opens and again when it ends; owner log ed915187, 2026-12-05). Returns what watch() needs."""
     mark_opening(xbmcgui)
     # A master playlist (a menu of qualities) takes Kodi's player about ten seconds to open; one quality of it opens in about one (ISSUE-762). The original
     # address stays the card's address (health, favourites, fallback); `picked` is only what plays first.
-    picked, took, why = live_hls.pick(card['url'])
+    ready = PREPARED.pop(card['url'], None) if os.name == 'nt' else None
+    if ready and time.time() - ready[0] < PREPARED_LIFE and (not ready[1] or os.path.isfile(ready[1]) or ready[1].startswith('http')):
+        picked, took, why = ready[1], 0.0, 'read ahead %d s ago' % (time.time() - ready[0])
+    else:
+        picked, took, why = _prepare(card, xbmc)
     xbmc.log('Kodi iOS live: %s: playlist read in %.1f s (%s)' % (card.get('label', ''), took, why), xbmc.LOGINFO)
     item = xbmcgui.ListItem(card['label'], path=picked or card['url'])
     item.setArt({'thumb': card['logo']})
     item.setInfo('video', {'title': card['label']})
-    xbmc.Player().play(picked or card['url'], item)
+    if picked and os.path.isfile(picked):
+        # A local playlist file starts through the player's own open call: play(path, listitem) did nothing for it on build 152 (no OpenFile in the log for 12 s).
+        import json
+        xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Player.Open', 'params': {'item': {'file': picked}}}))
+    else:
+        xbmc.Player().play(picked or card['url'], item)
     return dict(card, picked=picked) if picked else card
 
 
-def watch(card, profile, xbmc, notify, xbmcgui=None):
-    """When the channel has not started after WAIT_PLAY seconds the other sources of the same channel are tried in turn (WAIT_ALT seconds each); when none starts
+def _walk(card, profile, xbmc, notify, xbmcgui=None, ring=None):
+    """One pass over the channel's addresses (see watch). Returns 'played', 'cancel', 'abort' or 'failed'. When the channel has not started after WAIT_PLAY seconds the other sources of the same channel are tried in turn (WAIT_ALT seconds each); when none starts
     it counts as failed (a few failures hide it) and the person is told."""
+    import live_opening_ring
     monitor = xbmc.Monitor()
     urls = [card['url']] + [u for u in card.get('alts', []) if u and u != card['url']][:3]
     if card.get('picked'):
@@ -106,6 +181,7 @@ def watch(card, profile, xbmc, notify, xbmcgui=None):
         url = urls[n]
         if n:
             xbmc.log('Kodi iOS live: %s did not open, trying another source (%d of %d)' % (card.get('label', ''), n + 1, len(urls)), xbmc.LOGINFO)
+            live_opening_ring.stage(ring, 1, 'Trying another stream', 'Stream %d of %d' % (n + 1, len(urls)))
             if xbmcgui is None:
                 import xbmcgui
             item = xbmcgui.ListItem(card['label'], path=url)
@@ -115,14 +191,20 @@ def watch(card, profile, xbmc, notify, xbmcgui=None):
             xbmc.Player().play(url, item)
         start = time.time()
         while time.time() - start < ((WAIT_PICKED if card.get('picked') else WAIT_PLAY) if not n else WAIT_ALT):
-            if monitor.waitForAbort(1):
-                return
+            if monitor.waitForAbort(0.2 if os.name == 'nt' else 1):      # Windows: the card closes within 0.2 s of the picture, not up to 1 s later
+                live_opening_ring.close(ring, xbmc)
+                return 'abort'
+            if live_opening_ring.cancelled(ring):      # Back or Cancel on the opening card: stop (watch closes the card and brings the channel list back)
+                xbmc.Player().stop()
+                return 'cancel'
             if xbmc.Player().isPlayingVideo():
+                live_opening_ring.close(ring, xbmc)
                 xbmc.log('Kodi iOS live: %s opened in %.1f s' % (card.get('label', ''), time.time() - (opened if not n else start)), xbmc.LOGINFO)
                 lt.mark_played(profile, {'id': card['key'], 'url': url})
                 live_health.record(profile, url, True)
                 lv.set_setting(profile, 'last', card['key'])
-                return
+                lv.set_setting(profile, 'recent', lv.push_recent(lv.get_setting(profile, 'recent', []), card['key']))
+                return 'played'
         if n == 0 and card.get('picked'):
             n += 1                       # the address itself was not tried yet, so nothing is recorded against it
             continue
@@ -138,13 +220,72 @@ def watch(card, profile, xbmc, notify, xbmcgui=None):
             if new and new not in urls:
                 urls.insert(n + 1, new)
         n += 1
-    try:
-        (xbmcgui or __import__('xbmcgui')).Window(10000).clearProperty('KodiIOS.Open')    # nothing opened: the background work is not kept waiting
-    except Exception:    # noqa: BLE001
-        pass
-    xbmc.Player().stop()
-    lt.mark_failed(profile, {'id': card['key'], 'url': card['url']})
-    notify('This channel isn’t working right now.')
+    return 'failed'
+
+
+def _back_to_list(xbmc, monitor, reopen):
+    """Windows: while the channel plays, Back (which leaves the full screen picture) stops it and draws the channel list again; before this the channel kept playing behind the Home page.
+    Ends when the channel stops by itself or another video takes over."""
+    seen, away = False, 0
+    if not hasattr(xbmc, 'getCondVisibility'):
+        return
+    while not monitor.waitForAbort(0.3):
+        if not xbmc.Player().isPlayingVideo():
+            if seen and os.name == 'nt':      # Back or Stop in the full screen picture ended the channel: the channel list is drawn again (it used to stop on Home)
+                xbmc.log('Kodi iOS live: the channel ended after full screen: back to the channel list', xbmc.LOGINFO)
+                xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,%s)' % reopen)
+            return
+        if xbmc.getCondVisibility('Window.IsVisible(fullscreenvideo)'):
+            seen, away = True, 0
+        elif seen:
+            away += 1
+            if away >= 2:
+                xbmc.log('Kodi iOS live: Back from the channel: stopped, back to the channel list', xbmc.LOGINFO)
+                xbmc.Player().stop()
+                xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,%s)' % reopen)
+                return
+
+
+def watch(card, profile, xbmc, notify, xbmcgui=None, ring=None, reopen=''):
+    """Walks the channel's addresses until one plays (_walk). Windows (a ring is shown): "Connecting" while Kodi opens, Cancel or Back stops and returns to the channel list (`reopen`: the
+    script that draws it), and when nothing starts the card offers Try again and Back instead of a toast. The phone has no ring and keeps its toast."""
+    import live_opening_ring
+    monitor = xbmc.Monitor()
+    while True:
+        live_opening_ring.stage(ring, 2)
+        result = _walk(card, profile, xbmc, notify, xbmcgui, ring)
+        if result == 'played' and ring is not None and reopen:
+            _back_to_list(xbmc, monitor, reopen)
+            return
+        if result in ('played', 'abort'):
+            return
+        if result == 'cancel':
+            live_opening_ring.close(ring)
+            if reopen:
+                xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,%s)' % reopen)      # the channel list, never Library
+            else:
+                xbmc.executebuiltin('Dialog.Close(all,true)')
+            return
+        try:
+            (xbmcgui or __import__('xbmcgui')).Window(10000).clearProperty('KodiIOS.Open')    # nothing opened: the background work is not kept waiting
+        except Exception:    # noqa: BLE001
+            pass
+        xbmc.Player().stop()
+        lt.mark_failed(profile, {'id': card['key'], 'url': card['url']})
+        if ring is None:
+            notify('This channel isn’t working right now.')
+            return
+        live_opening_ring.failed(ring)
+        choice = live_opening_ring.wait_choice(ring, monitor)
+        if choice == 'retry':
+            live_opening_ring.retrying(ring)
+            continue
+        live_opening_ring.close(ring)
+        if choice == 'back' and reopen:
+            xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,%s)' % reopen)
+        elif choice == 'back':
+            xbmc.executebuiltin('Dialog.Close(all,true)')
+        return
 
 
 def drop_old_stills(profile, xbmc, now=None):
@@ -156,16 +297,21 @@ def drop_old_stills(profile, xbmc, now=None):
     if now - float(last or 0) < STILL_LIFE:
         return 0
     lv.set_setting(profile, 'frames_at', now)
-    reply = json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Textures.GetTextures', 'params': {'properties': ['url']},
-                                                       'filter': {'field': 'url', 'operator': 'contains', 'value': 'live_stills'}})))
+    # The filter belongs INSIDE params. Beside it Kodi ignored it and listed every cached picture, so each Live open (10 min apart) removed the whole picture cache:
+    # every poster on Home, Movies and TV downloaded again as it scrolled into view (PC 2026-12-18: Textures13.db held 2 pictures, owner: "rows don't populate quickly").
+    reply = json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Textures.GetTextures',
+                                                       'params': {'properties': ['url'], 'filter': {'field': 'url', 'operator': 'contains', 'value': 'live_stills'}}})))
     removed = 0
     for tex in (reply.get('result') or {}).get('textures', []):
+        if 'live_stills' not in (tex.get('url') or ''):
+            continue        # never anything but a live still, whatever Kodi returns
         xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Textures.RemoveTexture', 'params': {'textureid': tex['textureid']}}))
         removed += 1
     return removed
 
 
 def run(args):
+    ran = time.time()
     import xbmc
     import xbmcgui
     import xbmcvfs
@@ -178,6 +324,7 @@ def run(args):
 
     class Page(xbmcgui.WindowXMLDialog):
         def onInit(self):
+            inited = time.time()
             self.data = {}
             self.stop = threading.Event()
             self.filled = {}
@@ -190,6 +337,7 @@ def run(args):
             except Exception as error:
                 xbmc.log('Kodi iOS live: old stills (%s)' % type(error).__name__, xbmc.LOGWARNING)
             self.setProperty('tabi', '0')
+            xbmc.log('Kodi iOS live: stages: run() to onInit %.2f s, onInit set-up %.2f s' % (inited - ran, time.time() - inited), xbmc.LOGINFO)
             self.load()
             self.watch_stills()
 
@@ -202,6 +350,7 @@ def run(args):
             def work():
                 # Two passes: the channels draw at once with whatever guide is already saved, then the guide is fetched (it can be 4-5 MB) and the page is drawn again if it
                 # changed. A slow guide never keeps the page on "Loading".
+                worked = time.time()
                 guided = any(pl.get('guide') for pl in lt.sources(profile))
                 before = None
                 if guided and lt.guides_fresh(profile):
@@ -210,6 +359,7 @@ def run(args):
                     try:   # the last answer, drawn at once: the first opening after a launch no longer waits for the lists to be read
                         import live_snapshot
                         kept = live_snapshot.load(profile, lt.load(profile))
+                        xbmc.log('Kodi iOS live: stages: sources+snapshot read %.2f s' % (time.time() - worked), xbmc.LOGINFO)
                         if kept:
                             began = time.time()
                             before = kept
@@ -294,6 +444,10 @@ def run(args):
                 name = lv.CAT_NAME.get(self.cat, '')
                 self.show({'sub': '%s · %s · %d channel%s' % (data['name'], name, len(cards), '' if len(cards) == 1 else 's')})
                 self.fill(lp.CAT_ALL, cards)
+            ahead = []
+            for ident in sorted(self.filled):
+                ahead += list(self.filled[ident][0] or [])
+            read_ahead(ahead, xbmc, self.stop)      # Windows: the first channels' playlists are cut now, so a tap starts at once
 
         def tab_keys(self, data):
             """Every tab, in order: For you, Local, then each category that has channels (News always)."""
@@ -339,8 +493,14 @@ def run(args):
             props['sec.cont'] = '1' if cont else ''
             props['cont.title'] = 'Continue watching'
             self.fill(lp.CONT, [cont] if cont else [])
-            favs = data['favs'][:4]
-            props['sec.favs'] = '1' if favs else ''
+            recent = (data.get('recent') or []) if os.name == 'nt' else []
+            props['sec.quick'] = '1' if recent else ''
+            self.fill(QUICK, recent)
+            favs = data['favs'][:7 if os.name == 'nt' else 4]
+            if os.name == 'nt':     # Windows: numbered tiles that say Live or the time; the section stays with a plain line when no channel is chosen yet
+                favs = [dict(c, num=str(n + 1), when='Live' if c.get('bar') != '' and c.get('bar') is not None else (c.get('next_at') or 'Live')) for n, c in enumerate(favs)]
+            props['sec.favs'] = '1' if (favs or os.name == 'nt') else ''
+            props['favs.empty'] = '1' if (os.name == 'nt' and not favs) else ''
             props['favs.title'] = 'Your channels'
             self.fill(lp.FAVS, favs)
             area = data['area']
@@ -357,7 +517,7 @@ def run(args):
                 cards = data['cats'].get(key, [])
                 props['sec.cat.' + key] = '1' if cards else ''
                 props['cat.%s.title' % key] = lv.CAT_NAME[key]
-                self.fill(lp.CAT0 + k, cards[:2])
+                self.fill(lp.CAT0 + k, cards[:4 if os.name == 'nt' else 2])      # Windows: four across the wide page
             self.show(props)
 
         def local_note(self, area):
@@ -489,9 +649,13 @@ def run(args):
                     'cat': item.getProperty('cat'), 'next': item.getProperty('next'), 'ver': item.getProperty('ver')}
 
         def watch_now(self, card):
+            if os.name == 'nt':      # Windows: the opening card at once (the channel's logo, name and programme on now); it closes at the first picture (watch)
+                import live_opening_ring
+                self.ring = live_opening_ring.show(xbmcgui, HERE, card)
             self.started = play(card, profile, xbmc, xbmcgui, notify, None)
             self.finish()
-            xbmc.executebuiltin('Dialog.Close(all,true)')
+            if getattr(self, 'ring', None) is None:
+                xbmc.executebuiltin('Dialog.Close(all,true)')
 
         def menu(self, card):
             """A long press on a channel (a tap plays it at once): add it to Your channels (the row at the top of For you) or take it off, or hide it."""
@@ -500,12 +664,18 @@ def run(args):
             spec = {'heading': card['label'], 'sub': 'In Your channels' if fav else 'Live',
                     'rows': [{'label': 'Remove from Your channels' if fav else 'Add to Your channels', 'tint': 'FF3A3A3C', 'glyph': 'star.png', 'plain': True},
                              {'label': 'Hide this channel', 'danger': True, 'tint': 'FF4A2523', 'glyph': 'eye-slash.png'}]}
+            first = 0
+            if os.name == 'nt':        # Windows (design round 4): Watch now heads the menu
+                spec['rows'].insert(0, {'label': 'Watch now', 'tint': 'FF3A3A3C', 'glyph': 'play.png', 'plain': True})
+                first = 1
             choice = choice_sheet.choose(spec)
             channel = {'id': card['key'], 'url': card['url']}
-            if choice == 0:
+            if first and choice == 0:
+                self.watch_now(card)
+            elif choice == first:
                 lt.toggle(profile, 'fav', channel)
                 self.load()
-            elif choice == 1:
+            elif choice == first + 1:
                 lt.toggle(profile, 'hidden', channel)
                 self.load()
 
@@ -521,8 +691,8 @@ def run(args):
             lv.set_setting(profile, 'area', text.strip())
             self.load()
 
-        def edit(self):
-            xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,live_edit)')
+        def edit(self, start=''):
+            xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,live_edit%s)' % (',' + start if start else ''))
             self.finish()
 
         def back(self):
@@ -551,6 +721,8 @@ def run(args):
             elif control == lp.REFRESH:
                 self.setProperty('sub', 'Updating…')
                 self.load()
+            elif control == SEARCH:
+                self.edit('channels')
             elif control == lp.EDIT or control == lp.CHOOSE:
                 self.edit()
             elif control == lp.RETRY:
@@ -589,9 +761,10 @@ def run(args):
     if hasattr(page, 'stop'):
         page.stop.set()
     started = getattr(page, 'started', None)
+    ring = getattr(page, 'ring', None)
     del page
     if started:
-        watch(started, profile, xbmc, notify)
+        watch(started, profile, xbmc, notify, ring=ring, reopen=('live,sports' if mode == 'sports' else 'live') if ring is not None else '')
 
 
 if __name__ == '__main__':

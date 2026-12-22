@@ -11,6 +11,8 @@ Order of play: rows marked cached, then unchecked ones (a short wait), then, onl
 (the "preparing" state: add the magnet and wait, with a progress callback). With no service signed in the result is `no_service` and carries the best
 row by resolution, size and seeders, so the caller can offer a peer stream (behind the existing torrent prompt, after a VPN notice).
 """
+from file_lock import replace as atomic_replace
+import os as _os_name
 import re
 import time
 
@@ -20,6 +22,7 @@ PREPARE_SECONDS = 120              # how long a service may keep fetching a torr
 PROBE_ROWS = 8                     # rows the service is asked about at once (add, no waiting) while the quality is chosen
 PROBE_WAIT = 4.0                   # seconds the play waits for those answers after the quality is known (a chosen quality has usually taken longer than that)
 RACE_WIDTH = 3                     # sources the service fetches at the same time when none is stored; the first one ready plays
+RACE_STORED_SECONDS = 10           # the same race when a source of another quality is already stored: the chosen quality gets this long to start fetching, then the stored one plays (PC log 2026-12-12: 3 x 8 s of tries and a 30 s race, 64 s, with cached 1080p unused)
 RACE_SECONDS = 30                  # then the play moves on to a peer stream while the fetches go on (owner, 2026-12-08: "I want all sources to be fast")
 CACHED_SECONDS = 20                # a cached row resolves in a moment
 UNCHECKED_SECONDS = 8              # an unchecked row the service already holds opens in a second or two; one it must fetch first is the fetch race's job (PC log 2026-12-12: three 720p rows were waited for 25 s each, one after another, 75 s)
@@ -30,6 +33,23 @@ AUDIO = re.compile(r'(?i)atmos|truehd|dts[-. ]?(hd|x)|ddp|dd\+|eac3|e-ac-3|ac3|d
 SINGLE = re.compile(r'(?i)\bS\d{1,2}[ ._-]?E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b')
 DISC = re.compile(r'(?i)\b(m2ts|bdmv|iso|bd25|bd50|bd66|bd100|disc)\b|complete[ .]u?hd[ .]?blu[ .-]?ray|uhd[ .]bd')
 GUESS_SECONDS = {'movie': 110 * 60, 'episode': 45 * 60}      # a typical length when the title's own is not known (as the version page does)
+# A release named for another language (a French / Castellano dub) plays its first audio track in that language: it goes after the releases that are not (PC #124: a French 1080p led for an
+# English viewer). "VOSTFR" / "SUBFRENCH" keep the original audio and are not penalised. A name that also says English / ENG keeps its place.
+FOREIGN = re.compile(r'(?i)(?<![a-z])(true[ ._-]?french|french|vff|vfq|vf2|german|ita(?:lian)?|castellano|latino|spanish|russian|hindi|polish|portuguese|dublado)(?![a-z])')
+ENGLISH = re.compile(r'(?i)(?<![a-z])(english|eng|dual[ ._-]?audio)(?![a-z])|vostfr|sub[ ._-]?(french|german|ita|spanish)')
+# Dolby Vision with no HDR10 base layer (WEB-DL rips are often profile 5): without Dolby Vision hardware its colours are wrong (purple and green), and Kodi on a PC does not map it. A name that
+# also says HDR / HDR10 has the plain HDR10 layer to fall back on and is fine.
+DV_ONLY = re.compile(r'(?i)(?<![a-z0-9])(dv|dovi|dolby[ ._-]?vision)(?![a-z0-9])')
+HDR10 = re.compile(r'(?i)(?<![a-z0-9])(hdr10\+?|hdr)(?![a-z0-9])')
+# Codecs a PC may have to decode in software: AV1 (hardware decode only on newer cards) and 10-bit H.264 (Hi10P: no hardware decode anywhere). 10-bit HEVC is fine.
+AV1 = re.compile(r'(?i)(?<![a-z0-9])av1(?![a-z0-9])')
+HI10 = re.compile(r'(?i)(?<![a-z0-9])hi10p?(?![a-z0-9])')
+BIT10 = re.compile(r'(?i)(?<![a-z0-9])10[ ._-]?bits?(?![a-z0-9])')
+H264 = re.compile(r'(?i)(?<![a-z0-9])(x264|h[ ._-]?264|avc)(?![a-z0-9])')
+H265 = re.compile(r'(?i)(?<![a-z0-9])(x265|h[ ._-]?265|hevc)(?![a-z0-9])')
+# A copy filmed in a cinema or taken from a screener (CAM, HDCAM, TS/HDTS, telesync, TC/telecine, SCR/DVDScr, R5, workprint): the old Umbrella picker listed these last (LOW). A letter or digit
+# on either side means it is part of another word (DTS, Camp, TS3), so only a whole tag counts.
+LOW_COPY = re.compile(r'(?i)(?<![a-z0-9])(cam(?:[ ._-]?rip)?|hd[ ._-]?cam|(?:hd[ ._-]?)?ts|tele[ ._-]?sync|(?:hd[ ._-]?)?tc|tele[ ._-]?cine|scr|screener|dvd[ ._-]?scr|r5|work[ ._-]?print)(?![a-z0-9])')
 HDR = re.compile(r'(?i)\bhdr10\+?\b|\bhdr\b|\bdv\b|dolby[ .-]?vision')
 
 PLAY, NO_SERVICE, NONE, FAILED, CANCELED = 'play', 'no_service', 'none', 'failed', 'canceled'
@@ -49,8 +69,25 @@ class Result(object):
         self.quality, self.wanted = quality, wanted      # the quality that plays, and the one asked for (they differ only when it had to be dropped)
 
 
+_PLAY = {'start': 0.0, 'last': 0.0}
+TIMED = ('quality sheet', 'hand-over', 'rank', 'check')   # check services, rank, sheet answer, hand-over: the stages of one play
+PLAY_GAP = 90.0          # seconds of quiet that start a new play's timeline
+
+
+def stamp(now=None):
+    """Seconds since this play's first line (a quiet stretch of PLAY_GAP seconds starts a new play). PC #124: the stages of one play were five separate log lines with no total."""
+    now = time.monotonic() if now is None else now
+    if not _PLAY['last'] or now - _PLAY['last'] > PLAY_GAP:
+        _PLAY['start'] = now
+    _PLAY['last'] = now
+    return now - _PLAY['start']
+
+
 def line(log, text):
     try:
+        mark = stamp()
+        if text.startswith(TIMED):       # only the stages a person waits on, so the other lines (and what reads them) stay as they were
+            text = '%s [play +%.1f s]' % (text, mark)
         if log is None:
             import xbmc
             xbmc.log('Kodi iOS own: ' + text, xbmc.LOGINFO)
@@ -170,7 +207,7 @@ class Refusals(object):
             try:
                 with open(target + '.tmp', 'w', encoding='utf-8') as handle:
                     json.dump(data, handle)
-                os.replace(target + '.tmp', target)
+                atomic_replace(target + '.tmp', target)
             except OSError:
                 pass
 
@@ -193,7 +230,7 @@ class Refusals(object):
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with open(target + '.tmp', 'w', encoding='utf-8') as handle:
                 json.dump(data, handle)
-            os.replace(target + '.tmp', target)
+            atomic_replace(target + '.tmp', target)
         except OSError:
             pass
 
@@ -214,6 +251,29 @@ def pick_for_check(items, limit):
             if depth < len(rows) and len(chosen) < limit:
                 chosen.append(str(rows[depth]['torrent_hash']).lower())
     return chosen
+
+
+CHECK_CAP = 9.0        # Windows only: seconds the whole debrid cache check may take (build 152 rerun: Severance 4K waited 30 s for one slow service; the other services answered in 0.4 s)
+
+
+def _capped(call, cap):
+    """call() on a thread, waited for at most `cap` seconds. -> (answered, value). A call that is still running is left to finish by itself (its answer is dropped)."""
+    import threading
+    box = []
+
+    def work():
+        try:
+            box.append(('ok', call()))
+        except Exception as error:   # noqa: BLE001
+            box.append(('error', error))
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    worker.join(max(0.1, cap))
+    if not box:
+        return False, None
+    if box[0][0] == 'error':
+        raise box[0][1]
+    return True, box[0][1]
 
 
 def check(items, pool, log=None, refused=None):
@@ -238,6 +298,7 @@ def check(items, pool, log=None, refused=None):
         except Exception:
             blind = True
     answered = False
+    began = time.monotonic()
     for service in pool:
         if not hashes:
             break
@@ -252,7 +313,22 @@ def check(items, pool, log=None, refused=None):
                 continue
             limit = getattr(client, 'CHECK_LIMIT', 0)
             asked = set(pick_for_check(items, limit)) if limit else set(hashes)
-            hit = ask([h for h in hashes if h in asked]) if limit else ask(hashes)
+            if _os_name.name == 'nt':
+                left = CHECK_CAP - (time.monotonic() - began)
+                if left <= 0.2:
+                    line(log, 'check service=%s outcome=skipped (the check budget of %.0f s is spent)' % (_word(service.name), CHECK_CAP))
+                    blind = True
+                    continue
+                answered_in_time, hit = _capped(lambda: ask([h for h in hashes if h in asked]) if limit else ask(hashes), left)
+                if not answered_in_time:
+                    line(log, 'check service=%s outcome=slow (no answer in %.0f s, rows stay unchecked)' % (_word(service.name), left))
+                    blind = True
+                    for item in items:
+                        if item['cache'] == UNCHECKED:
+                            item['cache'] = UNKNOWN
+                    continue
+            else:
+                hit = ask([h for h in hashes if h in asked]) if limit else ask(hashes)
         except Exception as error:
             line(log, 'check service=%s outcome=error:%s code=%s' % (_word(service.name), type(error).__name__, _word(getattr(error, 'code', ''))))
             blind = True        # a service that could not answer must not let another's "not cached" stand for it
@@ -336,6 +412,49 @@ def speed_key(item):
     return '%s|%s' % (service, str(item.get('site') or item.get('provider') or '').lower())
 
 
+def codec_risk(item, fit=None):
+    """0 plays in hardware, 1 may decode in software, 2 may decode in software at 4K (the stutter case). Windows only (owner-approved recommendation work, 2026-12-14). AV1 is fine
+    when the card is known to decode it (fit['av1'] True, from gpu_probe); unknown counts as no. Hi10P never has hardware decode."""
+    if _os_name.name != 'nt':
+        return 0
+    name = str(item.get('name') or '')
+    av1 = bool(AV1.search(name)) and (fit or {}).get('av1') is not True
+    hi10 = bool(HI10.search(name)) or (bool(BIT10.search(name)) and bool(H264.search(name)) and not H265.search(name))
+    if not (av1 or hi10):
+        return 0
+    return 2 if bucket_of(item.get('quality')) == '4k' else 1
+
+
+def same_release(item, fit=None):
+    """0 when the file is from the release group that last played for this show (fit['last'], from last_release), 1 otherwise; 0 for all when no group is known. Windows only
+    (owner-approved recommendation work, 2026-12-14): between two otherwise equal files the next episode comes from the same encode, so audio, subtitles and picture stay alike."""
+    last = (fit or {}).get('last')
+    if _os_name.name != 'nt' or not last:
+        return 0
+    import last_release
+    return 0 if last_release.group_of(item.get('name')) == last else 1
+
+
+def dv_risk(item):
+    """1 for a Dolby Vision file with no HDR10 layer named. Windows only (owner-approved recommendation work, 2026-12-14): after every file that shows right colours."""
+    name = str(item.get('name') or '')
+    return 1 if _os_name.name == 'nt' and DV_ONLY.search(name) and not HDR10.search(name) else 0
+
+
+def hdr_bonus(item, fit=None):
+    """The HDR / Dolby Vision tiebreak (1, else 0). Windows only: when the display is known not to be in HDR mode (fit['hdr'] is False) there is no bonus, as HDR on an SDR screen needs
+    tone mapping. Unknown (None) and every other system keep the bonus."""
+    if not HDR.search(str(item.get('name') or '')):
+        return 0
+    return 0 if _os_name.name == 'nt' and (fit or {}).get('hdr') is False else 1
+
+
+def low_copy(item):
+    """1 for a cinema or screener copy. Windows only (owner-approved recommendation work, 2026-12-14): such a copy goes after every other source, even one the service must still fetch,
+    and plays only when nothing else exists. Other systems keep the old order."""
+    return 1 if _os_name.name == 'nt' and LOW_COPY.search(str(item.get('name') or '')) else 0
+
+
 def rank_key(item, episode=False, fit=None):
     """Smaller sorts first: cached, then (with a `fit`: files that never opened on this phone last, then ones too heavy for the connection after the lighter ones),
     resolution, then size (a bitrate proxy, capped), then audio and HDR, then the sources that opened fast before, then seeders."""
@@ -346,8 +465,9 @@ def rank_key(item, episode=False, fit=None):
     speed = (fit or {}).get('speed')
     bad = 1 if speed is not None and speed.is_bad(speed_fingerprint(item)) else 0
     learned = -speed.score(speed_key(item), item.get('cache') == CACHED) if speed is not None else 0
-    return (order.get(item.get('cache'), 2), pack, bad, heavy(item, fit) if fit else 0, live_tier(item), -RESOLUTION.get(item.get('quality'), 0), -min(size_gb(item), SIZE_CAP_GB),
-            -(1 if AUDIO.search(name) else 0) - (1 if HDR.search(name) else 0), learned, -(item.get('seeders') or 0))
+    foreign = 1 if FOREIGN.search(name) and not ENGLISH.search(name) else 0
+    return (low_copy(item), order.get(item.get('cache'), 2), pack, bad, foreign, heavy(item, fit) if fit else 0, dv_risk(item), 1 if codec_risk(item, fit) == 2 else 0, live_tier(item), -RESOLUTION.get(item.get('quality'), 0), 1 if codec_risk(item, fit) else 0, same_release(item, fit), -min(size_gb(item), SIZE_CAP_GB),
+            -(1 if AUDIO.search(name) else 0) - hdr_bonus(item, fit), learned, -(item.get('seeders') or 0))
 
 
 HEALTHY_PEERS = 5
@@ -397,15 +517,15 @@ def describe(item):
             'debrid': item.get('cache_service'), 'source': (item.get('cache') or UNKNOWN).upper()}
 
 
-def resolve(ranked, request, token, resolve_fn, cancel=None, clock=time.monotonic, log=None, skip=(), prepare=False, preparing=None, speed=None):
+def resolve(ranked, request, token, resolve_fn, cancel=None, clock=time.monotonic, log=None, skip=(), prepare=False, preparing=None, speed=None, race_seconds=None):
     """Try the best rows in order. Normal pass: cached then unchecked, at most MAX_TRIES, rows known uncached skipped. `prepare=True`: the best row not in
     `skip` that the service must fetch first, once, with the long wait; `preparing(True/False)` tells the caller to show or clear its progress. -> Result."""
     import pick_trace
     import source_contract
     cancel = cancel or (lambda: False)
     if prepare:
-        return _race(ranked, request, token, resolve_fn, cancel, clock, log, skip, preparing, speed)
-    tried, skipped, count, quick = [], 0, 0, 0
+        return _race(ranked, request, token, resolve_fn, cancel, clock, log, skip, preparing, speed, first=race_seconds)
+    tried, skipped, count, quick, codes = [], 0, 0, 0, set()
     for item in ranked:
         if cancel():
             return Result(CANCELED, tried=tried)
@@ -443,6 +563,7 @@ def resolve(ranked, request, token, resolve_fn, cancel=None, clock=time.monotoni
             name += ' code=%s' % _word(error.code)
         if error and type(error).__name__ in ('Problem', 'Busy') and took < QUICK_REFUSAL:
             quick += 1
+            codes.add(getattr(error, 'code', None))
         pick_trace.attempt(dict(describe(item), source='PREPARING' if prepare else describe(item)['source']), name, took, route='own',
                            log=(lambda text: line(log, text.replace('Kodi iOS pick: ', '', 1))))
         if not error:
@@ -453,7 +574,15 @@ def resolve(ranked, request, token, resolve_fn, cancel=None, clock=time.monotoni
         return Result(NONE, why='only_uncached', tried=tried)
     result = Result(FAILED, why='tries=%d' % count, tried=tried)
     result.refused = bool(count >= 2 and quick == count and not prepare)   # every source was answered "no" at once: the service itself is refusing, not these torrents
+    # AllDebrid's NO_SERVER on every try: it refuses calls from a VPN (or data centre) address it has not been told about (PC 2026-12-18, ProtonVPN on: the account check passed,
+    # every stream was refused). The person is told that, instead of "said no".
+    result.blocked = 'NO_SERVER' if (result.refused and codes == {'NO_SERVER'}) else ''
     return result
+
+
+def refusal(result):
+    """The reason to_peers gives for a refused service: 'vpn_blocked' when AllDebrid refused this VPN, else 'service_refused'."""
+    return 'vpn_blocked' if getattr(result, 'blocked', '') == 'NO_SERVER' else 'service_refused'
 
 
 def swarm_tier(item):
@@ -473,16 +602,17 @@ def race_group(ranked, skip=(), width=RACE_WIDTH):
     return group + [i for i in rows if i not in group][:max(0, width - len(group))]
 
 
-def _race(ranked, request, token, resolve_fn, cancel, clock, log, skip, preparing, speed, sleep=time.sleep):
+def _race(ranked, request, token, resolve_fn, cancel, clock, log, skip, preparing, speed, sleep=time.sleep, first=None):
     """The fetch-first pass: up to RACE_WIDTH sources go to the service at once. The first link wins and the others stop; when RACE_SECONDS pass with none ready the result
     is FAILED why=slow_fetch (the caller hands over to peers; the fetches keep going on the service's side). A person's cancel stops everything."""
     import threading
     import pick_trace
+    first = RACE_SECONDS if first is None else first
     group = race_group(ranked, skip)
     if not group:
         return Result(FAILED, why='tries=0')
     stop, lock, done, won, asked, began = threading.Event(), threading.Lock(), [], [], [], clock()
-    line(log, 'prepare state=preparing race=%d limit=%ds first=%ds peers=%s' % (len(group), PREPARE_SECONDS, RACE_SECONDS, ','.join(str(i.get('seeders') or 0) for i in group)))
+    line(log, 'prepare state=preparing race=%d limit=%ds first=%ds peers=%s' % (len(group), PREPARE_SECONDS, first, ','.join(str(i.get('seeders') or 0) for i in group)))
     if preparing:
         preparing(True)
 
@@ -515,7 +645,7 @@ def _race(ranked, request, token, resolve_fn, cancel, clock, log, skip, preparin
                 outcome = 'won'
             elif len(done) >= len(group):
                 outcome = 'failed'
-            elif clock() - began >= RACE_SECONDS:
+            elif clock() - began >= first:
                 outcome = 'slow'
             else:
                 sleep(0.1)
@@ -544,18 +674,18 @@ def _race(ranked, request, token, resolve_fn, cancel, clock, log, skip, preparin
         line(log, 'prepare race won by %s %s %.1fGB after %.1fs (%d of %d finished)' % (item.get('site') or item.get('provider'), item.get('quality'), size_gb(item), clock() - began, len(finished), len(group)))
         return Result(PLAY, url=url, item=item, tried=tried)
     if outcome == 'slow':
-        line(log, 'prepare race: nothing ready after %ds, the fetches go on and the play moves to peers' % RACE_SECONDS)
+        line(log, 'prepare race: nothing ready after %ds, the fetches go on and the play moves to peers' % first)
         return Result(FAILED, why='slow_fetch', tried=tried)
     return Result(FAILED, why='tries=%d' % len(group), tried=tried)
 
 
-def _attempt(ranked, request, token, resolve_fn, cancel, clock, log, preparing, speed):
+def _attempt(ranked, request, token, resolve_fn, cancel, clock, log, preparing, speed, race_seconds=None):
     """The usual way through a ranked list: cached and unchecked rows first, then (only when none started) the best row the service must fetch first."""
     result = resolve(ranked, request, token, resolve_fn, cancel=cancel, clock=clock, log=log, speed=speed)
     if result.kind == FAILED and getattr(result, 'refused', False):
         return result           # the account is refused: fetching a torrent first would only be refused again
     if result.kind in (NONE, FAILED) and result.why != 'no_sources':
-        later = resolve(ranked, request, token, resolve_fn, cancel=cancel, clock=clock, log=log, skip=result.tried, prepare=True, preparing=preparing, speed=speed)
+        later = resolve(ranked, request, token, resolve_fn, cancel=cancel, clock=clock, log=log, skip=result.tried, prepare=True, preparing=preparing, speed=speed, race_seconds=race_seconds)
         if later.kind in (PLAY, CANCELED) or later.why != 'tries=0':
             result = later
     return result
@@ -583,7 +713,7 @@ class _Probe(object):
         self.rows, self.answers, self.threads, self.began = [], {}, [], 0.0
 
 
-def _start_probe(ranked, request, token, probe, pool, log, clock=time.monotonic):
+def _start_probe(ranked, request, token, probe, pool, log, clock=time.monotonic, only=None):
     """Ask the signed-in service, for the best rows of every quality, whether it already holds them: a service that cannot check a hash first (AllDebrid in this app)
     answers `stored already` to the add itself. Runs in the background so the quality sheet is not held; _finish_probe reads the answers."""
     import threading
@@ -591,8 +721,8 @@ def _start_probe(ranked, request, token, probe, pool, log, clock=time.monotonic)
     for item in ranked:
         if item.get('torrent_hash'):
             groups.setdefault(bucket_of(item.get('quality')), []).append(item)
-    chosen = []
-    for depth in range(PROBE_ROWS):
+    chosen = list(only) if only else []
+    for depth in range(0 if only else PROBE_ROWS):
         for key in BUCKETS:
             rows = groups.get(key, [])
             if depth < len(rows) and len(chosen) < PROBE_ROWS:
@@ -719,11 +849,20 @@ def run(request, search_fn, pool, token, resolve_fn, cancel=None, clock=time.mon
     result = None
     if wanted:
         mine = [i for i in ranked if bucket_of(i.get('quality')) == wanted]
+        stored_elsewhere = any(i.get('cache') == CACHED for i in ranked if bucket_of(i.get('quality')) != wanted)
+        unchecked = [i for i in mine if i.get('torrent_hash') and i.get('cache') not in (CACHED, UNCACHED)][:MAX_TRIES]
+        if probe and stored_elsewhere and unchecked and not any(i.get('cache') == CACHED for i in mine):
+            # Stored sources exist but none of the chosen quality, whose rows nobody asked the service about: ask the best few together now (about a second) instead of
+            # waiting 8 s on each in turn (PC log 2026-12-12: 3 x 8.4 s). Rows it does not hold go straight to the fetch race.
+            late = _start_probe(ranked, request, token, probe, pool, log, only=unchecked)
+            if late:
+                ranked = _finish_probe(late, ranked, pool, log, request, fit, clock)
+                mine = [i for i in ranked if bucket_of(i.get('quality')) == wanted]
         line(log, 'quality wanted=%s rows=%d' % (wanted, len(mine)))
         if mine:
-            result = _attempt(mine, request, token, resolve_fn, cancel, clock, log, preparing, speed)
+            result = _attempt(mine, request, token, resolve_fn, cancel, clock, log, preparing, speed, race_seconds=RACE_STORED_SECONDS if stored_elsewhere else None)
             if getattr(result, 'refused', False):
-                return to_peers('chosen quality')
+                return to_peers('chosen quality', refusal(result))
             if result.why == 'slow_fetch':
                 # The chosen quality is only on the service's slow path. A source of another quality that the service already holds plays at once instead of waiting on peers;
                 # the fetch of the chosen one goes on, so it is stored for next time (PC log 2026-12-12: 720p picked, every 720p row unstored, cached 1080p sat unused).
@@ -740,7 +879,7 @@ def run(request, search_fn, pool, token, resolve_fn, cancel=None, clock=time.mon
     if ranked:
         result = _attempt(ranked, request, token, resolve_fn, cancel, clock, log, preparing, speed)
         if getattr(result, 'refused', False):
-            return to_peers('all qualities')
+            return to_peers('all qualities', refusal(result))
         if result.why == 'slow_fetch':
             return to_peers('still fetching', 'slow_fetch')
     if result is None:

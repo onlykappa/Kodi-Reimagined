@@ -6,6 +6,7 @@ import threading
 import time
 
 MODULES = ('sports_game_page', 'sports_game_detail', 'sports_game', 'sports_match', 'sports_opening')
+DESK_MODULES = ('sports_espn', 'sports_logos', 'sports_leagues', 'sports_edit', 'sports_upcoming', 'sports_league_desk', 'sports_live')   # the Windows pages one tap from the home
 _started = set()
 
 
@@ -24,7 +25,7 @@ def start(log=lambda text: None, modules=MODULES, importer=importlib.import_modu
                 importer(name)
             except Exception:
                 failed += 1
-        log('game page modules loaded ahead in %.0f ms%s' % ((time.monotonic() - began) * 1000, '' if not failed else ' (%d not loaded)' % failed))
+        log('%s modules loaded ahead in %.0f ms%s' % ('desktop page' if modules is DESK_MODULES else 'game page', (time.monotonic() - began) * 1000, '' if not failed else ' (%d not loaded)' % failed))
     try:
         thread = threading.Thread(target=work, daemon=True)
         thread.start()

@@ -4,6 +4,7 @@ rank() orders verified torrent candidates for direct streaming (seeders first, a
 for); stream_best() tries them one at a time, each with a bounded wait and a visible "Waiting for peers" state, records each swarm in the shared
 source health so a dead one is not retried until its cooldown ends, stops on cancel, and gives a typed outcome when nothing starts.
 """
+import os
 import re
 import threading
 import time
@@ -24,6 +25,7 @@ SLOW_PROJECTED = 90        # a buffer that would need more than this many more s
 DEAD_WAIT = 12             # a swarm no tracker saw a single peer in (swarm_scan) gets this long to show metadata: the DHT can still find it, but rarely does
 NO_DATA_WAIT = 30          # a swarm that has delivered nothing is dropped after this, even when it is the only one (owner, 2026-12-07: "what happened to 30")
 CONNECTED_WAIT = 30       # peers are connected but no data yet (a VPN without inbound ports is slow to the first piece): this long after the first connection, not after the start
+HANDOFF_WAIT = 45          # Windows: the buffer is full (100 %) but the player has not shown a picture; this long after it filled the hand-over gets to finish (PC log 2026-12-19, NCIS try 4: full at ~15 s, dropped as a 'stall' at ~35 s with the player never opened)
 STALL_WAIT = 20            # a swarm whose buffer stopped growing this long ago is dropped (owner log de77f70f: 52 % then no peers for 40 s)
 HEALTHY_SEEDERS = 5
 HEAVY = re.compile(r'remux|hevc|x265|h\.?265|10[ ._-]?bit|2160p|\b4k\b|\buhd\b', re.I)   # costly for a phone and a VPN without inbound ports
@@ -149,13 +151,24 @@ class Recheck:
         self.stop.set()
 
 
+def _files_list_open():
+    """Windows: True while Kodi shows a list to pick a file from (Elementum's 'Files:' list for a torrent with several videos); the list is closed so it does not stay on screen."""
+    import xbmc
+    if xbmc.getCondVisibility('Window.IsActive(selectdialog)'):
+        xbmc.executebuiltin('Dialog.Close(selectdialog,true)')
+        return True
+    return False
+
+
 class Patience:
     """The wait for one swarm, read on every poll (backup_playback passes elapsed seconds against this limit).
     Data arriving keeps it going; nothing after NO_DATA_WAIT, or a buffer that stopped growing for STALL_WAIT, ends it at once so the next swarm gets its turn."""
-    def __init__(self, home, full, clock=time.monotonic, dead=False, spare=False, better=None, faster=None, ceiling=None):
+    def __init__(self, home, full, clock=time.monotonic, dead=False, spare=False, better=None, faster=None, ceiling=None, files_open=None):
         self.home, self.full, self.clock, self.dead, self.spare, self.better = home, full, clock, dead, spare, better
+        self.files_open = files_open if files_open is not None else (_files_list_open if os.name == 'nt' else None)
+        self.files_seen = False
         self.faster, self.ceiling = faster, ceiling
-        self.began = self.last_pct = self.moved_at = self.connected_at = self.data_at = None
+        self.began = self.last_pct = self.moved_at = self.connected_at = self.data_at = self.full_at = None
         self.pct = 0
 
     def _connected(self):
@@ -170,8 +183,12 @@ class Patience:
         """Why the last answer ended the wait, for one log line."""
         if self.began is None:
             return 'not started'
+        if self.files_seen:
+            return 'opened a file list (a season pack), not one video'
         now = self.clock()
         if self.pct > 0:
+            if self._handing_over():
+                return 'buffer full, the player did not open in %d s' % (now - self.full_at)
             if now - self.moved_at >= STALL_WAIT:
                 return 'buffer stalled at %d %% for %d s' % (self.pct, now - self.moved_at)
             return 'too slow: %d %% in %d s' % (self.pct, now - self.data_at) if self._leave_slow(now) else 'time ran out at %d %%' % self.pct
@@ -183,6 +200,13 @@ class Patience:
             return 'no peers connected after %d s' % (now - self.began)
         return 'no peers or metadata after %d s' % (now - self.began)
 
+    def _files(self):
+        try:
+            self.files_seen = bool(self.files_open())
+        except Exception:
+            self.files_seen = False
+        return self.files_seen
+
     def _pct(self):
         try:
             return int(self.home.getProperty('IOSTorrent.Pct') or 0)
@@ -193,11 +217,19 @@ class Patience:
         now = self.clock()
         if self.began is None:
             self.began = self.moved_at = now
+        if self.files_open is not None and self._files():
+            return 0.001                      # a pack: Elementum asks which file; that question is not progress, so the next version gets its turn. Checked even when the engine
+                                              # already shows data (a film with 11 files showed 81 % while its Files list sat on screen for 20 s, PC 2026-12-20, build 7f0811ea)
         pct = self._pct()
         if pct > self.pct:
             self.pct, self.moved_at = pct, now
             if self.data_at is None:
                 self.data_at = now
+        if os.name == 'nt' and self.pct >= 100 and self.full_at is None:
+            self.full_at = now
+        if self._handing_over_open():
+            # A full buffer is not a stall: Windows gives the hand-over to the player HANDOFF_WAIT seconds (never past the time left).
+            return min(self.ceiling if self.ceiling is not None else self.full, self.full_at - self.began + HANDOFF_WAIT)
         elapsed = now - self.began
         if self.pct <= 0:
             if self.better is not None and elapsed >= SWITCH_AFTER and self.better():
@@ -214,6 +246,13 @@ class Patience:
         if self._leave_slow(now):
             return 0.001
         return max(self.full, min(self.ceiling if self.ceiling is not None else self.full, MOVING_WAIT))     # data is arriving: it keeps its turn
+
+    def _handing_over_open(self):
+        return os.name == 'nt' and self.full_at is not None
+
+    def _handing_over(self):
+        """True when the buffer filled and the hand-over time has run out."""
+        return self._handing_over_open() and self.clock() - self.full_at >= HANDOFF_WAIT
 
     def _leave_slow(self, now):
         """A slow swarm is left only for one with clearly more people; data that is arriving is never thrown away for a guess (owner, 2026-12-08: "don't have it drop if it's working")."""
@@ -236,6 +275,16 @@ def status_text(elapsed, wait):
 def stream_best(candidates, request, playback, home, gate, health=None, force=False, cancel=None, wanted_quality='', clock=time.monotonic, show=None, started=None, dropped=None, note=None, card=None, engine_ok=None, scan=None):
     """-> (candidate, 'playing'). Raises Outcome: empty (nothing viable), canceled, refused (prompt declined), timeout/offline (every try failed)."""
     import flow_trace as trace
+    if os.name == 'nt' and str((request or {}).get('media_type') or '') == 'episode':
+        # PC 2026-12-19: 3 of 4 versions of an episode were season packs; Elementum opened its raw "Files:" list for them and the loop counted that as waiting until time ran out.
+        import peer_download
+        candidates, _limit = peer_download.for_one_episode(list(candidates or ()), log=lambda text: note and note(text))
+    if os.name == 'nt':
+        try:   # the Files: question Elementum asks for a torrent with several videos is answered from this (file_pick, Windows)
+            import file_pick
+            file_pick.publish(home, request)
+        except Exception:
+            pass
     ranked = rank(candidates, wanted_quality, health)[:MAX_TRIES]
     trace.mark('p2p', 'ranked', tries=len(ranked), of=len(candidates), wanted=wanted_quality or '-')
     if not ranked:

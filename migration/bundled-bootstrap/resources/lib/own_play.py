@@ -1,5 +1,7 @@
 """Kodi side of the own movie pipeline: read the plugin URL, run own_pipeline, hand the link to Kodi, so TMDb Helper, Trakt and Continue Watching see a normal play.
 Words shown to the person never name a source. `deps` lets the desktop rig replace the network pieces (search, services, resolver, peer stream) and nothing else."""
+from file_lock import replace as atomic_replace
+import os as _os_name
 import time
 import urllib.parse
 
@@ -21,6 +23,8 @@ def fallback(values):
 def no_service_text(why, vpn, has_key):
     """The notification when no streaming service can play the title and peers are offered. Owner log 3666521a: "a VPN is needed" showed with a VPN on, because the text ignored the VPN check
     the torrent prompt uses (ISSUE-698). `vpn` is vpn_hint's state: tunnel, direct or unknown."""
+    if why == 'vpn_blocked':      # AllDebrid NO_SERVER on every try (own_pipeline.refusal): the VPN, not the account or the title
+        return 'AllDebrid blocks this VPN. Allow it at alldebrid.com/vpn, or turn the VPN off to stream through AllDebrid.'
     head = ('Your streaming service is still fetching this' if why == 'slow_fetch' else
             'Your streaming service said no' if why == 'service_refused' else
             ('No streaming service is signed in' if not has_key else 'No streaming service could play this'))
@@ -29,6 +33,16 @@ def no_service_text(why, vpn, has_key):
     if vpn == 'direct':
         return head + '. A VPN is needed to stream from peers'
     return head + '. Use a VPN to stream from peers'
+
+
+def no_service_notice(why, vpn, has_key, windows=None, say=None):
+    """The "no streaming service ... peers" notification. Windows (owner, 2026-12-19): not shown, the peer card and the VPN card that follow say what is happening (the toast was a plain Kodi
+    banner over the tab bar, cut off, and its VPN advice read the phone's hint, which cannot tell on a PC). The one about AllDebrid blocking the VPN is different advice and stays."""
+    on_pc = (_os_name.name == 'nt') if windows is None else windows
+    if on_pc and why != 'vpn_blocked':
+        return False
+    (say or tell)(no_service_text(why, vpn, has_key))
+    return True
 
 
 def default_kick(deps):
@@ -194,6 +208,14 @@ def play_item(url, values, offset=0):
             item.setContentLookup(False)
         except Exception:
             pass
+    if _os_name.name == 'nt' and str(url).lower().startswith(('http://', 'https://')) and not str(url).startswith('http://127.0.0.1'):
+        try:      # a direct link on Windows (owner-approved speed work, 2026-12-14): Kodi asks the host "what type are you" before it starts the player, about 1.1 s with a debrid host.
+            # It skips that when the item has a video type and no lookup; application/octet-stream is thrown away and asked again, so a real one is set. The stream's own answer still wins
+            # when it opens, so the demuxer is unchanged.
+            item.setContentLookup(False)
+            item.setMimeType('video/x-matroska')
+        except Exception:
+            pass
     tag = item.getVideoInfoTag()
     episode = values.get('type') == 'episode'
     tag.setMediaType('episode' if episode else 'movie')
@@ -245,7 +267,47 @@ class Preparing(object):
             self.box = None
 
 
-def connection_fit(request):
+def start_runtime_lookup(values):
+    """-> (thread, box). Windows (owner-approved recommendation work, 2026-12-14): the film's or the episode's real length from TMDb, read beside the search (cached a week), so the
+    bitrate test in the ranking no longer guesses 45 or 110 minutes. box['seconds'] is set when it was found. Other systems: nothing started, the ranking keeps its guess."""
+    box = {}
+    if _os_name.name != 'nt' or not values.get('tmdb'):
+        return None, box
+
+    def work():
+        try:
+            import source_match
+            key = source_match.tmdb_key()
+            if not key:
+                return
+            tmdb = urllib.parse.quote(str(values['tmdb']), safe='')
+            if values.get('type') == 'episode':
+                path = '/tv/%s/season/%d/episode/%d' % (tmdb, int(values.get('season') or 0), int(values.get('episode') or 0))
+            else:
+                path = '/movie/%s' % tmdb
+            minutes = (source_match.tmdb_get(path, {}, key) or {}).get('runtime')
+            if isinstance(minutes, (int, float)) and 5 <= minutes <= 600:
+                box['seconds'] = int(minutes * 60)
+        except Exception:
+            pass
+    import threading
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    return thread, box
+
+
+def display_hdr():
+    """True / False: is the display in HDR mode (Kodi's System.HasHDR / System.SupportsHDR); None when Kodi cannot be asked. Windows only, read once per play."""
+    if _os_name.name != 'nt':
+        return None
+    try:
+        import xbmc
+        return bool(xbmc.getCondVisibility('System.HasHDR') or xbmc.getCondVisibility('System.SupportsHDR'))
+    except Exception:
+        return None
+
+
+def connection_fit(request, runtime=0, last=''):
     """What the ranking knows: how heavy a version may be for this connection (connection_speed, as the version page of Umbrella judged it), and the source-speed memory."""
     import own_pipeline
     limit, speed = 0.0, None
@@ -261,7 +323,19 @@ def connection_fit(request):
         speed = source_speed.open_store()
     except Exception:
         pass
-    return own_pipeline.make_fit(request, limit, speed)
+    fit = own_pipeline.make_fit(request, limit, speed, runtime=runtime)
+    shown = display_hdr()
+    if shown is not None:
+        fit['hdr'] = shown
+    if last and _os_name.name == 'nt':
+        fit['last'] = last      # the release group that last played for this show (last_release)
+    if _os_name.name == 'nt':
+        try:      # gpu_probe's answer ('1' / '0' / '' while unknown): an unknown card counts as one without AV1 hardware decode
+            import xbmcgui
+            fit['av1'] = xbmcgui.Window(10000).getProperty('KodiIOS.GpuAv1') == '1'
+        except Exception:
+            pass
+    return fit
 
 
 def keeper(values):
@@ -315,7 +389,7 @@ def local_poster(url, profile=None, fetch=None, download=True):
         os.makedirs(folder, exist_ok=True)
         with open(target + '.tmp', 'wb') as handle:
             handle.write(data)
-        os.replace(target + '.tmp', target)
+        atomic_replace(target + '.tmp', target)
         names = sorted((os.path.join(folder, n) for n in os.listdir(folder) if n.endswith('.jpg')), key=os.path.getmtime)
         for old in names[:-POSTER_KEEP]:
             os.remove(old)
@@ -333,6 +407,22 @@ def page_art(values, info=None, cached_only=False):
     art = {name: info.get(name, '') for name in ('poster', 'fanart', 'clearlogo')}
     art['poster'] = local_poster(art['poster'], download=not cached_only)
     return art, stream_quality.meta_line(info)
+
+
+def peers_only(profile=None, signed_in=None):
+    """Windows: True when no streaming account (AllDebrid, TorBox) is signed in, so a stream can only come from peers and the quality card is not opened."""
+    import os
+    if os.name != 'nt':
+        return False
+    try:
+        if signed_in is None:
+            import debrid_pick
+            signed_in = debrid_pick.signed_in
+        # Owner 2026-12-21 (build 199): profile_dir() is special://profile, but the keys live in addon_data/service.kodi.ios.bootstrap/, so a signed-in
+        # AllDebrid read as none and every title skipped the quality card. No folder lets each key store use its own (as service.py does).
+        return not signed_in(profile)
+    except Exception:
+        return False
 
 
 def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=None, verb='play', keep=True, seeds=None, dht=None):
@@ -383,7 +473,16 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
         threading.Thread(target=fetch, daemon=True).start()
 
     def choose(ranked):
-        cards = stream_quality.model(ranked, fit() if callable(fit) else fit)
+        # A quality that did not play on the TV (airplay_failed, for the session) is marked and never leads: the same one is not offered first again.
+        failed = set()
+        try:
+            import airplay_failed
+            import xbmcgui
+            failed = airplay_failed.failed_for(xbmcgui.Window(10000), values)
+            ranked = airplay_failed.demote(ranked, failed, own_pipeline.bucket_of)
+        except Exception:
+            failed = set()
+        cards = stream_quality.model(ranked, fit() if callable(fit) else fit, failed)
         if auto:       # board 1: the same card opens at once and says it is picking; Best match plays (no tap needed) and the best fit's box shows the spinner
             sheet = state['sheet']
             if sheet is None:
@@ -486,6 +585,13 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
 def announce(values, result, how):
     """After a start: remember a tapped quality for the season and say which quality plays (short banner)."""
     import stream_quality
+    try:   # which quality is on the screen: a failed send to a TV then knows which version it was (airplay_failed)
+        import airplay_failed
+        import xbmcgui
+        import own_pipeline
+        airplay_failed.note_played(xbmcgui.Window(10000), values, own_pipeline.bucket_of(result.quality))   # the bucket ('4k', '1080p'...): what the chooser's boxes are keyed by
+    except Exception:
+        pass
     try:
         if how.get('how') == 'picked' and result.wanted and result.quality:
             stream_quality.remember(profile_dir(), values, result.quality)
@@ -567,6 +673,11 @@ def cached(url, log=None, route=None):
     and anything that goes wrong gives the link back untouched. `route(url, home, bare=True)` is for tests."""
     import own_pipeline
     if route is None and not CACHE_ROUTE:
+        return url
+    if route is None and _os_name.name == 'nt':
+        # Windows only (item H, PC log 2026-12-14: "hand-over: direct in 0.6 s (file .none, cache service up, route says nothing)" on both opens): the cache never took a link on the PC,
+        # so asking cost 0.6 to 0.7 s of every stream open for nothing. Kodi gets the raw link at once.
+        own_pipeline.line(log, 'hand-over: direct (Windows, no cache route)')
         return url
     began = time.monotonic()
     try:
@@ -678,13 +789,18 @@ def _main(argv, deps=None):
                 xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
     # The quality card opens before anything else is looked up (the TMDb details, the sources): the tap on Stream is answered at once.
     close_sheet, how = (lambda: None), {'how': 'picked', 'sheet': None}
-    if 'choose' not in deps and values.get('action') in ('own_play', 'play'):
+    if 'choose' not in deps and values.get('action') in ('own_play', 'play') and not ({'pool', 'token', 'resolve'} & set(deps)) and peers_only():
+        # Owner 2026-12-20 (PC): with no streaming account the sources can only go to the peers route, so the quality card only flashed before the peer card.
+        own_pipeline.line(deps.get('log'), 'quality card: not opened (no streaming account on this PC, peers only)')
+        deps['choose'] = None       # no quality question: with no service the sources go straight to the peers route (own_pipeline.run)
+    elif 'choose' not in deps and values.get('action') in ('own_play', 'play'):
         try:
             deps['choose'], close_sheet, how = make_chooser(values, lambda: deps.get('fit'), None, deps.get('log'))
             how['begin']()
         except Exception as error:
             own_pipeline.line(deps.get('log'), 'quality card: not opened early (%s)' % type(error).__name__)
     try:
+        runtime_thread, runtime_box = start_runtime_lookup(values) if values.get('action') in ('own_play', 'play') else (None, {})
         request = (own_pipeline.request_from_params(values, enrich=deps.get('enrich', tv_details if values.get('type') == 'episode' else None),
                                                     offset=deps.get('offset', season_offset))
                    if values.get('action') in ('own_play', 'play') else None)
@@ -733,7 +849,16 @@ def _main(argv, deps=None):
             deps['pool'] = debrid_pick.services(alldebrid_token=deps['token'])
         cancel = deps.get('cancel') or xbmc.Monitor().abortRequested
         if 'fit' not in deps:
-            deps['fit'] = connection_fit(request)
+            if runtime_thread is not None:
+                runtime_thread.join(1.5)      # the lookup ran beside the search; a slow TMDb only costs the guess
+            last = ''
+            if _os_name.name == 'nt' and values.get('type') == 'episode':
+                try:
+                    import last_release
+                    last = last_release.get(profile_dir(), values.get('tmdb'))
+                except Exception:
+                    last = ''
+            deps['fit'] = connection_fit(request, runtime=runtime_box.get('seconds', 0), last=last)
         stop = cancel
 
         def cancel():       # the picture is not wanted any more: Kodi is quitting, or Back / Cancel on the quality sheet while a source is being found
@@ -760,6 +885,12 @@ def _main(argv, deps=None):
         result = own_pipeline.Result(own_pipeline.FAILED, why='error')
     if result.kind == own_pipeline.PLAY:
         announce(values, result, how)
+        if _os_name.name == 'nt' and values.get('type') == 'episode' and result.item:
+            try:      # the release group that plays now is preferred for the next episode of this show (last_release)
+                import last_release
+                last_release.put(profile_dir(), values.get('tmdb'), result.item.get('name'))
+            except Exception:
+                pass
         done(result.url, remember(values, deps.get('log')))
         (deps.get('linger') or linger)(how, close_sheet, deps.get('log'))      # the card keeps saying Opening… until the picture is up (owner, build 1098: it jumped back to the show page)
         return result
@@ -770,7 +901,7 @@ def _main(argv, deps=None):
             state = vpn_hint.current(cache_tune.local_address, cache_tune.interfaces)['state']
         except Exception:
             state = 'unknown'
-        tell(no_service_text(getattr(result, 'why', ''), state, bool(deps.get('token'))))
+        no_service_notice(getattr(result, 'why', ''), state, bool(deps.get('token')))
         peers = deps.get('peers')
         if peers is None:
             import provider_fallback_hooks

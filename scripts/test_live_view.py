@@ -101,3 +101,12 @@ class Edit(unittest.TestCase):
   self.assertEqual([c['display'] for c in lv.search(cat['channels'],'cn')],['CNN','CNN Turk']);self.assertEqual(lv.search(cat['channels'],'zzz'),[]);self.assertEqual(lv.search(cat['channels'],''),[])
 
 if __name__=='__main__':unittest.main()
+
+
+class PushRecent(unittest.TestCase):
+    def test_newest_first_each_once_and_three_at_most(self):
+        import live_view as lv
+        self.assertEqual(lv.push_recent([], 'a'), ['a'])
+        self.assertEqual(lv.push_recent(['a', 'b'], 'b'), ['b', 'a'])
+        self.assertEqual(lv.push_recent(['a', 'b', 'c'], 'd'), ['d', 'a', 'b'])
+        self.assertEqual(lv.push_recent('junk', 'x'), ['x'])

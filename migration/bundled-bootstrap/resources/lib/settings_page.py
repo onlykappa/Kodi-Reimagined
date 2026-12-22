@@ -1143,8 +1143,8 @@ def status_mark(p,x,y,w,key,align='right'):
 
 def providers_page(p):
  """portrait/IOSProviders.xml for providers_page.py. Properties: tab (streaming|sports), lead, n.total / n.working / n.attention / n.unchecked, foot, running, run.title / run.note / run.bar (0-10),
- count, and for each slot N (1-%d) prov.N.head (a group heading, no row) or prov.N.name / .sub / .initial / .tint / .status / .tone / .pos (only|first|mid|last). Buttons: 9101/9102 the tabs, 9611+ a provider, 9620 Check all,
- 9621 Stop checking, 9001 back. Nothing is drawn for a value that is not set."""%PROV_SLOTS
+ count, and for each slot N (1-%d) prov.N.head (a group heading, no row) or prov.N.name / .sub / .initial / .tint / .status / .tone / .pos (only|first|mid|last). Buttons: 9101/9102 the tabs, 9611+ a provider, 9690 Check all,
+ 9691 Stop checking, 9001 back. Nothing is drawn for a value that is not set."""%PROV_SLOTS
  w=p.WIDTH-2*p.SIDE;h=PROV_ROW;P=lambda k:'$INFO[Window().Property(%s)]'%k;M=p.MEDIA;tile=100;x=p.SIDE+PAD+tile+34
  running='!String.IsEmpty(Window().Property(running))';idle='String.IsEmpty(Window().Property(running))'
  def shape(cond_pos):
@@ -1173,8 +1173,8 @@ def providers_page(p):
             p.image(p.SIDE+PAD,104,max(16,(w-2*PAD)*k//10),8,M+'white.png',p.ACCENT,'<visible>String.IsEqual(Window().Property(run.bar),%d)</visible>'%k) for k in range(1,11))+
            p.textbox(p.SIDE+PAD,134,w-2*PAD,130,P('run.note'),'p_cap',p.GREY)+'</control>')
  go=('<control type="group"><width>%d</width><height>180</height>'%p.WIDTH+
-     p.pill_button(9620,p.SIDE,16,w,128,'Check all',[('','noop')],'primary',extra='<visible>%s</visible>'%idle)+
-     p.pill_button(9621,p.SIDE,16,w,128,'Stop checking',[('','noop')],'glass',extra='<visible>%s</visible>'%running)+'</control>')
+     p.pill_button(9690,p.SIDE,16,w,128,'Check all',[('','noop')],'primary',extra='<visible>%s</visible>'%idle)+
+     p.pill_button(9691,p.SIDE,16,w,128,'Stop checking',[('','noop')],'glass',extra='<visible>%s</visible>'%running)+'</control>')
  head=('<control type="group"><width>%d</width><height>230</height>'%p.WIDTH+p.label(p.SIDE+PAD,0,p.WIDTH-2*(p.SIDE+PAD),130,'Providers','p_large',p.WHITE,'left','<scroll>false</scroll>')+
        p.label(p.SIDE+PAD,120,p.WIDTH-2*(p.SIDE+PAD),70,P('lead'),'p_sub',p.GREY,'left','<scroll>false</scroll>')+'</control>')
  built=('<control type="group"><width>%d</width><height>80</height>'%p.WIDTH+p.label(p.SIDE+PAD,0,w,70,P('list.title'),'p_cap',p.GREY,'left')+

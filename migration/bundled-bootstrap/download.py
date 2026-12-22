@@ -38,7 +38,11 @@ def run():
   home=xbmcgui.Window(10000)
   if on:busy_hold.hold(home);xbmc.executebuiltin('ActivateWindow(busydialognocancel)')
   else:busy_hold.release(home);xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
+ if not path:   # the PC's Download button handed over an empty path (07:45 test, 'no TMDb id' on a show that has one): read it from the page instead
+  path=xbmc.getInfoLabel('Container(50).ListItem.FolderPath') or xbmc.getInfoLabel('Container.FolderPath')
+ if not values.get('title'):values['title']=xbmc.getInfoLabel('Container(50).ListItem.TVShowTitle') or xbmc.getInfoLabel('ListItem.TVShowTitle') or ''   # the heading names the show
  tmdb,season,episode=dl.ids(kind,path,values)
+ if not tmdb:xbmc.log('Kodi iOS download: no TMDb id (kind %s, listitem %s, path %r, arguments %s)'%(kind,item is not None,path[:120],sorted(args)),xbmc.LOGWARNING)
  if not tmdb:dialog.ok('Download','This item has no TMDb id, so Elementum cannot look it up.');return
  if kind=='tvshow':
   # ISSUE-162: the iPhone keyboard, not the skin's number pad.
@@ -54,7 +58,7 @@ def run():
   heading='%s \u00b7 Season %s'%(values.get('title') or 'Download',season)
   try:
    import choice_sheet
-   pick=choice_sheet.choose({'heading':heading,'rows':[{'label':n.replace('[B]','').replace('[/B]',''),'detail':d} for n,d in rows]},xbmcgui=xbmcgui)
+   pick=choice_sheet.choose({'heading':values.get('title') or 'Download','sub':'Season %s'%season,'rows':[{'label':n.replace('[B]','').replace('[/B]',''),'detail':d} for n,d in rows]},xbmcgui=xbmcgui)
   except Exception as error:
    xbmc.log('Kodi iOS download: season sheet unavailable (%s)'%type(error).__name__,xbmc.LOGWARNING)
    pick=dialog.select(heading,[xbmcgui.ListItem(label=n,label2=d) for n,d in rows])

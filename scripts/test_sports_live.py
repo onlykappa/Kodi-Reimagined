@@ -2,6 +2,7 @@
 import calendar
 import copy
 import importlib.util
+import os
 import re
 import sys
 import unittest
@@ -95,9 +96,14 @@ class Grouping(unittest.TestCase):
     def test_one_card_per_league_in_the_providers_order(self):
         games = [self.game('NBA', 1, start=300), self.game('NFL', 1, start=100), self.game('NBA', 2, start=200)]
         p, _ = props(games, 'All')
-        self.assertEqual([p['g.%d.id' % n] for n in (1, 2, 3)], ['NBA-1', 'NBA-2', 'NFL-1'])   # the league of the first game leads; the order inside a league is kept
-        self.assertEqual([p['g.%d.pos' % n] for n in (1, 2, 3)], ['first', 'last', 'only'])
-        self.assertEqual((p['g.1.gn'], p['g.1.gc'], p['g.2.gn'], p['g.3.gn'], p['g.3.gc']), ('NBA', '2 games', '', 'NFL', '1 game'))
+        if os.name == 'nt':   # Windows (02e28c83): leagues by earliest start, games by start then id
+            self.assertEqual([p['g.%d.id' % n] for n in (1, 2, 3)], ['NFL-1', 'NBA-2', 'NBA-1'])
+            self.assertEqual([p['g.%d.pos' % n] for n in (1, 2, 3)], ['only', 'first', 'last'])
+            self.assertEqual((p['g.1.gn'], p['g.1.gc'], p['g.2.gn'], p['g.2.gc'], p['g.3.gn']), ('NFL', '1 game', 'NBA', '2 games', ''))
+        else:
+            self.assertEqual([p['g.%d.id' % n] for n in (1, 2, 3)], ['NBA-1', 'NBA-2', 'NFL-1'])   # the league of the first game leads; the order inside a league is kept
+            self.assertEqual([p['g.%d.pos' % n] for n in (1, 2, 3)], ['first', 'last', 'only'])
+            self.assertEqual((p['g.1.gn'], p['g.1.gc'], p['g.2.gn'], p['g.3.gn'], p['g.3.gc']), ('NBA', '2 games', '', 'NFL', '1 game'))
         p, _ = props(games[:1], 'All'); self.assertEqual(p['g.1.pos'], 'only')
 
     def test_progress_and_three_digit_scores(self):
@@ -266,7 +272,7 @@ class Page(unittest.TestCase):
         read = set(re.findall(r'Window\(\)\.Property\(([\w.]+)\)', self.xml))
         given = set(props()[0]) | set(props([])[0]) | set(ctl.ERROR)
         self.assertEqual(sorted(read - given), [])
-        self.assertEqual(sorted(k for k in given if k.startswith('g.') and k not in read and not k.endswith('.id') and not k.endswith('h.name')), [])   # the card's id is what a tap reads   # nothing is set that is never drawn
+        self.assertEqual(sorted(k for k in given if k.startswith('g.') and k not in read and not k.endswith('.id') and not k.endswith('h.name') and not k.endswith(('.code', '.src', '.srcok'))), [])   # code/src/srcok: drawn by the Windows page only   # the card's id is what a tap reads   # nothing is set that is never drawn
 
     def test_kodi_condition_rules(self):
         for cond in re.findall(r'<visible[^>]*>(.*?)</visible>', self.xml):
@@ -352,6 +358,18 @@ class FirstFrame(unittest.TestCase):
         self.assertEqual(asked, [ctl._offline])             # never the network
         self.assertEqual(page.p.get('state'), 'ok');self.assertTrue(page.drawn)
         self.assertTrue(page.p.get('g.1.id'))
+        self.assertFalse(hasattr(page, 'getControl'))       # no control is asked for before the window opens (PC #137: 30 "Non-Existent Control" lines)
+        self.assertEqual(page.bars_pending.get('g.1.id'), page.p.get('g.1.id'))   # onInit fills the bars from these
+
+    def test_on_init_fills_the_bars_once(self):
+        import inspect
+        source = inspect.getsource(ctl)
+        start = source.index('def onInit(self):')
+        body = source[start:source.index('self.busy = threading.Lock()', start)]
+        self.assertIn("lp.fill_bars(self, pending)", body)
+        self.assertIn("self.bars_pending = None", body)
+        first = inspect.getsource(ctl.first_frame)
+        self.assertNotIn('fill_bars', first.split('"""')[2])
 
     def test_nothing_saved_leaves_the_page_to_the_normal_load(self):
         page = self.Page()

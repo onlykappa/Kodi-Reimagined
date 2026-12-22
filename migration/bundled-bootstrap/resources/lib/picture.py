@@ -199,6 +199,8 @@ def own_pictures(data):
 
 def builtin(value):
     """DEC-039 V2: the Kodi built-in that sets the picture's saturation (Kodi r32, kodi-21.3-portrait.patch)."""
+    if os.name == 'nt':   # Windows Kodi has no such built-in: the Windows service sets a colour look-up table instead (service.kodi.windows.bootstrap/saturation.py)
+        return 'RunScript(service.kodi.windows.bootstrap,saturation,%d)' % clamp_saturation(value)
     return 'SetVideoSaturation(%d)' % clamp_saturation(value)
 
 

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Windows Accounts: Subtitles under Optional</title>
+<!-- MOCKUP (evidence class: mockup, docs/design/APPLE-UI-POLICY.md section 9). Not a render of Kodi. Owner, 2026-12-13: "make a mockup of a new settings page and have subtitles be under account and sign in and stuff, Subtitles can be under Trakt for the sign in, under optional since you don't need subtitles".
+Same tokens as the app: BG black, SURFACE 1C1C1E, SURFACE2 2C2C2E, GREY 60 %, blue 4FA8FF for text and 0A84FF for fills, green 30D158. Desktop canvas 1920 x 1080 drawn at 50 %. Rows are the Windows Accounts page's rows (68 high, 72 margin, section headings in capitals). Every string is the one the app would use. Nothing is cut off. -->
+<style>
+:root{--grey:rgba(235,235,245,.6);--sep:rgba(235,235,245,.14);--blue:#4fa8ff;--fill:#0a84ff;--s1:#1c1c1e;--s2:#2c2c2e;--green:#30d158}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a0b;color:#fff;font-family:Inter,system-ui,sans-serif;padding:32px 20px 64px}
+.intro,.board{max-width:1000px;margin:0 auto}
+.mk{display:inline-block;background:#ffd60a;color:#000;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;margin-bottom:10px}
+h1{font-size:30px;font-weight:800;margin-bottom:8px}.intro p{color:#b4b4ba;font-size:15px;line-height:1.5}
+.n{color:var(--blue);font-size:12px;font-weight:700;letter-spacing:.06em;margin-top:34px}
+.board h2{font-size:18px;margin:2px 0 4px}.cap{color:var(--grey);font-size:13px;line-height:1.5;margin:8px 0 0}.cap b{color:#fff}
+.win{position:relative;width:960px;height:540px;background:#000;border-radius:10px;overflow:hidden;box-shadow:inset 0 0 0 1px #2a2a2d;margin-top:10px}
+.top{position:absolute;left:36px;top:14px;display:flex;align-items:center;gap:14px}
+.back{font-size:22px;color:var(--blue);font-weight:700;width:40px}
+.top h3{font-size:25px;font-weight:800}
+.list{position:absolute;left:36px;right:36px;top:64px}
+.hd{font-size:11px;font-weight:700;letter-spacing:.07em;color:var(--grey);padding:0 12px;height:22px;display:flex;align-items:center;margin-top:10px}
+.hd:first-child{margin-top:0}
+.card{background:var(--s1);border-radius:13px;overflow:hidden}
+.row{height:34px;display:flex;align-items:center;padding:0 12px;gap:12px;border-top:1px solid var(--sep)}
+.row:first-child{border-top:0}
+.tile{width:21px;height:21px;border-radius:6px;flex:none}
+.row b{font-size:13.5px;font-weight:600;flex:none;width:130px}
+.row .st{flex:1;color:var(--grey);font-size:12.5px}
+.row .st.ok{color:var(--green)}
+.act{color:var(--blue);font-size:12.5px;font-weight:600;white-space:nowrap}
+.chev{color:var(--grey);font-size:15px}
+.tag{font-size:9.5px;font-weight:700;letter-spacing:.05em;color:var(--grey);background:var(--s2);border-radius:5px;padding:2px 6px}
+.foot{position:absolute;left:48px;bottom:12px;color:var(--grey);font-size:12px}
+.focus{box-shadow:inset 0 0 0 2px var(--fill);background:#242426}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.62)}
+.sheet{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;background:var(--s1);border-radius:20px;padding:22px 26px 22px}
+.sheet h4{font-size:19px;font-weight:800}.sheet .s{color:var(--grey);font-size:13px;line-height:1.5;margin:6px 0 14px}
+.step{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--sep)}
+.step:first-of-type{border-top:0}
+.num{width:22px;height:22px;border-radius:50%;background:var(--s2);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.step div{font-size:13.5px;line-height:1.4}.step small{display:block;color:var(--grey);font-size:12px;margin-top:2px}
+.field{width:100%;background:var(--s2);border-radius:11px;height:36px;display:flex;align-items:center;padding:0 12px;color:var(--grey);font-size:13px;margin-top:4px}
+.btns{display:flex;gap:10px;margin-top:16px}
+.pill{height:38px;border-radius:19px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13.5px;padding:0 20px}
+.p1{background:#fff;color:#000}.p2{background:var(--s2);color:#fff}
+.note{color:var(--grey);font-size:11.5px;line-height:1.4;margin-top:12px}
+.two{display:flex;gap:20px;flex-wrap:wrap}
+
+.fr{position:absolute;inset:0}.fl{position:absolute;left:56px;top:120px;width:360px}
+.mark{width:54px;height:54px;border-radius:14px;background:var(--fill);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:26px}
+.fl h3{font-size:34px;margin-top:22px}.fl p{color:var(--grey);font-size:14px;line-height:1.5;margin:8px 0 22px}
+.fr2{position:absolute;left:470px;right:48px;top:56px}
+.fr2 .hd{margin-top:14px}.fr2 .row{height:46px}.fr2 .row b{width:auto;flex:1}
+.fr2 .row small{display:block;color:var(--grey);font-size:11.5px;font-weight:400;margin-top:1px}
+.skip{color:var(--grey);font-size:13px;text-align:center;width:200px;margin-top:14px}
+</style></head><body>
+<div class="intro">
+<div class="mk">MOCKUP · not a Kodi render</div>
+<h1>Windows Accounts: Subtitles under Optional</h1>
+<p>The first screen after install is Board 0. Subtitles are not needed to watch, so they get their own small section at the bottom of Accounts, headed OPTIONAL, together with Trakt. The sign-in is a short sheet: open the key page, copy the key, paste it once. Nothing happens at launch and nothing nags.</p>
+</div>
+
+<div class="board">
+<div class="n">BOARD 0</div><h2>First launch: Set up Kodi (the first screen after install)</h2>
+<div class="win"><div class="fr">
+ <div class="fl"><div class="mark">K</div><h3>Set up Kodi</h3>
+  <p>Two things are recommended: a place for your library and a streaming account. The rest is optional and can wait.</p>
+  <div class="pill p1" style="width:200px">Sign in to Google Drive</div>
+  <div class="skip">Skip for now</div></div>
+ <div class="fr2">
+  <div class="hd">RECOMMENDED</div>
+  <div class="card">
+   <div class="row focus"><span class="tile" style="background:#1a9e5c"></span><b>Google Drive<small>Your media library</small></b><span class="act">Sign in ›</span></div>
+   <div class="row"><span class="tile" style="background:#e8a317"></span><b>Streaming<small>AllDebrid or TorBox</small></b><span class="act">Add ›</span></div>
+  </div>
+  <div class="hd">OPTIONAL</div>
+  <div class="card">
+   <div class="row"><span class="tile" style="background:#ed1c24"></span><b>Trakt<small>History and picks</small></b><span class="act">Sign in ›</span></div>
+   <div class="row"><span class="tile" style="background:#5e5ce6"></span><b>Subtitles<small>A free key, copied once</small></b><span class="act">Add key ›</span></div>
+   <div class="row"><span class="tile" style="background:#30b0c7"></span><b>Notifications<small>Episodes, games and downloads</small></b><span class="act">Try it ›</span></div>
+  </div>
+ </div></div></div>
+<p class="cap"><b>Reused:</b> the existing Set up Kodi page (two panes: mark, title, note and the white button on the left, one card of steps on the right; the same Skip for now). <b>Changed:</b> four equal steps become two groups. RECOMMENDED holds Google Drive and Streaming. OPTIONAL holds Trakt, Subtitles and Notifications (on the PC a Windows notice needs no permission, so the row sends a test notice). The white button always names the next recommended step, then reads Done. Each step shows a green check when finished. Nothing optional blocks Done.</p>
+
+<div class="n">BOARD 1</div><h2>Accounts, with the new Optional section</h2>
+<div class="win">
+ <div class="top"><span class="back">‹</span><h3>Accounts</h3></div>
+ <div class="list">
+  <div class="hd">STREAMING</div>
+  <div class="card">
+   <div class="row"><span class="tile" style="background:#e8a317"></span><b>AllDebrid</b><span class="st ok">Signed in</span><span class="act">Manage</span></div>
+   <div class="row"><span class="tile" style="background:#3fb950"></span><b>TorBox</b><span class="st">Not signed in</span><span class="act">Sign in</span></div>
+  </div>
+  <div class="hd">STORAGE &amp; HISTORY</div>
+  <div class="card">
+   <div class="row"><span class="tile" style="background:#1a9e5c"></span><b>Google Drive</b><span class="st ok">1 account</span><span class="act">Manage</span></div>
+  </div>
+  <div class="hd">OPTIONAL</div>
+  <div class="card">
+   <div class="row"><span class="tile" style="background:#ed1c24"></span><b>Trakt</b><span class="st">Not signed in. History and picks</span><span class="act">Sign in</span></div>
+   <div class="row focus"><span class="tile" style="background:#5e5ce6"></span><b>Subtitles</b><span class="st">No key yet. Videos play without subtitles</span><span class="act">Add key</span></div>
+  </div>
+ </div>
+ <div class="foot">Trakt and Subtitles are optional. Add them when you want them.</div>
+</div>
+<p class="cap"><b>Reused:</b> the Accounts page's section heading, 68-high row, tile, status text and blue action. <b>New:</b> one section, OPTIONAL, with two rows: Trakt (moved here from Storage &amp; History) and Subtitles. The row shows what is missing in plain words, not "NOT SET".</p>
+
+<div class="n">BOARD 2</div><h2>Add key: one short sheet (opened by Add key, or by Download and apply in the player with no key)</h2>
+<div class="win"><div class="dim"></div>
+ <div class="sheet">
+  <h4>Add a subtitle key</h4>
+  <div class="s">A free SubDL key lets Kodi find subtitles for what you watch. You do this once.</div>
+  <div class="step"><span class="num">1</span><div>Open the key page<small>Sign up or sign in on subdl.com, then open API.</small></div></div>
+  <div class="step"><span class="num">2</span><div>Copy your key<small>It is a long line of letters and numbers.</small></div></div>
+  <div class="step"><span class="num">3</span><div>Paste it here<small>Ctrl+V works.</small><div class="field">Paste your SubDL key</div></div></div>
+  <div class="btns"><span class="pill p1">Open key page</span><span class="pill p2">Save key</span><span class="pill p2">Not now</span></div>
+  <div class="note">Your key stays on this PC. It is never written to the log or the exported log.</div>
+ </div>
+</div>
+<p class="cap"><b>Why not automatic:</b> SubDL has no "sign in and link" step, so the key has to be copied once. The sheet makes that three plain steps. Open key page opens the browser. Esc or Not now closes it with nothing changed.</p>
+
+<div class="n">BOARD 3</div><h2>After saving, and the other states of the row</h2>
+<div class="two">
+<div class="win" style="width:470px;height:210px"><div class="list" style="top:16px;left:18px;right:18px">
+ <div class="hd">OPTIONAL</div><div class="card"><div class="row"><span class="tile" style="background:#5e5ce6"></span><b>Subtitles</b><span class="st ok">SubDL key saved</span><span class="act">Manage</span></div></div>
+ <div class="cap" style="margin:10px 12px 0">Saved. Download and apply in the player now works.</div></div></div>
+<div class="win" style="width:470px;height:210px"><div class="list" style="top:16px;left:18px;right:18px">
+ <div class="hd">OPTIONAL</div><div class="card"><div class="row"><span class="tile" style="background:#5e5ce6"></span><b>Subtitles</b><span class="st">Two keys saved</span><span class="act">Manage</span></div></div>
+ <div class="cap" style="margin:10px 12px 0">Manage: change a key, remove it, or add the OpenSubtitles key as a second source.</div></div></div>
+</div>
+<p class="cap"><b>Open decisions for the owner:</b> (1) keep OpenSubtitles as a second key under Manage, or drop it so there is one key only; (2) show the Optional section at first-run setup as a skippable line, or only here.</p>
+</div>
+</body></html>

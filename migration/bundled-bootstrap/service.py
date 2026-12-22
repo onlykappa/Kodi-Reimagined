@@ -485,7 +485,7 @@ def run():
   # Before generation, so the rebuilt menus include Drive/recovery in the gear menu.
   stage('phone_menus');update_nodes(profile);phone_defaults(lambda id:xbmc.getInfoLabel('Skin.String('+id+')'),invoke)
   skin=Path(xbmcvfs.translatePath('special://skin/')).resolve()
-  if skin.name!=FUSE or not skin.is_relative_to(home):raise RuntimeError('Writable Fuse path not selected')
+  if skin.name!=FUSE or home not in (skin,)+tuple(skin.parents):raise RuntimeError('Writable Fuse path not selected')
   try:   # a phone with no Trakt sign-in gets Home without the Trakt rows from the start, not a second skin reload later (build 971: 401 errors and empty rows)
    import trakt_rows,setup_state
    trakt_rows.sync(profile,setup_state.trakt_state(xbmc,xbmcaddon)[0])
@@ -529,7 +529,7 @@ def run():
      else:raise RuntimeError('Writable skin did not load after rescan')
    xbmc.log('Kodi iOS startup: skin rescan and reload took %.3fs'%(time.monotonic()-rescan_begun),xbmc.LOGINFO)
   home=Path(xbmcvfs.translatePath('special://home/')).resolve()
-  if not profile.is_relative_to(home):raise RuntimeError('Profile is outside the app home')
+  if home not in (profile,)+tuple(profile.parents):raise RuntimeError('Profile is outside the app home')
   # Completed installations bypass initialization, so update their writable descriptor independently.
   try:
    if brand_writable_skin(home):invoke('UpdateLocalAddons')
@@ -1052,9 +1052,11 @@ def run():
      xbmcgui.Dialog().notification('AirPlay',airplay.SLOW_TEXT,xbmcgui.NOTIFICATION_WARNING,10000)
    import airplay_recover
    def cast_stuck(position):
+    airplay.settle(xbmcgui.Window(10000))
     notices.note('problem','AirPlay: the TV is not receiving',airplay_recover.TEXT)
     xbmcgui.Dialog().notification('AirPlay',airplay_recover.TEXT,xbmcgui.NOTIFICATION_WARNING,10000)
    def cast_dropped(position):
+    airplay.settle(xbmcgui.Window(10000))
     notices.note('problem','AirPlay: the TV connection dropped',airplay_recover.RECONNECT_FAILED)
     xbmcgui.Dialog().notification('AirPlay',airplay_recover.RECONNECT_FAILED,xbmcgui.NOTIFICATION_WARNING,10000)
    def cast_reconnecting(position,number):
@@ -1300,6 +1302,12 @@ def drive_uploads(monitor,home,profile):
    try:
     def done(job):
      remember_shows([job])
+     if os.name=='nt':   # PC: "download finished" as a Windows notice (native_notify is the PC's own sender here)
+      try:
+       import native_notify
+       name=str(job.get('title') or job.get('name') or job.get('file') or 'Your download')
+       native_notify.send('Download finished',name[:120]+' is on Google Drive.',0,native_notify.ident_for('download-done',name))
+      except Exception:pass
      try:   # DEC-047 board D: a Better Version saved; the old file goes to Drive's Trash
       import better_version,drivelibrary
       better_version.finished(profile,job,lambda i:drivelibrary.trash(drive,i),lambda ids:prepare_downloads.forget(profile,ids),
@@ -1367,6 +1375,33 @@ def drive_uploads(monitor,home,profile):
     drive_health.update(ok=False,error="Can't reach Google Drive")
     diagnostics.log_exception(xbmc,'library_lists',error)
  threading.Thread(target=defer(25,library_lists),daemon=True).start()
+ # PC #119 hot fix 5 (Windows only): posters of new Drive titles were grey until the Library page had been open 15 s or more (the page asks TMDb 6 titles per 15 s, and only while
+ # it is open). This fetches them in the background as soon as a title is in the saved Drive lists, so the page opens with its posters. Not while a video plays. The iPhone is unchanged.
+ def library_art_prefetch():
+  import drivelibrary,urllib.request
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  art_path=os.path.join(state_dir,'drive-library-art.json')
+  def get(url):
+   with urllib.request.urlopen(url,timeout=5) as response:return response.read(1024*1024)
+  while not calm.waitForAbort(12):
+   try:
+    if not accounts.get_accounts() or xbmc.Player().isPlayingVideo():continue
+    lib=drivelibrary.load_json(os.path.join(state_dir,'drive-library.json'),{})
+    cache=drivelibrary.load_json(art_path,{});before=dict(cache);began=time.time();asked=0
+    key=drivelibrary.tmdb_key(xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.themoviedb.helper').getAddonInfo('path')))
+    if not key:continue
+    for slot,kind in (('movie:','movie'),('tv:','tv')):
+     for entry in (lib.get(slot) or {}).get('entries') or []:
+      title=entry.get('title') or '';year=(entry.get('year') or '') if kind=='movie' else ''
+      if not title or '%s:%s:%s'%(kind,title.lower(),year) in cache:continue
+      if time.time()-began>30 or xbmc.Player().isPlayingVideo() or calm.waitForAbort(0):break
+      asked+=1;drivelibrary.artwork(kind,title,year,key,cache,get)
+    updates={k:v for k,v in cache.items() if k not in before or before[k]!=v}
+    if updates:
+     latest=drivelibrary.load_json(art_path,{});latest.update(updates);drivelibrary.save_json(art_path,latest)
+     xbmc.log('Kodi iOS Library posters fetched ahead: %d asked, %d stored, %.1f s'%(asked,len(updates),time.time()-began),xbmc.LOGINFO)
+   except Exception as error:diagnostics.log_exception(xbmc,'library_art_prefetch',error)
+ if os.name=='nt':threading.Thread(target=defer(40,library_art_prefetch),daemon=True).start()
  # Owner (2026-11-25): tapping outside the Resume / Play from beginning menu took them out of the show. One line whenever the page's folder changes, with what was going on (page_watch.py).
  def page_watch_loop():
   import page_watch
@@ -1403,9 +1438,14 @@ def drive_uploads(monitor,home,profile):
  import library_scan,prepare_downloads,work_state
  preparation=None
  def preparation_queue():
-  path=airplay.library_path(xbmcvfs.translatePath('special://xbmc/'))
-  if not path:raise RuntimeError('AirPlay preparation framework is missing')
-  native=prepare_downloads.Native(airplay.load(path))
+  if os.name=='nt':
+   # PC #119: Windows has no native iPhone converter; ffmpeg (packed by scripts/windows_ffmpeg.py) writes a plain MP4 with the index first, which Kodi opens in one read.
+   import windows_convert
+   native=windows_convert.load(xbmcvfs.translatePath,os.path.join(str(profile),'addon_data','service.kodi.ios.bootstrap','prepare-tmp'))
+  else:
+   path=airplay.library_path(xbmcvfs.translatePath('special://xbmc/'))
+   if not path:raise RuntimeError('AirPlay preparation framework is missing')
+   native=prepare_downloads.Native(airplay.load(path))
   # r25 (owner, build 178): "keep our audio only and original if different": Kodi's audio language (or Kodi's own).
   def setting(name):
    try:return json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc':'2.0','id':1,'method':'Settings.GetSettingValue','params':{'setting':name}}))).get('result',{}).get('value','')
@@ -1428,15 +1468,32 @@ def drive_uploads(monitor,home,profile):
     download_file=lambda *args:prepare_downloads.download(*args,context=tls_context()),
     notify=lambda kind,title,text:notices.add(profile,kind,title,text),stream=stream,log=log)
  # Start automatically after 5 s; discover new idle work within 20 s without opening Library status.
- delay=5;last_schedule=None;upload_note=['']
+ delay=5;last_schedule=None;upload_note=[''];windows_listed=[0.0]
  import scan_calm   # a new scan waits for a calm phone (owner log 3d2571b0: it delayed a stream's opening to 17 s and the Sports hub's first frame to 4 s)
  scan_gate=scan_calm.Calm(lambda:xbmc.getCondVisibility('Player.HasMedia'),xbmc.getGlobalIdleTime,time.time)
  def scan_gate_poll():
   while not monitor.waitForAbort(1):scan_gate.poll()
  threading.Thread(target=scan_gate_poll,daemon=True).start()
+ # PC #130: after sign-in this loop never logged again and never scanned, so something in a tick blocks. A watchdog names the line it is stuck on (no data, only file, function and line).
+ tick=[time.time(),threading.get_ident()]
+ def loop_watchdog():
+  import sys,traceback
+  said=0
+  while not monitor.waitForAbort(30):
+   if time.time()-tick[0]<90 or time.time()-said<300:continue
+   frame=sys._current_frames().get(tick[1])
+   if frame is None:continue
+   said=time.time()
+   where=' <- '.join('%s:%s %s'%(os.path.basename(x.filename),x.lineno,x.name) for x in reversed(traceback.extract_stack(frame)[-5:]))
+   log('background loop: no pass for %d s, stuck at %s'%(time.time()-tick[0],where))
+ threading.Thread(target=loop_watchdog,name='kodi-loop-watchdog',daemon=True).start()
  while not monitor.waitForAbort(delay):
-  delay=20
-  if not idle() or not scan_gate.ok():continue
+  delay=20;tick[0]=time.time()
+  if not idle() or not scan_gate.ok():
+   waiting_why='busy' if not idle() else 'not calm'   # PC #127: a scan that never started said nothing; now the reason is logged when it changes
+   if waiting_why!=getattr(preparation_queue,'why',None):preparation_queue.why=waiting_why;diagnostics.event(log,'preparation','scheduler',reason='waiting_'+waiting_why.replace(' ','_'))
+   continue
+  if getattr(preparation_queue,'why',None):preparation_queue.why=None;diagnostics.event(log,'preparation','scheduler',reason='calm_now')
   if not accounts.get_accounts():
    schedule={'reason':'drive_account_missing'}
    if schedule!=last_schedule:
@@ -1479,6 +1536,16 @@ def drive_uploads(monitor,home,profile):
                               lambda:driveupload.invalidate_library(state_dir),seeding,driveupload.remove_torrent,
                               remote=lambda:library_scan.remote_files(drive,idle),pace=1,
                               notify=lambda title,text:notices.add(profile,'drive',title,text))
+    if os.name=='nt' and not xbmcaddon.Addon().getSettingBool('prepare_downloads') and (time.time()-windows_listed[0]>=300 or prepare_downloads.check_requested(profile)):
+     # PC #127/#130/#132 (found in the code): the PC's own settings file says prepare_downloads=false, and the Drive listing that fills the Library lives inside that gate, so after sign-in nothing was
+     # ever listed (index 'checked 0.0', no scan line, the loop alive and silent). Converting stays off on the PC (it would rewrite files on Drive); only the listing runs, every 5 minutes and when Check now asks.
+     windows_listed[0]=time.time()
+     if preparation is None:preparation=preparation_queue()
+     try:
+      preparation.scan(idle,force=True,listing_only=True)
+      log('library scan result: listing only (converting is off on this PC)')
+     except driveupload.Stop:pass
+     except Exception as error:diagnostics.log_exception(xbmc,'library_listing',error)
     if xbmcaddon.Addon().getSettingBool('prepare_downloads'):
      if preparation is None:
       preparation=preparation_queue()

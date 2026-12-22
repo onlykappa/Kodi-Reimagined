@@ -6,6 +6,8 @@ ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'
 sys.dont_write_bytecode=True
 sys.path[:0]=[str(LIB),str(BOOT)]
 import work_state as ws
+import library_index as _li
+_li._pc = lambda: False   # these tests describe the phone, which converts; the PC's Ready rule is in test_windows_prepare_ready
 import transfer_history as th
 NOW=1_000_000.0;MB=1048576.0;GB=1024*MB
 
@@ -194,6 +196,18 @@ class Freshness(unittest.TestCase):
   ws.publish(self.p,lambda:{'prep':conv(updated=time.time()),'index':index},wait,set_property=props.__setitem__)
   self.assertEqual(ws.load(self.p)['mode'],'running')
   self.assertEqual({k:props[k] for k in ('Notices.Active','Notices.Pct','Notices.Count')},{'Notices.Active':'true','Notices.Pct':'42','Notices.Count':'1'})
+
+class PcTorrents(unittest.TestCase):
+ # PC 2026-12-19: the PC's service never runs publish(), so a peer download (9.8 MB/s on the engine) never reached Library status.
+ def test_the_engine_rows_passed_in_become_down_jobs(self):
+  with tempfile.TemporaryDirectory() as p:
+   row={'id':'h1','title':'The Office','progress':4,'paused':False,'rate':9.8*1024**2,'eta_s':240,'line':'4%','peer':'1','peer_line':'9.8 MB/s down'}
+   self.assertEqual([j for j in ws.current(p)['jobs'] if j['kind']=='down'],[])
+   down=[j for j in ws.current(p,torrents=[row])['jobs'] if j['kind']=='down']
+   self.assertEqual([(j['title'],j['pct'],j['peer_line']) for j in down],[('The Office',4,'9.8 MB/s down')])
+   ws.save(p,ws.build({'torrents':[dict(row,title='Old')]},time.time()))
+   self.assertEqual([j['title'] for j in ws.current(p,torrents=[row])['jobs'] if j['kind']=='down'],['The Office'])   # the live rows replace the saved ones
+
 
 class Pages(unittest.TestCase):
  """Every page reads the model: Library status and the Queue (align), Notifications (model_cards), Transfers

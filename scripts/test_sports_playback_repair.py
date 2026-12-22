@@ -28,10 +28,12 @@ class Repair(unittest.TestCase):
   link=NS(address='https://fixture.invalid/page',links=False,direct=False,resolveurl=False)
   for answer in [None,link,NS(address=link.address,direct=False,resolveurl=False)]:
    self.assertIsNone(sj.expand(NS(),NS(get_link=lambda l:answer),link))
+ @unittest.skipIf(__import__('os').name=='nt','uses POSIX fcntl to hold the lock; the product code takes the msvcrt branch of file_lock on Windows')
  def test_real_resolved_link_still_accepted(self):
   link=NS(address='https://fixture.invalid/page',links=False,direct=False,resolveurl=False)
   final=NS(address='https://fixture.invalid/video.m3u8',direct=True)
   self.assertIs(sj.expand(NS(),NS(get_link=lambda l:final),link),final)
+ @unittest.skipIf(__import__('os').name=='nt','uses POSIX fcntl to hold the lock; the product code takes the msvcrt branch of file_lock on Windows')
  def test_second_interpreter_scan_joins_the_process_lock(self):
   import fcntl,tempfile
   with tempfile.TemporaryDirectory() as folder:
@@ -41,6 +43,7 @@ class Repair(unittest.TestCase):
     with patch.dict(sys.modules,{'xbmcgui':NS(),'xbmcvfs':NS(translatePath=lambda p:folder)}),patch.object(sj,'JetProvider') as factory:
      sj.run_script([],home)
      factory.assert_not_called()
+ @unittest.skipIf(__import__('os').name=='nt','uses POSIX fcntl to hold the lock; the product code takes the msvcrt branch of file_lock on Windows')
  def test_failed_collection_releases_lock_and_running_marker(self):
   import fcntl,tempfile,contextlib
   with tempfile.TemporaryDirectory() as folder:
@@ -51,6 +54,7 @@ class Repair(unittest.TestCase):
    self.assertFalse(home.getProperty(sj.RUN))
    with open(Path(folder)/'sports-jet-scan.lock','a') as guard:
     fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ @unittest.skipIf(__import__('os').name=='nt','uses POSIX fcntl to hold the lock; the product code takes the msvcrt branch of file_lock on Windows')
  def test_late_workers_keep_scan_lock_and_do_not_publish_premature_done(self):
   import fcntl,tempfile,contextlib
   with tempfile.TemporaryDirectory() as folder:

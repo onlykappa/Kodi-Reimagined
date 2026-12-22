@@ -7,6 +7,7 @@ really found. Nothing here is sample data:
 * a scraper never checked says "Not checked", with no numbers.
 
 A check is manual only (owner, 2026-12-05): nothing here runs on its own. Pure Python; the page is providers_page.py."""
+from file_lock import replace as atomic_replace
 import json
 import os
 import re
@@ -46,7 +47,7 @@ def save(profile, data):
     tmp = target + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(data, handle, separators=(',', ':'))
-    os.replace(tmp, target)
+    atomic_replace(tmp, target)
 
 
 def profile_dir():

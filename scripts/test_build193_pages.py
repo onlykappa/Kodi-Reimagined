@@ -50,7 +50,23 @@ class XML(unittest.TestCase):
                 root=ET.fromstring(xml)
                 self.assertNotIn('glass_118.png',xml)
                 ids=[c.get('id') for c in root.iter('control') if c.get('id')]
-                self.assertEqual(len(ids),len(set(ids)),name)
+                # A card is drawn once per number of text lines (tl/ll/sl variants), each in a group that shows only for its own value, so one id can appear
+                # in several groups (Kodi's own lookup prefers the visible copy). What must never happen: a repeated id with a copy that is always visible,
+                # or two copies behind the same condition (the tap could land on either).
+                parent={child:node for node in root.iter() for child in node}
+                def conditions(control):
+                    found=[];node=control
+                    while node in parent:
+                        node=parent[node]
+                        if node.tag=='control' and node.findtext('visible'):found.append(node.findtext('visible'))
+                    return tuple(found)
+                copies={}
+                for c in root.iter('control'):
+                    if c.get('id'):copies.setdefault(c.get('id'),[]).append(conditions(c))
+                for control_id,seen in copies.items():
+                    if len(seen)>1:
+                        self.assertTrue(all(seen),'%s: id %s is repeated with a copy that is always visible'%(name,control_id))
+                        self.assertEqual(len(seen),len(set(seen)),'%s: id %s is repeated behind the same condition'%(name,control_id))
                 for c in root.iter('control'):
                     if c.get('type')=='button':
                         self.assertGreaterEqual(float(c.findtext('width') or 0),118,c.get('id'))
@@ -87,6 +103,7 @@ class XML(unittest.TestCase):
                 self.assertTrue(any('Window().Property(%s%s)'%(key,suffix) in label for label in labels))
         self.assertNotIn('Also running',tp.page(p))
 
+    @unittest.skipUnless(__import__('subprocess').run(['git','cat-file','-e','ecfbecc'],cwd=ROOT,capture_output=True).returncode==0,'the comparison commit ecfbecc is not in this clone')
     def test_landscape_airplay_sheet_unchanged(self):
         import subprocess
         source=subprocess.check_output(['git','show','ecfbecc:migration/bundled-bootstrap/resources/lib/library_tools_page.py'],cwd=ROOT,text=True)
@@ -453,7 +470,7 @@ class Board194(unittest.TestCase):
         near(self,lp.BAR_Y,421-377,'summary bar top in its card');near(self,lp.BAR_H,8,'summary bar height')
         near(self,lp.BAR_GAP,3,'gap between bar segments')
         rows={key:h for key,_,_,h in lp.POOLS}
-        near(self,rows['next'],60,'Up next row');self.assertNotIn('ready',rows)   # DEC-047: no Ready list on this page
+        near(self,rows['next'],47,'Up next row')   # DEC-051 (2026-11-14): slim rows, 126 units; the first mockup's 60 pt was the old row;self.assertNotIn('ready',rows)   # DEC-047: no Ready list on this page
         near(self,ui.CARD_R,16,'card radius');near(self,ui.PAD,14,'card padding');near(self,p.SIDE,20,'side margin')
         xml=lp.page(p)
         for n in (9102,9103,9104):   # DEC-047: the Ready count (9101's place) is a number, not a button

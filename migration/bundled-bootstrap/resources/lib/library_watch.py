@@ -113,6 +113,7 @@ def run(xbmc,xbmcaddon,xbmcvfs,monitor,profile):
   art_busy=lambda:False
   try:key=drivelibrary.tmdb_key(xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.themoviedb.helper').getAddonInfo('path')))
   except Exception:key=''
+  xbmc.log('Kodi iOS Library artwork: TMDb key %s'%('found' if key else 'missing'),xbmc.LOGINFO)   # PC #102: grey posters and no log line, so the key being empty could not be ruled out
   def get(url,timeout):
    with urllib.request.urlopen(url,timeout=timeout) as response:return response.read(1024*1024)
   def hydrate(params,local,cloud):

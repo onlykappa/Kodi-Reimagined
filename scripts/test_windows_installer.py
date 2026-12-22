@@ -1,0 +1,49 @@
+import importlib.util
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('windows_installer', ROOT / 'scripts/windows_installer.py')
+inst = importlib.util.module_from_spec(spec);spec.loader.exec_module(inst)
+
+
+class InstallerScript(unittest.TestCase):
+    def setUp(self):
+        self.text = inst.script('C:/pkg', 'C:/out')
+
+    def test_installs_for_the_current_user_without_admin(self):
+        self.assertIn('PrivilegesRequired=lowest', self.text)
+        self.assertIn('{localappdata}\\Programs', self.text)
+
+    def test_shortcuts_start_kodi_in_portable_mode(self):
+        for line in self.text.splitlines():
+            if line.startswith('Name: "{auto'):
+                self.assertIn('Parameters: "-p"', line)
+        self.assertIn('Filename: "{app}\\kodi.exe"; Parameters: "-p"', self.text)
+
+    def test_profile_is_never_replaced_or_removed(self):
+        profile = [l for l in self.text.splitlines() if 'portable_data\\*"; DestDir' in l and l.startswith('Source:') and 'Excludes' not in l][0]
+        self.assertIn('onlyifdoesntexist', profile)
+        self.assertIn('uninsneveruninstall', profile)
+        program = [l for l in self.text.splitlines() if 'Excludes: "portable_data' in l][0]
+        self.assertNotIn('onlyifdoesntexist', program)
+
+    def test_an_uninstall_asks_before_removing_the_profile_and_keeps_it_by_default(self):
+        text = self.text
+        self.assertIn('CurUninstallStepChanged', text)
+        self.assertIn('MB_DEFBUTTON2', text)          # No is the default
+        self.assertIn('not UninstallSilent', text)    # a quiet uninstall never deletes data
+        self.assertIn('DelTree(ExpandConstant(\'{app}\\portable_data\')', text)
+
+    def test_same_app_id_so_a_newer_setup_upgrades_in_place(self):
+        self.assertIn('AppId={{8F3C2D5A-6B1E-4F7A-9C40-2E5B7A1D9C63}', self.text)
+
+    def test_refuses_a_folder_without_kodi(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                inst.build(d, d + '/out', d + '/work')
+
+
+if __name__ == '__main__':
+    unittest.main()

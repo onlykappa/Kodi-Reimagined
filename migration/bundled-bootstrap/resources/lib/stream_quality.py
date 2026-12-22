@@ -27,7 +27,9 @@ BUSY_NOTE = 'Opening %s…'
 HEAD = 'Tap a quality to play'
 # DEC-103: the same card for Download. Only these words differ; the heading, the line under it after a tap and the word inside the tapped box.
 WORDS = {'play': {'head': HEAD, 'busy': BUSY_NOTE, 'box': 'Opening\u2026'},
-         'download': {'head': 'Tap a quality to download', 'busy': 'Adding %s to Drive…', 'box': 'Adding\u2026'}}
+         'download': {'head': 'Tap a quality to download', 'busy': 'Adding %s to Drive…', 'box': 'Adding\u2026'},
+         # PC 2026-12-19: a download from peers is not added to Drive
+         'peers': {'head': 'Tap a quality to download', 'busy': 'Starting %s from peers\u2026', 'box': 'Starting\u2026'}}
 HINT = 'Best fit is highlighted'
 AUTO_HEAD = 'Picking for you'                 # Auto select on (board 1, 2026-12-08): the same card, already opening the best fit
 AUTO_BUSY = 'Opening the best fit, %s\u2026'
@@ -64,14 +66,16 @@ def seeders_text(item):
     return '{:,} {}{}'.format(count, 'peer' if people else 'seeder', '' if count == 1 else 's'), tone
 
 
-def model(ranked, fit=None):
+def model(ranked, fit=None, failed=()):
     """-> [{key, label, found, size, tag, kind, line}] for the four qualities, in order. `ranked` is the pipeline's automatic order, so the first row is what Best match
     would play: its quality carries BEST FIT. A quality with nothing found stays in
     its place, greyed (found False)."""
     best = {}
     for item in ranked:
         best.setdefault(own_pipeline.bucket_of(item.get('quality')), item)
-    top = own_pipeline.bucket_of(ranked[0].get('quality')) if ranked else None
+    # A quality that did not play on the TV (airplay_failed) never leads: BEST FIT moves to the best of the others, and the failed one says so.
+    leader = next((r for r in ranked if own_pipeline.bucket_of(r.get('quality')) not in failed), ranked[0] if ranked else None)
+    top = own_pipeline.bucket_of(leader.get('quality')) if leader else None
     found = [k for k in BUCKETS if k in best]
     smallest = found[-1] if found else None
     cards = []
@@ -89,6 +93,8 @@ def model(ranked, fit=None):
                 card['line'] = 'Lighter'
             else:
                 card['line'] = 'Good fit'
+        if key in failed:
+            card['tag'], card['kind'], card['line'] = "DIDN'T PLAY", 'warn', "Didn't play on the TV"
         cards.append(card)
     return cards
 
@@ -278,6 +284,10 @@ class Sheet(object):
             self.art = art
         self.meta = meta or self.meta
         self.state['searching'] = False
+        if self.state.pop('early', False) and not self.state['tapped']:
+            best = next((c for c in arrange(cards) if c.get('top') and c['found']), next((c for c in arrange(cards) if c['found']), None))
+            if best:
+                self.state['tapped'] = self.state['answer'] = best['key']
         self.apply()
         try:
             order = arrange(cards)
@@ -367,6 +377,9 @@ class Sheet(object):
                     self.close()
                     return
                 if state['tapped']:
+                    return
+                if state.get('searching') and os.name == 'nt' and ROW0 <= control < ROW0 + len(me.cards):
+                    state['early'] = True      # PC (#122): an Enter before the sources are ranked is kept and answered with the best fit the moment they are
                     return
                 if ROW0 <= control < ROW0 + len(me.cards):
                     card = arrange(me.cards)[control - ROW0]

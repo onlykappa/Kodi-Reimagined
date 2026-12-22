@@ -13,7 +13,7 @@ def sample_states(text):
     out = {}
     for part in str(text or '').replace(';', ',').split(','):
         key, _, state = part.strip().partition(':')
-        if key in [i[0] for i in setup_items.ITEMS] and state in VALID:
+        if key in [i[0] for i in setup_items.items()] and state in VALID:
             out[key] = state
     return out
 
@@ -65,8 +65,27 @@ def gather(xbmc, xbmcgui, xbmcaddon, xbmcvfs, drive_accounts, own_signed):
     import native_notify
     states = setup_items.states_from(bool(own_signed('alldebrid')), drive, trakt, native_notify.status(), installed_trakt=present,
                                      alldebrid_refused=bool(alldebrid_refused(xbmcvfs)), alldebrid_unpaid=alldebrid_unpaid(xbmcvfs))
+    if setup_items.on_windows():   # the PC's two extra steps, read the way its Set up Kodi sheet reads them (onboarding.py)
+        profile = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
+        states.update(windows_states(profile))
     states.update(sample_states(home.getProperty(SAMPLE)))
     return states
+
+
+def windows_states(profile):
+    """{'home': done once the home network is saved, 'subtitles': done once a subtitle key is saved}."""
+    out = {}
+    try:
+        import vpn_check
+        out['home'] = setup_items.DONE if vpn_check.load_home(profile.rstrip('/\\'))[0] else setup_items.TODO
+    except Exception:
+        out['home'] = setup_items.TODO
+    try:
+        import subtitle_sources
+        out['subtitles'] = setup_items.DONE if any(subtitle_sources.load_keys(profile).values()) else setup_items.TODO
+    except Exception:
+        out['subtitles'] = setup_items.TODO
+    return out
 
 
 def alldebrid_was_paid(xbmcvfs):
@@ -233,7 +252,7 @@ def loop(xbmc, xbmcgui, xbmcaddon, xbmcvfs, monitor, time_source=None):
                 profile = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
                 if _time.time() >= setup_banner.hidden_until(profile):
                     rows = [{'key': props['KodiIOS.Setup.%d.key' % n], 'kind': props['KodiIOS.Setup.%d.kind' % n], 'action': props['KodiIOS.Setup.%d.action' % n], 'tag': props['KodiIOS.Setup.%d.tag' % n]}
-                            for n in range(1, setup_items.MAX_ROWS + 1) if props.get('KodiIOS.Setup.%d.kind' % n)]
+                            for n in range(1, setup_items.max_rows() + 1) if props.get('KodiIOS.Setup.%d.kind' % n)]
                     chosen = setup_banner.pick(rows)
                     if chosen is None:     # nothing needs the person again: suggest the other debrid service when the one they use is not working
                         chosen = debrid_advice_now(xbmcvfs)

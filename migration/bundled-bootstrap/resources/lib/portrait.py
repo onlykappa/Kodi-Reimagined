@@ -322,6 +322,27 @@ def skip_arrow(size,stroke):
   return (255,255,255,int(255*hit/16))
  return png(size,size,pixel)
 
+def remote_icon(size=136):
+ """A small TV remote (Playing on TV page): a rounded body outline, one round button and two short keys, from the mockup's 24-unit drawing, white on clear."""
+ u=size/24.0
+ def pixel(x,y):
+  hit=0
+  for i in range(4):
+   for j in range(4):
+    px,py=(x+(i+.5)/4)/u,(y+(j+.5)/4)/u
+    bx,by=px-8,py-2   # body 8 wide, 20 high, corner 3, stroke 2 (drawn centred on the edge: 1 inside, 1 outside)
+    def box(inset):
+     w,h,r=8+inset*2,20+inset*2,3+inset;qx,qy=bx+inset,by+inset
+     if qx<0 or qy<0 or qx>w or qy>h:return False
+     cx=min(max(qx,r),w-r);cy=min(max(qy,r),h-r)
+     return (qx-cx)**2+(qy-cy)**2<=r*r
+    ring=box(1) and not box(-1)
+    dot=(px-12)**2+(py-8)**2<=1.6**2
+    key=any(abs(py-ky)<=1 and 10.5<=px<=13.5 or (px-10.5)**2+(py-ky)**2<=1 or (px-13.5)**2+(py-ky)**2<=1 for ky in (13,16.5))
+    if ring or dot or key:hit+=1
+  return (255,255,255,int(255*hit/16))
+ return png(size,size,pixel)
+
 def glass(size,radius,fill,stroke):
  """Frosted surface: translucent fill with a hairline light edge (iOS materials)."""
  def pixel(x,y):
@@ -484,7 +505,7 @@ def textures():
          'hero_fade.png':fade(lambda t:0 if t<0.3 else ((t-0.3)/0.7)**1.25),
          'poster_mask.png':rounded(POSTER[0],POSTER[1],RADIUS),'qc_card.png':rounded(256,256,96),'qc_track.png':loader_ring(132,20),'qc_arc.png':loader_ring(132,20,290),'qc_box.png':rounded(192,192,62),'qc_box_line.png':outline(192,192,62,7),'qc_tag.png':rounded(64,64,31),'qc_btn.png':rounded(200,200,75),   # the quality card (DEC-102): radii of the mockup at 3.42 units per px
          'card_mask.png':rounded(CARD[0],CARD[1],RADIUS),
-         'thumb_mask.png':rounded(400,225,20),'tile_mask.png':rounded(80,80,18),'dot.png':rounded(24,24,12),'scrub_card.png':scrub_card(470,264,26,5),'skip_arrow.png':skip_arrow(160,8),'knob.png':rounded(48,48,24),'clear48.png':png(4,48,lambda x,y:(0,0,0,0)),
+         'thumb_mask.png':rounded(400,225,20),'tile_mask.png':rounded(80,80,18),'dot.png':rounded(24,24,12),'scrub_card.png':scrub_card(470,264,26,5),'skip_arrow.png':skip_arrow(160,8),'remote.png':remote_icon(136),'pill_6.png':rounded(6,6,3),'knob.png':rounded(48,48,24),'clear48.png':png(4,48,lambda x,y:(0,0,0,0)),
          'white.png':png(4,4,lambda x,y:(255,255,255,255)),'play.png':triangle(64),'airplay.png':player_osd.airplay_png(png),'ring.png':ring(132,7),'circle_line.png':circle_line(132,12),
          # Capsules per height: 9-slice borders of h/2 keep the ends perfectly round at any width.
          **{'pill_%d.png'%h:rounded(h,h,h/2) for h in CAPSULES},
@@ -1510,6 +1531,19 @@ def info_shown(key,setting):
  return 'System.AlwaysTrue'   # Seasons and Collection are not optional (owner, 2026-12-12: everyone needs those): no switch, and an old "disable" setting is ignored
 INFO_ID=5101
 INFO_KIND='[String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow)]'
+def info_meta_variables():
+ """The facts line under the title. Kodi prefixes each fact with its own separator, so a missing year left "· 56m" (owner screenshot 2026-12-19): the line starts with the first fact that exists."""
+ rate='[COLOR %s]$INFO[ListItem.Rating,★ ,  ][/COLOR]'%GREEN   # the two spaces after the star belong to the rating: no rating, no indent
+ line=lambda cond,text:'<value condition="%s">%s%s</value>'%(cond,rate,text)
+ return ('<variable name="Portrait_Info_Meta">'+
+  line('!String.IsEmpty(ListItem.Year)','$INFO[ListItem.Year]$INFO[ListItem.Genre,  ·  ]$INFO[ListItem.Duration(mins),  ·  ,m]$INFO[ListItem.MPAA,  ·  ]')+
+  line('!String.IsEmpty(ListItem.Genre)','$INFO[ListItem.Genre]$INFO[ListItem.Duration(mins),  ·  ,m]$INFO[ListItem.MPAA,  ·  ]')+
+  line('!String.IsEmpty(ListItem.Duration(mins))','$INFO[ListItem.Duration(mins),,m]$INFO[ListItem.MPAA,  ·  ]')+
+  '<value>%s$INFO[ListItem.MPAA]</value></variable>'%rate+
+  '<variable name="Portrait_Info_ShowId"><value condition="!String.IsEmpty(ListItem.Property(tvshow.tmdb_id))">$INFO[ListItem.Property(tvshow.tmdb_id)]</value>'
+  '<value condition="String.IsEqual(ListItem.DBType,tvshow) + !String.IsEmpty(ListItem.UniqueID(tmdb))">$INFO[ListItem.UniqueID(tmdb)]</value><value></value></variable>'
+  '<variable name="Portrait_Info_Title"><value condition="!String.IsEmpty(ListItem.TVShowTitle)">$INFO[ListItem.TVShowTitle]</value><value>$INFO[ListItem.Title]</value></variable>')
+
 def info_variables():
  tmdb='plugin://plugin.video.themoviedb.helper/?info=%s&'
  query=('<variable name="Portrait_Info_Query">'
@@ -1583,7 +1617,16 @@ def video_info(original):
  """The movie page (owner-approved mockup, 2026-12-12, boards 4 and 5): title and facts at the left over the art, Play and Download
  side by side, the plot, a small table of who made it, then Starring (round portraits), More like this and Videos & Trailers."""
  art_h=1150;w=WIDTH-2*SIDE;half=(w-24)//2
- movie='!String.IsEqual(ListItem.DBType,tvshow)'
+ # Owner screenshot 2026-12-19 (a show opened from Continue Watching): the movie page, with Play and Download, no year, no plot, an empty Starring and "· 56m". The item was an episode
+ # (or a show with no DBType), not a tvshow. A show or an episode that names its show (tvshow.tmdb_id) now gets the show's button and facts; nothing else changes.
+ show_like='[String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,season) | !String.IsEmpty(ListItem.TVShowTitle)]'
+ # The show's TMDb id: the episode's own tvshow.tmdb_id, or the show's id. Only an item with an id is sent to the show page: without one the request is empty and Kodi falls back to its
+ # bare Videos list (Files, Playlists, Video add-ons), which must never show (owner screenshot 2026-12-20).
+ has_id='[!String.IsEmpty(ListItem.Property(tvshow.tmdb_id)) | [String.IsEqual(ListItem.DBType,tvshow) + !String.IsEmpty(ListItem.UniqueID(tmdb))]]'   # (the text of Portrait_Info_ShowId, as a condition)
+ own_path='[String.IsEqual(ListItem.DBType,tvshow) + String.StartsWith(ListItem.FolderPath,plugin://plugin.video.themoviedb.helper/)]'
+ go_show='[[%s + %s] | %s]'%(show_like,has_id,own_path)
+ auto_show='[%s + %s]'%(show_like,has_id)
+ movie='![%s]'%go_show
  state='page=movie'   # item_state reads the page's own ListItem labels itself
  fav='RunScript(service.kodi.ios.bootstrap,item_state,favourite,'+state+')'
  seen='RunScript(service.kodi.ios.bootstrap,item_state,watched,'+state+')'
@@ -1593,20 +1636,26 @@ def video_info(original):
   'title=$ESCINFO[ListItem.Title],year=$INFO[ListItem.Year])')
  fact=lambda y,name,value,vis:(label(SIDE,y,230,56,name,'p_cap',DIM,'left','<visible>%s</visible>'%vis)+label(SIDE+250,y,w-250,56,value,'p_cap',WHITE,'left','<visible>%s</visible>'%vis))
  has=lambda i:'!String.IsEmpty(%s)'%i
+ to_show=[('','Close'),(has_id,'ActivateWindow(Videos,plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=$VAR[Portrait_Info_ShowId],return)'),
+   ('![%s] + %s'%(has_id,own_path),'ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)')]
+ # The same actions run the moment the button takes focus, which the page's onload asks for: a show has no details page of its own, it opens the show.
+ focus_go=''.join('<onfocus%s>%s</onfocus>'%(' condition="%s"'%e(c) if c else '',e(a)) for c,a in to_show)
  body=('<controls>'+backdrop()+
   '<control type="grouplist" id="5100"><left>0</left><top>0</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
   '<itemgap>10</itemgap><usecontrolcoords>true</usecontrolcoords><onup>8</onup>'%WIDTH+
   '<control type="group"><width>%d</width><height>1320</height>'%WIDTH+
+  image(0,0,WIDTH,art_h,'$INFO[ListItem.Art(tvshow.fanart)]',WHITE,'<visible>String.IsEmpty(ListItem.Art(fanart))</visible>','>scale',background=True)+
   image(0,0,WIDTH,art_h,'$INFO[ListItem.Art(fanart)]',WHITE,'','>scale',background=True)+
   image(0,0,WIDTH,art_h,MEDIA+'hero_fade.png')+image(0,0,WIDTH,300,MEDIA+'fade_down.png')+
   '<control type="image"><left>%d</left><top>640</top><width>700</width><height>250</height><aspectratio align="left" aligny="bottom">keep</aspectratio><texture>$INFO[ListItem.Art(clearlogo)]</texture></control>'%SIDE+
-  label(SIDE,640,w,250,'$INFO[ListItem.Title]','p_title',WHITE,'left','<aligny>bottom</aligny><wrapmultiline>true</wrapmultiline><visible>String.IsEmpty(ListItem.Art(clearlogo))</visible>')+
-  label(SIDE,906,w,52,'[COLOR %s]$INFO[ListItem.Rating,★ ]  [/COLOR]$INFO[ListItem.Year]$INFO[ListItem.Genre,  ·  ]$INFO[ListItem.Duration(mins),  ·  ,m]$INFO[ListItem.MPAA,  ·  ]'%GREEN,'p_foot',GREY,'left')+
+  '<control type="image"><left>%d</left><top>640</top><width>700</width><height>250</height><aspectratio align="left" aligny="bottom">keep</aspectratio><texture>$INFO[ListItem.Art(tvshow.clearlogo)]</texture><visible>String.IsEmpty(ListItem.Art(clearlogo))</visible></control>'%SIDE+
+  label(SIDE,640,w,250,'$VAR[Portrait_Info_Title]','p_title',WHITE,'left','<aligny>bottom</aligny><wrapmultiline>true</wrapmultiline><visible>String.IsEmpty(ListItem.Art(clearlogo)) + String.IsEmpty(ListItem.Art(tvshow.clearlogo))</visible>')+
+  label(SIDE,906,w,52,'$VAR[Portrait_Info_Meta]','p_foot',GREY,'left')+
   pill_button(8,SIDE,990,half,124,'Play',[],'primary',MEDIA+'play.png','<visible>%s</visible><onright>9011</onright><onfocus>%s</onfocus>'%(movie,e(sync)),inline=True)+
   pill_button(9011,SIDE+half+24,990,half,124,'Download',[('',download)],'solid',ICONS+'download.png','<visible>%s + System.HasAddon(plugin.video.elementum)</visible><onleft>8</onleft><onup>8</onup>'%movie,inline=True)+
-  pill_button(9010,SIDE,990,w,124,'Episodes',[('','Close'),('','ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)')],'primary','tv.png','<visible>String.IsEqual(ListItem.DBType,tvshow)</visible>')+
+  pill_button(9010,SIDE,990,w,124,'Episodes',to_show,'primary','tv.png','<visible>%s</visible>%s'%(go_show,focus_go),inline=True)+
   # Watched, Favourite and Source as round buttons with a name under each (owner, 2026-12-12: no add-to-list button, Favourites is the list).
-  action_strip(1136,state,movie,'<onup>8</onup>','<ondown>5100</ondown>')+
+  action_strip(1136,state,'!String.IsEqual(ListItem.DBType,tvshow)','<onup>8</onup>','<ondown>5100</ondown>')+
   '</control>'+
   '<control type="textbox" id="4"><left>%d</left><width>%d</width><height>300</height><font>p_sub</font><textcolor>%s</textcolor><label>$INFO[ListItem.Plot]</label></control>'%(SIDE,w,GREY)+
   '<control type="group"><height>330</height>'+
@@ -1616,7 +1665,9 @@ def video_info(original):
   ''.join(info_row(n,key,title,land) for n,(key,title,_,_,_,land) in enumerate(INFO_ROWS))+
   '<control type="image"><height>200</height><texture /></control></control>'+
   circle_button(9001,SIDE,36,108,'xmark.png','Close')+'</controls>')
- return window(original,body,'8')
+ # Owner 2026-12-20: "tv show details make no sense but movie details do": Details on a show, or on an episode that names its show, opens the show's page (what the
+ # Episodes button does); movies keep this page.
+ return window(original,body,'8','<onload condition="%s">SetFocus(9010)</onload>'%e(auto_show))
 
 def centered_dialog(original,body,default):
  """Dimmed screen (tap outside to close) with a card in the middle."""
@@ -2004,7 +2055,7 @@ def with_variables(xml):return xml
 
 def variable_block(row_variables=None):
  rows=''.join(v for _,v in sorted((row_variables or {}).items()))
- return VARIABLES+SHOW_VARS+ctx_variables()+info_variables()+rows
+ return VARIABLES+SHOW_VARS+ctx_variables()+info_meta_variables()+info_variables()+rows
 
 def includes(row_variables=None):
  # Kodi reads variables only from includes; Fuse's own includes still come from 1080i.

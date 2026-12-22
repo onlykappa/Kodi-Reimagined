@@ -77,6 +77,12 @@ class Bookmarks(unittest.TestCase):
   self.assertEqual([params(row[0])['season'] for row in out],['0','1'])
   self.assertTrue(all(row[4] for row in out));self.assertEqual(out[0][3]['properties']['KodiIOS.DownloadedShow'],'true')
 
+ def test_season_rows_carry_the_shows_tmdb_id_for_cast_similar_and_download(self):
+  cache={'tv:lanterns:':{'tmdb_id':'95350','poster':'p','fanart':'f'}}
+  out=page.season_rows([episode('/first',season=1)],{'type':'tv','show':'Lanterns','merge':'1'},drive,cache,'KEY')
+  self.assertEqual(out[0][3]['properties']['tvshow.tmdb_id'],'95350')
+  self.assertNotIn('tvshow.tmdb_id',page.season_rows([episode('/first')],{'type':'tv','show':'Unknown','merge':'1'},drive,{},'KEY')[0][3]['properties'])
+
 class ShowMetadata(unittest.TestCase):
  def test_full_show_details_logo_genres_year_and_plot_cached_without_foreground_http(self):
   cache={};get=Mock(return_value=json.dumps({'id':99,'overview':'Show plot','vote_average':7.4,'first_air_date':'2026-08-16',

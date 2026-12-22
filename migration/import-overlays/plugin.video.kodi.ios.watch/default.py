@@ -1,6 +1,10 @@
 """Kodi renders this real directory UI; no mock screen or engine is generated."""
 import os,sys
 from urllib.parse import parse_qs
+if sys.platform.startswith('win'):   # Windows timing (PC build 95): when the plugin's interpreter starts, to compare with "listing cache: asked for"
+ try:
+  import xbmc as _x;_x.log('Kodi iOS watch plugin: started',_x.LOGINFO)
+ except Exception:pass
 # reuselanguageinvoker: this file runs again in the same interpreter for every listing; the path goes in once.
 LIB=os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib')
 if LIB not in sys.path:sys.path.insert(0,LIB)
@@ -57,9 +61,15 @@ def run(argv):
  if not params or set(params)=={'content_type'}:
   # Kodi's parent (..) item leads here. It is navigation, not a movie to resolve.
   from ios_library import root_directory
+  if os.name=='nt':
+   # PC 2026-12-12: Back from the Movies list landed on this plain "Library: Movies, TV Shows" page, which the Windows Library hub makes pointless. The list is left empty (not failed: a failed list would keep the old one and repeat Back) and Back is
+   # pressed once more: this page has no parent, so Kodi returns to the window that opened the list (the Library hub, opened with `return`).
+   try:xbmc.executebuiltin('Action(Back)')
+   except Exception:pass
+   xbmcplugin.endOfDirectory(handle,cacheToDisc=False);return
   root_directory(handle);return
  if params.get('action')=='search':   # board 12: the Search page's All results in MOVIES / TV SHOWS sections
-  from ios_search import directory;directory(handle,params.get('query',''));return
+  from ios_search import directory;directory(handle,params.get('query',''),params.get('kind',''));return
  if params.get('action')=='library':
   from ios_library import directory;directory(handle,params);return
  if params.get('action')=='onepace':   # One Pace as a show: arcs are the seasons (ios_onepace.py)

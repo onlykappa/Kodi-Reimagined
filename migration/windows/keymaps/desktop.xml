@@ -1,0 +1,132 @@
+<keymap>
+  <global>
+    <mouse>
+      <rightclick>ContextMenu</rightclick>
+      <!-- The wheel over a row (a horizontal list) was swallowed by the row, so the page never scrolled (PC test 2026-12-11; reproduced on the desktop rig).
+           As Up / Down it moves between rows and scrolls a vertical list or grid, exactly like the arrow keys. -->
+      <wheelup>Up</wheelup>
+      <wheeldown>Down</wheeldown>
+    </mouse>
+  </global>
+  <!-- Live TV and pictures keep Kodi's own wheel actions. In a video the wheel is the volume (PC 2026-12-12: it did nothing you could see; the skin's volume bar shows the change).
+       F8 opens the video settings, where View mode, Zoom and Pixel ratio are (the small picture on the 2880 x 1920 screen). -->
+  <FullscreenVideo>
+    <mouse>
+      <wheelup>VolumeUp</wheelup>
+      <wheeldown>VolumeDown</wheeldown>
+    </mouse>
+    <keyboard>
+      <f8>ActivateWindow(osdvideosettings)</f8>
+      <!-- PC #119 T097: Back / Esc in a video only left full screen and the video kept playing in the background. They stop it, like the iPhone. -->
+      <backspace>Stop</backspace>
+      <escape>Stop</escape>
+    </keyboard>
+  </FullscreenVideo>
+  <FullscreenLiveTV>
+    <mouse>
+      <wheelup>wheelup</wheelup>
+      <wheeldown>wheeldown</wheeldown>
+    </mouse>
+  </FullscreenLiveTV>
+  <Visualisation>
+    <mouse>
+      <wheelup>wheelup</wheelup>
+      <wheeldown>wheeldown</wheeldown>
+    </mouse>
+  </Visualisation>
+  <SlideShow>
+    <mouse>
+      <wheelup>PreviousPicture</wheelup>
+      <wheeldown>NextPicture</wheeldown>
+    </mouse>
+  </SlideShow>
+  <!-- The wheel moves the selection one row at a time, like a TV remote (owner 2026-12-11: "a scroll that scrolls down each row, then the highlighted one can work, press Enter or
+       click, and the arrow keys carry on from there"). The page follows the selected row, so the arrow keys never jump back. Home, Movies, TV and the Search page use Up / Down. -->
+  <Home>
+    <mouse>
+      <wheelup>Up</wheelup>
+      <wheeldown>Down</wheeldown>
+    </mouse>
+  </Home>
+  <!-- Enter in the Search box opened Kodi's "Enter value" popup (PC test). While a text box has focus Kodi reads keys from this VirtualKeyboard section, where Return is `Select`, and
+       Select on a text box opens the popup. `Enter` (ACTION_ENTER) is what the popup itself uses for Done, and a text box ignores it, so the popup still confirms with Enter and the
+       Search box leaves it to the window's own map (below). -->
+  <VirtualKeyboard>
+    <keyboard>
+      <return>Enter</return>
+      <enter>Enter</enter>
+      <!-- Esc did nothing while the box had focus (no mapping in this section): it now cancels the popup like the Cancel button. -->
+      <escape>PreviousMenu</escape>
+    </keyboard>
+  </VirtualKeyboard>
+  <!-- Esc on a title page went Home and dropped the Search results (PC 2026-12-12: Backspace and the on-screen arrow went back correctly). Esc is PreviousMenu, which leaves for Home;
+       in the video pages (show and movie pages) it now does what Backspace does. -->
+  <Videos>
+    <keyboard>
+      <escape>Back</escape>
+    </keyboard>
+  </Videos>
+  <window1105>
+    <mouse>
+      <wheelup>Up</wheelup>
+      <wheeldown>Down</wheeldown>
+    </mouse>
+    <!-- Nothing handles Enter in the box (above), so Kodi tries the window's own map next: Enter moves down to the results. -->
+    <keyboard>
+      <return>Down</return>
+      <enter>Down</enter>
+    </keyboard>
+  </window1105>
+  <!-- PC #105: in the File manager a click only ticked a row (Kodi marks on a single click and opens on a double one) and Backspace went back to the start. A click opens, as Enter does;
+       Backspace goes up one folder. -->
+  <FileManager>
+    <mouse>
+      <leftclick>Select</leftclick>
+    </mouse>
+    <keyboard>
+      <backspace>ParentDir</backspace>
+    </keyboard>
+  </FileManager>
+  <!-- PC photo 2026-12-12: the right-click menu opened for the item that happened to have focus, not the one under the pointer (the pointer was on The Walking Dead, the menu was Detective Conan's).
+       The global mapping above sends the ContextMenu action to whatever is focused, so the pointer is never looked at. In the windows made of poster lists Kodi's own right click is used: it
+       first selects the item under the pointer (and opens the menu on the next right click when that changed the selection), exactly like the left click does. Anywhere else the global mapping stays. -->
+  <Home>
+    <mouse>
+      <rightclick>rightclick</rightclick>
+    </mouse>
+    <keyboard>
+      <!-- PC #119 T033: SetFocus(101) only moved focus to the Home tab pill. The script focuses the hero's Play of the tab shown (Home, Movies or TV). -->
+      <home>RunScript(service.kodi.windows.bootstrap,hometop)</home>
+      <!-- PC #122: Up on the hero stays inert (the wheel is the Up action and must never reach the tab pills); Tab is the keyboard's way to the pills, and Tab again goes back to the hero. -->
+      <tab>RunScript(service.kodi.windows.bootstrap,hometab)</tab>
+      <!-- Owner 2026-12-15: Back on the Movies or TV page goes to the Home tab (Back followed the window history before: it did nothing, or showed the tab visited earlier). On Home it does nothing. -->
+      <backspace>ClearProperty(Portrait.Tab,home)</backspace>
+      <escape>ClearProperty(Portrait.Tab,home)</escape>
+    </keyboard>
+  </Home>
+  <Videos>
+    <mouse>
+      <rightclick>rightclick</rightclick>
+    </mouse>
+  </Videos>
+  <window1103>
+    <mouse>
+      <rightclick>rightclick</rightclick>
+    </mouse>
+    <keyboard>
+      <!-- Back on the Library page goes Home (owner 2026-12-15). -->
+      <backspace>ActivateWindow(home)</backspace>
+      <escape>ActivateWindow(home)</escape>
+    </keyboard>
+  </window1103>
+  <window1105>
+    <mouse>
+      <rightclick>rightclick</rightclick>
+    </mouse>
+    <keyboard>
+      <!-- Back (not typing in the box: that reads VirtualKeyboard) on the Search page goes Home (owner 2026-12-15). -->
+      <backspace>ActivateWindow(home)</backspace>
+      <escape>ActivateWindow(home)</escape>
+    </keyboard>
+  </window1105>
+</keymap>

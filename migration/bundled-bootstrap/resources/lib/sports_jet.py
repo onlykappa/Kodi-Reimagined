@@ -33,6 +33,7 @@ HORIZON = 8 * 86400
 MODULE_ID = 'script.module.jetextractors'
 JETPROXY = 'plugin://plugin.video.jetproxy/play/'
 RUN = 'KodiIOS.SportsJetRun'      # Home window: when the collecting script started (epoch seconds)
+NOW_GAME = 'KodiIOS.SportsNowGame'   # Home window: JSON {at, game} of the game a Sports play started (Windows Play on TV shows its teams, score and clock)
 DATA = 'KodiIOS.SportsJetData'    # Home window: JSON {at, done, records, reason} the script keeps up to date
 _play_session = threading.local()  # each Kodi script owns its local scraper proxy
 PLAY = 'KodiIOS.SportsJetPlay'    # Home window: JSON of the source a page asked to play
@@ -40,6 +41,22 @@ SEARCH = 'KodiIOS.SportsCrewSearch'  # ESPN game id, request token and Sports se
 SEARCH_RESULT = 'KodiIOS.SportsCrewSearchResult'
 
 
+
+
+def remember_game(home, source):
+    """Keeps the game being played where Play on TV can read it. Never raises: the page only loses its game card."""
+    try:
+        import sports_opening
+        game = sports_opening.game_of(source)
+        if not game:
+            return
+        keep = {'id': game.get('id') or '', 'league': game.get('league') or '', 'state': game.get('state') or ''}
+        for side in ('away', 'home'):
+            team = game.get(side) if isinstance(game.get(side), dict) else {}
+            keep[side] = {k: team.get(k) for k in ('name', 'short', 'code', 'crest', 'color', 'alt') if team.get(k)}
+        home.setProperty(NOW_GAME, json.dumps({'at': time.time(), 'game': keep}, separators=(',', ':')))
+    except Exception:
+        pass
 
 def _time_playlist(address, logger):
     """One small timed read of a plain playlist address (pipe headers allowed), logged. Never raises, never blocks play."""
@@ -840,6 +857,7 @@ def run_script(args, window=None):
                     if opening.cancelled:return
                     _play_session.opening = opening
                 _play_session.proxy_url = None
+                remember_game(home, source)
                 play(source)
                 if opening:opening.wait()
                 if getattr(_play_session, 'proxy_url', None):
@@ -866,12 +884,12 @@ def run_script(args, window=None):
             if source.get('native_owner') and home.getProperty(sports_loop_router.OWNER) == source['native_owner']:
                 home.clearProperty(sports_loop_router.OWNER)
         return
-    import fcntl, os, xbmcvfs
+    import os, xbmcvfs
     folder = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap')
     os.makedirs(folder, exist_ok=True)
     guard = open(os.path.join(folder, 'sports-jet-scan.lock'), 'a')
     try:
-        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _lock_scan(guard)
     except BlockingIOError:
         guard.close()
         log('jet: collection already running; reused')
@@ -905,6 +923,21 @@ def run_script(args, window=None):
         import sports_crew_routes
         if not sports_crew_routes.playback_requested():
             _launch('sports_jet_run')
+
+
+def _lock_scan(guard):
+    """The scan lock: held until the file is closed. POSIX flock; Windows has no fcntl, so byte zero is locked with msvcrt (closing the file releases it, as flock does)."""
+    import os
+    if os.name == 'nt':
+        import msvcrt
+        guard.seek(0)
+        try:
+            msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            raise BlockingIOError(error.errno, str(error)) from error
+        return
+    import fcntl
+    fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def play_request(source, logger=log, window=None, launch=None):

@@ -21,6 +21,8 @@ SLOW_AFTER = 20                               # seconds after the first stream w
 SETTLE = SLOW_AFTER                           # (kept for sports_game's found_at note)
 TOP = 3                                       # rows shown before "Show N more"
 HD_FROM = 720                                 # the small HD mark from this picture height
+FINDING, STILL_LOOKING = 'Finding sources\u2026', 'Still looking. New ones are added as they arrive.'   # Windows mockup, frames 1 to 3
+SIZE_CHECKING, SIZE_UNKNOWN = 'Checking size\u2026', 'Size unknown'   # the Windows row title while the size is not known yet / when it cannot be measured
 _HEIGHT = re.compile(r'^(\d{3,4})p$')
 
 
@@ -75,27 +77,36 @@ def _line(row):
     return ' · '.join(x for x in (row['title'] if row['height'] else '', row['meta']) if x)
 
 
-def build(sources, results, now, found_at, checking, wanted, searching=False, expanded=False, records=None, finished=False):
+def build(sources, results, now, found_at, checking, wanted, searching=False, expanded=False, records=None, finished=False, desktop=False):
     """Rows, the button above them and the order Play follows.
 
     sources: the game's sources. results: {source key: saved check result}. checking: a check is running now. wanted: this page checks at all (setting, Wi-Fi, the game is on or
     close). finished: the checker ran out of sources to look at. found_at: when sources first appeared (None while none). Returns a dict: action ('finding' | 'play' | 'slow' | ''),
-    action_text, note, note_tone ('' | 'slow'), rows, order, shown, more, count, head, bar (0-10 tenths of the checks done), best (the row Play uses, or -1)."""
+    action_text, note, note_tone ('' | 'slow'), rows, order, shown, more, count, head, bar (0-10 tenths of the checks done), best (the row Play uses, or -1).
+    desktop: the Windows page (approved docs/design/windows-sports-sources-mockups.html, only ever passed on Windows): every working or checked row is shown, the count is
+    "N found" while checking and "N found · M work" after, the ones that did not start are summed up as "1 more did not start. Show it" (shown at the end, pill 'dead', when
+    expanded), and no line under Play."""
     out = {'action': '', 'action_text': '', 'note': '', 'note_tone': '', 'rows': [], 'order': [], 'shown': [], 'more': '', 'count': '', 'head': '', 'bar': 0, 'best': -1}
     if not sources:
         if searching:
             out.update(action='finding', action_text='Finding a good stream', note='Play turns on as soon as a good one is ready', head='Looking…', bar=1)
+            if desktop:   # the Windows mockup's first frame: "Finding sources…" over the "Looking for sources" card (drawn by the page), nothing under the button
+                out.update(action_text=FINDING, note='', head='')
         return out
     results = results or {}
     import sports_source_probe as probe_mod
     ordered, _moved = rank_mod.rank(sources, results, records)
     current = None
-    rows = []
+    rows, dead = [], []
     for s in ordered:
         key = check.source_key(s)
         result = results.get(key)
         state = (result or {}).get('state')
         if state == check.DEAD:
+            if desktop:
+                height = _height(s, result)
+                dead.append({'source': s, 'title': '%dp' % height if height else 'Stream', 'height': height, 'hd': height >= HD_FROM, 'bars': 0, 'speed': '', 'watch': '', 'meta': 'Did not start',
+                             'pill': 'dead', 'measured': False, 'good': False, 'slow': False})
             continue                                   # a stream that did not answer is not listed: nothing useful to show for it
         measurable = bool(wanted) and probe_mod.checkable(s)
         if state in (check.WORKING, check.SLOW) or not measurable:
@@ -105,12 +116,12 @@ def build(sources, results, now, found_at, checking, wanted, searching=False, ex
         else:
             pill = 'waiting'
         height = _height(s, result)
-        rows.append({'source': s, 'title': '%dp' % height if height else 'Stream', 'height': height, 'hd': height >= HD_FROM, 'bars': bars_for(result),
+        rows.append({'source': s, 'title': '%dp' % height if height else 'Stream', 'height': height, 'hd': height >= HD_FROM, 'bars': bars_for(result), 'speed': speed_text(result), 'watch': '{:,} watching'.format(rank_mod.viewers(s)) if rank_mod.viewers(s) else '',
                      'meta': _meta(rank_mod.viewers(s), result), 'pill': pill, 'measured': bool(bars_for(result)), 'good': is_good(result), 'slow': state == check.SLOW})
     out['rows'], out['order'] = rows, [r['source'] for r in rows]
     if not rows:
         return out
-    pending = sum(1 for r in rows if r['pill'] in ('checking', 'waiting'))
+    pending = 0 if (finished and not checking) else sum(1 for r in rows if r['pill'] in ('checking', 'waiting'))   # PC #134: a check that stops early (enough good ones) left 'N ready · M checking' for ever
     ready = sum(1 for r in rows if r['pill'] == 'ready')
     done = ready + len([1 for s in ordered if (results.get(check.source_key(s)) or {}).get('state') == check.DEAD])
     out['bar'] = 10 if not pending else int(round(10.0 * done / max(1, len(ordered))))
@@ -141,4 +152,17 @@ def build(sources, results, now, found_at, checking, wanted, searching=False, ex
     out['shown'] = rows if expanded or len(rows) <= TOP else rows[:TOP]
     out['count'] = out['head']
     out['more'] = '' if len(rows) <= TOP else 'Show fewer' if expanded else 'Show %d more' % (len(rows) - TOP)
+    if desktop:
+        for row in rows + dead:   # PC #139: rows said "Stream"; every row is titled by its picture size, or says why it has none (approved Windows sources mockup)
+            if not row['height']:
+                row['title'] = SIZE_CHECKING if row['pill'] in ('checking', 'waiting') else SIZE_UNKNOWN
+        found = len(rows) + len(dead)
+        out['head'] = out['count'] = ('%d found' % found) if pending else '%d found · %d work' % (found, len(rows))
+        out['shown'] = rows + (dead if expanded else [])
+        out['rows'] = out['shown']                     # the page maps a tapped row to its source through these (a row that did not start opens its own sheet)
+        out['more'] = '' if not dead else 'Hide the ones that did not start' if expanded else '%d more did not start. Show %s' % (len(dead), 'it' if len(dead) == 1 else 'them')
+        if out['action'] == 'play':
+            out['note'] = ''                           # no speed line under Play: the rows say it
+        elif out['action'] == 'finding':
+            out.update(action_text=FINDING, note=STILL_LOOKING)
     return out

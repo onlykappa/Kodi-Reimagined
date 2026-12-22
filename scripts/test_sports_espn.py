@@ -98,6 +98,16 @@ class Parse(unittest.TestCase):
         self.assertEqual((live, done), ([], 1))
         self.assertIsNone(up[0]['home']['score'])   # no score before the game
 
+    def test_game_moves_to_live_at_its_start_time(self):
+        # 4c (owner 2026-12-17): past its start time and not yet "in progress" at ESPN: Live Now ("Starting"), not Upcoming and not nowhere; dropped after 4 hours
+        events = [event('a', '2025-11-16T17:55Z', 'pre', team('A', 'A', '0', False), team('B', 'B')),
+                  event('b', '2025-11-16T18:30Z', 'pre', team('C', 'C', '0', False), team('D', 'D')),
+                  event('c', '2025-11-16T13:00Z', 'pre', team('E', 'E', '0', False), team('F', 'F'))]
+        live, up, done = self.go('NBA', events)
+        self.assertEqual([g['id'] for g in live], ['espn:NBA:a'])
+        self.assertEqual((live[0]['state'], live[0]['clock'], live[0].get('starting')), ('live', 'Starting', True))
+        self.assertEqual([g['id'] for g in up], ['espn:NBA:b'])
+
     def test_clocks_for_each_sport(self):
         hockey = self.go('NHL', [event('h', '2025-11-16T17:00Z', 'in', team('BOS', 'Boston Bruins', '1', False), team('NYR', 'New York Rangers', '2'), period=2, clock='12:10')])[0][0]
         self.assertEqual(hockey['clock'], 'P2 · 12:10')
@@ -211,6 +221,21 @@ class Provider(unittest.TestCase):
             pass
         nba = [u.split('dates=')[-1] for u in asked if 'basketball/nba' in u and 'dates=' in u]
         self.assertEqual(nba, ['20261120', '20261121'])
+
+    def test_the_football_leagues_ask_for_the_whole_next_week(self):
+        # owner 2026-12-15 (a Tuesday): the plain NFL feed was last week and today plus tomorrow held nothing, so the NFL page said no game was coming up
+        import time as _t
+        now = int(_t.mktime((2026, 12, 15, 15, 0, 0, 0, 0, 0))) - _t.timezone
+        asked = []
+        p = se.EspnProvider(fetch=lambda url: asked.append(url) or body(), clock=lambda: now)
+        try:
+            p.live_games()
+        except Exception:
+            pass
+        days = lambda league: [u.split('dates=')[-1] for u in asked if league in u and 'dates=' in u]
+        self.assertEqual(days('football/nfl'), ['2026121%d' % d if d < 10 else '202612%d' % d for d in range(15, 22)])
+        self.assertEqual(len(days('football/college-football')), 7)
+        self.assertEqual(len(days('basketball/nba')), 2)
 
     def test_tomorrow_failing_keeps_the_first_answer(self):
         answers = self.answers()
