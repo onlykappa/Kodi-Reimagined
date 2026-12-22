@@ -6,7 +6,7 @@ import os
 
 BACK_KEYS = (9, 10, 92, 110)
 _OPEN_SHEETS = []     # the code sheet on screen now (a sign-in has one at a time)
-OPEN, CANCEL = 1004, 1003
+OPEN, CANCEL, COPY = 1004, 1003, 1005      # COPY: the PC's Copy code pill (Real-Debrid, Premiumize); the phone's sheets draw none
 
 
 def properties(block):
@@ -21,6 +21,18 @@ def answer(control, can_open):
     if control == CANCEL:
         return -1
     return None
+
+
+def copy_code(code):
+    """Copy the code to the PC's clipboard (Windows only: the phone's sheets have no Copy code). True when copied."""
+    if os.name != 'nt' or not code:
+        return False
+    try:
+        import subprocess
+        subprocess.run(['clip'], input=str(code).encode('ascii', 'ignore'), check=True, timeout=5, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        return True
+    except Exception:
+        return False
 
 
 def close_open_sheet(fallback=None):
@@ -67,6 +79,9 @@ def choose(spec, fallback, xbmcgui=None, path=None):
                     pass
 
             def onClick(self, control):
+                if control == COPY and block.get('copy'):
+                    copy_code(block.get('code'))
+                    return
                 picked = answer(control, can_open)
                 if picked is not None:
                     self.answer = picked

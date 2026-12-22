@@ -8,7 +8,8 @@ import tempfile
 
 NAME = 'debrid_use.json'
 ALLDEBRID, TORBOX, OFF = 'debrid', 'torbox', 'off'
-VALUES = (ALLDEBRID, TORBOX, OFF)
+REALDEBRID, PREMIUMIZE = 'realdebrid', 'premiumize'      # Version 1.1: signed in and chosen, streams through them are step 5b
+VALUES = (ALLDEBRID, TORBOX, OFF, REALDEBRID, PREMIUMIZE)
 DEFAULT = ALLDEBRID          # until the person flips a pill: AllDebrid on, TorBox greyed (what the page shows)
 
 
@@ -61,12 +62,14 @@ def write(value, profile=None):
 def names(found, profile=None):
     """The service names (Service.name) that may be used now. Fewer than two signed in: all of them, the choice does not apply."""
     every = [s.name for s in found]
+    if read(profile) in (REALDEBRID, PREMIUMIZE):
+        return []        # Real-Debrid or Premiumize is in use: its streams are not built yet (step 5b), so Kodi uses peers rather than another service
     if len(every) < 2:
         return every
     use = read(profile)
     if not use:
         return every
-    return [] if use == OFF else [n for n in every if n == use]
+    return [] if use in (OFF, REALDEBRID, PREMIUMIZE) else [n for n in every if n == use]
 
 
 def apply(found, profile=None):
@@ -92,7 +95,7 @@ def rows(signed, choice):
         return {n: {'pill': '', 'sub': 'In use'} for n in signed}
     out = {}
     for n in signed:
-        other = label[[m for m in signed if m != n][0]]
+        other = label.get([m for m in signed if m != n][0], 'the other')
         if choice == n:
             out[n] = {'pill': 'on', 'sub': 'Signed in · in use'}
         elif choice == OFF:
@@ -111,4 +114,4 @@ def note(signed, choice):
         return '✓ Streams and downloads use %s' % label[signed[0]], 'ok'
     if choice == OFF:
         return 'Streams use peers. Downloads need a service.', 'grey'
-    return '✓ Streams and downloads use %s' % label[choice], 'ok'
+    return '✓ Streams and downloads use %s' % label.get(choice, 'a service'), 'ok'

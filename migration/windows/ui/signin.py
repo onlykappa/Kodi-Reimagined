@@ -32,7 +32,8 @@ def _label(x, y, w, h, text, font, color, align='center', extra=''):
 
 def window(spec):
     simple = bool(spec.get('simple'))
-    height = 770 if simple else 880
+    copy = bool(spec.get('copy'))    # Version 1.1: Real-Debrid and Premiumize get a Copy code pill on the PC (board docs/design/debrid-services-mockups.html)
+    height = (862 if copy else 770) if simple else 880
     P = lambda k: '$INFO[Window().Property(KodiIOS.%s)]' % k
     has = lambda k: '!String.IsEmpty(Window().Property(KodiIOS.%s))' % k
     away = ('<visible>String.IsEmpty(Window().Property(KodiIOS.opened)) | Integer.IsLess(Window().Property(KodiIOS.secs),120)</visible>' if spec.get('hold') else '')
@@ -70,7 +71,7 @@ def window(spec):
                 '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny>'
                 '<texturefocus border="36" colordiffuse="%s">%spill_72.png</texturefocus><texturenofocus border="36" colordiffuse="%s">%spill_72.png</texturenofocus>'
                 '<onup>%d</onup><ondown>%d</ondown>%s%s</control>' % (ident, PAD, y, INNER, BUTTON_H, text, 'FF000000' if dark else p.WHITE, 'FF000000' if dark else p.WHITE,
-                                                                       fill, p.MEDIA, fill, p.MEDIA, onup, ondown, click(ident), away if ident == spec['later'] else ''))
+                                                                       fill, p.MEDIA, fill, p.MEDIA, onup, ondown, click(ident), away if (ident == spec['later'] and not spec.get('copy')) else ''))
     if simple:
         card += pill(spec['open'], 494, p.WHITE, '↗ Open link', spec['cancel'], spec['cancel'])
         card += pill(spec['cancel'], 586, p.SURFACE2, 'Cancel', spec['open'], spec['open'])
@@ -104,7 +105,7 @@ def window(spec):
 def specs():
     tmdb = dict(sd.TRAKT, file='IOSSignInTMDb.xml', new_action='AlarmClock(tmdb-trakt,RunScript(plugin.video.themoviedb.helper,authenticate_trakt),00:06,silent)',
                 open_action='', cancel_action='', sub='Link Trakt to TMDb Helper for Home rows and recommendations.')
-    return (sd.DRIVE, sd.TRAKT, sd.DEBRID_SIGNIN, sd.TORBOX_SIGNIN, tmdb)
+    return (sd.DRIVE, sd.TRAKT, sd.DEBRID_SIGNIN, sd.TORBOX_SIGNIN, sd.REALDEBRID_SIGNIN, sd.PREMIUMIZE_SIGNIN, tmdb)
 
 
 def install(skin):

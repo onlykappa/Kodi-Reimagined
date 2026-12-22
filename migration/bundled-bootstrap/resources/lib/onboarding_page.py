@@ -17,7 +17,7 @@ def page(p):
     body += p.label(side, 290, width, 70, 'Four quick steps. You can do them later.', 'p_foot', p.GREY)
     # Owner-approved 2026-12-06 (docs/design/streaming-first-run-open-mockups.html, screen 1): logo tiles, "Streaming" (AllDebrid or TorBox) instead of AllDebrid, smaller grey lines.
     rows = (('Google Drive', 'Your media library', 'Sign in ›'),
-            ('Streaming', 'AllDebrid or TorBox', 'Add ›'),
+            ('Debrid services', 'AllDebrid, TorBox, Real-Debrid, Premiumize', 'Add ›'),
             ('Trakt', 'History and picks', 'Sign in ›'),
             ('Notifications', 'Episodes and games', 'Allow ›'))
     top, row_h, tile = 440, 216, 128

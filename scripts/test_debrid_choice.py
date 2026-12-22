@@ -86,19 +86,17 @@ class Page(unittest.TestCase):
         states = [state(ad), state(tb), state(True), state(True)]
         return accounts.properties(states, 'Master user', '', (), choice)
 
-    def test_board_1_to_6(self):
-        p = self.props(True, True, 'debrid')
-        self.assertEqual((p['acct.1.pill'], p['acct.2.pill'], p['acct.2.dim']), ('on', 'dim', 'true'))
-        self.assertEqual(p['stream.note.ok'], '✓ Streams and downloads use AllDebrid')
-        p = self.props(True, True, 'torbox')
-        self.assertEqual((p['acct.1.pill'], p['acct.2.pill']), ('dim', 'on'))
+    def test_the_note_says_who_is_in_use_and_no_pills_are_drawn(self):
+        # Version 1.1: the Accounts page has one Debrid services row; the per-service pills moved into the menu (debrid_services)
+        for ad, tb, choice, ok in ((True, True, 'debrid', '✓ Streams and downloads use AllDebrid'), (True, True, 'torbox', '✓ Streams and downloads use TorBox'),
+                                   (True, False, '', '✓ Streams and downloads use AllDebrid'), (False, True, 'off', '✓ Streams and downloads use TorBox'),
+                                   (True, True, 'realdebrid', None)):
+            p = self.props(ad, tb, choice)
+            self.assertEqual((p['acct.1.pill'], p['acct.2.pill'], p['stream.add']), ('', '', 'true'))
+            if ok:
+                self.assertEqual(p['stream.note.ok'], ok)
         p = self.props(True, True, 'off')
-        self.assertEqual((p['acct.1.pill'], p['acct.2.pill'], p['stream.note']), ('off', 'off', 'Streams use peers. Downloads need a service.'))
-        self.assertEqual(p['stream.note.ok'], '')
-        p = self.props(True, False, '')
-        self.assertEqual((p['acct.1.pill'], p['acct.1.sub'], p['stream.add']), ('', 'In use', 'true'))
-        p = self.props(False, True, 'off')                 # a stale 'off' does not matter with one service
-        self.assertEqual((p['acct.2.sub'], p['stream.note.ok']), ('In use', '✓ Streams and downloads use TorBox'))
+        self.assertEqual((p['stream.note'], p['stream.note.ok']), ('Streams use peers. Downloads need a service.', ''))
         p = self.props(False, False, '')
         self.assertEqual((p['stream.note'], p['stream.note.ok']), ('Streams use peers. Downloads need a service.', ''))
 

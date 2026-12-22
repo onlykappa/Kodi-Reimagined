@@ -641,7 +641,7 @@ def accounts_page(p):
   p.label(p.SIDE,ay+430,w,60,P('summary'),'p_sub',p.GREY,'center')+'</control>')
  body=head+section(p,accounts.SECTIONS[0])
  body+=''.join(stream_row(p,n,w,moves[9600+n]) for n in stream)
- body+=action_row(p,ADD_SERVICE_ID,w,'add','Add a service',moves[ADD_SERVICE_ID],'!String.IsEmpty(Window().Property(stream.add))')
+ body+=action_row(p,ADD_SERVICE_ID,w,'add','Debrid services',moves[ADD_SERVICE_ID],'!String.IsEmpty(Window().Property(stream.add))')
  note=lambda prop,color:('<control type="group"><width>%d</width><height>110</height><visible>!String.IsEmpty(Window().Property(%s))</visible>'%(p.WIDTH,prop)+
    p.label(p.SIDE+PAD,0,w-2*PAD,110,P(prop),'p_foot',color,'left','<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>')+'</control>')
  body+=note('stream.note.ok',GREEN)+note('stream.note',p.GREY)+spacer(GAP-30)

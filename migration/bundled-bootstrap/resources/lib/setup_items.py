@@ -18,7 +18,7 @@ OPEN = 'RunScript(service.kodi.ios.bootstrap,setup_open,%d)'
 # (brand_*.png, made by brand_icons.py), one short grey line each.
 ITEMS = [
     ('drive', 'Google Drive', 'Your media library', False, 'brand_drive.png', 'FFFFFFFF', 'RunPlugin(plugin://plugin.googledrive/?action=_add_account&content_type=video)'),
-    ('alldebrid', 'Streaming', 'AllDebrid or TorBox', False, 'special://skin/extras/portrait/play.png', 'FFFF9F0A', 'RunScript(service.kodi.ios.bootstrap,debrid_choose_page)'),
+    ('alldebrid', 'Debrid services', 'AllDebrid, TorBox, Real-Debrid, Premiumize', False, 'special://skin/extras/portrait/play.png', 'FFFF9F0A', 'RunScript(service.kodi.ios.bootstrap,debrid_choose_page)'),
     ('trakt', 'Trakt', 'History and picks', False, 'brand_trakt.png', 'FFFFFFFF', 'RunScript(script.trakt,action=auth_info)'),
     ('notify', 'Notifications', 'Episodes and games', False, 'bell.png', 'FF30B0C7', 'RunScript(service.kodi.ios.bootstrap,notify_test)'),
 ]

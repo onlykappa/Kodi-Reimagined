@@ -63,7 +63,7 @@ def gather(xbmc, xbmcgui, xbmcaddon, xbmcvfs, drive_accounts, own_signed):
         drive = 'refused' if accounts.refused(home.getProperty('KodiIOS.DriveSignedOut'), accts) else 'signed'
     trakt, present = trakt_state(xbmc, xbmcaddon)
     import native_notify
-    states = setup_items.states_from(bool(own_signed('alldebrid')), drive, trakt, native_notify.status(), installed_trakt=present,
+    states = setup_items.states_from(bool(own_signed('alldebrid') or own_signed('torbox') or own_signed('realdebrid') or own_signed('premiumize')), drive, trakt, native_notify.status(), installed_trakt=present,
                                      alldebrid_refused=bool(alldebrid_refused(xbmcvfs)), alldebrid_unpaid=alldebrid_unpaid(xbmcvfs))
     if setup_items.on_windows():   # the PC's two extra steps, read the way its Set up Kodi sheet reads them (onboarding.py)
         profile = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
@@ -219,6 +219,9 @@ def own_signed(key):
         if key == 'torbox':
             import torbox_token
             return torbox_token.has()
+        if key in ('realdebrid', 'premiumize'):    # Version 1.1: the app's own sign-in file (more_token)
+            import more_token
+            return more_token.has(key)
         import debrid_token
         return debrid_token.has()
     except Exception:

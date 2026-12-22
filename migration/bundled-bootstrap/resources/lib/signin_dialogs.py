@@ -29,6 +29,12 @@ DEBRID_SIGNIN = {'file': 'IOSSignInAllDebrid.xml', 'icon': 'cloud-arrow-down.png
 TORBOX_SIGNIN = {'file': 'IOSSignInTorBox.xml', 'icon': 'box.png', 'tint': 'FF3FB950', 'title': 'Sign in to TorBox', 'simple': True,
                  'sub': 'Enter the code at tor.box/link on any device.', 'foot': 'Open link opens TorBox in Safari. Come back to Kodi afterwards.',
                  'open': 1004, 'later': 1005, 'cancel': 1003, 'new': 1006, 'hidden': ('label', 1000), 'extra': ()}
+REALDEBRID_SIGNIN = {'file': 'IOSSignInRealDebrid.xml', 'icon': 'bolt.png', 'tint': 'FF5E5CE6', 'title': 'Sign in to Real-Debrid', 'simple': True, 'copy': True,
+                     'sub': 'Enter the code at real-debrid.com/device on any device.', 'foot': 'Open link opens Real-Debrid in Safari. Come back to Kodi afterwards.',
+                     'open': 1004, 'later': 1005, 'cancel': 1003, 'new': 1006, 'hidden': ('label', 1000), 'extra': ()}
+PREMIUMIZE_SIGNIN = {'file': 'IOSSignInPremiumize.xml', 'icon': 'star.png', 'tint': 'FFFF375F', 'title': 'Sign in to Premiumize', 'simple': True, 'copy': True,
+                     'sub': 'Enter the code at premiumize.me/device on any device.', 'foot': 'Open link opens Premiumize in Safari. Come back to Kodi afterwards.',
+                     'open': 1004, 'later': 1005, 'cancel': 1003, 'new': 1006, 'hidden': ('label', 1000), 'extra': ()}
 
 SHEET_H = 1370
 SIDE = 54
@@ -117,4 +123,4 @@ def minutes(seconds):
 
 def files(p):
     """{skin file: bytes}: Kodi finds these in the skin when the window is opened with this add-on's path (the add-ons' own dialogs are pointed at them by a patch)."""
-    return {p.FOLDER + '/' + spec['file']: window(p, spec).encode() for spec in (DRIVE, TRAKT, DEBRID_SIGNIN, TORBOX_SIGNIN, dict(TRAKT,file='IOSSignInTMDb.xml',new_action='AlarmClock(tmdb-trakt,RunScript(plugin.video.themoviedb.helper,authenticate_trakt),00:06,silent)',open_action='',cancel_action='',sub='Link Trakt to TMDb Helper for Home rows and recommendations.'))}
+    return {p.FOLDER + '/' + spec['file']: window(p, spec).encode() for spec in (DRIVE, TRAKT, DEBRID_SIGNIN, TORBOX_SIGNIN, REALDEBRID_SIGNIN, PREMIUMIZE_SIGNIN, dict(TRAKT,file='IOSSignInTMDb.xml',new_action='AlarmClock(tmdb-trakt,RunScript(plugin.video.themoviedb.helper,authenticate_trakt),00:06,silent)',open_action='',cancel_action='',sub='Link Trakt to TMDb Helper for Home rows and recommendations.'))}

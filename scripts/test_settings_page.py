@@ -27,8 +27,9 @@ class AccountStatus(unittest.TestCase):
    states=[{'signed':k in signed,'text':'','button':'' if k in signed else 'Sign In','action':''} for k in ('alldebrid','torbox','drive','trakt')];return accounts.layout(states,[])
   none,one,two=lay(),lay('alldebrid'),lay('alldebrid','torbox')
   self.assertEqual((none['stream.add'],none['pos.add']),('true','only'));self.assertEqual(none['stream.note'],'Streams use peers. Downloads need a service.')
-  self.assertEqual((one['pos.acct.1'],one['pos.add']),('first','last'));self.assertEqual(one['stream.note.ok'],'\u2713 Streams and downloads use AllDebrid');self.assertEqual(one['stream.note'],'');self.assertEqual(one['acct.1.pill'],'')
-  self.assertEqual((two['pos.acct.1'],two['pos.acct.2']),('first','last'));self.assertEqual(two['stream.add'],'');self.assertEqual(two['stream.note.ok'],'\u2713 Streams and downloads use AllDebrid');self.assertEqual((two['acct.1.pill'],two['acct.2.pill']),('on','dim'))
+  # Version 1.1 (docs/design/debrid-services-mockups.html): the Streaming group is ONE Debrid services row whatever is signed in; the per-service rows and pills are gone from this page
+  self.assertEqual((one['pos.add'],one['stream.add']),('only','true'));self.assertNotIn('pos.acct.1',one);self.assertEqual(one['stream.note.ok'],'\u2713 Streams and downloads use AllDebrid');self.assertEqual(one['stream.note'],'');self.assertEqual(one['acct.1.pill'],'')
+  self.assertEqual((two['pos.add'],two['stream.add']),('only','true'));self.assertEqual(two['stream.note.ok'],'\u2713 Streams and downloads use AllDebrid');self.assertEqual((two['acct.1.pill'],two['acct.2.pill']),('',''))
  def test_playlists_are_listed_under_your_sources_with_add_a_playlist_last(self):
   states=[{'signed':False,'text':'','button':'','action':''}]*4
   one=accounts.layout(states,[{'name':'My IPTV','channels':1204}])

@@ -100,8 +100,8 @@ class Screen(unittest.TestCase):
         import portrait
         text = page.page(portrait)
         labels = [c.findtext('label') for c in ET.fromstring(text).iter('control')]
-        for want in ('Set up Kodi', 'Four quick steps. You can do them later.', 'Your media library', 'AllDebrid or TorBox', 'History and picks',
-                     'Episodes and games', '[B]Streaming[/B]', '[B]No streaming service?[/B] A P2P VPN works too. Sources start a little slower.', 'Skip for now', 'Subscribe ›'):
+        for want in ('Set up Kodi', 'Four quick steps. You can do them later.', 'Your media library', 'AllDebrid, TorBox, Real-Debrid, Premiumize', 'History and picks',
+                     'Episodes and games', '[B]Debrid services[/B]', '[B]No streaming service?[/B] A P2P VPN works too. Sources start a little slower.', 'Skip for now', 'Subscribe ›'):
             self.assertIn(want, labels)
         for gone in ('OPTIONAL', 'Optional', 'Skip any', 'Sign in to what you want', '[B]AllDebrid[/B]'):
             self.assertNotIn(gone, text)

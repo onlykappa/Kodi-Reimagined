@@ -40,7 +40,7 @@ class WindowsCard(unittest.TestCase):
         props = si.Tracker(windows=True).update(states, 0)
         self.assertEqual((props['KodiIOS.SetupV'], props['KodiIOS.SetupLeft']), ('6', '6 left'))
         self.assertEqual([props['KodiIOS.Setup.%d.name' % n] for n in range(1, 7)],
-                         ['Google Drive', 'Streaming', 'Home network', 'Trakt', 'Subtitles', 'Notifications'])
+                         ['Google Drive', 'Debrid services', 'Home network', 'Trakt', 'Subtitles', 'Notifications'])
         self.assertIn('setup_home', props['KodiIOS.Setup.3.action'])
         self.assertIn('subtitlekey', props['KodiIOS.Setup.5.action'])
         tracker = si.Tracker(windows=True)
@@ -269,7 +269,8 @@ class SignInPages(unittest.TestCase):
         self.assertEqual(sd.minutes(112), 'Expires in 1:52')
 
     def test_pages_are_written_with_the_portrait_files(self):
-        self.assertEqual(set(sd.files(portrait)), {'portrait/IOSSignInDrive.xml', 'portrait/IOSSignInTrakt.xml', 'portrait/IOSSignInTMDb.xml', 'portrait/IOSSignInAllDebrid.xml', 'portrait/IOSSignInTorBox.xml'})
+        self.assertEqual(set(sd.files(portrait)), {'portrait/IOSSignInDrive.xml', 'portrait/IOSSignInTrakt.xml', 'portrait/IOSSignInTMDb.xml', 'portrait/IOSSignInAllDebrid.xml', 'portrait/IOSSignInTorBox.xml',
+                                                   'portrait/IOSSignInRealDebrid.xml', 'portrait/IOSSignInPremiumize.xml'})
 
     def test_drive_dialog_patches_exist(self):
         text = (ROOT / 'scripts/build_customized_ipa.py').read_text()

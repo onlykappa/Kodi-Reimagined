@@ -19,7 +19,7 @@ NAME = 'IOSOnboarding.xml'
 # Recommended: Google Drive, Streaming. Optional: Trakt, Subtitles, Notifications (on the PC a Windows notice, no permission to ask for: the row sends a test notice) (owner-approved mockup docs/design/windows-accounts-subtitles-mockups.html, board 0, 2026-12-13).
 # Ids 9100-9105 follow KEYS_WINDOWS in the shared onboarding_page.py: drive, alldebrid, home, trakt, subtitles, notify. Private streaming > Home network: owner-approved board 40 Design/windows-signin-board/signin-home-network.html, 2026-12-20.
 ROWS = (('Google Drive', 'Your media library', 'Sign in ›'),
-        ('Streaming', 'AllDebrid or TorBox', 'Add ›'),
+        ('Debrid services', 'AllDebrid, TorBox, Real-Debrid, Premiumize', 'Add ›'),
         ('Home network', 'Saved on this PC only. Lets the app confirm your VPN.', 'Learn ›'),
         ('Trakt', 'History and picks', 'Sign in ›'),
         ('Subtitles', 'A free key, copied once', 'Add key ›'),
