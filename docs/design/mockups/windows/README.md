@@ -11,7 +11,7 @@ Files live in `migration/windows/mockups/` (and one in `docs/design/`).
 | [show-page-approved.html](../../../../migration/windows/mockups/show-page-approved.html) | TV show page | approved (a board or the page), recorded in ISSUES.md:9871, ISSUES.md:9878 |
 | [show-page-netflix.html](../../../../migration/windows/mockups/show-page-netflix.html) | TV show page, Netflix-style | no approval recorded |
 | [windows-exit-mockups.html](../../windows-exit-mockups.html) | Exit page | no approval recorded |
-| [debrid-services-mockups.html](../../debrid-services-mockups.html) | Debrid services (V1.1), beside the iPhone screens: intro tile, four-service menu, Settings, Real-Debrid and Premiumize code pages | no approval recorded |
+| [debrid-services-mockups.html](../../debrid-services-mockups.html) | Debrid services (V1.1), beside the iPhone screens: intro tile, four-service menu, Settings, Real-Debrid and Premiumize code pages | approved by owner 2026-12-22 (Advisor chat) |
 
 ## Sections still to mock up
 

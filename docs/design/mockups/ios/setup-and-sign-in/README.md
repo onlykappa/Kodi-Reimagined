@@ -11,6 +11,6 @@ First run, Set up Kodi, sign-in pages and sheets, getting ready.
 | [set-up-kodi-subscription-mockups.html](../../../set-up-kodi-subscription-mockups.html) | Set up Kodi, subscription states | approved (a board or the page), recorded in DECISIONS.md:731 |
 | [first-run-setup-mockups.html](../../../first-run-setup-mockups.html) | First-run setup | no approval recorded |
 | [sign-in-pages-mockups.html](../../../sign-in-pages-mockups.html) | Sign-in pages | no approval recorded |
-| [debrid-services-mockups.html](../../../debrid-services-mockups.html) | Debrid services (V1.1): intro tile, four-service menu, Settings, Real-Debrid and Premiumize code pages | no approval recorded |
+| [debrid-services-mockups.html](../../../debrid-services-mockups.html) | Debrid services (V1.1): intro tile, four-service menu, Settings, Real-Debrid and Premiumize code pages | approved by owner 2026-12-22 (Advisor chat) |
 
 Back to the [iPhone index](../README.md).
