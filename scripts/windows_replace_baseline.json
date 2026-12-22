@@ -7,6 +7,7 @@
  "debrid_choice.py": 1,
  "dns_override.py": 1,
  "favourites_import.py": 3,
+ "last_release.py": 1,
  "last_run.py": 1,
  "library_index.py": 1,
  "library_tools.py": 1,
@@ -48,5 +49,6 @@
  "transfer_history.py": 3,
  "upscale_measure.py": 1,
  "upscale_queue.py": 2,
+ "windows_toast.py": 1,
  "work_state.py": 1
 }

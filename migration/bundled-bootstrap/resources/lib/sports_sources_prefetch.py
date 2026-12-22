@@ -20,6 +20,7 @@ LEAGUE_FIRST = {'NFL': 0, 'NBA': 1, 'NHL': 2, 'MLB': 3, 'NCAAF': 4, 'NCAAB': 5, 
 
 
 NEW_LIVE_FOR = 600  # a game that has just gone live is a "new" game for this many seconds (owner, 2026-12-17, 4b: "once a game registers as live it should immediately look for sources"; Windows first, shared with the phone 2026-12-20)
+WINDOWS = os.name == 'nt'   # Windows keeps its Version 1 first-look rule (every game seen live is new)
 NEW_LIVE_RETRY = 45  # and while it is new and has no source yet it is searched again after this many seconds, ahead of every other game
 
 WARM_AFTER = 25     # seconds after launch before sources are looked for without Sports having been opened (build 653 log 5ee55982: at 8 s the search's Crew start-up shared the phone with the app's own start-up and a tap on Live Now took 6.5 s to open its page, so it was tapped three times)
@@ -74,7 +75,7 @@ class Prefetch:
             if game['id'] not in self.first_seen:
                 # Phone: the first look after launch sees every live game at once, so only a game seen live AFTER that is new.
                 # Windows keeps its Version 1 rule: every game seen live counts as new, at launch too (asked again within a minute).
-                self.first_seen[game['id']] = now if (self.looked or os.name == 'nt') else now - NEW_LIVE_FOR
+                self.first_seen[game['id']] = now if (self.looked or WINDOWS) else now - NEW_LIVE_FOR
                 self.log('prefetch: %s %s went live (seen at tick; start %s s ago; %s)' % (game.get('league'), game['id'], int(now - (game.get('start') or now)), 'has sources' if game.get('sources') else 'no source yet'))
         self.looked = True
         chosen = None

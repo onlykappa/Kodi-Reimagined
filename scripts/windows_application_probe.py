@@ -42,7 +42,7 @@ def main():
         def workers_ready():
             status=json.loads((profile/'addon_data'/ID/'workers.json').read_text(encoding='utf-8'))
             workers=status['workers']
-            if len(workers)!=7 or any(x['state']!='running' or x.get('retries') for x in workers.values()):
+            if len(workers)!=8 or any(x['state']!='running' or x.get('retries') for x in workers.values()):
                 raise RuntimeError('Application workers not healthy: '+json.dumps(workers))
             return workers
         for name in ('fresh','restart'):

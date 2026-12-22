@@ -1,6 +1,7 @@
 import os
 """Sources for live games are looked for before anyone presses check (owner, 2026-11-20)."""
 import sys,unittest
+from unittest import mock
 from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
@@ -162,10 +163,16 @@ class NewLive(unittest.TestCase):   # 4b (owner 2026-12-17): a game that has jus
         p.tick();now[0]+=pf.NEW_LIVE_FOR+1
         provider.games['fresh']=game('fresh',2000)
         self.assertEqual(p.tick(),'fresh')   # 'old' (NFL) would have gone first before this change
-    def test_a_new_live_game_with_no_source_is_asked_again_within_a_minute(self):
+    def test_a_new_live_game_with_no_source_is_asked_again_within_a_minute(self):   # Windows rule: a game live at the first look counts as new
         provider=Provider([game('a',100)]);now=[1000.0]
-        p=pf.Prefetch(lambda:provider,lambda:False,lambda t:None,clock=lambda:now[0],sleep=lambda s:now.__setitem__(0,now[0]+s))
-        p.tick();now[0]+=pf.NEW_LIVE_RETRY+1;self.assertEqual(p.tick(),'a')
+        with mock.patch.object(pf,'WINDOWS',True):
+            p=pf.Prefetch(lambda:provider,lambda:False,lambda t:None,clock=lambda:now[0],sleep=lambda s:now.__setitem__(0,now[0]+s))
+            p.tick();now[0]+=pf.NEW_LIVE_RETRY+1;self.assertEqual(p.tick(),'a')
+    def test_on_the_phone_a_game_live_at_the_first_look_waits_the_normal_retry(self):
+        provider=Provider([game('a',100)]);now=[1000.0]
+        with mock.patch.object(pf,'WINDOWS',False):
+            p=pf.Prefetch(lambda:provider,lambda:False,lambda t:None,clock=lambda:now[0],sleep=lambda s:now.__setitem__(0,now[0]+s))
+            p.tick();now[0]+=pf.NEW_LIVE_RETRY+1;self.assertIsNone(p.tick())
 
 class Launch(unittest.TestCase):   # build 639 log fd1d028c: the first game's Play button waited 30 s for Crew's first scan
     def test_after_launch_it_looks_on_wifi_without_sports_having_been_opened(self):
