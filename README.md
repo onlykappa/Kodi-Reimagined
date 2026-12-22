@@ -11,10 +11,6 @@
 ![Kodi](https://img.shields.io/badge/Kodi-21.3_Omega-1f9ce0)
 [![CI](https://img.shields.io/github/actions/workflow/status/onlykappa/Kodi-Reimagined/import-review.yml?label=CI)](https://github.com/onlykappa/Kodi-Reimagined/actions/workflows/import-review.yml)
 
-<!-- VIDEO: drag kodi-reimagined-github-1min.mp4 onto this line in GitHub's editor -->
-
-<sub>A one-minute tour of Version 1.</sub>
-
 ### [Download Version 1](https://github.com/onlykappa/Kodi-Reimagined/releases)
 
 [Install](#install) · [Features](#features) · [Setup](#first-launch) · [FAQ](#faq) · [Report a bug](#reporting-a-bug) · [Roadmap](ROADMAP.md)
@@ -72,7 +68,7 @@ Free. **On Windows, accounts are optional:** P2P streaming and downloading, Live
 </tr>
 </table>
 
-<sub>Design boards with made-up titles. The video above shows the real app.</sub>
+<sub>Design boards with made-up titles.</sub>
 
 | | iPhone | Windows |
 | --- | --- | --- |
