@@ -108,7 +108,7 @@ def route(url,quiet=False,request_id=None,gated=False):
     if p.path.rstrip('/') not in ('/play', '/download'):return False
     import xbmcaddon, xbmcgui, xbmcvfs
     import debrid_drive, drivelibrary, notices
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     try:
         choice = selected(url)
         if choice is None:return False

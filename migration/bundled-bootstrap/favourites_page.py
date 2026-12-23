@@ -182,7 +182,7 @@ def run():
         def remove(self, entry, ask=True):
             if not entry['removable']:
                 return
-            if ask and not xbmcgui.Dialog().yesno(entry['title'] or fr.TITLE, 'Remove it from Favourites? You can add it again from any poster.',
+            if ask and not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(entry['title'] or fr.TITLE, 'Remove it from Favourites? You can add it again from any poster.',
                                           nolabel='Cancel', yeslabel='Remove'):
                 return
             before = len(self.rows)

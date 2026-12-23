@@ -882,7 +882,7 @@ def run():
                 if not monitor.waitForAbort(3):continue
                 return
             finish_startup(xbmc, xbmcgui, root, profile)   # a failed set-up must not leave Home with no hero and no rows (old log afa0cd24: ValueError, empty Home for two hours)
-            if not xbmcgui.Dialog().yesno('Kodi Reimagined', 'Setup could not finish. Your accounts and library are kept. Retry setup?', nolabel='Close', yeslabel='Retry'):
+            if not __import__('shared').dialog().yesno('Kodi Reimagined', 'Setup could not finish. Your accounts and library are kept. Retry setup?', nolabel='Close', yeslabel='Retry'):
                 return
             if monitor.waitForAbort(.25):return
 

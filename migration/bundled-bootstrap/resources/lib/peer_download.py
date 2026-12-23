@@ -500,7 +500,7 @@ def _tell(kind, text, values, deps):
     try:
         if ok is None:
             import xbmcgui
-            ok = xbmcgui.Dialog().ok
+            ok = __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok   # Windows: the approved card
         ok('Download', text)
         (deps.get('notice') or __import__('notices').note)('download', 'Not downloaded', text)
     except Exception:

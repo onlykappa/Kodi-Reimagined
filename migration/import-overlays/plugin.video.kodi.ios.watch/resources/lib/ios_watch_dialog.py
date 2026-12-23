@@ -113,10 +113,10 @@ def choose_player(player):
  home=xbmcgui.Window(10000);home.clearProperty(RESUME_PROPERTY);home.clearProperty(NEXT_PROPERTY)
  resume=continuing()
  if getattr(player,'_ios_copy_selected',False):
-  xbmcgui.Dialog().ok('Downloaded copy','The completed copy could not be opened.'+(drive_note() or ' Check the file or Drive connection.')+' No replacement download was started.')
+  __import__('card_dialog').get().ok('Downloaded copy','The completed copy could not be opened.'+(drive_note() or ' Check the file or Drive connection.')+' No replacement download was started.')
   return None
  if getattr(player,'_ios_resume_selected',False):
-  xbmcgui.Dialog().ok('Continue Watching','The saved playback could not be opened.'+(drive_note() or ' Try again or use Choose source.')+' No new download was started.')
+  __import__('card_dialog').get().ok('Continue Watching','The saved playback could not be opened.'+(drive_note() or ' Try again or use Choose source.')+' No new download was started.')
   return None
  details=player.details;art=getattr(details,'art',{}) or {};info=getattr(details,'infolabels',{}) or {}
  settings=xbmcaddon.Addon('plugin.video.kodi.ios.watch')
@@ -185,7 +185,7 @@ def choose_player(player):
    from ios_continue import player_key,saved_choice
    saved=saved_choice(read,player_key(player))
   except Exception:
-   xbmcgui.Dialog().ok('Continue Watching','The saved player could not be read. Try again or use Choose source.');return None
+   __import__('card_dialog').get().ok('Continue Watching','The saved player could not be read. Try again or use Choose source.');return None
  elif after:
   # ISSUE-331: Next Episode: the player the previous episode used, and its quality for the version page to match.
   try:
@@ -205,7 +205,7 @@ def choose_player(player):
  if resume and selected is None and saved.get('player'):
   season,episode=getattr(player,'season','') or '',getattr(player,'episode','') or ''
   what='S%s E%s'%(season,episode) if season and episode else 'This video'
-  xbmcgui.Dialog().ok('Continue Watching','%s is not downloaded, and the player you used before is not available. Choose source lets you pick a version. Nothing was downloaded.'%what)
+  __import__('card_dialog').get().ok('Continue Watching','%s is not downloaded, and the player you used before is not available. Choose source lets you pick a version. Nothing was downloaded.'%what)
   return None
  if selected is None:
   items=[]
@@ -243,10 +243,10 @@ def choose_player(player):
   xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,source_watch,%s)'%encoded)
   return None
  if lookup_failed and kind_of(item)=='elementum':
-  xbmcgui.Dialog().ok('Check downloaded copy','Completed downloads could not be checked. Try again before starting another download.')
+  __import__('card_dialog').get().ok('Check downloaded copy','Completed downloads could not be checked. Try again before starting another download.')
   return None
  if action in NOT_READY:
-  log('%s is not available here'%action);xbmcgui.Dialog().ok(*NOT_READY[action]);return None
+  log('%s is not available here'%action);__import__('card_dialog').get().ok(*NOT_READY[action]);return None
  import sys
  if item is engine and sys.platform.startswith('win'):
   # Windows (tester, package #82): Download opened Elementum's own stream list, froze Kodi for a minute and downloaded nothing. The PC has no Elementum
@@ -309,7 +309,7 @@ def windows_download(player,info,log):
   log('windows download: no service could take it')
  except Exception as error:
   _quiet('ios_watch_dialog:windows_download',error)
- xbmcgui.Dialog().ok('Download','The download could not be started. Sign in to AllDebrid or TorBox in Settings > Accounts, then try again. Nothing was downloaded.')
+ __import__('card_dialog').get().ok('Download','The download could not be started. Sign in to AllDebrid or TorBox in Settings > Accounts, then try again. Nothing was downloaded.')
  return None
 
 def watch_get_choice(rows,art,info,name,player):

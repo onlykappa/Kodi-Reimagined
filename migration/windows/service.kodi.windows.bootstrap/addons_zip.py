@@ -212,7 +212,7 @@ def show():
             while True:
                 info = zip_install.inspect(path)
                 if not info['ok']:
-                    xbmcgui.Dialog().ok('This file is not an add-on', info['reason'])
+                    __import__('shared').dialog().ok('This file is not an add-on', info['reason'])
                     return
                 row = self.getControl(FILES).getListItem(position) if position is not None else None
                 if row is not None:
@@ -229,7 +229,7 @@ def show():
                     icon = os.path.join(xbmcvfs.translatePath('special://home/addons/'), info['folder'], 'icon.png')
                     xbmcgui.Dialog().notification(info['name'], 'Installed and turned on', icon if os.path.isfile(icon) else xbmcgui.NOTIFICATION_INFO, 4000)
                     return
-                if not xbmcgui.Dialog().yesno('%s did not install' % info['name'], reason, nolabel='Close', yeslabel='Try again'):
+                if not __import__('shared').dialog().yesno('%s did not install' % info['name'], reason, nolabel='Close', yeslabel='Try again'):
                     return
 
     import xbmcaddon

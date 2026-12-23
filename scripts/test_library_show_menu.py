@@ -80,7 +80,7 @@ class Rows(unittest.TestCase):
         for words in ("'Find Missing Episodes'", "'Select Episodes'", "'Delete %s\\u2026'", "'Pick Better Versions'",
                       "'Repair %d Episode%s'"):
             self.assertIn(words, src)
-        self.assertIn("if not xbmcgui.Dialog().yesno('Delete %s?' % label", src)   # C2: Delete asks first
+        self.assertIn("if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Delete %s?' % label", src)   # C2: Delete asks first
         self.assertIn("delete_items(items, ask=False)", src)
 
 

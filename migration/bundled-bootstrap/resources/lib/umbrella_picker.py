@@ -97,7 +97,7 @@ def matcher():
 
 def ask_reveal(message):
  import xbmcgui
- return xbmcgui.Dialog().yesno('Not this title?',message+'\n\nShow them anyway?')
+ return __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Not this title?',message+'\n\nShow them anyway?')
 
 def verify_list(results,exp,sm,ask=None):
  """Umbrella's own list keeps only sources of this title (in place: the window shows self.results). When every

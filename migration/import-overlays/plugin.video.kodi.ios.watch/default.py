@@ -155,14 +155,14 @@ def run(argv):
      player.seekTime(start);break
   return
  if params.get('action')=='engine_status':
-  xbmcgui.Dialog().ok('Elementum not available','Elementum is not installed or is switched off in this build. Check Add-ons > Video add-ons > Elementum.')
+  __import__('card_dialog').get().ok('Elementum not available','Elementum is not installed or is switched off in this build. Check Add-ons > Video add-ons > Elementum.')
   xbmcplugin.endOfDirectory(handle,succeeded=False);return
  try:
   enabled=xbmc.getCondVisibility('System.AddonIsEnabled(plugin.video.elementum)')
   ready=enabled and xbmcaddon.Addon().getSettingBool('offer_elementum')
   entries=choices(params,ready)
  except (ValueError,RuntimeError):
-  xbmcgui.Dialog().ok('Watch options','The media route is incomplete; use normal item information/episode navigation and record this failure.')
+  __import__('card_dialog').get().ok('Watch options','The media route is incomplete; use normal item information/episode navigation and record this failure.')
   xbmcplugin.endOfDirectory(handle,succeeded=False);return
  for entry in entries:
   li=xbmcgui.ListItem(label=entry['label']);li.setArt({k:params[k] for k in ['poster','fanart','thumb'] if params.get(k)})

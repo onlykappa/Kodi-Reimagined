@@ -19,7 +19,7 @@ def progress(code,expires):
                     if ident==207:
                         import native_open
                         if not native_open.open_url('https://trakt.tv/activate'):
-                            xbmcgui.Dialog().ok('Sign in to Trakt','Open trakt.tv/activate on another device and enter the code shown here.')
+                            __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Sign in to Trakt','Open trakt.tv/activate on another device and enter the code shown here.')
                     elif ident in (201,206,208):owner.cancelled=True;self.close()
                 def onAction(self,action):
                     if action.getId() in (9,10,92,110):owner.cancelled=True;self.close()

@@ -168,7 +168,7 @@ def run(section, category, setting=''):
     title = xbmc.getLocalizedString(title_id) if title_id else category.title()
     localize = lambda label_id: xbmc.getLocalizedString(label_id)
     labels = cat.setting_labels(xml_text, section, category)
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
 
     def fetch(level):
         found = (rpc(xbmc, 'Settings.GetSettings', {'level': level, 'filter': {'section': section, 'category': category}}) or {}).get('settings') or []

@@ -25,5 +25,5 @@ def run():
   xbmcgui.Dialog().ok('Diagnostic log saved','Build '+diagnostics.build_info(root)['build']+' · '+dest.name+'\nFiles → On My iPhone → Kodi → Kodi Logs. Share this .log when reporting a problem.')
  except Exception as error:
   diagnostics.log_exception(xbmc,'log_export',error)
-  xbmcgui.Dialog().ok('Could not save diagnostic log','The original kodi.log is still available. '+type(error).__name__)
+  __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Could not save diagnostic log','The original kodi.log is still available. '+type(error).__name__)
 if __name__=='__main__':run()

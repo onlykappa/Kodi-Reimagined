@@ -12,7 +12,7 @@ class DialogTests(unittest.TestCase):
   self.xbmc=SimpleNamespace(getCondVisibility=mock.Mock(return_value=False),executebuiltin=mock.Mock(),log=lambda text,level=0:self.logged.append(text),LOGINFO=1)
   self.settings=mock.Mock();self.settings.getSettingBool.return_value=False
   self.home=mock.Mock()
-  self.mods={'xbmc':self.xbmc,'xbmcgui':SimpleNamespace(Dialog=lambda:self.dialog,ListItem=mock.Mock(),Window=lambda id:self.home),'xbmcaddon':SimpleNamespace(Addon=lambda id:self.settings),'xbmcvfs':SimpleNamespace(exists=lambda path:True)}
+  self.mods={'xbmc':self.xbmc,'xbmcgui':SimpleNamespace(Dialog=lambda:self.dialog,ListItem=mock.Mock(),Window=lambda id:self.home),'xbmcaddon':SimpleNamespace(Addon=lambda id:self.settings),'xbmcvfs':SimpleNamespace(exists=lambda path:True),'card_dialog':SimpleNamespace(get=lambda:self.dialog)}   # card_dialog: on Windows the yes/no and OK boxes are the approved card; here they are the mock
   self.patch=mock.patch.dict(sys.modules,self.mods);self.patch.start()
   self.engine=SimpleNamespace(file='ios.elementum.json',is_local=False,kodi_file=None)
   self.player=SimpleNamespace(allow_playlist=True,details=SimpleNamespace(art={'poster':'fixture'},infolabels={'title':'Fixture'}),player_items=SimpleNamespace(items_play=[self.engine]))

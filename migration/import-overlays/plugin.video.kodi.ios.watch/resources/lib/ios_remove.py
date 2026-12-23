@@ -121,7 +121,7 @@ def run(params):
     if params.get('drive'):where.append('Google Drive (it stays in Drive’s Trash for 30 days)')
     if params.get('file') or params.get('show'):where.append('this iPhone')
     if not where:return
-    if not xbmcgui.Dialog().yesno('Remove “%s”?'%name,'Its files are deleted from %s. This cannot be undone here.'%' and '.join(where),
+    if not __import__('card_dialog').get().yesno('Remove “%s”?'%name,'Its files are deleted from %s. This cannot be undone here.'%' and '.join(where),
                                   nolabel='Cancel',yeslabel='Remove'):
         return
     problems=[];files=[]
@@ -160,7 +160,7 @@ def run(params):
     except Exception:
         pass
     if problems:
-        xbmcgui.Dialog().ok('Could not remove everything','“%s” could not be removed from %s. Try again in a moment.'%(name,' and '.join(problems)))
+        __import__('card_dialog').get().ok('Could not remove everything','“%s” could not be removed from %s. Try again in a moment.'%(name,' and '.join(problems)))
     else:
         xbmcgui.Dialog().notification('Removed',name,xbmcgui.NOTIFICATION_INFO,2500)
     xbmc.executebuiltin('Container.Refresh')

@@ -38,7 +38,7 @@ def run(addon_id):
     if not categories:
         xbmc.executebuiltin('Addon.OpenSettings(%s)' % addon_id)       # nothing we can show: Kodi's own dialog
         return
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
 
     def localize(label):
         label = str(label or '')

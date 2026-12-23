@@ -59,7 +59,7 @@ def last_import_row(data):
 
 def read_source(xbmc, xbmcgui, profile=None):
     """(text, list name) from what the person chooses, or ('', ''). "Last import" opens the report page instead."""
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     last = fi.load_report(profile) if profile else None
     rows = [{'label': 'Paste a list', 'detail': 'Paste what you copied from Notes'},
             {'label': 'Choose a text file', 'detail': 'A .txt file from the Files app'}]
@@ -121,7 +121,7 @@ def duplicates_text(parsed, already, same):
 
 def report(xbmc, xbmcgui, profile, parsed, result, added, already, list_name):
     """The end-of-import sheet. Returns when the person closes it; answering questions adds titles as they go."""
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     questions = list(result['questions'])
     missing = list(result['missing'])
     total_added = len(added)
@@ -174,7 +174,7 @@ def answer_questions(xbmcgui, profile, questions, list_name):
 
 def run_import(xbmc, xbmcgui, profile):
     """The whole flow. Returns how many titles were added."""
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     import source_match
     key = source_match.tmdb_key()
     if not key:
@@ -227,7 +227,7 @@ def open_report(xbmc, xbmcgui, profile):
     """The report page (board I3). Its groups act: Duplicates lists them, Needs your answer asks, Not found searches by hand.
     Returns True when View Favourites was tapped."""
     import favourites_report_page as rp
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
 
     class Report(xbmcgui.WindowXMLDialog):
         def onInit(self):
@@ -287,7 +287,7 @@ def search_by_hand(xbmcgui, profile, data):
     """Not found: each name in the keyboard, as written, to search again (owner-approved board I3). A pick is added at its
     place in the list and leaves the report; an empty search keeps the name for later."""
     import source_match
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     key = source_match.tmdb_key()
     if not key:
         dialog.ok(TITLE, 'TMDb Helper is needed to look titles up, and it is not available right now.')

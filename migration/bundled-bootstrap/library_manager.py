@@ -569,7 +569,7 @@ def run():
         if action in ('repair', 'choose'):
             tmdb = (data.get('tmdb') or {}).get((show or {}).get('id'), '')
             if not tmdb:
-                xbmcgui.Dialog().ok('Repair', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
+                __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Repair', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
                 return False
             if action == 'repair':
                 repair_rows([row], data, show, episodes)
@@ -599,7 +599,7 @@ def run():
         if ask:
             copying = any(r['state'] == lf.COPYING for r in rows)
             what = '%d %s%s' % (len(rows), kind, '' if len(rows) == 1 else 's') if len(rows) > 1 else 'This ' + kind
-            if not xbmcgui.Dialog().yesno('Remove from Library', '%s %s. Nothing on Google Drive changes.' % (
+            if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Remove from Library', '%s %s. Nothing on Google Drive changes.' % (
                     what, 'stops copying and leaves the library' if copying else 'leaves the library and Download problems'),
                     nolabel='Cancel', yeslabel='Remove'):
                 return 0
@@ -743,11 +743,11 @@ def run():
             chosen = [i for i in self.items if i['id'] in self.picked and i.get('season') is not None and i.get('episode')]
             tmdb = getattr(self, 'tmdb', '')
             if not chosen or not tmdb:
-                xbmcgui.Dialog().ok('Better Version', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
+                __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Better Version', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
                 return False
             quality = library_repair.chosen(profile, tmdb, self.items)
             name = season_sources.QUALITY_NAMES.get(quality, quality or 'your quality')
-            if not xbmcgui.Dialog().yesno('Better Version', 'Look %d episode%s up again at %s? When a better copy is saved on Google '
+            if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Better Version', 'Look %d episode%s up again at %s? When a better copy is saved on Google '
                                           'Drive, the old one goes to the Trash (kept there for 30 days).' % (
                                               len(chosen), '' if len(chosen) == 1 else 's', name),
                                           nolabel='Cancel', yeslabel='Look Again'):
@@ -772,7 +772,7 @@ def run():
         import drivelibrary
         picked = set(picked if picked is not None else (i['id'] for i in items))
         count, _ = ld.totals(items, picked)
-        dialog = xbmcgui.Dialog()
+        dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
         if ask:
             heading, text, yes = ld.alert(count, noun)
             if not dialog.yesno(heading, text, nolabel='Cancel', yeslabel=yes):
@@ -1018,16 +1018,16 @@ def run():
             season = self.season if self.season is not None else (self.seasons[0] if self.seasons else 1)
             if what == 'find':
                 if not tmdb:
-                    xbmcgui.Dialog().ok('Find Missing Episodes', 'This show has no TMDb match yet, so its season cannot be looked up.')
+                    __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Find Missing Episodes', 'This show has no TMDb match yet, so its season cannot be looked up.')
                     return
                 # Build Season looks the season up and adds only what is not on Drive or queued already.
                 xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,download,kind=season,tmdb=%s,tvshow.tmdb_id=%s,season=%d,title=%s)' % (
                     tmdb, tmdb, season or 1, self.show['title'].replace(',', ' ')))
             elif what == 'repick':
                 if not tmdb:
-                    xbmcgui.Dialog().ok('Pick Better Versions', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
+                    __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Pick Better Versions', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
                     return
-                if not xbmcgui.Dialog().yesno('Pick Better Versions', '%d waiting episodes are looked up again and the best version '
+                if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Pick Better Versions', '%d waiting episodes are looked up again and the best version '
                                               'for your quality and a sensible size is queued instead. Episodes already copying '
                                               'are not touched.' % len(waiting), nolabel='Cancel', yeslabel='Pick Again'):
                     return
@@ -1068,7 +1068,7 @@ def run():
                 return
             label = 'Season %d' % season if season else 'Specials'
             size = lf.size_text(sum(r['size'] for r in rows))
-            if not xbmcgui.Dialog().yesno('Delete %s?' % label, '%d episode%s (%s) go to Google Drive\'s Trash for 30 days. Anything still '
+            if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Delete %s?' % label, '%d episode%s (%s) go to Google Drive\'s Trash for 30 days. Anything still '
                                           'copying or being prepared stops.' % (len(rows), '' if len(rows) == 1 else 's', size),
                                           nolabel='Cancel', yeslabel='Delete %s' % label):
                 return
@@ -1159,7 +1159,7 @@ def run():
         state_dir = os.path.join(str(profile), 'addon_data', 'service.kodi.ios.bootstrap')
         found = ld.drive_problems(drivelibrary.load_json(os.path.join(state_dir, 'drive-library.json'), {}))
         if not found:
-            xbmcgui.Dialog().ok('Check Drive for problems', 'Nothing to fix: no films saved as episodes, no episode twice, no empty '
+            __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Check Drive for problems', 'Nothing to fix: no films saved as episodes, no episode twice, no empty '
                                 'download folders. (This reads the Library\'s last look at Drive; Refresh Library first for the latest.)')
             return
         open_select(found, 'Problems on Drive', 'file', picked=[i['id'] for i in found])

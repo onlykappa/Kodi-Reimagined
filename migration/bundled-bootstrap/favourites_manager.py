@@ -45,7 +45,7 @@ def run():
     import favourites_rows as fr
 
     profile = xbmcvfs.translatePath('special://profile/')
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
 
     def lookup():
         """TMDb search through TMDb Helper's key, or None (with a message) when TMDb Helper is not there."""

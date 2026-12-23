@@ -44,7 +44,7 @@ def run(argv):
         if what == 'versions':
             vspec, names = quality_choice.versions_sheet(record, season)
             if not names:
-                xbmcgui.Dialog().ok('Choose Another Version', 'No other version was found for this season. Repair can look again later.')
+                __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Choose Another Version', 'No other version was found for this season. Repair can look again later.')
                 continue
             chosen = choice_sheet.choose(vspec, xbmcgui=xbmcgui, xbmc=xbmc, path=HERE)
             if not 0 <= chosen < len(names):

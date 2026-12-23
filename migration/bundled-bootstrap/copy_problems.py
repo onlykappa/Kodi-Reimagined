@@ -346,7 +346,7 @@ def run():
             elif action == 'clear_show':
                 show = show_of(problem)
                 keys = {p['key'] for p in self.found if p.get('kind') != 'prepare' and show_of(p) == show}
-                if xbmcgui.Dialog().yesno('Clear all for %s?' % show, '%d leave this list. Nothing on Google Drive changes.' % len(keys),
+                if __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Clear all for %s?' % show, '%d leave this list. Nothing on Google Drive changes.' % len(keys),
                                           nolabel='Cancel', yeslabel='Clear All'):
                     debrid_drive.clear_failed(profile, only=keys)
             elif action == 'find':
@@ -376,7 +376,7 @@ def run():
                 self.note('%d back in line' % debrid_drive.retry_failed(profile, ('network', 'source'), only=keys))
             elif control == page.CLEAR or page.HEAD_CLEAR <= control < page.HEAD_CLEAR + page.SLOTS:
                 n = sum(1 for p in self.found if p['kind'] == 'cancelled')
-                if not xbmcgui.Dialog().yesno('Clear %d cancelled downloads?' % n,
+                if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Clear %d cancelled downloads?' % n,
                                               'They leave this list. Videos already on Google Drive stay, and AllDebrid keeps its copy.',
                                               nolabel='Cancel', yeslabel='Clear'):
                     return
@@ -397,7 +397,7 @@ def run():
                 pick = choice_sheet.choose(spec, xbmcgui=xbmcgui, xbmc=xbmc, path=here)
                 if not 0 <= pick < len(actions):
                     return
-                if actions[pick] == 'remove' and not xbmcgui.Dialog().yesno(
+                if actions[pick] == 'remove' and not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(
                         'Remove %s?' % e['title'], 'It leaves this list. Nothing on Google Drive changes.', nolabel='Cancel', yeslabel='Remove'):
                     return
                 self.act(actions[pick], e)

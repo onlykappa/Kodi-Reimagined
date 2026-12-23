@@ -13,3 +13,10 @@ def module(name):
         return importlib.import_module(name)
     except Exception:
         return None
+
+
+def dialog():
+    """Kodi's dialog; its yes/no and OK boxes are the approved card (board download-4, win_dialogs) when the shared lib loads."""
+    import xbmcgui
+    cards = module('win_dialogs')
+    return cards.wrap(xbmcgui.Dialog()) if cards else xbmcgui.Dialog()

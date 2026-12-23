@@ -62,7 +62,7 @@ def run(xbmc=None, xbmcgui=None, xbmcvfs=None, argv=None):
     except Exception as error:
         xbmc.log('Kodi iOS bell: lookup failed (%s)' % type(error).__name__, xbmc.LOGWARNING)
     if not info and not wait and not out:
-        xbmcgui.Dialog().ok('New episodes', 'There is no upcoming episode for this show right now.')
+        __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('New episodes', 'There is no upcoming episode for this show right now.')
         return None
     if info and not episodes:
         episodes = [info]   # the season's list did not answer: the next episode alone

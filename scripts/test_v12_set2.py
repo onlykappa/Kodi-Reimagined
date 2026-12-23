@@ -1891,6 +1891,61 @@ class StreamFailed(unittest.TestCase):
         self.assertEqual(self.run_watch([], ['boom'], windows=False), (['search'], ['This source could not be opened. Try another version.']))
 
 
+class YesNoSweep(unittest.TestCase):
+    """1.2 pop-up sweep (Advisor 2026-12-23): no plain yes/no or OK box is left on a Windows path; each is the approved card (board download-4).
+    KEEP by ruling: the conversion prompts (library_manager 'Can't be prepared yet' / Prepare Again, copy_problems' Find Another Version),
+    addon_zip (unreachable on Windows), library_scan and customise_rows (no Windows path shown)."""
+
+    MIG = ROOT / 'migration'
+    CARD = "__import__('win_dialogs').wrap(xbmcgui.Dialog())"
+    PLAIN = re.compile(r"xbmcgui\.Dialog\(\)\.(yesno|ok)\(")
+    KEEP = {'bundled-bootstrap/library_manager.py': 3, 'bundled-bootstrap/copy_problems.py': 1, 'bundled-bootstrap/export_logs.py': 1}
+
+    def test_no_plain_box_is_left(self):
+        for rel in ('anticipated_bell', 'copy_problems', 'export_logs', 'favourites_page', 'library_manager', 'quality_choice', 'favourites_import_page',
+                    'favourites_manager', 'addon_settings', 'settings_category', 'notifications', 'library_status'):
+            rel = 'bundled-bootstrap/%s.py' % rel
+            text = (self.MIG / rel).read_text(encoding='utf-8')
+            self.assertEqual(len(self.PLAIN.findall(text)), self.KEEP.get(rel, 0), rel)          # export_logs: the iPhone's own wording only
+            self.assertNotIn('dialog = xbmcgui.Dialog()', text, rel)
+        for rel in ('tmdb_signin', 'umbrella_picker'):
+            self.assertEqual(self.PLAIN.findall((self.MIG / ('bundled-bootstrap/resources/lib/%s.py' % rel)).read_text(encoding='utf-8')), [], rel)
+        watch = self.MIG / 'import-overlays/plugin.video.kodi.ios.watch'
+        for rel in ('default.py', 'resources/lib/ios_remove.py', 'resources/lib/ios_watch_dialog.py'):
+            self.assertEqual(self.PLAIN.findall((watch / rel).read_text(encoding='utf-8')), [], rel)
+        wb = self.MIG / 'windows/service.kodi.windows.bootstrap'
+        self.assertEqual(self.PLAIN.findall((wb / 'addons_zip.py').read_text(encoding='utf-8')), [])
+        self.assertIn("__import__('shared').dialog().yesno('Kodi Reimagined', 'Setup could not finish.", (wb / 'service.py').read_text(encoding='utf-8'))
+
+    def test_the_kept_ones_are_the_ruled_ones(self):
+        manager = (self.MIG / 'bundled-bootstrap/library_manager.py').read_text(encoding='utf-8')
+        kept = [line.strip()[:60] for line in manager.splitlines() if self.PLAIN.search(line)]
+        self.assertEqual(len(kept), 3)
+        self.assertTrue(all("Can\\'t be prepared yet" in k or 'Prepare Again' in k or 'Find Another Version' in k for k in kept), kept)
+
+    def test_the_watch_add_on_falls_back_to_kodis_box(self):
+        lib = str(self.MIG / 'import-overlays/plugin.video.kodi.ios.watch/resources/lib')
+        sys.path.insert(0, lib)
+        plain = object()
+        saved = {k: sys.modules.get(k) for k in ('xbmcgui', 'xbmcaddon', 'win_dialogs', 'card_dialog')}
+        try:
+            sys.modules['xbmcgui'] = types.SimpleNamespace(Dialog=lambda: plain)
+            sys.modules['xbmcaddon'] = None                       # no bootstrap add-on: Kodi's box
+            sys.modules['win_dialogs'] = None
+            sys.modules.pop('card_dialog', None)
+            import card_dialog
+            self.assertIs(card_dialog.get(), plain)
+            sys.modules['win_dialogs'] = types.SimpleNamespace(wrap=lambda d: ('card', d))
+            self.assertEqual(card_dialog.get(), ('card', plain))
+        finally:
+            sys.path.remove(lib)
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 
