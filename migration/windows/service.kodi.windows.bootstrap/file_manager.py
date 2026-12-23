@@ -118,7 +118,8 @@ def show():
     def copy_file(source, target, moving, done):
         """Copy one file in 4 MB blocks with a progress line; delete the source after a move. Runs in its own thread (Carry on in the background)."""
         name = os.path.basename(source.rstrip('/\\'))
-        progress = xbmcgui.DialogProgressBG()
+        loading = __import__('shared').module('loading')   # Windows: the corner note (board popups-03, screen 4)
+        progress = loading.background(xbmcgui) if loading else xbmcgui.DialogProgressBG()
         progress.create('Moving' if moving else 'Copying', name)
         ok = False
         try:

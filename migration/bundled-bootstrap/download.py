@@ -281,7 +281,7 @@ def rest_of_season(xbmc,xbmcgui,dialog,home,title,season,numbers,owned,start_epi
    pick['coverage'][0].lower()+pick['coverage'][1:],len(rest),'' if len(rest)==1 else 's',label),nolabel='Not now',yeslabel='Get them'):return []
  try:mode=int(home.getProperty('KodiIOS.LastSaveMode') or 0)
  except ValueError:mode=0
- progress=xbmcgui.DialogProgress();progress.create('Rest of season %s'%season,'Finding versions…')
+ import loading;progress=loading.progress(xbmcgui);progress.create('Rest of season %s'%season,'Finding versions…')   # Windows: our card (board popups-03)
  results=[]
  try:
   for k,n in enumerate(rest):

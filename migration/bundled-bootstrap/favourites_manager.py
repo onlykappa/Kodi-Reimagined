@@ -199,7 +199,8 @@ def run():
             return
         missing = report.get('missing') or []
         keep = []
-        bar = xbmcgui.DialogProgress()
+        import loading   # Windows: our card (board popups-03, screen 3)
+        bar = loading.progress(xbmcgui)
         bar.create(fip.TITLE, 'Looking up titles again')
         try:
             for k, m in enumerate(missing):

@@ -258,7 +258,8 @@ class Preparing(object):
         import xbmcgui
         try:
             if on and self.box is None:
-                self.box = xbmcgui.DialogProgressBG()
+                import loading   # Windows: the corner note, kept out of the way of the quality sheet (board popups-03, ruling 1)
+                self.box = loading.background(xbmcgui)
                 self.box.create('Preparing', 'Getting this ready')
             elif not on and self.box is not None:
                 self.box.close()

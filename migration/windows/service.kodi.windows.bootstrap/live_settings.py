@@ -149,7 +149,8 @@ def add_playlist(name='My IPTV', url='', guide='', replacing=''):
             return
         url = typed.strip()
         guide = (ui.type_text('Guide link (optional)', guide, 'Paste the TV guide link, or press Close to skip.') or guide or '').strip()
-        progress = xbmcgui.DialogProgressBG()
+        loading = __import__('shared').module('loading')   # Windows: the corner note (board popups-03, screen 4)
+        progress = loading.background(xbmcgui) if loading else xbmcgui.DialogProgressBG()
         progress.create('Add a playlist', 'Checking the link…')
         try:
             ok, *info = lt.add(where, name, url, guide)

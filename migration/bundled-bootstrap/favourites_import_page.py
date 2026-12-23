@@ -93,7 +93,8 @@ def read_source(xbmc, xbmcgui, profile=None):
 
 
 def match_all(xbmc, xbmcgui, entries, key):
-    bar = xbmcgui.DialogProgress()
+    import loading   # Windows: our card with the count and Cancel (board popups-03, screen 3)
+    bar = loading.progress(xbmcgui)
     bar.create(TITLE, 'Looking up titles')
 
     def progress(n, total, name):

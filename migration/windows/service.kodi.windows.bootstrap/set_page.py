@@ -549,7 +549,8 @@ def show(key):
             import connection_speed
             if not ui.ask('How fast is your connection?', 'Downloads a few MB and times it. Takes a few seconds. Stop any big downloads first.', 'Close', 'Start test'):
                 return
-            progress = xbmcgui.DialogProgressBG()
+            loading = __import__('shared').module('loading')   # Windows: the corner note (board popups-03, screen 4)
+            progress = loading.background(xbmcgui) if loading else xbmcgui.DialogProgressBG()
             progress.create('Speed test', 'Testing…')
             try:
                 mbit = connection_speed.probe(lambda url: urllib.request.urlopen(url, timeout=10))

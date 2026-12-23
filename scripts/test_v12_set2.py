@@ -1504,6 +1504,121 @@ class PickList(unittest.TestCase):
         self.assertIn('picklist.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
+class LoadingCard(unittest.TestCase):
+    """1.2 board popups-03 (owner 2026-12-23): Kodi's progress boxes on Windows paths are our card (screen 3) and corner note (screen 4); Cancel really stops."""
+
+    def setUp(self):
+        self.ui = load('v12_loadingcard', 'migration/windows/ui/loadingcard.py')
+        import loading
+        self.ld = loading
+
+    def test_card_cancel_has_focus_and_the_card_is_centred(self):
+        root = ET.fromstring(self.ui.page().split('\n', 2)[2])
+        self.assertEqual(root.findtext('defaultcontrol'), str(self.ui.CANCEL))
+        self.assertEqual((self.ui.BAR, self.ui.CANCEL), (self.ld.BAR, self.ld.CANCEL))
+        self.assertAlmostEqual(self.ui.CY + self.ui.CH / 2, 540, delta=1)
+        self.assertEqual(self.ui.BUTTON_Y + self.ui.BT_H + 44, self.ui.CH)
+
+    def test_the_note_is_ours_only_and_keeps_out_of_approved_loaders(self):
+        import skin_textures
+        with tempfile.TemporaryDirectory() as skin:
+            (Path(skin) / '1080i').mkdir()
+            box = Path(skin) / '1080i' / 'DialogExtendedProgressBar.xml'
+            box.write_text(skin_textures.hidden_box(skin_textures.LANDSCAPE_MARKER), encoding='utf-8')
+            self.assertTrue(self.ui.patch_box(skin))
+            self.assertFalse(self.ui.patch_box(skin))                       # once
+            text = box.read_text(encoding='utf-8')
+            ET.fromstring(text.split('\n', 1)[1])
+            for ident in ('30', '31', '32'):
+                self.assertIn('id="%s"' % ident, text)                     # Kodi's controls stay (background_box reads them)
+        for quiet in ('KodiIOS.SheetHolds', 'KodiIOS.WatchHold', 'IOSOpen.Title'):
+            self.assertIn(quiet, self.ui.NOTE_SHOWN)
+        self.assertTrue(self.ui.NOTE_SHOWN.startswith('!String.IsEmpty(Window(home).Property(KodiIOS.Note))'))
+
+    def test_lines(self):
+        self.assertEqual(self.ld.lines('Finding Show \u00b7 S01E02 (3 of 9)'), ('Finding Show \u00b7 S01E02', '3 of 9'))
+        self.assertEqual(self.ld.lines('22 of 40 \u00b7 Movie name'), ('Movie name', '22 of 40'))
+        self.assertEqual(self.ld.lines('Movie name'), ('Movie name', ''))
+
+    def fake(self, windows):
+        made, home = [], {}
+
+        class Bar:
+            def setPercent(self, n):
+                made[-1].percent = n
+
+        class Window:
+            def __init__(self, *args):
+                self.props, self.shown, self.closed, self.focus, self.percent = {}, False, False, None, None
+                made.append(self)
+
+            def setProperty(self, key, value):
+                self.props[key] = value
+
+            def getControl(self, ident):
+                return Bar()
+
+            def setFocusId(self, ident):
+                self.focus = ident
+
+            def show(self):
+                self.shown = True
+                self.onInit()
+
+            def close(self):
+                self.closed = True
+
+        class Real:
+            def create(self, *a):
+                home['created'] = a
+
+            def close(self):
+                home['closed'] = True
+        xbmcgui = types.SimpleNamespace(WindowXMLDialog=Window, DialogProgress=lambda: 'plain', DialogProgressBG=Real,
+                                        Window=lambda n: types.SimpleNamespace(setProperty=home.__setitem__, clearProperty=lambda k: home.pop(k, None)))
+        return dict(xbmcgui=xbmcgui, xbmc=types.SimpleNamespace(getCondVisibility=lambda c: windows), xbmcvfs=types.SimpleNamespace(exists=lambda p: True)), made, home
+
+    def test_the_phone_keeps_kodis_boxes(self):
+        kw, made, home = self.fake(False)
+        self.assertEqual(self.ld.progress(**kw), 'plain')
+        box = self.ld.background(**kw)
+        box.create('Preparing', 'Getting this ready')
+        self.assertNotIn(self.ld.NOTE, home)
+
+    def test_cancel_and_back_really_stop(self):
+        for press in (lambda w: w.onClick(self.ld.CANCEL), lambda w: w.onAction(types.SimpleNamespace(getId=lambda: 92))):
+            kw, made, home = self.fake(True)
+            card = self.ld.progress(path='', **kw)
+            card.create('Favourites', 'Looking up titles')
+            card.update(55, '22 of 40 \u00b7 Movie name')
+            w = made[0]
+            self.assertEqual((w.shown, w.focus, w.props['ld.title'], w.props['ld.sub'], w.props['ld.count'], w.percent),
+                             (True, self.ld.CANCEL, 'Looking up titles', 'Movie name', '22 of 40', 55))
+            self.assertFalse(card.iscanceled())
+            press(w)
+            self.assertTrue(card.iscanceled())
+            card.close()
+            self.assertTrue(w.closed)
+
+    def test_the_note_marks_our_box_while_it_runs(self):
+        kw, made, home = self.fake(True)
+        box = self.ld.background(**kw)
+        box.create('Preparing', 'Getting this ready')
+        self.assertEqual((home[self.ld.NOTE], home['created']), ('1', ('Preparing', 'Getting this ready')))
+        box.close()
+        self.assertNotIn(self.ld.NOTE, home)
+
+    def test_the_windows_paths_use_it(self):
+        mig = ROOT / 'migration'
+        for rel, call in (('bundled-bootstrap/download.py', 'loading.progress('), ('bundled-bootstrap/favourites_import_page.py', 'loading.progress('),
+                          ('bundled-bootstrap/favourites_manager.py', 'loading.progress('), ('bundled-bootstrap/resources/lib/own_play.py', 'loading.background('),
+                          ('windows/service.kodi.windows.bootstrap/file_manager.py', 'loading.background('),
+                          ('windows/service.kodi.windows.bootstrap/live_settings.py', 'loading.background('),
+                          ('windows/service.kodi.windows.bootstrap/set_page.py', 'loading.background(')):
+            self.assertIn(call, (mig / rel).read_text(encoding='utf-8'), rel)
+        self.assertIn('loadingcard.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 
