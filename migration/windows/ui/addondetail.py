@@ -79,6 +79,25 @@ SHEET = 'Window().Property(ad.sheet)'
 NO_SHEET = 'String.IsEmpty(%s)' % SHEET
 LOG_SHEET = 'String.IsEqual(%s,log)' % SHEET
 CLOSE_SHEET = 'ClearProperty(ad.sheet)'
+# Enabled, Auto-update, Uninstall and Also installs (the left rows). Beta 2 (tester): Down then Select always opened Configure, so the rows could not be
+# reached by keys. Each now names where Up and Down go, in order, by which rows Kodi shows, instead of relying on the list they sit in.
+ROW_SHOWN = (('enabled', CAN_TOGGLE), ('auto', '%s + Control.IsEnabled(13)' % INSTALLED), ('uninstall', '%s + Control.IsEnabled(6)' % INSTALLED), ('also', NOT_INSTALLED))
+ROW_IDS = {'enabled': ENABLED, 'auto': AUTO, 'uninstall': UNINSTALL, 'also': ALSO}
+
+
+def row_moves(name, up_to_buttons):
+    """onup / ondown / onleft / onright of one left row: Up to the row above that is shown (else the actions or Back), Down to the next shown one (else stay)."""
+    order = [n for n, _ in ROW_SHOWN]
+    at = order.index(name)
+    shown = dict(ROW_SHOWN)
+    up = ''.join('<onup condition="%s">%d</onup>' % (shown[n], ROW_IDS[n]) for n in reversed(order[:at]))
+    down = ''.join('<ondown condition="%s">%d</ondown>' % (shown[n], ROW_IDS[n]) for n in order[at + 1:])
+    return up + up_to_buttons + down + '<ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (ROW_IDS[name], FACTS, ROW_IDS[name])
+
+
+def first_row():
+    """Down from the actions: the first left row Kodi shows (else the list itself)."""
+    return ''.join('<ondown condition="%s">%d</ondown>' % (cond, ROW_IDS[n]) for n, cond in ROW_SHOWN)
 
 
 def _ring(x, y, w, h, ident, texture='round_s.png', border=CARD_R):
@@ -117,13 +136,13 @@ def lone(name):
     return '[%s] + ![%s]' % (shown[name], ' | '.join('[%s]' % v for k, v in ROW_BUTTONS if k != name))
 
 
-def _left_rows():
+def _left_rows(up_to_buttons=''):
     row = lambda visible, inner: '<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>%s</control>' % (LEFT_W, ROW_H, visible, inner)
     sep = p.image(0, 0, LEFT_W, 2, p.MEDIA + 'white.png', p.SEP)
     name = lambda text, colour=p.WHITE: p.label(32, 0, LEFT_W - 260, ROW_H, '[B]%s[/B]' % text, capsule.NAME_FONT, colour, 'left', '<scroll>false</scroll>')
     switch = lambda on: (p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_on.png', p.WHITE, '<visible>%s</visible>' % on) +
                          p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>![%s]</visible>' % on))
-    enabled = row(CAN_TOGGLE, _press(ENABLED, LEFT_W, ROW_H, ['SendClick(7)']) + _ring(0, 0, LEFT_W, ROW_H, ENABLED) + name('Enabled') + switch(IS_ON))
+    enabled = row(CAN_TOGGLE, _press(ENABLED, LEFT_W, ROW_H, ['SendClick(7)'], row_moves('enabled', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, ENABLED) + name('Enabled') + switch(IS_ON))
     # Auto-update is Kodi's own radio button (Kodi sets and reads its state); its own textures are the board's switch
     auto = row('%s + Control.IsEnabled(13)' % INSTALLED, _ring(0, 0, LEFT_W, ROW_H, AUTO) + '<control type="group"><visible>%s</visible>%s</control>' % (CAN_TOGGLE, sep) +
                '<control type="radiobutton" id="13"><left>0</left><top>0</top><width>%d</width><height>%d</height><label>[B]Auto-update[/B]</label><font>wd_v12_name</font>'
@@ -131,10 +150,10 @@ def _left_rows():
                '<radioposx>%d</radioposx><radioposy>%d</radioposy><radiowidth>128</radiowidth><radioheight>58</radioheight><texturefocus /><texturenofocus />'
                '<textureradioonfocus>%stoggle_on.png</textureradioonfocus><textureradioonnofocus>%stoggle_on.png</textureradioonnofocus>'
                '<textureradioofffocus>%stoggle_off.png</textureradioofffocus><textureradiooffnofocus>%stoggle_off.png</textureradiooffnofocus>'
-               '<enable>%s</enable></control>' % (LEFT_W, ROW_H, p.WHITE, p.WHITE, LEFT_W - 32 - 128, (ROW_H - 58) // 2, p.MEDIA, p.MEDIA, p.MEDIA, p.MEDIA, NO_SHEET))
-    uninstall = row('%s + Control.IsEnabled(6)' % INSTALLED, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)']) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + sep + name('Uninstall', RED))
+               '<enable>%s</enable>%s</control>' % (LEFT_W, ROW_H, p.WHITE, p.WHITE, LEFT_W - 32 - 128, (ROW_H - 58) // 2, p.MEDIA, p.MEDIA, p.MEDIA, p.MEDIA, NO_SHEET, row_moves('auto', up_to_buttons)))
+    uninstall = row('%s + Control.IsEnabled(6)' % INSTALLED, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)'], row_moves('uninstall', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + sep + name('Uninstall', RED))
     # board 5 screen 4, not installed: what else comes with it (Kodi's dependencies list) and where it comes from (words only, not a button)
-    also = row(NOT_INSTALLED, _press(ALSO, LEFT_W, ROW_H, ['SendClick(10)']) + _ring(0, 0, LEFT_W, ROW_H, ALSO) + name('Also installs') +
+    also = row(NOT_INSTALLED, _press(ALSO, LEFT_W, ROW_H, ['SendClick(10)'], row_moves('also', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, ALSO) + name('Also installs') +
                p.icon(LEFT_W - 32 - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY))
     origin = row('%s + %s' % (NOT_INSTALLED, HAS_ORIGIN), sep + name('From') +
                  p.label(LEFT_W - 32 - 520, 0, 520, ROW_H, '$INFO[ListItem.AddonOrigin]', capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>'))
@@ -228,13 +247,13 @@ def page():
                          _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', shown['turn_on'], ['SendClick(7)'], lone('turn_on')) +
                          _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, shown['configure'], ['SendClick(9)']) +
                          _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update')),
-                         '<onup>%d</onup><ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, LEFT, FACTS, BUTTONS))
+                         '<onup>%d</onup>%s<ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, first_row(), LEFT, FACTS, BUTTONS))
     rows_shown = '[%s] + Control.IsEnabled(13) + [%s + Control.IsEnabled(6)]' % (CAN_TOGGLE, INSTALLED)
     left = (p.surface(M, CARD_Y, LEFT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % rows_shown) +
             p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + ![%s] + Control.IsEnabled(13)</visible>' % (INSTALLED, rows_shown)) +
             p.surface(M, CARD_Y, LEFT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, HAS_ORIGIN)) +
             p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, NO_ORIGIN)) +
-            _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 3, 'vertical', _left_rows(), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
+            _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 3, 'vertical', _left_rows(up_to_buttons), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
     desc = (p.surface(RIGHT_X, DESC_Y, RIGHT_W, DESC_H, 'round_s.png', p.SURFACE, CARD_R) +
             '<control type="textbox" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
             '<autoscroll>false</autoscroll><label>$INFO[ListItem.AddonDescription]</label></control>'   # whole lines: never half a line at the foot (beta 1)

@@ -98,6 +98,37 @@ class PcDpad(unittest.TestCase):
                 self.check(name, xml)
 
 
+class AddonPageRows(unittest.TestCase):
+    """Beta 2 (tester): on the add-on page, Down then Select always opened Configure; Enabled, Auto-update and Uninstall could not be reached by keys.
+    The rows now name their own Up and Down, so the keys do not depend on the list they sit in."""
+
+    def setUp(self):
+        import addondetail
+        self.ad = addondetail
+        self.default, self.ids, self.edges = graph(addondetail.page())
+
+    def targets(self, ident, direction):
+        return self.edges.get(str(ident), {}).get(direction, [])
+
+    def test_down_from_the_actions_reaches_the_first_row_and_the_rest_in_order(self):
+        ad = self.ad
+        self.assertIn(str(ad.ENABLED), self.targets(ad.CONFIGURE, 'ondown'))
+        self.assertEqual([t for t in self.targets(ad.ENABLED, 'ondown') if t != str(ad.ENABLED)][:2], [str(ad.AUTO), str(ad.UNINSTALL)])
+        self.assertEqual([t for t in self.targets(ad.AUTO, 'ondown') if t != str(ad.AUTO)][:1], [str(ad.UNINSTALL)])
+
+    def test_up_comes_back_the_same_way(self):
+        ad = self.ad
+        self.assertIn(str(ad.AUTO), self.targets(ad.UNINSTALL, 'onup'))
+        self.assertIn(str(ad.ENABLED), self.targets(ad.AUTO, 'onup'))
+        self.assertIn(str(ad.INSTALL), self.targets(ad.ENABLED, 'onup'))        # Up from the first row reaches the actions, or Back when there are none
+
+    def test_every_row_reaches_the_facts_on_the_right_and_back(self):
+        ad = self.ad
+        for row in (ad.ENABLED, ad.AUTO, ad.UNINSTALL):
+            self.assertIn(str(ad.DEPS), self.targets(row, 'onright'))      # the facts list: a group lands on its first row
+            self.assertIn(str(ad.BACK), reach(str(row), self.edges))
+
+
 class DpadCompletion(unittest.TestCase):
     """windows/ui/dpad.py fills in what touch-only pages lack (owner 2026-12-22): arrows reach everything, Back or Close is always on the page and reachable."""
     PAGE = ('<window><defaultcontrol>9001</defaultcontrol><controls>'
