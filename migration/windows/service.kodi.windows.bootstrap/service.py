@@ -253,6 +253,18 @@ def seed_skin(xbmc, root, profile, log):
     return True
 
 
+def default_own_downloads(xbmc, profile, log):
+    """Version 1.1, once per profile: "Download with the app itself" (Stream.OwnDownloads) is ON on the PC, so the approved Where downloads go route governs the Download button (it was
+    off by default and the Download button then ignored the route: beta 5 live test, 2026-12-23). A marker file keeps it to once, so a person who turns it off afterwards keeps that."""
+    marker = Path(profile) / 'addon_data' / ID / 'own_downloads_default.json'
+    if marker.exists():return False
+    if not xbmc.getCondVisibility('Skin.HasSetting(Stream.OwnDownloads)'):
+        xbmc.executebuiltin('Skin.SetBool(Stream.OwnDownloads)', True)
+    atomic(marker, {'schema': 1, 'own_downloads': True})
+    log('Kodi Windows: Download with the app itself is on by default')
+    return True
+
+
 def share_build(root, log):
     """Diagnostics (shared bootstrap) read build.json beside THEIR add-on; the Windows build.json sits beside ours, so every log said build "unknown", commit "unknown"
     (tester, package #82). The same file is put beside the shared add-on, only when it differs."""
@@ -286,6 +298,10 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             seed_skin(xbmc, root, profile, log)
         except Exception as error:   # without it Home is empty, but set-up must still finish
             xbmc.log('Kodi Windows skin seed failed: ' + type(error).__name__ + ' ' + str(error)[:120], xbmc.LOGWARNING)
+        try:
+            default_own_downloads(xbmc, profile, log)
+        except Exception as error:
+            xbmc.log('Kodi Windows own-downloads default failed: ' + type(error).__name__ + ' ' + str(error)[:120], xbmc.LOGWARNING)
         try:   # Kodi lists this folder on every start; missing, it logs two errors (owner log e681ee55)
             (Path(profile) / 'media' / 'local_media_root_04').mkdir(parents=True, exist_ok=True)
         except Exception:pass

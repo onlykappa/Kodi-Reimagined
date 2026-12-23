@@ -245,6 +245,15 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_quietwindows', ROOT / 'migration/windows/ui/quietwindows.py')
     quietwindows = importlib.util.module_from_spec(spec);spec.loader.exec_module(quietwindows)
     print('No Options side bar, no PVR windows:', ', '.join(quietwindows.install(skin)) or 'already placed')
+    # Version 1.1: on the PC "Download with the app itself" is the normal route (it is what makes Where downloads go govern the Download button), so it is no longer "(testing)" and
+    # does not promise Drive. The phone's page keeps its words.
+    for name, wording in (('Downloads (testing)', 'Downloads'), ('Tap a quality, it goes to Drive', 'Tap a quality, it saves where you chose'),
+                          ('Off: Elementum finds the download as before. On: the app searches and shows the quality card. Peers still use Elementum.',
+                           'On: the app searches, shows the quality card and saves to the place chosen in Where downloads go. Off: Elementum finds the download. Peers still use Elementum.')):
+        page = Path(skin) / 'portrait/Settings.xml'
+        if page.is_file():
+            text = page.read_text(encoding='utf-8')
+            if name in text:page.write_text(text.replace(name, wording), encoding='utf-8', newline='')
     spec = importlib.util.spec_from_file_location('windows_dpad', ROOT / 'migration/windows/ui/dpad.py')
     dpad = importlib.util.module_from_spec(spec);spec.loader.exec_module(dpad)
     print('D-pad and keyboard (arrows reach every control and Back / Close, visible focus):', ', '.join(dpad.install(skin)) or 'already placed')
