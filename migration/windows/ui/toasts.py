@@ -32,6 +32,9 @@ KINDS = (   # (test on the icon, eyebrow, tile tint, glyph)
 LOUD = '%s | %s | String.Contains(Control.GetLabel(401),Game)' % (KINDS[0][0], KINDS[3][0])     # still shown over a full-screen video
 WATCHING = 'Window.IsActive(fullscreenvideo) + Player.HasVideo'
 MEDIA, ICONS = 'special://skin/extras/portrait/', 'special://skin/extras/icons/'
+# 1.2 beta 1: "Add-on installed" was seen cut off at the right edge. The card slid in from 620 off the screen, so any moment of its slide showed it cut;
+# it now comes in from its own right margin with the fade, and no frame of it is past the edge
+SLIDE = 1920 - (CARD_X + CARD_W)
 
 
 def card():
@@ -65,10 +68,11 @@ def window():
     """The whole Windows DialogNotification.xml: the card, hidden for the quiet messages and, over a full-screen video, for all but problems and games."""
     shown = '%s + [!%s | %s]' % (CONDITION, WATCHING.join(('[', ']')), LOUD.join(('[', ']')))
     group = ('<control type="group"><left>%d</left><top>%d</top><width>%d</width><height>%d</height>'
-             '<animation effect="slide" start="620,0" end="0,0" time="260" tween="cubic" easing="out">WindowOpen</animation>'
+             '<animation effect="slide" start="%d,0" end="0,0" time="260" tween="cubic" easing="out">WindowOpen</animation>'
              '<animation effect="fade" start="0" end="100" time="200">WindowOpen</animation>'
-             '<animation effect="slide" start="0,0" end="620,0" time="220" tween="cubic" easing="in">WindowClose</animation>'
-             '<animation effect="fade" start="100" end="0" time="200">WindowClose</animation>%s<visible>%s</visible></control>' % (CARD_X, CARD_Y, CARD_W, CARD_H, card(), shown))
+             '<animation effect="slide" start="0,0" end="%d,0" time="220" tween="cubic" easing="in">WindowClose</animation>'
+             '<animation effect="fade" start="100" end="0" time="200">WindowClose</animation>%s<visible>%s</visible></control>'
+             % (CARD_X, CARD_Y, CARD_W, CARD_H, SLIDE, SLIDE, card(), shown))
     hidden = ''.join('<control type="%s" id="%d"><width>1</width><height>1</height><visible>false</visible></control>' % (t, i) for t, i in (('image', 400), ('label', 401), ('label', 402)))
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows toast card (approved board, 2026-12-19) -->\n<window type="dialog"><zorder>1000</zorder><controls>%s%s</controls></window>\n' % (group, hidden)
 

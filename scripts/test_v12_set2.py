@@ -903,6 +903,21 @@ class AddonSettingsTitle(unittest.TestCase):
         self.assertIn("argv[1] == 'addon_settings_title':", service)
 
 
+class ToastFits(unittest.TestCase):
+    """1.2 beta 1: the "Add-on installed" toast was seen cut off at the right edge, caught in the middle of its 620-unit slide in."""
+
+    def test_no_frame_of_the_card_is_past_the_right_edge(self):
+        toasts = load('v12_toasts_fit', 'migration/windows/ui/toasts.py')
+        root = ET.fromstring(toasts.window().split('\n', 2)[2])
+        group = next(c for c in root.iter('control') if c.get('type') == 'group')
+        right = int(group.findtext('left')) + int(group.findtext('width'))
+        self.assertEqual(right, 1920 - 48)                                   # the board's margin
+        for animation in group.findall('animation'):
+            if animation.get('effect') == 'slide':
+                farthest = max(int(animation.get(k).split(',')[0]) for k in ('start', 'end'))
+                self.assertLessEqual(right + farthest, 1920, animation.text)
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 
