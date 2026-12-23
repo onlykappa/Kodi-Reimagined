@@ -38,10 +38,14 @@ BTN_Y, BTN_H, BTN_W, BTN_GAP = 368, 92, 254, 27
 ROW_H = 97
 CARD_Y = BTN_Y + BTN_H + 28             # 488
 DESC_Y, DESC_H = BTN_Y, 196
+LINE = 31.5                             # Kodi's line of wd_body (Inter 26: (2728 + 680) / 2816 x 26); the description box is whole lines high
+DESC_LINES = 4
+LIFT = 100                              # taller screens (16:10, 3:2): the page is centred, and the art reaches up this far above it to the top edge
 FACTS_Y = DESC_Y + DESC_H + 32          # 596
 BACK = 9001
 OPEN, CONFIGURE, UPDATE, TURN_ON_ID, INSTALL = 9451, 9452, 9453, 9454, 9455
 ENABLED, AUTO, UNINSTALL = 9461, 13, 9463   # 13 is Kodi's own Auto-update radio button
+ALSO = 9464                                  # not installed (board 5 screen 4): Also installs, Kodi's dependencies list
 DEPS, LOG, VERSIONS = 9471, 9472, 9473
 BUTTONS, LEFT, FACTS = 9450, 9460, 9470
 DONE, LOG_BAR = 9502, 9504
@@ -54,8 +58,12 @@ CAN_OPEN = 'Control.IsEnabled(12)'
 CAN_TOGGLE = 'Control.IsEnabled(7)'
 TURN_ON = '%s + %s + ![%s]' % (INSTALLED, CAN_TOGGLE, IS_ON)
 CAN_INSTALL = '![%s] + Control.IsEnabled(6)' % INSTALLED                 # board 5 screen 4: not installed yet, 6 reads Install
+NOT_INSTALLED = '![%s]' % INSTALLED
+SHOW_UPDATE = '%s + %s' % (INSTALLED, HAS_UPDATE)                        # beta 1: Kodi enables 8 for an add-on that is not installed too
+HAS_ORIGIN = '!String.IsEmpty(ListItem.AddonOrigin)'
+NO_ORIGIN = 'String.IsEmpty(ListItem.AddonOrigin)'
 FIRST_SHOWN = '[%s] | [%s] | [%s]' % (CAN_OPEN, TURN_ON, CAN_INSTALL)
-ANY_BUTTON = '[%s] | Control.IsEnabled(9) | %s' % (FIRST_SHOWN, HAS_UPDATE)
+ANY_BUTTON = '[%s] | [%s + Control.IsEnabled(9)] | [%s]' % (FIRST_SHOWN, INSTALLED, SHOW_UPDATE)
 SHEET = 'Window().Property(ad.sheet)'
 NO_SHEET = 'String.IsEmpty(%s)' % SHEET
 LOG_SHEET = 'String.IsEqual(%s,log)' % SHEET
@@ -94,7 +102,7 @@ def _left_rows():
                          p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>![%s]</visible>' % on))
     enabled = row(CAN_TOGGLE, _press(ENABLED, LEFT_W, ROW_H, ['SendClick(7)']) + _ring(0, 0, LEFT_W, ROW_H, ENABLED) + name('Enabled') + switch(IS_ON))
     # Auto-update is Kodi's own radio button (Kodi sets and reads its state); its own textures are the board's switch
-    auto = row('Control.IsEnabled(13)', _ring(0, 0, LEFT_W, ROW_H, AUTO) + '<control type="group"><visible>%s</visible>%s</control>' % (CAN_TOGGLE, sep) +
+    auto = row('%s + Control.IsEnabled(13)' % INSTALLED, _ring(0, 0, LEFT_W, ROW_H, AUTO) + '<control type="group"><visible>%s</visible>%s</control>' % (CAN_TOGGLE, sep) +
                '<control type="radiobutton" id="13"><left>0</left><top>0</top><width>%d</width><height>%d</height><label>[B]Auto-update[/B]</label><font>wd_button</font>'
                '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>left</align><aligny>center</aligny><textoffsetx>32</textoffsetx>'
                '<radioposx>%d</radioposx><radioposy>%d</radioposy><radiowidth>128</radiowidth><radioheight>58</radioheight><texturefocus /><texturenofocus />'
@@ -102,17 +110,27 @@ def _left_rows():
                '<textureradioofffocus>%stoggle_off.png</textureradioofffocus><textureradiooffnofocus>%stoggle_off.png</textureradiooffnofocus>'
                '<enable>%s</enable></control>' % (LEFT_W, ROW_H, p.WHITE, p.WHITE, LEFT_W - 32 - 128, (ROW_H - 58) // 2, p.MEDIA, p.MEDIA, p.MEDIA, p.MEDIA, NO_SHEET))
     uninstall = row('%s + Control.IsEnabled(6)' % INSTALLED, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)']) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + sep + name('Uninstall', RED))
-    return enabled + auto + uninstall
+    # board 5 screen 4, not installed: what else comes with it (Kodi's dependencies list) and where it comes from (words only, not a button)
+    also = row(NOT_INSTALLED, _press(ALSO, LEFT_W, ROW_H, ['SendClick(10)']) + _ring(0, 0, LEFT_W, ROW_H, ALSO) + name('Also installs') +
+               p.icon(LEFT_W - 32 - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY))
+    origin = row('%s + %s' % (NOT_INSTALLED, HAS_ORIGIN), sep + name('From') +
+                 p.label(LEFT_W - 32 - 520, 0, 520, ROW_H, '$INFO[ListItem.AddonOrigin]', 'wd_body', p.GREY, 'right', '<scroll>false</scroll>'))
+    return enabled + auto + uninstall + also + origin
 
 
-def _fact_row(ident, text, value, visible, clicks, first):
+def _fact_row(ident, text, value, visible, clicks, first, first_when=''):
     out = ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (RIGHT_W, ROW_H, visible) +
            _press(ident, RIGHT_W, ROW_H, clicks) + _ring(0, 0, RIGHT_W, ROW_H, ident))
     if not first:
-        out += p.image(0, 0, RIGHT_W, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Control.HasFocus(%d)</visible>' % ident)
+        line = '!Control.HasFocus(%d)' % ident + (' + ![%s]' % first_when if first_when else '')
+        out += p.image(0, 0, RIGHT_W, 2, p.MEDIA + 'white.png', p.SEP, '<visible>%s</visible>' % line)
     return (out + p.label(32, 0, 400, ROW_H, '[B]%s[/B]' % text, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(RIGHT_W - 32 - 30 - 16 - 440, 0, 440, ROW_H, value, 'wd_body', p.GREY, 'right', '<scroll>false</scroll>') +
             p.icon(RIGHT_W - 32 - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY) + '</control>')
+
+
+def desc_text_h():
+    return int(DESC_LINES * LINE)
 
 
 def _grouplist(ident, x, y, w, h, orientation, body, extra=''):
@@ -124,18 +142,16 @@ def _hero():
     no_icon = 'String.IsEmpty(ListItem.Icon)'
     chip = lambda w, fill, text, ink, cond: (capsule.pill(W - M - w, 205, w, 66, fill, '<visible>%s</visible>' % cond) +
                                             p.label(W - M - w, 205, w, 66, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<visible>%s</visible>' % cond))
-    return (p.image(0, 0, W, HERO_H, '$INFO[ListItem.Art(fanart)]', 'B3FFFFFF', '', '>scale') +
-            p.image(0, 0, W, HERO_H, p.MEDIA + 'fade_up.png', 'FF000000') +
+    return (p.image(0, -LIFT, W, HERO_H + LIFT, '$INFO[ListItem.Art(fanart)]', 'B3FFFFFF', '', '>scale') +
+            p.image(0, -LIFT, W, HERO_H + LIFT, p.MEDIA + 'fade_up.png', 'FF000000') +
             p.image(M, 147, ICON, ICON, '$INFO[ListItem.Icon]', p.WHITE, '<visible>!%s</visible>' % no_icon, '>keep', diffuse=p.MEDIA + 'tile_mask.png') +
             p.surface(M, 147, ICON, ICON, 'tile84.png', 'FF3A3A3C', 21, '<visible>%s</visible>' % no_icon) +
             p.icon(M + 46, 147 + 46, ICON - 92, 'puzzle-piece.png', p.WHITE, '<visible>%s</visible>' % no_icon) +
             p.label(M + ICON + 36, 160, 1200, 84, '[B]$INFO[ListItem.Label][/B]', 'wd_s_title', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(M + ICON + 36, 248, 1200, 50, '$INFO[ListItem.AddonCreator]$INFO[ListItem.AddonType, · ,]$INFO[ListItem.AddonVersion, · Version ,]', 'wd_body', p.GREY,
                     'left', '<scroll>false</scroll>') +
-            p.label(M + ICON + 36, 300, 1200, 44, 'From $INFO[ListItem.AddonOrigin]', 'wd_caption', p.GREY, 'left',
-                    '<scroll>false</scroll><visible>![%s] + !String.IsEmpty(ListItem.AddonOrigin)</visible>' % INSTALLED) +   # board 5 screen 4
             chip(240, 'FF2C2C2E', 'Not installed', p.GREY, '![%s]' % INSTALLED) +
-            chip(260, '2B0A84FF', 'Update ready', p.ACCENT, '%s + %s' % (INSTALLED, HAS_UPDATE)) +
+            chip(260, '2B0A84FF', 'Update ready', p.ACCENT, SHOW_UPDATE) +
             chip(110, 'FF2C2C2E', 'Off', p.GREY, '%s + ![%s]' % (TURN_ON, HAS_UPDATE)))
 
 
@@ -146,7 +162,9 @@ def _log_sheet():
     back = '<onback>%s</onback><onback>SetFocus(%d)</onback>' % (CLOSE_SHEET, LOG)
     done_y = box_y + box_h + 30
     return ('<control type="group"><visible>%s</visible>' % LOG_SHEET +
-            p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') + p.surface(cx, cy, cw, done_y + 110 - cy, 'round_s.png', 'FF1C1C1E', CARD_R) +
+            p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') +
+            '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>' % (W, H) +     # the card stays centred on a taller screen
+            p.surface(cx, cy, cw, done_y + 110 - cy, 'round_s.png', 'FF1C1C1E', CARD_R) +
             p.label(cx, cy + 34, cw, 60, '[B]What changed[/B]', 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
             p.label(cx, cy + 92, cw, 44, '$INFO[ListItem.Label]', 'wd_body', p.GREY, 'center', '<scroll>false</scroll>') +
             p.surface(cx + 48, box_y, cw - 96, box_h, 'round_s.png', 'FF2C2C2E', CARD_R) +
@@ -161,7 +179,7 @@ def _log_sheet():
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>300</width><height>80</height><label></label><texturefocus /><texturenofocus />'
             '<onclick>%s</onclick><onclick>SetFocus(%d)</onclick><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>%s</control>'
             % (DONE, (W - 300) // 2, done_y, CLOSE_SHEET, LOG, LOG_BAR, DONE, DONE, DONE, back) +
-            p.label((W - 300) // 2, done_y, 300, 80, '[B]Done[/B]', 'wd_button', 'FF000000', 'center') + '</control>')
+            p.label((W - 300) // 2, done_y, 300, 80, '[B]Done[/B]', 'wd_button', 'FF000000', 'center') + '</control></control>')
 
 
 def page():
@@ -170,25 +188,33 @@ def page():
                          _button(INSTALL, 'Install', p.WHITE, 'FF000000', CAN_INSTALL, ['SendClick(6)']) +
                          _button(OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', CAN_OPEN, ['SendClick(12)']) +
                          _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', TURN_ON, ['SendClick(7)']) +
-                         _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, 'Control.IsEnabled(9)', ['SendClick(9)']) +
-                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, HAS_UPDATE, ['SendClick(8)']),
+                         _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, '%s + Control.IsEnabled(9)' % INSTALLED, ['SendClick(9)']) +
+                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, SHOW_UPDATE, ['SendClick(8)']),
                          '<onup>%d</onup><ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, LEFT, FACTS, BUTTONS))
     rows_shown = '[%s] + Control.IsEnabled(13) + [%s + Control.IsEnabled(6)]' % (CAN_TOGGLE, INSTALLED)
     left = (p.surface(M, CARD_Y, LEFT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % rows_shown) +
-            p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>![%s] + Control.IsEnabled(13)</visible>' % rows_shown) +
+            p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + ![%s] + Control.IsEnabled(13)</visible>' % (INSTALLED, rows_shown)) +
+            p.surface(M, CARD_Y, LEFT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, HAS_ORIGIN)) +
+            p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, NO_ORIGIN)) +
             _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 3, 'vertical', _left_rows(), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
     desc = (p.surface(RIGHT_X, DESC_Y, RIGHT_W, DESC_H, 'round_s.png', p.SURFACE, CARD_R) +
             '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_body</font><textcolor>%s</textcolor>'
-            '<autoscroll>false</autoscroll><label>$INFO[ListItem.AddonDescription]</label></control>' % (RIGHT_X + 32, DESC_Y + 26, RIGHT_W - 64, DESC_H - 52, 'E6EBEBF5'))
-    facts = (p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R) +
+            '<autoscroll>false</autoscroll><label>$INFO[ListItem.AddonDescription]</label></control>'   # whole lines: never half a line at the foot (beta 1)
+            % (RIGHT_X + 32, DESC_Y + (DESC_H - desc_text_h()) // 2, RIGHT_W - 64, desc_text_h(), 'E6EBEBF5'))
+    facts = (p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % INSTALLED) +
+             p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % NOT_INSTALLED) +
              _grouplist(FACTS, RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'vertical',
-                        _fact_row(DEPS, 'Dependencies', 'Needs', 'true', ['SendClick(10)'], True) +
-                        _fact_row(LOG, 'Changelog', 'What changed', 'true', ['SetProperty(ad.sheet,log)', 'SetFocus(%d)' % DONE], False) +
-                        _fact_row(VERSIONS, 'Versions', '$INFO[ListItem.AddonVersion,, installed]', 'true', ['SendClick(14)'], False),
+                        _fact_row(DEPS, 'Dependencies', '', INSTALLED, ['SendClick(10)'], True) +      # Kodi gives no count: the chevron alone (beta 1: "Needs" and nothing)
+                        _fact_row(LOG, 'Changelog', 'What changed', 'true', ['SetProperty(ad.sheet,log)', 'SetFocus(%d)' % DONE], False, first_when=NOT_INSTALLED) +
+                        _fact_row(VERSIONS, 'Versions', '$INFO[ListItem.AddonVersion,, installed]', INSTALLED, ['SendClick(14)'], False) +
+                        _fact_row(VERSIONS + 10, 'Versions', '$INFO[ListItem.AddonVersion]', NOT_INSTALLED, ['SendClick(14)'], False),
                         up_to_buttons + '<onleft>%d</onleft><onright>%d</onright>' % (LEFT, FACTS)))
     back_down = '<ondown condition="%s">%d</ondown><ondown condition="![%s]">%d</ondown>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, LEFT)
     back = home.back(back_down, BACK, '<enable>%s</enable><onclick>Action(Back)</onclick>' % NO_SHEET, M)
-    body = (''.join(carrier(i) for i in CARRIERS) + p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + _hero() + back + buttons + left + desc + facts + _log_sheet())
+    page_ = _hero() + back + buttons + left + desc + facts
+    # 16:10 and 3:2 (screenshape.py): the page is centred on the taller canvas and the art runs up to the top edge (beta 1: everything sat in the top part)
+    body = (''.join(carrier(i) for i in CARRIERS) + p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) +
+            '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, page_) + _log_sheet())
     return ('<?xml version="1.0" encoding="UTF-8"?>\n%s\n' % MARKER +
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload>'
             '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, body))

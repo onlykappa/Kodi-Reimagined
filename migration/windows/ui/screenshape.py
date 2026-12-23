@@ -48,7 +48,8 @@ def fill_height(skin):
 
 # Slice 3: our own pages are one group 1080 tall holding lists, grids and scroll bars that end at the canvas bottom. Each of those is pinned to the canvas bottom the same way, so a taller
 # canvas shows more items. A control is changed only while every group above it is itself pinned to the bottom, so sheets, cards and anything placed from the middle are not touched.
-PAGES = ('IOS*.xml', 'Custom_11*.xml', 'Settings.xml', 'DialogVideoInfo.xml')
+PAGES = ('IOS*.xml', 'Custom_11*.xml', 'Settings.xml', 'DialogVideoInfo.xml',
+         'AddonBrowser.xml', 'DialogAddonInfo.xml', 'DialogAddonSettings.xml')   # the 1.2 add-on pages keep Kodi's names (beta 1: the store list stopped two-thirds down on 3:2)
 PIN = ('group', 'grouplist', 'list', 'panel', 'fixedlist', 'wraplist', 'button', 'image', 'scrollbar')
 NEAR = ('scrollbar', 'list', 'panel', 'fixedlist', 'wraplist', 'grouplist')   # these may stop a few px above the bottom (a margin); the margin is kept
 MARGIN = 60

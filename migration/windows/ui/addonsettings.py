@@ -113,15 +113,17 @@ def page():
              p.label(M + 78 + 24 + 81 + 30, 28, 1300, 81, '[B]$INFO[System.AddonTitle(%s)] settings[/B]' % ID, 'wd_page', p.WHITE, 'left', '<scroll>false</scroll>'))
     back = home.back(5, 5, '<onclick>SendClick(29)</onclick>', M)       # Back is Cancel: nothing changes (board 4)
     cats = (p.surface(CAT_X, CAT_Y, CAT_W, CAT_H * 9, 'round_s.png', p.SURFACE, home.CARD_R, '<visible>Integer.IsGreater(Container(3).NumItems,0)</visible>') +
-            '<control type="grouplist" id="3"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation><itemgap>0</itemgap>'
-            '<onright>5</onright><onup>%d</onup><ondown>28</ondown><onleft>3</onleft></control>' % (CAT_X, CAT_Y, CAT_W, DONE_Y - CAT_Y - 30, BACK))
+            '<control type="grouplist" id="3"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation><itemgap>0</itemgap>'
+            '<onright>5</onright><onup>%d</onup><ondown>28</ondown><onleft>3</onleft></control>' % (CAT_X, CAT_Y, CAT_W, H - (DONE_Y - 30), BACK))
     settings = ('<control type="grouplist" id="5"><left>%d</left><top>%d</top><width>%d</width><bottom>30</bottom><orientation>vertical</orientation>'
                 '<itemgap>2</itemgap><usecontrolcoords>false</usecontrolcoords><onup>%d</onup><onleft>3</onleft><onright>5</onright>'
                 '<scrolltime tween="cubic" easing="out">250</scrolltime></control>' % (LIST_X, LIST_Y, LIST_W, BACK))
     buttons = (_pill(28, DONE_Y, 'Done', p.WHITE, 'FF000000', '<onup>3</onup><ondown>29</ondown><onright>5</onright><onleft>28</onleft>') +
                _pill(29, CANCEL_Y, 'Cancel', 'FF2C2C2E', p.WHITE, '<onup>28</onup><ondown>30</ondown><onright>5</onright><onleft>29</onleft>') +
                _pill(30, RESET_Y, 'Reset to defaults', 'FF2C2C2E', p.WHITE, '<onup>29</onup><ondown>30</ondown><onright>5</onright><onleft>30</onleft>'))
-    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + heading + hidden + templates() + back + title + cats + settings + buttons)
+    # 16:10 and 3:2 (beta 1): Done, Cancel and Reset sit in a 1080 frame pinned to the canvas bottom, and the sections end above them
+    foot = '<control type="group"><left>0</left><bottom>0</bottom><width>%d</width><height>%d</height>%s</control>' % (W, H, buttons)
+    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + heading + hidden + templates() + back + title + cats + settings + foot)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: add-on settings, desktop (Version 1.2 board 4) -->\n'
             '<window><defaultcontrol always="true">5</defaultcontrol><animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>'
             '<controls>%s</controls></window>\n' % body)

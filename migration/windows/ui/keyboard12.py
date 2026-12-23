@@ -98,7 +98,8 @@ def window():
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: the one keyboard, desktop (Version 1.2 Set 2 board 11) -->\n'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol>'
             '<animation effect="fade" start="0" end="100" time="140">WindowOpen</animation><animation effect="fade" start="100" end="0" time="100">WindowClose</animation>'
-            '<controls>%s%s%s%s%s%s%s</controls></window>\n' % (PASTE, dim, card, heading, sub, edit, keys, tools))
+            '<controls>%s<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s%s%s%s%s%s</control></controls></window>\n'
+            % (PASTE, dim, W, H, card, heading, sub, edit, keys, tools))   # the card in the middle of a taller screen (16:10, 3:2)
 
 
 def install(skin):

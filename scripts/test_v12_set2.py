@@ -555,6 +555,126 @@ class SectionRing(unittest.TestCase):
             self.assertNotIn(section.find(tag).get('colordiffuse'), self.BLUES, tag)
 
 
+class AddonDetailStates(unittest.TestCase):
+    """Beta 1 (ESA Videos, not installed): Update, Auto-update and "1.4.0 installed" showed. Boards 3 and 5: not installed shows Install, Also installs, From,
+    Changelog and Versions only."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = load('v12_states_detail', 'migration/windows/ui/addondetail.py')
+        cls.root = ET.fromstring(cls.ui.page().split('\n', 2)[2])
+
+    def shown_ids(self, installed, enabled=(6, 8, 9, 10, 12, 13, 14), origin=True):
+        def atom(name):
+            if name == 'true':
+                return True
+            if name == self.ui.INSTALLED.split(' ')[0] or name.startswith('String.IsEqual(Control.GetLabel(6)'):
+                return installed
+            if name.startswith('String.IsEqual(Control.GetLabel(7)'):
+                return True
+            found = re.match(r'Control\.IsEnabled\((\d+)\)$', name)
+            if found:
+                return int(found.group(1)) in enabled
+            if name == 'String.IsEmpty(ListItem.AddonOrigin)':
+                return not origin
+            if name.startswith('String.IsEmpty(Window().Property(ad.sheet))'):
+                return True
+            return False
+        shown = set()
+
+        def walk(node):
+            for child in node.findall('control'):
+                if all(kodi_condition(v.text, atom) for v in child.findall('visible')):
+                    if child.get('id'):
+                        shown.add(int(child.get('id')))
+                    walk(child)
+        walk(self.root.find('controls'))
+        return shown
+
+    def test_not_installed_shows_install_only(self):
+        ui = self.ui
+        shown = self.shown_ids(False, enabled=(6, 8, 9, 10, 13, 14))     # as beta 1 showed: Kodi enables 8 and 13 before an add-on is installed
+        self.assertIn(ui.INSTALL, shown)
+        self.assertIn(ui.ALSO, shown)
+        self.assertIn(ui.LOG, shown)
+        self.assertIn(ui.VERSIONS + 10, shown)
+        for gone in (ui.UPDATE, ui.CONFIGURE, ui.AUTO, ui.ENABLED, ui.UNINSTALL, ui.DEPS, ui.VERSIONS, ui.OPEN):
+            self.assertNotIn(gone, shown, gone)
+
+    def test_installed_with_an_update(self):
+        ui = self.ui
+        shown = self.shown_ids(True, enabled=(6, 7, 8, 9, 10, 12, 13, 14))
+        for there in (ui.OPEN, ui.CONFIGURE, ui.UPDATE, ui.AUTO, ui.ENABLED, ui.UNINSTALL, ui.DEPS, ui.VERSIONS, ui.LOG):
+            self.assertIn(there, shown, there)
+        for gone in (ui.INSTALL, ui.ALSO, ui.VERSIONS + 10):
+            self.assertNotIn(gone, shown, gone)
+
+    def test_no_bare_needs_and_no_installed_before_install(self):
+        text = self.ui.page()
+        self.assertNotIn('>Needs<', text)
+        self.assertIn('$INFO[ListItem.AddonVersion]</label>', text)
+
+    def test_description_is_whole_lines(self):
+        box = next(c for c in self.root.iter('control') if c.get('type') == 'textbox' and 'AddonDescription' in (c.findtext('label') or ''))
+        height = int(box.findtext('height'))
+        self.assertEqual(height, int(self.ui.DESC_LINES * self.ui.LINE))
+        self.assertLess(height % self.ui.LINE, 1)
+
+
+class FullPage(unittest.TestCase):
+    """Beta 1 on a 3:2 laptop: the add-on store list stopped two-thirds down and the detail page sat in the top part. Lists reach the canvas bottom,
+    foot controls are pinned to it, and cards and the detail page are centred on a taller canvas."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        skin = Path(cls.dir.name)
+        (skin / '1080i').mkdir()
+        for name in V12_PAGES:
+            load('v12_full_' + name, 'migration/windows/ui/%s.py' % name).install(str(skin))
+        shape = load('v12_full_shape', 'migration/windows/ui/screenshape.py')
+        shape.fill_height(str(skin))
+        shape.fill_pages(str(skin))
+        cls.pages = {f.name: ET.fromstring(f.read_text(encoding='utf-8').split('?>', 1)[1]) for f in (skin / '1080i').glob('*.xml')}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def control(self, page, ident):
+        return next(c for c in self.pages[page].iter('control') if c.get('id') == str(ident))
+
+    def test_lists_reach_the_bottom(self):
+        for page, ident in (('AddonBrowser.xml', 50), ('IOSSetPage.xml', setpage.SECTIONS), ('IOSSetPage.xml', setpage.SETTINGS),
+                            ('DialogAddonSettings.xml', 3), ('DialogAddonSettings.xml', 5), ('IOSAddonsZip.xml', 9100)):
+            control = self.control(page, ident)
+            self.assertIsNotNone(control.find('bottom'), (page, ident))
+            self.assertIsNone(control.find('height'), (page, ident))
+
+    def test_foot_controls_are_pinned(self):
+        def pinned(page, ident):
+            parents = {c: parent for parent in self.pages[page].iter() for c in parent}
+            node = self.control(page, ident)
+            while node is not None:
+                if node.findtext('bottom') == '0' and node.findtext('height') == '1080':
+                    return True
+                node = parents.get(node)
+            return False
+        for page, ident in (('IOSSetPage.xml', setpage.LEVEL), ('IOSSetPage.xml', setpage.RESET), ('DialogAddonSettings.xml', 28),
+                            ('DialogAddonSettings.xml', 29), ('DialogAddonSettings.xml', 30)):
+            self.assertTrue(pinned(page, ident), (page, ident))
+
+    def test_cards_and_the_detail_page_are_centred(self):
+        for page in ('IOSAsk.xml', 'IOSChoice.xml', 'IOSNumber.xml', 'DialogKeyboard.xml', 'DialogAddonInfo.xml'):
+            centred = [c for c in self.pages[page].iter('control') if c.findtext('centertop') == '50%']
+            self.assertTrue(centred, page)
+
+    def test_the_add_on_windows_are_shaped(self):
+        shape = load('v12_full_shape2', 'migration/windows/ui/screenshape.py')
+        for name in ('AddonBrowser.xml', 'DialogAddonInfo.xml', 'DialogAddonSettings.xml'):
+            self.assertIn(name, shape.PAGES)
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 

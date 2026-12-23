@@ -70,11 +70,13 @@ def _row(w, focused):
     return out
 
 
-def _list(ident, x, y, w, rows, moves):
-    return ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
+def _list(ident, x, y, w, rows, moves, to_foot=False):
+    """to_foot: the list's foot is pinned to the canvas bottom (the same rows on 16:9, more on 16:10 and 3:2; beta 1)."""
+    size = ('<bottom>%d</bottom>' % (H - y - rows * ROW_H)) if to_foot else ('<height>%d</height>' % (rows * ROW_H))
+    return ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width>%s<orientation>vertical</orientation>'
             '<scrolltime tween="cubic" easing="out">200</scrolltime>%s<enable>%s</enable>'
             '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-            % (ident, x, y, w, rows * ROW_H, moves, CALM, w, ROW_H, _row(w, False), w, ROW_H, _row(w, True)))
+            % (ident, x, y, w, size, moves, CALM, w, ROW_H, _row(w, False), w, ROW_H, _row(w, True)))
 
 
 def _button(ident, x, y, w, text, fill, ink, moves):
@@ -118,7 +120,7 @@ def page():
               _list(DRIVES, M, drives_y, LIST_W, DRIVES_SHOWN, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
                     % (FOLDERS, DRIVES, DRIVES, DRIVES, PLACES)))
     files = _list(FILES, M, top - 20, LIST_W, (H - top) // ROW_H, '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
-                  % (BACK, FILES, FILES, IN_FOLDER))
+                  % (BACK, FILES, FILES, IN_FOLDER), to_foot=True)
     empty = p.label(M, 420, LIST_W, 60, '[B]No folders or zip files here[/B]', 'wd_action', p.GREY, 'center',
                     '<visible>%s + Integer.IsEqual(Container(%d).NumItems,0)</visible>' % (IN_FOLDER, FILES))
     body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + crumb + places + files + empty + _warning()

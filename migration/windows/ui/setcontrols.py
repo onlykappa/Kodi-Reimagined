@@ -29,6 +29,7 @@ MINUS, PLUS, DONE_N, CLOSE_N = 9401, 9402, 9403, 9404
 B1, B2 = 9501, 9502
 PROP = lambda key: 'Window().Property(%s)' % key
 FILES = ('IOSChoice.xml', 'IOSNumber.xml', 'IOSAsk.xml')
+DIM = p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000')
 
 
 def button(ident, x, y, w, h, text, fill, ink, moves, extra=''):
@@ -44,7 +45,7 @@ def moves(up, down, left, right):
 
 
 def card(x, y, w, h, title_key, sub_key):
-    return (p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') + p.surface(x, y, w, h, 'round_s.png', CARD, CARD_R) +
+    return (DIM + p.surface(x, y, w, h, 'round_s.png', CARD, CARD_R) +
             p.label(x, y + 30, w, 60, '[B]$INFO[%s][/B]' % PROP(title_key), 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
             p.label(x + 40, y + 90, w - 80, 44, '$INFO[%s]' % PROP(sub_key), 'wd_body', p.GREY, 'center', '<scroll>false</scroll>'))
 
@@ -52,7 +53,12 @@ def card(x, y, w, h, title_key, sub_key):
 def window(body, default):
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: shared pop-ups, desktop (Version 1.2 Set 2 board 11) -->\n'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><animation effect="fade" start="0" end="100" time="140">WindowOpen</animation>'
-            '<controls>%s</controls></window>\n' % (default, body))
+            '<controls>%s%s</controls></window>\n' % (default, DIM, middle(body.replace(DIM, '', 1))))
+
+
+def middle(inner):
+    """16:10 and 3:2 (beta 1): the card stays in the middle of a taller screen; the dim (drawn first, outside) covers all of it."""
+    return '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, inner)
 
 
 def choice():
@@ -115,7 +121,7 @@ def ask():
     b1, b2 = '$INFO[%s]' % PROP('sa.b1'), '$INFO[%s]' % PROP('sa.b2')
     other = '<onright condition="%s">%d</onright><onright>%d</onright>' % (danger, B2 + 10, B2)
     group = lambda cond, inner: '<control type="group"><visible>%s</visible>%s</control>' % (cond, inner)
-    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') + p.surface(cx, cy, cw, ch, 'round_s.png', CARD, CARD_R) +
+    body = (DIM + p.surface(cx, cy, cw, ch, 'round_s.png', CARD, CARD_R) +
             p.label(cx, cy + 40, cw, 60, '[B]$INFO[%s][/B]' % PROP('sa.title'), 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
             '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>130</height><font>wd_body</font><textcolor>%s</textcolor><align>center</align>'
             '<label>$INFO[%s]</label></control>' % (cx + 60, cy + 120, cw - 120, p.GREY, PROP('sa.text')) +

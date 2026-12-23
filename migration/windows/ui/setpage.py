@@ -41,6 +41,10 @@ NO_LEVEL = 'String.IsEmpty(%s)' % PROP('sp.level')
 NOT_SOON = 'String.IsEmpty(%s)' % PROP('sp.soon')   # written out: '!' + SOON gave Kodi a double "not"
 PILL_H = 96                                         # the white Back pill (capsule.py keeps it a true capsule)
 KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
+# 16:10 and 3:2 (beta 1): what sits at the foot of the page (Level and Reset, the help line) is drawn in a 1080 frame pinned to the canvas bottom, and the two lists
+# end above it, so a taller screen shows more rows instead of an empty band. On 16:9 nothing moves.
+FOOT = lambda inner: '<control type="group"><left>0</left><bottom>0</bottom><width>%d</width><height>%d</height>%s</control>' % (W, H, inner)
+MIDDLE = lambda inner: '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, inner)
 
 
 def _section(focused):
@@ -112,10 +116,10 @@ def page():
     back_down = '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown><ondown>%d</ondown>' % (PAGE, PAGE_BACK, SOON, SOON_BACK, SETTINGS)
     back = home.back(back_down, '<onright condition="%s">%d</onright><onright condition="%s">%d</onright><onright>%d</onright>' % (PAGE, PAGE_BACK, SOON, SOON_BACK, SETTINGS), '', M)
     right = '<onright condition="%s">%d</onright><onright>%d</onright>' % (SOON, SOON_BACK, SETTINGS)
-    sections = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
+    sections = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation>'
                 '<onup>%d</onup><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft>%d</onleft>%s<visible>%s</visible>'
                 '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-                % (SECTIONS, CAT_X, CAT_Y, CAT_W, LEVEL_Y - CAT_Y - 30, BACK, HAS_LEVEL, LEVEL, RESET, SECTIONS, right, NOT_PAGE,
+                % (SECTIONS, CAT_X, CAT_Y, CAT_W, H - (LEVEL_Y - 30), BACK, HAS_LEVEL, LEVEL, RESET, SECTIONS, right, NOT_PAGE,
                    CAT_W, CAT_H, _section(False), CAT_W, CAT_H, _section(True)))
     level = _pill(LEVEL, LEVEL_Y,
                   p.label(CAT_X + 30, LEVEL_Y, 200, LR_H, '[B]Level[/B]', 'wd_button', p.WHITE, 'left', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.levelname')) +
@@ -125,10 +129,10 @@ def page():
     reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
                   p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), 'wd_button', p.WHITE, 'center'),
                   '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right), NOT_PAGE)
-    settings = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
+    settings = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation>'
                 '<scrolltime tween="cubic" easing="out">200</scrolltime><onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>%s + %s</visible>'
                 '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-                % (SETTINGS, LIST_X, LIST_Y, LIST_W, H - LIST_Y - HELP_H - 30, BACK, SECTIONS, SETTINGS, NOT_SOON, NOT_PAGE, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
+                % (SETTINGS, LIST_X, LIST_Y, LIST_W, HELP_H + 30, BACK, SECTIONS, SETTINGS, NOT_SOON, NOT_PAGE, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
     help_line = p.label(LIST_X + PAD, H - HELP_H - 20, LIST_W - 2 * PAD, HELP_H, '$INFO[Container(%d).ListItem.Property(help)]' % SETTINGS, 'wd_caption', p.GREY, 'left',
                         '<visible>%s + %s + Control.HasFocus(%d)</visible>' % (NOT_SOON, NOT_PAGE, SETTINGS))
     # A section with nothing yet (boards 1 and 2, Music): the words straight on the black page in the right-hand pane, a white Back pill 540 wide (180 on the board).
@@ -141,12 +145,12 @@ def page():
     # A page that is only Coming soon (board 5 Games, board 8 Profiles): no sections, Level or Reset; the words in the middle of the screen, a white Back pill 600 wide
     # (200 on the board) that closes the page (set_page.py). Up reaches the Back at the top left.
     px, py = (W - 600) // 2, 524
-    whole = ('<control type="group"><visible>%s</visible>' % PAGE +
+    whole = ('<control type="group"><visible>%s</visible>' % PAGE + MIDDLE(
              p.label(0, 330, W, 80, '[B]Coming soon[/B]', 'wd_s_title', p.WHITE, 'center') +
              p.label(0, 418, W, 50, '$INFO[%s]' % PROP('sp.soon.line'), 'wd_body', p.GREY, 'center') +
-             white_pill(PAGE_BACK, px, py, 600, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, PAGE_BACK, PAGE_BACK, PAGE_BACK)) +
+             white_pill(PAGE_BACK, px, py, 600, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, PAGE_BACK, PAGE_BACK, PAGE_BACK))) +
              '</control>')
-    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + _lr_card() + level + reset + settings + help_line + soon + whole)
+    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + FOOT(_lr_card() + level + reset + help_line) + settings + soon + whole)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: settings page, desktop (Version 1.2 Set 2) -->\n'
             '<window><defaultcontrol always="true">%d</defaultcontrol><animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>'
             '<controls>%s</controls></window>\n' % (SETTINGS, body))
