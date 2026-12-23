@@ -141,7 +141,7 @@ def slim_rows(slots):
 def run(args=()):
  import xbmc,xbmcaddon,xbmcgui,xbmcvfs
  import drivelibrary,notices,transfer_artwork
- profile=xbmcvfs.translatePath('special://profile/');addon=xbmcaddon.Addon(ADDON);dialog=xbmcgui.Dialog()
+ profile=xbmcvfs.translatePath('special://profile/');addon=xbmcaddon.Addon(ADDON);import win_dialogs;dialog=win_dialogs.wrap(xbmcgui.Dialog())   # Windows: yes/no and OK are the approved card (board download-4)
  here=os.path.dirname(os.path.abspath(__file__))
  # Posters as in the Library: TMDb with TMDb Helper's key, cached; looked up in the background, one at a time.
  try:

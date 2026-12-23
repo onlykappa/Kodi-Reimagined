@@ -3,6 +3,10 @@ earlier messages. The layout is portrait/IOSNotifications.xml, written by portra
 import os,re,sys,threading
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib'))
 import page_wait,notice_page,notice_help,notices,prepare_downloads,transfer_artwork,drivelibrary,library_tools,transfer_control
+def confirm():
+ """Kodi's dialog; on Windows its yes/no is the approved card (board download-4), as the hold menu's Cancel asks (board popups-01)."""
+ import win_dialogs,xbmcgui
+ return win_dialogs.wrap(xbmcgui.Dialog())
 
 ICON={'download':('download.png','330A84FF'),'drive':('circle-check.png','3330D158'),'problem':('triangle-exclamation.png','33FF453A'),
       'update':('circle-down.png','330A84FF'),'info':('circle-info.png','33FF9F0A'),'general':('bell.png','338E8E93')}
@@ -389,7 +393,7 @@ def run():
    if action=='speed':transfers.run([kind]);return
    if kind=='down':
     if action=='toggle':command='resume' if item.get('paused') else 'pause'
-    elif xbmcgui.Dialog().yesno('Cancel download','Stop downloading %s and delete what has downloaded so far?'%title):command='cancel'
+    elif confirm().yesno('Cancel download','Stop downloading %s and delete what has downloaded so far?'%title):command='cancel'
     else:return
     if not notices.engine_action(command,item['id']):xbmcgui.Dialog().notification('Elementum','The download engine did not answer',xbmcgui.NOTIFICATION_WARNING,3000)
    elif action=='toggle':
@@ -398,15 +402,15 @@ def run():
     xbmcgui.Dialog().notification('Kodi iOS',words[0] if now else words[1],xbmcgui.NOTIFICATION_INFO,2500)
    elif action=='cancel_all':
     n=len(transfer_control.unfinished_copies(profile))
-    if xbmcgui.Dialog().yesno('Cancel all downloads','Stop the copy running now and remove all %d downloads to Google Drive from the queue? '
+    if confirm().yesno('Cancel all downloads','Stop the copy running now and remove all %d downloads to Google Drive from the queue? '
                               'Videos already on Google Drive stay.'%n):
      done=transfer_control.cancel_all_copies(profile)
      xbmcgui.Dialog().notification('Kodi iOS','%d downloads cancelled'%done,xbmcgui.NOTIFICATION_INFO,3000)
    elif kind=='up':
-    if xbmcgui.Dialog().yesno('Cancel download','Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.'%title):
+    if confirm().yesno('Cancel download','Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.'%title):
      transfer_control.cancel_copy(profile,item['hash'])
    elif kind=='conv':
-    if xbmcgui.Dialog().yesno('Cancel conversion','Stop converting %s? It stays in your library as it is and plays on this iPhone. Library status can convert it later for Play on TV.'%title):
+    if confirm().yesno('Cancel conversion','Stop converting %s? It stays in your library as it is and plays on this iPhone. Library status can convert it later for Play on TV.'%title):
      prepare_downloads.request(profile,'keep',item['id'])
    self.refresh()
   def finish(self):
@@ -451,7 +455,7 @@ def run():
     if n>len(self.downloads):return
     d=self.downloads[n-1]
     if control<9420:command='resume' if d['paused'] else 'pause'
-    elif xbmcgui.Dialog().yesno('Cancel download','Stop downloading %s and delete what has downloaded so far?'%d['title']):command='cancel'
+    elif confirm().yesno('Cancel download','Stop downloading %s and delete what has downloaded so far?'%d['title']):command='cancel'
     else:return
     if not notices.engine_action(command,d['id']):xbmcgui.Dialog().notification('Elementum','The download engine did not answer',xbmcgui.NOTIFICATION_WARNING,3000)
     self.refresh()

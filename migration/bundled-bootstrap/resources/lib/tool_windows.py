@@ -155,7 +155,8 @@ def open_queue(profile=None):
 
         def remove(self, group, r):
             import xbmcgui
-            dialog = xbmcgui.Dialog()
+            import win_dialogs   # Windows: yes/no is the approved card (board download-4)
+            dialog = win_dialogs.wrap(xbmcgui.Dialog())
             if group == 'drive':
                 if r['kind'] == 'down':
                     if dialog.yesno('Cancel download', 'Stop downloading %s and delete what has downloaded so far?' % r['title'],
@@ -185,7 +186,7 @@ def open_queue(profile=None):
             elif control == qp.CANCEL_ALL:
                 import transfer_control
                 n = len(transfer_control.unfinished_copies(profile))
-                if xbmcgui.Dialog().yesno('Cancel all downloads', 'Stop the copy running now and remove all %d downloads to Google Drive '
+                if __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno('Cancel all downloads', 'Stop the copy running now and remove all %d downloads to Google Drive '
                                           'from the queue? Videos already on Google Drive stay.' % n, nolabel='Keep', yeslabel='Remove All'):
                     xbmcgui.Dialog().notification('Kodi iOS', '%d downloads cancelled' % transfer_control.cancel_all_copies(profile),
                                                   xbmcgui.NOTIFICATION_INFO, 3000)
