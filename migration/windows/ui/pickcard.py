@@ -66,8 +66,11 @@ def _list(ident, top, rows, header):
     up = '<onup condition="%s">%d</onup>' % (HAS_HEADER, HEADER) if header else ''
     down = ('<ondown condition="%s + %s">%d</ondown><ondown condition="%s">%d</ondown><ondown>%d</ondown>'
             % (HAS_PRIMARY, PRIMARY_READY, PRIMARY, HAS_PRIMARY, CLOSE_BESIDE, CLOSE_ALONE))
-    return ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><scrolltime>150</scrolltime><orientation>vertical</orientation>%s%s%s</control>'
-            % (ident, RX, top, RW, rows * ROW_H, up, down, _row_layouts(RW)))
+    # Right jumps straight to the buttons, so a long list (a 21-episode season) never needs 20 Down presses to reach Download
+    right = ('<onright condition="%s + %s">%d</onright><onright condition="%s">%d</onright><onright>%d</onright>'
+             % (HAS_PRIMARY, PRIMARY_READY, PRIMARY, HAS_PRIMARY, CLOSE_BESIDE, CLOSE_ALONE))
+    return ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><scrolltime>150</scrolltime><orientation>vertical</orientation>%s%s%s%s</control>'
+            % (ident, RX, top, RW, rows * ROW_H, up, down, right, _row_layouts(RW)))
 
 
 def window():
