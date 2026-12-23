@@ -28,6 +28,15 @@ class NoticeTests(unittest.TestCase):
   notices.add(P,'download','Saved to this PC','Charade \u00b7 in Library',now=600)
   self.assertEqual(sum(1 for i in notices.load(P) if i['title']=='Saving to This PC'),1)      # another download's row stays
 
+ def test_a_download_that_is_already_on_this_pc_replaces_its_saving_row(self):
+  P=self.profile
+  notices.add(P,'download','Saving to This PC','Moon \u00b7 It is in Library when it finishes',now=100)
+  notices.add(P,'download','Saving to This PC','Breaking Bad \u00b7 S02 E01 \u00b7 It is in Library when it finishes',now=150)
+  notices.add(P,'download','Saving to This PC','Other \u00b7 It is in Library when it finishes',now=200)
+  notices.add(P,'download','Already on this PC','Moon \u00b7 It is in Library',now=300)          # own_download's wording
+  notices.add(P,'download','Already on this PC','Breaking Bad \u00b7 S02 E01',now=400)            # pc_downloads' wording
+  self.assertEqual([(i['title'],i['text']) for i in notices.load(P)],[('Already on this PC','Breaking Bad \u00b7 S02 E01'),('Already on this PC','Moon \u00b7 It is in Library'),('Saving to This PC','Other \u00b7 It is in Library when it finishes')])
+
  def test_a_final_failure_takes_its_trying_another_source_rows_and_a_cancel_takes_all_of_them(self):
   P=self.profile
   notices.add(P,'download','Trying another source (2 of 3)','Smallville \u00b7 S01 E01',now=100)
