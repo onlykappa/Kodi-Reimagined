@@ -52,6 +52,34 @@ class PickCard(unittest.TestCase):
         text=(LIB/'season_sources.py').read_text(encoding='utf-8')
         self.assertIn('if windows():',text);self.assertIn('pick_versions',text);self.assertIn('win_dialogs.paused',text)
 
+    def test_nine_season_rows_seven_episode_rows_and_the_loading_message(self):
+        xml=card.window()
+        self.assertEqual(xml.count('<height>%d</height>'%(9*card.ROW_H)),1)
+        self.assertEqual(xml.count('<height>%d</height>'%(7*card.ROW_H)),1)
+        self.assertIn('Pick.message',xml)
+        self.assertTrue(204+9*card.ROW_H<=card.BUTTON_Y and 284+7*card.ROW_H<=card.BUTTON_Y)
+        self.assertTrue(card.BUTTON_Y+card.BUTTON_H<=card.CARD_H)
+
+    def test_the_loading_callers_hand_the_work_to_the_card_and_map_the_answer(self):
+        import os
+        real,real_season=os.name,win_pick.season_loading
+        class X(object):
+            def log(self,*a):pass
+            def executeJSONRPC(self,q):
+                return '{"result":{"files":[{"season":1,"episode":8,"premiered":"2001-01-01"},{"season":2,"episode":9,"premiered":"2002-01-01"}]}}'
+        try:
+            os.name='nt'
+            seen={}
+            def fake(title,loader,poster=''):
+                seen['rows']=loader();return 1,seen['rows']
+            win_pick.season_loading=fake
+            self.assertEqual(flow.pick_season(X(),'t','1','',lambda n,t:0),'2')
+            self.assertEqual(len(seen['rows']),2)
+            win_pick.season_loading=lambda title,loader,poster='':(-1,[])
+            self.assertEqual(flow.pick_season(X(),'t','1','',lambda n,t:0),flow.CANCEL)
+        finally:
+            os.name=real;win_pick.season_loading=real_season
+
     def test_phone_is_untouched(self):
         import os
         real=os.name

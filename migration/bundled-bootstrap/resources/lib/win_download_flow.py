@@ -57,21 +57,46 @@ def episode_rows(choices, owned):
 
 
 def pick_season(xbmc, title, tmdb, poster, owned_count):
-    """Board 1. -> the season number as a string, CANCEL, or None when the card or the list is unavailable (the caller then falls back)."""
+    """Board 1, with its loading and failed screens. -> the season number as a string, CANCEL, or None when the card cannot open (the caller then shows the notice card)."""
     import os
     if os.name != 'nt':
         return None
     try:
         import win_pick
-        seasons = list_seasons(xbmc.executeJSONRPC, tmdb)
-        if not seasons:
-            return None
-        rows = win_pick.season_rows([(n, total, owned_count(n, total) if aired else 0, aired) for n, total, aired in seasons])
-        index = win_pick.season(title + ('' if len(seasons) < 13 else ' \u00b7 %d seasons' % len(seasons)), rows, poster)
-        return CANCEL if index < 0 else str(seasons[index][0])
+        box = {}
+
+        def load():
+            seasons = list_seasons(xbmc.executeJSONRPC, tmdb)
+            if not seasons:
+                raise ValueError('no seasons')
+            box['seasons'] = seasons
+            return win_pick.season_rows([(n, total, owned_count(n, total) if aired else 0, aired) for n, total, aired in seasons])
+        index, _ = win_pick.season_loading(title, load, poster)
+        if index < 0 or 'seasons' not in box:
+            return CANCEL
+        return str(box['seasons'][index][0])
     except Exception as error:
         xbmc.log('Kodi iOS download: season card unavailable (%s: %s)' % (type(error).__name__, error), xbmc.LOGWARNING)
         return None
+
+
+def pick_episodes_loading(xbmc, title, season, choices, quick, poster):
+    """Board 3, with its loading and failed screens; the ownership marks are worked out while the card says Loading. -> (ticked indexes, CANCEL or None when the card cannot open, owned list)."""
+    import os
+    if os.name != 'nt':
+        return None, None
+    box = {}
+    try:
+        import win_pick
+
+        def load():
+            box['owned'] = [bool(quick(n)) for n, label in choices]
+            return episode_rows(choices, box['owned'])
+        answer, _ = win_pick.episodes_loading(title, season, load, poster)
+        return (CANCEL if answer is None else answer), box.get('owned')
+    except Exception as error:
+        xbmc.log('Kodi iOS download: episode card unavailable (%s: %s)' % (type(error).__name__, error), xbmc.LOGWARNING)
+        return None, box.get('owned')
 
 
 def pick_episodes(xbmc, title, season, choices, owned, poster):

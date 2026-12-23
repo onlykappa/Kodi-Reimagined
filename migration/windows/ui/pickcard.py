@@ -3,7 +3,7 @@
 One wide card over the dimmed page: the title's poster at the left; at the right the title, a line under it, an optional note, an optional header pill (Select all), a scrolling
 list (Kodi list control, rows set from Python), and the buttons (a primary one, which stays dim until it has something to do, and Close). IOSWinPick.xml reads window properties:
 Pick.poster, Pick.title, Pick.sub, Pick.note, Pick.header (the header pill's text, empty for none), Pick.primary (the primary pill's text, empty for none), Pick.count ('0' dims the
-primary pill). Each row: label, label2 (the right-hand words), Property(lead) the small left tag, Property(kind) = ok | warn | done | dim (colour of the tag and right words),
+primary pill), Pick.message (the loading / failed words in the list's place; empty once rows are there). Each row: label, label2 (the right-hand words), Property(lead) the small left tag, Property(kind) = ok | warn | done | dim (colour of the tag and right words),
 Property(tick) = '1' | '0' (shown only when Property(ticks) = '1'). Ids: 9801 header pill, 9802 primary, 9803 Close beside the primary, 9804 Close alone, 9810 the list (with a header
 pill above it), 9811 the list (without). The Python side is resources/lib/win_pick.py.
 """
@@ -16,11 +16,11 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import portrait as p
 
 FILE = 'IOSWinPick.xml'
-CARD_W, CARD_H = 1380, 776
+CARD_W, CARD_H = 1380, 840
 RX, RW = 404, 920                     # the right-hand column
-ROW_H = 64
+ROW_H = 56                            # nine season rows (board download-1) or seven episode rows (board 3) fit
 HEADER, PRIMARY, CLOSE_BESIDE, CLOSE_ALONE, LIST_WITH, LIST_WITHOUT = 9801, 9802, 9803, 9804, 9810, 9811
-BUTTON_Y, BUTTON_H = 660, 76
+BUTTON_Y, BUTTON_H = 724, 76
 AMBER, GREEN = 'FFFF9F0A', 'FF30D158'
 HAS_HEADER = '!String.IsEmpty(Window.Property(Pick.header))'
 HAS_PRIMARY = '!String.IsEmpty(Window.Property(Pick.primary))'
@@ -40,12 +40,12 @@ def _row_layouts(width):
         body = ''
         if focused:
             body += p.surface(0, 4, width, ROW_H - 8, 'pill_72.png', 'FF3A3A3C', 28)
-        body += ('<control type="image"><left>22</left><top>18</top><width>28</width><height>28</height><texture colordiffuse="FF636366">%spill_72.png</texture>'
-                 '<visible>String.IsEqual(ListItem.Property(ticks),1)</visible></control>' % p.MEDIA)
-        body += ('<control type="image"><left>22</left><top>18</top><width>28</width><height>28</height><texture colordiffuse="FF0A84FF">%spill_72.png</texture>'
-                 '<visible>String.IsEqual(ListItem.Property(tick),1)</visible></control>' % p.MEDIA)
-        body += ('<control type="image"><left>30</left><top>26</top><width>12</width><height>12</height><texture colordiffuse="FFFFFFFF">%spill_72.png</texture>'
-                 '<visible>String.IsEqual(ListItem.Property(tick),1)</visible></control>' % p.MEDIA)
+        body += ('<control type="image"><left>22</left><top>%d</top><width>28</width><height>28</height><texture colordiffuse="FF636366">%spill_72.png</texture>'
+                 '<visible>String.IsEqual(ListItem.Property(ticks),1)</visible></control>' % ((ROW_H - 28) // 2, p.MEDIA))
+        body += ('<control type="image"><left>22</left><top>%d</top><width>28</width><height>28</height><texture colordiffuse="FF0A84FF">%spill_72.png</texture>'
+                 '<visible>String.IsEqual(ListItem.Property(tick),1)</visible></control>' % ((ROW_H - 28) // 2, p.MEDIA))
+        body += ('<control type="image"><left>30</left><top>%d</top><width>12</width><height>12</height><texture colordiffuse="FFFFFFFF">%spill_72.png</texture>'
+                 '<visible>String.IsEqual(ListItem.Property(tick),1)</visible></control>' % ((ROW_H - 12) // 2, p.MEDIA))
         for kind, color in (('ok', GREEN), ('warn', AMBER), ('done', p.GREY), ('dim', p.DIM), ('', p.GREY)):
             cond = ('String.IsEqual(ListItem.Property(kind),%s)' % kind) if kind else 'String.IsEmpty(ListItem.Property(kind))'
             body += ('<control type="label"><left>%d</left><top>0</top><width>150</width><height>%d</height><font>wd_caption</font><textcolor>%s</textcolor><align>left</align>'
@@ -80,8 +80,11 @@ def window():
     body += p.label(RX, 140, RW, 56, '$INFO[Window.Property(Pick.note)]', 'wd_caption', p.GREY, 'left', '<wrapmultiline>true</wrapmultiline><aligny>top</aligny>')
     # the list sits lower when there is a header pill (Select all), and shorter
     body += ('<control type="group"><visible>%s</visible>%s%s</control>' % (HAS_HEADER, _pill(HEADER, RX, 204, RW, '$INFO[Window.Property(Pick.header)]', 'FF2C2C2E', p.WHITE,
-             '<onup>%d</onup><ondown>%d</ondown>' % (HEADER, LIST_WITH)), _list(LIST_WITH, 284, 5, True)))
-    body += '<control type="group"><visible>!%s</visible>%s</control>' % (HAS_HEADER, _list(LIST_WITHOUT, 204, 7, False))
+             '<onup>%d</onup><ondown>%d</ondown>' % (HEADER, LIST_WITH)), _list(LIST_WITH, 284, 7, True)))
+    body += '<control type="group"><visible>!%s</visible>%s</control>' % (HAS_HEADER, _list(LIST_WITHOUT, 204, 9, False))
+    # loading and failed screens (boards download-1 and 3): one message where the list sits
+    body += p.label(RX, 300, RW, 160, '$INFO[Window.Property(Pick.message)]', 'wd_body', p.GREY, 'center',
+                    '<wrapmultiline>true</wrapmultiline><visible>!String.IsEmpty(Window.Property(Pick.message))</visible>')
     # buttons: a primary (dim until it has something to do) beside Close, or Close alone
     body += ('<control type="group"><visible>%s</visible>%s%s</control>' % (HAS_PRIMARY,
              _pill(PRIMARY, RX, BUTTON_Y, 540, '$INFO[Window.Property(Pick.primary)]', 'FF2C2C2E', p.WHITE,

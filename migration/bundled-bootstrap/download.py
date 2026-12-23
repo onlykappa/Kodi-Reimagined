@@ -165,11 +165,11 @@ def run():
    # its own busy ring and, on a miss, a live Google Drive lookup. The marks on the list now come from the phone's files and the saved Drive listing only (no network, no ring); the
    # strict check runs below for the episodes actually picked.
    quick=lambda n:False if args.get('replace')=='1' else bool(owned_copy('episode',title,'',season,n,cloud='cached'))
-   owned=[quick(n) for n,label in choices]
-   labels=dl.mark_owned([label for n,label in choices],owned)
    import win_download_flow
-   card=win_download_flow.pick_episodes(xbmc,values.get('title') or 'Download',season,choices,owned,xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))   # Windows, board download-3: one page for one or many
+   card,owned=win_download_flow.pick_episodes_loading(xbmc,values.get('title') or 'Download',season,choices,quick,xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))   # Windows, board download-3: one page for one or many
    if card==win_download_flow.CANCEL:return
+   if owned is None:owned=[quick(n) for n,label in choices]
+   labels=dl.mark_owned([label for n,label in choices],owned)
    if card is not None:
     chosen=card;xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
    elif os.name=='nt':
