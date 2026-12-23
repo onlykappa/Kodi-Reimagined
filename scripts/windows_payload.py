@@ -222,6 +222,11 @@ def build(output):
     tree.write(settings,encoding='utf-8',xml_declaration=True)
     patch_file_pick(addons)
     receipts.append({'id':'plugin.video.elementum',**spec})
+    # The Deck page's dark backdrop and close button are Elementum's own pictures (build_customized_ipa.add_deck_picker copies them the same way); without them the page showed see-through over Home.
+    for rel in ('AddonWindow/white.png','Button/close.png'):
+        source=addons/'plugin.video.elementum/resources/skins/Default/media'/rel
+        if source.is_file():
+            dest=boot/'resources/skins/Default/media'/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,dest)
     from fetch_elementum_inputs import git_modules
     native_lock=json.loads((ROOT / 'migration/elementum-ios/source-lock.json').read_text())
     git_modules(native_lock['modules'],addons)
