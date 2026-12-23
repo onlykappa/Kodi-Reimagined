@@ -24,7 +24,7 @@ FONTS = [('wd_title', 'Inter-Bold.ttf', 64), ('wd_heading', 'Inter-Bold.ttf', 34
          ('wd_s_row', 'Inter-Bold.ttf', 28), ('wd_s_sub', 'Inter-Regular.ttf', 18), ('wd_s_cap', 'Inter-Bold.ttf', 15),
          ('wd_v12_name', 'Inter-Bold.ttf', 33), ('wd_v12_body', 'Inter-Regular.ttf', 33),
          ('wd_v12_title', 'Inter-Bold.ttf', 40), ('wd_v12_row', 'Inter-Bold.ttf', 30), ('wd_v12_small', 'Inter-Regular.ttf', 24), ('wd_v12_text', 'Inter-Regular.ttf', 28),
-         ('wd_v12_page', 'Inter-Bold.ttf', 56), ('wd_v12_head', 'Inter-Bold.ttf', 52), ('wd_v12_tip', 'Inter-Regular.ttf', 30)]   # the 1.2 boards' 11 px x 3 (capsule.NAME_FONT, BODY_FONT)
+         ('wd_v12_page', 'Inter-Bold.ttf', 56), ('wd_v12_head', 'Inter-Bold.ttf', 52), ('wd_v12_tip', 'Inter-Regular.ttf', 30), ('wd_v12_opt', 'Inter-Bold.ttf', 36)]   # the 1.2 boards' 11 px x 3 (capsule.NAME_FONT, BODY_FONT)
 # Kodi spaces a text box's lines by the font (Inter: about 1.21 x its size); the text reader's board sets 1.55 x 14 px = 43 px a line at 28 px.
 LINESPACING = {'wd_v12_text': '1.27', 'wd_v12_tip': '1.24'}   # the boards' notes run 1.5 lines: 45 px a line at 30 px
 

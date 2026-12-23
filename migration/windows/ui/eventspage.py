@@ -39,6 +39,7 @@ BUTTONS_Y = H - 60 - BUTTONS_H           # the buttons sit at the foot; a long l
 LIST_H = BUTTONS_Y - 36 - LIST_Y
 LIST_W = W - 2 * M
 DOT = 18
+EDGE, DOT_X, TEXT_X = 36, 38, 102       # board .o: padding 12, the 12 px dot column, gap 10 (x 3)
 FEW = 5                                  # up to this many rows the buttons sit right under them, as on the board
 CW = 900                                 # the entry and clear cards (board 300 / 3)
 
@@ -47,16 +48,16 @@ def _row(focused):
     here = 'Control.HasFocus(%d)' % LIST
     body = ''
     if focused:
-        body += (p.surface(0, 0, LIST_W, ROW_H, 'round_s.png', BLUE, CARD_R, '<visible>%s</visible>' % here) +
-                 p.surface(RING, RING, LIST_W - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, '<visible>%s</visible>' % here) +
-                 sp.card_edge(LIST_W, ROW_H, p.SURFACE, '!' + here) + sp.hairline(48, LIST_W - 96, 0, '!' + here))
+        body += (sp.ring(0, 0, LIST_W, ROW_H, here) +
+                 sp.card_edge(LIST_W, ROW_H, p.SURFACE, '!' + here) + sp.hairline(EDGE, LIST_W - 2 * EDGE, 0, '!' + here))
     else:
-        body += sp.card_edge(LIST_W, ROW_H, p.SURFACE) + sp.hairline(48, LIST_W - 96)
+        body += sp.card_edge(LIST_W, ROW_H, p.SURFACE) + sp.hairline(EDGE, LIST_W - 2 * EDGE)
     for colour, name in ((RED, 'red'), (YELLOW, 'yellow'), (GREEN, 'green'), (GREY_DOT, 'grey')):
-        body += p.surface(48, (ROW_H - DOT) // 2, DOT, DOT, 'dot.png', colour, DOT // 2, '<visible>String.IsEqual(ListItem.Property(dot),%s)</visible>' % name)
-    body += (p.label(100, 14, LIST_W - 100 - 260, 50, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +
-             p.label(100, 62, LIST_W - 100 - 260, 44, '$INFO[ListItem.Property(line)]', 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>') +
-             p.label(LIST_W - 48 - 240, 0, 240, ROW_H, '$INFO[ListItem.Label2]', capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>'))
+        body += p.surface(DOT_X, (ROW_H - DOT) // 2 + 3, DOT, DOT, 'dot.png', colour, 0, '<visible>String.IsEqual(ListItem.Property(dot),%s)</visible>' % name)
+    wide = LIST_W - TEXT_X - 300
+    body += (p.label(TEXT_X, 17, wide, 50, '[B]$INFO[ListItem.Label][/B]', 'wd_v12_opt', p.WHITE, 'left', '<scroll>false</scroll>') +
+             p.label(TEXT_X, 63, wide, 46, '$INFO[ListItem.Property(line)]', 'wd_v12_tip', p.GREY, 'left', '<scroll>false</scroll>') +
+             p.label(LIST_W - EDGE - 260, 0, 260, ROW_H, '$INFO[ListItem.Label2]', 'wd_v12_tip', p.GREY, 'right', '<scroll>false</scroll>'))
     return body
 
 
@@ -84,7 +85,7 @@ def _list_buttons():
                _button(CLEAR_ALL, M + l2, BUTTONS_Y, w2, 'Clear the list', capsule.GREY, RED,
                        '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (LIST, CLEAR_ALL, ONLY, CLEAR_ALL), v))
     slides = ''.join('<animation effect="slide" start="0,0" end="0,%d" time="0" condition="String.IsEqual(Window().Property(ev.count),%d)">Conditional</animation>'
-                     % (LIST_Y + n * ROW_H + 36 - BUTTONS_Y, n) for n in range(1, FEW + 1))
+                     % (LIST_Y + n * ROW_H + 24 - BUTTONS_Y, n) for n in range(1, FEW + 1))
     return '<control type="group">%s%s</control>' % (slides, buttons)
 
 
@@ -153,7 +154,7 @@ def page():
     dim = '<animation effect="fade" start="100" end="40" time="0" condition="![%s]">Conditional</animation>' % IS('list')
     title = ('<control type="group">%s' % dim + p.label(M + 78 + 30, 36, 1300, 78, '[B]What happened lately[/B]', 'wd_s_title', p.WHITE, 'left', '<aligny>center</aligny>') + '</control>')
     down = ''.join('<ondown condition="%s">%d</ondown>' % (IS(m), t) for m, t in (('list', LIST), ('entry', CLOSE), ('clear', CANCEL), ('empty', EMPTY_BACK)))
-    back = home.back(down, BACK, '', M)
+    back = sp.back_button(down, BACK, '', M)
     body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + _list() + _list_buttons() + _entry() + _clear() + _empty())
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows What happened lately (Version 1.2 board settings-10 screens 3-7) -->\n'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><zorder>2</zorder>'

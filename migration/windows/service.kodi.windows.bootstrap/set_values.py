@@ -34,7 +34,9 @@ def version_words(info):
 
 
 def uptime_words(seconds):
-    """How long the app has run: 'Just started', '12 min', '2 h 5 min', '1 day 3 h'."""
+    """How long the app has run: 'Just started', '12 min', '2 h 5 min', '1 day 3 h'; '' when the time could not be read (None), never a guess."""
+    if seconds is None:
+        return ''
     minutes = int((seconds or 0) // 60)
     if minutes < 1:
         return 'Just started'
@@ -48,20 +50,22 @@ def uptime_words(seconds):
 
 
 def process_seconds():
-    """Seconds since this process (Kodi) started, from Windows' own process clock; 0 when it cannot be read."""
+    """Seconds since this process (Kodi) started, from Windows' own process clock; None when it cannot be read."""
     try:
         import ctypes
         from ctypes import wintypes
-        kernel = ctypes.windll.kernel32
+        kernel = ctypes.WinDLL('kernel32')          # our own handle: the types set here are not shared with other add-ons' ctypes.windll
         kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        # Without argtypes the 64-bit process handle overflowed a C int and every read failed (beta 2: always "Just started").
+        kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
         made, gone, kern, user = (wintypes.FILETIME() for _ in range(4))
         if not kernel.GetProcessTimes(kernel.GetCurrentProcess(), ctypes.byref(made), ctypes.byref(gone), ctypes.byref(kern), ctypes.byref(user)):
-            return 0
+            return None
         started = ((made.dwHighDateTime << 32) | made.dwLowDateTime) / 1e7 - 11644473600     # FILETIME (1601, 100 ns) to Unix seconds
         import time
         return max(0, time.time() - started)
     except Exception:
-        return 0
+        return None
 
 
 def positions(headings):
@@ -78,7 +82,13 @@ def positions(headings):
     return out
 
 
-RATE_SETTING = 'videoscreen.resolution'
+RESOLUTION, RATE_SETTING = 'videoscreen.resolution', 'videoscreen.screenmode'
+
+
+def rate_setting(settings):
+    """The Kodi setting behind the Refresh rate row: Kodi's own refresh rate setting when it offers it with choices, else the screen size setting as before.
+    Kodi's settings.xml gives videoscreen.screenmode the requirement IsStandAlone, so a normal Windows start may not offer it."""
+    return RATE_SETTING if (settings.get(RATE_SETTING) or {}).get('options') else RESOLUTION
 
 
 def _mode(label):
@@ -91,6 +101,13 @@ def _mode(label):
     return '%sx%s' % size.groups(), float(rate.group(1).replace(',', '.'))
 
 
+def _plain_rate(label):
+    """144.0 from Kodi's refresh rate names ('144.00', '59.94 Hz'), None for anything else."""
+    import re
+    found = re.match(r'\s*(\d{2,3}(?:[.,]\d+)?)\s*(?:hz)?\s*$', label or '', re.I)
+    return float(found.group(1).replace(',', '.')) if found else None
+
+
 def rate_words(hertz):
     """144.0 -> '144 Hz', 59.94 -> '59.94 Hz'."""
     if abs(hertz - round(hertz)) < 0.005:
@@ -101,6 +118,9 @@ def rate_words(hertz):
 def rate_choices(options, value):
     """Board 7, Refresh rate: Kodi's screen setting lists every size and rate together; the page asks only about the rate for the size in use.
     Returns (value, [(setting value, 'N Hz')], current index) or None when the names cannot be read (the page then keeps Kodi's list)."""
+    if options and all(_plain_rate(label) is not None for _, label in options):          # Kodi's own rate list: "144.00", for the size in use only
+        rows = [(v, rate_words(_plain_rate(label))) for v, label in sorted(options, key=lambda o: _plain_rate(o[1]))]
+        return rows, next((n for n, (v, _) in enumerate(rows) if v == value), -1)
     modes = [(v, _mode(label)) for v, label in options]
     mine = next((m for v, m in modes if v == value and m), None)
     if mine is None:
@@ -117,6 +137,9 @@ def rate_choices(options, value):
 
 def refresh_words(options, value):
     """The grey value of the Refresh rate row: '144 Hz'; '' when Kodi's name for the mode has no rate."""
+    plain = _plain_rate(next((label for v, label in options if v == value), None))
+    if plain is not None:
+        return rate_words(plain)
     mode = next((_mode(label) for v, label in options if v == value), None)
     return rate_words(mode[1]) if mode else ''
 

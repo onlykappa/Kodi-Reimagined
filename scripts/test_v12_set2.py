@@ -1954,8 +1954,21 @@ class RefreshRate(unittest.TestCase):
         self.assertEqual(rows[current][0], 'b')
         self.assertIsNone(set_values.rate_choices([('x', 'Desktop')], 'x'))
 
+    def test_kodis_own_rate_setting_is_used_only_when_kodi_offers_it(self):
+        size = {'videoscreen.resolution': {'options': [(20, '2880x1920p')]}}           # the PC's real names (tester, beta 2): a size, no rate
+        self.assertEqual(set_values.rate_setting(size), 'videoscreen.resolution')
+        self.assertEqual(set_values.refresh_words([(20, '2880x1920p')], 20), '')
+        self.assertIsNone(set_values.rate_choices([(20, '2880x1920p')], 20))
+        self.assertEqual(set_values.rate_setting(dict(size, **{'videoscreen.screenmode': {'options': []}})), 'videoscreen.resolution')
+        rates = [('m144', '144.00'), ('m60', '60.00'), ('m59', '59.94')]
+        self.assertEqual(set_values.rate_setting(dict(size, **{'videoscreen.screenmode': {'options': rates}})), 'videoscreen.screenmode')
+        self.assertEqual(set_values.refresh_words(rates, 'm144'), '144 Hz')
+        self.assertEqual(set_values.rate_choices(rates, 'm60'), ([('m59', '59.94 Hz'), ('m60', '60 Hz'), ('m144', '144 Hz')], 1))
+        self.assertEqual(set_values.rate_choices(rates, 'DESKTOP')[1], -1)
+
     def test_the_page_uses_them(self):
         text = (BOOT / 'set_page.py').read_text(encoding='utf-8')
+        self.assertIn('set_values.rate_setting(self.settings)', text)
         self.assertIn('set_values.refresh_words(', text)
         self.assertIn('set_values.rate_choices(', text)
 
@@ -2039,6 +2052,13 @@ class EventsPage(unittest.TestCase):
         self.assertEqual([(e['title'], e['index'], e['fixlabel'], e['action']) for e in only], [('Sign-in needed', 0, 'Open Accounts', 'accounts')])
         self.assertEqual(self.ep.entries([], False), [])
 
+    def test_no_key_address_or_account_is_shown(self):
+        text = 'Signed in as someone@example.com at 192.168.1.20 with ' + 'a1' * 20
+        row = self.ep.entries([{'kind': 'info', 'title': text, 'text': text, 'time': 1}], False, lambda i: {'title': i['title'], 'line': i['text'], 'safe': text}, now=3)[0]
+        for key in ('title', 'line', 'fix'):
+            for secret in ('someone@example.com', '192.168.1.20', 'a1' * 20):
+                self.assertNotIn(secret, row[key], key)
+
     def test_the_page_has_every_screen_and_every_move_lands_on_a_control(self):
         xml = self.ui.page()
         root = ET.fromstring(xml.split('\n', 2)[2])
@@ -2077,6 +2097,11 @@ class SystemInformation(unittest.TestCase):
         self.assertEqual(set_values.version_words({'build': 224}), 'build 224')
         self.assertEqual(set_values.version_words({}), '')
         self.assertEqual(set_values.version_words(None), '')
+
+    @unittest.skipUnless(sys.platform == 'win32', "reads Windows' own process clock")
+    def test_running_for_really_reads_the_clock(self):
+        self.assertGreater(set_values.process_seconds(), 0)      # beta 2: the call always failed on 64-bit Windows and the page said "Just started"
+        self.assertEqual(set_values.uptime_words(None), '')      # a failed read shows nothing
 
     def test_running_for_is_worked_out_here(self):
         words = set_values.uptime_words

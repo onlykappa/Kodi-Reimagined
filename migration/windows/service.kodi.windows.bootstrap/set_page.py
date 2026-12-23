@@ -80,7 +80,7 @@ def _value_words(row, setting):
             return names[value]
     except TypeError:
         pass
-    if row.get('setting') == set_values.RATE_SETTING:
+    if row.get('setting') in (set_values.RATE_SETTING, set_values.RESOLUTION):
         words = set_values.refresh_words(options, value)       # board 7: "144 Hz", not Kodi's "2880x1920p at 144.00 Hz"
         if words:
             return words
@@ -417,7 +417,7 @@ def show(key):
                 names = row.get('names') or {}
                 choices = [(names.get(v, label), '') for v, label in setting['options']]
                 values = [v for v, _ in setting['options']]
-                if row['setting'] == set_values.RATE_SETTING and not isinstance(value, list):
+                if row['setting'] in (set_values.RATE_SETTING, set_values.RESOLUTION) and not isinstance(value, list):
                     rates = set_values.rate_choices(setting['options'], value)    # only the rates this screen size has
                     if rates and rates[0]:
                         choices, values = [(words, '') for _, words in rates[0]], [v for v, _ in rates[0]]
@@ -429,7 +429,7 @@ def show(key):
                 pick = ui.choose(row['label'], choices, values.index(value) if value in values else -1, 'Choose one')
                 if pick >= 0 and values[pick] != value:
                     self.set_value(row['setting'], values[pick])
-                    if row['setting'] in ('videoscreen.resolution', 'videoscreen.screen'):
+                    if row['setting'] in (set_values.RATE_SETTING, set_values.RESOLUTION, 'videoscreen.screen'):
                         self.keep_or_undo(row['setting'], value)
                 return
             if kind == 'boolean':
@@ -472,6 +472,8 @@ def show(key):
                 elif row['kind'] == 'remote_steps':
                     if (self.settings.get('services.webserver') or {}).get('value'):
                         out += self.remote_steps()
+                elif row.get('setting') == set_values.RESOLUTION:
+                    out.append(dict(row, setting=set_values.rate_setting(self.settings)))
                 else:
                     out.append(row)
             return out

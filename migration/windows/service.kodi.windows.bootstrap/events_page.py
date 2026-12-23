@@ -3,7 +3,8 @@ Opened from System > Help and logs: RunScript(service.kodi.windows.bootstrap,eve
 
 The entries are the messages the app keeps (notices.json, newest first: what Play on TV, copies, updates and sign-ins had to say). Each is explained in plain words
 by notice_help.explain, so the one-entry screen can give its fix line and its one fix button. Only problems keeps the problems; Clear the list asks first and starts
-on Cancel. Nothing here reaches the network.
+on Cancel. Nothing here reaches the network. Every word shown goes through
+the bug report's scrub first: no key, address or account name appears.
 """
 import time
 
@@ -37,6 +38,11 @@ def when_words(then, now=None, long=False):
     return clock if day == 'Today' else day
 
 
+def clean(text):
+    from bug_report import scrub
+    return scrub(str(text or ''))
+
+
 def entries(items, only_problems=False, explain=None, now=None):
     """[{title, line, when, long, dot, fix, fixlabel, index}] for the list, newest first (the store keeps them so); index is the place in `items`."""
     out = []
@@ -45,9 +51,9 @@ def entries(items, only_problems=False, explain=None, now=None):
             continue
         say = (explain(item) if explain else None) or {}
         fixes = say.get('fixes') or []
-        out.append({'title': say.get('title') or str(item.get('title') or ''), 'line': say.get('line') or str(item.get('text') or ''),
+        out.append({'title': clean(say.get('title') or item.get('title')), 'line': clean(say.get('line') or item.get('text')),
                     'when': when_words(item.get('time') or 0, now), 'long': when_words(item.get('time') or 0, now, True), 'dot': dot_for(item),
-                    'fix': (say.get('safe') or say.get('happened') or '')[:240], 'fixlabel': fixes[0][0] if fixes else '', 'action': fixes[0][2] if fixes else '', 'index': n})
+                    'fix': clean(say.get('safe') or say.get('happened'))[:240], 'fixlabel': fixes[0][0] if fixes else '', 'action': fixes[0][2] if fixes else '', 'index': n})
     return out
 
 
