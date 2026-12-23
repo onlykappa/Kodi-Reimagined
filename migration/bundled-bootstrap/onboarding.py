@@ -44,6 +44,7 @@ def run():
     class Welcome(xbmcgui.WindowXMLDialog):
         def onInit(self):
             state.record(folder, 'shown')
+            home.setProperty('KodiIOS.WelcomeShown', 'true')      # the Getting ready cover can come down now
 
         def onAction(self, action):
             if action.getId() in tool_windows.BACK:self.close()

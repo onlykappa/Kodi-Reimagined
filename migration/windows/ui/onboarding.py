@@ -59,7 +59,8 @@ def _pane(body, title, text):
 
 
 def page():
-    body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG)
+    back = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG)
+    body = ''
     body = _pane(body, 'Set up Kodi', 'Sign in to what you use. Everything here can be changed later in Settings \u203a Accounts.')
     body += p.label(MARGIN, 510, LEFT_W, 40, '[B]$INFO[Window.Property(progress)][/B]', 'wd_body')
     body += shared.bar(p, MARGIN, 560, LEFT_W, len(firstrun.COUNTED_WINDOWS))
@@ -100,6 +101,7 @@ def page():
                     body += p.label(action_x, top + (ROW_H - 44) // 2, ACTION_W, 44, text, 'wd_button', color, 'right', '<scroll>false</scroll><visible>%s</visible>' % visible)
             body += u.tap(p, 9100 + n, CARD_L, top, CARD_W, ROW_H)
         y += ROW_H * len(group) + GROUP_GAP
+    body = back + '<control type="group"><top>110</top>' + body + '</control>'      # centred in the window like the sheets (owner 2026-12-22)
     return ('<?xml version="1.0" encoding="UTF-8"?><!-- Kodi-iOS player controls: approved first-run Set up Kodi, desktop (first-run-signin board) -->'
             '<window type="dialog"><defaultcontrol always="true">9100</defaultcontrol><controls>' + body + '</controls></window>')
 
@@ -218,7 +220,8 @@ def watch_history():
 
 def allset():
     """A centred column: the tick, the title, the line under it, up to firstrun.SLOTS rows from sum.N.* and Go to Home at the foot."""
-    body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG)
+    back = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG)
+    body = ''
     body += p.surface((1920 - 96) // 2, 40, 96, 96, 'tile100.png', p.GREEN, 48) + p.icon((1920 - 52) // 2, 62, 52, p.ICONS + 'check.png', p.WHITE)
     body += p.label(360, 150, 1200, 80, '[B]You\u2019re all set[/B]', 'wd_title', p.WHITE, 'center')
     body += p.label(360, 232, 1200, 40, 'Add more any time in Settings \u203a Accounts', 'wd_body', p.GREY, 'center')
@@ -235,6 +238,7 @@ def allset():
         body += p.label(left + width - 40 - 260, y + (row_h - 44) // 2, 260, 44, '[B]$INFO[Window.Property(sum.%d.status)][/B]' % n, 'wd_button', p.GREEN, 'right', '<scroll>false</scroll><visible>%s</visible>' % has)
     body += _halo(9200, (1920 - 460) // 2, 984, 460, 72)
     body += p.pill_button(9200, (1920 - 460) // 2, 984, 460, 72, 'Go to Home', [], 'primary')
+    body = back + '<control type="group"><top>80</top>' + body + '</control>'      # centred in the window like the sheets (owner 2026-12-22)
     return ('<?xml version="1.0" encoding="UTF-8"?><!-- Kodi-iOS player controls: approved first-run You\u2019re all set, desktop (first-run-signin board) -->'
             '<window type="dialog"><defaultcontrol always="true">9200</defaultcontrol><controls>' + body + '</controls></window>')
 

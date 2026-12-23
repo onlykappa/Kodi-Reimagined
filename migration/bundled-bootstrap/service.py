@@ -654,22 +654,31 @@ def run():
    while first_open and not window.getProperty('KodiIOS.RowsReady') and time.monotonic()-rows_wait<45:
     if monitor.waitForAbort(0.5):break
    xbmc.log('Kodi iOS startup: Home rows %s after %.1f s'%('ready' if window.getProperty('KodiIOS.RowsReady') else 'not ready',time.monotonic()-rows_wait),xbmc.LOGINFO)
-   ready_screen.finish()
+   if not welcome_next:ready_screen.finish()   # with the Welcome page next, the cover stays up until that page is on screen (owner 2026-12-22: Home flashed between the two)
   window.clearProperty('KodiIOS.FirstRun')
   if not welcome_next:uncover()
   if welcome_next:
    def welcome():
+    window.clearProperty('KodiIOS.WelcomeShown')
     try:
      for _ in range(120):
       if home_ready():
        if onboarding_state.pending(welcome_folder):
         xbmc.log('Kodi iOS startup: first-run checklist page',xbmc.LOGINFO)
         threading.Timer(1.5,uncover).start()   # the checklist page has its own backdrop by then
+        if ready_screen:
+         def close_cover():   # the Welcome page draws its own black backdrop: take the cover down once it is up (at most 8 s)
+          for _ in range(32):
+           if window.getProperty('KodiIOS.WelcomeShown') or monitor.waitForAbort(0.25):break
+          ready_screen.finish()
+         threading.Thread(target=close_cover,daemon=True).start()
         import onboarding;onboarding.run()
        break
       if monitor.waitForAbort(0.25):return
     except Exception as error:diagnostics.log_exception(xbmc,'welcome',error)
-    finally:uncover();window.clearProperty(LOCK)
+    finally:
+     uncover();window.clearProperty(LOCK)
+     if ready_screen:ready_screen.finish()   # a no-op when the Welcome page already closed it below
    threading.Thread(target=welcome,daemon=True).start()
   setup_done.set()
   # After any reload has settled: the one-time calibration reset, then a quiet check for a newer build. In the
