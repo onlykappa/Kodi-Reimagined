@@ -25,6 +25,17 @@ class PickCard(unittest.TestCase):
         files=[{'season':0,'episode':3},{'season':1,'episode':8,'premiered':'2020-01-01'},{'season':3,'episode':10,'premiered':'2999-01-01'},{'season':2,'episode':10}]
         self.assertEqual(flow.seasons_from(files,datetime.date(2026,12,23)),[(1,8,True),(2,10,True),(3,10,False)])
 
+    def test_a_poster_is_borrowed_from_the_page_only_when_the_page_is_this_show(self):
+        class Fake:
+            def __init__(self,labels):self.labels=labels
+            def getInfoLabel(self,k):return self.labels.get(k,'')
+        home=Fake({'ListItem.Title':'Avengers: Doomsday','ListItem.Art(poster)':'avengers.jpg'})
+        self.assertEqual(flow._page_is(home,'1396','Breaking Bad'),False)
+        show=Fake({'ListItem.TVShowTitle':'Breaking Bad','ListItem.Art(tvshow.poster)':'bb.jpg'})
+        self.assertEqual(flow.poster_for(show,'1396','Breaking Bad'),'bb.jpg')
+        byid=Fake({'ListItem.UniqueID(tmdb)':'1396','ListItem.Art(poster)':'bb2.jpg'})
+        self.assertEqual(flow.poster_for(byid,'1396','Other'),'bb2.jpg')
+
     def test_season_rows_say_what_you_have(self):
         rows=win_pick.season_rows([(1,8,8,True),(2,10,3,True),(3,10,0,True),(4,0,0,False)])
         self.assertEqual([r['detail'] for r in rows],['All downloaded','Have 3 of 10','10 episodes','Not aired yet'])

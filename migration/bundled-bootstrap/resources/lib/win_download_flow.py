@@ -56,9 +56,23 @@ def episode_rows(choices, owned):
     return rows
 
 
-def poster_for(xbmc, tmdb):
-    """The show's poster for the pick cards: the page's own picture when it has one, else TMDb's by id (saved as a file; cached after the first time). '' when unknown."""
-    for label in ('ListItem.Art(tvshow.poster)', 'ListItem.Art(poster)', 'Container(50).ListItem.Art(tvshow.poster)'):
+def _page_is(xbmc, tmdb, title):
+    """True when the focused item is the one being downloaded (same TMDb id or same name). A download started from elsewhere (Home's hero, a search) must not borrow whatever is focused."""
+    if not title and not tmdb:
+        return True
+    try:
+        for label in ('ListItem.UniqueID(tmdb)', 'ListItem.Property(tvshow.tmdb_id)', 'ListItem.Property(tmdb_id)'):
+            if tmdb and str(xbmc.getInfoLabel(label) or '') == str(tmdb):
+                return True
+        mine = str(title or '').strip().lower()
+        return bool(mine) and mine in [str(xbmc.getInfoLabel(l) or '').strip().lower() for l in ('ListItem.TVShowTitle', 'ListItem.Title', 'ListItem.Label')]
+    except Exception:
+        return False
+
+
+def poster_for(xbmc, tmdb, title=''):
+    """The show's poster for the pick cards: the page's own picture when the focused item is this show, else TMDb's by id (saved as a file; cached after the first time). '' when unknown."""
+    for label in () if not _page_is(xbmc, tmdb, title) else ('ListItem.Art(tvshow.poster)', 'ListItem.Art(poster)', 'Container(50).ListItem.Art(tvshow.poster)'):
         try:
             value = xbmc.getInfoLabel(label)
         except Exception:
