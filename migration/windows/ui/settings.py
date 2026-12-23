@@ -75,7 +75,7 @@ def note(table=None):
     return 'Not on Windows: ' + ', '.join(gone[:-1]) + (' and ' if len(gone) > 1 else '') + gone[-1] + '.'
 
 
-BADGE_TINT, BADGE_INK = '330A84FF', 'FF64B5FF'     # the NEW pill: #0A84FF at 20%, light-blue text (board)
+BADGE_TINT, BADGE_INK = '2B0A84FF', 'FF64B5FF'     # the NEW pill: #0A84FF at 20%, light-blue text (board)
 CARD_R = 26                            # the card and focus corner (round_s.png)
 
 
@@ -217,8 +217,8 @@ def card_row(ident, y, w, h, spec, first, nav, tile=56, x0=32, badge=''):
     if badge:      # Version 1.1 board: the title, then a small tinted pill 12 units after it (the title is fixed text, so a fixed spot)
         bx = tx + 332
         out += (p.label(tx, y + 8, 332, 42, label, 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
-                + p.surface(bx, y + 12, 70, 32, 'badge6.png', BADGE_TINT, 6)
-                + p.label(bx, y + 12, 70, 32, '[B]%s[/B]' % badge, 'wd_caption', BADGE_INK, 'center', '<aligny>center</aligny><scroll>false</scroll>'))
+                + p.surface(bx, y + 14, 66, 28, 'badge6.png', BADGE_TINT, 6)
+                + p.label(bx, y + 14, 66, 28, '[B]%s[/B]' % badge, 'wd_caption', BADGE_INK, 'center', '<aligny>center</aligny><scroll>false</scroll>'))
     else:
         out += p.label(tx, y + 8, w - tx - 80, 42, label, 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
     out += p.label(tx, y + 46, w - tx - 36, 32, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
