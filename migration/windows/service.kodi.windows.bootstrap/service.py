@@ -338,6 +338,8 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             input_feel.run(xbmc, monitor, log)   # gentler trackpad wheel, touch swipes scroll the pages
         import back_guard
         threading.Thread(target=back_guard.run, args=(xbmc, monitor, log), name='kodi-windows-back-guard', daemon=True).start()   # B: Back never lands on the TMDb Helper root menu
+        import store_top
+        threading.Thread(target=store_top.run, args=(xbmc, monitor, log), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
         import episode_start
         threading.Thread(target=episode_start.run, args=(xbmc, monitor, log), name='kodi-windows-episode-start', daemon=True).start()   # D: the list opens on the first unwatched episode
         import tab_rows
