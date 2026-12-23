@@ -6,6 +6,7 @@ from unittest import mock
 
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap/resources/lib'
 sys.path.insert(0,str(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
+sys.path.append(str(ROOT/'migration/bundled-bootstrap/resources/lib'))   # device_words: the page's boot_path() is fake here
 import ios_library as page
 
 def load(name,path):

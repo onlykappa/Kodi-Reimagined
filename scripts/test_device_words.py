@@ -1,8 +1,13 @@
 """The device a message names (owner, beta 12: 'Already downloaded ... on this iPhone' on Windows)."""
 import os, sys, unittest
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+from types import SimpleNamespace
+from unittest import mock
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'import-overlays', 'plugin.video.kodi.ios.watch', 'resources', 'lib'))
+sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
 import device_words
 import elementum_download as dl
+import ios_library, ios_remove, ios_watch_dialog as watch
 
 
 class Words(unittest.TestCase):
@@ -17,6 +22,45 @@ class Words(unittest.TestCase):
                 self.assertEqual(dl.where({'source': 'drive'}), 'on Google Drive')
         finally:
             os.name = real
+
+    def on(self, name):
+        return mock.patch.object(os, 'name', name)
+
+    def test_the_library_rows_say_where_a_title_is(self):
+        for name, local, both in (('posix', 'On this iPhone', 'iPhone and Google Drive'), ('nt', 'On this PC', 'This PC and Google Drive')):
+            with self.on(name):
+                self.assertEqual([ios_library.source_line(s) for s in ('local', 'both', 'drive', 'premiumize', 'multi')],
+                                 [local, both, 'Google Drive', 'Premiumize cloud', 'In several places'])
+
+    def sheet(self, signed):
+        shown = []
+        sheet = SimpleNamespace(HOME='', choose=lambda spec, path=None: shown.append(spec) or -1)
+        kind = lambda item: item
+        with mock.patch.dict(sys.modules, {'choice_sheet_loader': SimpleNamespace(load=lambda: sheet), 'debrid_token': SimpleNamespace(has=lambda: signed)}):
+            watch.sheet_choice([('Downloaded copy', 'play', 'local'), ('Download \u2014 not available on iPhone yet', 'elementum', None), ('Download', 'play', 'elementum')], kind, {}, {}, 'Film')
+        return [r['detail'] for r in shown[0]['rows']]
+
+    def test_the_watch_sheet_names_the_device(self):
+        for name, here in (('posix', 'this iPhone'), ('nt', 'this PC')):
+            with self.on(name):
+                self.assertEqual(self.sheet(True), ['Already on ' + here, 'Not available on %s yet' % here, 'Saved to Google Drive \u00b7 watch any time'])
+                self.assertEqual(self.sheet(False)[2], 'Downloads to ' + here)
+
+    def remove(self, fail):
+        dialog = mock.Mock()
+        dialog.yesno.return_value = fail          # answering Remove only matters for the failure message
+        failing = mock.Mock(side_effect=OSError)
+        mods = {'xbmc': mock.Mock(), 'xbmcgui': mock.Mock(), 'xbmcvfs': mock.Mock(translatePath=lambda p: p), 'drivelibrary': mock.Mock(),
+                'card_dialog': SimpleNamespace(get=lambda: dialog), 'ios_downloaded': SimpleNamespace(completed_files=failing), 'ios_continue': mock.Mock()}
+        with mock.patch.dict(sys.modules, mods), mock.patch.object(sys, 'path', list(sys.path)):
+            ios_remove.run({'name': 'Film', 'file': '/x/Film.mkv'})
+        return dialog
+
+    def test_remove_names_the_device(self):
+        for name, here, short in (('posix', 'this iPhone', 'iPhone'), ('nt', 'this PC', 'this PC')):
+            with self.on(name):
+                self.assertEqual(self.remove(False).yesno.call_args[0][1], 'Its files are deleted from %s. This cannot be undone here.' % here)
+                self.assertEqual(self.remove(True).ok.call_args[0][1], '\u201cFilm\u201d could not be removed from %s. Try again in a moment.' % short)
 
 
 if __name__ == '__main__':

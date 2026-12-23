@@ -4,9 +4,10 @@ embedded Python 3.8.
 Opened from the Add-ons home: My add-ons (RunScript(service.kodi.windows.bootstrap,addons_list)) and Search (...,addons_list,search). Every add-on shows its own icon
 (Kodi's thumbnail for it). Moving up and down the categories changes the list at once; pressing an add-on opens its page (addon_detail.py, board 3) and the list is read
 again when that page closes. The add-on page is Kodi's own add-on dialog (redrawn by addondetail.py), which Kodi opens only from its own add-on
-lists, so for now a press opens Kodi's add-on list at the folder that holds the add-on, where pressing it opens the page (to be replaced after the live check). Typing uses Kodi's keyboard until the Set 2 text entry exists. Reads only through Kodi's APIs (addons_data.py).
+lists, so a press opens Kodi's add-on list at the folder that holds the add-on, goes to its row and presses it (store_top.go_to); if the row is not found the list stays open at the top. Typing uses Kodi's keyboard until the Set 2 text entry exists. Reads only through Kodi's APIs (addons_data.py).
 """
 import addons_data as data
+import store_top
 
 BACK, SEARCH, CATS, ADDONS, RESULTS = 9001, 9002, 9100, 9200, 9300
 CARD_LIST, CARD_RESULTS = 9201, 9301
@@ -35,6 +36,27 @@ def results_line(n):
 
 def card_height(n):
     return max(1, min(n, ROWS_SHOWN)) * ROW_H
+
+
+def visit(xbmc, home, folder, addonid):
+    """Open Kodi's add-on list at folder, on the add-on's row with its page open when Kodi allows it, and wait until the list is left."""
+    monitor = xbmc.Monitor()
+    home.setProperty(store_top.HOLD, 'wait|' + folder)      # the store_top watcher must not put this folder on its first row meanwhile
+    try:
+        xbmc.executebuiltin('ActivateWindow(addonbrowser,%s,return)' % folder, True)
+        xbmc.sleep(300)
+        try:
+            found = store_top.go_to(xbmc, monitor, folder, addonid, lambda: home.setProperty(store_top.HOLD, 'placed|' + folder))
+        except Exception as error:
+            found = ''
+            xbmc.log('[kodi-windows] My add-ons: going to the add-on failed: ' + type(error).__name__, xbmc.LOGWARNING)
+        xbmc.log('[kodi-windows] My add-ons: %s in %s: %s' % (addonid, folder, {'page': 'its page opened', 'row': 'on its row, no page'}.get(found, 'row not found')), xbmc.LOGINFO)
+        if not found:
+            home.clearProperty(store_top.HOLD)              # the folder opens at the top, as when walked into
+        while xbmc.getCondVisibility(store_top.BROWSER) and not monitor.abortRequested():
+            xbmc.sleep(250)
+    finally:
+        home.clearProperty(store_top.HOLD)
 
 
 def show(mode='list'):
@@ -180,15 +202,12 @@ def show(mode='list'):
             elif control in (ADDONS, RESULTS):
                 item = self.getControl(control).getSelectedItem()
                 if item:
-                    self.open(item.getProperty('folder'), control)
+                    self.open(item.getProperty('folder'), item.getProperty('addonid'), control)
 
-        def open(self, folder, control):
+        def open(self, folder, addonid, control):
             position = self.getControl(control).getSelectedPosition()
             if folder:
-                xbmc.executebuiltin('ActivateWindow(addonbrowser,%s,return)' % folder, True)
-                xbmc.sleep(300)
-                while xbmc.getCondVisibility('Window.IsActive(addonbrowser)') and not xbmc.Monitor().abortRequested():
-                    xbmc.sleep(250)
+                visit(xbmc, xbmcgui.Window(10000), folder, addonid)
             self.reload()                    # it may have been turned off, updated or removed
             self.catalog = None              # or installed from the repository list
             self.show_mode()

@@ -116,10 +116,11 @@ def run(params):
     from ios_library import STATE,boot_path
     boot_path(xbmcvfs)
     import drivelibrary as lib
+    import device_words
     name=params.get('name') or 'this download'
     where=[]
     if params.get('drive'):where.append('Google Drive (it stays in Drive’s Trash for 30 days)')
-    if params.get('file') or params.get('show'):where.append('this iPhone')
+    if params.get('file') or params.get('show'):where.append(device_words.this_device())
     if not where:return
     if not __import__('card_dialog').get().yesno('Remove “%s”?'%name,'Its files are deleted from %s. This cannot be undone here.'%' and '.join(where),
                                   nolabel='Cancel',yeslabel='Remove'):
@@ -131,7 +132,7 @@ def run(params):
             files=local_files(params,completed_files(params.get('kind','tv')),lib.parse)
             delete_files(files)
         except Exception as error:
-            problems.append('iPhone');xbmc.log('Kodi iOS Remove: phone files failed: '+type(error).__name__,xbmc.LOGWARNING)
+            problems.append('this PC' if os.name=='nt' else 'iPhone');xbmc.log('Kodi iOS Remove: phone files failed: '+type(error).__name__,xbmc.LOGWARNING)
     state=xbmcvfs.translatePath(STATE)
     if params.get('drive'):
         try:

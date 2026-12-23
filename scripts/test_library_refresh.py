@@ -8,6 +8,7 @@ from urllib.parse import parse_qs,urlsplit
 ROOT=Path(__file__).resolve().parents[1]
 WATCH=ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch'
 sys.path.insert(0,str(WATCH/'resources/lib'))
+sys.path.append(str(ROOT/'migration/bundled-bootstrap/resources/lib'))   # device_words: the page's boot_path() is fake here
 import ios_library as page
 
 def load(name,path):

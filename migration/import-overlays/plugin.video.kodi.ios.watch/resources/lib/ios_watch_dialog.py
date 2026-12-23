@@ -2,9 +2,23 @@
 # Owner (build 224): "Download or Stream" in place of the add-on names. The second line says what each one does.
 ICON_DIR='special://skin/extras/icons/'
 ROW_TILE={'integrated':('FF7D3CFF','circle-play.png'),'elementum':('FF1F6FEB','cloud-arrow-down.png'),'umbrella':('FF7D3CFF','circle-play.png'),'own':('FF7D3CFF','circle-play.png')}
-ROW_DETAIL={'play':{False:''},'elementum':{True:'Not available on this iPhone yet'},'umbrella':{True:'Coming soon'}}
+# {here}: 'this iPhone', or 'this PC' on Windows (words() fills it in)
+ROW_DETAIL={'play':{False:''},'elementum':{True:'Not available on {here} yet'},'umbrella':{True:'Coming soon'}}
 NOT_READY={'elementum':('Elementum not available','Elementum is not installed or is switched off in this build. Check Add-ons > Video add-ons > Elementum.'),
            'umbrella':('Umbrella not available yet','Umbrella has not been ported to this iPhone build yet. It will appear here once it is.')}
+
+def words(text):
+ """A row's text with the device it runs on: device_words from the bootstrap add-on's shared lib."""
+ if '{here}' not in text:return text
+ try:
+  try:import device_words
+  except ImportError:
+   import os,sys,xbmcaddon
+   sys.path.append(os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'),'resources','lib'))
+   import device_words
+  here=device_words.this_device()
+ except Exception as error:_quiet('ios_watch_dialog:words',error);here='this iPhone'
+ return text.replace('{here}',here)
 
 def share_details(player,window=None):
  """Leave this title's poster, background, year/runtime and plot on the Home window for Elementum's "Choose a
@@ -210,7 +224,7 @@ def choose_player(player):
  if selected is None:
   items=[]
   for label,action,item in rows:
-   li=xbmcgui.ListItem(label=label,label2=ROW_DETAIL.get(action,{}).get(item is None,''));li.setArt(art)
+   li=xbmcgui.ListItem(label=label,label2=words(ROW_DETAIL.get(action,{}).get(item is None,'')));li.setArt(art)
    # Download and Stream get coloured tiles (the picker's approved look); other rows stay plain.
    tile=ROW_TILE.get(kind_of(item) if item is not None else action)
    if tile:li.setProperty('tint',tile[0]);li.setProperty('glyph',ICON_DIR+tile[1])
@@ -279,7 +293,7 @@ def choose_player(player):
  return item
 
 SHEET_DETAIL={'elementum':'Saved to Google Drive \u00b7 watch any time','umbrella':'Plays now from your AllDebrid account',
-              'drive':'Already on your Google Drive','local':'Already on this iPhone'}
+              'drive':'Already on your Google Drive','local':'Already on {here}'}
 def windows_download(player,info,log):
  """Download on the PC: the app's own search, quality card and queue. Returns None (nothing is played). When no service can take the download, one clear message and nothing else."""
  import xbmc,xbmcgui
@@ -368,9 +382,10 @@ def sheet_choice(rows,kind_of,art,info,name):
     import debrid_token
     signed=debrid_token.has()
     if kind=='integrated':detail='Plays now from your AllDebrid account' if signed else 'Streams from peers · asks before connecting'
-    elif not signed:detail='Downloads to this iPhone'
+    elif not signed:detail='Downloads to {here}'
    except ImportError:
     if kind=='integrated':detail='Choose a source to stream'
+  detail=words(detail)
   if detail and ' \u2014 ' in label:label=label.split(' \u2014 ')[0]   # the line under it says why
   spec['rows'].append({'label':label,'detail':detail,'tint':tile[0] if tile else '','glyph':ICON_DIR+tile[1] if tile else ''})
  if not spec['art']:spec['heading']=name

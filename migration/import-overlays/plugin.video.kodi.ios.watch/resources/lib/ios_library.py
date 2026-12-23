@@ -145,6 +145,12 @@ def boot_path(xbmcvfs):
  if boot not in sys.path:sys.path.insert(0,boot)  # reused interpreter: once
  return boot
 
+def source_line(source):
+ """Where a downloaded title is kept (the row's second label): 'On this iPhone' on the phone, 'On this PC' on Windows. boot_path() first."""
+ import device_words
+ return {'local':'On '+device_words.this_device(),'drive':'Google Drive','premiumize':'Premiumize cloud','multi':'In several places'}.get(
+     source,('This PC' if os.name=='nt' else 'iPhone')+' and Google Drive')
+
 def show_key(title):return re.sub(r'[^0-9a-z]+','',str(title).casefold())
 
 def local_rows(kind,show,year,entries,lib,art_cache,key,get,cached_only=False,any_year=False):
@@ -790,7 +796,7 @@ def _directory(handle,params):
   import ios_remove
   li.addContextMenuItems([('Refresh Library',REFRESH)]+[e for e in (ios_remove.menu_entry(path,label,info),) if e])
   for name,value in info.get('properties',{}).items():li.setProperty(name,value)
-  if info.get('source'):li.setLabel2({'local':'On this iPhone','drive':'Google Drive','premiumize':'Premiumize cloud','multi':'In several places'}.get(info['source'],'iPhone and Google Drive'))
+  if info.get('source'):li.setLabel2(source_line(info['source']))
   tag=li.getVideoInfoTag();tag.setMediaType(info.get('mediatype','video'));tag.setTitle(label)
   if info.get('year'):
    try:tag.setYear(int(info['year']))

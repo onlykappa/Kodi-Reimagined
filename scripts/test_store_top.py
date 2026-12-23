@@ -1,12 +1,165 @@
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
 import store_top as st  # noqa: E402
 
 CATS = 'addons://repos/repository.xbmc.org/'
 VIDEO = CATS + 'xbmc.addon.video/'
+
+
+class Browser:
+    """Kodi's add-on browser, as far as go_to(), visit() and the watcher look at it. Time only moves when somebody waits."""
+    LOGINFO, LOGWARNING = 1, 2
+
+    def __init__(self, ids, path=VIDEO, row=0, view=50, loads_after=0, page=True, folder_rows=False, props=True, on_wait=None):
+        self.ids, self.path, self.row, self.view, self.loads_after, self.page = ids, path, row, view, loads_after, page
+        self.folder_rows, self.props, self.on_wait = folder_rows, props, on_wait
+        self.now, self.open, self.dialog, self.done, self.home, self.logged = 0.0, True, False, [], {}, []
+
+    def clock(self):
+        return self.now
+
+    def waitForAbort(self, seconds):
+        self.now += seconds
+        if self.on_wait:
+            self.on_wait(self)
+        return False
+
+    def sleep(self, ms):
+        self.waitForAbort(ms / 1000.0)
+
+    def Monitor(self):
+        return self
+
+    def abortRequested(self):
+        return False
+
+    def log(self, text, level=0):
+        self.logged.append(text)
+
+    setProperty = lambda self, key, value: self.home.__setitem__(key, value)
+    clearProperty = lambda self, key: self.home.pop(key, None)
+
+    def getCondVisibility(self, cond):
+        return {st.BROWSER: self.open, 'Control.IsVisible(%d)' % self.view: True, 'Control.HasFocus(%d)' % self.view: not self.dialog,
+                'Window.IsActive(addoninformation)': self.dialog}.get(cond, self.folder_rows if 'IsFolder' in cond else False)
+
+    def getInfoLabel(self, label):
+        loaded = self.now >= self.loads_after
+        if label.startswith('Window(home)'):
+            return self.home.get(st.HOLD, '')
+        if label == 'Container.FolderPath':
+            return self.path if loaded else ''
+        if label == 'Container.NumItems':
+            return str(len(self.ids)) if loaded else ''
+        if label == 'Container.CurrentItem':
+            return str(self.row + 1)
+        item, _, what = label.partition(').') if 'Absolute' not in label else label.rpartition(').ListItemAbsolute(')
+        n = int(what.split(')')[0]) if 'Absolute' in label else self.row
+        if n >= len(self.ids):
+            return ''
+        if 'Addon.ID' in label:
+            return self.ids[n] if self.props else ''
+        return self.path + self.ids[n]
+
+    def executebuiltin(self, text, wait=False):
+        self.done.append(text)
+        if text.startswith('SetFocus('):
+            self.row = int(text.split(',')[1])
+        elif text.startswith('Action(Select'):
+            self.dialog = self.page
+        elif text.startswith('ClearProperty'):
+            self.home.pop(st.HOLD, None)
+
+
+IDS = ['plugin.video.a%03d' % n for n in range(189)]
+IDS[150] = 'plugin.video.youtube'
+
+
+class GoTo(unittest.TestCase):
+    def go(self, kodi, ident='plugin.video.youtube', folder=VIDEO):
+        placed = []
+        return st.go_to(kodi, kodi, folder, ident, lambda: placed.append(kodi.row), clock=kodi.clock), placed
+
+    def test_the_row_then_the_page(self):
+        kodi = Browser(IDS, row=132, loads_after=2)          # still loading for two seconds
+        self.assertEqual(self.go(kodi), ('page', [150]))
+        self.assertEqual(kodi.done, ['SetFocus(50,150,absolute)', 'Action(Select,addonbrowser)'])
+
+    def test_a_row_without_the_id_property_is_known_by_its_path(self):
+        self.assertEqual(self.go(Browser(IDS, props=False))[0], 'page')
+
+    def test_the_view_on_screen_is_used(self):
+        kodi = Browser(IDS, view=52)
+        self.go(kodi)
+        self.assertEqual(kodi.done[0], 'SetFocus(52,150,absolute)')
+
+    def test_no_page_leaves_the_list_on_the_row(self):
+        kodi = Browser(IDS, page=False)
+        self.assertEqual(self.go(kodi), ('row', [150]))
+        self.assertLess(kodi.now, st.PAGE + 1)
+
+    def test_a_folder_row_is_not_pressed(self):
+        kodi = Browser(IDS, folder_rows=True)
+        self.assertEqual(self.go(kodi)[0], 'row')
+        self.assertNotIn('Action(Select,addonbrowser)', kodi.done)
+
+    def test_not_in_the_list_moves_nothing_and_soon_gives_up(self):
+        kodi = Browser(IDS)
+        self.assertEqual(self.go(kodi, 'plugin.video.none'), ('', []))
+        self.assertEqual(kodi.done, [])
+        self.assertLess(kodi.now, 1)
+
+    def test_a_list_that_never_loads_or_is_another_folder_is_bounded(self):
+        for kodi in (Browser(IDS, loads_after=999), Browser(IDS, path=CATS)):
+            self.assertEqual(self.go(kodi), ('', []))
+            self.assertEqual(kodi.done, [])
+            self.assertLess(kodi.now, st.FIND + 1)
+
+    def test_leaving_the_browser_or_no_id_stops_at_once(self):
+        kodi = Browser(IDS)
+        kodi.open = False
+        self.assertEqual(self.go(kodi), ('', []))
+        self.assertEqual(self.go(Browser(IDS), ''), ('', []))
+
+
+class Visit(unittest.TestCase):
+    """addons_list.visit() with the real watcher logic looking four times a second in between."""
+
+    def visit(self, ident, **kw):
+        import addons_list
+        guard, seen = st.Guard(), {}
+
+        def tick(kodi):
+            path = kodi.getInfoLabel('Container.FolderPath')
+            hold = st.held(kodi.home.get(st.HOLD), path)
+            seen[hold] = True
+            if guard.step(kodi.open, path, len(IDS), kodi.row + 1, not kodi.dialog, hold):
+                kodi.executebuiltin('SetFocus(50,0,absolute)')
+            if kodi.now > 8:
+                kodi.dialog = False             # the page is closed
+            if kodi.now > 12:
+                kodi.open = False               # and then the list
+        kodi = Browser(IDS, row=132, on_wait=tick, **kw)
+        with mock.patch.object(st.time, 'monotonic', kodi.clock):
+            addons_list.visit(kodi, kodi, VIDEO, ident)
+        self.assertEqual(kodi.home, {})         # nothing left held
+        self.assertEqual(kodi.done[0], 'ActivateWindow(addonbrowser,%s,return)' % VIDEO)
+        return kodi, seen
+
+    def test_the_watcher_leaves_the_found_row_alone(self):
+        kodi, seen = self.visit('plugin.video.youtube', loads_after=1)
+        self.assertEqual(kodi.row, 150)         # also after its page closed
+        self.assertIn('placed', seen)
+        self.assertNotIn('SetFocus(50,0,absolute)', kodi.done)
+
+    def test_not_found_opens_at_the_top_as_before(self):
+        kodi, _ = self.visit('plugin.video.none')
+        self.assertEqual((kodi.row, kodi.done[1:]), (0, ['SetFocus(50,0,absolute)']))
 
 
 class StoreTop(unittest.TestCase):
@@ -34,6 +187,35 @@ class StoreTop(unittest.TestCase):
         g.step(True, VIDEO, 189, 1, True)
         self.assertFalse(g.step(False, '', 0, 0, False))
         self.assertTrue(g.step(True, VIDEO, 189, 20, True))      # coming back in later is entering again
+
+    def test_a_held_folder_waits_and_a_placed_one_is_left_alone(self):
+        g = st.Guard()
+        self.assertFalse(g.step(True, VIDEO, 189, 133, True, 'wait'))
+        self.assertTrue(g.step(True, VIDEO, 189, 133, True))              # given up: the first row after all
+        g = st.Guard()
+        self.assertFalse(g.step(True, VIDEO, 189, 133, True, 'wait'))
+        self.assertFalse(g.step(True, VIDEO, 189, 151, True, 'placed'))
+        self.assertFalse(g.step(True, VIDEO, 189, 151, True))
+        self.assertFalse(g.step(True, CATS, 8, 2, True))                  # Back to the categories keeps its place
+        self.assertTrue(g.step(True, VIDEO, 189, 151, True))              # walked into by hand: the top again
+
+    def test_a_hold_is_for_its_own_folder(self):
+        self.assertEqual(st.held('wait|' + VIDEO, VIDEO.rstrip('/')), 'wait')
+        self.assertEqual(st.held('placed|' + VIDEO, CATS), '')
+        self.assertEqual(st.held('', ''), '')
+
+    def test_a_moment_without_a_path_is_not_a_new_folder(self):
+        g = st.Guard()
+        g.step(True, VIDEO, 189, 1, True)
+        self.assertFalse(g.step(True, '', 0, 0, False))
+        self.assertFalse(g.step(True, VIDEO, 189, 40, True))
+
+    def test_the_watcher_clears_a_placed_hold(self):
+        kodi = Browser(IDS, row=150)
+        kodi.home[st.HOLD] = 'placed|' + VIDEO
+        ticks = iter([False, False, True])
+        st.run(kodi, SimpleNamespace(waitForAbort=lambda s: next(ticks)), self.fail)
+        self.assertEqual((kodi.row, kodi.home), (150, {}))
 
 
 if __name__ == '__main__':
