@@ -259,7 +259,7 @@ def _run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search=Non
  if not remaining:
   dialog.ok('Download season','Every aired episode is already downloaded or queued.');return []
  batch='season:%s:%s:%d'%(tmdb,season,int(time.time()))   # ISSUE-268: one message for this season's downloads
- progress=gui.DialogProgress();progress.create('Checking available sources','Finding episode qualities…')
+ progress=__import__('loading').progress(gui);progress.create('Checking available sources','Finding episode qualities…')
  sources={};deadline=time.monotonic()+SCAN_SECONDS;monitor=xbmc.Monitor()
  def canceled():return progress.iscanceled() or monitor.abortRequested()
  def lookup(n,purpose,q=None):
@@ -292,7 +292,7 @@ def _run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search=Non
   if action<0:return []
   if action==0:transfer_control.set_paused(profile,'up',False)
  watch.plan_season(profile,tmdb,title,season,remaining,quality)
- queued=[];processed=0;progress=gui.DialogProgress();progress.create('Downloading season %s'%season,'Queueing episodes…')
+ queued=[];processed=0;progress=__import__('loading').progress(gui);progress.create('Downloading season %s'%season,'Queueing episodes…')
  try:
   for i,n in enumerate(remaining):
    if progress.iscanceled() or xbmc.Monitor().abortRequested():

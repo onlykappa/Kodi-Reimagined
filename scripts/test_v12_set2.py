@@ -1531,7 +1531,7 @@ class LoadingCard(unittest.TestCase):
             ET.fromstring(text.split('\n', 1)[1])
             for ident in ('30', '31', '32'):
                 self.assertIn('id="%s"' % ident, text)                     # Kodi's controls stay (background_box reads them)
-        for quiet in ('KodiIOS.SheetHolds', 'KodiIOS.WatchHold', 'IOSOpen.Title'):
+        for quiet in ('KodiIOS.SheetHolds', 'KodiIOS.WatchHold', 'IOSOpen.Title', 'Addon.Install.Name'):   # Addon.Install.Name: the add-on page's own install bar
             self.assertIn(quiet, self.ui.NOTE_SHOWN)
         self.assertTrue(self.ui.NOTE_SHOWN.startswith('!String.IsEmpty(Window(home).Property(KodiIOS.Note))'))
 

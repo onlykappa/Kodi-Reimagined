@@ -32,7 +32,8 @@ NOTE = 'Window(home).Property(KodiIOS.Note)'
 # Approved loaders and sheets that already say what is happening (Advisor ruling 1): the note keeps out of their way.
 QUIET = ('!String.IsEmpty(Window(home).Property(KodiIOS.SheetHolds))',
          '[!String.IsEmpty(Window(home).Property(KodiIOS.WatchHold)) + !String.IsEmpty(Window(home).Property(KodiIOS.BusyHold))]',
-         '!String.IsEmpty(Window(home).Property(IOSOpen.Title))')
+         '!String.IsEmpty(Window(home).Property(IOSOpen.Title))',
+         '!String.IsEmpty(Window(home).Property(Addon.Install.Name))')   # the add-on page's own install bar reads the same box (install_progress.py)
 NOTE_SHOWN = '!String.IsEmpty(%s) + ![%s]' % (NOTE, ' | '.join(QUIET))
 MARK = '<!-- Kodi Reimagined Windows: loading note (board popups-03) -->'
 

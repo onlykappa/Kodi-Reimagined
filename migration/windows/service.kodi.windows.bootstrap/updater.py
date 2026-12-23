@@ -314,7 +314,8 @@ def run(check_only=False):
         return None
     for old in work.glob('Kodi-Reimagined-Setup*'):
         old.unlink()
-    progress = xbmcgui.DialogProgress()
+    loading = __import__('shared').module('loading')   # the approved loading card (board popups-03, screen 3)
+    progress = loading.progress(xbmcgui) if loading else xbmcgui.DialogProgress()
     progress.create('Downloading update', update['name'])
 
     def report(done, total):
