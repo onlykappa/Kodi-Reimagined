@@ -448,6 +448,21 @@ class RowLabels(unittest.TestCase):
     def test_a_switch_shows_its_name(self):
         self.assertIn('$INFO[ListItem.Label]', self.shown('switch', ''))
 
+    def test_interface_size_on_screen_and_language_show_name_and_value(self):
+        """Beta 1 (settings-06, built before 49a05b6b): Size on screen and Language showed only "100%" and "English". Both are value rows."""
+        rows = {r['label']: r for entry in specs.PAGES['interface']['sections'] for r in entry[1] if 'label' in r}
+        zoom = rows['Size on screen']
+        kind = set_page.row_state(zoom, {zoom['setting']: {'type': 'integer', 'value': 0, 'enabled': True}}, lambda s: False)[0]
+        self.assertEqual(kind, 'value')
+        self.assertEqual(rows['Language']['kind'], 'language')
+        text = (BOOT / 'set_page.py').read_text(encoding='utf-8')
+        language = text[text.index("if kind == 'language':"):text.index("if kind == 'clicks':")]
+        self.assertIn("return 'value', False,", language)
+        for kind in ('value',):
+            words = self.shown(kind, '100%')
+            self.assertIn('$INFO[ListItem.Label]', words)
+            self.assertIn('$INFO[ListItem.Label2]', words)
+
     def test_a_long_info_line_without_a_value_runs_across(self):
         self.assertEqual(self.shown('info', ''), {'$INFO[ListItem.Label]', '$INFO[ListItem.Label2]'})
 
