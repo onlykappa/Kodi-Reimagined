@@ -61,6 +61,7 @@ class OwnDownloadsDefault(unittest.TestCase):
             notes=' '.join(switch_pages.notes('streaming',lib).values())
         self.assertIn('Downloads',captions);self.assertNotIn('Downloads (testing)',captions)
         self.assertIn('Where downloads go',notes);self.assertNotIn('as before. On: the app searches and shows',notes)
+        self.assertTrue(all(len(n)<=130 for n in switch_pages.notes('streaming',lib).values()))      # a help line the page draws in two lines (the third was clipped)
 
 
 if __name__=='__main__':unittest.main()

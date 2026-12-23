@@ -255,7 +255,7 @@ def apply(skin, fixture=None):
     # does not promise Drive. The phone's page keeps its words.
     for name, wording in (('Downloads (testing)', 'Downloads'), ('Tap a quality, it goes to Drive', 'Tap a quality, it saves where you chose'),
                           ('Off: Elementum finds the download as before. On: the app searches and shows the quality card. Peers still use Elementum.',
-                           'On: the app searches, shows the quality card and saves to the place chosen in Where downloads go. Off: Elementum finds the download. Peers still use Elementum.')):
+                           'On: the app searches, shows the quality card and saves to Where downloads go. Off: Elementum finds it. Peers use Elementum.')):
         page = Path(skin) / 'portrait/Settings.xml'
         if page.is_file():
             text = page.read_text(encoding='utf-8')
