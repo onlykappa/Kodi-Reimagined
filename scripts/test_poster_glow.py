@@ -65,6 +65,15 @@ class Files(unittest.TestCase):
             self.assertEqual((len(asked), len(ready)), (1, 2))      # known now: no second download
             self.assertEqual(g.cached_path('https://image.tmdb.org/t/p/w500/a.jpg', folder), ready[0])
 
+    def test_an_unreadable_poster_gets_the_neutral_glow_not_black(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = jpeg(poster((200, 20, 40)), progressive=True)
+            ready = []
+            g._memory.clear()
+            g.warm('https://x/prog.jpg', ready.append, folder, lambda url: data, wait=True)
+            self.assertEqual(len(ready), 1)
+            self.assertEqual(g._memory['https://x/prog.jpg'], g.NEUTRAL)
+
     def test_a_failed_download_leaves_no_glow(self):
         def broken(url):
             raise OSError('offline')

@@ -96,4 +96,20 @@ class BurstShips(unittest.TestCase):
         self.assertIn('add_burst(addons,receipts)',text)
 
 
+class DeckPickerShips(unittest.TestCase):
+    def test_the_windows_package_carries_the_deck_picker_the_download_fallback_loads(self):
+        """Beta 5, live: every Windows download died with "No such file or directory ... resources/lib/deck_picker.py" (provider_fallback_hooks.download_follow loads it)."""
+        text=(ROOT/'scripts/windows_payload.py').read_text(encoding='utf-8')
+        self.assertIn("boot/'resources/lib/deck_picker.py'",text)
+        self.assertTrue((ROOT/'migration/deck-picker/deck_picker.py').is_file())
+
+    def test_the_deck_page_gets_its_backdrop_and_close_pictures(self):
+        text=(ROOT/'scripts/windows_payload.py').read_text(encoding='utf-8')
+        self.assertIn("'AddonWindow/white.png','Button/close.png'",text)
+
+    def test_a_picker_that_cannot_load_does_not_stop_the_download(self):
+        text=(ROOT/'migration/bundled-bootstrap/resources/lib/provider_fallback_hooks.py').read_text(encoding='utf-8')
+        self.assertIn('except (ImportError,OSError):deck=None',text)
+
+
 if __name__=='__main__':unittest.main()

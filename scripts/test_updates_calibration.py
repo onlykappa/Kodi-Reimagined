@@ -157,7 +157,7 @@ class AlreadyDownloaded(unittest.TestCase):
  """Owner (build 152): check for duplicates before downloading."""
  def test_wording_and_marks(self):
   dl=load('elementum_download')
-  self.assertEqual(dl.where({'source':'local','path':'x'}),'on this iPhone');self.assertEqual(dl.where({'source':'drive'}),'on Google Drive')
+  self.assertEqual(dl.where({'source':'local','path':'x'}),'on this PC' if __import__('os').name=='nt' else 'on this iPhone');self.assertEqual(dl.where({'source':'drive'}),'on Google Drive')
   self.assertEqual(dl.mark_owned(['1. Pilot','2. Two'],[True,False]),['1. Pilot  ·  Downloaded','2. Two'])
   self.assertIsNone(dl.season_question('1',0,10))
   self.assertIn('All 10 episodes',dl.season_question('1',10,10)[1]);self.assertIn('3 of 10',dl.season_question('1',3,10)[1])

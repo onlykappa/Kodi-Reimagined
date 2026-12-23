@@ -24,7 +24,7 @@ SIGN_OUT_LINE = 'This signs Premiumize out everywhere: streaming, downloads and 
 def props(profile, drive_signed=False):
     """Window properties: card.name / card.line / card.until, and for row n (1-4) row.n.name / sub / value / kind (switch | chevron | danger) / on ('on' | 'off', a switch) / tint / icon."""
     shown = premiumize_library.shown(profile)
-    place = download_route.current(profile, drive_signed, True)
+    place = download_route.current(profile, drive_signed, True, pc=download_route.pc_available())
     out = {'card.name': 'Premiumize cloud', 'card.line': premiumize_account.line(profile), 'card.until': premiumize_account.until_text(profile)}
     rows = [
         ('Show in Library', 'Your cloud videos appear in Movies and TV shows.' if shown else 'Your cloud videos are hidden from Movies and TV shows.', '', 'switch', 'on' if shown else 'off', 'FF30D158', 'film.png'),

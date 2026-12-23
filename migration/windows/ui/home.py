@@ -129,6 +129,15 @@ MENU_SHOW = 'Portrait.MenuShow'          # set while the focused item is a show
 MENU_WIDE = 'Portrait.MenuWide'          # 1 for a row of cards (344 apart), 0 for posters (256 apart); the service adds Portrait.MenuSlot, the item's place across the row
 TAB = 'Window(Home).Property(Portrait.Tab)'
 HUB_BAR = 9900              # Each hub owns a bar; hidden columns must not overwrite the visible hub's range.
+WHEEL_NOW = 'String.IsEmpty(Window(Home).Property(Windows.WheelNow))'     # set by input_feel for 0.6 s after a wheel notch or a touch swipe: those arrive as Up / Down too
+
+
+def keyup(tab_id, stay):
+    """Up from the top of a page: the arrow key goes to the tab button above (owner 2026-12-22: the arrow keys must work on Home). The wheel and a swipe are Up as well, and they
+    must never land on the tab bar (owner 2026-12-11), so for 0.6 s after one of them Up stays where it is (`stay`)."""
+    return '<onup condition="%s">%d</onup><onup>%d</onup>' % (WHEEL_NOW, tab_id, stay)
+
+
 SHOWN = {'home': '![String.IsEqual(%s,movies) | String.IsEqual(%s,tv)]' % (TAB, TAB),
          'movies': 'String.IsEqual(%s,movies)' % TAB, 'tv': 'String.IsEqual(%s,tv)' % TAB}
 TMDB = 'plugin://plugin.video.themoviedb.helper/?info=%s&tmdb_type=%s'
@@ -441,8 +450,8 @@ def home_xml(fixture=False, hubs=None, previews=None):
             label(72, 48, 1500, 90, '$INFO[%s.Label]' % info, 'wd_title', extra=ready) +
             label(74, 146, 800, 42, '$INFO[%s.Genre]$INFO[%s.Year,  ·  ]$INFO[%s.MPAA,  ·  ]' % (info, info, info), color=p.GREY, extra=ready) +
             '<control type="group"><visible>%s</visible>%s</control>' % (ready[len('<visible>'):-len('</visible>')], p.textbox(74, 207, 900, 100, '$INFO[%s.Plot]' % info, 'wd_body', p.GREY)) +
-            button(base + 1, 72, 325, 240, 'Play' if kind_movie else 'Open', play, True, ready + '<onup>%d</onup><onright>%d</onright>' % (base + 1, base + 2) + down, glyph=p.MEDIA + 'play.png') +
-            button(base + 2, 330, 325, 240, 'Info', 'SetFocus(%d)' % base, extra=ready + '<onclick>Action(Info)</onclick><onup>%d</onup><onleft>%d</onleft>' % (base + 2, base + 1) + down, glyph='circle-info.png') +
+            button(base + 1, 72, 325, 240, 'Play' if kind_movie else 'Open', play, True, ready + keyup(tab_id, base + 1) + '<onright>%d</onright>' % (base + 2) + down, glyph=p.MEDIA + 'play.png') +
+            button(base + 2, 330, 325, 240, 'Info', 'SetFocus(%d)' % base, extra=ready + '<onclick>Action(Info)</onclick>' + keyup(tab_id, base + 2) + '<onleft>%d</onleft>' % (base + 1) + down, glyph='circle-info.png') +
             label(72, 48, 1500, 90, '$INFO[%s]' % (PREVIEW % (base, 'label')), 'wd_title', extra='<visible>%s</visible>' % waiting) +
             label(74, 146, 800, 42, '$INFO[%s]' % (PREVIEW % (base, 'sub')), color=p.GREY, extra='<visible>%s</visible>' % waiting) +
             '<control type="group"><visible>%s</visible>%s</control>' % (waiting, p.textbox(74, 207, 900, 100, '$INFO[%s]' % (PREVIEW % (base, 'plot')), 'wd_body', p.GREY)) +
@@ -466,7 +475,7 @@ def home_xml(fixture=False, hubs=None, previews=None):
             # Up from the first row goes to the hero's Play button when the hero has items, else it stays on the row. Up never reaches the tab bar from here: the wheel is mapped to Up and scrolling
             # must never select the pills (owner 2026-12-12); the Home key (keymap) or a click reaches them.
             up = (''.join('<onup condition="%s">%d</onup>' % (seen(i), i) for i in ids[:n][::-1]) +
-                  '<onup condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</onup><onup>%d</onup>' % (base, base + 1, ident))
+                  '<onup condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</onup>' % (base, base + 1) + keyup(tab_id, ident))
             down = toward('ondown', ids[n + 1:], ident)   # the last row: Down stays on it (PC #102: three more Downs wrapped back to the hero)
             # Kodi sends the mouse only to a column child that lies WHOLLY inside the column (CGUIControlGroupList::IsControlOnScreen: pos + size <= scroll + height).
             # The column is 960 high; the hero takes 440 + a 20 gap, so a poster row must fit in 500 or the first row never gets a hover, a click or a right-click

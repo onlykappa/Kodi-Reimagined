@@ -4,6 +4,7 @@ Pure functions over prepare_downloads.library_view(): the list rows of each sect
 video's details with what can be done about it. No Kodi imports, so it is tested on its own.
 """
 import re
+import device_words
 GB = 1024 ** 3
 SECTIONS = (('preparing', 'Preparing now'), ('downloading', 'Downloading'), ('waiting', 'Waiting'),
             ('ready', 'Ready for Kodi and AirPlay'), ('kept', 'Kept as it is'))
@@ -361,7 +362,7 @@ def details(row, view):
         fetching = row.get('stage') == 'fetching'
         debrid = state == 'uploading'
         sheet.update(status=('AllDebrid is fetching it' if fetching else 'Downloading') + ' · %s%%' % row.get('pct', 0),
-                     tone='down', quality=(FETCH_HINT if fetching and not row.get('pct') else 'Straight to Google Drive, not the phone' if debrid else 'To this iPhone, then to Google Drive'),
+                     tone='down', quality=(FETCH_HINT if fetching and not row.get('pct') else 'Straight to Google Drive, not the phone' if debrid else 'To %s, then to Google Drive' % device_words.this_device()),
                      card='up' if debrid else 'down',
                      facts=[f for f in (('Downloaded', '%.1f of %.1f GB' % (sent / GB, total / GB)) if total and not fetching else None,
                                         ('Done around', clock_text(row.get('eta_s')) or 'working it out'),

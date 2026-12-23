@@ -11,7 +11,34 @@ import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
-from unittest.mock import patch
+try:
+    from unittest.mock import patch
+except ImportError:
+    # Kodi for Windows ships a Python without unittest (beta 5, live: "No module named 'unittest'" killed this worker on every download).
+    # Only the two forms used here: patch.object(target, name, new) and patch('module.attr', new), each a context manager that restores on exit.
+    class _Patch:
+        def __init__(self, target, name, new):
+            self.target, self.name, self.new = target, name, new
+
+        def __enter__(self):
+            self.old = getattr(self.target, self.name)
+            setattr(self.target, self.name, self.new)
+            return self.new
+
+        def __exit__(self, *exc):
+            setattr(self.target, self.name, self.old)
+            return False
+
+    class _PatchFactory:
+        def __call__(self, dotted, new):
+            module, _, name = dotted.rpartition('.')
+            return _Patch(importlib.import_module(module), name, new)
+
+        @staticmethod
+        def object(target, name, new):
+            return _Patch(target, name, new)
+
+    patch = _PatchFactory()
 import provider_fallback as fallback
 
 # Read-through only: existing provider credentials always take precedence; no token is copied to disk.

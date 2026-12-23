@@ -427,7 +427,7 @@ def start_one(values, deps=None):
             if wanted_quality == own_pipeline.CANCEL or cancel():
                 own_pipeline.line(log, 'peer download result=canceled at=quality')
                 return True
-            item, bucket, dropped = own_download.pick_for(ranked, wanted_quality)
+            item, bucket, dropped = own_download.pick_for(ranked, wanted_quality, (request or {}).get('media_type') == 'episode', request)
             order = usable([item] + [r for r in rows if r is not item and own_pipeline.bucket_of(r.get('quality')) == bucket]) \
                 + usable([r for r in rows if r is not item and own_pipeline.bucket_of(r.get('quality')) != bucket])
             order = [item] + [r for r in order if r is not item]

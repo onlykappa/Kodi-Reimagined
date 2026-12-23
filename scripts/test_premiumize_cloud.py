@@ -121,6 +121,18 @@ class Page(unittest.TestCase):
         self.assertEqual((props['row.1.on'], props['row.3.value']), ('on', 'Google Drive'))
         self.assertEqual(props['card.name'], 'Premiumize cloud')
 
+    def test_on_windows_the_saved_this_pc_place_shows_not_google_drive(self):
+        import os
+        import download_route
+        real = os.name
+        try:
+            os.name = 'nt'
+            download_route.write('pc', self.p)
+            props = ui.props(self.p, drive_signed=True)
+            self.assertEqual(props['row.3.value'], 'This PC')
+        finally:
+            os.name = real
+
     def test_only_premiumize_signed_in_downloads_go_to_premiumize(self):
         self.assertEqual(ui.props(self.p, drive_signed=False)['row.3.value'], 'Premiumize cloud')
 

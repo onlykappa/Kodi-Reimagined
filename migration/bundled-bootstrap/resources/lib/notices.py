@@ -74,6 +74,29 @@ def grouped_text(text,count):
  rest=[p for p in rest if p]
  return ' \u00b7 '.join([head,'%d episodes'%count]+rest)
 
+_SAVING='Saving to This PC'
+_TRYING='Trying another source'
+_ENDS={'Saved to this PC':' \u00b7 in Library',"Couldn't download this":': ',"Couldn't save to this PC":': ','Already on this PC':' \u00b7 It is in Library'}
+
+def _gone(items,label,retries):
+ waiting=label+' \u00b7 It is in Library when it finishes'
+ return [i for i in items if not ((i.get('title')==_SAVING and i.get('text')==waiting) or (retries and str(i.get('title') or '').startswith(_TRYING) and i.get('text')==label))]
+
+def ended_download(items,title,text):
+ """The "Saving to This PC \u00b7 It is in Library when it finishes" row of a download goes when that download finishes or fails (a "Saved to this PC", "Already on this PC" or failure row takes its place), so the page never lists both.
+ A failure also takes the download's "Trying another source (2 of 3)" rows with it: the three tries ended in that one failure."""
+ cut=_ENDS.get(title)
+ if cut is None:return items
+ label=str(text or '').split(cut,1)[0].strip()
+ if not label:return items
+ return _gone(items,label,title not in ('Saved to this PC','Already on this PC'))
+
+def dismiss_download(profile,label):
+ """A cancelled download leaves no row behind: its "Saving to This PC" and "Trying another source" rows go (nothing takes their place)."""
+ if not label:return
+ items=load(profile);kept=_gone(items,str(label),True)
+ if len(kept)!=len(items):save(profile,kept)
+
 def add(profile,kind,title,text='',action='',now=None,group='',extra=None):
  """Record a message (newest first). The same message within a minute is not repeated.
  ISSUE-268 (owner: "per episode alerts should only appear when I download per episode, and full season alerts when I do a
@@ -84,6 +107,7 @@ def add(profile,kind,title,text='',action='',now=None,group='',extra=None):
  if routine({'kind':kind,'title':title,'text':text}):return None   # ISSUE-289
  items=load(profile)
  if items and items[0].get('title')==title and items[0].get('text')==text and now-items[0].get('time',0)<60:return items[0]
+ items=ended_download(items,title,text)
  if group:
   for n,old in enumerate(items[:MAX]):
    if not old.get('read') and old.get('group')==group and old.get('kind')==kind and old.get('title')==title:

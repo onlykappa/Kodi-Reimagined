@@ -253,6 +253,18 @@ def seed_skin(xbmc, root, profile, log):
     return True
 
 
+def default_own_downloads(xbmc, profile, log):
+    """Version 1.1, once per profile: "Download with the app itself" (Stream.OwnDownloads) is ON on the PC, so the approved Where downloads go route governs the Download button (it was
+    off by default and the Download button then ignored the route: beta 5 live test, 2026-12-23). A marker file keeps it to once, so a person who turns it off afterwards keeps that."""
+    marker = Path(profile) / 'addon_data' / ID / 'own_downloads_default.json'
+    if marker.exists():return False
+    if not xbmc.getCondVisibility('Skin.HasSetting(Stream.OwnDownloads)'):
+        xbmc.executebuiltin('Skin.SetBool(Stream.OwnDownloads)', True)
+    atomic(marker, {'schema': 1, 'own_downloads': True})
+    log('Kodi Windows: Download with the app itself is on by default')
+    return True
+
+
 def share_build(root, log):
     """Diagnostics (shared bootstrap) read build.json beside THEIR add-on; the Windows build.json sits beside ours, so every log said build "unknown", commit "unknown"
     (tester, package #82). The same file is put beside the shared add-on, only when it differs."""
@@ -286,6 +298,10 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             seed_skin(xbmc, root, profile, log)
         except Exception as error:   # without it Home is empty, but set-up must still finish
             xbmc.log('Kodi Windows skin seed failed: ' + type(error).__name__ + ' ' + str(error)[:120], xbmc.LOGWARNING)
+        try:
+            default_own_downloads(xbmc, profile, log)
+        except Exception as error:
+            xbmc.log('Kodi Windows own-downloads default failed: ' + type(error).__name__ + ' ' + str(error)[:120], xbmc.LOGWARNING)
         try:   # Kodi lists this folder on every start; missing, it logs two errors (owner log e681ee55)
             (Path(profile) / 'media' / 'local_media_root_04').mkdir(parents=True, exist_ok=True)
         except Exception:pass
@@ -669,22 +685,12 @@ def early_welcome(xbmc, xbmcgui, root, profile, monitor, ready=None, screen=None
             import startup_loader
             log = lambda text: xbmc.log(text, xbmc.LOGINFO)
             if screen is not None and not monitor.abortRequested():
-                # PC build 94 log: after the sheet the rows still had no items and the Home watch reloaded the skin about 3 s later, in plain sight ("Find something to watch" for a moment).
-                # The same reload now happens here, while the Getting ready screen is still up, and the rows get their usual wait on the fresh Home.
-                after = time.monotonic()
-                startup_loader.stage(screen, 'win_final', log)
-                xbmc.executebuiltin('ReloadSkin()')
-                monitor.waitForAbort(1)
-                for _ in range(48):
-                    if xbmc.getCondVisibility('Window.IsActive(home)') or monitor.waitForAbort(0.25):break
-                if not xbmc.getCondVisibility('Window.IsActive(home)') and not monitor.abortRequested():
-                    # Owner, fresh build 153: after the sign-in pages Kodi stayed in its black Startup window (id 12999) and never showed Home; ActivateWindow(home) showed it at once.
-                    log('Kodi Windows first launch: Home was not showing after the reload, opening it')
+                # Owner 2026-12-22 (beta 5): "the loader should load, then Get started, then the sign-in sheet, then straight to Home, no other loader". The cover was put back up
+                # after the sheet for a skin reload and a second rows wait (PC builds 94 and 125); that second cover is gone. Home is simply shown.
+                if not xbmc.getCondVisibility('Window.IsActive(home)'):
                     xbmc.executebuiltin('ActivateWindow(home)')
                     monitor.waitForAbort(1)
-                log('Kodi Windows first launch: skin reloaded behind the screen once the sheet was closed')
-                startup_loader.load_rows(xbmc, monitor, screen, log, again=True)
-                log('Kodi Windows first launch: the cover stayed %.1f s after the first-run sheet closed' % (time.monotonic() - after))
+                log('Kodi Windows first launch: Home shown straight after the first-run sheet, no second cover')
             startup_loader.finish(screen, log)
         except Exception:pass
 

@@ -14,7 +14,7 @@ DRIVE = {'file': 'IOSSignInDrive.xml', 'icon': 'cloud.png', 'tint': TINT_DRIVE, 
          'foot': 'Open link opens Safari to sign in. Come back to Kodi afterwards.',
          'open': 1004, 'later': 1005, 'cancel': 1003, 'new': 1006, 'hold': True, 'hidden': ('label', 1000), 'extra': (('image', 1001), ('textbox', 1002))}
 TRAKT = {'file': 'IOSSignInTrakt.xml', 'icon': 'circle-check.png', 'tint': TINT_TRAKT, 'title': 'Sign in to Trakt',
-         'sub': 'Trakt needs you to link this phone.',
+         'sub': 'Trakt needs you to link this phone.', 'sub_pc': 'Trakt needs you to link this PC.',
          'foot': 'Open link opens trakt.tv/activate. Enter the code there if it asks.',
          'open': 207, 'later': 201, 'cancel': 206, 'new': 208,
          'new_action': 'Action(PreviousMenu)|AlarmClock(trakt,RunScript(script.trakt,action=auth_info),00:02,silent)', 'hidden': ('label', 203), 'extra': (('label', 205),), 'code_control': 204,

@@ -37,6 +37,38 @@ class CardLine(unittest.TestCase):
         self.assertIn('Season 1 \u00b7 Searching 2 of 2', subs)
 
 
+class PickMatchesTheCard(unittest.TestCase):
+    def test_an_episode_downloads_the_single_file_its_card_showed_not_the_pack_ranked_first(self):
+        pack = dict(row('a', '1080p', 9.2), name='Breaking.Bad.Season.1.1080p.BluRay')
+        single = dict(row('b', '1080p', 1.1), name='Breaking.Bad.S01E03.1080p')
+        self.assertIs(d.pick_for([pack, single], '1080p', True)[0], single)
+        film = [dict(row('a', '1080p', 9.2), name='Charade.1963.Remux'), dict(row('b', '1080p', 1.1), name='Charade.1963.x265')]
+        self.assertIs(d.pick_for(film, '1080p', False)[0], film[0])      # a film keeps the ranking
+        self.assertIs(d.pick_for([pack], '1080p', True)[0], pack)      # a pack alone is still downloaded
+
+    def test_a_film_downloads_its_own_file_not_the_collection_ranked_first(self):
+        collection = dict(row('a', 'sd', 62.4), name='Night.of.the.Living.Dead.Collection.480p')
+        heavy = dict(row('c', 'sd', 55.2), name='Moon.2009.480p')
+        film = dict(row('b', 'sd', 1.3), name='Night.of.the.Living.Dead.1968.480p')
+        self.assertIs(d.pick_for([collection, film], 'sd', False)[0], film)
+        self.assertIs(d.pick_for([heavy, film], 'sd', False)[0], film)
+        self.assertIs(d.pick_for([collection], 'sd', False)[0], collection)      # only a collection: still what there is
+        blade = dict(row('d', 'sd', 2.2), name='Blade.Runner.2049.2017.480p')
+        other = dict(row('e', 'sd', 1.4), name='Blade.Runner.2049.2017.480p.x265')
+        self.assertIs(d.pick_for([blade, other], 'sd', False, {'title': 'Blade Runner 2049', 'year': '2017'})[0], blade)      # its title's year is not a second film
+
+
+class SeasonCardSizes(unittest.TestCase):
+    def test_a_season_card_adds_up_single_episodes_not_packs_ranked_first(self):
+        def ep(n):
+            pack = dict(row('a', '1080p', 40), name='Breaking.Bad.Season.1.Complete.1080p')
+            single = dict(row('b', '1080p', 1.5), name='Breaking.Bad.S01E0%d.1080p' % n)
+            return [pack, single]
+        cards = d.season_cards({1: ep(1), 2: ep(2)})
+        self.assertEqual(round(cards[0]['size'] / float(1 << 30), 1), 3.0)
+        self.assertEqual(cards[0]['episodes'], 2)
+
+
 class SurveyOrder(unittest.TestCase):
     def test_episodes_are_searched_together_and_read_back_in_order(self):
         import threading

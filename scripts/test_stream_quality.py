@@ -31,6 +31,50 @@ class Cards(unittest.TestCase):
         cards = q.model(ranked([row('a', '1080p', 4.4), row('b', '720p', 1.9)]))
         self.assertEqual(([c['tag'] for c in cards], cards[0]['found'], cards[1]['line']), (['', 'BEST FIT', '', ''], False, 'Good fit'))
 
+    def test_a_season_pack_is_labelled_and_a_single_episode_wins_its_quality(self):
+        pack = dict(row('a', 'sd', 77), name='Smallville S01 Complete 480p DVDRip')
+        single = dict(row('b', 'sd', 0.4), name='Smallville S01E01 Pilot 480p')
+        cards = q.model(ranked([single, pack]))
+        self.assertEqual(next(c for c in cards if c['key'] == 'sd')['size'], '0.4 GB')
+        cards = q.model(ranked([pack]))
+        self.assertEqual(next(c for c in cards if c['key'] == 'sd')['size'], 'Season pack \u00b7 77.0 GB')
+        self.assertTrue(q.is_pack({'name': 'Show.Season.1.Complete'}) and not q.is_pack({'name': 'Show.S01E02.720p'}))
+        self.assertFalse(q.is_pack({'name': 'Charade 1963 1080p BluRay'}))
+
+    def test_a_films_card_never_shows_a_collection_as_one_film(self):
+        card = lambda cards, key: next(c for c in cards if c['key'] == key)
+        night = dict(row('a', 'sd', 62.4), name='Night.of.the.Living.Dead.Collection.1968-1990.480p')
+        moon = dict(row('b', 'sd', 55.2), name='Moon.2009.480p')                   # no marker in the name: too heavy for an SD film
+        both = dict(row('c', 'sd', 14), name='Moon.2009.Duncan.Jones.Trilogy.2009.2011.2016.480p')
+        single = dict(row('d', 'sd', 1.3), name='Moon.2009.480p.DVDRip')
+        self.assertEqual(card(q.model(ranked([night])), 'sd')['size'], 'Collection \u00b7 62.4 GB')
+        self.assertEqual(card(q.model(ranked([moon])), 'sd')['size'], 'Collection \u00b7 55.2 GB')
+        self.assertEqual(card(q.model(ranked([moon, single])), 'sd')['size'], '1.3 GB')      # one film's file always beats it
+        self.assertEqual(card(q.model(ranked([both, single])), 'sd')['size'], '1.3 GB')
+        self.assertTrue(q.is_pack({'name': 'Alien.1979.2003.Directors.Cut', 'quality': '1080p'}) and q.is_pack(night) and q.is_pack(both))
+        self.assertFalse(q.is_pack(dict(row('e', '4k', 70), name='Dune.2021.2160p.UHD.Remux')))      # 4K has no ceiling
+        self.assertFalse(q.is_pack(dict(row('f', '1080p', 30), name='Charade.1963.1080p.Remux')))
+
+    def test_a_year_in_the_films_own_title_is_not_a_second_film(self):
+        for title, year, name in (('Blade Runner 2049', '2017', 'Blade.Runner.2049.2017.1080p.BluRay'), ('1917', '2019', '1917.2019.1080p.WEB-DL'),
+                                  ('2001: A Space Odyssey', '1968', '2001.A.Space.Odyssey.1968.1080p'), ('2012', '2009', '2012.2009.1080p.BluRay')):
+            film = {'title': title, 'year': year}
+            item = dict(row('a', '1080p', 9), name=name)
+            self.assertFalse(q.is_pack(item, False, film), name)
+            self.assertEqual(next(c for c in q.model(ranked([item]), None, False, film) if c['key'] == '1080p')['size'], '9.0 GB')
+        night = {'title': 'Night of the Living Dead', 'year': '1968'}
+        self.assertTrue(q.is_pack({'name': 'Night.of.the.Living.Dead.1968.1990.1080p'}, False, night))      # another year than its own: two films
+        self.assertTrue(q.is_pack({'name': 'Blade.Runner.1982.2049.2017.1080p'}, False, {'title': 'Blade Runner 2049', 'year': '2017'}))
+        self.assertTrue(q.is_pack({'name': 'Alien.1979.2003.Directors.Cut'}))      # no request: two different years still read as a collection
+
+    def test_an_episode_card_never_shows_a_torrent_that_names_no_episode_as_one_file(self):
+        loose = dict(row('a', 'sd', 5), name='Breaking Bad 480p DVDRip')
+        single = dict(row('b', '1080p', 1.1), name='Breaking.Bad.S01E01.1080p')
+        card = lambda cards, key: next(c for c in cards if c['key'] == key)
+        self.assertEqual(card(q.model(ranked([loose]), None, True), 'sd')['size'], 'Season pack \u00b7 5.0 GB')
+        self.assertEqual(card(q.model(ranked([loose]), None, False), 'sd')['size'], '5.0 GB')      # a film or an unnamed source stays as it was
+        self.assertEqual(card(q.model(ranked([single]), None, True), '1080p')['size'], '1.1 GB')
+
     def test_there_is_no_may_buffer_pill(self):
         fit = p.make_fit({'media_type': 'movie'}, limit=10.0)
         cards = q.model(ranked([row('a', '1080p', 4.4), row('c', '4k', 30)], fit), fit)

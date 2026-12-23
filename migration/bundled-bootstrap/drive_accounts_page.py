@@ -9,6 +9,7 @@ import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
+import device_words
 import drive_target
 import page_wait
 
@@ -177,8 +178,8 @@ def account_page(xbmc, xbmcgui, account_id):
         def more(self, found, account):
             import choice_sheet
             name = drive_target.name_of(account)
-            spec = {'heading': name, 'sub': 'Remove takes the account off this phone. Your videos in Google Drive stay where they are.',
-                    'rows': [{'label': 'Remove account', 'detail': 'Signs this phone out of %s.' % name, 'tint': 'FFFF453A', 'glyph': 'trash.png'},
+            spec = {'heading': name, 'sub': 'Remove takes the account off %s. Your videos in Google Drive stay where they are.' % device_words.this_device('phone'),
+                    'rows': [{'label': 'Remove account', 'detail': 'Signs %s out of %s.' % (device_words.this_device('phone'), name), 'tint': 'FFFF453A', 'glyph': 'trash.png'},
                              {'label': 'Exports', 'detail': 'The add-on\'s export folders.', 'tint': 'FF636366', 'glyph': 'folder.png'}],
                     'button': 'Cancel'}
             pick = choice_sheet.choose(spec, xbmcgui=xbmcgui)
@@ -197,8 +198,8 @@ def account_page(xbmc, xbmcgui, account_id):
                 xbmc.log('Kodi iOS Drive accounts: removing an account failed (%s)' % type(error).__name__, xbmc.LOGWARNING)
                 say(xbmcgui, "Couldn't remove the account. Try again.")
                 return
-            xbmc.log('Kodi iOS Drive accounts: an account was removed from this phone', xbmc.LOGINFO)
-            say(xbmcgui, 'Removed. Downloads now go to %s' % moved if moved else 'Removed from this phone')
+            xbmc.log('Kodi iOS Drive accounts: an account was removed from this device', xbmc.LOGINFO)
+            say(xbmcgui, 'Removed. Downloads now go to %s' % moved if moved else 'Removed from ' + device_words.this_device('phone'))
             self.close()
 
     page = Page('IOSDriveAccount.xml', HERE, 'Default', '1080i')

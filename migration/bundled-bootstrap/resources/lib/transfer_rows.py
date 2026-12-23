@@ -196,7 +196,15 @@ def cancel(profile, job, call=None):
         folder = _state_dir(profile)
         if _pc_id(job):
             import pc_downloads
-            return pc_downloads.cancel(folder, _pc_id(job))
+            line = pc_downloads.get(folder, _pc_id(job))
+            stopped = pc_downloads.cancel(folder, _pc_id(job))
+            if stopped and line:
+                try:
+                    import notices
+                    notices.dismiss_download(profile, pc_downloads.label(line))      # the "Saving to This PC" row goes with the download
+                except Exception:
+                    pass
+            return stopped
         import premiumize_transfers
         if call is None:
             import more_stream

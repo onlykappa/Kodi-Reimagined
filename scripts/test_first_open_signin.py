@@ -209,6 +209,13 @@ class Layout(unittest.TestCase):
         self.assertIn('brand_torbox.png', xml)
         self.assertNotIn('brand_realdebrid', xml)
 
+    def test_pc_watch_history_sheet_turns_the_row_word_green_once_signed_in(self):
+        """Owner 2026-12-22: after signing in to Simkl the sheet's row never turned green, though the page behind did."""
+        xml = wo.watch_history()
+        for n in (0, 1):
+            self.assertIn('Window.Property(wh.%d.done),true)' % n, xml)
+        self.assertIn('FF30D158', xml)
+
     def test_pc_watch_history_sheet_is_drawn_like_the_picker_and_walks_with_the_d_pad(self):
         xml = wo.pages()[firstrun.WATCH]
         tree = ET.fromstring(xml)

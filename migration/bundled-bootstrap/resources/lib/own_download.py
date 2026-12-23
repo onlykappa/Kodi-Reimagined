@@ -42,15 +42,17 @@ def downloadable(ranked):
     return [item for item in ranked if _hash(item)]
 
 
-def pick_for(ranked, wanted):
-    """-> (item, bucket, dropped). The best row of the wanted quality; when it has none, the best row of any quality (dropped=True)."""
+def pick_for(ranked, wanted, episode=False, film=None):
+    """-> (item, bucket, dropped). The best row of the wanted quality; when it has none, the best row of any quality (dropped=True). The row is the one the quality card showed:
+    for an episode a single file beats a season pack (stream_quality.model), so the file that downloads weighs what the box said."""
     rows = downloadable(ranked)
     if not rows:
         return None, '', False
     if wanted:
         mine = [i for i in rows if own_pipeline.bucket_of(i.get('quality')) == wanted]
         if mine:
-            return mine[0], wanted, False
+            import stream_quality
+            return next((i for i in mine if not stream_quality.is_pack(i, episode, film)), mine[0]), wanted, False
     return rows[0], own_pipeline.bucket_of(rows[0].get('quality')), bool(wanted)
 
 
@@ -100,7 +102,7 @@ def run(request, search_fn, pool, queue_fn, choose=None, cancel=None, clock=time
         return Outcome(CANCELED)
     if cancel and cancel():
         return Outcome(CANCELED)
-    item, bucket, dropped = pick_for(ranked, wanted)
+    item, bucket, dropped = pick_for(ranked, wanted, (request or {}).get('media_type') == 'episode', request)
     if item is None:
         own_pipeline.line(log, 'download result=none why=no_torrent')
         return Outcome(NONE, why='no_torrent')
@@ -146,7 +148,9 @@ def season_cards(per_episode):
     rows = {}
     for number, ranked in per_episode.items():
         seen = set()
-        for item in downloadable(ranked):
+        import stream_quality
+        # one episode's own file first, a season pack only when that is all there is (the same pick as the episode card and the download)
+        for item in sorted(downloadable(ranked), key=lambda i: stream_quality.is_pack(i, True)):
             bucket = own_pipeline.bucket_of(item.get('quality'))
             if bucket in seen:
                 continue
@@ -210,7 +214,7 @@ def run_season(requests, search_fn, pool, queue_fn, choose=None, skip=(), cancel
     for number in sorted(per_episode):
         if cancel and cancel():
             break
-        item, bucket, dropped = pick_for(per_episode[number], wanted)
+        item, bucket, dropped = pick_for(per_episode[number], wanted, True)
         if item is None:
             missing.append(number)
             continue

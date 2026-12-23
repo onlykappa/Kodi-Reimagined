@@ -1689,7 +1689,10 @@ class AccountsWide(unittest.TestCase):
         return {c.get('id') for c in root.iter('control') if c.get('id')}
 
     def test_every_row_and_button_of_the_shared_page_is_kept(self):
-        self.assertEqual(self.ids(self.shared) - self.ids(self.root), set())
+        sources = {str(accountspage.sp.PLAYLIST_BASE + i) for i in range(1, accountspage.shared_accounts.PLAYLISTS + 1)} | {str(accountspage.sp.ADD_PLAYLIST_ID)}      # Your sources leaves the PC page (owner 2026-12-22, back in Settings in 1.2)
+        self.assertEqual(self.ids(self.shared) - self.ids(self.root) - sources, set())
+        self.assertNotIn('Add a playlist', self.text)
+        self.assertNotIn('YOUR SOURCES', self.text.upper())
 
     def test_one_centred_list(self):
         lists = [c for c in self.root.iter('control') if c.get('type') == 'grouplist']
@@ -2309,8 +2312,20 @@ class PhoneHubs(unittest.TestCase):
         self.assertEqual(row.findall('ondown')[-1].text, '15002')      # the last choice is the row itself: Down never wraps round to the hero (PC #102)
         first = [n for n in root.iter('control') if n.get('id') == '15001'][0]
         ups = first.findall('onup')
-        self.assertEqual((ups[-2].get('condition'), ups[-2].text), ('Integer.IsGreater(Container(14000).NumItems,0)', '14001'))   # the hero's Play button when the hero has items
+        self.assertEqual((ups[-3].get('condition'), ups[-3].text), ('Integer.IsGreater(Container(14000).NumItems,0)', '14001'))   # the hero's Play button when the hero has items
+        self.assertEqual((ups[-2].get('condition'), ups[-2].text), ('String.IsEmpty(Window(Home).Property(Windows.WheelNow))', '102'))   # else the arrow key goes to the Movies tab (owner 2026-12-22), but not for a wheel notch
         self.assertEqual((ups[-1].get('condition'), ups[-1].text), (None, '15001'))                                                # else it stays on the row: Up never reaches the tab bar from the page (the wheel is Up) and never dead-ends on a hidden button
+
+    def test_arrow_key_up_from_the_hero_reaches_the_tab_but_a_wheel_notch_does_not(self):
+        root = ET.fromstring(ui.home_xml())
+        for hero, tab in (('4001', '101'), ('4002', '101'), ('14001', '102'), ('14002', '102'), ('24001', '104'), ('24002', '104')):
+            node = [n for n in root.iter('control') if n.get('id') == hero][0]
+            ups = node.findall('onup')
+            self.assertEqual([(u.get('condition'), u.text) for u in ups][-2:],
+                             [('String.IsEmpty(Window(Home).Property(Windows.WheelNow))', tab), (None, hero)], hero)
+        feel = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/input_feel.py').read_text(encoding='utf-8')
+        self.assertIn("WHEEL_NOW = 'Windows.WheelNow'", feel)
+        self.assertGreaterEqual(feel.count('wheel_now()'), 2)      # a wheel notch and a touch swipe both mark the next Up as not a key
 
     def test_tab_buttons_switch_the_hub_like_the_phone(self):
         xml = ui.home_xml()
@@ -3023,6 +3038,11 @@ class WindowsNotifications(unittest.TestCase):
         for key in ('count.all', 'count.general', 'count.downloads', 'count.problems', 'live.count'):
             self.assertIn('Window().Property(%s)' % key, out)
         self.assertEqual(noticepage.place(out) if noticepage.MARK not in out else out, out)
+        clear = root.find(".//control[@id='9002']")
+        self.assertEqual((clear.findtext('ondown'), clear.findtext('onleft')), ('9300', '9101'))     # Down reaches the list even when the phone's card targets are hidden
+        self.assertIn('pill_72.png', out.split("Control.HasFocus(9002)")[0][-400:])     # the blue ring: a pill 4 px larger than the button, behind it
+        self.assertEqual(clear.findtext('focusedcolor'), 'FFFFFFFF')
+        self.assertIsNone(clear.find('animation'))
 
 
 class PreparingBoltCard(unittest.TestCase):

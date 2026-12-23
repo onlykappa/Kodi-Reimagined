@@ -206,7 +206,9 @@ def watch_history():
         text_x = tx + PICK_TILE + 24
         body += p.label(text_x, y + 14, 520, 40, '[B]%s[/B]' % name, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
         body += p.label(text_x, y + 56, 560, 32, '$INFO[Window.Property(wh.%d.sub)]' % n, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
-        body += p.label(inner_l + inner_w - 28 - 260, y + (PICK_ROW - 44) // 2, 260, 44, '[B]$INFO[Window.Property(wh.%d.action)] \u203a[/B]' % n, 'wd_button', p.ACCENT, 'right', '<scroll>false</scroll>')
+        for color, visible in ((p.ACCENT, '!String.IsEqual(Window.Property(wh.%d.done),true)' % n), (p.GREEN, 'String.IsEqual(Window.Property(wh.%d.done),true)' % n)):     # signed in: the word turns green, as on the picker
+            body += p.label(inner_l + inner_w - 28 - 260, y + (PICK_ROW - 44) // 2, 260, 44, '[B]$INFO[Window.Property(wh.%d.action)] \u203a[/B]' % n, 'wd_button', color, 'right',
+                            '<scroll>false</scroll><visible>%s</visible>' % visible)
         body += u.tap(p, WATCH_BASE + n, inner_l, y, inner_w, PICK_ROW)
     cap_w, cap_h = 660, 96
     cap_x, cap_y = (1920 - cap_w) // 2, card_t + PICK_ROW * 2 + 36

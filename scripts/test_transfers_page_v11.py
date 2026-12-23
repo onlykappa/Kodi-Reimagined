@@ -168,9 +168,14 @@ class Buttons(unittest.TestCase):
         part = os.path.join(self.top, 'a.mkv.part')
         open(part, 'wb').write(b'x')
         pc_downloads.update(self.inner, job_id, part=part)
+        import notices
+        wording = pc_downloads.label(pc_downloads.get(self.inner, job_id))
+        notices.add(self.top, 'download', 'Saving to This PC', wording + ' \u00b7 It is in Library when it finishes')
+        notices.add(self.top, 'download', 'Saving to This PC', 'Other \u00b7 It is in Library when it finishes')
         job = self.model()['jobs'][0]
         self.assertTrue(transfer_rows.cancel(self.top, job))
         self.assertFalse(os.path.exists(part))
+        self.assertEqual([i['text'] for i in notices.load(self.top)], ['Other \u00b7 It is in Library when it finishes'])      # a cancelled download's "Saving" row goes, another's stays
         self.assertEqual(self.model()['jobs'], [])
         row = transfer_rows.history(self.top)[0]
         self.assertEqual((row['status'], row['action']), ('Cancelled', 'Retry'))

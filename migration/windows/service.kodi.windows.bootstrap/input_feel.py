@@ -149,6 +149,8 @@ class TouchSwipe:
         return None
 
 
+WHEEL_NOW = 'Windows.WheelNow'   # Window(Home) property: set while a wheel notch or a touch swipe may still arrive as Up / Down, so Up from the top of Home stays put (ui/home.keyup); the arrow key goes to the tabs
+WHEEL_HOLD = 0.6
 POINTER_LIVE = 'Windows.PointerLive'   # Window(Home) property: the pointer has really moved since this show page opened (ui/show.py mouse_door)
 SHOW_OPEN = 'Window.IsActive(videos) + [Container.Content(seasons) | Container.Content(episodes)]'
 
@@ -251,6 +253,13 @@ def run(xbmc, monitor, log):
     actions = queue.Queue()
     pending = []
     wheel, touch = WheelFilter(), TouchSwipe(pending)
+    import xbmcgui
+    wheel_window = xbmcgui.Window(10000)
+    wheel_at = [0.0]
+
+    def wheel_now():
+        wheel_at[0] = time.perf_counter()
+        wheel_window.setProperty(WHEEL_NOW, '1')
     state = {'blocked': False, 'home': False, 'stop_tap': False, 'touch_at': 0.0, 'bar_x': None}
     scroll = touch_scroll.HomeTouch()
     counts = {'wheel_in': 0, 'wheel_out': 0, 'taps': 0, 'drags': 0}
@@ -293,6 +302,7 @@ def run(xbmc, monitor, log):
                         if wparam == WM_MOUSEWHEEL and not touch_event(m.extra):
                             delta = ctypes.c_short(m.data >> 16).value
                             counts['wheel_in'] += 1
+                            wheel_now()
                             if state['home'] and abs(delta) < WHEEL_DELTA:
                                 # Owner 2026-12-20 ("its kinda laggy when i swipe"): on Home and the show page the trackpad scrolls the page smoothly, as a finger does,
                                 # instead of one row per STEP. A real mouse notch still passes.
@@ -326,6 +336,7 @@ def run(xbmc, monitor, log):
                             else:
                                 verdict = 'pass'
                             while pending:
+                                wheel_now()
                                 actions.put(pending.pop(0))
                             if isinstance(verdict, tuple):
                                 actions.put(verdict)
@@ -394,6 +405,12 @@ def run(xbmc, monitor, log):
                     window.setProperty(POINTER_LIVE, '1')
                 elif changed is False:
                     window.clearProperty(POINTER_LIVE)
+            except Exception:
+                pass
+            try:
+                if wheel_at[0] and time.perf_counter() - wheel_at[0] > WHEEL_HOLD:
+                    wheel_at[0] = 0.0
+                    window.clearProperty(WHEEL_NOW)
             except Exception:
                 pass
             try:

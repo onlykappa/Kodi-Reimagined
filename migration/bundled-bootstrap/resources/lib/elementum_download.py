@@ -205,7 +205,8 @@ def download_each(episodes,start,wait,get=None,per_episode=300):
 
 # --- already downloaded? (owner, build 152: check for duplicates before downloading) -----------------------------
 def where(copy):
- return 'on this iPhone' if (copy or {}).get('source')=='local' else 'on Google Drive'
+ import device_words
+ return 'on '+device_words.this_device() if (copy or {}).get('source')=='local' else 'on Google Drive'
 
 def mark_owned(labels,owned):
  """Episode chooser labels with the ones already downloaded marked."""

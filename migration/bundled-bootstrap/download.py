@@ -31,7 +31,8 @@ def run():
   values.setdefault('title',(tag.getTVShowTitle() if kind in ('episode','season','tvshow') else '') or tag.getTitle())
   values.setdefault('year',str(tag.getYear() or ''))
  else:kind=args.get('kind','')
- dialog=xbmcgui.Dialog()
+ import win_dialogs
+ dialog=win_dialogs.wrap(xbmcgui.Dialog())      # Windows: the approved confirm and notice card for yesno() and ok() (board download-4)
  import busy_hold
  def waiting(on):
   """The loading circle stays until the episode list (or the engine) is ready: the watchdog that closes a circle nobody lowers (busy_watchdog.py) leaves it alone while this holds it (owner, 2026-11-30)."""
@@ -45,8 +46,22 @@ def run():
  if not tmdb:xbmc.log('Kodi iOS download: no TMDb id (kind %s, listitem %s, path %r, arguments %s)'%(kind,item is not None,path[:120],sorted(args)),xbmc.LOGWARNING)
  if not tmdb:dialog.ok('Download','This item has no TMDb id, so Elementum cannot look it up.');return
  if kind=='tvshow':
-  # ISSUE-162: the iPhone keyboard, not the skin's number pad.
-  season=(dialog.input('Download which season?',season or '1',type=xbmcgui.INPUT_ALPHANUM) or '').strip()
+  import win_download_flow
+  poster=win_download_flow.poster_for(xbmc,tmdb,values.get('title',''))
+  def owned_count(number,total):
+   if not total or total>60:return 0
+   return sum(1 for n in range(1,total+1) if owned_copy('episode',values.get('title',''),'',str(number),n,cloud='cached'))
+  if os.name=='nt':waiting(True)
+  try:chosen_season=win_download_flow.pick_season(xbmc,values.get('title') or 'Download',tmdb,poster,owned_count)     # Windows, board download-1
+  finally:
+   if os.name=='nt':waiting(False)
+  if chosen_season==win_download_flow.CANCEL:return
+  if chosen_season:season=chosen_season
+  elif os.name=='nt':
+   dialog.ok('Download','The seasons could not be loaded. Check your internet and try again.');return     # never the stock input box on Windows: the board-4 notice card
+  else:
+   # ISSUE-162: the iPhone keyboard, not the skin's number pad (and the fallback when the season card cannot be used).
+   season=(dialog.input('Download which season?',season or '1',type=xbmcgui.INPUT_ALPHANUM) or '').strip()
   if not season or not season.isdigit():return
   kind='season'
  if kind in ('season','episode') and not season:dialog.ok('Download','Could not tell which season this is.');return
@@ -61,6 +76,7 @@ def run():
    pick=choice_sheet.choose({'heading':values.get('title') or 'Download','sub':'Season %s'%season,'rows':[{'label':n.replace('[B]','').replace('[/B]',''),'detail':d} for n,d in rows]},xbmcgui=xbmcgui)
   except Exception as error:
    xbmc.log('Kodi iOS download: season sheet unavailable (%s)'%type(error).__name__,xbmc.LOGWARNING)
+   if os.name=='nt':dialog.ok('Download','This could not be shown. Try again in a moment.');return
    pick=dialog.select(heading,[xbmcgui.ListItem(label=n,label2=d) for n,d in rows])
   if pick<0:return
  engine_missing=False
@@ -82,7 +98,12 @@ def run():
   try:return owned_copy(k,title,year if k=='movie' else '',s,e)
   finally:xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
  def again(name,copy):
-  return dialog.yesno('Already downloaded','%s is already downloaded %s. Download it again?'%(name,dl.where(copy)),nolabel='Cancel',yeslabel='Download again')
+  # A copy on Google Drive does not stop a download to This PC (the approved sheet): when the saved place is This PC the button says so.
+  try:
+   import download_route
+   to_pc=download_route.read()=='pc' and (copy or {}).get('source')!='local'
+  except Exception:to_pc=False
+  return dialog.yesno('Already downloaded','%s is already downloaded %s. %s'%(name,dl.where(copy),'Download it to This PC as well?' if to_pc else 'Download it again?'),nolabel='Cancel',yeslabel='Download to This PC' if to_pc else 'Download again')
  if kind=='movie':
   copy=check('movie')
   if copy and not again('%s%s'%(title,' (%s)'%year if year else ''),copy):return
@@ -149,16 +170,24 @@ def run():
    # its own busy ring and, on a miss, a live Google Drive lookup. The marks on the list now come from the phone's files and the saved Drive listing only (no network, no ring); the
    # strict check runs below for the episodes actually picked.
    quick=lambda n:False if args.get('replace')=='1' else bool(owned_copy('episode',title,'',season,n,cloud='cached'))
-   owned=[quick(n) for n,label in choices]
+   import win_download_flow
+   card,owned=win_download_flow.pick_episodes_loading(xbmc,values.get('title') or 'Download',season,choices,quick,win_download_flow.poster_for(xbmc,tmdb,values.get('title') or title))   # Windows, board download-3: one page for one or many
+   if card==win_download_flow.CANCEL:return
+   if owned is None:owned=[quick(n) for n,label in choices]
    labels=dl.mark_owned([label for n,label in choices],owned)
-   pick=dialog.select('Season %s: which episode?'%season,labels+['Several episodes...'])
-   xbmc.log('Kodi iOS download: season %s episode list, picked %s'%(season,pick),xbmc.LOGINFO)
-   if pick<0:return
-   if pick<len(choices):chosen=[pick]
+   if card is not None:
+    chosen=card;xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
+   elif os.name=='nt':
+    dialog.ok('Download','The episodes could not be loaded. Check your internet and try again.');return
    else:
-    chosen=dialog.multiselect('Season %s: tick the episodes'%season,labels) or []
-    xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
-    if not chosen:dialog.ok('Download','No episode was ticked. Tap an episode to tick it, then OK.');return
+    pick=dialog.select('Season %s: which episode?'%season,labels+['Several episodes...'])
+    xbmc.log('Kodi iOS download: season %s episode list, picked %s'%(season,pick),xbmc.LOGINFO)
+    if pick<0:return
+    if pick<len(choices):chosen=[pick]
+    else:
+     chosen=dialog.multiselect('Season %s: tick the episodes'%season,labels) or []
+     xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
+     if not chosen:dialog.ok('Download','No episode was ticked. Tap an episode to tick it, then OK.');return
    for i in chosen:
     if not owned[i] and check('episode',season,choices[i][0]):owned[i]=True   # the strict check, for the picked episodes only
    again_chosen=[i for i in chosen if owned[i]]
@@ -193,6 +222,8 @@ def run():
    if numbers:break
   owned={n for n in numbers if check('episode',season,n)}
   question=dl.season_question(season,len(owned),len(numbers)) if numbers else None
+  import own_download
+  if question and own_download.enabled() and len(owned)<len(numbers):question=None      # the app's own route skips the episodes already here and downloads the rest: no "Elementum downloads the whole season" question
   if question and not dialog.yesno(question[0],question[1],nolabel='Cancel',yeslabel='Download'):return
   again=bool(question)      # build 1082 log 9554172b: "Download the season again?" was answered yes, then "already downloaded or queued" ended it with no picker
   import season_sources,xbmcvfs
@@ -205,7 +236,7 @@ def run():
    dialog.ok('Download season','No aired episodes could be verified for this season. Try refreshing the show.');return
   # Owner (2026-11-12): a season is always built from single episodes at the quality picked, never a ready-made pack
   # (season-pack-mockups boards B, C, D; season_sources.build).
-  home.setProperty('IOSSeason.Poster',xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))
+  home.setProperty('IOSSeason.Poster',__import__('win_download_flow').poster_for(xbmc,tmdb,title) if os.name=='nt' else (xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)')))
   try:
    import own_download
    if own_download.enabled() and own_download.start_season({'type':'episode','title':title,'year':year,'tmdb':tmdb,'season':season},numbers,owned):return
@@ -282,10 +313,15 @@ def rest_of_season(xbmc,xbmcgui,dialog,home,title,season,numbers,owned,start_epi
 def main():
  # Owner (build-127): after picking episodes nothing happened. Every step is logged and a failure is shown, never
  # a silent stop.
- import traceback,xbmc,xbmcgui
- try:run()
- except Exception as error:
-  xbmc.log('Kodi iOS download failed: %s\n%s'%(error,traceback.format_exc()),xbmc.LOGERROR)
-  xbmcgui.Dialog().ok('Download','Download could not start: %s'%error)
+ import traceback,xbmc,xbmcgui,win_dialogs
+ for attempt in (1,2):
+  try:run();return
+  except Exception as error:
+   xbmc.log('Kodi iOS download failed: %s\n%s'%(error,traceback.format_exc()),xbmc.LOGERROR)
+   dialog=win_dialogs.wrap(xbmcgui.Dialog())
+   if hasattr(dialog,'retry'):      # Windows (board download-4, screen 3): Try again is offered once
+    if attempt==1 and dialog.retry('Download','Download could not start. Check your internet and try again.'):continue
+    return
+   dialog.ok('Download','Download could not start: %s'%error);return
 
 if __name__=='__main__':main()
