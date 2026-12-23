@@ -367,6 +367,90 @@ class BetaOneFixes(unittest.TestCase):
         self.assertIn('except Exception', fill)
 
 
+def kodi_condition(text, atom):
+    """Evaluate a Kodi boolean the way Kodi does: '!' binds to the one term after it, '+' is and, '|' is or, [ ] group. atom(name) answers one test."""
+    tokens = re.findall(r'\[|\]|\+|\||!|[A-Za-z][\w.]*(?:\((?:[^()]|\([^()]*\))*\))?', text)
+    pos = [0]
+
+    def peek():
+        return tokens[pos[0]] if pos[0] < len(tokens) else None
+
+    def take():
+        pos[0] += 1
+        return tokens[pos[0] - 1]
+
+    def term():
+        token = take()
+        if token == '!':
+            return not term()
+        if token == '[':
+            value = either()
+            take()
+            return value
+        return atom(token)
+
+    def both():
+        value = term()
+        while peek() == '+':
+            take()
+            value = term() and value
+        return value
+
+    def either():
+        value = both()
+        while peek() == '|':
+            take()
+            value = both() or value
+        return value
+    return either()
+
+
+class RowLabels(unittest.TestCase):
+    """Beta 1: rows with a value at the right drew only the value (Display, TV guide "Not yet", Music folders "Coming soon"). The name and the value both show."""
+
+    def shown(self, kind, label2):
+        layout = ET.fromstring(setpage.page().split('\n', 1)[1]).find(".//control[@id='%d']/itemlayout" % setpage.SETTINGS)
+
+        def atom(name):
+            found = re.match(r'String\.IsEqual\(ListItem\.Property\(kind\),(\w+)\)', name)
+            if found:
+                return found.group(1) == kind
+            if name == 'String.IsEmpty(ListItem.Label2)':
+                return not label2
+            return False
+
+        def visible(node, parents):
+            return all(kodi_condition(v.text, atom) for n in parents + [node] for v in n.findall('visible'))
+        words = set()
+
+        def walk(node, parents):
+            for child in node.findall('control'):
+                if not visible(child, parents):
+                    continue
+                if child.get('type') == 'label':
+                    words.add(child.findtext('label'))
+                walk(child, parents + [child])
+        walk(layout, [])
+        return words
+
+    def test_the_condition_reader(self):
+        self.assertTrue(kodi_condition('!A + B', lambda n: n == 'B'))
+        self.assertFalse(kodi_condition('![A + B]', lambda n: True))
+        self.assertTrue(kodi_condition('A | B + C', lambda n: n == 'A'))
+
+    def test_a_value_row_shows_its_name_and_its_value(self):
+        for kind in ('value', 'info', 'action'):
+            words = self.shown(kind, 'Full screen')
+            self.assertIn('$INFO[ListItem.Label]', words, kind)
+            self.assertIn('$INFO[ListItem.Label2]', words, kind)
+
+    def test_a_switch_shows_its_name(self):
+        self.assertIn('$INFO[ListItem.Label]', self.shown('switch', ''))
+
+    def test_a_long_info_line_without_a_value_runs_across(self):
+        self.assertEqual(self.shown('info', ''), {'$INFO[ListItem.Label]', '$INFO[ListItem.Label2]'})
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 
