@@ -156,11 +156,11 @@ def place(page_xml):
         clear.find('focusedcolor').text = 'FFFFFFFF'
         for node in clear.findall('animation'):
             clear.remove(node)                             # the 70% dim on focus made it fainter still
-        ring = ET.fromstring('<control type="image"><left>1612</left><top>40</top><width>200</width><height>64</height><texture border="31" colordiffuse="FF0A84FF">%sqc_box_line.png</texture>'
-                             '<visible>Control.HasFocus(9002)</visible></control>' % MEDIA)     # the app's standard blue focus ring (what dpad.ring draws on buttons with no look of their own)
+        ring = ET.fromstring('<control type="image"><left>1608</left><top>36</top><width>208</width><height>72</height><texture border="32" colordiffuse="FF0A84FF">%spill_72.png</texture>'
+                             '<visible>Control.HasFocus(9002)</visible></control>' % MEDIA)     # the app's blue focus ring: a blue pill 4 px larger than the button, drawn behind it (qc_box_line.png pinched into a lens at this height)
         for parent in column.iter():
             if clear in list(parent):
-                parent.insert(list(parent).index(clear) + 1, ring)
+                parent.insert(list(parent).index(clear), ring)
                 break
         for tag, value in (('ondown', '9300'), ('onleft', '9101')):   # the phone's targets are cards that are often hidden, so Down went nowhere
             node = clear.find(tag)
