@@ -70,12 +70,15 @@ def page():
                     '<aligny>top</aligny><wrapmultiline>true</wrapmultiline>') + '</control>')
     body = (_section('Accounts') + ''.join(account(n) for n in range(1, sp.DRIVE_SLOTS + 1)) + add + _spacer(30) + _section('Downloads', True) + dl + note + _spacer(120))
     shell = ('<control type="grouplist" id="9300"><left>%d</left><top>180</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation><itemgap>0</itemgap>'
-             '<usecontrolcoords>true</usecontrolcoords>%s</control>' % (MARGIN, W, body))
+             '<usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>' % (MARGIN, W, body))
     arrow = p.nav_button(9001, MARGIN - 18, 40, 'chevron-left.png', [('', 'Close')], '<ondown>9611</ondown>')
     title = p.label(MARGIN + 100, 40, 900, 108, 'Google Drive', 'wd_page', p.WHITE, 'left')
     body_xml = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG) + shell + title + arrow
     root = ET.fromstring('<window><defaultcontrol always="true">9611</defaultcontrol><animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>'
                          '<controls>%s</controls></window>' % body_xml)
+    first = root.find(".//control[@id='9611']")      # Up from the first row reaches Back by its own onup too (the list's alone was not enough on the PC)
+    if first is not None and first.find('onup') is None:
+        ET.SubElement(first, 'onup').text = '9001'
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi-iOS player controls: Google Drive accounts page, desktop -->\n' + ET.tostring(root, encoding='unicode') + '\n'
 
 
