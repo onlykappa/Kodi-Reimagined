@@ -8,6 +8,8 @@ import os
 import tempfile
 import time
 
+import download_fallback
+
 NAME = 'pm-transfers.json'
 DONE = ('finished', 'seeding')
 FAILED = ('error', 'timeout', 'banned', 'deleted')
@@ -45,13 +47,16 @@ def label(job):
     return '%s%s' % (job.get('title') or 'Download', ' \u00b7 S%02d E%02d' % (int(s), int(e)) if str(s).isdigit() and str(e).isdigit() else '')
 
 
-def add(profile, transfer, kind, title, season='', episode='', now=None, digest='', service='Premiumize'):
+def add(profile, transfer, kind, title, season='', episode='', now=None, digest='', service='Premiumize', alternates=None, name='', source=1):
     """Remember one sent transfer so its progress can be shown. A transfer without an id is not tracked (nothing to ask about). `digest` (the torrent's info hash) lets History send it again."""
     if not transfer:
         return None
     data = load(profile)
     job = {'id': str(transfer), 'kind': kind, 'title': title, 'season': str(season or ''), 'episode': str(episode or ''), 'status': 'running', 'percent': 0,
            'at': time.time() if now is None else now, 'digest': str(digest or ''), 'service': service}
+    job['moved'] = job['at']                  # when its progress last changed (a transfer that stands still for download_fallback.STALL seconds is given up)
+    if isinstance(alternates, list):          # own_download: the next-best sources, tried when this one fails or stands still
+        job['alternates'], job['source'], job['name'] = list(alternates), int(source or 1), str(name or '')
     data['jobs'] = [j for j in data['jobs'] if j.get('id') != job['id']] + [job]
     data['jobs'] = data['jobs'][-KEEP:]
     _save(profile, data)
@@ -62,7 +67,28 @@ def open_jobs(data):
     return [j for j in data['jobs'] if j.get('status') == 'running']
 
 
-def poll(profile, call):
+def _next_source(job, call, send, now):
+    """This transfer failed or stood still: Premiumize is asked to delete it, then the next source is sent. Returns True when it was sent (the job now carries the new transfer id and
+    source), False when there is no source left or none could be sent."""
+    try:
+        call('POST', '/api/transfer/delete', {'id': job['id']})      # a dead transfer is not left in the account
+    except Exception:
+        pass
+    while True:
+        nxt = download_fallback.advance(job)
+        if nxt is None or send is None:
+            return False
+        try:
+            sent = send(str(nxt.get('torrent_hash') or ''), job.get('kind', 'movie'), job.get('title', ''))
+        except Exception:
+            continue                       # this alternate could not even be sent: the next one is tried
+        if not sent or not sent.get('transfer'):
+            continue
+        job.update(id=str(sent['transfer']), status='running', percent=0, moved=now, at=now, digest=str(nxt.get('torrent_hash') or ''), name=str(nxt.get('name') or ''), note='')
+        return True
+
+
+def poll(profile, call, send=None, now=None):
     """One look at Premiumize for the open transfers. `call('GET', path)` answers the parsed JSON. Returns the jobs that ended on this look as [(job, 'done' | 'failed')].
     A transfer Premiumize no longer lists is dropped quietly (cleared or deleted there); an answer that cannot be had changes nothing."""
     data = load(profile)
@@ -73,6 +99,7 @@ def poll(profile, call):
     except Exception:
         return []
     ended = []
+    now = time.time() if now is None else now
     for job in open_jobs(data):
         t = listed.get(job['id'])
         if t is None:
@@ -83,8 +110,18 @@ def poll(profile, call):
             percent = int(round(float(t.get('progress') or 0) * 100))
         except (TypeError, ValueError):
             percent = 0
+        if percent != job.get('percent') or not job.get('moved'):
+            job['moved'] = now
         job['percent'] = max(0, min(100, percent))
         job['note'] = str(t.get('message') or '')
+        fallback = download_fallback.enabled(job)
+        if status not in DONE and fallback and ((status in FAILED and status != 'deleted') or now - float(job.get('moved') or now) >= download_fallback.STALL):
+            if _next_source(job, call, send, now):
+                ended.append((job, 'switched'))
+                continue
+            job.update(status='failed', ended=now, error=download_fallback.FAILED_TEXT)
+            ended.append((job, 'failed'))
+            continue
         if status in DONE:
             job.update(status='done', percent=100, ended=time.time())
             ended.append((job, 'done'))
@@ -132,7 +169,8 @@ def active_rows(profile):
     for job in open_jobs(load(profile)):
         percent = int(job.get('percent') or 0)
         line = 'Sending to Premiumize cloud \u00b7 %d%%' % percent if percent else 'Sending to Premiumize cloud'
+        trying = download_fallback.trying(job)
         out.append({'id': 'pm:' + job['id'], 'title': label(job), 'progress': percent, 'paused': False, 'sent': 0, 'total': 0, 'rate': 0, 'eta_s': 0,
-                    'line': line, 'speed': 'Premiumize is fetching it', 'peer_line': line,
+                    'line': trying or line, 'speed': 'Premiumize is fetching it', 'peer_line': ' \u00b7 '.join(x for x in (trying, line) if x), 'trying': trying,
                     'dest': 'premiumize', 'service': job.get('service') or 'Premiumize', 'cloud': True, 'can_pause': False})
     return out

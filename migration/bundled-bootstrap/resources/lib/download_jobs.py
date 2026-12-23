@@ -14,13 +14,13 @@ def local_rows(profile):
     out = []
     try:
         import premiumize_transfers
-        out.extend(dict(r, step='Sending to Premiumize cloud') for r in premiumize_transfers.active_rows(folder))
+        out.extend(dict(r, step=r.get('trying') or 'Sending to Premiumize cloud') for r in premiumize_transfers.active_rows(folder))
     except Exception:
         pass
     if os.name == 'nt':
         try:
             import pc_downloads
-            out.extend(dict(r, step='Saving to This PC') for r in pc_downloads.active_rows(folder))
+            out.extend(dict(r, step=r.get('trying') or 'Saving to This PC') for r in pc_downloads.active_rows(folder))
         except Exception:
             pass
     return out

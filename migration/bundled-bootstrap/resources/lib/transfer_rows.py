@@ -127,7 +127,7 @@ def describe(job, now=None):
     elif queued:
         words = job.get('line') or 'Waiting for a free slot'
     elif cloud:
-        words = 'Premiumize is fetching it'
+        words = job.get('trying') or 'Premiumize is fetching it'      # "Trying another source (2 of 3)" while a fallback source is sent
     else:
         words = job.get('line') or ''
     extra = words if (paused or queued or cloud) else ''
@@ -135,7 +135,7 @@ def describe(job, now=None):
         extra = '%s left' % left
     return {
         'key': job.get('id') or job.get('hash') or job.get('name') or job.get('title'),
-        'title': job.get('title', ''), 'kind': job.get('kind'), 'dest': dest, 'dest_name': name,
+        'title': job.get('title', ''), 'kind': job.get('kind'), 'dest': dest, 'dest_name': name, 'poster': str(job.get('poster') or ''),
         'tint': card_tint, 'row_tint': row_tint, 'service': service,
         'where': verb + (' \u00b7 from %s' % service if service and dest in ('pc', 'device', 'drive') else ''),
         'state': state, 'paused': paused, 'queued': queued, 'cloud': cloud,

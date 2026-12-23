@@ -362,7 +362,7 @@ def uploads(profile):
    rate=float(d.get('rate') or 0);eta=prepare_downloads.eta_text(d.get('eta_s') or 0)
    speed='%.1f MB/s'%(rate/1024**2) if rate else ''
    if d.get('stage')=='fetching':
-    line='AllDebrid is fetching it · %d%%'%progress;short=line
+    line=(__import__('download_fallback').words({'source':d.get('source')},'AllDebrid is fetching it')+' · %d%%'%progress);short=line
    else:
     line='  ·  '.join(x for x in ('%d%%'%progress,'%s of %s'%(size_text(d.get('sent',0)),size_text(d['total'])),speed,eta) if x)
     short=' · '.join(x for x in ('%d%%'%progress,speed,eta) if x)

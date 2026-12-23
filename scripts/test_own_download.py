@@ -311,8 +311,9 @@ class Glue(unittest.TestCase):
         self.assertEqual(len(debrid_drive.load(self.tmp.name)['jobs']), 1)
         self.assertEqual(self.told[0][0], 'Queued for Google Drive')
 
-    def test_no_source_or_no_service_carries_on_with_elementum_and_still_closes_the_card(self):
-        self.assertFalse(d.start_one({'type': 'movie'}, self.deps(lambda r: [], request=movie())))
+    def test_no_service_carries_on_with_elementum_and_still_closes_the_card(self):
+        # nothing found WITH a service signed in is handled by the blank card (scripts/test_download_fallback.py), no longer by this hand-back
+        self.assertFalse(d.start_one({'type': 'movie'}, self.deps(lambda r: [], request=movie(), pool=[])))
         self.assertFalse(d.start_one({'type': 'movie'}, self.deps(lambda r: [row('a', '1080p', 3)], request=movie(), pool=[])))
         self.assertEqual(self.closed, [1, 1])
 
@@ -339,8 +340,8 @@ class Glue(unittest.TestCase):
         self.assertEqual(self.told, [('Show season 1', '2 episodes queued in 1080p \u00b7 not found yet: E03')])
         self.assertEqual(self.closed, [1])
 
-    def test_a_season_with_nothing_hands_back_to_elementum(self):
-        deps = self.deps(lambda r: [], request_for=episode)
+    def test_a_season_with_nothing_and_no_service_hands_back_to_elementum(self):
+        deps = self.deps(lambda r: [], request_for=episode, pool=[])
         self.assertFalse(d.start_season({'title': 'Show', 'season': '1', 'tmdb': '1399'}, [1, 2], deps=deps))
 
     def test_an_episode_whose_request_cannot_be_built_is_left_out_not_fatal(self):

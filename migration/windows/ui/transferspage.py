@@ -45,15 +45,17 @@ def _header(title, cond):
 
 def _capsule(ident, x, y, w, h, label, colour, cond, slide=0, slide_cond=''):
     move = ('<animation type="conditional" condition="%s" effect="slide" start="0,0" end="-%d,0" time="0">Conditional</animation>' % (slide_cond, slide)) if slide else ''
-    body = (p.image(x, y, w, h, p.MEDIA + 'pill_96.png', u.SURF2, '', border=48) + p.label(x, y, w, h, label, 'wd_caption', colour, 'center', '<scroll>false</scroll>') +
+    body = (p.image(x, y, w, h, p.MEDIA + 'pill_%d.png' % h, u.SURF2, '', border=h // 2) + p.label(x, y, w, h, label, 'wd_caption', colour, 'center', '<scroll>false</scroll>') +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label>'
-            '<texturefocus border="48" colordiffuse="33FFFFFF">%spill_96.png</texturefocus><texturenofocus /></control>' % (ident, x, y, w, h, p.MEDIA))
+            '<texturefocus border="%d" colordiffuse="33FFFFFF">%spill_%d.png</texturefocus><texturenofocus /></control>' % (ident, x, y, w, h, h // 2, p.MEDIA, h))
     return '<control type="group"><visible>%s</visible>%s%s</control>' % (cond, move, body)
 
 
 def top_card():
     c = p.image(0, 0, W, CARD_H, p.MEDIA + 'row_only.png', p.SURFACE, border=43)
-    c += p.surface(PAD, PAD, 112, 112, 'r27.png', P('tint'), 27)
+    c += (p.surface(PAD, PAD, 112, 112, 'r27.png', 'FF2C2C2E', 27, '<visible>%s</visible>' % u.neg(u.has('poster'))) +
+          p.icon(PAD + 26, PAD + 26, 60, p.ICONS + 'film.png', p.GREY, '<visible>%s</visible>' % u.neg(u.has('poster'))) +
+          p.image(PAD + 19, PAD, 75, 112, P('poster'), p.WHITE, '<visible>%s</visible>' % u.has('poster'), '>keep'))
     c += p.label(172, 20, 700, 52, P('title'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
     c += p.label(880, 20, 220, 52, P('size.chip'), 'wd_caption', p.ACCENT, 'right', '<scroll>false</scroll>')
     c += p.label(172, 72, 930, 40, P('dest.line'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
@@ -61,7 +63,7 @@ def top_card():
     c += ('<control type="grouplist"><left>%d</left><top>150</top><width>1070</width><height>96</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
           '<usecontrolcoords>true</usecontrolcoords>' % PAD +
           '<control type="label"><width>auto</width><scroll>false</scroll><height>96</height><font>wd_page</font><textcolor>%s</textcolor><label>%s</label></control>' % (p.WHITE, P('number')) +
-          '<control type="label"><width>auto</width><scroll>false</scroll><height>76</height><top>14</top><font>wd_button</font><textcolor>%s</textcolor><aligny>bottom</aligny><label>%s</label></control>' % (p.GREY, P('units')) +
+          '<control type="label"><width>auto</width><scroll>false</scroll><height>76</height><top>34</top><font>wd_button</font><textcolor>%s</textcolor><aligny>bottom</aligny><label>%s</label></control>' % (p.GREY, P('units')) +
           '</control>')
     x = PAD
     for value, title, cw in (('pct.text', 'done', 170), ('done.text', 'downloaded', 420), ('left.text', 'left', 240), ('peak', 'peak', 240)):
@@ -72,7 +74,7 @@ def top_card():
     gx, gy, gw, gh = 1150, 26, 480, 210
     has_graph = u.has('graph')
     c += p.image(gx, gy, gw, gh, P('graph'), p.WHITE, '<visible>%s</visible>' % has_graph, '>stretch')
-    axis = ''.join(p.label(gx + gw + 10, gy + round(gh * g) - 18, 80, 36, P('axis%d' % i), 'wd_caption', p.DIM, 'left', '<scroll>false</scroll>') for i, g in enumerate((.25, .5, .75)))
+    axis = ''.join(p.label(gx + gw + 26, gy + round(gh * g) - 18, 80, 36, P('axis%d' % i), 'wd_caption', p.DIM, 'left', '<scroll>false</scroll>') for i, g in enumerate((.25, .5, .75)))
     axis += p.label(gx, gy + gh + 4, 260, 32, P('from'), 'wd_caption', p.DIM, 'left', '<scroll>false</scroll>') + p.label(gx + gw - 200, gy + gh + 4, 200, 32, 'now', 'wd_caption', p.DIM, 'right', '<scroll>false</scroll>')
     c += '<control type="group"><visible>%s</visible>%s</control>' % (has_graph, axis)
     c += p.label(gx, gy, gw, gh, P('wait'), 'wd_caption', p.GREY, 'center', '<scroll>false</scroll><wrapmultiline>true</wrapmultiline><visible>%s</visible>' % u.neg(has_graph))
@@ -127,19 +129,19 @@ def history_row(n):
 
 
 def tabs():
-    x0, y, tw, th = 1920 - MARGIN - 2 * 210 - 12, 44, 210, 60
+    x0, y, tw, th = 1920 - MARGIN - 2 * 210 - 12, 44, 210, 56
     out = ''
     for i, (name, on) in enumerate((('Running', tp.RUN), ('History', tp.HIST))):
         x = x0 + i * (tw + 12)
-        out += p.image(x, y, tw, th, p.MEDIA + 'pill_96.png', p.WHITE, '<visible>%s</visible>' % on, border=48)
-        out += p.image(x, y, tw, th, p.MEDIA + 'pill_96.png', u.SURF2, '<visible>%s</visible>' % u.neg(on), border=48)
+        out += p.image(x, y, tw, th, p.MEDIA + 'pill_56.png', p.WHITE, '<visible>%s</visible>' % on, border=28)
+        out += p.image(x, y, tw, th, p.MEDIA + 'pill_56.png', u.SURF2, '<visible>%s</visible>' % u.neg(on), border=28)
         out += p.label(x, y, tw, th, name, 'wd_caption', 'FF000000', 'center', '<scroll>false</scroll><visible>%s</visible>' % on)
         out += p.label(x, y, tw, th, name, 'wd_caption', p.WHITE, 'center', '<scroll>false</scroll><visible>%s</visible>' % u.neg(on))
     nav = {tp.TAB_RUN: '<onleft>%d</onleft><onright>%d</onright><ondown>%d</ondown>' % (tp.BACK, tp.TAB_HIST, tp.LIST),
            tp.TAB_HIST: '<onleft>%d</onleft><ondown>%d</ondown>' % (tp.TAB_RUN, tp.LIST)}
     for i, ident in enumerate((tp.TAB_RUN, tp.TAB_HIST)):
         out += ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label>'
-                '<texturefocus border="48" colordiffuse="33FFFFFF">%spill_96.png</texturefocus><texturenofocus />%s</control>' % (ident, x0 + i * (tw + 12), y, tw, th, p.MEDIA, nav[ident]))
+                '<texturefocus border="28" colordiffuse="33FFFFFF">%spill_56.png</texturefocus><texturenofocus />%s</control>' % (ident, x0 + i * (tw + 12), y, tw, th, p.MEDIA, nav[ident]))
     return out
 
 

@@ -67,7 +67,7 @@ def page_state(history,now,wanted,queued,model=None,first_seen=None):
   kind=wanted if wanted in live_keys else (max(live_keys,key=rate_of) if live_keys else None)
  else:kind=th.pick(history,wanted,now)
  base=(kind or '').split('.')[0]
- props={k:'' for k in ('kind','tint','title','now','peak','avg','started','from','line','graph','number','units','step','axis0','axis1','axis2','wait','dest.line','size.chip','pct.text','done.text','left.text','can.pause','can.cancel','pause.label')}
+ props={k:'' for k in ('kind','tint','title','now','peak','avg','started','from','line','graph','number','units','step','axis0','axis1','axis2','wait','dest.line','size.chip','pct.text','done.text','left.text','can.pause','can.cancel','pause.label','poster')}
  props['pause.label']='Pause'
  pct=0.0;others=[]
  if kind:
@@ -110,7 +110,8 @@ def page_state(history,now,wanted,queued,model=None,first_seen=None):
   if m is not None:
    d=transfer_rows.describe(m,now)
    props.update({'dest.line':d['where'],'size.chip':d['size_text'],'pct.text':d['pct_text'] or '–','done.text':d['done_text'],'left.text':d['left_text'] or '–',
-                 'can.pause':'true' if d['can_pause'] else '','can.cancel':'true' if d['can_cancel'] else '','pause.label':d['pause_label']})
+                 'can.pause':'true' if d['can_pause'] else '','can.cancel':'true' if d['can_cancel'] else '','pause.label':d['pause_label'],'poster':d.get('poster','')})
+   if not str(props['step']).startswith('Trying'):props['step']=''      # the destination line already says "Saving to This PC"; only a source switch adds a line
    if m.get('state')==work_state.RUNNING:props['tint']=d['tint']
    if d['peak']>0:props['peak']=d['peak_text']
    if d['cloud']:

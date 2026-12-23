@@ -10,6 +10,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import download_fallback
+
 NAME = 'pc-downloads.json'
 TOP = 'Kodi Downloads'
 SECTION = {'movie': 'Movies', 'episode': 'TV Shows'}
@@ -130,8 +132,13 @@ def add(profile, item, request, kind, title, season='', episode='', now=None, se
                 continue
             return dict(job, duplicate=True)
     now = time.time() if now is None else now
+    alternates = item.get('alternates') if isinstance(item, dict) else None
+    if alternates is not None:                 # own_download: the next-best sources, kept small on the job (download_fallback)
+        item = {k: v for k, v in item.items() if k != 'alternates'}
     job = {'id': '%d-%d' % (now * 1000, len(data['jobs'])), 'status': 'queued', 'kind': kind, 'title': title, 'season': str(season or ''), 'episode': str(episode or ''),
-           'item': item, 'request': request, 'at': now, 'percent': 0, 'destination': 'pc', 'service': str(service or '')}
+           'item': item, 'request': request, 'at': now, 'percent': 0, 'destination': 'pc', 'service': str(service or ''), 'poster': str((request or {}).get('poster') or '')}
+    if isinstance(alternates, list):
+        job['alternates'], job['source'] = list(alternates), 1
     data['jobs'].append(job)
     data['jobs'] = data['jobs'][-60:]          # finished jobs are only kept for the duplicate check
     _save(profile, data)
@@ -290,6 +297,10 @@ class Canceled(Exception):
     pass
 
 
+class SourcesFailed(Exception):
+    """Every source tried for a download failed."""
+
+
 def label(job):
     s, e = job.get('season'), job.get('episode')
     return '%s%s' % (job.get('title') or 'Download', ' \u00b7 S%02d E%02d' % (int(s), int(e)) if str(s).isdigit() and str(e).isdigit() else '')
@@ -311,9 +322,24 @@ def run_one(profile, job, resolve, open_url=_open, notify=None, base=None, cance
             checked[1] = status_of(profile, job['id']) != 'working'
         return checked[1]
     try:
-        link = resolve(job['item'], job['request'])
-        if not link:
-            raise ValueError('The service did not give a link.')
+        link = None
+        while True:
+            try:
+                link = resolve(job['item'], job['request'])
+                if not link:
+                    raise ValueError('The service did not give a link.')
+                break
+            except Exception as error:
+                # A source the service could not fetch (failed, or 120 s without moving: integrated_stream.resolve has already taken it off the account) is replaced by the next-best one:
+                # same quality first, then the next quality down, up to download_fallback.TOTAL in all. Closing the app or pausing never counts as a dead source.
+                if stop() or not download_fallback.enabled(job):
+                    raise
+                nxt = download_fallback.advance(job)
+                if nxt is None:
+                    raise SourcesFailed(error)
+                job['item'] = dict(job['item'], **nxt)
+                update(profile, job['id'], item=job['item'], alternates=job['alternates'], source=job['source'], fetch=None, error='')
+                notify(download_fallback.trying(job), label(job))
         path = target(job['kind'], job['title'], job.get('season'), job.get('episode'), ext_of(link), base)
         if os.path.isfile(path) and os.path.getsize(path) > 0:
             update(profile, job['id'], status='done', percent=100, path=path, ended=time.time(), size=os.path.getsize(path))
@@ -341,6 +367,10 @@ def run_one(profile, job, resolve, open_url=_open, notify=None, base=None, cance
             _drop_part(get(profile, job['id']) or {})
         update(profile, job['id'], rate=0)
         return now_status                                           # 'paused', 'cancelled' or 'queued' (moved back by Start now)
+    except SourcesFailed:
+        update(profile, job['id'], status='failed', error=download_fallback.FAILED_TEXT, ended=time.time())
+        notify(download_fallback.FAILED_HEAD, '%s: Choose another source.' % label(job))
+        return 'failed'
     except Exception as error:
         update(profile, job['id'], status='failed', error=type(error).__name__, ended=time.time())
         notify("Couldn't save to this PC", '%s: %s' % (label(job), str(error) or type(error).__name__))
@@ -374,7 +404,7 @@ def active_rows(profile):
             line, speed = 'Paused \u00b7 %s of %s' % (_mb(sent), _mb(total)) if total else 'Paused', ''
             rate, eta = 0.0, 0
         elif not working:
-            line, speed = 'Waiting to save to This PC', ''
+            line, speed = download_fallback.words(job, 'Waiting to save to This PC'), ''
         elif total:
             line = '%d%%  \u00b7  %s of %s' % (percent, _mb(sent), _mb(total))
             speed = '%.1f MB/s%s' % (rate / 1024 ** 2, '  \u00b7  %d min left' % max(1, int(eta // 60)) if eta >= 60 else '  \u00b7  under a minute left' if eta > 0 else '') if rate > 0 else 'Starting\u2026'
@@ -382,9 +412,11 @@ def active_rows(profile):
             line, speed = ('%s is fetching it \u00b7 %d%%' % (job.get('fetch_service') or 'The service', int(job['fetch'])) if job.get('fetch') is not None else 'Finding the file\u2026'), ''
             if job.get('fetch') is not None:
                 percent = int(job['fetch'])
+            if download_fallback.trying(job):      # "Trying another source (2 of 3)" leads; the service's own progress follows it
+                line, speed = download_fallback.trying(job), (speed or (line if job.get('fetch') is not None else ''))
         out.append({'id': 'pc:' + str(job.get('id')), 'title': label(job), 'progress': percent, 'paused': paused, 'sent': sent, 'total': total, 'rate': rate, 'eta_s': eta,
                     'line': line, 'speed': speed, 'peer_line': ' \u00b7 '.join(x for x in (line, speed) if x),
-                    'dest': 'pc', 'service': str(job.get('service') or ''), 'queued': not working and not paused, 'can_pause': True})
+                    'dest': 'pc', 'service': str(job.get('service') or ''), 'poster': str(job.get('poster') or ''), 'queued': not working and not paused, 'can_pause': True, 'trying': download_fallback.trying(job)})
     return out
 
 

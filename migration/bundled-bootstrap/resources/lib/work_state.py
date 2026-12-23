@@ -24,6 +24,7 @@ import json
 import os
 import threading
 import re
+import download_fallback
 import time
 
 FILE = 'work-state.json'
@@ -310,7 +311,7 @@ def _copy_next(debrid):
                             'line': 'Waiting · %s' % STEP['copy']}))
         elif n:
             out.append(dict(identity, **{'kind': 'copy', 'title': title,
-                        'line': 'Waiting for AllDebrid' if job.get('status') in ('new', 'fetching') else 'Waiting · %s' % STEP['copy']}))
+                        'line': download_fallback.words(job, 'Waiting for AllDebrid') if job.get('status') in ('new', 'fetching') else 'Waiting · %s' % STEP['copy']}))
     return out
 
 
@@ -395,7 +396,7 @@ def _copy(debrid, now):
         out['playback_held']=phase=='paused_playback' and not ((job.get('tries') or job.get('net_tries') or job.get('tmdb_waits')) and retry>now)
         return out
     if current.get('stage') == 'fetching':
-        return {'kind': 'copy', 'title': title, 'name': current.get('name', ''), 'step': 'AllDebrid is fetching it',
+        return {'kind': 'copy', 'title': title, 'name': current.get('name', ''), 'step': download_fallback.words({'source': current.get('source')}, 'AllDebrid is fetching it'),
                 'pct': int(current.get('sent') or 0), 'indeterminate': False, 'rate': 0.0, 'eta_s': 0, 'tint': BLUE,
                 'hash': job.get('hash', '')}
     if (job.get('tries') or job.get('net_tries') or job.get('tmdb_waits')) and retry > now:
@@ -407,7 +408,7 @@ def _copy(debrid, now):
                 'rate': 0.0, 'eta_s': 0, 'tint': BLUE, 'hash': job.get('hash', ''),
                 'wait': SLOW_CELL_WAIT if debrid.get('hold') == 'slow_cell' else 'Waiting for Wi-Fi · copies run on Wi-Fi only (Transfer settings)'}
     return {'kind':'copy','title':title,'name':job.get('name',''),'step':
-            'Waiting for AllDebrid' if job.get('status') in ('new','fetching') else 'Starting transfer to Google Drive',
+            download_fallback.words(job,'Waiting for AllDebrid') if job.get('status') in ('new','fetching') else 'Starting transfer to Google Drive',
             'pct':0,'indeterminate':True,'queued':True,'rate':0.0,'eta_s':0,'tint':BLUE,'hash':job.get('hash','')}
 
 
@@ -510,7 +511,7 @@ def build(inp, now):
              'eta_s': float(d.get('eta_s') or 0), 'tint': BLUE, 'id': d.get('id', ''),
              'queued': bool(d.get('queued')),
              **{k: d[k] for k in ('peer', 'peer_line', 'up_rate', 'peers', 'peers_total', 'seeders', 'seeders_total', 'added', 'got', 'sent', 'total',
-                                  'dest', 'service', 'cloud', 'can_pause') if k in d}},
+                                  'dest', 'service', 'cloud', 'can_pause', 'trying', 'poster') if k in d}},
             held=bool(d.get('paused')))
         if d.get('finding'):      # ISSUE-742: "Finding peers · version 2 of 5" instead of a percentage that cannot exist yet
             jobs[-1].update(line=d.get('line', ''), speed=d.get('speed', ''), indeterminate=True)

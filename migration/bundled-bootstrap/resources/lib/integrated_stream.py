@@ -104,6 +104,7 @@ def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time
                 ready=code==alldebrid.READY
                 if not ready:sleep(.5)
         except BaseException as error:
+            if stall and isinstance(error,TimeoutError):_discard(api,ident,note)     # a download gives the source up for the next one: it is not left in the account
             note('stopped: %s'%type(error).__name__)
             raise
         note('ready')

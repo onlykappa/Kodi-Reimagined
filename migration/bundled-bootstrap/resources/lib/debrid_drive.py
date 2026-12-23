@@ -18,6 +18,7 @@ from pathlib import Path
 
 import alldebrid
 import copy_errors
+import download_fallback
 import driveupload
 import transfer_history
 
@@ -446,11 +447,11 @@ def info_hash(torrent):
     return ''
 
 
-def queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',prefer='',cleanup=False):
+def queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',prefer='',cleanup=False,alternates=None):
     # Serialize the read/deduplicate/save transaction across the foreground picker and opening watcher.
     target=location(profile);target.parent.mkdir(parents=True,exist_ok=True)
     with exclusive(str(target)+'.enqueue.lock'):
-        return _queue(profile,torrent,kind,title,season,episode,now,episodes,watch,show_tmdb,quality,prefer=prefer,cleanup=cleanup)
+        return _queue(profile,torrent,kind,title,season,episode,now,episodes,watch,show_tmdb,quality,prefer=prefer,cleanup=cleanup,alternates=alternates)
 
 
 def direct_parts(url):
@@ -541,7 +542,7 @@ def queue_direct(profile, url, candidate, request, watch=False, open_url=None, c
 
 
 
-def _queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',_direct=None,_enqueue_check=None,prefer='',cleanup=False):
+def _queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',_direct=None,_enqueue_check=None,prefer='',cleanup=False,alternates=None):
     """Add a Download to the queue (once per torrent and episode). Returns the job."""
     state = load(profile)
     if _enqueue_check:_enqueue_check()
@@ -585,6 +586,7 @@ def _queue(profile, torrent, kind, title='', season='', episode='', now=None, ep
     if quality:job['quality']=str(quality)   # ISSUE-231: the quality the owner chose (an automatic pick); checked once on Drive
     if prefer:job['prefer']=str(prefer)   # DEC-103: the service that said it is cached; add goes there first
     if cleanup:job['cleanup']=True        # DEC-103: the own download route only: its magnet is removed from the account's list once Drive has the file
+    if isinstance(alternates,list):job['alternates'],job['source']=list(alternates),1     # download_fallback: the next-best sources, tried when this one fails or stands still
     if _direct:job.update(_direct)
     if _enqueue_check:_enqueue_check()
     state['jobs'].append(job)
@@ -1339,6 +1341,35 @@ def service_of(job):
     return debrid_pick.LABELS.get(debrid_pick.tag_name(job.get('magnet') or ''), 'AllDebrid')
 
 
+def switch_source(job, api, now, log=lambda text: None):
+    """download_fallback on the Drive route: this job's service failed to fetch the torrent (or it stood still for download_fallback.STALL seconds). The dead magnet is taken off the
+    account (only when the service says it was added after this job was queued, as sweep_magnets), then the job carries on with its next alternate: the same quality first, then the
+    next one down. Returns True when it switched, False when no alternate is left."""
+    nxt = download_fallback.advance(job)
+    if nxt is None:
+        return False
+    ident = job.get('magnet')
+    if ident:
+        try:
+            made = api.created(ident) if hasattr(api, 'created') else None
+            if made is not None and made >= float(job.get('added') or 0) - MAGNET_SLACK and hasattr(api, 'delete'):
+                api.delete(ident)
+        except Exception as error:
+            log('failed source cleanup: %s' % type(error).__name__)
+    job.update(hash=str(nxt.get('torrent_hash') or '').lower(), name=str(nxt.get('name') or job.get('name') or ''), status='new', files=[], tries=0, net_tries=0, retry_at=0,
+               switch_note=now, switched=now)
+    if job.get('quality') and nxt.get('quality'):
+        job['quality'] = own_pipeline_bucket(nxt['quality'])      # the card's choice was given up for a lower quality: the check on Drive must not refuse it
+    for field in ('magnet', 'magnet_account', 'prefer', 'fetched', 'fetch_moved', 'polled', 'error', 'finished', 'stalled'):
+        job.pop(field, None)
+    return True
+
+
+def own_pipeline_bucket(quality):
+    import own_pipeline
+    return own_pipeline.bucket_of(quality)
+
+
 def poll_fetching(jobs, api, clock=time.time, recover=lambda job:False):
     """ISSUE-277 (owner screenshot and log 27c3ca14, build 430): Rick and Morty S2 E7's version was not stored on AllDebrid;
     it sat at "fetching 0%" and, being first in line, held E8-E10 behind it with nothing in Download problems. Torrents
@@ -1365,15 +1396,18 @@ def poll_fetching(jobs, api, clock=time.time, recover=lambda job:False):
         if fetched != job.get('fetched') or not job.get('fetch_moved'):
             job['fetch_moved'] = now
         job['fetched'] = fetched
+        fallback = download_fallback.enabled(job)
         if code >= alldebrid.FAILED:
+            if fallback and switch_source(job, api, now):continue      # the next-best source, at once (download_fallback)
             if recover(job):continue   # AllDebrid only: recover_magnet checks the saved account and the magnet's own hash first
-            job.update(status='failed', error='%s could not fetch this torrent (%s).' % (service_of(job), words or code), finished=now)
+            job.update(status='failed', error=download_fallback.FAILED_TEXT if fallback else '%s could not fetch this torrent (%s).' % (service_of(job), words or code), finished=now)
             ended.append(job)
         elif code == alldebrid.READY:
             job['status'] = 'copying'
-        elif now - float(job['fetch_moved']) >= FETCH_STALL:
+        elif now - float(job['fetch_moved']) >= (download_fallback.STALL if fallback else FETCH_STALL):
+            if fallback and switch_source(job, api, now):continue
             job.update(status='failed', finished=now, stalled=True,
-                       error='Nobody is sharing this version: AllDebrid got no further than %d%% in %d minutes. Pick another '
+                       error=download_fallback.FAILED_TEXT if fallback else 'Nobody is sharing this version: AllDebrid got no further than %d%% in %d minutes. Pick another '
                              'version.' % (fetched, FETCH_STALL // 60))
             ended.append(job)
     return changed, ended
@@ -1474,9 +1508,17 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
         if restarted:log('AllDebrid recovery: verified failed magnet restarted once')
         return restarted
     polled, ended = poll_fetching(jobs, api, clock, recover=recover_magnet)
+    for job_ in [j for j in jobs if j.get('switch_note')]:
+        job_.pop('switch_note', None)
+        log('%s: trying another source (%s of %d)' % (job_.get('title') or job_['name'], job_.get('source'), download_fallback.TOTAL))
+        notify('download', download_fallback.trying(job_), episode_label(job_), job_)
+        polled = True
     for job_ in ended:
         log('%s: failed: %s' % (job_.get('title') or job_['name'], job_['error']))
-        notify('problem', "Couldn't download to Google Drive", '%s: %s' % (episode_label(job_), job_['error']), job_)
+        if job_['error'] == download_fallback.FAILED_TEXT:
+            notify('problem', download_fallback.FAILED_HEAD, '%s: Choose another source.' % episode_label(job_), job_)
+        else:
+            notify('problem', "Couldn't download to Google Drive", '%s: %s' % (episode_label(job_), job_['error']), job_)
         transfer_history.failed(profile, 'up', job_.get('title') or job_['name'], job_['error'], clock())
     if polled:
         save(profile, state)
@@ -1487,7 +1529,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             return 1
         first = in_line(waiting)[0]
         state['current'] = {'name': first.get('title') or first['name'], 'folder': service_of(first), 'sent': first.get('fetched', 0),
-                            'total': 100, 'stage': 'fetching'}
+                            'total': 100, 'stage': 'fetching', 'source': first.get('source') or 1}
         save(profile, state)
         return FETCH_POLL
     job = jobs[0]

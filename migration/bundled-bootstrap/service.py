@@ -1363,10 +1363,13 @@ def drive_uploads(monitor,home,profile):
    try:
     if not premiumize_transfers.open_jobs(premiumize_transfers.load(state_dir)):continue
     api=more_stream.Premiumize(state_dir)
-    ended=premiumize_transfers.poll(state_dir,api.call)
+    import premiumize_cloud,download_fallback
+    ended=premiumize_transfers.poll(state_dir,api.call,send=lambda digest,kind,title:premiumize_cloud.send(state_dir,digest,kind,title))      # a stuck or failed transfer is deleted and the next source is sent (download_fallback)
     for job,how in ended:
      name=premiumize_transfers.label(job)
      if how=='done':notices.note('download','In Premiumize cloud','%s \u00b7 in Library'%name)
+     elif how=='switched':notices.note('download',download_fallback.trying(job),name)
+     elif job.get('error')==download_fallback.FAILED_TEXT:notices.note('download',download_fallback.FAILED_HEAD,'%s: Choose another source.'%name)
      else:notices.note('download',"Premiumize couldn't finish it",name)
     if any(how=='done' for _,how in ended):
      premiumize_library.refresh(state_dir)
