@@ -48,53 +48,6 @@ DIALOG_SWITCH = (
     '        <textureradioonnofocus colordiffuse="FFFFFFFF">%stoggle_on.png</textureradioonnofocus>\n'
     '        <textureradiooffnofocus colordiffuse="FFFFFFFF">%stoggle_off.png</textureradiooffnofocus>\n') % ((PORTRAIT,) * 4)
 
-CONFIRM_RIGHT_OLD = '''                <!-- Right -->
-                <control type="group">
-                    <include>Size_Group_Panel_Right</include>
-                    <control type="group">
-                        <include>Size_Grouplist_Pad</include>'''
-CONFIRM_RIGHT_NEW = '''                <!-- Progress bar, above the buttons -->
-                <control type="group">
-                    <left>40</left>
-                    <right>40</right>
-                    <bottom>150</bottom>
-                    <height>80</height>
-                    <control type="group">
-                        <include>Size_Grouplist_Pad</include>'''
-CONFIRM_BUTTONS_OLD = '''                <include content="Part_Button_Grouplist">
-                    <param name="onleft">61</param>
-                    <param name="items">DialogConfirm_Items</param>
-                </include>
-'''
-def _confirm_button(ident, control):
-    return ('''                    <control type="button" id="%d">
-                        <width>260</width>
-                        <height>72</height>
-                        <label>$INFO[Control.GetLabel(%d)]</label>
-                        <font>font_main</font>
-                        <align>center</align>
-                        <aligny>center</aligny>
-                        <textoffsetx>0</textoffsetx>
-                        <textcolor>FFFFFFFF</textcolor>
-                        <focusedcolor>FF000000</focusedcolor>
-                        <texturenofocus colordiffuse="FF3A3A3C" border="36">%spill_72.png</texturenofocus>
-                        <texturefocus colordiffuse="FFFFFFFF" border="36">%spill_72.png</texturefocus>
-                        <onclick>SendClick(%d)</onclick>
-                        <visible>Control.IsVisible(%d) + Control.IsEnabled(%d)</visible>
-                    </control>
-''' % (ident, control, PORTRAIT, PORTRAIT, control, control, control))
-
-
-CONFIRM_BUTTONS_NEW = ('''                <control type="grouplist" id="9000">
-                    <left>40</left>
-                    <right>40</right>
-                    <bottom>40</bottom>
-                    <height>72</height>
-                    <orientation>horizontal</orientation>
-                    <itemgap>16</itemgap>
-                    <onleft>61</onleft>
-''' + _confirm_button(9011, 11) + _confirm_button(9010, 10) + _confirm_button(9012, 12) + '''                </control>
-''')
 
 EDITS = {
     # PC #105: a muted volume bar stayed on screen for ten minutes (Kodi keeps the dialog open while muted by design), covering the tab bar. The banner fades out
@@ -102,20 +55,7 @@ EDITS = {
     'DialogVolumeBar.xml': [('<animation effect="fade" start="100" end="0" time="200">WindowClose</animation>',
                              '<animation effect="fade" start="100" end="0" time="200">WindowClose</animation>'
                              '<animation effect="fade" start="100" end="0" delay="2500" time="300" condition="Player.Muted | String.StartsWith(Player.Volume,-60)">Conditional</animation>')],
-    # Yes/No, OK and progress dialogs (the boards, number 11): one narrow card, the text, then the buttons side by side underneath instead of a right-hand column.
-    'Dialog_DialogConfirm.xml': [
-        ('                <!-- Left -->\n                <control type="group">\n                    <include>Size_LeftGroup_Main</include>',
-         '                <!-- Left -->\n                <control type="group">\n                    <bottom>150</bottom>'),
-        # Elementum's own progress box uses this same window: while the app's peer card is up (KodiIOS.PeerCardUp, set by peer_window.Progress) it is drawn invisible, so only the card shows.
-        ('        <include>Part_Dim_Overlay</include>\n        <control type="group">\n            <include>Dimension_DialogConfirm</include>',
-         '        <control type="button" id="9990">\n            <description>The peer card\'s Stop pill sits under this box: its click goes through here</description>\n            <visible>!String.IsEmpty(Window(home).Property(KodiIOS.PeerCardUp))</visible>\n'
-         '            <centerleft>50%</centerleft>\n            <top>758</top>\n            <width>240</width>\n            <height>72</height>\n            <texturefocus />\n            <texturenofocus />\n'
-         '            <onclick>SetProperty(KodiIOS.PeerStop,1,home)</onclick>\n        </control>\n'
-         '        <control type="group">\n            <visible>String.IsEmpty(Window(home).Property(KodiIOS.PeerCardUp))</visible>\n            <include>Part_Dim_Overlay</include>\n        </control>\n'
-         '        <control type="group">\n            <visible>String.IsEmpty(Window(home).Property(KodiIOS.PeerCardUp))</visible>\n            <include>Dimension_DialogConfirm</include>'),
-        (CONFIRM_RIGHT_OLD, CONFIRM_RIGHT_NEW),
-        (CONFIRM_BUTTONS_OLD, CONFIRM_BUTTONS_NEW),
-    ],
+    # Yes/No, OK, progress and three-answer questions: kodiconfirm.py draws them.
     'Includes_Dimensions.xml': [
         ('    <include name="Dimension_DialogConfirm">\n        <centerleft>50%</centerleft>\n        <centertop>50%</centertop>\n        <height>600</height>\n        <width>1280</width>',
          '    <include name="Dimension_DialogConfirm">\n        <centerleft>50%</centerleft>\n        <centertop>50%</centertop>\n        <height>520</height>\n        <width>900</width>'),

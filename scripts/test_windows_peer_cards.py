@@ -82,10 +82,9 @@ class Cards(unittest.TestCase):
         self.assertIn('<align>center</align>', link)
 
     def test_elementums_own_box_is_drawn_invisible_while_the_card_is_up(self):
-        import kodisettings
-        edit = dict(kodisettings.EDITS['Dialog_DialogConfirm.xml'])
-        new = next(v for k, v in edit.items() if 'Part_Dim_Overlay' in k)
-        self.assertEqual(new.count('<visible>String.IsEmpty(Window(home).Property(%s))' % peer_window.CARD_UP), 2)     # the dim and the box
+        import kodiconfirm
+        new = kodiconfirm.include()
+        self.assertEqual(new.count('<visible>String.IsEmpty(Window(home).Property(%s))' % peer_window.CARD_UP), 1)     # one group holds the dim and the box
         self.assertIn('<onclick>SetProperty(%s,1,home)</onclick>' % peer_window.STOP_PROPERTY, new)     # Stop still works through the hidden box
         self.assertIn('<top>758</top>', new)      # where the card's Stop pill is: 540 - 660 / 2 + 548
         self.assertEqual(540 - 660 // 2 + 548, 758)
