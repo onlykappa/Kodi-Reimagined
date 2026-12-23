@@ -95,7 +95,9 @@ class Pieces(unittest.TestCase):
         self.assertIn("{param:relaunch|0}", text)
         self.assertIn('Check: Relaunch', text)
         self.assertIn('AppVersion=0.12', text)
-        self.assertIn("RunScript(service.kodi.windows.bootstrap,update)", (ROOT / 'migration/windows/ui/settings.py').read_text())
+        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        import reimagined_settings as rs                     # the Check for updates row moved to Reimagined settings (its Windows action)
+        self.assertEqual(rs.WINDOWS_ACTION['updates'], 'RunScript(service.kodi.windows.bootstrap,update)')
         self.assertIn("argv[1] == 'update'", (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text())
 
 
