@@ -133,8 +133,8 @@ LEFT_X, LEFT_W = M, 720                # 720: the Debrid services line (AllDebri
 RIGHT_X, RIGHT_W = 832, 1016
 TOP = 124
 PAGE_BOTTOM = 1040
-RIGHT_ROW = 82                         # nine rows: 158 + 738 = 896, inside 1080
-RIGHT_ORDER = rs.KODI_PAGES + ('Live TV', 'Games')   # Version 1.2 Set 2 boards 3 and 5 (eleven rows: 158 + 902 = 1060, inside 1080)
+RIGHT_ROW = 80                         # eleven rows (1.2 adds Live TV and Games): 158 + 880 = 1038, inside PAGE_BOTTOM; the grey line ends at 78
+RIGHT_ORDER = rs.KODI_PAGES + ('Live TV', 'Games')   # Version 1.2 Set 2 boards 3 and 5 (eleven rows of 80: 158 + 880 = 1038)
 # Kodi's own pages only (board reimagined-settings-mockups, Option A); ours are on the Reimagined settings page
 RIGHT_TOP = TOP + 34                   # under the KODI heading
 RIGHT_ID = 9100

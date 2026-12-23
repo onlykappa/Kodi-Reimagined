@@ -40,7 +40,8 @@ class FakeKodi:
             if 'content' in req['params']:
                 return json.dumps({'result': {'addons': []}})
             every = sorted({i.rstrip('/').rsplit('/', 1)[-1] for f in self.folders.values() for i in f})
-            return json.dumps({'result': {'addons': [{'addonid': i, 'name': i, 'type': 'xbmc.python.module' if i == 'lib' else 'xbmc.python.pluginsource'} for i in every]}})
+            kind = lambda i: 'xbmc.python.module' if i == 'lib' else ('xbmc.service' if i.startswith('svc.') else 'xbmc.python.pluginsource')
+            return json.dumps({'result': {'addons': [{'addonid': i, 'name': i, 'type': kind(i), 'enabled': i != 'svc.off'} for i in every]}})
         return json.dumps({'error': {}})
 
 
@@ -67,7 +68,7 @@ class Page(unittest.TestCase):
         self.assertEqual(click[9712], 'ActivateWindow(addonbrowser,addons://outdated/,return)')
         self.assertEqual(click[9713], 'ActivateWindow(addonbrowser,addons://running/,return)')
         self.assertEqual(click[9721], 'ActivateWindow(addonbrowser,addons://repos/,return)')
-        self.assertEqual(click[9722], 'RunScript(service.kodi.ios.bootstrap,addon_zip)')
+        self.assertEqual(click[9722], 'RunScript(service.kodi.windows.bootstrap,addons_zip)')   # our Install from zip file page (board 6)
         self.assertEqual(click[9723], 'RunScript(service.kodi.windows.bootstrap,addons_list,search)')
 
     def test_arrows(self):
@@ -101,13 +102,11 @@ class Counts(unittest.TestCase):
         self.assertEqual(script.lines(1, 1, 1, 1)['ah.updates.line'], '1 add-on can update')
 
     def test_installed_counts_each_addon_once(self):
-        kodi = FakeKodi({'addons://user/': ['addons://user/all/', 'addons://user/xbmc.addon.video/', 'addons://user/xbmc.service/', 'addons://user/dependencies/'],
-                         'addons://user/all/': ['addons://user/all/a/', 'addons://user/all/b/', 'addons://user/all/c/', 'addons://user/all/lib/'],
-                         'addons://user/xbmc.addon.video/': ['plugin://a/', 'plugin://b/'], 'addons://user/xbmc.service/': ['addons://user/xbmc.service/a/', 'addons://user/xbmc.service/c/'],
-                         'addons://user/dependencies/': ['addons://user/dependencies/lib/'],
-                         'addons://outdated/': ['addons://outdated/a/'], 'addons://running/': ['x', 'y']}, ['repository.xbmc.org'])
-        self.assertEqual(script.counts(kodi), (3, 1, 2, 1))
-        self.assertEqual(set(kodi.calls), {'Files.GetDirectory', 'Addons.GetAddons'})   # Kodi's own APIs only
+        # Installed comes from Addons.GetAddons (JSON-RPC refuses addons:// folders): a, b, c and the service, not the library or Kodi's system add-on.
+        # Running is the services that are on; updates is System.AddonUpdateCount, passed in.
+        kodi = FakeKodi({'x': ['a/', 'b/', 'c/', 'lib/', 'svc.on/', 'svc.off/', 'xbmc.python/']}, ['repository.xbmc.org'])
+        self.assertEqual(script.counts(kodi, {'xbmc.python'}, 2), (5, 2, 1, 1))
+        self.assertEqual(set(kodi.calls), {'Addons.GetAddons'})   # Kodi's own APIs only
 
     def test_reads_no_database(self):
         text = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/addons_home.py').read_text(encoding='utf-8')

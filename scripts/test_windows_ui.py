@@ -810,7 +810,7 @@ class DesktopSettings(unittest.TestCase):
     def test_two_columns_as_the_board(self):
         root = self.page()
         self.assertEqual([r[0] for r in settings.right_rows()],
-                         ['Profiles', 'Skin', 'Customisation', 'Interface', 'Player', 'Media', 'System', 'Services', 'Add-ons'])
+                         ['Profiles', 'Skin', 'Customisation', 'Interface', 'Player', 'Media', 'System', 'Services', 'Add-ons', 'Live TV', 'Games'])   # 1.2 Set 2 boards 3 and 5
         card = next(c for c in root.find('controls').findall('control') if c.findtext('left') == str(settings.RIGHT_X) and c.get('type') == 'group')
         self.assertEqual((int(card.findtext('top')), int(card.findtext('width'))), (settings.RIGHT_TOP, settings.RIGHT_W))
         self.assertLessEqual(settings.RIGHT_TOP + int(card.findtext('height')), 1080)
@@ -824,7 +824,7 @@ class DesktopSettings(unittest.TestCase):
 
     def test_the_left_column_keeps_every_way_in(self):
         text = settings.xml()
-        for action in ('settings_search)', 'accounts_page)', 'profiles_page)', 'reimagined_values,open)', 'setup_open,1)', 'setup_open,4)'):
+        for action in ('settings_search)', 'accounts_page)', 'setpage,profiles)', 'reimagined_values,open)', 'setup_open,1)', 'setup_open,4)'):
             self.assertIn(action, text)
         self.assertEqual(settings.MASTER[:2], ('Accounts', 'Debrid services & more'))      # owner 2026-12-22
         self.assertNotIn('Trakt, Drive', text)

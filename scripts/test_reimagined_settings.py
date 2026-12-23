@@ -58,7 +58,9 @@ class MoveTable(unittest.TestCase):
                 self.assertIn(label, home_windows, label)
 
     def test_the_kodi_list_is_kodis_own_pages_only(self):
-        self.assertEqual([r[0] for r in win.right_rows(ALL)], list(rs.KODI_PAGES))
+        # Version 1.2 Set 2 boards 3 and 5: the PC list ends with our Live TV page and Games (Coming soon), after Kodi's own pages.
+        self.assertEqual([r[0] for r in win.right_rows(ALL)], list(rs.KODI_PAGES) + ['Live TV', 'Games'])
+        self.assertEqual(win.right_rows(ALL)[-1][1], 'Coming soon')
         self.assertEqual([r[1] for r in settings_page.ROOT[1]], ['Skin', 'Interface', 'Customisation', 'Player', 'Media', 'System', 'Services', 'Profiles', 'Add-ons'])
         self.assertEqual(settings_page.ROOT_HEADINGS, {1: 'Kodi'})
 

@@ -1,0 +1,279 @@
+"""Version 1.2 Set 2 (settings boards 1-11, Windows): the one keyboard, the Windows buffer defaults, our settings pages, the bug report, the file manager and Live TV helpers.
+No Kodi: the pages are checked as XML and the helpers as plain Python."""
+import importlib.util
+import os
+import re
+import sys
+import tempfile
+import time
+import types
+import unittest
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
+sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(BOOT))
+import buffer_win
+import bug_report
+import file_manager
+import live_settings
+import set_controls
+import set_page
+import set_specs as specs
+
+
+def load(name, rel):
+    spec = importlib.util.spec_from_file_location(name, ROOT / rel)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+keyboard12 = load('v12_keyboard12', 'migration/windows/ui/keyboard12.py')
+setpage = load('v12_setpage', 'migration/windows/ui/setpage.py')
+settings = load('v12_settings', 'migration/windows/ui/settings.py')
+
+
+def ids(xml):
+    return [int(c.get('id')) for c in ET.fromstring(xml).iter('control') if c.get('id')]
+
+
+class OneKeyboard(unittest.TestCase):
+    """Board 11 screen 3: Kodi's own keyboard dialog is redrawn, so every text box (ours and Kodi's) shows this one."""
+
+    def setUp(self):
+        self.xml = keyboard12.window()
+        self.ids = ids(self.xml)
+
+    def test_it_is_kodis_keyboard_dialog_and_parses(self):
+        self.assertEqual(keyboard12.FILE, 'DialogKeyboard.xml')
+        ET.fromstring(self.xml)
+
+    def test_forty_keys_and_every_tool_kodi_needs(self):
+        for r in range(4):
+            for c in range(10):
+                self.assertIn(keyboard12.key_id(r, c), self.ids)
+        for ident in (311, 312, 300, 301, 302, 304, 32, 8, 310, keyboard12.PASTE):
+            self.assertIn(ident, self.ids, ident)
+
+    def test_no_id_is_used_twice(self):
+        focusable = [int(c.get('id')) for c in ET.fromstring(self.xml).iter('control')
+                     if c.get('id') and c.get('type') in ('button', 'radiobutton', 'edit', 'togglebutton')]
+        self.assertEqual(len(focusable), len(set(focusable)))
+
+    def test_every_key_moves_somewhere_by_arrows(self):
+        for c in ET.fromstring(self.xml).iter('control'):
+            if c.get('type') in ('button', 'radiobutton') and c.get('id'):
+                moves = [c.find(tag) for tag in ('onup', 'ondown', 'onleft', 'onright')]
+                self.assertTrue(any(m is not None and m.text for m in moves), c.get('id'))
+
+    def test_done_says_search_on_a_search(self):
+        self.assertIn('String.Contains(Control.GetLabel(311),Search)', self.xml)
+
+    def test_it_is_installed_after_the_old_text_box(self):
+        text = (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8')
+        self.assertIn('keyboard12.py', text)
+        self.assertLess(text.index("ui/keyboard.py'"), text.index('keyboard12.py'))
+
+    def test_install_writes_once(self):
+        with tempfile.TemporaryDirectory() as skin:
+            (Path(skin) / '1080i').mkdir()
+            self.assertEqual(keyboard12.install(skin), ['DialogKeyboard.xml'])
+            self.assertEqual(keyboard12.install(skin), [])
+
+    def test_our_text_boxes_go_through_kodis_input(self):
+        gui = types.SimpleNamespace(INPUT_ALPHANUM=0, ALPHANUM_HIDE_INPUT=2, Dialog=mock.Mock())
+        gui.Dialog.return_value.input.return_value = 'typed'
+        with mock.patch.dict(sys.modules, {'xbmcgui': gui}):
+            self.assertEqual(set_controls.type_text('Name', 'a'), 'typed')
+            self.assertEqual(gui.Dialog.return_value.input.call_args[0], ('Name', 'a', 0, 0))
+            set_controls.type_text('Password', hidden=True)
+            self.assertEqual(gui.Dialog.return_value.input.call_args[0][3], 2)
+            gui.Dialog.return_value.input.return_value = ''
+            self.assertIsNone(set_controls.type_text('Name'))
+
+
+class Buffer(unittest.TestCase):
+    """Windows buffer 96 MB / 10x, never over a person's choice."""
+
+    def test_kodis_defaults_become_ours(self):
+        self.assertEqual(buffer_win.plan({buffer_win.MEMORY: 20, buffer_win.FACTOR: 400}, {}), {buffer_win.MEMORY: 96, buffer_win.FACTOR: 1000})
+
+    def test_a_value_the_person_set_elsewhere_is_kept(self):
+        self.assertEqual(buffer_win.plan({buffer_win.MEMORY: 256, buffer_win.FACTOR: 400}, {}), {buffer_win.FACTOR: 1000})
+
+    def test_a_value_chosen_on_our_page_is_never_changed(self):
+        marker = {'chosen': {buffer_win.MEMORY: 20}, 'written': dict(buffer_win.OURS)}
+        self.assertEqual(buffer_win.plan({buffer_win.MEMORY: 20, buffer_win.FACTOR: 400}, marker), {buffer_win.FACTOR: 1000})
+
+    def test_already_ours_means_nothing_to_do(self):
+        self.assertEqual(buffer_win.plan(dict(buffer_win.OURS), {}), {})
+        self.assertEqual(buffer_win.plan({}, {}), {})
+
+    def test_choices_are_remembered_and_reset_forgets_them(self):
+        with tempfile.TemporaryDirectory() as profile:
+            buffer_win.chosen(profile, buffer_win.MEMORY, 192)
+            self.assertEqual(buffer_win.read_marker(profile)['chosen'], {buffer_win.MEMORY: 192})
+            buffer_win.forget_choices(profile)
+            self.assertNotIn('chosen', buffer_win.read_marker(profile))
+
+    def test_apply_writes_through_json_rpc_and_marks_it(self):
+        sent = []
+
+        def rpc(raw):
+            import json
+            call = json.loads(raw)
+            sent.append(call)
+            if call['method'] == 'Settings.GetSettingValue':
+                return json.dumps({'result': {'value': buffer_win.KODI_DEFAULTS[call['params']['setting']]}})
+            return json.dumps({'result': True})
+        with tempfile.TemporaryDirectory() as profile:
+            done = buffer_win.apply(types.SimpleNamespace(executeJSONRPC=rpc), profile)
+            self.assertEqual(done, buffer_win.OURS)
+            self.assertEqual(buffer_win.read_marker(profile)['written'], buffer_win.OURS)
+            self.assertEqual(sorted(c['params']['value'] for c in sent if c['method'] == 'Settings.SetSettingValue'), [96, 1000])
+
+    def test_speed_suggestions_and_words(self):
+        self.assertEqual(buffer_win.suggestion(300)[:2], (96, 2000))
+        self.assertEqual(buffer_win.suggestion(50)[:2], (96, 1000))
+        self.assertEqual(buffer_win.suggestion(5)[:2], (192, 1000))
+        self.assertEqual(buffer_win.factor_words(1000), '10×')
+        self.assertIn(96, dict(buffer_win.MEMORY_CHOICES))
+
+    def test_the_service_applies_it_at_start(self):
+        self.assertIn('buffer_win.apply', (BOOT / 'service.py').read_text(encoding='utf-8'))
+
+
+class SettingsPages(unittest.TestCase):
+    def test_every_settings_row_opens_a_page_we_have(self):
+        for row in settings.ROWS if hasattr(settings, 'ROWS') else []:
+            found = re.search(r'setpage,(\w+)', row[2])
+            if found:
+                self.assertIn(found.group(1), specs.PAGES)
+        text = (ROOT / 'migration/windows/ui/settings.py').read_text(encoding='utf-8')
+        for key in re.findall(r'setpage,(\w+)\)', text):
+            self.assertIn(key, specs.PAGES, key)
+
+    def test_games_profiles_and_music_say_coming_soon(self):
+        for key in ('games', 'profiles'):
+            self.assertIn('soon', specs.PAGES[key]['sections'][0][1])
+        self.assertIn('later update', specs.MUSIC_SOON['soon'])
+
+    def test_every_row_has_a_known_kind_and_no_sliders(self):
+        for key, page in specs.PAGES.items():
+            for entry in page['sections']:
+                body = entry[1]
+                if isinstance(body, dict):
+                    continue
+                for row in body:
+                    self.assertIn(row.get('level', 'basic'), specs.LEVELS, (key, row))
+                    self.assertNotIn('slider', row['kind'], (key, row))
+
+    def test_one_language_choice(self):
+        """Player and Interface show the same one Language row; Kodi's separate language settings are not rows of their own."""
+        rows = [row for page in specs.PAGES.values() for entry in page['sections'] if not isinstance(entry[1], dict) for row in entry[1]]
+        language = [row for row in rows if row['label'] == 'Language' and row['kind'] != 'heading']
+        self.assertTrue(language)
+        self.assertTrue(all(row is specs.LANGUAGE_ROW for row in language))
+        self.assertFalse([row for row in rows if row.get('setting') == 'locale.language'])
+
+    def test_buffering_is_advanced_only(self):
+        names = lambda level: [name for name, _ in specs.sections(specs.SERVICES, level)]
+        self.assertNotIn('Buffering', names('basic'))
+        self.assertIn('Buffering', names('advanced'))
+        self.assertIn('Buffering', names('expert'))
+
+    def test_levels_cycle_and_empty_headings_go(self):
+        self.assertEqual([specs.next_level(l) for l in specs.LEVELS], ['standard', 'advanced', 'expert', 'basic'])
+        rows = [specs.H('A'), specs.H('B', 'expert'), specs.A('x', 'y', level='expert'), specs.H('C'), specs.A('z', 'w')]
+        self.assertEqual([r['label'] for r in specs.shown(rows, 'basic')], ['C', 'z'])
+
+    def test_system_information_has_the_bug_report(self):
+        actions = [row.get('action') for entry in specs.SYSINFO['sections'] if not isinstance(entry[1], dict) for row in entry[1]]
+        self.assertIn('py:bug_report', actions)
+
+    def test_the_page_window_parses_with_back_and_unique_ids(self):
+        xml = setpage.page()
+        found = ids(xml)
+        self.assertIn(set_page.BACK, found)
+        self.assertIn(set_page.SECTIONS, found)
+        self.assertIn(set_page.SETTINGS, found)
+        focusable = [int(c.get('id')) for c in ET.fromstring(xml).iter('control') if c.get('id') and c.get('type') in ('button', 'list', 'fixedlist', 'panel')]
+        self.assertEqual(len(focusable), len(set(focusable)))
+
+    def test_screen_words(self):
+        self.assertEqual(set_page.screen_words('1920x1080 @ 59.94Hz - Full Screen'), '1920 × 1080 · 60 Hz')
+        self.assertEqual(set_page.screen_words('3840x2160'), '3840 × 2160')
+        self.assertEqual(set_page.screen_words(''), '')
+
+    def test_help_rows_open_our_pages(self):
+        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/reimagined_settings.py').read_text(encoding='utf-8')
+        self.assertIn('RunScript(service.kodi.windows.bootstrap,setpage,sysinfo)', text)
+        self.assertIn('RunScript(service.kodi.windows.bootstrap,files)', text)
+
+
+class BugReport(unittest.TestCase):
+    def test_sign_ins_addresses_and_keys_are_removed(self):
+        line = 'user me@example.com at 192.168.1.20 token ' + 'a' * 40 + ' ok'
+        out = bug_report.scrub(line)
+        self.assertNotIn('me@example.com', out)
+        self.assertNotIn('192.168.1.20', out)
+        self.assertNotIn('a' * 40, out)
+        self.assertIn('ok', out)
+
+    def test_name_does_not_overwrite_an_earlier_report(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first = bug_report.target_path(folder)
+            self.assertTrue(first.endswith('kodi-report.zip'))
+            open(first, 'w').close()
+            self.assertTrue(bug_report.target_path(folder).endswith('kodi-report-2.zip'))
+
+    def test_the_zip_holds_the_scrubbed_log_and_summary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = os.path.join(folder, 'kodi.log')
+            with open(log, 'w', encoding='utf-8') as handle:
+                handle.write('signed in as me@example.com\n')
+            dest = bug_report.build(log, 'PC at 10.0.0.4', os.path.join(folder, 'r.zip'))
+            with zipfile.ZipFile(dest) as z:
+                self.assertEqual(sorted(z.namelist()), ['kodi-report.log', 'this-pc.txt'])
+                self.assertNotIn('me@example.com', z.read('kodi-report.log').decode())
+                self.assertNotIn('10.0.0.4', z.read('this-pc.txt').decode())
+
+
+class FileManager(unittest.TestCase):
+    def test_kinds_and_sizes(self):
+        self.assertEqual([file_manager.kind_of(n) for n in ('a.MKV', 'b.jpg', 'c.flac', 'd.srt', 'e.exe')], ['Video', 'Picture', 'Music', 'Text', 'File'])
+        self.assertEqual([file_manager.size_words(n) for n in (12, 1500, 2500000, 12e9)], ['12 bytes', '1.5 KB', '2.5 MB', '12 GB'])
+
+    def test_back_goes_up_a_folder_and_stops_at_the_top(self):
+        self.assertEqual(file_manager.parent_of('C:\\Videos\\Films\\', 'C:\\Videos\\'), 'C:\\Videos\\')
+        self.assertIsNone(file_manager.parent_of('C:\\Videos\\', 'C:\\Videos\\'))
+        self.assertEqual(file_manager.parent_of('smb://nas/share/tv/', 'smb://nas/share/'), 'smb://nas/share/')
+
+    def test_crumb_and_join(self):
+        self.assertEqual(file_manager.crumb('Videos', 'C:\\Videos\\', 'C:\\Videos\\Films\\2024\\'), 'Videos › Films › 2024')
+        self.assertEqual(file_manager.join('smb://nas/share', 'tv', True), 'smb://nas/share/tv/')
+
+
+class LiveTV(unittest.TestCase):
+    def test_guide_time(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(live_settings.guide_time(folder), 'Not yet')
+            path = os.path.join(folder, 'guide.xml')
+            open(path, 'w').close()
+            now = time.time()
+            os.utime(path, (now, now))
+            self.assertTrue(live_settings.guide_time(folder, now).startswith('Today '))
+            os.utime(path, (now - 86400, now - 86400))
+            self.assertEqual(live_settings.guide_time(folder, now), 'Yesterday')
+
+    def test_the_settings_list_has_live_tv_and_games_after_kodis_pages(self):
+        self.assertEqual(settings.RIGHT_ORDER[-2:], ('Live TV', 'Games'))
+
+
+if __name__ == '__main__':
+    unittest.main()

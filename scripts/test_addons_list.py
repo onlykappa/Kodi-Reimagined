@@ -39,6 +39,7 @@ ADDONS = [('plugin.video.dailymotion_com', 'DailyMotion.com', 'xbmc.python.plugi
           ('resource.language.en_gb', 'English', 'kodi.resource.language', None, True),
           ('script.module.requests', 'requests', 'xbmc.python.module', None, True)]
 SYSTEM = [('xbmc.python', 'Python', 'xbmc.python', None, True)]
+SYSTEM_IDS = {'xbmc.python'}     # what Kodi's system/addon-manifest.xml names (addons_data.system_from_kodi)
 
 
 class FakeKodi:
@@ -76,7 +77,7 @@ class FakeKodi:
 class Data(unittest.TestCase):
     def setUp(self):
         self.kodi = FakeKodi()
-        self.items = data.addons(self.kodi)
+        self.items = data.addons(self.kodi, SYSTEM_IDS)
 
     def test_my_addons_are_kodis_list_without_libraries(self):
         ids = [a['id'] for a in self.items]
@@ -103,8 +104,13 @@ class Data(unittest.TestCase):
 
     def test_on_off_and_update(self):
         by = {a['id']: a for a in self.items}
-        self.assertFalse(by['plugin.video.dailymotion_com']['enabled']);self.assertTrue(by['plugin.video.themoviedb.helper']['update'])
-        self.assertFalse(by['plugin.audio.radio']['update'])
+        self.assertFalse(by['plugin.video.dailymotion_com']['enabled']);self.assertTrue(by['plugin.video.themoviedb.helper']['enabled'])
+        # Kodi's JSON-RPC gives no per-add-on update flag and refuses addons://outdated/, so no row says Update ready yet (the count is System.AddonUpdateCount)
+        self.assertFalse([a['id'] for a in self.items if a['update']])
+
+    def test_system_addons_come_from_kodis_manifest(self):
+        self.assertEqual(data.system_ids('<addons>\n  <addon>xbmc.python</addon>\n  <addon optional="true">peripheral.joystick</addon>\n</addons>'), {'xbmc.python', 'peripheral.joystick'})
+        self.assertIn('xbmc.python', [a['id'] for a in data.addons(FakeKodi())])     # without the manifest it would be listed
 
     def test_search(self):
         self.assertEqual([a['name'] for a in data.search(self.items, 'tmdb')], ['TMDb Helper', 'TMDb TV Shows'])
@@ -113,7 +119,7 @@ class Data(unittest.TestCase):
         self.assertEqual(data.search(self.items, 'nothing like this'), [])
 
     def test_kodi_apis_only(self):
-        self.assertEqual(set(self.kodi.calls), {'Files.GetDirectory', 'Addons.GetAddons'})
+        self.assertEqual(set(self.kodi.calls), {'Addons.GetAddons'})        # JSON-RPC refuses addons:// folders, so only Addons.GetAddons
         for path in ('addons_data.py', 'addons_list.py'):
             text = (BOOT / path).read_text(encoding='utf-8')
             for word in ('sqlite', 'Addons33', '.db'):
@@ -122,14 +128,14 @@ class Data(unittest.TestCase):
 
 class Rows(unittest.TestCase):
     def setUp(self):
-        self.items = data.addons(FakeKodi())
+        self.items = data.addons(FakeKodi(), SYSTEM_IDS)
 
     def test_list_rows(self):
         row = dict((r[1]['addonid'], r) for r in script.rows(self.items, False))
         label, props, icon = row['plugin.video.dailymotion_com']
         self.assertEqual((label, props['line'], props['state'], props['update']), ('DailyMotion.com', 'Version 1.0.0', 'off', ''))
         self.assertTrue(icon.startswith('image://'))
-        self.assertEqual(row['plugin.video.themoviedb.helper'][1]['update'], 'true')
+        self.assertEqual(row['plugin.video.themoviedb.helper'][1]['update'], '')     # no per-add-on update flag from Kodi yet
         self.assertEqual(row['plugin.video.dailymotion_com'][1]['folder'], 'addons://user/xbmc.addon.video/')   # where Kodi lists it: pressing opens Kodi's list there (stopgap)
 
     def test_search_rows_say_their_category(self):
@@ -169,11 +175,11 @@ class Window(unittest.TestCase):
 
     def test_arrows(self):
         nav = lambda i, d: [t.text for t in self.ids[i].findall(d)]
-        self.assertEqual(nav('9100', 'onup'), ['9001']);self.assertEqual(nav('9100', 'onright'), ['9200'])
+        self.assertEqual(nav('9100', 'onup'), ['9001']);self.assertEqual(sorted(nav('9100', 'onright')), ['9200', '9210'])   # 9210: the empty list's one button (board 8 screen 5)
         self.assertEqual(nav('9200', 'onup'), ['9002']);self.assertEqual(nav('9200', 'onleft'), ['9100'])
         self.assertEqual(nav('9300', 'onup'), ['9002'])
         self.assertEqual(nav('9001', 'onright'), ['9002']);self.assertEqual(nav('9002', 'onleft'), ['9001'])
-        self.assertEqual(sorted(nav('9002', 'ondown')), ['9200', '9300']);self.assertEqual(sorted(nav('9001', 'ondown')), ['9100', '9300'])
+        self.assertEqual(sorted(nav('9002', 'ondown')), ['9200', '9300', '9310']);self.assertEqual(sorted(nav('9001', 'ondown')), ['9100', '9300'])
 
     def test_focus_ring_everywhere(self):
         for ident in (9001, 9002, 9100, 9200, 9300):
@@ -189,7 +195,7 @@ class Wiring(unittest.TestCase):
     def test_home_count_is_all(self):
         home = load('win_addons_home_s', 'migration/windows/service.kodi.windows.bootstrap/addons_home.py')
         kodi = FakeKodi()
-        self.assertEqual(home.counts(kodi)[0], data.counts(data.addons(kodi))['all'])
+        self.assertEqual(home.counts(kodi, SYSTEM_IDS)[0], data.counts(data.addons(kodi, SYSTEM_IDS))['all'])
 
 
 if __name__ == '__main__':
