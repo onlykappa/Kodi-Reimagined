@@ -535,7 +535,7 @@ def _sheet():
     """The bootstrap add-on's choice sheet (owner-approved mockup board 14), or None (Kodi's box is used)."""
     try:
         import importlib.util
-        from kodi_six import xbmcaddon
+        import xbmcaddon
         here = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
         source = os.path.join(here, 'resources', 'lib', 'choice_sheet.py')
         if not os.path.isfile(source):
@@ -546,6 +546,7 @@ def _sheet():
         module.HOME = here
         return module
     except Exception:
+        _log_sheet_failure('load')
         return None
 
 
@@ -574,14 +575,24 @@ def _selection_result(value):
     return value
 
 
+def _log_sheet_failure(what):
+    """The sheet failed and Kodi's plain box is used instead: say why in the log (it was swallowed silently, 2026-12-22 beta 5)."""
+    try:
+        import traceback
+        import xbmc
+        xbmc.log('Kodi iOS choice sheet (%s) failed, plain box used: %s' % (what, traceback.format_exc().replace('\n', ' | ')[-900:]), xbmc.LOGWARNING)
+    except Exception:
+        pass
+
+
 def choose_quality(labels, title=u'', total=0):
     sheet = _sheet()
     if sheet is not None:
         try:
             return _selection_result(sheet.choose(quality_sheet(labels, title, total), path=getattr(sheet, 'HOME', None)))
         except Exception:
-            pass
-    from kodi_six import xbmcgui
+            _log_sheet_failure('quality')
+    import xbmcgui
     items = []
     for text in labels:
         name, _, detail = text.partition(u'\x1f')
@@ -592,7 +603,7 @@ def choose_quality(labels, title=u'', total=0):
 def _poster_for(title):
     """TMDb Helper's poster for the item on the Home screen, only if it is clearly the same title."""
     try:
-        from kodi_six import xbmc
+        import xbmc
         label = xbmc.getInfoLabel('Window(Home).Property(TMDbHelper.ListItem.base_label)')
         poster = xbmc.getInfoLabel('Window(Home).Property(TMDbHelper.ListItem.base_poster)')
         if label and poster and label.strip().lower() in _s(title).lower():
@@ -608,7 +619,7 @@ def _details_for(title):
     out = {'poster': u'', 'fanart': u'', 'title': u'', 'meta': u'', 'plot': u''}
     try:
         import time
-        from kodi_six import xbmcgui
+        import xbmcgui
         home = xbmcgui.Window(10000)
         name = _s(home.getProperty('Deck.Picker.Title')).strip().lower()
         stamp = float(home.getProperty('Deck.Picker.Time') or 0)
@@ -628,7 +639,7 @@ _WINDOW_CLASS = []
 def _window_class():
     if _WINDOW_CLASS:
         return _WINDOW_CLASS[0]
-    from kodi_six import xbmcgui
+    import xbmcgui
     from elementum.dialog import ACTION_PARENT_DIR, KEY_NAV_BACK, ACTION_PREVIOUS_MENU
 
     class DeckSelect(xbmcgui.WindowXMLDialog):
@@ -743,7 +754,7 @@ def sort_order(rows, how):
 def choose_source(title, rows, quality, count_text, mode=u''):
     from elementum.addon import ADDON_PATH
     try:   # ISSUE-503: what the page is about to show, so a screenshot that disagrees with the code can be traced from the log
-        from kodi_six import xbmc as _xbmc
+        import xbmc as _xbmc
         _xbmc.log(u'Kodi iOS deck rows: %s' % u' | '.join(u'%s/%s/%s' % (r.get('meta', u'').split(u' \u00b7 ')[0], r.get('badge', u''), r.get('fit', u'')) for r in rows[:6]), _xbmc.LOGINFO)
     except Exception:
         pass
@@ -780,7 +791,7 @@ def resume_wanted(home=None, now=None):
     import time
     try:
         if home is None:
-            from kodi_six import xbmcgui
+            import xbmcgui
             home = xbmcgui.Window(10000)
         raw = home.getProperty(RESUME_PROPERTY)
         if not raw:
@@ -852,7 +863,7 @@ def profile(item):
 
 
 def _home():
-    from kodi_six import xbmcgui
+    import xbmcgui
     return xbmcgui.Window(10000)
 
 
