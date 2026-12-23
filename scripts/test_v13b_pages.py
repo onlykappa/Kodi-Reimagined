@@ -68,5 +68,30 @@ class Home(unittest.TestCase):
         self.assertNotIn('weather', text['Services'].lower())                                    # board 4 leaves weather out
 
 
+
+class SkinPage(unittest.TestCase):
+    """Settings > Skin (board settings-16-skin): only settings our own pages read."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
+        import set_specs
+        import set_extra
+        cls.specs, cls.extra = set_specs, set_extra
+
+    def test_the_tile_opens_our_page(self):
+        self.assertIn(('Skin', 'RunScript(service.kodi.windows.bootstrap,setpage,skin)'), [(r[0], r[2]) for r in settings.right_rows()])
+        self.assertEqual([name for name, _ in self.specs.PAGES['skin']['sections']], ['Home screen', 'Film and show pages', 'Playing'])
+
+    def test_every_switch_is_one_the_app_reads(self):
+        import settings_page
+        known = {row['setting'] for page in (settings_page.INFO, settings_page.OSD) for _, rows, _ in page for row in rows if isinstance(row, dict)}
+        rows = [row for _, body in self.specs.PAGES['skin']['sections'] for row in body if row['kind'] == 'skin']
+        self.assertEqual({row['setting'] for row in rows}, known)
+
+    def test_hide_words(self):
+        self.assertEqual([self.extra.hide_words(v) for v in ('3', '0', '')], ['3 seconds', 'Never', 'Never'])
+
+
 if __name__ == '__main__':
     unittest.main()

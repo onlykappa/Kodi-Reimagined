@@ -38,7 +38,7 @@ KODI = [
     # First: the master profile and the others (owner: the master profile at the top so services and such can be adjusted). The page is the shared one, drawn wide by profilespage.py.
     ('Accounts', 'Sign in to AllDebrid, Trakt, Google Drive and providers', BOOT % 'accounts_page', 'circle-user.png', GREEN, ''),
     ('Profiles', 'Coming soon', 'RunScript(service.kodi.windows.bootstrap,setpage,profiles)', 'user.png', BLUE, ''),
-    ('Skin', 'Menus, looks and details', 'ActivateWindow(skinsettings)', 'paintbrush.png', PURPLE, ''),
+    ('Skin', 'Menus, looks and details', 'RunScript(service.kodi.windows.bootstrap,setpage,skin)', 'paintbrush.png', PURPLE, ''),
     ('Customisation', 'Tabs, controls, badges, views', 'RunScript(service.kodi.windows.bootstrap,custom,custom)', 'sliders.png', BLUE, ''),
     ('Interface', 'Language, regional, screensaver', 'RunScript(service.kodi.windows.bootstrap,setpage,interface)', 'palette.png', BLUE, ''),
     ('Player', 'Playback, subtitles', 'RunScript(service.kodi.windows.bootstrap,setpage,player)', 'circle-play.png', GREEN, ''),

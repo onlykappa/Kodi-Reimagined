@@ -28,8 +28,9 @@ def KS(settings, label, level='basic', help=''):
     return {'kind': 'kodis', 'settings': tuple(settings), 'label': label, 'level': level, 'help': help}
 
 
-def SK(setting, label, inverted=False, level='basic', help=''):
-    return {'kind': 'skin', 'setting': setting, 'label': label, 'inverted': inverted, 'level': level, 'help': help}
+def SK(setting, label, inverted=False, level='basic', help='', fresh=False):
+    """fresh: the skin setting itself is on when the app is new (Reset puts it back on)."""
+    return {'kind': 'skin', 'setting': setting, 'label': label, 'inverted': inverted, 'level': level, 'help': help, 'fresh': fresh}
 
 
 def A(label, action, value='', level='basic', help='', source=''):
@@ -368,7 +369,39 @@ SERVICES = {
 GAMES = {'title': 'Games', 'level': False, 'sections': [('Games', SOON('Games will arrive in a later update.'))]}
 PROFILES = {'title': 'Profiles', 'level': False, 'sections': [('Profiles', SOON('Profiles will arrive in a later update.'))]}
 
-PAGES = {'livetv': LIVETV, 'sysinfo': SYSINFO, 'services': SERVICES, 'player': PLAYER, 'media': MEDIA, 'interface': INTERFACE, 'system': SYSTEM, 'games': GAMES, 'profiles': PROFILES}
+# Skin (board settings-16-skin, approved 2026-12-23). The board copied the rows of the skin this app is built on; Home, the title pages and the player are our own now, and most of
+# those settings no longer do anything there. Here are only the ones that do. Left out, because nothing on our pages reads them: Start on the rows, Menu position, Weather, Now
+# playing, Studio logo, Ratings on films and shows, Ratings style, Star rating, Short story line, Audio channels and HDR badge, Time on the seek bar, When paused a while, Background
+# video, everything under Moving around, and the seasonal themes.
+SKIN = {
+    'title': 'Skin', 'level': False,
+    'sections': [
+        ('Home screen', [
+            H('Home'),
+            A('Shortcuts and rows', 'RunScript(service.kodi.windows.bootstrap,custom,tabs)', help='Choose what Home shows.'),
+        ]),
+        ('Film and show pages', [
+            H('What the page shows'),
+            SK('VideoInfo.Widgets.DisableStarring', 'Starring', inverted=True),
+            SK('VideoInfo.Widgets.DisableCrew', 'Crew', inverted=True),
+            SK('VideoInfo.Widgets.DisableSeasons', 'Seasons', inverted=True),
+            SK('VideoInfo.Widgets.DisableCollection', 'Collection', inverted=True),
+            SK('VideoInfo.Widgets.DisableRecommendations', 'Recommendations', inverted=True),
+            SK('VideoInfo.Widgets.DisableVideos', 'Videos and trailers', inverted=True),
+            H('Posters'),
+            A('Badges on posters', 'RunScript(service.kodi.windows.bootstrap,custom,badges)'),
+        ]),
+        ('Playing', [
+            H('Controls'),
+            special('sx_hide', 'Hide controls after', 'How long the controls stay after your last press.'),
+            H('Info over the video'),
+            SK('OSD.InfoOverlay.DisableLandscapeOnInfo', 'Picture', inverted=True),
+            SK('OSD.InfoOverlay.DisablePlotRatingsOnInfo', 'Story and ratings', inverted=True, fresh=True),
+        ]),
+    ],
+}
+
+PAGES = {'skin': SKIN, 'livetv': LIVETV, 'sysinfo': SYSINFO, 'services': SERVICES, 'player': PLAYER, 'media': MEDIA, 'interface': INTERFACE, 'system': SYSTEM, 'games': GAMES, 'profiles': PROFILES}
 
 
 def shown(rows, level):

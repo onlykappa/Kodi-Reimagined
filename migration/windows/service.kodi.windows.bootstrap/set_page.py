@@ -360,7 +360,7 @@ def show(key):
                     for setting in ([row['setting']] if row['kind'] == 'kodi' else list(row.get('settings', ())) if row['kind'] == 'kodis' else []):
                         rpc(xbmc, 'Settings.ResetSettingValue', {'setting': setting})
                     if row['kind'] == 'skin':
-                        xbmc.executebuiltin('Skin.Reset(%s)' % row['setting'])
+                        xbmc.executebuiltin('Skin.%s(%s)' % ('SetBool' if row.get('fresh') else 'Reset', row['setting']))
                     if row['kind'] in ('memory', 'factor'):              # Reset brings back 96 MB and 10x
                         buffer_win.forget_choices(PROFILE)
                         for setting, value in buffer_win.OURS.items():

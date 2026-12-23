@@ -253,6 +253,26 @@ def press_folder(kodi, row):
             write_places(places_file(), [e for e in entries if not (len(e) == 2 and e[1] == row['path'])])
 
 
+# --- Hide controls after (the Skin page) ------------------------------------------------------------------------------------------
+HIDE, HIDE_FRESH = 'OSD_Timeout', '3'                # player_osd.py: seconds; empty or 0 = never, 3 when the app is new
+HIDE_CHOICES = ('3', '5', '10', '20', '30', '0')
+
+
+def hide_words(value):
+    return '%s seconds' % value if value and value != '0' else 'Never'
+
+
+def choose_hide(kodi):
+    now = kodi.getInfoLabel('Skin.String(%s)' % HIDE) or '0'
+    values = list(HIDE_CHOICES)
+    if now not in values:
+        values.insert(0, now)
+    pick = ui.choose('Hide controls after', [(hide_words(v), '') for v in values], values.index(now), 'Choose one')
+    if pick >= 0:
+        kodi.executebuiltin('Skin.SetString(%s,%s)' % (HIDE, values[pick]))
+        kodi.sleep(50)
+
+
 # --- what set_page.py calls ----------------------------------------------------------------------------------------------------
 def expand(row):
     import xbmc
@@ -269,6 +289,8 @@ def state(row):
     kind = row['kind']
     if kind == 'sx_open':
         return 'value', False, dict(PAGES)[opens_on(xbmc)], False
+    if kind == 'sx_hide':
+        return 'value', False, hide_words(xbmc.getInfoLabel('Skin.String(%s)' % HIDE)), False
     if kind == 'sx_ask':
         return 'switch', start_lock(xbmc), '', False
     if kind == 'sx_folder':
@@ -281,6 +303,8 @@ def press(row, current):
     kind = row['kind']
     if kind == 'sx_open':
         choose_page(xbmc)
+    elif kind == 'sx_hide':
+        choose_hide(xbmc)
     elif kind in ('sx_pin', 'sx_ask'):
         if not allowed(xbmc):
             return
@@ -300,6 +324,9 @@ def reset(body):
     kinds = [row['kind'] for row in body]
     if 'sx_open' in kinds:
         xbmc.executebuiltin('Skin.Reset(%s)' % OPEN_ON)
+        xbmc.sleep(50)
+    if 'sx_hide' in kinds:
+        xbmc.executebuiltin('Skin.SetString(%s,%s)' % (HIDE, HIDE_FRESH))
         xbmc.sleep(50)
     if 'sx_lock' in kinds and has_lock(xbmc) and allowed(xbmc):
         set_start_lock(xbmc, False)

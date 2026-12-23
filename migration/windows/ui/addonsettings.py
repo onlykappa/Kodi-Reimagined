@@ -180,7 +180,7 @@ def templates():
              '<textureup colordiffuse="%s">%s</textureup><textureupfocus colordiffuse="%s">%s</textureupfocus>'
              '<texturedown colordiffuse="%s">%s</texturedown><texturedownfocus colordiffuse="%s">%s</texturedownfocus>'
              '<textureupdisabled colordiffuse="%s">%s</textureupdisabled><texturedowndisabled colordiffuse="%s">%s</texturedowndisabled></control>')
-            % (base, _row_textures(), _text(), PAD, p.DIM, chev[1], p.WHITE, chev[1], p.DIM, chev[0], p.WHITE, chev[0], p.SEP, chev[1], p.SEP, chev[0]) +
+            % (base, _row_textures(), _text(), PAD, p.GREY, chev[1], p.WHITE, chev[1], p.GREY, chev[0], p.WHITE, chev[0], p.SEP, chev[1], p.SEP, chev[0]) +
             '<control type="edit" id="12">%s%s%s<hinttext>Not set</hinttext></control>' % (base, _row_textures('field'), _text()) +
             ('<control type="sliderex" id="13">%s%s%s<sliderwidth>300</sliderwidth><sliderheight>14</sliderheight><textwidth>%d</textwidth>'
              '<texturesliderbar border="7" colordiffuse="FF48484A">%sdot.png</texturesliderbar>'
