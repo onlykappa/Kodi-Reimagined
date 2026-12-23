@@ -14,6 +14,7 @@ import os
 import threading
 
 import set_controls as ui
+import set_values
 
 BACK, SECTIONS, CHOOSE, NEW, ITEMS, SOON_BACK = 9001, 9100, 9150, 9160, 9200, 9170
 BACK_ACTIONS = (9, 10, 92)
@@ -169,11 +170,13 @@ def show():
                            ('Premiumize', 'premiumize', BOOT % 'reimagined_values,premiumize'),
                            ('Network folders', 'net', nets)]
             self.places += [(name, 'folder', path) for name, path in added() if '://' not in path]
-            self.places.append(('＋ Add a folder', 'add', None))
+            self.places.append(('Add a folder', 'add', None))      # no "＋" in front: that glyph is not in the font (beta 2: a missing-glyph box)
             control = self.getControl(SECTIONS)
             control.reset()
-            for name, _, _ in self.places:
-                control.addItem(xbmcgui.ListItem(name))
+            for (name, _, _), pos in zip(self.places, set_values.positions([False] * len(self.places))):
+                item = xbmcgui.ListItem(name)
+                item.setProperty('pos', pos)
+                control.addItem(item)
 
         def open_place(self, n):
             self.place = n
@@ -211,10 +214,12 @@ def show():
                 self.setProperty('sp.soon.line', empty)
                 return
             self.clearProperty('sp.soon')
-            for row in rows:
-                value = 'Folder  ›' if row['folder'] else '%s · %s  ⋯' % (kind_of(row['name']), size_words(row.get('size', 0)))
+            for row, pos in zip(rows, set_values.positions([False] * len(rows))):
+                # the row draws its own chevron: "Folder ›" read as two (beta 2); "⋯" is not in the font (a missing-glyph box)
+                value = 'Folder' if row['folder'] else '%s · %s' % (kind_of(row['name']), size_words(row.get('size', 0)))
                 item = xbmcgui.ListItem(row['name'], value)
                 item.setProperty('kind', 'value')
+                item.setProperty('pos', pos)
                 control.addItem(item)
 
         def up(self):

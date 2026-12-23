@@ -179,8 +179,10 @@ def show(key):
             self.visible = specs.sections(spec, self.level)
             control = self.getControl(SECTIONS)
             control.reset()
-            for name, _ in self.visible:
-                control.addItem(xbmcgui.ListItem(name))
+            for name, pos in zip((n for n, _ in self.visible), set_values.positions([False] * len(self.visible))):
+                item = xbmcgui.ListItem(name)
+                item.setProperty('pos', pos)         # the card's rounded ends (board 7 .cats)
+                control.addItem(item)
             names = [name for name, _ in self.visible]
             return names.index(keep) if keep in names else 0
 
@@ -217,9 +219,10 @@ def show(key):
             self.rows = rows
             control = self.getControl(SETTINGS)
             control.reset()
-            for row, (kind, on, value, dim) in rows:
+            places = set_values.positions([state[0] == 'heading' for _, state in rows])
+            for (row, (kind, on, value, dim)), pos in zip(rows, places):
                 item = xbmcgui.ListItem(row['label'].upper() if kind == 'heading' else row['label'], value)
-                for k, v in (('kind', kind), ('on', 'true' if on else ''), ('dim', 'true' if dim else ''), ('help', row.get('help', ''))):
+                for k, v in (('kind', kind), ('on', 'true' if on else ''), ('dim', 'true' if dim else ''), ('help', row.get('help', '')), ('pos', pos)):
                     item.setProperty(k, v)
                 control.addItem(item)
             if keep is not None and rows:

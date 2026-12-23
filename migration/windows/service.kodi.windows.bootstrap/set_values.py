@@ -64,6 +64,20 @@ def process_seconds():
         return 0
 
 
+def positions(headings):
+    """Where each row sits in its card (boards: rounded cards with a gap between groups): 'first', 'mid', 'last' or 'only', one word per row of `headings`
+    (True for a heading, which is no card row and gets ''). Rows between two headings are one card."""
+    out = []
+    for i, heading in enumerate(headings):
+        if heading:
+            out.append('')
+            continue
+        before = i > 0 and not headings[i - 1]
+        after = i + 1 < len(headings) and not headings[i + 1]
+        out.append('mid' if before and after else 'last' if before else 'first' if after else 'only')
+    return out
+
+
 RATE_SETTING = 'videoscreen.resolution'
 
 

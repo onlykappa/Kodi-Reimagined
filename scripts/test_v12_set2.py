@@ -1940,6 +1940,31 @@ class RefreshRate(unittest.TestCase):
         self.assertIn('set_values.rate_choices(', text)
 
 
+class RoundedCards(unittest.TestCase):
+    """Beta 2 (Sir's photos): the settings pages were flat square strips with no gaps. Rows of one group are one rounded card (boards 1-8)."""
+
+    def test_rows_between_headings_are_one_card(self):
+        self.assertEqual(set_values.positions([True, False, False, False, True, False, True, False, False]),
+                         ['', 'first', 'mid', 'last', '', 'only', '', 'first', 'last'])
+        self.assertEqual(set_values.positions([False, False]), ['first', 'last'])
+        self.assertEqual(set_values.positions([]), [])
+
+    def test_the_page_draws_every_edge_and_no_line_above_the_first_row(self):
+        xml = setpage.page()
+        for png in ('sp_top.png', 'sp_mid.png', 'sp_bottom.png', 'sp_both.png'):
+            self.assertIn(png, xml)
+            self.assertIn(png, setpage.TEXTURES)
+        # the hairline is drawn only for a middle or last row, so none above the first row and none below the last
+        self.assertIn('ListItem.Property(pos),mid) | String.IsEqual(ListItem.Property(pos),last)', xml)
+
+    def test_the_file_manager_has_no_glyph_the_font_lacks(self):
+        text = (BOOT / 'file_manager.py').read_text(encoding='utf-8')
+        code = '\n'.join(line.split('#')[0] for line in text.split('\n'))     # the comments name the glyphs that were taken out
+        self.assertNotIn('＋', code)
+        self.assertNotIn('⋯', code)
+        self.assertNotIn("'Folder  ›'", code)
+
+
 class SystemInformation(unittest.TestCase):
     """Beta 2: Running for read "Busy", Version read 1.0.0 (the add-on's, not the app's) and the page had a Reset button the board lacks."""
 

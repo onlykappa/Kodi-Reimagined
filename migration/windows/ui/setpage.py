@@ -21,6 +21,7 @@ import portrait as p
 import addonshome as home
 import capsule
 import addonsettings as layout
+import filepicker as fp
 
 NAME = 'IOSSetPage.xml'
 W, H, M = home.W, home.H, layout.M
@@ -42,6 +43,11 @@ NO_RESET = '!String.IsEmpty(%s)' % PROP('sp.noreset')    # System information (b
 HAS_RESET = 'String.IsEmpty(%s)' % PROP('sp.noreset')
 NOT_SOON = 'String.IsEmpty(%s)' % PROP('sp.soon')   # written out: '!' + SOON gave Kodi a double "not"
 PILL_H = capsule.BT_H                               # the white Back pill, board 5 .wbtn: 30 px (capsule.py keeps it a true capsule)
+EDGES = ('first', 'mid', 'last', 'only')            # a row's place in its card (ListItem property pos): the card's rounded ends (boards 1-8 .cats, .lvc: 16 px corners)
+EDGE_PNG = {'first': 'top', 'mid': 'mid', 'last': 'bottom', 'only': 'both'}
+TEXTURES = {'sp_%s.png' % png: (lambda t=_t, b=_b: fp._corners(64, 64, CARD_R, t, b))
+            for png, (_t, _b) in {'top': (True, False), 'bottom': (False, True), 'both': (True, True), 'mid': (False, False)}.items()}
+POS = lambda edge: 'String.IsEqual(ListItem.Property(pos),%s)' % edge
 KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
 # 16:10 and 3:2 (beta 1): what sits at the foot of the page (Level and Reset, the help line) is drawn in a 1080 frame pinned to the canvas bottom, and the two lists
 # end above it, so a taller screen shows more rows instead of an empty band. On 16:9 nothing moves.
@@ -49,16 +55,27 @@ FOOT = lambda inner: '<control type="group"><left>0</left><bottom>0</bottom><wid
 MIDDLE = lambda inner: '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, inner)
 
 
+def card_edge(w, h, ink, extra=''):
+    """A list row's background: its share of a rounded card, the ends rounded by the row's place (pos) and nothing else; `extra` is a Kodi condition kept on every piece."""
+    return ''.join(p.surface(0, 0, w, h, 'sp_%s.png' % EDGE_PNG[edge], ink, CARD_R, '<visible>%s</visible>' % ' + '.join(c for c in (POS(edge), extra) if c))
+                   for edge in EDGES)
+
+
+def hairline(x, w, y=0, extra=''):
+    """The thin grey line between two rows of one card: inset, and none above the card's first row (the row draws it only when it is not first or only)."""
+    return p.image(x, y, w, 2, p.MEDIA + 'white.png', p.SEP, '<visible>[%s | %s]%s</visible>' % (POS('mid'), POS('last'), ' + ' + extra if extra else ''))
+
+
 def _section(focused):
     selected = 'ListItem.IsSelected'
     # Sir (beta 1, System > Display): no blue bar on the current section. Its blue tint is gone, and the ring shows only while the sections have focus
     # (Kodi draws a list's focused layout on its current item even when the focus is in the rows). The current section keeps its blue words.
-    out = p.image(0, 0, CAT_W, CAT_H, p.MEDIA + 'white.png', p.SURFACE)
+    out = card_edge(CAT_W, CAT_H, p.SURFACE)
     if focused:
         here = '<visible>Control.HasFocus(%d)</visible>' % SECTIONS
         out += (p.surface(0, 0, CAT_W, CAT_H, 'round_s.png', BLUE, CARD_R, here) +
                 p.surface(RING, RING, CAT_W - 2 * RING, CAT_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, here))
-    out += p.image(28, 0, CAT_W - 28, 2, p.MEDIA + 'white.png', p.SEP)
+    out += hairline(28, CAT_W - 56)
     return (out + p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.ACCENT, 'left', '<scroll>false</scroll><visible>%s</visible>' % selected) +
             p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>!%s</visible>' % selected))
 
@@ -69,10 +86,15 @@ def _row(focused):
     out = ('<control type="group"><visible>%s</visible>' % heading +
            p.label(PAD, ROW_H - 52, LIST_W - 2 * PAD, 44, '$INFO[ListItem.Label]', 'wd_button', p.GREY, 'left', '<scroll>false</scroll>') + '</control>')
     body = ''
+    # Kodi draws a list's focused layout on its current row even while the focus is in the sections: the ring shows only while this list has the focus
+    # (beta 2: two blue rings at once, one on a section and one on the row).
+    here = 'Control.HasFocus(%d)' % SETTINGS
     if focused:
-        body += p.surface(0, 0, LIST_W, ROW_H, 'round_s.png', BLUE, CARD_R) + p.surface(RING, RING, LIST_W - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING)
+        body += (p.surface(0, 0, LIST_W, ROW_H, 'round_s.png', BLUE, CARD_R, '<visible>%s</visible>' % here) +
+                 p.surface(RING, RING, LIST_W - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, '<visible>%s</visible>' % here) +
+                 card_edge(LIST_W, ROW_H, p.SURFACE, '!' + here) + hairline(PAD, LIST_W - 2 * PAD, 0, '!' + here))
     else:
-        body += p.image(0, 0, LIST_W, ROW_H, p.MEDIA + 'white.png', p.SURFACE) + p.image(PAD, 0, LIST_W - PAD, 2, p.MEDIA + 'white.png', p.SEP)
+        body += card_edge(LIST_W, ROW_H, p.SURFACE) + hairline(PAD, LIST_W - 2 * PAD)
     switch = KIND('switch')
     on = 'String.IsEqual(ListItem.Property(on),true)'
     chevron = '[%s | %s]' % (KIND('value'), KIND('action'))
@@ -100,7 +122,7 @@ def _pill(ident, y, inner, moves, visible='true'):
 
 def _lr_card():
     """The card behind Level and Reset: both rows with a line between them, or Reset alone on a page without Level (Live TV, the file manager)."""
-    both = p.surface(CAT_X, LEVEL_Y, CAT_W, RESET_Y + LR_H - LEVEL_Y, 'round_s.png', p.SURFACE, CARD_R) + p.image(CAT_X + 28, RESET_Y, CAT_W - 28, 2, p.MEDIA + 'white.png', p.SEP)
+    both = p.surface(CAT_X, LEVEL_Y, CAT_W, RESET_Y + LR_H - LEVEL_Y, 'round_s.png', p.SURFACE, CARD_R) + p.image(CAT_X + 28, RESET_Y, CAT_W - 56, 2, p.MEDIA + 'white.png', p.SEP)
     return ('<control type="group"><visible>%s + %s</visible>%s</control>' % (HAS_LEVEL, NOT_PAGE, both) +
             '<control type="group"><visible>%s + %s + %s</visible>%s</control>' % (NO_LEVEL, NOT_PAGE, HAS_RESET, p.surface(CAT_X, RESET_Y, CAT_W, LR_H, 'round_s.png', p.SURFACE, CARD_R)))
 
@@ -159,9 +181,17 @@ def page():
 
 
 def install(skin):
+    media = Path(skin) / 'extras' / 'portrait'
+    done = []
+    for name, draw in TEXTURES.items():
+        target = media / name
+        if not target.is_file():
+            media.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(draw())
+            done.append(name)
     target = Path(skin) / '1080i' / NAME
     text = page()
     if target.is_file() and target.read_text(encoding='utf-8') == text:
-        return []
+        return done
     target.write_text(text, encoding='utf-8')
-    return [NAME]
+    return done + [NAME]
