@@ -156,6 +156,62 @@ def add_showcache(addons):
     shutil.copy2(ROOT / 'migration/windows/showcache.py', helper / 'showcache.py')
 
 
+HELPER_FOLDERS = (('movies_library', '342', '#32990', 'Movies folder'), ('tvshows_library', '32075', '#32991', 'TV shows folder'))
+HELPER_KEYS = ('omdb_apikey', 'mdblist_apikey', 'ratingposterdb_apikey', 'gemini_apikey', 'fanarttv_clientkey')
+
+
+def plain_helper_settings(addons):
+    """TMDb Helper's settings page (Sir, 2026-12-23: the Movies and TV rows "are a bit weird"): those rows say Movies folder and TV shows folder and hide the special:// path, and typed
+    keys are shown as dots. Only names, <hidevalue> and <hidden> change. Everything is checked before a file is written; anything unexpected stops the build."""
+    resources = addons / 'plugin.video.themoviedb.helper' / 'resources'
+    page, words = resources / 'settings.xml', resources / 'language/resource.language.en_gb/strings.po'
+    old, strings = page.read_bytes().decode('utf-8'), words.read_bytes().decode('utf-8')
+    text = old
+
+    def stop(what):
+        raise ValueError('TMDb Helper settings changed: %s. Nothing was written; look at plain_helper_settings in windows_payload.py' % what)
+
+    def change(ident, pairs):
+        nonlocal text
+        start = text.find('<setting id="%s"' % ident)
+        end = text.find('</setting>', start)
+        if start < 0 or end < 0 or text.count('<setting id="%s"' % ident) != 1:
+            stop('%s is not there once' % ident)
+        body = text[start:end]
+        for before, after in pairs:
+            if body.count(before) != 1:
+                stop('%s has no single %s' % (ident, before))
+            body = body.replace(before, after)
+        text = text[:start] + body + text[end:]
+
+    for ident, label, number, name in HELPER_FOLDERS:
+        change(ident, (('type="path" label="%s"' % label, 'type="path" label="%s"' % number[1:]), ('<control type="button" format="path">', '<control type="button" format="path"><hidevalue>true</hidevalue>'),
+                       ('<heading>%s</heading>' % label, '<heading>%s</heading>' % number[1:])))
+        if 'msgctxt "%s"' % number in strings:
+            stop('the word number %s is taken' % number)
+        strings = strings.rstrip() + '\n\nmsgctxt "%s"\nmsgid "%s"\nmsgstr ""\n' % (number, name)
+    for ident in HELPER_KEYS:
+        change(ident, (('<control type="edit" format="string">', '<control type="edit" format="string"><hidden>true</hidden>'),))
+    if helper_settings(old) != helper_settings(text):
+        stop('a setting would not stay the same')
+    page.write_bytes(text.encode('utf-8'))
+    words.write_bytes(strings.encode('utf-8'))
+
+
+def helper_settings(text):
+    """Every setting with all that decides what is saved: its place, id, type, default and rules; without its name, its heading and the two flags."""
+    import xml.etree.ElementTree as ET
+    found = []
+    for setting in ET.fromstring(text).iter('setting'):
+        for control in setting.iter('control'):
+            for child in list(control):
+                if child.tag in ('heading', 'hidden', 'hidevalue'):
+                    control.remove(child)
+            control.text = (control.text or '').strip()
+        found.append((setting.get('id'), setting.get('type'), setting.get('parent'), [''.join(ET.tostring(child, encoding='unicode').split()) for child in setting]))
+    return found
+
+
 def build(output):
     output = Path(output).resolve()
     if ROOT == output or ROOT in output.parents or output.exists():raise ValueError('New outside-checkout output required')
@@ -191,6 +247,7 @@ def build(output):
     add_drive_direct(addons,os.environ.get('GOOGLE_DESKTOP_CLIENT_ID',''),os.environ.get('GOOGLE_DESKTOP_CLIENT_SECRET',''))
     patch_trakt(addons)
     add_showcache(addons)
+    plain_helper_settings(addons)
     shutil.copy2(ROOT/'migration/windows/native_open.py',boot/'resources/lib/native_open.py')
     shutil.copy2(ROOT/'migration/windows/app_state.py',boot/'resources/lib/app_state.py')   # DEC-WIN-003: no UIKit state on Windows
     shutil.copy2(ROOT/'migration/windows/file_pick.py',boot/'resources/lib/file_pick.py')   # answers Elementum's Files: list (patch_file_pick)

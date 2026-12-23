@@ -3,6 +3,7 @@ import re
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
@@ -179,6 +180,62 @@ class ShowCache(unittest.TestCase):
             (res / 'plugin.py').write_text('print(1)\n')
             with self.assertRaises(ValueError):
                 payload.add_showcache(Path(addons))
+
+
+class HelperSettings(unittest.TestCase):
+    """Sir, 2026-12-23: plain names for TMDb Helper's two folders, no special:// path, typed keys as dots; nothing that is saved may change."""
+    SETTING = '<setting id="%s" type="%s" label="%s" help=""><level>0</level>%s<control type="%s" format="%s">\n<heading>%s</heading>\n</control></setting>\n'
+    WORDS = 'msgctxt "#32075"\nmsgid "TV"\nmsgstr ""\n'
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('windows_payload', Path(__file__).resolve().parent / 'windows_payload.py')
+        self.payload = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        spec.loader.exec_module(self.payload)
+        rows = [('movies_library', 'path', '342', '<default>special://profile/movies/</default>', 'button', 'path', '342'), ('tvshows_library', 'path', '32075', '<default>special://profile/tvshows/</default>', 'button', 'path', '32075')]
+        rows += [(key, 'string', '32001', '<default/><constraints><allowempty>true</allowempty></constraints>', 'edit', 'string', '32001') for key in self.payload.HELPER_KEYS]
+        rows += [('mpaa_prefix', 'string', '32004', '<default>US</default>', 'edit', 'string', '32004')]
+        self.page = '<settings version="1"><section id="x">' + ''.join(self.SETTING % row for row in rows) + '</section></settings>'
+
+    def build(self, page, words=None):
+        with tempfile.TemporaryDirectory() as addons:
+            res = Path(addons) / 'plugin.video.themoviedb.helper/resources'
+            (res / 'language/resource.language.en_gb').mkdir(parents=True)
+            paths = (res / 'settings.xml', res / 'language/resource.language.en_gb/strings.po')
+            for path, text in zip(paths, (page, words or self.WORDS)):
+                path.write_bytes(text.encode('utf-8'))
+            try:
+                self.payload.plain_helper_settings(Path(addons))
+            finally:
+                self.after = [path.read_bytes().decode('utf-8') for path in paths]
+        return self.after
+
+    def test_names_and_dots_and_nothing_else(self):
+        page, words = self.build(self.page)
+        same = lambda text: [(s.get('id'), s.get('type'), s.findtext('default')) for s in ET.fromstring(text).iter('setting')]
+        self.assertEqual(same(page), same(self.page))
+        self.assertEqual(self.payload.helper_settings(page), self.payload.helper_settings(self.page))
+        rows = {s.get('id'): s for s in ET.fromstring(page).iter('setting')}
+        named = dict(re.findall(r'msgctxt "#(\d+)"\nmsgid "([^"]*)"', words))
+        for ident, name in (('movies_library', 'Movies folder'), ('tvshows_library', 'TV shows folder')):
+            self.assertEqual((named[rows[ident].get('label')], named[rows[ident].findtext('control/heading')], rows[ident].findtext('control/hidevalue')), (name, name, 'true'))
+        self.assertEqual({i for i, s in rows.items() if s.findtext('control/hidden') == 'true'}, set(self.payload.HELPER_KEYS))
+        self.assertTrue(words.startswith(self.WORDS.rstrip()))                      # the old names stay for everything else that uses them
+
+    def test_a_saved_key_still_reads_back(self):
+        saved = '<settings version="2"><setting id="omdb_apikey">made-up-1</setting></settings>'     # what Kodi saves: by id, as it is
+        page = ET.fromstring(self.build(self.page)[0])
+        for setting in ET.fromstring(saved):
+            row = next(s for s in page.iter('setting') if s.get('id') == setting.get('id'))
+            self.assertEqual((row.get('type'), row.find('control').get('type'), row.find('control').get('format'), setting.text), ('string', 'edit', 'string', 'made-up-1'))
+
+    def test_an_unexpected_file_stops_the_build_untouched(self):
+        for page, words in ((self.page.replace('id="gemini_apikey"', 'id="gemini"'), self.WORDS), (self.page.replace('type="button" format="path"', 'type="button" format="folder"'), self.WORDS),
+                            (self.page, self.WORDS + 'msgctxt "#32990"\nmsgid "Taken"\nmsgstr ""\n')):
+            with self.assertRaisesRegex(ValueError, 'TMDb Helper settings changed'):
+                self.build(page, words)
+            self.assertEqual(self.after, [page, words])
 
 
 class WatchStop(unittest.TestCase):

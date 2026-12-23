@@ -1971,6 +1971,13 @@ class Resolution(unittest.TestCase):
 
 
 class PlainValues(unittest.TestCase):
+    def test_every_first_card_starts_at_the_same_height(self):
+        """The heading's room is always there, also where it has no words (System > Controls stood higher than the rest)."""
+        for key, page in specs.PAGES.items():
+            for section in page['sections']:
+                if isinstance(section[1], list):
+                    self.assertEqual(section[1][0]['kind'], 'heading', (key, section[0]))
+
     def test_words_a_person_can_read(self):
         words = lambda setting, value, options=(): set_values.plain_words(setting, value, list(options))
         self.assertEqual(words('videoplayer.seeksteps', [-600, -60, -10, 10, 30, 60, 180, 300, 600]), '10 sec up to 10 min')

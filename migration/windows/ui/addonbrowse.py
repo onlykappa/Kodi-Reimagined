@@ -29,6 +29,7 @@ for _path in (ROOT / 'migration/bundled-bootstrap/resources/lib', HERE):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 import portrait as p
+import addonparts as ap
 import capsule
 import grid
 
@@ -147,7 +148,7 @@ SHAPES = {'ab_card': (80, 80, CR), 'ab_poster': (PW, PH, PR), 'ab_tile': (TW, TH
 RINGS = {'ab_card_ring': CR, 'ab_poster_ring': PR, 'ab_row_ring': 32, 'ab_op_ring': 28}
 TEXTURES = {name + '.png': (lambda s=shape: p.rounded(*s)) for name, shape in SHAPES.items()}
 TEXTURES.update({name + '.png': (lambda r=radius: p.outline(2 * r + 28, 2 * r + 28, r + RING, RING)) for name, radius in RINGS.items()})
-TEXTURES.update({'ab_card_line.png': lambda: p.outline(80, 80, CR, 2), 'ab_logo_line.png': lambda: p.outline(128, 128, 32, 2), 'ab_fade.png': fade})
+TEXTURES.update({'ab_card_line.png': lambda: p.outline(80, 80, CR, 2), 'ab_fade.png': fade})
 TEXTURES.update({'ab_i_%s.png' % name: (lambda q=paths: line_icon(q)) for name, paths in ICONS.items()})
 TEXTURES['ab_i_tick.png'] = lambda: line_icon([[(5, 12.5), (10, 18), (19, 6)]], 80, 2.6)
 
@@ -302,11 +303,11 @@ def poster(ident, focused):
     x = y = 8
     ring = p.surface(x - RING, y - RING, PW + 2 * RING, PH + 2 * RING, 'ab_poster_ring.png', BLUE, PR + RING, V(FOCUS(ident))) if focused else ''
     mask = p.MEDIA + 'ab_poster.png'
-    no_art = ('<control type="group">%s%s%s</control>'
-              % (V('!' + HAS_POSTER), p.image(x + (PW - 56) // 2, y + 64, 56, 56, GLYPH, 'FFA1A1A6'), text(x + 20, y + 144, PW - 40, PH - 168, NAME, 'wd_button', 'FFD1D1D6', 'center', focused, False)))
+    # No picture: only the symbol, the name is under it. No square, also not while one loads (Sir, 2026-12-23).
+    no_art = p.image(x + (PW - 80) // 2, y + (PH - 80) // 2, 80, 80, GLYPH, 'FFA1A1A6', V('!' + HAS_POSTER))
     # Name and year in one box: a long name takes the year's line too.
     words = text(x, y + PH + 10, PW, 66, NAME + '[CR][COLOR %s]$INFO[ListItem.Year][/COLOR]' % NOTE, 'wd_body', p.WHITE, 'center', focused, False)
-    return (ring + p.image(x, y, PW, PH, p.MEDIA + 'white.png', BUTTON, diffuse=mask) + no_art +
+    return (ring + no_art +
             p.image(x, y, PW, PH, '$VAR[Windows_AB_Poster]', p.WHITE, V(HAS_POSTER), '>scale', mask, background=True) + _badges(PW, PH) + words)
 
 
@@ -314,7 +315,7 @@ def tile(focused):
     x = y = 8
     ring = p.surface(x - RING, y - RING, TW + 2 * RING, TH + 2 * RING, 'ab_poster_ring.png', BLUE, PR + RING, V(FOCUS(TILES))) if focused else ''
     mask = p.MEDIA + 'ab_tile.png'
-    return (ring + p.image(x, y, TW, TH, p.MEDIA + 'white.png', BUTTON, diffuse=mask) + p.image(x + (TW - 80) // 2, y + (TH - 80) // 2, 80, 80, GLYPH, 'FFA1A1A6', V('!' + HAS_THUMB)) +
+    return (ring + p.image(x + (TW - 80) // 2, y + (TH - 80) // 2, 80, 80, GLYPH, 'FFA1A1A6', V('!' + HAS_THUMB)) +
             p.image(x, y, TW, TH, '$VAR[Windows_AB_Thumb]', p.WHITE, V(HAS_THUMB), '>scale', mask, background=True) + _badges(TW, TH) +
             text(x, y + TH + 10, TW, 66, NAME + '[CR][COLOR %s]$VAR[Windows_AB_Facts][/COLOR]' % NOTE, 'wd_body', p.WHITE, 'center', focused, False))
 
@@ -365,9 +366,10 @@ def front():
     art = full(p.image(0, 0, W, H, '$VAR[Windows_AB_Art]', p.WHITE, '', '>scale', background=True)) + full(p.image(0, 0, W, H, p.MEDIA + 'ab_fade.png', p.BG))
     back = (capsule.pill(54, 42, 92, 92, BLUE, V(FOCUS(BACK_F))) + capsule.pill(60, 48, 80, 80, 'E61C1C1E') + still(60, 44, 80, 80, CHEVRON, HEAD, p.WHITE, 'center') +
             button(BACK_F, 60, 48, 80, 80, [('', 'Back')], [('onright', '', SORT_F), ('onup', '', BACK_F), ('onleft', '', BACK_F)] + down_to_view(), FRONT_LOOK))
-    who = (p.surface(88, 300, 128, 128, 'ab_logo.png', DARK) +
-           p.image(88, 300, 128, 128, '$INFO[System.AddonIcon(Container.PluginName)]', p.WHITE, '', '>keep', p.MEDIA + 'ab_logo.png', background=True) +
-           p.surface(88, 300, 128, 128, 'ab_logo_line.png', '1AFFFFFF') + moving(86, 456, 1746, 116, ADDON, FONT[0], p.WHITE) +
+    logo = 'System.AddonIcon(Container.PluginName)'
+    who = (ap.puzzle(88, 300, 128, logo) +
+           p.image(88, 300, 128, 128, '$INFO[%s]' % logo, p.WHITE, V(ap.has_art(logo)), '>keep', p.MEDIA + 'ab_logo.png', background=True) +
+           moving(86, 456, 1746, 116, ADDON, FONT[0], p.WHITE) +
            moving(88, 576, 1744, 42, '$INFO[%s]' % WIN('AB.Line'), 'wd_v12_text', 'FFA1A1A6', FACTS))
     return span(art + foot(who) + back + sort_button(SORT_F, BACK_F, 'E61C1C1E', 48, FRONT_LOOK), FRONT_LOOK)
 

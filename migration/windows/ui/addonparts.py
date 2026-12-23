@@ -54,6 +54,20 @@ def tile(x, y, glyph, tint, extra=''):
     return p.surface(x, y, TILE, TILE, 'tile84.png', tint, 21, extra) + p.icon(x + gap, y + gap, GLYPH, glyph, p.WHITE, extra)
 
 
+def has_art(info):
+    """The add-on has a picture of its own. Kodi names its own DefaultAddon...png for one that has none."""
+    return '!String.IsEmpty(%s) + !String.Contains(%s,DefaultAddon)' % (info, info)
+
+
+def no_art(info):
+    return '[String.IsEmpty(%s) | String.Contains(%s,DefaultAddon)]' % (info, info)
+
+
+def puzzle(x, y, size, info):
+    """What stands in for a missing add-on picture: the puzzle piece alone, no square behind it (Sir, 2026-12-23), and nothing while a picture loads."""
+    return p.icon(x, y, size, 'puzzle-piece.png', p.WHITE, '<visible>%s</visible>' % no_art(info))
+
+
 def card(x, y, w, h, extra=''):
     return p.surface(x, y, w, h, 'sp_both.png', p.SURFACE, sp.CARD_R, extra)
 

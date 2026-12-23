@@ -224,6 +224,7 @@ SYSTEM = {
             T('Turn on the receiver switch only if you have a receiver or soundbar that supports it.'),
         ]),
         ('Controls', [
+            H(''),                                   # the first card starts where every page's does
             A('Add a controller or remote', 'py:add_controller', help='Walks you through each kind.'),
             H('Game controller'),
             K('input.enablejoystick', 'Use it to move around the app'),
@@ -349,6 +350,7 @@ SERVICES = {
             K('services.esenabled', 'Let apps on this PC control Kodi', help="Uses Kodi's built-in web remote."),
         ]),
         ('Buffering', [
+            H(''),
             special('speedtest', 'Test my speed', help='Downloads a few MB and times it. Stop any big downloads first.'),
             H('Buffering streams'),
             special('memory', 'Memory for buffering'),

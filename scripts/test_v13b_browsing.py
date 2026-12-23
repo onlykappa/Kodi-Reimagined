@@ -351,5 +351,46 @@ class Watching(unittest.TestCase):
         self.assertIsNone(watch.Watcher(kodi, self.FACTS).step(FakeWindow()))
 
 
+class NoGreySquares(unittest.TestCase):
+    """Sir, 2026-12-23: "all the grey boxes ensure those are gone forever for all addon pages": nothing stands behind an add-on's picture, loaded, loading or missing."""
+
+    @staticmethod
+    def images(xml):
+        out = []
+        for c in ET.fromstring('<all>%s</all>' % re.sub(r'<\?xml.*?\?>', '', xml)).iter('control'):
+            if c.get('type') == 'image':
+                box = tuple(c.findtext(k) for k in ('left', 'top', 'width', 'height'))
+                out.append((box, c.findtext('texture') or '', c.find('texture').get('colordiffuse') if c.find('texture') is not None else '', ' + '.join('[%s]' % v.text for v in c.findall('visible'))))
+        return out
+
+    def check(self, xml, art):
+        images = self.images(xml)
+        boxes = {box for box, texture, _, _ in images if art in texture}
+        self.assertTrue(boxes, art)
+        for box, texture, colour, when in images:
+            if box in boxes and not (texture.endswith('puzzle-piece.png') and '[String.IsEmpty(' in when):    # the piece itself, and only without a picture
+                self.assertIn(art, texture, (box, texture, colour))        # only the picture itself in the picture's own place
+        return images
+
+    def test_store_updates_list_and_add_on_page(self):
+        for name, art, info in (('addonstore', '$INFO[ListItem.Icon]', 'ListItem.Icon'), ('addonslist', '$INFO[ListItem.Art(icon)]', 'ListItem.Art(icon)'), ('addondetail', '$INFO[ListItem.Icon]', 'ListItem.Icon')):
+            images = self.check(load(name).page(), art)
+            for box, texture, _, when in images:
+                if texture == art:
+                    self.assertIn('!String.IsEmpty(%s)' % info, when, name)
+                    self.assertIn('!String.Contains(%s,DefaultAddon)' % info, when, name)
+            self.assertTrue([1 for _, texture, _, when in images if texture.endswith('puzzle-piece.png') and '[String.IsEmpty(%s) | String.Contains(%s,DefaultAddon)]' % (info, info) in when], name)
+
+    def test_lists_of_outside_add_ons(self):
+        for focused in (False, True):
+            for xml, art, ring in ((ui.poster(ui.POSTERS, focused), '$VAR[Windows_AB_Poster]', 'ab_poster_ring.png'), (ui.tile(focused), '$VAR[Windows_AB_Thumb]', 'ab_poster_ring.png')):
+                images = self.check(xml, art)
+                self.assertEqual(any(ring in texture for _, texture, _, _ in images), focused)      # the ring alone shows a focused tile without a picture
+                symbol = [when for _, texture, _, when in images if texture == ui.GLYPH]
+                self.assertEqual(len(symbol), 1)
+                self.assertIn('!', symbol[0])
+        self.check(ui.front(), '$INFO[System.AddonIcon(Container.PluginName)]')
+
+
 if __name__ == '__main__':
     unittest.main()
