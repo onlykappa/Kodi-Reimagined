@@ -3040,8 +3040,8 @@ class WindowsNotifications(unittest.TestCase):
         self.assertEqual(noticepage.place(out) if noticepage.MARK not in out else out, out)
         clear = root.find(".//control[@id='9002']")
         self.assertEqual((clear.findtext('ondown'), clear.findtext('onleft')), ('9300', '9101'))     # Down reaches the list even when the phone's card targets are hidden
-        self.assertEqual(clear.find('texturefocus').get('colordiffuse'), 'FFE5E5EA')
-        self.assertEqual(clear.findtext('focusedcolor'), 'FF000000')
+        self.assertIn('qc_box_line.png', out.split("Control.HasFocus(9002)")[0][-400:])     # the standard blue ring sits beside the button
+        self.assertEqual(clear.findtext('focusedcolor'), 'FFFFFFFF')
         self.assertIsNone(clear.find('animation'))
 
 

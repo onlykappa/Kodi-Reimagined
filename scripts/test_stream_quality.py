@@ -31,6 +31,16 @@ class Cards(unittest.TestCase):
         cards = q.model(ranked([row('a', '1080p', 4.4), row('b', '720p', 1.9)]))
         self.assertEqual(([c['tag'] for c in cards], cards[0]['found'], cards[1]['line']), (['', 'BEST FIT', '', ''], False, 'Good fit'))
 
+    def test_a_season_pack_is_labelled_and_a_single_episode_wins_its_quality(self):
+        pack = dict(row('a', 'sd', 77), name='Smallville S01 Complete 480p DVDRip')
+        single = dict(row('b', 'sd', 0.4), name='Smallville S01E01 Pilot 480p')
+        cards = q.model(ranked([single, pack]))
+        self.assertEqual(next(c for c in cards if c['key'] == 'sd')['size'], '0.4 GB')
+        cards = q.model(ranked([pack]))
+        self.assertEqual(next(c for c in cards if c['key'] == 'sd')['size'], 'Season pack \u00b7 77.0 GB')
+        self.assertTrue(q.is_pack({'name': 'Show.Season.1.Complete'}) and not q.is_pack({'name': 'Show.S01E02.720p'}))
+        self.assertFalse(q.is_pack({'name': 'Charade 1963 1080p BluRay'}))
+
     def test_there_is_no_may_buffer_pill(self):
         fit = p.make_fit({'media_type': 'movie'}, limit=10.0)
         cards = q.model(ranked([row('a', '1080p', 4.4), row('c', '4k', 30)], fit), fit)

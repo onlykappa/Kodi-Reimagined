@@ -152,10 +152,16 @@ def place(page_xml):
             node = clear.find(tag)
             if node is None:
                 node = ET.SubElement(clear, tag)
-            node.text, node.attrib = MEDIA + 'pill_72.png', {'border': '32', 'colordiffuse': 'FF2C2C2E' if tag == 'texturenofocus' else 'FFE5E5EA'}
-        clear.find('focusedcolor').text = 'FF000000'      # a light pill with dark words: the focus can't be missed (the grey one was hard to see)
+            node.text, node.attrib = MEDIA + 'pill_72.png', {'border': '32', 'colordiffuse': 'FF2C2C2E' if tag == 'texturenofocus' else 'FF3A3A3C'}
+        clear.find('focusedcolor').text = 'FFFFFFFF'
         for node in clear.findall('animation'):
             clear.remove(node)                             # the 70% dim on focus made it fainter still
+        ring = ET.fromstring('<control type="image"><left>1612</left><top>40</top><width>200</width><height>64</height><texture border="31" colordiffuse="FF0A84FF">%sqc_box_line.png</texture>'
+                             '<visible>Control.HasFocus(9002)</visible></control>' % MEDIA)     # the app's standard blue focus ring (what dpad.ring draws on buttons with no look of their own)
+        for parent in column.iter():
+            if clear in list(parent):
+                parent.insert(list(parent).index(clear) + 1, ring)
+                break
         for tag, value in (('ondown', '9300'), ('onleft', '9101')):   # the phone's targets are cards that are often hidden, so Down went nowhere
             node = clear.find(tag)
             if node is None:

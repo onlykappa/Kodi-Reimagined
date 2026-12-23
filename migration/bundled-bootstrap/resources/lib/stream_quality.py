@@ -8,6 +8,7 @@ fixed places (4K, 1080p / 720p, SD), the best fit outlined in green with a BEST 
 * the two switches (Settings > Customisation > Streaming): Auto select quality, Keep my quality for a season;
 * the season memory (stream-choice.json): the quality chosen for a show's season, so later episodes match it; movies are never remembered.
 """
+import re
 import json
 import os
 import time
@@ -73,13 +74,25 @@ def seeders_text(item):
     return '{:,} {}{}'.format(count, 'peer' if people else 'seeder', '' if count == 1 else 's'), tone
 
 
+PACK = re.compile(r'(?<![A-Za-z0-9])(?:S\d{1,2}(?![\s._-]*(?:E|x)\d)|seasons?[\s._-]*\d|complete[\s._-]*(?:series|season|collection))', re.I)
+SINGLE = re.compile(r'(?<![A-Za-z0-9])(?:S\d{1,2}[\s._-]*E\d{1,3}|\d{1,2}x\d{2,3})', re.I)
+
+
+def is_pack(item):
+    """True for a season pack (S01, Season 1, Complete Series) that names no single episode: its size is the whole season's."""
+    name = str((item or {}).get('name') or '')
+    return bool(PACK.search(name)) and not SINGLE.search(name)
+
+
 def model(ranked, fit=None):
     """-> [{key, label, found, size, tag, kind, line}] for the four qualities, in order. `ranked` is the pipeline's automatic order, so the first row is what Best match
     would play: its quality carries BEST FIT. A quality with nothing found stays in
     its place, greyed (found False)."""
     best = {}
     for item in ranked:
-        best.setdefault(own_pipeline.bucket_of(item.get('quality')), item)
+        key = own_pipeline.bucket_of(item.get('quality'))
+        if key not in best or (is_pack(best[key]) and not is_pack(item)):      # a single file beats a pack: the card's size is what this download weighs
+            best[key] = item
     top = own_pipeline.bucket_of(ranked[0].get('quality')) if ranked else None
     found = [k for k in BUCKETS if k in best]
     smallest = found[-1] if found else None
@@ -89,6 +102,8 @@ def model(ranked, fit=None):
         card = {'key': key, 'label': label(key), 'found': item is not None, 'size': '', 'tag': '', 'kind': '', 'line': '', 'top': item is not None and key == top, 'seeders': '', 'tone': ''}
         if item is not None:
             card['size'] = gb_text(own_pipeline.size_gb(item))
+            if card['size'] and is_pack(item):
+                card['size'] = 'Season pack \u00b7 ' + card['size']     # a whole season's weight is never shown as one episode's
             card['seeders'], card['tone'] = seeders_text(item)
             if key == top:        # no MAY BUFFER pill (owner, DEC-102: not in the mockup); the ranking already keeps a too-heavy quality from leading
                 card['tag'], card['kind'], card['line'] = 'BEST FIT', 'best', 'Good fit'
