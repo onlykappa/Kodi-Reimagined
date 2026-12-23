@@ -495,7 +495,10 @@ def run():
             elif control == page.SEARCH:
                 self.search = xbmcgui.Dialog().input('Search downloads', self.search) or ''
             elif control == page.SORT:
-                pick = xbmcgui.Dialog().select('Sort by', [label for _, label in SORTS])
+                import pick_list   # Windows: our card with a tick on the one in use (board popups-02); the phone: Kodi's box as before
+                keys = [key for key, _ in SORTS]
+                pick = pick_list.select('Sort by', [label for _, label in SORTS], preselect=keys.index(self.sort) if self.sort in keys else -1,
+                                        fallback=lambda: xbmcgui.Dialog().select('Sort by', [label for _, label in SORTS]))
                 if pick >= 0:
                     self.sort = SORTS[pick][0]
             elif page.MOVIE <= control < page.MOVIE + page.SLOTS and control - page.MOVIE < len(self.rows) and self.view == 'grid':

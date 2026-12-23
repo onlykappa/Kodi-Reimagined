@@ -24,6 +24,21 @@ def name_of(value):
     return ''
 
 
+def pick_list():
+    """The shared pick list (Version 1.2 board popups-02) from the bootstrap add-on, or None (then Kodi's box)."""
+    try:
+        import os
+        import sys
+        import xbmcaddon
+        lib = os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib')
+        if lib not in sys.path:
+            sys.path.append(lib)
+        import pick_list as module
+        return module
+    except Exception:
+        return None
+
+
 def matching(repos, text):
     words = (text or '').lower().split()
     return [r for r in repos if words and all(w in ((r.get('name') or '') + ' ' + r.get('addonid', '')).lower() for w in words)]
@@ -42,7 +57,10 @@ def repo_search():
         xbmcgui.Dialog().notification('Search repositories', 'Nothing found for "%s"' % text, xbmcgui.NOTIFICATION_INFO, 3000)
         return
     if len(found) > 1:
-        pick = xbmcgui.Dialog().select('%d repositories found' % len(found), [r.get('name') or r['addonid'] for r in found])
+        names = [r.get('name') or r['addonid'] for r in found]
+        heading = '%d repositories found' % len(found)
+        picker = pick_list()
+        pick = picker.select(heading, names, fallback=lambda: xbmcgui.Dialog().select(heading, names)) if picker else xbmcgui.Dialog().select(heading, names)
         if pick < 0:
             return
         found = [found[pick]]
@@ -69,7 +87,10 @@ def auto(argv=()):
         item = xbmcgui.ListItem(name, line)
         rows.append(item)
     preselect = [v for v, _, _ in CHOICES].index(value) if value in [v for v, _, _ in CHOICES] else -1
-    pick = xbmcgui.Dialog().select('Automatic updates', rows, preselect=preselect, useDetails=True)
+    picker = pick_list()
+    plain = lambda: xbmcgui.Dialog().select('Automatic updates', rows, preselect=preselect, useDetails=True)
+    pick = picker.select('Automatic updates', [name for _, name, _ in CHOICES], preselect=preselect, details=[line for _, _, line in CHOICES],
+                         fallback=plain) if picker else plain()
     if pick < 0:
         return
     data.rpc(xbmc, 'Settings.SetSettingValue', {'setting': SETTING, 'value': CHOICES[pick][0]})

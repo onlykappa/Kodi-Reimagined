@@ -133,7 +133,9 @@ def pick_one(xbmcgui, dialog, choice_sheet, heading, labels, current, details=No
     """A choice as the checkmark sheet (owner-approved board E): a blue check on the one in use, tap a row to choose, tap outside to close. The sheet holds eight rows; a longer list
     (fonts, languages) uses the skin's own select list, which scrolls. Returns the index chosen or -1."""
     if len(labels) > choice_sheet.MAX_ROWS:
-        return dialog.select(heading, labels, preselect=current if current >= 0 else 0)
+        import pick_list   # Windows: our list that scrolls and opens at the ticked row (board popups-02, screen 3); the phone: the skin's select list
+        return pick_list.select(heading, labels, preselect=current, xbmcgui=xbmcgui,
+                                fallback=lambda: dialog.select(heading, labels, preselect=current if current >= 0 else 0))
     spec = {'heading': heading, 'check': True, 'rows': [{'label': label, 'detail': (details or {}).get(i, ''), 'current': i == current} for i, label in enumerate(labels)]}
     return choice_sheet.choose(spec, xbmcgui=xbmcgui)
 

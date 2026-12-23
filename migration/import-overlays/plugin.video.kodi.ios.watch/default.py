@@ -136,7 +136,14 @@ def run(argv):
   # question led back to the saved pick. Now: our own resume question, then the source menu for THIS title.
   position=int(entry.get('position') or 0);start=0
   if position>=30:
-   pick=xbmcgui.Dialog().select('Choose source',['Resume from %d:%02d:%02d'%(position//3600,position%3600//60,position%60),'Play from beginning'])
+   labels=['Resume from %d:%02d:%02d'%(position//3600,position%3600//60,position%60),'Play from beginning']
+   try:
+    import xbmcvfs
+    boot=xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'))+'/resources/lib'
+    if boot not in sys.path:sys.path.append(boot)
+    import pick_list   # Windows: our card (board popups-02); the phone: Kodi's box as before
+   except Exception:pick_list=None
+   pick=pick_list.select('Choose source',labels,fallback=lambda:xbmcgui.Dialog().select('Choose source',labels)) if pick_list else xbmcgui.Dialog().select('Choose source',labels)
    if pick<0:return
    start=position if pick==0 else 0
   xbmc.executebuiltin('PlayMedia(%s)'%choose_url(entry))

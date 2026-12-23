@@ -7,6 +7,21 @@ ME = 'plugin://plugin.video.kodi.ios.watch/'
 SHOW = 'One Pace'
 
 
+def _pick_list():
+    """The shared pick list (Version 1.2 board popups-02) from the bootstrap add-on, or None."""
+    try:
+        import sys
+        import xbmcaddon
+        import xbmcvfs
+        lib = xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')) + '/resources/lib'
+        if lib not in sys.path:
+            sys.path.append(lib)
+        import pick_list
+        return pick_list
+    except Exception:
+        return None
+
+
 def _load():
     import xbmcvfs
     from ios_library import boot_path
@@ -109,8 +124,16 @@ def play(handle, params):
         return
     if target['japanese_only'] and params.get('ok') != '1' and params.get('prefer') != 'japanese' and not show.is_quiet(profile, target['season']):
         # The app's alert card (DialogConfirm, approved mockup): Continue, "don't ask again in this arc" as the third line, Cancel last.
-        answer = xbmcgui.Dialog().yesnocustom('This episode is Japanese only', 'It plays in Japanese with English subtitles. Do you want to continue?',
-                                              "Continue, don't ask again in this arc", nolabel='Cancel', yeslabel='Continue')
+        ask = lambda: xbmcgui.Dialog().yesnocustom('This episode is Japanese only', 'It plays in Japanese with English subtitles. Do you want to continue?',
+                                                   "Continue, don't ask again in this arc", nolabel='Cancel', yeslabel='Continue')
+        picker = _pick_list()
+        if picker and picker.windows():
+            # Windows (Advisor ruling 2026-12-23): the three buttons are the pick list (board popups-02); Close and Back cancel.
+            pick = picker.select('This episode is Japanese only', ['Continue', "Continue, don't ask again in this arc"],
+                                 details=['It plays in Japanese with English subtitles', 'The rest of this arc plays without asking'])
+            answer = {0: 1, 1: 2}.get(pick, 0)
+        else:
+            answer = ask()
         if answer == 2:
             show.make_quiet(profile, target['season'])
         elif answer != 1:

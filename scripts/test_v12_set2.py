@@ -1391,6 +1391,119 @@ class HoldMenu(unittest.TestCase):
         self.assertIn('holdmenu.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
+class PickList(unittest.TestCase):
+    """1.2 board popups-02 (owner 2026-12-23): every "choose one" question on a Windows path is our own card; the phone keeps its Kodi box."""
+
+    def setUp(self):
+        self.ui = load('v12_picklist', 'migration/windows/ui/picklist.py')
+        self.root = ET.fromstring(self.ui.page().split('\n', 2)[2])
+        import pick_list
+        self.pl = pick_list
+
+    def control(self, ident):
+        return next(c for c in self.root.iter('control') if c.get('id') == str(ident))
+
+    def test_every_shape_reaches_close_and_back_and_stays_in_the_middle(self):
+        ui = self.ui
+        self.assertEqual((ui.LIST, ui.LIST2, ui.CLOSE0, ui.MAX_ROWS), (self.pl.LIST, self.pl.LIST2, self.pl.CLOSE0, self.pl.MAX_ROWS))
+        for lines, n in ui.SHAPES:
+            ident = ui.LIST2 if lines else ui.LIST
+            box = self.control(ident)
+            for move in ('onup', 'ondown'):
+                moves = {m.get('condition'): m.text for m in box.findall(move)}
+                self.assertEqual(moves[ui.IS_SHAPE(lines, n)], str(ui.close_id(lines, n)), (lines, n, move))
+            close = self.control(ui.close_id(lines, n))
+            self.assertEqual((close.findtext('onup'), close.findtext('ondown')), (str(ident), str(ident)))
+            top = ui.TOP + ui.slide(lines, n)
+            self.assertGreaterEqual(top, 0)
+            self.assertAlmostEqual(top + ui.card_h(lines, n) / 2, 540, delta=1)
+            self.assertEqual(box.findtext('pagecontrol'), str(ui.BAR2 if lines else ui.BAR))
+        self.assertEqual(self.pl.shape(3, 0), ('0_3', ''))
+        self.assertEqual(self.pl.shape(10, 0), ('0_6', '1'))
+        self.assertEqual(self.pl.shape(7, 1), ('1_5', '1'))
+
+    def fake(self, windows, press=None):
+        made, boxes = [], []
+
+        class Box:
+            def __init__(self):
+                self.items, self.at = [], 0
+
+            def reset(self):
+                self.items = []
+
+            def addItems(self, items):
+                self.items += items
+
+            def selectItem(self, n):
+                self.at = n
+
+            def getSelectedPosition(self):
+                return self.at
+
+        class Item:
+            def __init__(self, label, label2=''):
+                self.label, self.label2, self.props = label, label2, {}
+
+            def setProperty(self, key, value):
+                self.props[key] = value
+
+        class Window:
+            def __init__(self, *args):
+                self.props, self.focus, self.box = {}, None, Box()
+                made.append(self)
+
+            def setProperty(self, key, value):
+                self.props[key] = value
+
+            def getControl(self, ident):
+                boxes.append(ident)
+                return self.box
+
+            def setFocusId(self, ident):
+                self.focus = ident
+
+            def close(self):
+                pass
+
+            def doModal(self):
+                self.onInit()
+                press(self)
+        xbmcgui = types.SimpleNamespace(WindowXMLDialog=Window, ListItem=Item, Dialog=lambda: types.SimpleNamespace(select=lambda *a, **k: ('plain', a, k)))
+        kw = dict(xbmcgui=xbmcgui, xbmc=types.SimpleNamespace(getCondVisibility=lambda c: windows), xbmcvfs=types.SimpleNamespace(exists=lambda path: True), path='')
+        return kw, made, boxes
+
+    def test_the_phone_keeps_its_own_box(self):
+        kw, made, _ = self.fake(False)
+        self.assertEqual(self.pl.select('Sort by', ['Recent', 'Name'], fallback=lambda: 'theirs', **kw), 'theirs')
+        self.assertEqual(self.pl.select('Sort by', ['Recent', 'Name'], preselect=1, **kw), ('plain', ('Sort by', ['Recent', 'Name']), {'preselect': 1}))
+        self.assertEqual(made, [])
+
+    def test_windows_card_ticks_the_one_in_use_and_returns_the_pick(self):
+        ui = self.ui
+        for press, want in ((lambda w: (w.box.selectItem(2), w.onClick(ui.LIST)), 2), (lambda w: w.onClick(ui.close_id(0, 3)), -1),
+                            (lambda w: w.onAction(types.SimpleNamespace(getId=lambda: 10)), -1)):
+            kw, made, boxes = self.fake(True, press)
+            self.assertEqual(self.pl.select('Sort by', ['Recent', 'Name', 'Size'], preselect=0, fallback=lambda: 'phone', **kw), want)
+            w = made[0]
+            self.assertEqual((w.props['pl.shape'], w.props['pl.long'], w.focus, set(boxes)), ('0_3', '', ui.LIST, {ui.LIST}))
+            self.assertEqual([i.props['ticked'] for i in w.box.items], ['1', '', ''])
+        kw, made, boxes = self.fake(True, lambda w: w.onClick(ui.LIST2))
+        self.pl.select('Automatic updates', ['A', 'B'], details=['one', 'two'], **kw)
+        self.assertEqual((made[0].props['pl.shape'], made[0].box.items[1].label2, set(boxes)), ('1_2', 'two', {ui.LIST2}))
+
+    def test_the_windows_paths_use_it(self):
+        mig = ROOT / 'migration'
+        for rel, uses in (('bundled-bootstrap/library_manager.py', 1), ('bundled-bootstrap/settings_category.py', 1),
+                          ('windows/service.kodi.windows.bootstrap/addons_store.py', 2), ('import-overlays/plugin.video.kodi.ios.watch/default.py', 1),
+                          ('import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_onepace.py', 1)):
+            text = (mig / rel).read_text(encoding='utf-8')
+            self.assertEqual(text.count('pick_list.select(') + text.count('picker.select('), uses, rel)
+        onepace = (mig / 'import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_onepace.py').read_text(encoding='utf-8')
+        self.assertIn('{0: 1, 1: 2}.get(pick, 0)', onepace)          # Continue, Don't ask again, and Close / Back as Cancel
+        self.assertIn('picklist.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 
