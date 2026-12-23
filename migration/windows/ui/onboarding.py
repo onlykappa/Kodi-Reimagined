@@ -31,6 +31,17 @@ SUB_W = 636                                    # the grey line of a step: 22-uni
 ACTION_W = 300
 
 
+def _ring(ident, x, y, w, h, radius=24, inner='FF1C1C1E', rim='FFFFFFFF'):
+    """The d-pad focus of a row or link: a white outline with the card colour inside, drawn only while control `ident` has focus (it sits under the row's own words)."""
+    focus = '<visible>Control.HasFocus(%d)</visible>' % ident
+    return p.surface(x + 2, y + 2, w - 4, h - 4, 'round_s.png', rim, radius, focus) + p.surface(x + 6, y + 6, w - 12, h - 12, 'round_s.png', inner, max(radius - 4, 4), focus)
+
+
+def _halo(ident, x, y, w, h):
+    """The d-pad focus of a white pill button: a ring of blue behind it, a little larger than the pill."""
+    return p.image(x - 8, y - 8, w + 16, h + 16, p.MEDIA + 'pill_96.png', 'FF0A84FF', '<visible>Control.HasFocus(%d)</visible>' % ident, border=48)
+
+
 def _tile(key, tx, ty):
     if key == 'home':   # blue house, a green tick once the home network is saved
         n = HOME
@@ -52,7 +63,9 @@ def page():
     body = _pane(body, 'Set up Kodi', 'Sign in to what you use. Everything here can be changed later in Settings \u203a Accounts.')
     body += p.label(MARGIN, 510, LEFT_W, 40, '[B]$INFO[Window.Property(progress)][/B]', 'wd_body')
     body += shared.bar(p, MARGIN, 560, LEFT_W, len(firstrun.COUNTED_WINDOWS))
+    body += _halo(9200, MARGIN, 620, LEFT_W, BUTTON_H)
     body += p.pill_button(9200, MARGIN, 620, LEFT_W, BUTTON_H, '$INFO[Window.Property(primary)]', [], 'primary')
+    body += _ring(9201, MARGIN, 736, LEFT_W, LATER_H, 20, 'FF2C2C2E')
     body += p.label(MARGIN, 736, LEFT_W, LATER_H, '$INFO[Window.Property(later)]', 'wd_body', p.GREY, 'center')
     body += u.tap(p, 9201, MARGIN, 736, LEFT_W, LATER_H)
     body += p.textbox(MARGIN, 830, LEFT_W, 80, 'No debrid service? A P2P VPN works too; sources start a little slower. Windows may ask to let Kodi use the network. Choose Allow.', 'wd_caption', p.GREY)
@@ -67,6 +80,7 @@ def page():
             top = y + i * ROW_H
             if i:
                 body += p.image(CARD_L + 40, top, CARD_W - 80, 2, p.MEDIA + 'white.png', '1FEBEBF5')
+            body += _ring(9100 + n, CARD_L + 4, top + 2, CARD_W - 8, ROW_H - 4)
             tx, ty = CARD_L + 28, top + (ROW_H - TILE) // 2
             body += _tile(key, tx, ty)
             text_x, action_x = tx + TILE + 26, CARD_L + CARD_W - 40 - ACTION_W
@@ -96,6 +110,7 @@ def welcome():
     body += p.label(360, 390, 1200, 90, '[B]Welcome to Kodi Reimagined[/B]', 'wd_title', p.WHITE, 'center')
     body += p.label(510, 500, 900, 110, 'Films, shows and live sports in one place. Sign in to the services you use and you are ready in about two minutes.', 'wd_body', p.GREY, 'center',
                     '<aligny>top</aligny><wrapmultiline>true</wrapmultiline>')
+    body += _halo(9200, (1920 - 460) // 2, 660, 460, BUTTON_H)
     body += p.pill_button(9200, (1920 - 460) // 2, 660, 460, BUTTON_H, 'Get started', [], 'primary')
     if firstrun.RESTORE_ACTION:
         body += p.label(660, 780, 600, LATER_H, 'I already have a backup \u00b7 Restore', 'wd_body', p.ACCENT, 'center') + u.tap(p, 9201, 660, 780, 600, LATER_H)
@@ -105,6 +120,14 @@ def welcome():
 
 SHEET_W, SHEET_PAD, PICK_ROW, PICK_TILE = 1080, 60, 102, 60           # board screen 3 (first-run-signin-mockups.html) is 640 wide, so every board pixel is 3 units here
 SHEET_L = (1920 - SHEET_W) // 2
+def _back(x, y, size=72):
+    """A small Back button: a white chevron that turns blue, on a soft blue disc, while it has focus (d-pad or mouse)."""
+    focus, rest = '<visible>Control.HasFocus(9001)</visible>', '<visible>!Control.HasFocus(9001)</visible>'
+    return (p.surface(x, y, size, size, 'avatar_s.png', '330A84FF', 0, focus) + p.icon(x + (size - 40) // 2, y + (size - 40) // 2, 40, 'chevron-left.png', 'FF0A84FF', focus) +
+            p.icon(x + (size - 40) // 2, y + (size - 40) // 2, 40, 'chevron-left.png', p.WHITE, rest) +
+            '<control type="button" id="9001"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus /></control>' % (x, y, size, size))
+
+
 TITLE_H, SUB_H, CAP_H = 56, 40, 96
 CENTRE = 620                      # the window is taller than the 1080 skin canvas, so the sheets sit centred on 620 (owner 2026-12-22: "a touch lower")
 HEAD = SHEET_PAD - 12 + TITLE_H + SUB_H + 30
@@ -119,7 +142,7 @@ def picker():
     body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', '9E000000')              # the page behind steps back (the board's 62% black)
     body += p.surface(SHEET_L, SHEET_T, SHEET_W, SHEET_H, 'round_s.png', p.SURFACE, 48)
     inner_l, inner_w = SHEET_L + SHEET_PAD, SHEET_W - 2 * SHEET_PAD
-    body += p.nav_button(9001, SHEET_L + 14, SHEET_T + 12, 'chevron-left.png', [])           # a small Back button at the sheet's top left (owner 2026-12-22)
+    body += _back(SHEET_L + 20, SHEET_T + 20)           # a small Back button at the sheet's top left (owner 2026-12-22)
     body += p.label(inner_l, SHEET_T + SHEET_PAD - 12, inner_w, TITLE_H, '[B]Pick your debrid service[/B]', 'wd_heading', p.WHITE, 'center', '<aligny>center</aligny>')
     body += p.label(inner_l, SHEET_T + SHEET_PAD - 12 + TITLE_H, inner_w, SUB_H, 'One streams and downloads at a time. You can add others later.', 'wd_caption', p.GREY, 'center', '<aligny>center</aligny>')
     body += u.card(p, inner_l, CARD_T, inner_w, PICK_ROW * 4, p.SURFACE2)
@@ -161,7 +184,7 @@ def watch_history():
     body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', '9E000000')
     body += p.surface(SHEET_L, SHEET_T, SHEET_W, sheet_h, 'round_s.png', p.SURFACE, 48)
     inner_l, inner_w = SHEET_L + SHEET_PAD, SHEET_W - 2 * SHEET_PAD
-    body += p.nav_button(9001, SHEET_L + 14, SHEET_T + 12, 'chevron-left.png', [])
+    body += _back(SHEET_L + 20, SHEET_T + 20)
     body += p.label(inner_l, SHEET_T + SHEET_PAD - 12, inner_w, TITLE_H, '[B]Watch history[/B]', 'wd_heading', p.WHITE, 'center', '<aligny>center</aligny>')
     for i, line in enumerate(('Marks what you watch and keeps your place.', 'Pick one \u00b7 you can switch later.')):
         body += p.label(inner_l, SHEET_T + SHEET_PAD - 12 + TITLE_H + i * SUB_H, inner_w, SUB_H, line, 'wd_caption', p.GREY, 'center', '<aligny>center</aligny>')
@@ -209,6 +232,7 @@ def allset():
         body += p.label(text_x, y + 8, 560, 40, '[B]$INFO[Window.Property(sum.%d.name)][/B]' % n, 'wd_heading', p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % has)
         body += p.label(text_x, y + 50, 560, 30, '$INFO[Window.Property(sum.%d.sub)]' % n, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll><visible>%s</visible>' % has)
         body += p.label(left + width - 40 - 260, y + (row_h - 44) // 2, 260, 44, '[B]$INFO[Window.Property(sum.%d.status)][/B]' % n, 'wd_button', p.GREEN, 'right', '<scroll>false</scroll><visible>%s</visible>' % has)
+    body += _halo(9200, (1920 - 460) // 2, 984, 460, 72)
     body += p.pill_button(9200, (1920 - 460) // 2, 984, 460, 72, 'Go to Home', [], 'primary')
     return ('<?xml version="1.0" encoding="UTF-8"?><!-- Kodi-iOS player controls: approved first-run You\u2019re all set, desktop (first-run-signin board) -->'
             '<window type="dialog"><defaultcontrol always="true">9200</defaultcontrol><controls>' + body + '</controls></window>')
