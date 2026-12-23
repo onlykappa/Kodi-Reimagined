@@ -15,9 +15,11 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
+sys.path.insert(0, str(HERE))
 import portrait as p
 import capabilities
 import reimagined_settings as rs
+import setpage as sp
 
 W, H = 1920, 1080
 M = 72
@@ -35,7 +37,7 @@ BLUE, GREEN, ORANGE, PURPLE, TEAL, SILVER, RED = 'FF0A84FF', 'FF30D158', 'FFFF9F
 KODI = [
     # First: the master profile and the others (owner: the master profile at the top so services and such can be adjusted). The page is the shared one, drawn wide by profilespage.py.
     ('Accounts', 'Sign in to AllDebrid, Trakt, Google Drive and providers', BOOT % 'accounts_page', 'circle-user.png', GREEN, ''),
-    ('Profiles', 'Master profile, login screen and other profiles', 'RunScript(service.kodi.windows.bootstrap,setpage,profiles)', 'user.png', BLUE, ''),
+    ('Profiles', 'Coming soon', 'RunScript(service.kodi.windows.bootstrap,setpage,profiles)', 'user.png', BLUE, ''),
     ('Skin', 'Menus, looks and details', 'ActivateWindow(skinsettings)', 'paintbrush.png', PURPLE, ''),
     ('Customisation', 'Tabs, controls, badges, views', 'RunScript(service.kodi.windows.bootstrap,custom,custom)', 'sliders.png', BLUE, ''),
     ('Interface', 'Language, regional, screensaver', 'RunScript(service.kodi.windows.bootstrap,setpage,interface)', 'palette.png', BLUE, ''),
@@ -44,7 +46,7 @@ KODI = [
 ]
 DEVICE = [
     ('System', 'Display, audio, internet', 'RunScript(service.kodi.windows.bootstrap,setpage,system)', 'gear.png', SILVER, ''),
-    ('Services', 'Control, UPnP, weather', 'RunScript(service.kodi.windows.bootstrap,setpage,services)', 'sitemap.png', TEAL, ''),
+    ('Services', 'Play on TV, sharing, remote control', 'RunScript(service.kodi.windows.bootstrap,setpage,services)', 'sitemap.png', TEAL, ''),
     ('Add-ons', 'Install, update, manage', 'RunScript(service.kodi.windows.bootstrap,addons)', 'puzzle-piece.png', ORANGE, ''),   # the Add-ons home (Version 1.2 board 1)
     ('Live TV', 'Channels, playlists, local', 'RunScript(service.kodi.windows.bootstrap,setpage,livetv)', 'tower-broadcast.png', BLUE, ''),   # Version 1.2 Set 2 board 3
     ('Games', 'Coming soon', 'RunScript(service.kodi.windows.bootstrap,setpage,games)', 'gamepad.png', PURPLE, ''),   # Version 1.2 Set 2 board 5
@@ -207,12 +209,32 @@ def button(ident, x, y, w, h, action, nav):
             '%s<onclick>%s</onclick></control>' % (ident, x, y, w, h, nav, sx.escape(action)))
 
 
+LINE_IN = 28                           # the thin grey line stops short of the card's edge on both sides (owner, beta 2: they touched the edges)
+
+
+def line(y, w, ident=0):
+    """The hairline above a row, the settings pages' own (setpage.hairline); hidden while the row below it has the ring."""
+    return p.image(LINE_IN, y, w - 2 * LINE_IN, sp.HAIR, p.MEDIA + 'white.png', sp.SEP_W, '<visible>!Control.HasFocus(%d)</visible>' % ident if ident else '')
+
+
+def place(i, n):
+    """A row's place in its card: which of its corners are the card's round ones (setpage.EDGE_PNG)."""
+    return 'only' if n == 1 else 'first' if i == 0 else 'last' if i == n - 1 else 'mid'
+
+
+def blue_ring(ident, y, w, h, pos):
+    """The Version 1.2 focus ring (board 12 .item.focus): blue, inside the row, round only where the card is."""
+    focus, png = '<visible>Control.HasFocus(%d)</visible>' % ident, sp.EDGE_PNG[pos]
+    return (p.surface(0, y, w, h, 'sp_%s.png' % png, sp.BLUE, sp.CARD_R, focus) +
+            p.surface(sp.RING, y + sp.RING, w - 2 * sp.RING, h - 2 * sp.RING, 'spi_%s.png' % png, sp.FOCUS_FILL, sp.CARD_R - sp.RING, focus))
+
+
 def card_row(ident, y, w, h, spec, first, nav, tile=56, x0=32, badge=''):
     """A row: coloured tile with a white glyph, the name with one grey line under it, a chevron (the board's right card)."""
     label, text, action, glyph, tint, _ = spec
     out = button(ident, 0, y, w, h, action, nav) + rim(ident, 0, y, w, h, CARD_R)
     if not first:
-        out += p.image(0, y, w, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % ident)
+        out += line(y, w, ident)
     ty = y + (h - tile) // 2
     tx = x0 + tile + 26
     g = tile * 5 // 8                                     # the glyph fills the tile as on the board
@@ -292,7 +314,7 @@ def left_column(ids):
             up = '<onup>%d</onup>' % (setup_id(v, k - 1) if k > 1 else MASTER_ID)
             down = '<ondown>%d</ondown>' % (setup_id(v, k + 1) if k < v else TOOLS_ID)
             inner += button(ident, 0, y, w, row, 'RunScript(service.kodi.ios.bootstrap,setup_open,%d)' % k, nav(ident, up, down)) + rim(ident, 0, y, w, row, CARD_R)
-            inner += p.image(0, y, w, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % ident)
+            inner += line(y, w, ident)
             icon = P('icon', k)
             brand = 'String.StartsWith(Window(Home).Property(KodiIOS.Setup.%d.icon),brand_)' % k
             path = 'String.StartsWith(Window(Home).Property(KodiIOS.Setup.%d.icon),special://)' % k
@@ -310,7 +332,7 @@ def left_column(ids):
     h = SMALL_ROW * len(MORE)
     inner = p.surface(0, 0, w, h, 'round_s.png', p.SURFACE, CARD_R)
     up = by_count('onup', last_setup)
-    inner += card_row(TOOLS_ID, 0, w, SMALL_ROW, MORE[0], False, nav(TOOLS_ID, up, '<ondown>%d</ondown>' % TOOLS_ID), 52, 28, badge='NEW')
+    inner += card_row(TOOLS_ID, 0, w, SMALL_ROW, MORE[0], True, nav(TOOLS_ID, up, '<ondown>%d</ondown>' % TOOLS_ID), 52, 28, badge='NEW')
     out += group(0, 0, w, h, inner)
     return ('<control type="grouplist" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
             '<itemgap>%d</itemgap><usecontrolcoords>true</usecontrolcoords>%s</control>' % (LEFT_LIST, LEFT_X, TOP, LEFT_W, PAGE_BOTTOM - TOP, LEFT_GAP, out))
@@ -354,7 +376,7 @@ def search_xml():
         if focus:
             out += (p.surface(0, 0, RIGHT_W, RIGHT_ROW, 'round_s.png', 'FFFFFFFF', CARD_R, '<visible>Control.HasFocus(%d)</visible>' % SEARCH_LIST) +
                     p.surface(3, 3, RIGHT_W - 6, RIGHT_ROW - 6, 'round_s.png', 'FF2C2C2E', CARD_R - 3, '<visible>Control.HasFocus(%d)</visible>' % SEARCH_LIST))
-        out += p.image(32, 0, RIGHT_W - 32, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!String.IsEqual(ListItem.Property(first),1)</visible>')
+        out += p.image(LINE_IN, 0, RIGHT_W - 2 * LINE_IN, sp.HAIR, p.MEDIA + 'white.png', sp.SEP_W, '<visible>!String.IsEqual(ListItem.Property(first),1)</visible>')
         out += p.label(32, 8, RIGHT_W - 130, 42, '$INFO[ListItem.Label]', 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
         out += p.label(32, 46, RIGHT_W - 130, 32, '$INFO[ListItem.Label2]', 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
         out += p.icon(RIGHT_W - 48, (RIGHT_ROW - 22) // 2, 22, 'chevron-right.png', p.GREY)
@@ -373,8 +395,10 @@ def search_xml():
 
 
 REIMAGINED_FIRST = 9700
-RROW = 78                              # the page has the room: taller rows than the Settings lists
+RROW = 100                             # board 12 draws 134; two groups of four rows (Notifications included) and their headings fit one 1080 page at 100
+RTILE, RTEXT = 68, 120                 # the board's tile (34 px x 2) and where the words start
 COL_W = (ROW_W - GAP) // 2
+BOARD_TINT = {'debrid': BLUE, 'drive': GREEN}     # 1.2 board 12's tiles on the PC; the phone keeps rs.ITEMS' tints
 
 
 def reimagined_rows(table=None):
@@ -389,25 +413,26 @@ def reimagined_rows(table=None):
             label = rs.label(key, 'win')          # 1.2 board 12: 'Import favourites list'
             if key == 'where':
                 text = 'This PC, Google Drive or Premiumize'
-            items.append((key, (label, text, rs.WINDOWS_ACTION[key], glyph, tint, ''), rs.VALUE_LABEL.get(key, '')))
+            items.append((key, (label, text, rs.WINDOWS_ACTION[key], glyph, BOARD_TINT.get(key, tint), ''), rs.VALUE_LABEL.get(key, '')))
         out.append((heading, items))
     return out
 
 
-def value_row(ident, y, w, spec, value, first, nav):
+def value_row(ident, y, w, spec, value, pos, nav):
     """A row of the Reimagined page: tile, name with its grey line under it, the live value (when there is one) and a chevron."""
     label, text, action, glyph, tint, _ = spec
-    tile = 52
+    tile, glyph_size = RTILE, 40
     out = button(ident, 0, y, w, RROW, action, nav)
-    out += rim(ident, 0, y, w, RROW, CARD_R)
-    if not first:
-        out += p.image(110, y, w - 110 - 24, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % ident)
-    out += p.surface(24, y + (RROW - tile) // 2, tile, tile, 'tile84.png', tint, 24) + p.icon(24 + 8, y + (RROW - tile) // 2 + 8, tile - 16, glyph, p.WHITE)
-    room = w - 110 - 64 - (260 if value else 0)
-    out += p.label(110, y + 9, room, 34, '[B]%s[/B]' % label, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
-    out += p.label(110, y + 43, room, 26, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+    out += blue_ring(ident, y, w, RROW, pos)
+    if pos in ('mid', 'last'):
+        out += line(y, w, ident)
+    out += (p.surface(28, y + (RROW - tile) // 2, tile, tile, 'tile84.png', tint, 21) +
+            p.icon(28 + (tile - glyph_size) // 2, y + (RROW - glyph_size) // 2, glyph_size, glyph, p.WHITE))
+    room = w - RTEXT - 64 - (262 if value else 0)
+    out += p.label(RTEXT, y + 9, room, 44, '[B]%s[/B]' % label, 'wd_v12_row', p.WHITE, 'left', '<scroll>false</scroll>')
+    out += p.label(RTEXT, y + 53, room, 36, text, 'wd_v12_small', p.GREY, 'left', '<scroll>false</scroll>')
     if value:
-        out += p.label(w - 64 - 250, y, 250, RROW, value, 'wd_caption', p.GREY, 'right', '<aligny>center</aligny><scroll>false</scroll>')
+        out += p.label(w - 64 - 252, y, 252, RROW, value, 'wd_v12_small', p.GREY, 'right', '<aligny>center</aligny><scroll>false</scroll>')
     return out + p.icon(w - 52, y + (RROW - 22) // 2, 22, 'chevron-right.png', p.GREY)
 
 
@@ -430,9 +455,9 @@ def reimagined_xml(table=None):
         x = M + c * (COL_W + GAP)
         y, index = LIST_Y, 0
         for heading, items in half:
-            body += p.label(x + 24, y + 4, 600, 30, heading.upper(), 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
-            y += 34
-            inner = p.surface(0, 0, COL_W, RROW * len(items), 'round_s.png', p.SURFACE, CARD_R)
+            body += p.label(x + 8, y + 2, 600, 34, '[B]%s[/B]' % heading.upper(), 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
+            y += 40
+            inner = p.surface(0, 0, COL_W, RROW * len(items), 'sp_both.png', p.SURFACE, sp.CARD_R)
             for i, (key, spec, value) in enumerate(items):
                 col = columns[c]
                 up = col[index - 1] if index else BACK
@@ -440,12 +465,12 @@ def reimagined_xml(table=None):
                 side = columns[1 - c]
                 sideways = side[min(index, len(side) - 1)] if side else col[index]
                 nav = '<onup>%d</onup><ondown>%d</ondown><on%s>%d</on%s>' % (up, down, 'right' if c == 0 else 'left', sideways, 'right' if c == 0 else 'left')
-                inner += value_row(ids[key], i * RROW, COL_W, spec, value, i == 0, nav)
+                inner += value_row(ids[key], i * RROW, COL_W, spec, value, place(i, len(items)), nav)
                 index += 1
             body += group(x, y, COL_W, RROW * len(items), inner)
             y += RROW * len(items) + GROUP_GAP
-    body += p.nav_button(BACK, M - 10 + 18, 16, 'chevron-left.png', 'Action(Back)', '<ondown>%d</ondown>' % first)
-    body += p.label(M + 90, 32, 900, 76, rs.TITLE, 'wd_page', p.WHITE, 'left')
+    body += sp.back_button(first, columns[1][0] if columns[1] else first, '<onclick>Action(Back)</onclick>')
+    body += p.label(sp.TITLE_X, 26, 1500, 81, '[B]%s[/B]' % rs.TITLE, 'wd_v12_head', p.WHITE, 'left', '<scroll>false</scroll>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<window type="window" id="%d"><onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload>'
             '<defaultcontrol always="true">%d</defaultcontrol><controls>%s</controls></window>' % (TOOLS_WINDOW, first, body))
 

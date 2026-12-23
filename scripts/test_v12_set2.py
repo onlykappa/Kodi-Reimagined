@@ -641,9 +641,12 @@ class AddonDetailStates(unittest.TestCase):
         for ident in (ui.INSTALL, ui.OPEN, ui.TURN_ON_ID, ui.UPDATE):
             self.assertEqual(width(ident), ui.BTN_W)
             self.assertEqual(width(ident + ui.LONE), ui.LEFT_W)                 # the cards' width
-        shown = self.shown_ids(True, enabled=(6, 9, 10, 12, 13, 14))            # installed, Open and Configure: two, both narrow
-        self.assertTrue({ui.OPEN, ui.CONFIGURE} <= shown)
-        self.assertNotIn(ui.OPEN + ui.LONE, shown)
+        shown = self.shown_ids(True, enabled=(6, 9, 10, 12, 13, 14))            # installed, Open and Configure: two, half the column each (board addons-03 screen 2)
+        self.assertTrue({ui.OPEN + ui.PAIR, ui.CONFIGURE + ui.PAIR} <= shown)
+        self.assertFalse({ui.OPEN, ui.CONFIGURE, ui.OPEN + ui.LONE} & shown)
+        shown = self.shown_ids(True, enabled=(6, 8, 9, 10, 12, 13, 14))         # Open, Configure and Update: three
+        self.assertTrue({ui.OPEN, ui.CONFIGURE, ui.UPDATE} <= shown)
+        self.assertFalse({ui.OPEN + ui.PAIR, ui.CONFIGURE + ui.PAIR} & shown)
         shown = self.shown_ids(True, enabled=(6, 10, 12, 13, 14))               # Open alone
         self.assertIn(ui.OPEN + ui.LONE, shown)
         self.assertNotIn(ui.OPEN, shown)
@@ -685,10 +688,15 @@ class FullPage(unittest.TestCase):
 
     def test_lists_reach_the_bottom(self):
         for page, ident in (('AddonBrowser.xml', 50), ('IOSSetPage.xml', setpage.SECTIONS), ('IOSSetPage.xml', setpage.SETTINGS),
-                            ('DialogAddonSettings.xml', 3), ('DialogAddonSettings.xml', 5), ('IOSAddonsZip.xml', 9100)):
+                            ('DialogAddonSettings.xml', 3), ('IOSAddonsZip.xml', 9100)):
             control = self.control(page, ident)
             self.assertIsNotNone(control.find('bottom'), (page, ident))
             self.assertIsNone(control.find('height'), (page, ident))
+        # The add-on's own settings: list 5 is as tall as its rows, inside a group that reaches the bottom, so the last card's round end can follow it.
+        root = self.pages['DialogAddonSettings.xml']
+        parents = {c: parent for parent in root.iter() for c in parent}
+        frame = parents[parents[self.control('DialogAddonSettings.xml', 5)]]
+        self.assertEqual(frame.findtext('bottom'), '0')
 
     def test_foot_controls_are_pinned(self):
         def pinned(page, ident):
@@ -947,7 +955,7 @@ class StoreListOnScreen(unittest.TestCase):
         self.assertEqual(int(under.findtext('top')), self.store.list_top())
         foot = lambda c: int(c.findtext('top')) + int(c.findtext('height'))
         self.assertEqual(foot(under), foot(fifty))
-        self.assertEqual(under.findall('animation'), [])
+        self.assertTrue(all(int(a.get('end').split(',')[1]) < 0 for a in under.findall('animation')))      # it only ever moves up
         loads = [(o.get('condition'), o.text) for o in self.root.findall('onload')]
         self.assertIn((self.store.UNDER_HEADINGS, 'Container.SetViewMode(52)'), loads)
 
@@ -1648,7 +1656,7 @@ class LoadingCard(unittest.TestCase):
         kw, made, home = self.fake(True)
         box = self.ld.background(**kw)
         box.create('Preparing', 'Getting this ready')
-        self.assertEqual((home[self.ld.NOTE], home['created']), ('1', ('Preparing', 'Getting this ready')))
+        self.assertEqual((home[self.ld.NOTE], home['created']), ('Preparing\u00a0', ('Preparing\u00a0', 'Getting this ready')))
         box.close()
         self.assertNotIn(self.ld.NOTE, home)
 

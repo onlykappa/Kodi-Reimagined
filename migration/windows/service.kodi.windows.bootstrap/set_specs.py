@@ -193,6 +193,12 @@ INTERFACE = {
             K('screensaver.usedimonpause', 'Dim when paused'),
             A('Get more screensavers', 'ActivateWindow(addonbrowser,addons://all/xbmc.ui.screensaver/,return)'),
         ]),
+        ('Start-up', [                                  # screens 4 and 5: set_extra.py
+            H('When the app opens'),
+            special('sx_open', 'Open on'),
+            T('Which of our pages you see first.'),
+        ]),
+        ('Lock', [H('App lock'), special('sx_lock', '')]),
     ],
 }
 
@@ -344,6 +350,18 @@ SERVICES = {
             special('factor', 'How fast to fill it'),
             T('How quickly it loads ahead. Changes start with the next video you open.'),
         ], 'advanced'),
+        ('Network folders', [                           # screen 5; Kodi for Windows leaves the SMB rows to Windows itself, and a row Kodi does not offer is not shown
+            H('Windows and NAS shares (SMB)'),
+            K('services.wsdiscovery', 'Look for shares on the network', help='Lets Video folders find shared computers.'),
+            K('smb.workgroup', 'Workgroup'),
+            K('smb.minprotocol', 'Oldest version allowed'),
+            K('smb.maxprotocol', 'Newest version allowed'),
+            H('NFS'),
+            K('nfs.version', 'Version', low=3, high=4),
+            H('Your network folders'),
+            special('sx_folders', ''),
+            special('sx_addfolder', 'Add a network folder', help='For videos on another computer or a storage box at home.'),
+        ]),
     ],
 }
 

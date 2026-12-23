@@ -118,6 +118,11 @@ def row_state(row, settings, has_skin):
     return 'value', False, '', False
 
 
+def with_rows(rows):
+    """The (row, state) pairs without a heading that has nothing under it: Kodi for Windows does not offer every setting on the boards."""
+    return [pair for n, pair in enumerate(rows) if pair[0]['kind'] != 'heading' or (n + 1 < len(rows) and rows[n + 1][0]['kind'] != 'heading')]
+
+
 def tv_rows(saved, help_line):
     """Board 4 screen 1: a row per saved TV, or one line saying there is none yet (beta 1: the page showed two headings and nothing under them)."""
     if not saved:
@@ -149,6 +154,9 @@ def show(key):
 
     spec = specs.PAGES.get(key)
     if spec is None:
+        return
+    import set_extra
+    if not set_extra.allowed(xbmc):       # Interface > Lock: Kodi asked for the PIN and did not get it
         return
 
     def has_skin(name):
@@ -217,7 +225,7 @@ def show(key):
                     state = None
                 if state is not None:
                     rows.append((row, state))
-            self.rows = rows
+            self.rows = rows = with_rows(rows)
             control = self.getControl(SETTINGS)
             control.reset()
             places = set_values.positions([state[0] in NO_ROW for _, state in rows])
@@ -244,6 +252,8 @@ def show(key):
             if kind.startswith('lv_'):
                 import live_settings
                 return live_settings.state(row)
+            if kind.startswith('sx_'):
+                return set_extra.state(row)
             if kind == 'tv':
                 return 'value', False, 'Ready', False
             if kind == 'info':
@@ -345,6 +355,7 @@ def show(key):
                 import live_settings
                 live_settings.reset()
             if isinstance(body, list):
+                set_extra.reset(body)
                 for row in body:
                     for setting in ([row['setting']] if row['kind'] == 'kodi' else list(row.get('settings', ())) if row['kind'] == 'kodis' else []):
                         rpc(xbmc, 'Settings.ResetSettingValue', {'setting': setting})
@@ -383,6 +394,8 @@ def show(key):
             elif kind.startswith('lv_'):
                 import live_settings
                 live_settings.press(row, state)
+            elif kind.startswith('sx_'):
+                set_extra.press(row, state)
             elif kind == 'tv':
                 if ui.ask(row['label'], "Saved on this PC. Forgetting it means typing the TV's PIN again next time.", 'Close', 'Forget this TV', risky=True):
                     playontv_ui.forget_tv(PROFILE, row['ident'])
@@ -467,6 +480,8 @@ def show(key):
                 if row['kind'] == 'lv_playlists':
                     import live_settings
                     out += live_settings.expand(row)
+                elif row['kind'].startswith('sx_'):
+                    out += set_extra.expand(row)
                 elif row['kind'] == 'tvs':
                     out += tv_rows(playontv_ui.saved_tvs(PROFILE), row['help'])
                 elif row['kind'] == 'remote_steps':

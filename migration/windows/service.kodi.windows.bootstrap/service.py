@@ -338,6 +338,8 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             input_feel.run(xbmc, monitor, log)   # gentler trackpad wheel, touch swipes scroll the pages
         import back_guard
         threading.Thread(target=back_guard.run, args=(xbmc, monitor, log), name='kodi-windows-back-guard', daemon=True).start()   # B: Back never lands on the TMDb Helper root menu
+        import addon_browse
+        threading.Thread(target=addon_browse.run, args=(xbmc, monitor, log), name='kodi-windows-addon-pages', daemon=True).start()   # pages inside outside add-ons
         import store_top
         threading.Thread(target=store_top.run, args=(xbmc, monitor, log), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
         import episode_start
@@ -1016,6 +1018,10 @@ def main(argv):
     if len(argv) > 2 and argv[1] == 'setpage':
         import set_page
         set_page.show(argv[2])   # the Version 1.2 Set 2 settings pages
+        return
+    if len(argv) > 1 and argv[1] == 'open_first':
+        import set_extra
+        set_extra.open_first()   # Settings > Interface > Start-up: Live or Library over Home
         return
     if len(argv) > 1 and argv[1] == 'files':
         import file_manager
