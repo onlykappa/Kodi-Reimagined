@@ -59,12 +59,17 @@ def run():
    if sample == 'attention' and s.get('drive'):
     out.append(accounts.status(s,True,lambda key:'',[{'name':'Jane Doe'}],drive_signed_out=True));continue
    out.append(accounts.status(s,ok,reader(s['addon']) if ok else (lambda key:''),drive_accounts() if ok and s.get('drive') else (),own=own_signed,
-                              drive_signed_out=signed_out(),own_refused=bool(s.get('own')) and bool(refused(s['key'])),pm_line=pm_line() if s.get('pm') else '',simkl_name=simkl_name() if s.get('simkl') else ''))
+                              drive_signed_out=signed_out(),own_refused=bool(s.get('own')) and bool(refused(s['key'])),pm_line=pm_line() if s.get('pm') else '',simkl_name=simkl_name() if s.get('simkl') else '',simkl_again=simkl_again() if s.get('simkl') else False))
   return out
  def simkl_name():
   try:
    import more_token;return str(more_token.read('simkl',profile_dir()).get('account') or '')
   except Exception:return ''
+
+ def simkl_again():
+  try:
+   import more_token;return bool(more_token.read('simkl',profile_dir()).get('again'))
+  except Exception:return False
 
  def pm_line():
   try:

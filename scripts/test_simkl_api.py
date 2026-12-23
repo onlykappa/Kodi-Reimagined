@@ -1,6 +1,8 @@
 import sys
 import tempfile
+import time
 import unittest
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,7 +40,7 @@ class Simkl(unittest.TestCase):
     def test_empty_client_id_makes_no_request(self):
         sk.SIMKL_CLIENT_ID = ''
         fake = Fake((200, {}))
-        for call in (lambda: sk.start_pin(fake), lambda: sk.poll_pin('X', fake), lambda: sk.account(self.p, fake),
+        for call in (lambda: sk.start_device(fake), lambda: sk.poll_device('X', fake), lambda: sk.account(self.p, fake), lambda: sk.refresh(self.p, fake),
                      lambda: sk.scrobble(self.p, 'start', 'movie', {'tmdb': 1}, 5, request=fake)):
             with self.assertRaises(sk.Problem) as ctx:
                 call()
@@ -46,36 +48,174 @@ class Simkl(unittest.TestCase):
             self.assertIn('not set up', str(ctx.exception))
         self.assertEqual(fake.calls, [])
 
-    def test_pin_start_and_poll_states(self):
-        fake = Fake((200, {'result': 'OK', 'user_code': 'AB12', 'verification_url': 'https://simkl.com/pin', 'expires_in': 900, 'interval': 5}))
-        started = sk.start_pin(fake)
-        self.assertEqual(started, {'user_code': 'AB12', 'verification_url': 'https://simkl.com/pin', 'expires_in': 900, 'interval': 5})
-        self.assertEqual(fake.calls[0][:2], ('GET', 'https://api.simkl.com/oauth/pin?client_id=' + CID))
-        self.assertEqual(sk.poll_pin('AB12', Fake((200, {'result': 'KO', 'message': 'Authorization pending'}))), ('waiting', ''))
-        self.assertEqual(sk.poll_pin('AB12', Fake((200, {'result': 'OK', 'access_token': TOKEN}))), ('signed_in', TOKEN))
-        self.assertEqual(sk.poll_pin('AB12', Fake((404, None))), ('expired', ''))
-        self.assertEqual(sk.poll_pin('AB12', Fake(OSError('offline'))), ('error', ''))
-        self.assertEqual(sk.poll_pin('AB12', Fake((503, None))), ('error', ''))
-        poll = Fake((200, {'result': 'KO'}))
-        sk.poll_pin('AB12', poll)
-        self.assertEqual(poll.calls[0][1], 'https://api.simkl.com/oauth/pin/AB12?client_id=' + CID)
-
-    def test_headers_carry_the_token_but_errors_never_do(self):
-        fake = Fake((200, {'user': {'name': 'Sam'}}))
-        self.assertEqual(sk.account(self.p, fake), 'Sam')
+    def test_device_start_request_shape(self):
+        fake = Fake((200, {'device_code': 'DEV', 'user_code': 'ABCD-1234', 'verification_uri': 'https://simkl.com/pin',
+                           'verification_uri_complete': 'https://simkl.com/pin/ABCD-1234', 'expires_in': 900, 'interval': 5}))
+        started = sk.start_device(fake)
+        self.assertEqual(started, {'device_code': 'DEV', 'user_code': 'ABCD-1234', 'verification_url': 'https://simkl.com/pin',
+                                   'verification_url_complete': 'https://simkl.com/pin/ABCD-1234', 'expires_in': 900, 'interval': 5})
         method, url, headers, body = fake.calls[0]
-        self.assertEqual((method, url), ('GET', 'https://api.simkl.com/users/settings'))
-        self.assertEqual(headers, {'Authorization': 'Bearer ' + TOKEN, 'simkl-api-key': CID, 'Content-Type': 'application/json'})
+        self.assertEqual((method, url.split('?')[0]), ('POST', 'https://api.simkl.com/oauth2/device'))
+        self.assertEqual(headers['Content-Type'], 'application/x-www-form-urlencoded')
+        self.assertEqual(body, {'client_id': CID, 'scope': 'media:read media:write'})
+        for text in (url, repr(headers), repr(body)):
+            self.assertNotIn('secret', text.replace(CID, '').lower())
+        self.assertNotIn('Authorization', headers)
+
+    def test_default_request_form_encodes_the_body(self):
+        seen = []
+
+        class Reply(object):
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok": 1}'
+
+        def fake_open(req, timeout=None):
+            seen.append(req)
+            return Reply()
+        old = sk.urllib.request.urlopen
+        sk.urllib.request.urlopen = fake_open
+        self.addCleanup(setattr, sk.urllib.request, 'urlopen', old)
+        self.assertEqual(sk.default_request('POST', 'https://api.simkl.com/oauth2/device', {'Content-Type': sk.FORM}, {'client_id': 'a b', 'scope': 'media:read media:write'}), (200, {'ok': 1}))
+        self.assertEqual(seen[0].data, b'client_id=a+b&scope=media%3Aread+media%3Awrite')
+        self.assertEqual(seen[0].get_header('Content-type'), sk.FORM)
+
+    def test_poll_states(self):
+        pending = Fake((400, {'error': 'authorization_pending'}))
+        self.assertEqual(sk.poll_device('DEV', pending), ('waiting', {}))
+        method, url, headers, body = pending.calls[0]
+        self.assertEqual((method, url.split('?')[0]), ('POST', 'https://api.simkl.com/oauth2/token'))
+        self.assertEqual(body, {'grant_type': 'urn:ietf:params:oauth:grant-type:device_code', 'client_id': CID, 'device_code': 'DEV'})
+        self.assertEqual(headers['Content-Type'], sk.FORM)
+        self.assertEqual(sk.poll_device('DEV', Fake((400, {'error': 'slow_down'}))), ('slow_down', {}))
+        self.assertEqual(sk.poll_device('DEV', Fake((400, {'error': 'expired_token'}))), ('expired', {}))
+        self.assertEqual(sk.poll_device('DEV', Fake((401, {'error': 'invalid_client'}))), ('invalid_client', {}))
+        self.assertEqual(sk.poll_device('DEV', Fake(OSError('offline'))), ('error', {}))
+        self.assertEqual(sk.poll_device('DEV', Fake((503, None))), ('error', {}))
+        self.assertEqual(sk.poll_device('DEV', Fake((429, None))), ('error', {}))
+
+    def test_poll_success_returns_access_refresh_and_expiry_and_it_is_saved(self):
+        sk._now = lambda: 1000.0
+        self.addCleanup(setattr, sk, '_now', time.time)
+        state, tokens = sk.poll_device('DEV', Fake((200, {'access_token': 'A2', 'refresh_token': 'R2', 'expires_in': 604800})))
+        self.assertEqual((state, tokens), ('signed_in', {'access': 'A2', 'refresh': 'R2', 'expires_at': 1000 + 604800}))
+        self.assertTrue(sk.save_token(self.p, tokens['access'], 'Sam', tokens['refresh'], tokens['expires_at']))
+        self.assertEqual(more_token.read('simkl', self.p), {'access': 'A2', 'refresh': 'R2', 'expires_at': 605800, 'account': 'Sam'})
+        # no expires_in: seven days
+        self.assertEqual(sk.poll_device('DEV', Fake((200, {'access_token': 'A'})))[1]['expires_at'], 1000 + 7 * 86400)
+
+    def _seed(self, expires_at, refresh='R1', access=TOKEN):
+        self.assertTrue(sk.save_token(self.p, access, 'Sam', refresh, expires_at))
+
+    def test_refresh_before_expiry_then_the_call_uses_the_new_token(self):
+        sk._now = lambda: 1000.0
+        self.addCleanup(setattr, sk, '_now', time.time)
+        self._seed(1000 + 3600)          # an hour left: under a day
+        fake = Fake((200, {'access_token': 'NEW', 'refresh_token': 'R9', 'expires_in': 604800}), (200, {'user': {'name': 'Sam'}}))
+        self.assertEqual(sk.account(self.p, fake), 'Sam')
+        refresh_call, user_call = fake.calls
+        self.assertEqual((refresh_call[0], refresh_call[1].split('?')[0]), ('POST', 'https://api.simkl.com/oauth2/token'))
+        self.assertEqual(refresh_call[3], {'grant_type': 'refresh_token', 'refresh_token': 'R1', 'client_id': CID})
+        self.assertEqual(user_call[2]['Authorization'], 'Bearer NEW')
+        self.assertEqual(more_token.read('simkl', self.p), {'access': 'NEW', 'refresh': 'R9', 'expires_at': 1000 + 604800, 'account': 'Sam'})
+
+    def test_no_refresh_while_the_token_has_days_left(self):
+        sk._now = lambda: 1000.0
+        self.addCleanup(setattr, sk, '_now', time.time)
+        self._seed(1000 + 3 * 86400)
+        fake = Fake((200, {'user': {'name': 'Sam'}}))
+        sk.account(self.p, fake)
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_a_401_refreshes_once_and_retries_once(self):
+        sk._now = lambda: 1000.0
+        self.addCleanup(setattr, sk, '_now', time.time)
+        self._seed(1000 + 5 * 86400)
+        fake = Fake((401, None), (200, {'access_token': 'NEW', 'refresh_token': 'R9', 'expires_in': 604800}), (200, {'user': {'name': 'Sam'}}))
+        self.assertEqual(sk.account(self.p, fake), 'Sam')
+        self.assertEqual([c[1].split('?')[0].replace('https://api.simkl.com', '') for c in fake.calls], ['/users/settings', '/oauth2/token', '/users/settings'])
+        self.assertEqual(fake.calls[2][2]['Authorization'], 'Bearer NEW')
+        # still 401 after the retry: sign in again, and no third try
+        self._seed(1000 + 5 * 86400)
+        fake = Fake((401, None), (200, {'access_token': 'N2', 'expires_in': 604800}), (401, None))
+        with self.assertRaises(sk.Problem) as ctx:
+            sk.account(self.p, fake)
+        self.assertEqual((ctx.exception.kind, len(fake.calls)), ('sign_in_again', 3))
+        self.assertTrue(sk.needs_sign_in(self.p))
+
+    def test_refresh_failure_marks_sign_in_again_and_stops_asking(self):
+        sk._now = lambda: 1000.0
+        self.addCleanup(setattr, sk, '_now', time.time)
+        self._seed(1000 + 60)
+        fake = Fake((400, {'error': 'invalid_grant'}))
+        with self.assertRaises(sk.Problem) as ctx:
+            sk.account(self.p, fake)
+        self.assertEqual(ctx.exception.kind, 'sign_in_again')
+        self.assertTrue(sk.needs_sign_in(self.p))
+        self.assertTrue(sk.signed_in(self.p))
+        n = len(fake.calls)
+        with self.assertRaises(sk.Problem) as again:
+            sk.scrobble(self.p, 'start', 'movie', {'tmdb': 1}, 1, request=fake)
+        self.assertEqual((again.exception.kind, len(fake.calls)), ('sign_in_again', n))      # no request at all
+        for text in (str(ctx.exception), str(again.exception)):
+            self.assertNotIn(TOKEN, text)
+            self.assertNotIn('R1', text)
+        # signing in again clears the mark
+        self.assertTrue(sk.save_token(self.p, 'T3', '', 'R3', 5000))
+        self.assertFalse(sk.needs_sign_in(self.p))
+
+    def test_a_passing_refresh_problem_keeps_the_valid_token(self):
+        sk._now = lambda: 1000.0
+        self.addCleanup(setattr, sk, '_now', time.time)
+        self._seed(1000 + 3600)
+        fake = Fake((503, None), (200, {'user': {'name': 'Sam'}}))
+        self.assertEqual(sk.account(self.p, fake), 'Sam')
+        self.assertEqual(fake.calls[1][2]['Authorization'], 'Bearer ' + TOKEN)
+        self.assertFalse(sk.needs_sign_in(self.p))
+        # but an already-expired token cannot go on
+        self._seed(900)
+        with self.assertRaises(sk.Problem) as ctx:
+            sk.account(self.p, Fake((503, None)))
+        self.assertEqual(ctx.exception.kind, 'retry')
+
+    def test_every_call_carries_params_and_user_agent(self):
+        fake = Fake((200, {'user': {'name': 'Sam'}}), (201, {}), (200, []), (200, {'movies': []}))
+        sk.account(self.p, fake)
+        sk.add_history(self.p, 'movie', {'tmdb': 603}, request=fake)
+        sk.playback(self.p, fake)
+        sk.watched(self.p, request=Fake((200, {'movies': []}), (200, {'shows': []})))
+        start = Fake((200, {'device_code': 'D', 'user_code': 'U'}))
+        sk.start_device(start)
+        sk.poll_device('D', start)
+        for method, url, headers, body in fake.calls + start.calls:
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+            self.assertEqual(query['client_id'], [CID], url)
+            self.assertEqual(query['app-name'], ['kodi-reimagined'])
+            self.assertTrue(query['app-version'][0])
+            self.assertEqual(headers['User-Agent'], 'KodiReimagined/' + query['app-version'][0])
+            self.assertNotIn('simkl-api-key', headers)
+            if method == 'POST' and 'oauth2' not in url:
+                self.assertEqual(headers['Content-Type'], 'application/json')
+            if 'oauth2' not in url:
+                self.assertEqual(headers['Authorization'], 'Bearer ' + TOKEN)
+        self.assertEqual(fake.calls[0][:2][0], 'GET')
+        self.assertEqual(fake.calls[0][1].split('?')[0], 'https://api.simkl.com/users/settings')
+
+    def test_errors_never_carry_a_token(self):
         for answer in ((401, None), (429, None), (500, None), (400, None), OSError('boom ' + TOKEN + CID)):
+            self._seed(None)
             with self.assertRaises(sk.Problem) as ctx:
                 sk.account(self.p, Fake(answer))
-            self.assertNotIn(TOKEN, str(ctx.exception))
-            self.assertNotIn(CID, str(ctx.exception))
-            self.assertNotIn(TOKEN, repr(ctx.exception))
+            for text in (str(ctx.exception), repr(ctx.exception)):
+                self.assertNotIn(TOKEN, text)
+                self.assertNotIn(CID, text)
+                self.assertNotIn('R1', text)
 
     def test_status_kinds(self):
         kinds = {}
         for status in (401, 429, 502, 400):
+            self._seed(None, refresh='')
             with self.assertRaises(sk.Problem) as ctx:
                 sk.account(self.p, Fake((status, None)))
             kinds[status] = ctx.exception.kind
@@ -83,6 +223,11 @@ class Simkl(unittest.TestCase):
         with self.assertRaises(sk.Problem) as ctx:
             sk.account(self.p, Fake(OSError('x')))
         self.assertEqual(ctx.exception.kind, 'network')
+
+    def test_account_name_fallbacks(self):
+        self.assertEqual(sk.account(self.p, Fake((200, {'name': 'Top'}))), 'Top')
+        self.assertEqual(sk.account(self.p, Fake((200, {'user': {}}))), '')
+        self.assertEqual(sk.account(self.p, Fake((200, None))), '')
 
     def test_signed_out_needs_a_sign_in_and_makes_no_request(self):
         sk.sign_out(self.p)
@@ -95,7 +240,7 @@ class Simkl(unittest.TestCase):
     def test_add_history_bodies(self):
         fake = Fake((201, {'added': {}}))
         sk.add_history(self.p, 'movie', {'tmdb': 603, 'imdb': 'tt0133093'}, '2026-12-22T10:00:00Z', request=fake)
-        self.assertEqual(fake.calls[-1][:2], ('POST', 'https://api.simkl.com/sync/history'))
+        self.assertEqual((fake.calls[-1][0], fake.calls[-1][1].split('?')[0]), ('POST', 'https://api.simkl.com/sync/history'))
         self.assertEqual(fake.calls[-1][3], {'movies': [{'ids': {'tmdb': 603, 'imdb': 'tt0133093'}, 'watched_at': '2026-12-22T10:00:00Z'}]})
         sk.add_history(self.p, 'episode', {'tmdb': '1399', 'imdb': 'tt0944947'}, season=2, episode=5, request=fake)
         self.assertEqual(fake.calls[-1][3], {'shows': [{'ids': {'tmdb': 1399, 'imdb': 'tt0944947'}, 'seasons': [{'number': 2, 'episodes': [{'number': 5}]}]}]})
@@ -106,7 +251,7 @@ class Simkl(unittest.TestCase):
         fake = Fake((201, {}))
         for action, progress in (('start', 0), ('pause', 42.26), ('stop', 95)):
             self.assertTrue(sk.scrobble(self.p, action, 'movie', {'tmdb': 603}, progress, request=fake))
-        self.assertEqual([c[1] for c in fake.calls], ['https://api.simkl.com/scrobble/' + a for a in ('start', 'pause', 'stop')])
+        self.assertEqual([c[1].split('?')[0] for c in fake.calls], ['https://api.simkl.com/scrobble/' + a for a in ('start', 'pause', 'stop')])
         self.assertEqual(fake.calls[1][3], {'progress': 42.3, 'movie': {'ids': {'tmdb': 603}}})
         sk.scrobble(self.p, 'stop', 'episode', {'tmdb': 1399}, 90, season=1, episode=3, request=fake)
         self.assertEqual(fake.calls[-1][3], {'progress': 90.0, 'show': {'ids': {'tmdb': 1399}}, 'episode': {'season': 1, 'number': 3}})
@@ -118,7 +263,7 @@ class Simkl(unittest.TestCase):
         fake = Fake((200, [{'progress': 33.5, 'type': 'movie', 'movie': {'title': 'M', 'ids': {'simkl': 9, 'imdb': 'tt1'}}},
                            {'progress': 10, 'type': 'episode', 'episode': {'season': 2, 'number': 4}, 'show': {'ids': {'tmdb': 7}}}]))
         rows = sk.playback(self.p, fake)
-        self.assertEqual(fake.calls[0][:2], ('GET', 'https://api.simkl.com/sync/playback'))
+        self.assertEqual((fake.calls[0][0], fake.calls[0][1].split('?')[0]), ('GET', 'https://api.simkl.com/sync/playback'))
         self.assertEqual(rows, [{'kind': 'movie', 'ids': {'simkl': 9, 'imdb': 'tt1'}, 'progress': 33.5, 'season': None, 'episode': None},
                                 {'kind': 'episode', 'ids': {'tmdb': 7}, 'progress': 10.0, 'season': 2, 'episode': 4}])
 
@@ -129,7 +274,10 @@ class Simkl(unittest.TestCase):
                             'seasons': [{'number': 1, 'episodes': [{'number': 1, 'watched_at': 'A'}, {'number': 2}]}]}]}
         fake = Fake((200, movies), (200, shows))
         rows = sk.watched(self.p, since='2026-01-01T00:00:00Z', request=fake)
-        self.assertEqual(fake.calls[0][1], 'https://api.simkl.com/sync/all-items/movies/?date_from=2026-01-01T00%3A00%3A00Z')
+        first = urllib.parse.urlsplit(fake.calls[0][1])
+        self.assertEqual(first.path, '/sync/all-items/movies')      # no trailing slash
+        self.assertEqual(urllib.parse.parse_qs(first.query)['date_from'], ['2026-01-01T00:00:00Z'])
+        self.assertEqual(urllib.parse.urlsplit(fake.calls[1][1]).path, '/sync/all-items/shows')
         self.assertEqual(rows, [{'kind': 'movie', 'ids': {'tmdb': 1}, 'season': None, 'episode': None, 'watched_at': '2026-01-01T00:00:00Z'},
                                 {'kind': 'episode', 'ids': {'tmdb': 5}, 'season': 1, 'episode': 1, 'watched_at': 'A'},
                                 {'kind': 'episode', 'ids': {'tmdb': 5}, 'season': 1, 'episode': 2, 'watched_at': 'L'}])

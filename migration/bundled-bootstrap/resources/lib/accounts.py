@@ -60,11 +60,12 @@ def refused(mark,drive_accounts):
  if mark=='1':return bool(drive_accounts)
  return any(token_mark(((a.get('access_tokens') or {}).get('refresh_token'))) == mark for a in drive_accounts)
 
-def status(service,installed,get_setting,drive_accounts=(),own=None,drive_signed_out=False,own_refused=False,pm_line='',simkl_name=''):
+def status(service,installed,get_setting,drive_accounts=(),own=None,drive_signed_out=False,own_refused=False,pm_line='',simkl_name='',simkl_again=False):
  """{'signed','text','button','action'} for one service. get_setting(id) reads the add-on's setting ('' if unset);
- drive_accounts: Google Drive's saved accounts (dicts with a 'name'); simkl_name: the Simkl account's name ('' when unknown)."""
+ drive_accounts: Google Drive's saved accounts (dicts with a 'name'); simkl_name: the Simkl account's name ('' when unknown); simkl_again: Simkl refused the saved sign-in and it could not be renewed."""
  prefix=service.get('prefix','')
  if service.get('simkl'):   # Simkl: the app's own sign-in (simkl_api, kept by more_token); signed in names the account and opens the Simkl page
+  if simkl_again and bool(own and own(service['key'])):return {'signed':False,'attention':True,'text':'Sign in again','button':'','action':service['sign_in']}
   if bool(own and own(service['key'])):return {'signed':True,'text':(str(simkl_name)+' \u00b7 syncing') if simkl_name else 'Signed in','button':'','action':service['manage']}
   return {'signed':False,'text':'Not signed in','button':'Sign in','action':service['sign_in']}
  if service.get('pm'):   # Premiumize cloud: the one Premiumize sign-in (more_token), the line is the kept account details (premiumize_account.line)

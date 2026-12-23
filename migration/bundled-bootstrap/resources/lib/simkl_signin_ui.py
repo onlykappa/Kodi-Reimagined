@@ -2,8 +2,9 @@
 (signin_sheet.py, window IOSSignInSimkl.xml): "Sign in to Simkl", "Enter the code at simkl.com/pin on any device.", YOUR CODE, Open link (and Copy code on Windows) and Cancel.
 The other states (signed in, code ran out, cannot reach Simkl, Simkl not set up yet) are the app's choice sheet, the same sheet the other sign-ins end on.
 
+Simkl's OAuth2 device flow (start_device, then polling every `interval` seconds; 'slow_down' adds 5 seconds).
 Plain Python: the sheet, the closer, the notices, the clock and the Simkl requests are injected, so every rule is tested without Kodi. The access token only ever travels from
-simkl_api.poll_pin to simkl_api.save_token: it is never put in a log, a notice, a sheet or a return value."""
+simkl_api.poll_device to simkl_api.save_token: it is never put in a log, a notice, a sheet or a return value."""
 import os
 import threading
 import time
@@ -25,7 +26,7 @@ def minutes_text(seconds):
 def pin_spec(code, expires_in=900, can_open=False):
     """The sheet for a pending sign-in (signin_sheet.choose draws the code sheet from its `signin` block; the rows are the plain choice sheet's fallback)."""
     where = 'your browser' if os.name == 'nt' else 'Safari'
-    rows = [{'label': ' '.join(str(code)), 'detail': 'Enter it at %s on any device. %s.' % (PAGE, minutes_text(expires_in)), 'inert': True}]
+    rows = [{'label': str(code) if '-' in str(code) else ' '.join(str(code)), 'detail': 'Enter it at %s on any device. %s.' % (PAGE, minutes_text(expires_in)), 'inert': True}]
     if can_open:
         rows.append({'label': 'Open link', 'detail': 'Opens Simkl in %s. Come back to Kodi afterwards.' % where})
     return {'heading': 'Sign in to Simkl', 'sub': 'Waiting for you to finish', 'rows': rows, 'button': 'Cancel',
@@ -75,7 +76,7 @@ def run(choose, close, notify, request=None, profile=None, sleep=None, clock=Non
         return 'not-set-up'
     while True:
         try:
-            pin = api.start_pin(request)
+            pin = api.start_device(request)
         except api.Problem as problem:
             if problem.kind == 'not_set_up':
                 choose(not_set_up_spec())
@@ -90,6 +91,9 @@ def run(choose, close, notify, request=None, profile=None, sleep=None, clock=Non
             return 'signed-in'
         if outcome == 'canceled':
             return 'canceled'
+        if outcome == 'not-set-up':      # Simkl does not know this app's client id (401 invalid_client): nothing more can be done from here
+            choose(not_set_up_spec())
+            return 'not-set-up'
         again = choose(expired_spec() if outcome == 'expired' else network_spec())
         if again != 0:
             return outcome
@@ -98,9 +102,13 @@ def run(choose, close, notify, request=None, profile=None, sleep=None, clock=Non
 def _wait(pin, choose, close, request, profile, sleep, clock, open_link, api):
     """Shows the code sheet while a worker polls Simkl. -> 'signed-in', 'canceled', 'expired' or 'network'."""
     stop, result = threading.Event(), {}
-    url = pin.get('verification_url') if str(pin.get('verification_url') or '').startswith('https://') else URL
+    url = URL
+    for field in ('verification_url_complete', 'verification_url'):
+        if str(pin.get(field) or '').startswith('https://simkl.com/'):
+            url = pin[field]
+            break
     ends = clock() + int(pin.get('expires_in') or 900)
-    wait = max(2, int(pin.get('interval') or 5))
+    wait = [max(2, int(pin.get('interval') or 5))]       # a list so the worker can add 5 s on slow_down
 
     def work():
         errors = 0
@@ -109,24 +117,29 @@ def _wait(pin, choose, close, request, profile, sleep, clock, open_link, api):
                 if clock() >= ends:
                     result['kind'] = 'expired'
                     return
-                state, token = api.poll_pin(pin['user_code'], request)
+                state, tokens = api.poll_device(pin['device_code'], request)
                 if state == 'signed_in':
-                    if api.save_token(profile, token):
+                    if api.save_token(profile, tokens['access'], '', tokens.get('refresh', ''), tokens.get('expires_at', 0)):
                         result['kind'] = 'signed-in'
                         name = _name(api, profile, request)   # kept for Accounts ("user_a . syncing"); not knowing it never undoes the sign-in
                         if name:
-                            api.save_token(profile, token, name)
+                            api.save_token(profile, tokens['access'], name, tokens.get('refresh', ''), tokens.get('expires_at', 0))
                     else:
                         result['kind'] = 'network'
                     return
                 if state == 'expired':
                     result['kind'] = 'expired'
                     return
+                if state == 'invalid_client':
+                    result['kind'] = 'not-set-up'
+                    return
+                if state == 'slow_down':
+                    wait[0] += 5
                 errors = errors + 1 if state == 'error' else 0
                 if errors >= MAX_ERRORS:
                     result['kind'] = 'network'
                     return
-                for _ in range(wait):
+                for _ in range(wait[0]):
                     if stop.is_set():
                         return
                     sleep(1)

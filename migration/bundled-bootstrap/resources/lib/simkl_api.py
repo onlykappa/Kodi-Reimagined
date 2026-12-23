@@ -1,10 +1,12 @@
-"""Simkl client (Version 1.1, "Simkl alongside Trakt"): PIN sign-in, marking what the person watches, scrobbling, resume points and a history import.
+"""Simkl client (Version 1.1, "Simkl alongside Trakt"): OAuth2 device sign-in, marking what the person watches, scrobbling, resume points and a history import.
 Plain Python 3.8 over an injectable `request(method, url, headers, body) -> (status, parsed_json)`; the default uses urllib with a 15 s timeout.
-Simkl needs a client id registered by the app's owner (simkl.com/settings/developer): none is set yet, so every call says so plainly and makes no request
+Sign-in is Simkl's current OAuth2 device flow (api.simkl.org/authentication, read 2026-12-22): POST /oauth2/device, then poll POST /oauth2/token. There is no client secret and no
+redirect address: only the client id registered by the app's owner (simkl.com/settings/developer). None is set yet, so every call says so plainly and makes no request
 (set SIMKL_CLIENT_ID below, or the environment variable of the same name, once registered).
-The access token lives only in more_token under the key 'simkl'; it, and the client id, are never in a log, a notice or an exception message."""
+The access token (valid 7 days) and refresh token (valid 180 days) live only in more_token under the key 'simkl'; they, and the client id, are never in a log, a notice or an exception message."""
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -16,8 +18,16 @@ SIMKL_CLIENT_ID = ''
 KEY = 'simkl'
 TIMEOUT = 15
 WATCHED_AT = 80                  # Simkl marks an item watched when a scrobble stops at 80% or more
-USER_AGENT = 'KodiIOS/1.0'
-
+APP_NAME = 'kodi-reimagined'
+APP_VERSION = '1.1'              # used when the add-on's own version cannot be asked (host tests)
+SCOPE = 'media:read media:write'
+DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
+REFRESH_BEFORE = 86400           # refresh the access token when less than a day of its 7 days is left
+ACCESS_LIFETIME = 7 * 86400      # used when Simkl does not say how long a token lasts
+FORM = 'application/x-www-form-urlencoded'
+JSON = 'application/json'
+_now = time.time                 # tests replace it
+_version = []
 
 
 class Problem(Exception):
@@ -31,13 +41,33 @@ def client_id():
     return SIMKL_CLIENT_ID or os.environ.get('SIMKL_CLIENT_ID', '')
 
 
+def app_version():
+    """The app's version for app-version and the User-Agent ('1.1' when Kodi cannot be asked)."""
+    if not _version:
+        found = ''
+        try:
+            import xbmcaddon
+            found = str(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('version') or '')
+        except Exception:
+            found = ''
+        _version.append(found.strip() or APP_VERSION)
+    return _version[0]
+
+
+def user_agent():
+    return 'KodiReimagined/' + app_version()
+
+
 def default_request(method, url, headers=None, body=None):
-    head = {'User-Agent': USER_AGENT, 'Accept': 'application/json'}
+    head = {'User-Agent': user_agent(), 'Accept': JSON}
     head.update(headers or {})
     data = None
     if body is not None:
-        data = json.dumps(body).encode('utf-8')
-        head.setdefault('Content-Type', 'application/json')
+        if str(head.get('Content-Type', '')).startswith(FORM):
+            data = urllib.parse.urlencode(body).encode('utf-8')
+        else:
+            data = json.dumps(body).encode('utf-8')
+            head.setdefault('Content-Type', JSON)
     req = urllib.request.Request(url, data=data, method=method, headers=head)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as response:
@@ -58,10 +88,18 @@ def _need_id():
     return cid
 
 
+def _url(path, params=None):
+    """Every Simkl call carries client_id, app-name and app-version in the address."""
+    query = [('client_id', _need_id()), ('app-name', APP_NAME), ('app-version', app_version())] + list(params or [])
+    return '%s%s?%s' % (API, path, urllib.parse.urlencode(query))
+
+
 def _send(request, method, url, headers=None, body=None):
-    """-> (status, json). Network failures become Problem('network'); nothing from the request is put in the message."""
+    """-> (status, json). Network failures become Problem('network'); nothing from the request is put in the message. Every call has the User-Agent."""
+    head = {'User-Agent': user_agent(), 'Accept': JSON}
+    head.update(headers or {})
     try:
-        return (request or default_request)(method, url, headers or {}, body)
+        return (request or default_request)(method, url, head, body)
     except Problem:
         raise
     except Exception:
@@ -86,47 +124,91 @@ def _clean_ids(ids):
     return out
 
 
-# ---- PIN sign-in ---------------------------------------------------------------------------------
-
-def start_pin(request=None):
-    """-> {user_code, verification_url, expires_in, interval}."""
-    cid = _need_id()
-    url = '%s/oauth/pin?client_id=%s' % (API, urllib.parse.quote(cid))
-    status, data = _send(request, 'GET', url)
-    _check(status)
-    if not isinstance(data, dict) or not data.get('user_code'):
-        raise Problem('Simkl gave an answer this app cannot read.', 'other')
-    return {'user_code': str(data['user_code']), 'verification_url': data.get('verification_url') or 'https://simkl.com/pin',
-            'expires_in': int(data.get('expires_in') or 900), 'interval': int(data.get('interval') or 5)}
+def _error_of(data):
+    return str(data.get('error') or '') if isinstance(data, dict) else ''
 
 
-def poll_pin(user_code, request=None):
-    """-> ('waiting'|'signed_in'|'expired'|'error', access_token or ''). The token is only in the second item, never in a message."""
-    cid = _need_id()
-    url = '%s/oauth/pin/%s?client_id=%s' % (API, urllib.parse.quote(str(user_code), safe=''), urllib.parse.quote(cid))
+def _number(value):
     try:
-        status, data = (request or default_request)('GET', url, {}, None)
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _tokens_from(data):
+    """{'access', 'refresh', 'expires_at'} from a token answer, or {} when it holds no access token."""
+    if not isinstance(data, dict) or not data.get('access_token'):
+        return {}
+    lasts = _number(data.get('expires_in')) or ACCESS_LIFETIME
+    return {'access': str(data['access_token']), 'refresh': str(data.get('refresh_token') or ''), 'expires_at': int(_now() + lasts)}
+
+
+# ---- device sign-in --------------------------------------------------------------------------------
+
+def start_device(request=None):
+    """POST /oauth2/device (form: client_id, scope; no secret). -> {device_code, user_code, verification_url, verification_url_complete, expires_in, interval}."""
+    cid = _need_id()
+    status, data = _send(request, 'POST', _url('/oauth2/device'), {'Content-Type': FORM}, {'client_id': cid, 'scope': SCOPE})
+    if status == 401 or _error_of(data) == 'invalid_client':
+        raise Problem('Simkl is not set up yet.', 'not_set_up')
+    _check(status)
+    if not isinstance(data, dict) or not data.get('user_code') or not data.get('device_code'):
+        raise Problem('Simkl gave an answer this app cannot read.', 'other')
+    return {'device_code': str(data['device_code']), 'user_code': str(data['user_code']),
+            'verification_url': data.get('verification_uri') or data.get('verification_url') or 'https://simkl.com/pin',
+            'verification_url_complete': data.get('verification_uri_complete') or '',
+            'expires_in': int(_number(data.get('expires_in')) or 900), 'interval': int(_number(data.get('interval')) or 5)}
+
+
+def poll_device(device_code, request=None):
+    """POST /oauth2/token (form: grant_type, client_id, device_code). -> (state, tokens): state 'waiting' | 'slow_down' | 'signed_in' | 'expired' | 'invalid_client' | 'error'.
+    `tokens` ({access, refresh, expires_at}) is only filled for 'signed_in' and never goes into a message."""
+    cid = _need_id()
+    form = {'grant_type': DEVICE_GRANT, 'client_id': cid, 'device_code': str(device_code)}
+    try:
+        status, data = (request or default_request)('POST', _url('/oauth2/token'), {'Content-Type': FORM, 'User-Agent': user_agent(), 'Accept': JSON}, form)
     except Exception:
-        return 'error', ''
-    if status == 404:
-        return 'expired', ''
+        return 'error', {}
+    if status == 401:
+        return 'invalid_client', {}
     if status == 429 or status >= 500:
-        return 'error', ''
+        return 'error', {}
     if status >= 400:
-        return 'expired', ''
-    if isinstance(data, dict) and data.get('access_token') and str(data.get('result', 'OK')).upper() != 'KO':
-        return 'signed_in', str(data['access_token'])
-    return 'waiting', ''
+        error = _error_of(data)
+        if error == 'authorization_pending':
+            return 'waiting', {}
+        if error == 'slow_down':
+            return 'slow_down', {}
+        if error == 'invalid_client':
+            return 'invalid_client', {}
+        return 'expired', {}          # expired_token, access_denied or anything else: that code is finished
+    tokens = _tokens_from(data)
+    if tokens:
+        return 'signed_in', tokens
+    return 'waiting', {}
 
 
 # ---- stored sign-in ------------------------------------------------------------------------------
 
-def save_token(profile, token, account=''):
-    return more_token.save(KEY, {'access': token, 'account': account}, profile)
+def save_token(profile, token, account='', refresh='', expires_at=0):
+    """Keeps the access token with its refresh token and expiry (and the account name). Saving a sign-in ends any 'sign in again' mark."""
+    return more_token.save(KEY, {'access': token, 'refresh': refresh, 'expires_at': int(expires_at) if expires_at else None, 'account': account}, profile)
 
 
 def signed_in(profile):
     return more_token.has(KEY, profile)
+
+
+def needs_sign_in(profile):
+    """True while Simkl refused the saved sign-in and it could not be renewed: Accounts and the Simkl page say 'Sign in again'."""
+    return bool(more_token.read(KEY, profile).get('again'))
+
+
+def _mark_again(profile):
+    record = more_token.read(KEY, profile)
+    if record:
+        record['again'] = '1'
+        more_token.save(KEY, record, profile)
 
 
 def sign_out(profile):
@@ -134,28 +216,70 @@ def sign_out(profile):
     return more_token.clear(KEY, profile)
 
 
-def _headers(profile):
+def refresh(profile, request=None):
+    """Swaps the refresh token for a new access token (POST /oauth2/token, grant_type=refresh_token; standard OAuth2, not shown on Simkl's pages: unverified).
+    Refused -> the sign-in is marked 'sign in again' and Problem('sign_in_again') is raised. Returns the new access token."""
     cid = _need_id()
-    token = more_token.get(KEY, profile)
-    if not token:
-        raise Problem('Sign in to Simkl first.', 'sign_in_again')
-    return {'Authorization': 'Bearer ' + token, 'simkl-api-key': cid, 'Content-Type': 'application/json'}
-
-
-def _call(profile, method, path, request=None, body=None):
-    headers = _headers(profile)
-    status, data = _send(request, method, API + path, headers, body)
+    record = more_token.read(KEY, profile)
+    if not record.get('refresh'):
+        raise Problem('Sign in to Simkl again.', 'sign_in_again')
+    form = {'grant_type': 'refresh_token', 'refresh_token': record['refresh'], 'client_id': cid}
+    status, data = _send(request, 'POST', _url('/oauth2/token'), {'Content-Type': FORM}, form)
+    if status in (400, 401, 403):
+        _mark_again(profile)
+        raise Problem('Sign in to Simkl again.', 'sign_in_again')
     _check(status)
-    return data
+    tokens = _tokens_from(data)
+    if not tokens:
+        raise Problem('Simkl gave an answer this app cannot read.', 'other')
+    if not more_token.save(KEY, {'access': tokens['access'], 'refresh': tokens['refresh'] or record['refresh'], 'expires_at': tokens['expires_at'],
+                                 'account': record.get('account', '')}, profile):
+        raise Problem('Simkl could not be reached.', 'network')
+    return tokens['access']
+
+
+def _access(profile, request, force=False):
+    """The access token to use: renewed first when under a day is left (or `force`). A renewal that fails for a passing reason keeps the old token while it still works."""
+    record = more_token.read(KEY, profile)
+    token = record.get('access')
+    if not token or record.get('again'):
+        raise Problem('Sign in to Simkl first.' if not token else 'Sign in to Simkl again.', 'sign_in_again')
+    expires = _number(record.get('expires_at'))
+    if record.get('refresh') and (force or (expires and _now() >= expires - REFRESH_BEFORE)):
+        try:
+            return refresh(profile, request)
+        except Problem as problem:
+            if force or problem.kind in ('sign_in_again', 'not_set_up') or (expires and _now() >= expires):
+                raise
+    return token
+
+
+def _call(profile, method, path, request=None, body=None, params=None):
+    _need_id()
+    url = _url(path, params)
+    for attempt in (0, 1):
+        token = _access(profile, request, force=attempt == 1)
+        headers = {'Authorization': 'Bearer ' + token}
+        if body is not None:
+            headers['Content-Type'] = JSON
+        status, data = _send(request, method, url, headers, body)
+        if status == 401 and attempt == 0 and more_token.read(KEY, profile).get('refresh'):
+            continue          # the token was refused: renew it once and send the same call again
+        if status == 401:
+            _mark_again(profile)
+        _check(status)
+        return data
 
 
 # ---- account -------------------------------------------------------------------------------------
 
 def account(profile, request=None):
-    """The signed-in person's Simkl name ('' when Simkl does not say)."""
+    """The signed-in person's Simkl name ('' when Simkl does not say; the field name is unconfirmed, so both {user: {name}} and {name} are read)."""
     data = _call(profile, 'GET', '/users/settings', request)
-    user = data.get('user') if isinstance(data, dict) else None
-    return str((user or {}).get('name') or '')
+    if not isinstance(data, dict):
+        return ''
+    user = data.get('user')
+    return str((user if isinstance(user, dict) else {}).get('name') or data.get('name') or '')
 
 
 # ---- marking watched -----------------------------------------------------------------------------
@@ -228,10 +352,7 @@ def watched(profile, since=None, request=None):
     """-> [{kind, ids, season, episode, watched_at}]: completed movies and each watched episode (since = an ISO date for date_from)."""
     out = []
     for group in ('movies', 'shows'):
-        path = '/sync/all-items/%s/' % group
-        if since:
-            path += '?date_from=' + urllib.parse.quote(str(since), safe='')
-        data = _call(profile, 'GET', path, request)
+        data = _call(profile, 'GET', '/sync/all-items/' + group, request, params=[('date_from', str(since))] if since else None)
         for row in (data or {}).get(group) or [] if isinstance(data, dict) else []:
             if not isinstance(row, dict):
                 continue

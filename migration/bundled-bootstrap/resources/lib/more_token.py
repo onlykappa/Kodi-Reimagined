@@ -5,7 +5,7 @@ import json
 import os
 
 KEYS = ('realdebrid', 'premiumize', 'simkl')
-FIELDS = ('access', 'refresh', 'client_id', 'client_secret', 'expires_at', 'account', 'until', 'method')
+FIELDS = ('access', 'refresh', 'client_id', 'client_secret', 'expires_at', 'account', 'until', 'method', 'again')
 
 
 def _folder(profile=None):

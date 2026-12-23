@@ -110,6 +110,15 @@ def _problem(service, code, fallback=''):
     return Problem(words or fallback or '%s said no (%s).' % (name, code), code, service)
 
 
+def _log_network(text):
+    """One line in kodi.log when a service call fails below HTTP (no token, no id: the method, the path stem and the error name), so "could not be reached" can be told apart."""
+    try:
+        import xbmc
+        xbmc.log('Kodi iOS more_stream: ' + text, xbmc.LOGWARNING)
+    except Exception:
+        pass
+
+
 def _busy(name, kind, text):
     busy = Busy('%s %s' % (name, text))
     busy.kind = kind
@@ -239,6 +248,7 @@ class RealDebrid(object):
             raise _problem('realdebrid', code if isinstance(code, int) else status, str(body.get('error') or '') if isinstance(body, dict) else '')
         except (urllib.error.URLError, OSError) as error:
             reason = str(getattr(error, 'reason', error)).lower()
+            _log_network('Real-Debrid %s %s: %s (%s)' % (method, path.split('?')[0].rsplit('/', 1)[0] if path.count('/') > 2 else path.split('?')[0], type(error).__name__, reason[:120]))
             raise _busy('Real-Debrid', 'timeout' if 'timed out' in reason else 'offline', 'could not be reached.')
         return _body(raw)
 

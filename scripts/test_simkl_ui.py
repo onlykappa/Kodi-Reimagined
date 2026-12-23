@@ -81,17 +81,19 @@ class FakeApi(object):
     def client_id(self):
         return self.client
 
-    def start_pin(self, request=None):
+    def start_device(self, request=None):
         if isinstance(self.start, Exception):
             raise self.start
         self.asked += 1
-        return {'user_code': '8F3KQ', 'verification_url': 'https://simkl.com/pin', 'expires_in': 900, 'interval': 2}
+        return {'device_code': 'DEV', 'user_code': '8F3K-QX2M', 'verification_url': 'https://simkl.com/pin', 'verification_url_complete': 'https://simkl.com/pin/8F3KQX2M',
+                'expires_in': 900, 'interval': 2}
 
-    def poll_pin(self, code, request=None):
-        return self.polls.pop(0) if len(self.polls) > 1 else self.polls[0]
+    def poll_device(self, device_code, request=None):
+        state, token = self.polls.pop(0) if len(self.polls) > 1 else self.polls[0]
+        return state, ({'access': token, 'refresh': 'REFRESH-1', 'expires_at': 12345} if state == 'signed_in' else {})
 
-    def save_token(self, profile, token, account=''):
-        self.saved.append((token, account))
+    def save_token(self, profile, token, account='', refresh='', expires_at=0):
+        self.saved.append((token, account, refresh, expires_at))
         return self.saved_ok
 
     def account(self, profile, request=None):
@@ -142,6 +144,15 @@ class AccountsGroup(unittest.TestCase):
         trakt = accounts.status(SVC['trakt'], True, reader, own=lambda k: k == 'simkl')
         self.assertEqual((trakt['signed'], trakt['text']), (True, 'kappa'))
         self.assertTrue(accounts.status(SVC['simkl'], True, reader, own=lambda k: k == 'simkl')['signed'])
+
+    def test_sign_in_again_shows_on_the_accounts_row_and_the_simkl_page(self):
+        row = accounts.status(SVC['simkl'], True, lambda k: '', own=lambda k: True, simkl_name='user_a', simkl_again=True)
+        self.assertEqual((row['signed'], row['text'], row['action']), (False, 'Sign in again', SVC['simkl']['sign_in']))
+        self.assertTrue(row['attention'])
+        self.assertEqual(accounts.status(SVC['simkl'], True, lambda k: '', own=lambda k: False, simkl_again=True)['text'], 'Not signed in')
+        card = ui.props('p', now=1000, module=FakeSettings(), name='user_a', use='simkl', again=True)
+        self.assertIn('Sign in again', card['card.line'])
+        self.assertNotIn('last sync', card['card.line'])
 
     def test_simkl_is_a_letter_tile(self):
         self.assertEqual((SVC['simkl']['letter'], SVC['simkl']['tint']), ('S', 'FFD1D1D6'))
@@ -195,9 +206,9 @@ class SignInSheet(unittest.TestCase):
 
 class SignInFlow(unittest.TestCase):
     def test_pin_spec_is_the_code_sheet(self):
-        spec = flow.pin_spec('8F3KQ', 900, can_open=True)
+        spec = flow.pin_spec('8F3K-QX2M', 900, can_open=True)
         self.assertEqual(spec['heading'], 'Sign in to Simkl')
-        self.assertEqual((spec['signin']['window'], spec['signin']['code'], spec['signin']['expires']), ('IOSSignInSimkl.xml', '8F3KQ', 'Works for 15 minutes'))
+        self.assertEqual((spec['signin']['window'], spec['signin']['code'], spec['signin']['expires']), ('IOSSignInSimkl.xml', '8F3K-QX2M', 'Works for 15 minutes'))
         self.assertEqual(spec['button'], 'Cancel')
         self.assertIn('Open link', [r['label'] for r in spec['rows']])
 
@@ -206,7 +217,7 @@ class SignInFlow(unittest.TestCase):
         sheets = Sheets()
         result, notes = run_flow(api, sheets)
         self.assertEqual(result, 'signed-in')
-        self.assertEqual(api.saved, [(TOKEN, ''), (TOKEN, 'user_a')])
+        self.assertEqual(api.saved, [(TOKEN, '', 'REFRESH-1', 12345), (TOKEN, 'user_a', 'REFRESH-1', 12345)])
         self.assertEqual([s['heading'] for s in sheets.specs], ['Sign in to Simkl', 'Signed in to Simkl'])
         self.assertIn('user_a', sheets.specs[-1]['sub'])
         self.assertIn('Done', sheets.specs[-1]['button'])
@@ -222,7 +233,7 @@ class SignInFlow(unittest.TestCase):
         # the real module with no client id: nothing raises, nothing is requested
         self.assertEqual(flow.run(Sheets(), lambda: None, lambda *a: None, request=lambda *a: 1 / 0, api=types.SimpleNamespace(client_id=lambda: '')), 'not-set-up')
 
-    def test_not_set_up_inside_start_pin(self):
+    def test_not_set_up_inside_start_device(self):
         api = FakeApi(start=simkl_api.Problem('Simkl is not set up yet.', 'not_set_up'))
         result, _ = run_flow(api, Sheets())
         self.assertEqual(result, 'not-set-up')
@@ -235,6 +246,22 @@ class SignInFlow(unittest.TestCase):
         self.assertEqual(api.asked, 2)
         self.assertEqual([s['heading'] for s in sheets.specs], ['Sign in to Simkl', 'That code ran out', 'Sign in to Simkl', 'Signed in to Simkl'])
         self.assertIn('Get a new code', [r['label'] for r in sheets.specs[1]['rows']])
+
+    def test_slow_down_adds_five_seconds_to_the_wait(self):
+        api = FakeApi(polls=[('slow_down', ''), ('waiting', ''), ('signed_in', TOKEN)])
+        sleeps = []
+        sheets = Sheets()
+        result = flow.run(sheets, sheets.close, lambda *a: None, profile='p', sleep=sleeps.append, api=api)
+        self.assertEqual(result, 'signed-in')
+        self.assertEqual(len(sleeps), 14)      # 2 s, then 7 s (2 + 5) after slow_down: two more polls at 7 s each
+
+    def test_invalid_client_stops_and_says_not_set_up(self):
+        api = FakeApi(polls=[('invalid_client', '')])
+        sheets = Sheets(answers=[-1])
+        result, notes = run_flow(api, sheets)
+        self.assertEqual(result, 'not-set-up')
+        self.assertEqual(sheets.specs[-1]['heading'], 'Simkl is not set up yet')
+        self.assertEqual(api.saved, [])
 
     def test_expired_and_cancelled_on_the_expired_sheet(self):
         result, _ = run_flow(FakeApi(polls=[('expired', '')]), Sheets(answers=[-1]))
@@ -269,7 +296,7 @@ class SignInFlow(unittest.TestCase):
         sheets = Sheets(wait_for_close=False)
         sheets.__class__ = type('S', (Sheets,), {'__call__': lambda self, spec: (self.specs.append(spec) or next(answers)) if spec.get('signin') else -1})
         flow.run(sheets, sheets.close, lambda *a: None, profile='p', sleep=lambda s: None, api=api, open_link=opened.append)
-        self.assertEqual(opened, ['https://simkl.com/pin'])
+        self.assertEqual(opened, ['https://simkl.com/pin/8F3KQX2M'])
 
     def test_the_real_api_with_no_client_id_never_crashes(self):
         old = simkl_api.SIMKL_CLIENT_ID

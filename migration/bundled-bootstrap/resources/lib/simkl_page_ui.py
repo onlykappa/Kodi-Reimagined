@@ -95,18 +95,30 @@ def use_of(profile, trakt=None):
     return wc.resolve(profile, trakt_signed() if trakt is None else trakt, True)
 
 
-def props(profile, now=None, module=None, name=None, use=None):
+def needs_sign_in(profile):
+    """True while Simkl refused the saved sign-in and it could not be renewed: the card says 'Sign in again'."""
+    try:
+        import more_token
+        return bool(more_token.read(simkl_api.KEY, profile).get('again'))
+    except Exception:
+        return False
+
+
+def props(profile, now=None, module=None, name=None, use=None, again=None):
     """Window properties: card.name / card.line, and for row n (1-7) row.n.name / sub / kind (switch | chevron | danger) / on ('on' | 'off', a switch) / dim ('true' while Simkl is paused) /
     tint / icon. Row 1 is "Use Simkl"; the switches below it apply only while Simkl is in use. `use` is what use_of says."""
     module = module or settings()
     name = account_name(profile) if name is None else name
     use = use_of(profile) if use is None else use
     mine = use == 'simkl'
+    again = needs_sign_in(profile) if again is None else again
     then = last_sync(profile, module)
     if mine:
         line = 'Signed in \u00b7 last sync %s' % ago(then, now) if then else 'Signed in \u00b7 Nothing yet'
     else:
         line = 'Paused \u00b7 Trakt is in use' if use == 'trakt' else 'Paused'
+    if again:
+        line = 'Sign in again \u00b7 Open Accounts'
     out = {'card.name': name or 'Simkl', 'card.line': line}
     rows = [('Use Simkl', 'In use' if mine else ('Trakt is in use. Turn this on to switch.' if use == 'trakt' else 'Turn on to mark and sync what you watch.'),
              'switch', 'on' if mine else 'off', 'FF30D158', 'check.png', '')]
