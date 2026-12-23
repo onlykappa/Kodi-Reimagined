@@ -53,13 +53,13 @@ def page():
         q = lambda k: _P('acct.%d.%s' % (n, k))
         xml = ('<control type="group"><visible>!String.IsEmpty(Window().Property(acct.%d.name))</visible><width>%d</width><height>%d</height>' % (n, W, ROW) + _shape('first' if n == 1 else 'mid'))
         if n > 1:
-            xml += p.image(x, 0, W - x, 2, p.MEDIA + 'white.png', p.SEP)
+            xml += p.image(x, 0, W - x - 28, 2, p.MEDIA + 'white.png', p.SEP)
         return (xml + _button(9610 + n) + p.surface(PAD, (ROW - AV) // 2, AV, AV, 'avatar_s.png', q('tint')) + p.label(PAD, (ROW - AV) // 2, AV, AV, q('initial'), 'wd_button', p.WHITE, 'center') +
                 p.label(x, 12, W - x - 100, 46, q('name'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') + p.label(x, 56, W - x - 100, 36, q('sub'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>') +
                 p.icon(W - PAD - 30, (ROW - 30) // 2, 30, 'chevron-right.png', p.DIM) + '</control>')
     only = 'String.IsEqual(Window().Property(rows),1)'
     add = ('<control type="group"><width>%d</width><height>%d</height>' % (W, ROW) + _shape('only', only) + _shape('last', '!%s' % only) +
-           p.image(x, 0, W - x, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!%s</visible>' % only) + _button(9620) +
+           p.image(x, 0, W - x - 28, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!%s</visible>' % only) + _button(9620) +
            p.surface(PAD, (ROW - AV) // 2, AV, AV, 'avatar_s.png', p.SURFACE2) + p.label(PAD, (ROW - AV) // 2, AV, AV, '+', 'wd_heading', p.ACCENT, 'center') +
            p.label(x, 0, W - x - 60, ROW, 'Add an account', 'wd_button', p.ACCENT, 'left') + '</control>')
     dl = ('<control type="group"><visible>!String.IsEmpty(Window().Property(multi))</visible><width>%d</width><height>%d</height>' % (W, ROW) + _shape('only') + _button(9630) +

@@ -46,7 +46,7 @@ def _row(n, moves):
     on = lambda v: '%s + String.IsEqual(Window().Property(row.%d.on),%s)' % (_kind(n, 'switch'), n, v)
     xml = ('<control type="group"><width>%d</width><height>%d</height>' % (W, ROW) + _shape(n))
     if n > 1:
-        xml += p.image(x, 0, W - x, 2, p.MEDIA + 'white.png', p.SEP)
+        xml += p.image(x, 0, W - x - 28, 2, p.MEDIA + 'white.png', p.SEP)
     xml += ('<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'
             % (BASE + n, W, ROW, sp.highlight(p, W, ROW), sp.nav_xml(p, moves[BASE + n])))
     xml += (p.surface(PAD, (ROW - TILE) // 2, TILE, TILE, 'tile84.png', _P(n, 'tint'), 18) + p.icon(PAD + 9, (ROW - TILE) // 2 + 9, TILE - 18, sp.icon_path(p, _P(n, 'icon')), p.WHITE) +

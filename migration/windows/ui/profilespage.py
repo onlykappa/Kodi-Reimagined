@@ -38,7 +38,7 @@ def desk_row(n, w):
     return ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (w, ROW, shown) +
             '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>' % (
                 9600 + n, w, ROW, sp.highlight(p, w, ROW), '<onup>9001</onup>' if n == 1 else '') +
-            (p.image(x, 0, w - x, 2, p.MEDIA + 'white.png', p.SEP) if n > 1 else '') +
+            (p.image(x, 0, w - x - 28, 2, p.MEDIA + 'white.png', p.SEP) if n > 1 else '') +
             p.surface(PAD, ay, AVATAR, AVATAR, 'avatar_s.png', 'FF0A84FF') + p.label(PAD, ay, AVATAR, AVATAR, P('initials'), 'wd_button', p.WHITE, 'center', '<visible>!%s</visible>' % thumb) +
             p.image(PAD, ay, AVATAR, AVATAR, P('thumb'), p.WHITE, '<visible>%s</visible>' % thumb, '', p.MEDIA + 'avatar_s.png') +
             p.label(x, 0, w - x - 200, ROW, P('name'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll><visible>!%s</visible>' % current) +
@@ -54,7 +54,7 @@ def page():
     x = PAD + AVATAR + 28
     add = ('<control type="group"><width>%d</width><height>%d</height>' % (w, h) +
            '<control type="button" id="9609"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s</control>' % (w, h, sp.highlight(p, w, h)) +
-           p.image(x, 0, w - x, 2, p.MEDIA + 'white.png', p.SEP) +
+           p.image(x, 0, w - x - 28, 2, p.MEDIA + 'white.png', p.SEP) +
            p.surface(PAD, (h - AVATAR) // 2, AVATAR, AVATAR, 'avatar_s.png', p.SURFACE2) + p.label(PAD, (h - AVATAR) // 2, AVATAR, AVATAR, '+', 'wd_heading', p.ACCENT, 'center') +
            p.label(x, 0, w - x - PAD, h, profiles_rows.ADD, 'wd_button', p.ACCENT, 'left', '<scroll>false</scroll>') + '</control>')
     rows = ''.join(desk_row(n, w) for n in range(1, profiles_rows.MAX + 1)) + add

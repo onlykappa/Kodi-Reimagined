@@ -47,7 +47,7 @@ def _row(n, moves):
     on = lambda v: '%s + String.IsEqual(Window().Property(row.%d.on),%s)' % (_kind(n, 'switch'), n, v)
     xml = ('<control type="group"><width>%d</width><height>%d</height>' % (W, ROW) + _shape(n))
     if n not in (1, 2, 6):
-        xml += p.image(x, 0, W - x, 2, p.MEDIA + 'white.png', p.SEP)
+        xml += p.image(x, 0, W - x - 28, 2, p.MEDIA + 'white.png', p.SEP)
     xml += ('<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'
             % (BASE + n, W, ROW, sp.highlight(p, W, ROW), sp.nav_xml(p, moves[BASE + n])))
     dim = '<animation effect="fade" start="100" end="38" time="0" condition="!String.IsEmpty(Window().Property(row.%d.dim))">Conditional</animation>' % n

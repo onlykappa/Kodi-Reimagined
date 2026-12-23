@@ -57,7 +57,7 @@ def _cat_layout(focused):
     if focused:
         out += _ring(CAT_W, CAT_H, 'Control.HasFocus(%d)' % CATS)
     out += p.surface(0, 0, CAT_W, CAT_H, 'round_s.png', SELECTED_FILL, CARD_R, '<visible>ListItem.IsSelected%s</visible>' % (' + !Control.HasFocus(%d)' % CATS if focused else ''))
-    out += p.image(0, 0, CAT_W, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Integer.IsEqual(ListItem.CurrentItem,1)</visible>')
+    out += p.image(28, 0, CAT_W - 56, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Integer.IsEqual(ListItem.CurrentItem,1)</visible>')
     chosen = 'ListItem.IsSelected' + (' + !Control.HasFocus(%d)' % CATS if focused else '')
     for colour, cond in ((p.ACCENT, chosen), (p.WHITE, '!' + chosen if not focused else '![%s]' % chosen)):
         out += p.label(PAD, 0, CAT_W - 2 * PAD - 70, CAT_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, colour, 'left', '<scroll>false</scroll><visible>%s</visible>' % cond)
@@ -74,7 +74,7 @@ def _addon_layout(width, focused, owner):
     out = ''
     if focused:
         out += _ring(width, ROW_H, 'Control.HasFocus(%d)' % owner)
-    out += p.image(0, 0, width, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Integer.IsEqual(ListItem.CurrentItem,1)</visible>')
+    out += p.image(28, 0, width - 56, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Integer.IsEqual(ListItem.CurrentItem,1)</visible>')
     iy = (ROW_H - ICON) // 2
     has_icon = '!String.IsEmpty(ListItem.Art(icon))'
     no_icon = 'String.IsEmpty(ListItem.Art(icon))'      # written out: '!' + has_icon gave Kodi a double "not"

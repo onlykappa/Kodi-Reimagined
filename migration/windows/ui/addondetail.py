@@ -138,7 +138,7 @@ def lone(name):
 
 def _left_rows(up_to_buttons=''):
     row = lambda visible, inner: '<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>%s</control>' % (LEFT_W, ROW_H, visible, inner)
-    sep = p.image(0, 0, LEFT_W, 2, p.MEDIA + 'white.png', p.SEP)
+    sep = p.image(28, 0, LEFT_W - 56, 2, p.MEDIA + 'white.png', p.SEP)
     name = lambda text, colour=p.WHITE: p.label(32, 0, LEFT_W - 260, ROW_H, '[B]%s[/B]' % text, capsule.NAME_FONT, colour, 'left', '<scroll>false</scroll>')
     switch = lambda on: (p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_on.png', p.WHITE, '<visible>%s</visible>' % on) +
                          p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>![%s]</visible>' % on))
@@ -165,7 +165,7 @@ def _fact_row(ident, text, value, visible, clicks, first, first_when=''):
            _press(ident, RIGHT_W, ROW_H, clicks) + _ring(0, 0, RIGHT_W, ROW_H, ident))
     if not first:
         line = '!Control.HasFocus(%d)' % ident + (' + ![%s]' % first_when if first_when else '')
-        out += p.image(0, 0, RIGHT_W, 2, p.MEDIA + 'white.png', p.SEP, '<visible>%s</visible>' % line)
+        out += p.image(28, 0, RIGHT_W - 56, 2, p.MEDIA + 'white.png', p.SEP, '<visible>%s</visible>' % line)
     return (out + p.label(32, 0, 400, ROW_H, '[B]%s[/B]' % text, capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(RIGHT_W - 32 - 30 - 16 - 440, 0, 440, ROW_H, value, capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>') +
             p.icon(RIGHT_W - 32 - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY) + '</control>')

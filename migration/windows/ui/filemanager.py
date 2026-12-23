@@ -25,7 +25,7 @@ def _layout(focused, ident):
     x = 24 + 64 + 22
     return (p.image(0, 0, PANE, ROW, p.MEDIA + 'white.png', p.SURFACE) +
             (p.image(0, 0, PANE, ROW, p.MEDIA + 'white.png', p.SURFACE2, '<visible>Control.HasFocus(%d)</visible>' % ident) if focused else '') +
-            p.image(x, ROW - 2, PANE - x, 2, p.MEDIA + 'white.png', p.SEP) +
+            p.image(x, ROW - 2, PANE - x - 28, 2, p.MEDIA + 'white.png', p.SEP) +
             p.surface(24, (ROW - 64) // 2, 64, 64, 'tile100.png', 'FF0F0F10', 22) +
             p.image(24 + 6, (ROW - 64) // 2 + 6, 52, 52, '$INFO[ListItem.Icon]', p.WHITE, '', '>keep') +
             p.label(x, 8, PANE - x - 150, 46, '$INFO[ListItem.Label]', 'wd_button', p.WHITE, 'left', '<scroll>false</scroll><visible>!String.IsEmpty(ListItem.Label2)</visible>') +

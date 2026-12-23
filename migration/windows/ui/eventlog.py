@@ -21,7 +21,7 @@ ROW = 112
 
 def _layout(focused):
     return (p.image(0, 0, W, ROW, p.MEDIA + 'white.png', p.SURFACE2 if focused else p.SURFACE) +
-            p.image(28, ROW - 2, W - 28, 2, p.MEDIA + 'white.png', p.SEP) +
+            p.image(28, ROW - 2, W - 28 - 28, 2, p.MEDIA + 'white.png', p.SEP) +
             p.label(28, 10, W - 360, 50, '$INFO[ListItem.Label]', 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(28, 58, W - 360, 40, '$INFO[ListItem.Label2]', 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>'))
 

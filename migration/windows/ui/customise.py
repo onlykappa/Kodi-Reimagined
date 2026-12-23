@@ -65,7 +65,7 @@ def _page_row(row, ident, x, y, w, prop, nav, first):
     kind = row['kind']
     hot, cold = 'Control.HasFocus(%d)' % ident, '!Control.HasFocus(%d)' % ident
     lab = lambda text, lx, lw, color, align, vis: vs._label(lx, lw, y, PAGE_ROW, text, 'wd_body', color, align, vis)
-    body = '' if first else p.image(x + 28, y, w - 28, 2, p.MEDIA + 'white.png', p.SEP)
+    body = '' if first else p.image(x + 28, y, w - 56, 2, p.MEDIA + 'white.png', p.SEP)
     if kind == 'fixed':
         return body + lab('[B]%s[/B]' % row['text'], x + 28, w - 360, p.WHITE, 'left', '') + lab(row['value'], x + w - 28 - 300, 300, p.GREY, 'right', '')
     body += p.surface(x, y, w, PAGE_ROW, 'round_s.png', p.WHITE, RADIUS, '<visible>%s</visible>' % hot)

@@ -50,7 +50,7 @@ def _row(w, focused):
         out += (p.surface(0, 0, w, ROW_H, 'round_s.png', BLUE, CARD_R) +
                 p.surface(RING, RING, w - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING))
     else:
-        out += p.image(0, 0, w, ROW_H, p.MEDIA + 'white.png', p.SURFACE) + p.image(TEXT_X, 0, w - TEXT_X, 2, p.MEDIA + 'white.png', p.SEP)
+        out += p.image(0, 0, w, ROW_H, p.MEDIA + 'white.png', p.SURFACE) + p.image(TEXT_X, 0, w - TEXT_X - 28, 2, p.MEDIA + 'white.png', p.SEP)
     out += (p.surface(PAD, ty, TILE, TILE, 'tile84.png', '$INFO[ListItem.Property(tint)]', 21) +
             p.icon(PAD + 18, ty + 18, TILE - 36, p.ICONS + '$INFO[ListItem.Property(glyph)]', p.WHITE) +
             p.label(TEXT_X, 0, w - TEXT_X - 300, ROW_H, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',

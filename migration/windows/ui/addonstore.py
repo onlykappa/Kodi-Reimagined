@@ -107,7 +107,7 @@ def _row(focused):
                 p.surface(RING, RING, LIST_W - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING))
     else:
         out += (p.image(0, 0, LIST_W, ROW_H, p.MEDIA + 'white.png', p.SURFACE) +
-                p.image(TEXT_X, 0, LIST_W - TEXT_X, 2, p.MEDIA + 'white.png', p.SEP))
+                p.image(TEXT_X, 0, LIST_W - TEXT_X - 28, 2, p.MEDIA + 'white.png', p.SEP))
     # Kodi's Update all item: a blue action row
     out += ('<control type="group"><visible>%s</visible>' % UPDATE_ALL +
             p.surface(PAD, ty, TILE, TILE, 'tile84.png', BLUE, 21) + p.icon(PAD + 18, ty + 18, TILE - 36, 'arrows-rotate.png', p.WHITE) +
@@ -136,7 +136,7 @@ def _row(focused):
 
 def _recent_row(focused):
     out = (p.image(0, 0, LIST_W, 104, p.MEDIA + 'white.png', FOCUS_FILL if focused else p.SURFACE) +
-           p.image(TEXT_X, 0, LIST_W - TEXT_X, 2, p.MEDIA + 'white.png', p.SEP))
+           p.image(TEXT_X, 0, LIST_W - TEXT_X - 28, 2, p.MEDIA + 'white.png', p.SEP))
     ty = (104 - 64) // 2
     return (out + p.image(PAD + 10, ty, 64, 64, '$INFO[ListItem.Icon]', p.WHITE, '', '>keep', diffuse=p.MEDIA + 'tile_mask.png') +
             p.label(TEXT_X, 0, 700, 104, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +

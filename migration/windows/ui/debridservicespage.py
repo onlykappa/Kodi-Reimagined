@@ -42,7 +42,7 @@ def _row(n, moves):
                              '<aligny>center</aligny><scroll>false</scroll><visible>String.IsEqual(Window().Property(svc.%d.tone),%s)</visible>' % (n, tone)) for tone, color in TONES)
     xml = ('<control type="group"><width>%d</width><height>%d</height>' % (W, ROW) + _shape(n))
     if n > 1:
-        xml += p.image(x, 0, W - x, 2, p.MEDIA + 'white.png', p.SEP)
+        xml += p.image(x, 0, W - x - 28, 2, p.MEDIA + 'white.png', p.SEP)
     xml += ('<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s<onright condition="%s">%d</onright></control>'
             % (sp.DEBRID_BASE + n, W, ROW, sp.highlight(p, W, ROW), sp.nav_xml(p, moves[sp.DEBRID_BASE + n]), has, sp.DEBRID_SWITCH + n))
     xml += (p.surface(PAD, (ROW - TILE) // 2, TILE, TILE, 'tile84.png', _P(n, 'tint'), 18) + p.icon(PAD + 9, (ROW - TILE) // 2 + 9, TILE - 18, sp.icon_path(p, _P(n, 'icon')), p.WHITE) +

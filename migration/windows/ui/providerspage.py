@@ -46,7 +46,7 @@ def _row(n):
     key = 'prov.%d' % n
     x = PAD + TILE + 28
     xml = ('<control type="group"><visible>!String.IsEmpty(Window().Property(%s.name))</visible><width>%d</width><height>%d</height>' % (key, W, ROW) + _shape(key + '.pos') +
-           p.image(x, 0, W - x, 2, p.MEDIA + 'white.png', p.SEP, '<visible>String.IsEqual(Window().Property(%s.pos),mid) | String.IsEqual(Window().Property(%s.pos),last)</visible>' % (key, key)) +
+           p.image(x, 0, W - x - 28, 2, p.MEDIA + 'white.png', p.SEP, '<visible>String.IsEqual(Window().Property(%s.pos),mid) | String.IsEqual(Window().Property(%s.pos),last)</visible>' % (key, key)) +
            '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s</control>' % (9610 + n, W, ROW, sp.highlight(p, W, ROW)))
     xml += (p.surface(PAD, (ROW - TILE) // 2, TILE, TILE, 'tile100.png', _P(key + '.tint'), 28) +
             p.label(PAD, (ROW - TILE) // 2, TILE, TILE, _P(key + '.initial'), 'wd_button', p.WHITE, 'center', '<shadowcolor>FF000000</shadowcolor><visible>![String.IsEqual(Window().Property(%s.tint),FFFFFFFF)]</visible>' % key) +

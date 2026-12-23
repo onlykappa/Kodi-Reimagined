@@ -54,7 +54,7 @@ def _button(ident, x, y, w, h, nav):
 
 
 def _line(y):
-    return p.image(PAD + 28, y, INNER - 28, 2, p.MEDIA + 'white.png', p.SEP)
+    return p.image(PAD + 28, y, INNER - 56, 2, p.MEDIA + 'white.png', p.SEP)
 
 
 def _row(ident, y, label, above, below, value, stepper, first):

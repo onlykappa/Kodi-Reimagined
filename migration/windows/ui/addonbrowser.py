@@ -35,7 +35,7 @@ def _layout(focused):
     x = 28 + TILE + 24
     return ('<control type="group"><visible>%s</visible>' % HIDDEN +
             p.image(0, 0, W, ROW, p.MEDIA + 'white.png', p.SURFACE2 if focused else p.SURFACE) +
-            p.image(x, ROW - 2, W - x, 2, p.MEDIA + 'white.png', p.SEP) +
+            p.image(x, ROW - 2, W - x - 28, 2, p.MEDIA + 'white.png', p.SEP) +
             p.surface(28, (ROW - TILE) // 2, TILE, TILE, 'tile100.png', 'FF0F0F10', 24) +
             p.image(28 + 6, (ROW - TILE) // 2 + 6, TILE - 12, TILE - 12, '$INFO[ListItem.Icon]', p.WHITE, '', '>keep') +
             p.label(x, 14, W - x - 330, 48, '$INFO[ListItem.Label]', 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +

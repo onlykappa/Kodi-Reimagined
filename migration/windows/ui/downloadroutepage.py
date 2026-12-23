@@ -73,7 +73,7 @@ def _place(n, rid, tex, moves):
              p.label(W - PAD - 320, 0, 320, ROW, _P(n, 'right'), 'wd_caption', p.ACCENT, 'right', '<aligny>center</aligny><scroll>false</scroll><visible>%s</visible>' % ok('link')))
     xml = ('<control type="group"><visible>%s</visible><width>%d</width><height>%d</height>' % (shown, W, ROW) + _shape(tex))
     if n > 1:
-        xml += p.image(tx, 0, W - tx, 2, p.MEDIA + 'white.png', p.SEP)
+        xml += p.image(tx, 0, W - tx - 28, 2, p.MEDIA + 'white.png', p.SEP)
     xml += '<control type="group">'
     xml += _button(rid, moves, ('<onright>%d</onright><onup>9001</onup>' % CHANGE) if change else '')      # the first row says Up goes to Back itself; the list's own onup was not enough on the PC (owner 2026-12-22)  # the row and its Sign in stay at full strength; only the tile, the words and the radio step back
     xml += '<control type="group">' + dim + _radio(n) + _tile(n, tx)
@@ -90,7 +90,7 @@ def _place(n, rid, tex, moves):
 
 def _kind(rid, tex, name, prop, moves):
     x = PAD + RADIO + 24
-    return ('<control type="group"><visible>%s</visible><width>%d</width><height>%d</height>' % (MORE, W, ROW) + _shape(tex) + p.image(x, 0, W - x, 2, p.MEDIA + 'white.png', p.SEP) +
+    return ('<control type="group"><visible>%s</visible><width>%d</width><height>%d</height>' % (MORE, W, ROW) + _shape(tex) + p.image(x, 0, W - x - 28, 2, p.MEDIA + 'white.png', p.SEP) +
             _button(rid, moves) + p.label(x + TILE + 28, 0, 600, ROW, name, 'wd_button', p.WHITE, 'left', '<aligny>center</aligny><scroll>false</scroll>') +
             p.label(W - PAD - 34 - 520, 0, 500, ROW, '$INFO[Window().Property(%s)]' % prop, 'wd_caption', p.GREY, 'right', '<aligny>center</aligny><scroll>false</scroll>') +
             p.icon(W - PAD - 22, (ROW - 22) // 2, 22, 'chevron-right.png', p.GREY) + '</control>')

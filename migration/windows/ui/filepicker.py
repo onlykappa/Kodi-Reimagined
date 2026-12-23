@@ -70,7 +70,7 @@ for _edge, (_t, _b) in {'top': (True, False), 'bottom': (False, True), 'both': (
 def _layout(focused):
     out = ''
     if not focused:
-        out += p.image(PAD, 0, LW - PAD, 2, p.MEDIA + 'white.png', SEP, V('String.IsEqual(ListItem.Property(sep),1)'))
+        out += p.image(PAD, 0, LW - 2 * PAD, 2, p.MEDIA + 'white.png', SEP, V('String.IsEqual(ListItem.Property(sep),1)'))
     else:
         for edge in ('top', 'bottom', 'both', 'mid'):
             cond = 'String.IsEqual(ListItem.Property(edge),%s)' % edge if edge != 'mid' else 'String.IsEmpty(ListItem.Property(edge))'

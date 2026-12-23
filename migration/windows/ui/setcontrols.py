@@ -86,7 +86,7 @@ def choice():
         if focused:
             out += p.surface(0, 0, inner, row_h, 'round_s.png', BLUE, CARD_R) + p.surface(RING, RING, inner - 2 * RING, row_h - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING)
         else:
-            out += p.image(0, 0, inner, row_h, p.MEDIA + 'white.png', capsule.GREY) + p.image(30, 0, inner - 30, 2, p.MEDIA + 'white.png', p.SEP)
+            out += p.image(0, 0, inner, row_h, p.MEDIA + 'white.png', capsule.GREY) + p.image(30, 0, inner - 30 - 28, 2, p.MEDIA + 'white.png', p.SEP)
         tick = 'String.IsEqual(ListItem.Property(ticked),true)'
         return (out + p.icon(30, (row_h - 34) // 2, 34, 'check.png', p.ACCENT, '<visible>%s</visible>' % tick) +
                 p.label(86, 12, inner - 116, 44, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',

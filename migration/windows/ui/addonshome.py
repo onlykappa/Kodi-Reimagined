@@ -83,7 +83,7 @@ def _row(spec, y, first, move):
     out += (p.surface(0, y, COL_W, ROW_H, 'round_s.png', BLUE, CARD_R, focus) +
             p.surface(RING, y + RING, COL_W - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, focus))
     if not first:
-        out += p.image(0, y, COL_W, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Control.HasFocus(%d)</visible>' % ident)
+        out += p.image(28, y, COL_W - 56, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Control.HasFocus(%d)</visible>' % ident)
     ty = y + (ROW_H - TILE) // 2
     out += p.surface(PAD, ty, TILE, TILE, 'tile84.png', tint, 21) + p.icon(PAD + 18, ty + 18, TILE - 36, glyph, p.WHITE)
     right_edge = COL_W - PAD - 30
