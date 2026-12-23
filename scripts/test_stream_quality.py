@@ -41,6 +41,14 @@ class Cards(unittest.TestCase):
         self.assertTrue(q.is_pack({'name': 'Show.Season.1.Complete'}) and not q.is_pack({'name': 'Show.S01E02.720p'}))
         self.assertFalse(q.is_pack({'name': 'Charade 1963 1080p BluRay'}))
 
+    def test_an_episode_card_never_shows_a_torrent_that_names_no_episode_as_one_file(self):
+        loose = dict(row('a', 'sd', 11), name='Breaking Bad 480p DVDRip')
+        single = dict(row('b', '1080p', 1.1), name='Breaking.Bad.S01E01.1080p')
+        card = lambda cards, key: next(c for c in cards if c['key'] == key)
+        self.assertEqual(card(q.model(ranked([loose]), None, True), 'sd')['size'], 'Season pack \u00b7 11.0 GB')
+        self.assertEqual(card(q.model(ranked([loose]), None, False), 'sd')['size'], '11.0 GB')      # a film or an unnamed source stays as it was
+        self.assertEqual(card(q.model(ranked([single]), None, True), '1080p')['size'], '1.1 GB')
+
     def test_there_is_no_may_buffer_pill(self):
         fit = p.make_fit({'media_type': 'movie'}, limit=10.0)
         cards = q.model(ranked([row('a', '1080p', 4.4), row('c', '4k', 30)], fit), fit)
