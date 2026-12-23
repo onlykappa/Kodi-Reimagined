@@ -163,18 +163,30 @@ def patch_busy(target):
 LIVE_RING = 'String.IsEmpty(Window(home).Property(KodiIOS.LiveRing))'
 
 
-def hide_for_live_ring(target):
-    """Kodi's own busy spinner (DialogBusy) opens with the player; while the Live opening ring is up it is hidden, so there is one loader, not two. Returns True when it changed the file."""
+CARD_UP = 'String.IsEmpty(Window(home).Property(KodiIOS.CardUp))'      # loading.Card sets it while our loading card is on screen (Advisor ruling 1: never two loaders)
+
+
+def _hide_while(target, condition):
     path = Path(target) / 'DialogBusy.xml'
     if not path.is_file():
         return False
     tree = ET.parse(path)
     group = tree.getroot().find('controls/control')
-    if group is None or group.get('type') != 'group' or any(LIVE_RING in (v.text or '') for v in group.findall('visible')):
+    if group is None or group.get('type') != 'group' or any(condition in (v.text or '') for v in group.findall('visible')):
         return False
-    group.insert(0, ET.fromstring('<visible>%s</visible>' % LIVE_RING))
+    group.insert(0, ET.fromstring('<visible>%s</visible>' % condition))
     tree.write(path, encoding='utf-8', xml_declaration=True)
     return True
+
+
+def hide_for_live_ring(target):
+    """Kodi's own busy spinner (DialogBusy) opens with the player; while the Live opening ring is up it is hidden, so there is one loader, not two. Returns True when it changed the file."""
+    return _hide_while(target, LIVE_RING)
+
+
+def hide_for_card(target):
+    """The same while our loading card (popups-03) is up: the plain circle waits behind it, so there is one loader, not two. Returns True when it changed the file."""
+    return _hide_while(target, CARD_UP)
 
 
 def install(skin):
@@ -183,4 +195,4 @@ def install(skin):
     if not target.is_dir():
         raise ValueError('Stage the generated application skin first')
     (target / 'IOSWatchGet.xml').write_text(watch_xml(), encoding='utf-8')
-    return ['IOSWatchGet.xml'] + (['DialogBusy.xml (hand-over card)'] if patch_busy(target) else []) + (['DialogBusy.xml (hidden under the live ring)'] if hide_for_live_ring(target) else [])
+    return ['IOSWatchGet.xml'] + (['DialogBusy.xml (hand-over card)'] if patch_busy(target) else []) + (['DialogBusy.xml (hidden under the live ring)'] if hide_for_live_ring(target) else []) + (['DialogBusy.xml (hidden under the loading card)'] if hide_for_card(target) else [])

@@ -1626,6 +1626,25 @@ class LoadingCard(unittest.TestCase):
             card.close()
             self.assertTrue(w.closed)
 
+    def test_the_plain_circle_waits_behind_the_card(self):
+        """Advisor ruling 1: never two loaders. The card marks the home window while it is up, and the Windows DialogBusy hides under that mark."""
+        kw, made, home = self.fake(True)
+        card = self.ld.progress(path='', **kw)
+        card.create('Rest of season 2', 'Finding versions')
+        self.assertEqual(home[self.ld.CARD_UP], '1')
+        card.close()
+        self.assertNotIn(self.ld.CARD_UP, home)
+        watch = load('v12_watch', 'migration/windows/ui/watch.py')
+        with tempfile.TemporaryDirectory() as skin:
+            (Path(skin) / '1080i').mkdir()
+            busy = Path(skin) / '1080i' / 'DialogBusy.xml'
+            busy.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<window><controls><control type="group"><width>10</width></control></controls></window>\n', encoding='utf-8')
+            self.assertTrue(watch.hide_for_card(Path(skin) / '1080i'))
+            self.assertFalse(watch.hide_for_card(Path(skin) / '1080i'))                     # once
+            text = busy.read_text(encoding='utf-8')
+            self.assertIn('KodiIOS.CardUp', text)
+            self.assertIn('KodiIOS.CardUp', self.ld.CARD_UP)
+
     def test_the_note_marks_our_box_while_it_runs(self):
         kw, made, home = self.fake(True)
         box = self.ld.background(**kw)
