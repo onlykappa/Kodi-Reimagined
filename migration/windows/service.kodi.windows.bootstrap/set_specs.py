@@ -307,6 +307,7 @@ SERVICES = {
         ('Play on TV', [
             H('Your TVs'),
             special('tvs', 'Your TVs', help='Press a TV to forget it.'),
+            special('find_tvs', 'Find TVs on this Wi-Fi', help='TVs are found when you press Play on TV, and saved here after their PIN.'),
             H('When sending'),
             special('h264', 'TVs that need a different picture', help='TVs that could not play the first picture they were sent get one they can play.'),
         ]),

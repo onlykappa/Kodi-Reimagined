@@ -112,6 +112,17 @@ def row_state(row, settings, has_skin):
     return 'value', False, '', False
 
 
+def tv_rows(saved, help_line):
+    """Board 4 screen 1: a row per saved TV, or one line saying there is none yet (beta 1: the page showed two headings and nothing under them)."""
+    if not saved:
+        return [{'kind': 'info', 'label': 'No TVs saved yet', 'value': '', 'level': 'basic', 'help': ''}]
+    return [{'kind': 'tv', 'ident': ident, 'label': name, 'level': 'basic', 'help': help_line} for ident, name in saved]
+
+
+def h264_words(count):
+    return 'None' if not count else '%d TV%s' % (count, '' if count == 1 else 's')
+
+
 def screen_words(label):
     """Kodi's '1920x1080 @ 60.00Hz - Full Screen' as '1920 × 1080 · 60 Hz'."""
     import re
@@ -230,8 +241,9 @@ def show(key):
                 ios = PROFILE.replace('service.kodi.windows.bootstrap', 'service.kodi.ios.bootstrap')
                 return 'value', False, set_values.words(row['source'], ios, lambda m: xbmc.log(m, xbmc.LOGWARNING)), False
             if kind == 'h264':
-                count = playontv_ui.h264_count(PROFILE)
-                return ('value', False, '%d TV%s' % (count, '' if count == 1 else 's'), False) if count else None
+                return 'value', False, h264_words(playontv_ui.h264_count(PROFILE)), False
+            if kind == 'find_tvs':
+                return 'value', False, '', False
             if kind == 'webremote':
                 return 'switch', bool((self.settings.get('services.webserver') or {}).get('value')), '', False
             if kind == 'speedtest':
@@ -363,6 +375,10 @@ def show(key):
             elif kind == 'tv':
                 if ui.ask(row['label'], "Saved on this PC. Forgetting it means typing the TV's PIN again next time.", 'Close', 'Forget this TV', risky=True):
                     playontv_ui.forget_tv(PROFILE, row['ident'])
+            elif kind == 'find_tvs':      # AirPlay is on hold in 1.2: this row explains, it does not search or send
+                ui.ask(row['label'], 'Your TVs are found when you press Play on TV on a film or show. Each one is saved here after you type its PIN.', 'Close')
+            elif kind == 'h264' and not playontv_ui.h264_count(PROFILE):
+                ui.ask(row['label'], 'No TV needs a different picture yet.', 'Close')
             elif kind == 'h264':
                 if ui.ask(row['label'], 'These TVs get a picture they can play. Forget the list, so each TV is tried with the best picture again?', 'Close', 'Forget the list'):
                     playontv_ui.clear_h264(PROFILE)
@@ -437,7 +453,7 @@ def show(key):
                     import live_settings
                     out += live_settings.expand(row)
                 elif row['kind'] == 'tvs':
-                    out += [{'kind': 'tv', 'ident': ident, 'label': name, 'level': 'basic', 'help': row['help']} for ident, name in playontv_ui.saved_tvs(PROFILE)]
+                    out += tv_rows(playontv_ui.saved_tvs(PROFILE), row['help'])
                 elif row['kind'] == 'remote_steps':
                     if (self.settings.get('services.webserver') or {}).get('value'):
                         out += self.remote_steps()

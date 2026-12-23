@@ -506,6 +506,32 @@ class RowValues(unittest.TestCase):
         self.assertIn("set_values.words('channels'", (BOOT / 'live_settings.py').read_text(encoding='utf-8'))
 
 
+class PlayOnTvRows(unittest.TestCase):
+    """Beta 1: Services > Play on TV showed YOUR TVS and WHEN SENDING with nothing under them. The rows of board 4 screen 1 always show; nothing is sent."""
+
+    def section(self):
+        return next(entry[1] for entry in specs.PAGES['services']['sections'] if entry[0] == 'Play on TV')
+
+    def test_the_rows_of_the_board(self):
+        self.assertEqual([r['label'] for r in self.section()], ['Your TVs', 'Your TVs', 'Find TVs on this Wi-Fi', 'When sending', 'TVs that need a different picture'])
+
+    def test_no_saved_tv_still_shows_a_line(self):
+        self.assertEqual([(r['kind'], r['label']) for r in set_page.tv_rows([], 'h')], [('info', 'No TVs saved yet')])
+        self.assertEqual([(r['kind'], r['label']) for r in set_page.tv_rows([('a', 'Living room TV'), ('b', 'Bedroom TV')], 'h')],
+                         [('tv', 'Living room TV'), ('tv', 'Bedroom TV')])
+
+    def test_the_picture_row_always_shows(self):
+        self.assertEqual([set_page.h264_words(n) for n in (0, 1, 3)], ['None', '1 TV', '3 TVs'])
+        self.assertNotIn("if count else None", (BOOT / 'set_page.py').read_text(encoding='utf-8'))
+
+    def test_find_tvs_does_not_send(self):
+        text = (BOOT / 'set_page.py').read_text(encoding='utf-8')
+        press = text[text.index("elif kind == 'find_tvs'"):text.index("elif kind == 'h264' and not")]
+        self.assertIn('ui.ask(', press)
+        self.assertNotIn('playontv_ui.run', press)
+        self.assertNotIn('executebuiltin', press)
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 
