@@ -226,6 +226,15 @@ class BugReport(unittest.TestCase):
         self.assertNotIn('a' * 40, out)
         self.assertIn('ok', out)
 
+    def test_a_short_piece_of_a_key_is_removed_too(self):
+        # Beta 2: "TMDB API key check passed, using key 1a2b3c4 ..." in an Elementum line left 7 characters of the key
+        for line in ('NOTI tmdb TMDB API key check passed, using key 1a2b3c4 ...', 'using key abcdef0 ...', 'token: 9f8e7d6c5b4', 'password = hunter2xyz'):
+            out = bug_report.scrub(line)
+            for piece in ('1a2b3c4', 'abcdef0', '9f8e7d6c5b4', 'hunter2xyz'):
+                self.assertNotIn(piece, out)
+        self.assertEqual(bug_report.scrub('TMDB API key check passed'), 'TMDB API key check passed')    # plain words are kept
+        self.assertEqual(bug_report.scrub('Checking TMDB API key...'), 'Checking TMDB API key...')
+
     def test_name_does_not_overwrite_an_earlier_report(self):
         with tempfile.TemporaryDirectory() as folder:
             first = bug_report.target_path(folder)
