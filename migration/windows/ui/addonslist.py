@@ -60,8 +60,8 @@ def _cat_layout(focused):
     out += p.image(0, 0, CAT_W, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Integer.IsEqual(ListItem.CurrentItem,1)</visible>')
     chosen = 'ListItem.IsSelected' + (' + !Control.HasFocus(%d)' % CATS if focused else '')
     for colour, cond in ((p.ACCENT, chosen), (p.WHITE, '!' + chosen if not focused else '![%s]' % chosen)):
-        out += p.label(PAD, 0, CAT_W - 2 * PAD - 70, CAT_H, '$INFO[ListItem.Label]', 'wd_body', colour, 'left', '<scroll>false</scroll><visible>%s</visible>' % cond)
-        out += p.label(CAT_W - PAD - 70, 0, 70, CAT_H, '$INFO[ListItem.Label2]', 'wd_body', p.ACCENT if colour == p.ACCENT else p.GREY, 'right',
+        out += p.label(PAD, 0, CAT_W - 2 * PAD - 70, CAT_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, colour, 'left', '<scroll>false</scroll><visible>%s</visible>' % cond)
+        out += p.label(CAT_W - PAD - 70, 0, 70, CAT_H, '$INFO[ListItem.Label2]', capsule.BODY_FONT, p.ACCENT if colour == p.ACCENT else p.GREY, 'right',
                        '<scroll>false</scroll><visible>%s</visible>' % cond)
     return out
 
@@ -84,8 +84,8 @@ def _addon_layout(width, focused, owner):
     right = width - PAD - 30
     text_w = right - tx - 420
     for colour, cond in ((p.WHITE, on), (p.GREY, off)):
-        out += p.label(tx, 20, text_w, 46, '[B]$INFO[ListItem.Label][/B]', 'wd_action', colour, 'left', '<scroll>false</scroll><visible>%s</visible>' % cond)
-    out += p.label(tx, 66, text_w, 40, '$INFO[ListItem.Property(line)]', 'wd_body', p.GREY, 'left', '<scroll>false</scroll>')
+        out += p.label(tx, 20, text_w, 46, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, colour, 'left', '<scroll>false</scroll><visible>%s</visible>' % cond)
+    out += p.label(tx, 66, text_w, 40, '$INFO[ListItem.Property(line)]', capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll>')
     out += p.label(right - 30 - 90, 0, 90, ROW_H, '[B]On[/B]', 'wd_button', GREEN, 'right', '<visible>%s</visible>' % on)
     out += p.label(right - 30 - 90, 0, 90, ROW_H, '[B]Off[/B]', 'wd_button', p.GREY, 'right', '<visible>%s</visible>' % off)
     out += p.label(right - 30 - 90 - 30 - 230, 0, 230, ROW_H, '[B]Update ready[/B]', 'wd_button', p.ACCENT, 'right',
@@ -113,8 +113,8 @@ def _search_pill():
             '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown></control>'
             % (SEARCH, x, y, w, h, BACK, SEARCH, SEARCH, SEARCHING, RESULTS, RESULTS_EMPTY, LISTING, ADDONS, SEARCHING, RESULTS) +
             p.icon(x + 30, y + (h - 30) // 2, 30, 'magnifying-glass.png', p.WHITE) +
-            p.label(x + 76, y, w - 96, h, 'Search', 'wd_body', p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % LISTING) +
-            p.label(x + 76, y, w - 96, h, '$INFO[Window().Property(al.query)]', 'wd_body', p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % SEARCHING))
+            p.label(x + 76, y, w - 96, h, 'Search', capsule.BODY_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % LISTING) +
+            p.label(x + 76, y, w - 96, h, '$INFO[Window().Property(al.query)]', capsule.BODY_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % SEARCHING))
 
 
 def _empty(x, w, y, ident, cond, left):
@@ -123,7 +123,7 @@ def _empty(x, w, y, ident, cond, left):
     bx = x + (w - bw) // 2
     return ('<control type="group"><visible>%s</visible>' % cond +
             p.label(x, y, w, 70, '[B]$INFO[Window().Property(al.empty)][/B]', 'wd_action', p.WHITE, 'center') +
-            p.label(x, y + 70, w, 50, '$INFO[Window().Property(al.empty.line)]', 'wd_body', p.GREY, 'center') +
+            p.label(x, y + 70, w, 50, '$INFO[Window().Property(al.empty.line)]', capsule.BODY_FONT, p.GREY, 'center') +
             capsule.button(ident, bx, by, bw, capsule.BT_H, p.WHITE) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
             '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>' % (ident, bx, by, bw, capsule.BT_H, SEARCH, ident, left, ident) +

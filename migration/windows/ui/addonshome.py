@@ -88,8 +88,8 @@ def _row(spec, y, first, move):
     out += p.surface(PAD, ty, TILE, TILE, 'tile84.png', tint, 21) + p.icon(PAD + 18, ty + 18, TILE - 36, glyph, p.WHITE)
     right_edge = COL_W - PAD - 30
     text_w = right_edge - TEXT_X - (90 if ident == 9712 else 20)
-    out += p.label(TEXT_X, y + 22, text_w, 48, '[B]%s[/B]' % name, 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
-    out += p.label(TEXT_X, y + 72, text_w, 40, line, 'wd_body', p.GREY, 'left', '<scroll>false</scroll>')
+    out += p.label(TEXT_X, y + 22, text_w, 48, '[B]%s[/B]' % name, capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>')
+    out += p.label(TEXT_X, y + 72, text_w, 40, line, capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll>')
     if ident == 9712:
         has = '<visible>!String.IsEmpty(Window().Property(ah.updates))</visible>'
         bx = right_edge - 24 - 56

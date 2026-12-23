@@ -116,13 +116,13 @@ def _row(focused):
     out += ('<control type="group"><visible>!%s</visible>%s' % (UPDATE_ALL, dim) +
             p.surface(PAD, ty, TILE, TILE, 'tile84.png', 'FF3A3A3C', 21) +
             p.image(PAD, ty, TILE, TILE, '$INFO[ListItem.Icon]', p.WHITE, '', '>keep', diffuse=p.MEDIA + 'tile_mask.png') +
-            p.label(TEXT_X, 22, LIST_W - TEXT_X - 400, 48, '[B]$INFO[ListItem.Label][/B]', 'wd_action', p.WHITE, 'left',
+            p.label(TEXT_X, 22, LIST_W - TEXT_X - 400, 48, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',
                     '<scroll>%s</scroll><visible>%s</visible>' % ('true' if focused else 'false', IS_ADDON)) +
-            p.label(TEXT_X, 0, LIST_W - TEXT_X - 400, ROW_H, '[B]$INFO[ListItem.Label][/B]', 'wd_action', p.WHITE, 'left',
+            p.label(TEXT_X, 0, LIST_W - TEXT_X - 400, ROW_H, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',
                     '<scroll>false</scroll><visible>%s</visible>' % NOT_ADDON) +
-            p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_repo, 'wd_body', p.GREY, 'left', '<scroll>false</scroll><visible>%s + %s</visible>' % (IS_ADDON, REPOS)) +
-            p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_running, 'wd_body', p.GREY, 'left', '<scroll>false</scroll><visible>%s + %s</visible>' % (IS_ADDON, RUNNING)) +
-            p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_addon, 'wd_body', p.GREY, 'left',
+            p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_repo, capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll><visible>%s + %s</visible>' % (IS_ADDON, REPOS)) +
+            p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_running, capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll><visible>%s + %s</visible>' % (IS_ADDON, RUNNING)) +
+            p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_addon, capsule.BODY_FONT, p.GREY, 'left',
                     '<scroll>false</scroll><visible>%s + ![%s] + ![%s]</visible>' % (IS_ADDON, REPOS, RUNNING)) +
             _state('Running', GREEN, '%s + %s' % (RUNNING, IS_ADDON)) +
             _state('Installing $INFO[ListItem.Label2]', p.ACCENT, DOWNLOADING) +
@@ -139,8 +139,8 @@ def _recent_row(focused):
            p.image(TEXT_X, 0, LIST_W - TEXT_X, 2, p.MEDIA + 'white.png', p.SEP))
     ty = (104 - 64) // 2
     return (out + p.image(PAD + 10, ty, 64, 64, '$INFO[ListItem.Icon]', p.WHITE, '', '>keep', diffuse=p.MEDIA + 'tile_mask.png') +
-            p.label(TEXT_X, 0, 700, 104, '[B]$INFO[ListItem.Label][/B]', 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
-            p.label(TEXT_X + 700, 0, LIST_W - TEXT_X - 700 - PAD, 104, 'Version $INFO[ListItem.AddonVersion]$INFO[ListItem.Label2, · ,]', 'wd_body', p.GREY, 'right',
+            p.label(TEXT_X, 0, 700, 104, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +
+            p.label(TEXT_X + 700, 0, LIST_W - TEXT_X - 700 - PAD, 104, 'Version $INFO[ListItem.AddonVersion]$INFO[ListItem.Label2, · ,]', capsule.BODY_FONT, p.GREY, 'right',
                     '<scroll>false</scroll>'))
 
 
@@ -168,7 +168,7 @@ def _search_box(ident, x, y, w, moves, click, visible):
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
             '%s<onclick>%s</onclick></control>' % (ident, x, y, w, h, moves, click) +
             p.icon(x + 33, y + (h - 36) // 2, 36, 'magnifying-glass.png', p.GREY) +
-            p.label(x + 33 + 36 + 24, y, w - 120, h, 'Search repositories', 'wd_body', p.GREY, 'left', '<scroll>false</scroll>') + '</control>')
+            p.label(x + 33 + 36 + 24, y, w - 120, h, 'Search repositories', capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll>') + '</control>')
 
 
 def page():
@@ -208,8 +208,8 @@ def page():
                     '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
                     '<onup condition="!%s">%d</onup><onup condition="%s">%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>'
                     '<onclick>RunScript(service.kodi.windows.bootstrap,addons_auto)</onclick></control>' % (AUTO, M, ay, LIST_W, ROW_H - 20, EMPTY, UPDATES_VIEW, EMPTY, CHECK, RECENT, AUTO, AUTO) +
-                    p.label(M + PAD, ay, 600, ROW_H - 20, '[B]Automatic updates[/B]', 'wd_action', p.WHITE, 'left') +
-                    p.label(M + LIST_W - PAD - 30 - 20 - 700, ay, 700, ROW_H - 20, '$INFO[Window(Home).Property(kw.addons.auto)]', 'wd_body', p.GREY, 'right') +
+                    p.label(M + PAD, ay, 600, ROW_H - 20, '[B]Automatic updates[/B]', capsule.NAME_FONT, p.WHITE, 'left') +
+                    p.label(M + LIST_W - PAD - 30 - 20 - 700, ay, 700, ROW_H - 20, '$INFO[Window(Home).Property(kw.addons.auto)]', capsule.BODY_FONT, p.GREY, 'right') +
                     p.icon(M + LIST_W - PAD - 30, ay + (ROW_H - 20 - 30) // 2, 30, 'chevron-right.png', p.GREY) +
                     p.label(M + PAD, ay + ROW_H, LIST_W, 44, 'RECENTLY UPDATED', 'wd_button', p.GREY, 'left') +
                     '<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><bottom>30</bottom><orientation>vertical</orientation>'
@@ -218,17 +218,17 @@ def page():
                     % (RECENT, M, ay + ROW_H + 50, LIST_W, AUTO, RECENT, RECENT, LIST_W, _recent_row(False), LIST_W, _recent_row(True)) + '</control>')
     up_to_date = ('<control type="group"><visible>%s + %s</visible>' % (OUTDATED, EMPTY) +
                   p.label(M, top, LIST_W, 70, '[B]Everything is up to date[/B]', 'wd_action', p.WHITE, 'center') +
-                  p.label(M, top + 70, LIST_W, 50, 'Check now looks again.', 'wd_body', p.GREY, 'center') + '</control>')
+                  p.label(M, top + 70, LIST_W, 50, 'Check now looks again.', capsule.BODY_FONT, p.GREY, 'center') + '</control>')
     # board 8 screen 5: never a blank page
     empties = ''
     for i, (cond, line, grey, button, action) in enumerate(EMPTIES):
         empties += ('<control type="group"><visible>[%s] + %s</visible>' % (cond, EMPTY) +
                     p.label(M, 380, LIST_W, 70, '[B]%s[/B]' % line, 'wd_action', p.WHITE, 'center') +
-                    p.label(M, 450, LIST_W, 50, grey, 'wd_body', p.GREY, 'center') + '</control>' +
+                    p.label(M, 450, LIST_W, 50, grey, capsule.BODY_FONT, p.GREY, 'center') + '</control>' +
                     _pill(EMPTY_BUTTON + i, (W - 600) // 2, 540, 600, button, p.WHITE, 'FF000000',      # board 8 .empty .bt: 200 px wide
                           '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, EMPTY_BUTTON + i, EMPTY_BUTTON + i, EMPTY_BUTTON + i),
                           action, '[%s] + %s' % (cond, EMPTY)))
-    footer = p.label(M, H - 80, LIST_W, 50, 'To add another repository, use Install from zip file.', 'wd_body', p.GREY, 'center', '<visible>%s + !%s</visible>' % (REPOS, EMPTY))
+    footer = p.label(M, H - 80, LIST_W, 50, 'To add another repository, use Install from zip file.', capsule.BODY_FONT, p.GREY, 'center', '<visible>%s + !%s</visible>' % (REPOS, EMPTY))
     # Back: down to the header button, the list, or the empty page's button
     down = ''.join('<ondown condition="[%s] + %s">%d</ondown>' % (cond, EMPTY, EMPTY_BUTTON + i) for i, (cond, *_x) in enumerate(EMPTIES))
     down += '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown><ondown>50</ondown>' % (HAS_SEARCH, SEARCH, OUTDATED, CHECK)

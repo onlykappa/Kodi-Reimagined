@@ -43,7 +43,7 @@ BTN_GAP = capsule.STACK
 ROW_H = 97
 CARD_Y = BTN_Y + BTN_H + 30             # 488: .btns margin-bottom 10
 DESC_Y, DESC_H = BTN_Y, 196
-LINE = 31.5                             # Kodi's line of wd_body (Inter 26: (2728 + 680) / 2816 x 26); the description box is whole lines high
+LINE = 3408 / 2816 * 33                             # Kodi's line of the body font (Inter 33: (2728 + 680) / 2816 x 33); the description box is whole lines high
 DESC_LINES = 4
 DESC_TEXT = 9465                         # the description textbox; Container(9465).HasNext: Kodi cut it at DESC_LINES
 MORE_W = 64                              # Advisor (e): a cut description ends in "…", on a card-coloured end of the last line
@@ -120,13 +120,13 @@ def lone(name):
 def _left_rows():
     row = lambda visible, inner: '<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>%s</control>' % (LEFT_W, ROW_H, visible, inner)
     sep = p.image(0, 0, LEFT_W, 2, p.MEDIA + 'white.png', p.SEP)
-    name = lambda text, colour=p.WHITE: p.label(32, 0, LEFT_W - 260, ROW_H, '[B]%s[/B]' % text, 'wd_button', colour, 'left', '<scroll>false</scroll>')
+    name = lambda text, colour=p.WHITE: p.label(32, 0, LEFT_W - 260, ROW_H, '[B]%s[/B]' % text, capsule.NAME_FONT, colour, 'left', '<scroll>false</scroll>')
     switch = lambda on: (p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_on.png', p.WHITE, '<visible>%s</visible>' % on) +
                          p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>![%s]</visible>' % on))
     enabled = row(CAN_TOGGLE, _press(ENABLED, LEFT_W, ROW_H, ['SendClick(7)']) + _ring(0, 0, LEFT_W, ROW_H, ENABLED) + name('Enabled') + switch(IS_ON))
     # Auto-update is Kodi's own radio button (Kodi sets and reads its state); its own textures are the board's switch
     auto = row('%s + Control.IsEnabled(13)' % INSTALLED, _ring(0, 0, LEFT_W, ROW_H, AUTO) + '<control type="group"><visible>%s</visible>%s</control>' % (CAN_TOGGLE, sep) +
-               '<control type="radiobutton" id="13"><left>0</left><top>0</top><width>%d</width><height>%d</height><label>[B]Auto-update[/B]</label><font>wd_button</font>'
+               '<control type="radiobutton" id="13"><left>0</left><top>0</top><width>%d</width><height>%d</height><label>[B]Auto-update[/B]</label><font>wd_v12_name</font>'
                '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>left</align><aligny>center</aligny><textoffsetx>32</textoffsetx>'
                '<radioposx>%d</radioposx><radioposy>%d</radioposy><radiowidth>128</radiowidth><radioheight>58</radioheight><texturefocus /><texturenofocus />'
                '<textureradioonfocus>%stoggle_on.png</textureradioonfocus><textureradioonnofocus>%stoggle_on.png</textureradioonnofocus>'
@@ -137,7 +137,7 @@ def _left_rows():
     also = row(NOT_INSTALLED, _press(ALSO, LEFT_W, ROW_H, ['SendClick(10)']) + _ring(0, 0, LEFT_W, ROW_H, ALSO) + name('Also installs') +
                p.icon(LEFT_W - 32 - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY))
     origin = row('%s + %s' % (NOT_INSTALLED, HAS_ORIGIN), sep + name('From') +
-                 p.label(LEFT_W - 32 - 520, 0, 520, ROW_H, '$INFO[ListItem.AddonOrigin]', 'wd_body', p.GREY, 'right', '<scroll>false</scroll>'))
+                 p.label(LEFT_W - 32 - 520, 0, 520, ROW_H, '$INFO[ListItem.AddonOrigin]', capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>'))
     return enabled + auto + uninstall + also + origin
 
 
@@ -147,13 +147,13 @@ def _fact_row(ident, text, value, visible, clicks, first, first_when=''):
     if not first:
         line = '!Control.HasFocus(%d)' % ident + (' + ![%s]' % first_when if first_when else '')
         out += p.image(0, 0, RIGHT_W, 2, p.MEDIA + 'white.png', p.SEP, '<visible>%s</visible>' % line)
-    return (out + p.label(32, 0, 400, ROW_H, '[B]%s[/B]' % text, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
-            p.label(RIGHT_W - 32 - 30 - 16 - 440, 0, 440, ROW_H, value, 'wd_body', p.GREY, 'right', '<scroll>false</scroll>') +
+    return (out + p.label(32, 0, 400, ROW_H, '[B]%s[/B]' % text, capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +
+            p.label(RIGHT_W - 32 - 30 - 16 - 440, 0, 440, ROW_H, value, capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>') +
             p.icon(RIGHT_W - 32 - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY) + '</control>')
 
 
 def desc_text_h():
-    return int(DESC_LINES * LINE)
+    return -int(-DESC_LINES * LINE // 1)          # rounded up: Kodi fits floor(height / line) lines, so DESC_LINES whole ones
 
 
 def desc_top():
@@ -166,7 +166,7 @@ def more():
     right = RIGHT_X + RIGHT_W - 32
     top = int(desc_top() + (DESC_LINES - 1) * LINE)
     return (p.image(right - MORE_W, top, MORE_W + 16, int(LINE) + 12, p.MEDIA + 'white.png', p.SURFACE, shown) +     # + the descenders under the line
-            p.label(right - MORE_W + 8, top, MORE_W - 8, int(LINE), '\u2026', 'wd_body', 'E6EBEBF5', 'left', shown))
+            p.label(right - MORE_W + 8, top, MORE_W - 8, int(LINE), '\u2026', capsule.BODY_FONT, 'E6EBEBF5', 'left', shown))
 
 
 def _grouplist(ident, x, y, w, h, orientation, body, extra=''):
@@ -184,7 +184,7 @@ def _hero():
             p.surface(M, 147, ICON, ICON, 'tile84.png', 'FF3A3A3C', 21, '<visible>%s</visible>' % no_icon) +
             p.icon(M + 46, 147 + 46, ICON - 92, 'puzzle-piece.png', p.WHITE, '<visible>%s</visible>' % no_icon) +
             p.label(M + ICON + 36, 160, 1200, 84, '[B]$INFO[ListItem.Label][/B]', 'wd_s_title', p.WHITE, 'left', '<scroll>false</scroll>') +
-            p.label(M + ICON + 36, 248, 1200, 50, '$INFO[ListItem.AddonCreator]$INFO[ListItem.AddonType, · ,]$INFO[ListItem.AddonVersion, · Version ,]', 'wd_body', p.GREY,
+            p.label(M + ICON + 36, 248, 1200, 50, '$INFO[ListItem.AddonCreator]$INFO[ListItem.AddonType, · ,]$INFO[ListItem.AddonVersion, · Version ,]', capsule.BODY_FONT, p.GREY,
                     'left', '<scroll>false</scroll>') +
             chip(240, 'FF2C2C2E', 'Not installed', p.GREY, '![%s]' % INSTALLED) +
             chip(260, '330A84FF', 'Update ready',      # board .chip: #0A84FF at 20 %
@@ -203,9 +203,9 @@ def _log_sheet():
             '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>' % (W, H) +     # the card stays centred on a taller screen
             p.surface(cx, cy, cw, done_y + capsule.BT_H + 42 - cy, 'round_s.png', 'FF1C1C1E', CARD_R) +
             p.label(cx, cy + 34, cw, 60, '[B]What changed[/B]', 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
-            p.label(cx, cy + 92, cw, 44, '$INFO[ListItem.Label]', 'wd_body', p.GREY, 'center', '<scroll>false</scroll>') +
+            p.label(cx, cy + 92, cw, 44, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.GREY, 'center', '<scroll>false</scroll>') +
             p.surface(cx + 48, box_y, cw - 96, box_h, 'round_s.png', 'FF2C2C2E', CARD_R) +
-            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_body</font><textcolor>%s</textcolor>'
+            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
             '<pagecontrol>%d</pagecontrol><autoscroll>false</autoscroll><label fallback="19055">$INFO[ListItem.AddonNews]</label></control>'
             % (cx + 84, box_y + 28, cw - 96 - 72 - 30, box_h - 56, p.WHITE, LOG_BAR) +
             '<control type="scrollbar" id="%d"><left>%d</left><top>%d</top><width>12</width><height>%d</height><orientation>vertical</orientation><showonepage>false</showonepage>'
@@ -236,7 +236,7 @@ def page():
             p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, NO_ORIGIN)) +
             _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 3, 'vertical', _left_rows(), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
     desc = (p.surface(RIGHT_X, DESC_Y, RIGHT_W, DESC_H, 'round_s.png', p.SURFACE, CARD_R) +
-            '<control type="textbox" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_body</font><textcolor>%s</textcolor>'
+            '<control type="textbox" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
             '<autoscroll>false</autoscroll><label>$INFO[ListItem.AddonDescription]</label></control>'   # whole lines: never half a line at the foot (beta 1)
             % (DESC_TEXT, RIGHT_X + 32, desc_top(), RIGHT_W - 64, desc_text_h(), 'E6EBEBF5') + more())
     facts = (p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % INSTALLED) +

@@ -47,7 +47,7 @@ def moves(up, down, left, right):
 def card(x, y, w, h, title_key, sub_key):
     return (DIM + p.surface(x, y, w, h, 'round_s.png', CARD, CARD_R) +
             p.label(x, y + 30, w, 60, '[B]$INFO[%s][/B]' % PROP(title_key), 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
-            p.label(x + 40, y + 90, w - 80, 44, '$INFO[%s]' % PROP(sub_key), 'wd_body', p.GREY, 'center', '<scroll>false</scroll>'))
+            p.label(x + 40, y + 90, w - 80, 44, '$INFO[%s]' % PROP(sub_key), capsule.BODY_FONT, p.GREY, 'center', '<scroll>false</scroll>'))
 
 
 def window(body, default):
@@ -89,9 +89,9 @@ def choice():
             out += p.image(0, 0, inner, row_h, p.MEDIA + 'white.png', capsule.GREY) + p.image(30, 0, inner - 30, 2, p.MEDIA + 'white.png', p.SEP)
         tick = 'String.IsEqual(ListItem.Property(ticked),true)'
         return (out + p.icon(30, (row_h - 34) // 2, 34, 'check.png', p.ACCENT, '<visible>%s</visible>' % tick) +
-                p.label(86, 12, inner - 116, 44, '[B]$INFO[ListItem.Label][/B]', 'wd_button', p.WHITE, 'left',
+                p.label(86, 12, inner - 116, 44, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',
                         '<scroll>%s</scroll><visible>!String.IsEmpty(ListItem.Label2)</visible>' % ('true' if focused else 'false')) +
-                p.label(86, 0, inner - 116, row_h, '[B]$INFO[ListItem.Label][/B]', 'wd_button', p.WHITE, 'left',
+                p.label(86, 0, inner - 116, row_h, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',
                         '<scroll>%s</scroll><visible>String.IsEmpty(ListItem.Label2)</visible>' % ('true' if focused else 'false')) +
                 p.label(86, 52, inner - 116, 36, '$INFO[ListItem.Label2]', 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>'))
     lst = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
@@ -110,7 +110,7 @@ def choice():
 
 def heading(x, y, w, title_key, sub_key):
     return (p.label(x, y + 30, w, 60, '[B]$INFO[%s][/B]' % PROP(title_key), 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
-            p.label(x + 40, y + 90, w - 80, 44, '$INFO[%s]' % PROP(sub_key), 'wd_body', p.GREY, 'center', '<scroll>false</scroll>'))
+            p.label(x + 40, y + 90, w - 80, 44, '$INFO[%s]' % PROP(sub_key), capsule.BODY_FONT, p.GREY, 'center', '<scroll>false</scroll>'))
 
 
 def number():
@@ -154,7 +154,7 @@ def ask():
     group = lambda cond, inner_xml: '<control type="group"><visible>%s</visible>%s</control>' % (cond, inner_xml)
     body = (DIM + surface(cx, cy, cw, ch_one, one) + surface(cx, cy, cw, ch_two, two) +
             p.label(cx, cy + 40, cw, 60, '[B]$INFO[%s][/B]' % PROP('sa.title'), 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
-            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>130</height><font>wd_body</font><textcolor>%s</textcolor><align>center</align>'
+            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>130</height><font>wd_v12_body</font><textcolor>%s</textcolor><align>center</align>'
             '<label>$INFO[%s]</label></control>' % (bx, cy + 120, inner, p.GREY, PROP('sa.text')) +
             group(one, button(B1, bx, by, inner, capsule.BT_H, b1, p.WHITE, 'FF000000', moves(B1, B1, B1, B1))) +
             group('%s + !%s' % (two, danger), button(B2, bx, by, inner, capsule.BT_H, b2, p.WHITE, 'FF000000', moves(B2, B1 + 10, B2, B2))) +

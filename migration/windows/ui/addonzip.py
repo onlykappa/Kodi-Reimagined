@@ -53,11 +53,11 @@ def _row(w, focused):
         out += p.image(0, 0, w, ROW_H, p.MEDIA + 'white.png', p.SURFACE) + p.image(TEXT_X, 0, w - TEXT_X, 2, p.MEDIA + 'white.png', p.SEP)
     out += (p.surface(PAD, ty, TILE, TILE, 'tile84.png', '$INFO[ListItem.Property(tint)]', 21) +
             p.icon(PAD + 18, ty + 18, TILE - 36, p.ICONS + '$INFO[ListItem.Property(glyph)]', p.WHITE) +
-            p.label(TEXT_X, 0, w - TEXT_X - 300, ROW_H, '[B]$INFO[ListItem.Label][/B]', 'wd_action', p.WHITE, 'left',
+            p.label(TEXT_X, 0, w - TEXT_X - 300, ROW_H, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',
                     '<scroll>%s</scroll><visible>String.IsEmpty(ListItem.Property(line))</visible>' % ('true' if focused else 'false')) +
-            p.label(TEXT_X, 22, w - TEXT_X - 300, 48, '[B]$INFO[ListItem.Label][/B]', 'wd_action', p.WHITE, 'left',
+            p.label(TEXT_X, 22, w - TEXT_X - 300, 48, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',
                     '<scroll>%s</scroll><visible>!String.IsEmpty(ListItem.Property(line))</visible>' % ('true' if focused else 'false')) +
-            p.label(TEXT_X, 72, w - TEXT_X - 300, 40, '$INFO[ListItem.Property(line)]', 'wd_body', p.GREY, 'left', '<scroll>false</scroll>') +
+            p.label(TEXT_X, 72, w - TEXT_X - 300, 40, '$INFO[ListItem.Property(line)]', capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll>') +
             p.icon(w - PAD - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY, '<visible>String.IsEqual(ListItem.Property(kind),folder)</visible>'))
     # board 6 screen 4: a thin bar on the file while it installs
     bar_w = 360
@@ -98,7 +98,7 @@ def _warning():
             p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') + p.surface(bx, by, bw, bh, 'round_s.png', 'FF1C1C1E', CARD_R) +
             capsule.pill((W - 96) // 2, by + 44, 96, 96, 'FFE08A00') + p.icon((W - 52) // 2, by + 66, 52, 'file-zipper.png', p.WHITE) +
             p.label(bx, by + 160, bw, 60, '[B]Installing from a file is off[/B]', 'wd_action', p.WHITE, 'center') +
-            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>120</height><font>wd_body</font><textcolor>%s</textcolor><align>center</align>'
+            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>120</height><font>wd_v12_body</font><textcolor>%s</textcolor><align>center</align>'
             '<label>Add-ons from a file have not been checked by Kodi. They can use your files and saved sign-ins. Only install ones from people you trust.</label></control>'
             % (bx + 60, by + 230, bw - 120, p.GREY) +
             _button(CANCEL, first, by + 370, bwid, 'Cancel', p.WHITE, 'FF000000', '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, CANCEL, CANCEL)) +
@@ -111,7 +111,7 @@ def page():
     back_down = ('<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown>' % (PLACES, FOLDERS, IN_FOLDER, FILES))
     back = home.back(back_down, BACK, '<enable>%s</enable>' % CALM, M)
     title = p.label(M + 78 + 30, 36, 1500, 78, '[B]$INFO[%s][/B]' % PROP('title'), 'wd_s_title', p.WHITE, 'left', '<aligny>center</aligny>')
-    crumb = p.label(M + PAD, 128, LIST_W, 44, '$INFO[%s]' % PROP('crumb'), 'wd_body', p.GREY, 'left', '<visible>%s</visible>' % IN_FOLDER)
+    crumb = p.label(M + PAD, 128, LIST_W, 44, '$INFO[%s]' % PROP('crumb'), capsule.BODY_FONT, p.GREY, 'left', '<visible>%s</visible>' % IN_FOLDER)
     folders_y = top
     drives_y = top + FOLDERS_SHOWN * ROW_H + 100
     places = ('<control type="group"><visible>%s</visible>' % PLACES +

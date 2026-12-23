@@ -85,7 +85,7 @@ def window():
     card = p.surface(CX, CY, CW, CH, 'round_s.png', 'FF1C1C1E', CARD_R)
     heading = ('<control type="label" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>60</height><font>wd_action</font><textcolor>%s</textcolor>'
                '<align>center</align><aligny>center</aligny><label></label></control>' % (HEADING, CX, CY + 30, CW, p.WHITE))
-    sub = p.label(CX + 40, CY + 90, CW - 80, 44, 'Type it, or paste what you copied.', 'wd_body', p.GREY, 'center', '<visible>!%s</visible>' % SEARCHING)
+    sub = p.label(CX + 40, CY + 90, CW - 80, 44, 'Type it, or paste what you copied.', capsule.BODY_FONT, p.GREY, 'center', '<visible>!%s</visible>' % SEARCHING)
     show_w = 150
     field_w = INNER - show_w - 20
     # The text box shows what is typed and never keeps the focus: Kodi's keyboard hands a PC keyboard's typing and Paste to it whatever has the focus, and

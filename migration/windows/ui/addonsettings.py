@@ -59,7 +59,7 @@ def _row_textures():
 
 
 def _text():
-    return ('<font>wd_button</font><textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><disabledcolor>%s</disabledcolor>'
+    return ('<font>wd_v12_name</font><textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><disabledcolor>%s</disabledcolor>'
             '<align>left</align><aligny>center</aligny><textoffsetx>%d</textoffsetx>' % (p.WHITE, p.WHITE, p.DIM, PAD))
 
 
@@ -69,7 +69,7 @@ def templates():
     M_ = p.MEDIA
     chev = (p.ICONS + 'chevron-left.png', p.ICONS + 'chevron-right.png')
     value = '<label2></label2>'
-    section = ('<control type="togglebutton" id="10"><width>%d</width><height>%d</height><label></label><font>wd_body</font><textcolor>%s</textcolor>'
+    section = ('<control type="togglebutton" id="10"><width>%d</width><height>%d</height><label></label><font>wd_v12_body</font><textcolor>%s</textcolor>'
                '<focusedcolor>%s</focusedcolor><align>left</align><aligny>center</aligny><textoffsetx>%d</textoffsetx>'
                '<texturefocus border="26">%s%s</texturefocus><texturenofocus colordiffuse="%s">%swhite.png</texturenofocus>'
                '<alttexturefocus border="26">%s%s</alttexturefocus><alttexturenofocus colordiffuse="%s">%swhite.png</alttexturenofocus><altlabel></altlabel></control>'

@@ -57,8 +57,8 @@ def _section(focused):
         out += (p.surface(0, 0, CAT_W, CAT_H, 'round_s.png', BLUE, CARD_R, here) +
                 p.surface(RING, RING, CAT_W - 2 * RING, CAT_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, here))
     out += p.image(28, 0, CAT_W - 28, 2, p.MEDIA + 'white.png', p.SEP)
-    return (out + p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', 'wd_body', p.ACCENT, 'left', '<scroll>false</scroll><visible>%s</visible>' % selected) +
-            p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', 'wd_body', p.WHITE, 'left', '<scroll>false</scroll><visible>!%s</visible>' % selected))
+    return (out + p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.ACCENT, 'left', '<scroll>false</scroll><visible>%s</visible>' % selected) +
+            p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>!%s</visible>' % selected))
 
 
 def _row(focused):
@@ -75,10 +75,10 @@ def _row(focused):
     on = 'String.IsEqual(ListItem.Property(on),true)'
     chevron = '[%s | %s]' % (KIND('value'), KIND('action'))
     wide = '%s + String.IsEmpty(ListItem.Label2)' % KIND('info')     # the remote's steps: one line across the row
-    body += (p.label(PAD, 0, LIST_W - 2 * PAD - 520, ROW_H, '$INFO[ListItem.Label]', 'wd_button', p.WHITE, 'left',
+    body += (p.label(PAD, 0, LIST_W - 2 * PAD - 520, ROW_H, '$INFO[ListItem.Label]', capsule.NAME_FONT, p.WHITE, 'left',
                      '<scroll>%s</scroll><visible>![%s]</visible>' % ('true' if focused else 'false', wide)) +   # bracketed: '!' + wide hid the label whenever a value showed (beta 1)
-             p.label(PAD, 0, LIST_W - 2 * PAD, ROW_H, '$INFO[ListItem.Label]', 'wd_body', p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % wide) +
-             p.label(LIST_W - PAD - 30 - 20 - 500, 0, 500, ROW_H, '$INFO[ListItem.Label2]', 'wd_body', p.GREY, 'right',
+             p.label(PAD, 0, LIST_W - 2 * PAD, ROW_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % wide) +
+             p.label(LIST_W - PAD - 30 - 20 - 500, 0, 500, ROW_H, '$INFO[ListItem.Label2]', capsule.BODY_FONT, p.GREY, 'right',
                      '<scroll>false</scroll><visible>!%s</visible>' % switch) +
              p.icon(LIST_W - PAD - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY, '<visible>%s</visible>' % chevron) +
              p.image(LIST_W - PAD - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_on.png', p.WHITE, '<visible>%s + %s</visible>' % (switch, on)) +
@@ -122,9 +122,9 @@ def page():
                 % (SECTIONS, CAT_X, CAT_Y, CAT_W, H - (LEVEL_Y - 30), BACK, HAS_LEVEL, LEVEL, RESET, SECTIONS, right, NOT_PAGE,
                    CAT_W, CAT_H, _section(False), CAT_W, CAT_H, _section(True)))
     level = _pill(LEVEL, LEVEL_Y,
-                  p.label(CAT_X + 30, LEVEL_Y, 200, LR_H, '[B]Level[/B]', 'wd_button', p.WHITE, 'left', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.levelname')) +
-                  p.label(CAT_X + 30, LEVEL_Y, CAT_W - 60, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.levelname'), 'wd_button', p.WHITE, 'left') +
-                  p.label(CAT_X + 200, LEVEL_Y, CAT_W - 230, LR_H, '$INFO[%s]' % PROP('sp.level'), 'wd_body', p.GREY, 'right'),
+                  p.label(CAT_X + 30, LEVEL_Y, 200, LR_H, '[B]Level[/B]', capsule.NAME_FONT, p.WHITE, 'left', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.levelname')) +
+                  p.label(CAT_X + 30, LEVEL_Y, CAT_W - 60, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.levelname'), capsule.NAME_FONT, p.WHITE, 'left') +
+                  p.label(CAT_X + 200, LEVEL_Y, CAT_W - 230, LR_H, '$INFO[%s]' % PROP('sp.level'), capsule.BODY_FONT, p.GREY, 'right'),
                   '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (SECTIONS, RESET, LEVEL, right), '%s + %s' % (HAS_LEVEL, NOT_PAGE))
     reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
                   p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), 'wd_button', p.WHITE, 'center'),
@@ -139,7 +139,7 @@ def page():
     bx, by = LIST_X + (LIST_W - 540) // 2, 470
     soon = ('<control type="group"><visible>%s + %s</visible>' % (SOON, NOT_PAGE) +
             p.label(LIST_X, 300, LIST_W, 70, '[B]Coming soon[/B]', 'wd_s_title', p.WHITE, 'center') +
-            p.label(LIST_X, 384, LIST_W, 50, '$INFO[%s]' % PROP('sp.soon.line'), 'wd_body', p.GREY, 'center') +
+            p.label(LIST_X, 384, LIST_W, 50, '$INFO[%s]' % PROP('sp.soon.line'), capsule.BODY_FONT, p.GREY, 'center') +
             white_pill(SOON_BACK, bx, by, 540, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><onclick>SetFocus(%d)</onclick>'
                        % (BACK, SOON_BACK, SECTIONS, SOON_BACK, SECTIONS)) + '</control>')
     # A page that is only Coming soon (board 5 Games, board 8 Profiles): no sections, Level or Reset; the words in the middle of the screen, a white Back pill 600 wide
@@ -147,7 +147,7 @@ def page():
     px, py = (W - 600) // 2, 524
     whole = ('<control type="group"><visible>%s</visible>' % PAGE + MIDDLE(
              p.label(0, 330, W, 80, '[B]Coming soon[/B]', 'wd_s_title', p.WHITE, 'center') +
-             p.label(0, 418, W, 50, '$INFO[%s]' % PROP('sp.soon.line'), 'wd_body', p.GREY, 'center') +
+             p.label(0, 418, W, 50, '$INFO[%s]' % PROP('sp.soon.line'), capsule.BODY_FONT, p.GREY, 'center') +
              white_pill(PAGE_BACK, px, py, 600, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, PAGE_BACK, PAGE_BACK, PAGE_BACK))) +
              '</control>')
     body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + FOOT(_lr_card() + level + reset + help_line) + settings + soon + whole)

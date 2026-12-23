@@ -23,6 +23,8 @@ BT_H = 90                   # .bt and .wbtn: 30 px tall, radius 15
 ACT_H = 72                  # .act2 (add-on settings): 24 px, radius 12
 WP_H = 84                   # .wp and the small .bt of board 7: 28 px
 FONT = 'wd_heading'         # Inter Bold 34: the boards' 11.5 px bold labels (wd_button, 26, read small and thin beside them)
+NAME_FONT = 'wd_v12_name'      # Advisor (b): the boards' text is 11 px x 3: row names Inter Bold 33
+BODY_FONT = 'wd_v12_body'      # and body text, descriptions and values Inter Regular 33 (wd_body 26 and wd_button 26 read small beside the boards)
 STACK = 24                  # .wbtn margin-top 8 and the .btns gap 8
 PAD = 48                    # .pop padding 16
 

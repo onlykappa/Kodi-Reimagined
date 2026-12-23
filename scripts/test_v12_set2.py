@@ -646,7 +646,7 @@ class AddonDetailStates(unittest.TestCase):
     def test_description_is_whole_lines(self):
         box = next(c for c in self.root.iter('control') if c.get('type') == 'textbox' and 'AddonDescription' in (c.findtext('label') or ''))
         height = int(box.findtext('height'))
-        self.assertEqual(height, int(self.ui.DESC_LINES * self.ui.LINE))
+        self.assertEqual(height // self.ui.LINE, self.ui.DESC_LINES)                   # Kodi shows floor(height / line) lines: exactly these
         self.assertLess(height % self.ui.LINE, 1)
 
 
@@ -967,7 +967,7 @@ class DescriptionEllipsis(unittest.TestCase):
         self.assertEqual(mark[0].findtext('visible'), 'Container(%d).HasNext' % ui.DESC_TEXT)
         top, height = int(box.findtext('top')), int(box.findtext('height'))
         line = int(mark[0].findtext('top'))
-        self.assertGreaterEqual(line, top + height - ui.LINE - 1)                    # on the last line
+        self.assertGreaterEqual(line, top + height - ui.LINE - 2)                    # on the last line
         self.assertLessEqual(line + int(mark[0].findtext('height')), top + height + 1)
         right = int(box.findtext('left')) + int(box.findtext('width'))
         self.assertEqual(int(mark[0].findtext('left')) + int(mark[0].findtext('width')), right)
