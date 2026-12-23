@@ -1,0 +1,20 @@
+{
+  "base": {
+    "release": "Version 1.1 (windows-223)",
+    "commit": "0f9c46fe1274c02e207b62fe4bb7e1534e2f6e3b",
+    "note": "Shared app source for Android. The pages are the iPhone portrait pages (DEC-AND-001)."
+  },
+  "kodi": {
+    "version": "21.3",
+    "package": "org.xbmc.kodi",
+    "min_sdk": 21,
+    "target_sdk": 34,
+    "mirrors": ["https://mirrors.kodi.tv/releases/android", "https://mirrors.dotsrc.org/kodi/releases/android"],
+    "apks": {
+      "arm64-v8a": {"path": "arm64-v8a/kodi-21.3-Omega-arm64-v8a.apk", "sha256": "34e7526705a038fa12f70161d0c1cc38f10deb0fee305b46fbd46ff015d05b44"},
+      "armeabi-v7a": {"path": "arm/kodi-21.3-Omega-armeabi-v7a.apk", "sha256": "12d75e895649f68f217e42c2d881a94fd3177d7b9a7937825852aed545520cc8"},
+      "x86": {"path": "x86/kodi-21.3-Omega-x86.apk", "sha256": "cf53a43522743f937ec0644991c625da0796d5705fb2081bd005430927fe7755"}
+    }
+  },
+  "status": "rig foundation only; no customized Android package exists"
+}

@@ -1,0 +1,62 @@
+name: Android rig
+# Official Kodi 21.3 for Android in a disposable emulator, with the shared 1.1 source tried inside it.
+# Evidence only: nothing is packaged for people, released or published. No accounts.
+on:
+  push:
+    branches: ['claude/**', 'feature/**']
+    paths:
+      - '.github/workflows/android-rig.yml'
+      - 'migration/android/**'
+      - 'scripts/android_rig.py'
+      - 'scripts/test_android_rig.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-rig-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: android11-landscape, api: 30, image: x86, abi: x86, flags: ''}
+          - {name: android11-portrait, api: 30, image: x86, abi: x86, flags: '--portrait'}
+          - {name: android14-arm64-portrait, api: 34, image: x86_64, abi: arm64-v8a, flags: '--portrait'}
+    name: ${{ matrix.name }}
+    env:
+      ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 0f9c46fe1274c02e207b62fe4bb7e1534e2f6e3b
+          path: base
+      - run: python3 -B scripts/test_android_rig.py
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          build="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$build" >> "$GITHUB_PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;${{ matrix.image }}"
+          (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
+          "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n rig -k "$image" -d pixel_5 --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd rig -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.txt 2>&1 &
+          timeout 420 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Kodi
+        run: python3 -B scripts/android_rig.py run ${{ matrix.abi }} ${{ matrix.flags }} --source base
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-rig-${{ matrix.name }}
+          path: |
+            rig/evidence/
+            emulator.txt
+          retention-days: 7
