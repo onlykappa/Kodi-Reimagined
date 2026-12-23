@@ -26,13 +26,22 @@ BLUE, FOCUS_FILL, RING, CARD_R = home.BLUE, home.FOCUS_FILL, home.RING, home.CAR
 HEADING, EDIT, DONE, CLOSE, SHIFT, SYMBOLS, SPACE, DELETE, SHOW = 311, 312, 300, 301, 302, 304, 32, 8, 310
 PASTE = 9624
 ROWS = (100, 120, 140, 160)
-KEY_W, KEY_H, GAP = 112, 84, 12
-CW = 10 * KEY_W + 9 * GAP + 120
-CH = 860
-CX, CY = (W - CW) // 2, (H - CH) // 2
-KX = CX + 60
-EY = CY + 150
-KY = EY + 130
+# board 11 screen 3 (x3): the card 400 px wide with 16 px sides; keys 24 px tall in ten columns 4 px apart; the entry 30 px; the buttons .wbtn 30 px, 8 px apart
+CW = 1200
+INNER = CW - 2 * capsule.PAD                    # 1104
+KEY_H, GAP = 72, 12
+KEY_W = (INNER - 9 * GAP) // 10                 # 99
+ENTRY_H = capsule.BT_H
+CX = (W - CW) // 2
+KX = CX + capsule.PAD
+KEYS_X = KX + (INNER - (10 * KEY_W + 9 * GAP)) // 2
+EY_OFF = 150
+KY_OFF = EY_OFF + ENTRY_H + capsule.STACK
+R1_OFF = KY_OFF + 4 * KEY_H + 3 * GAP + capsule.STACK
+R2_OFF = R1_OFF + capsule.BT_H + capsule.STACK
+CH = R2_OFF + capsule.BT_H + 42                 # .pop padding 14 at the foot
+CY = (H - CH) // 2
+EY, KY = CY + EY_OFF, CY + KY_OFF
 SEARCHING = 'String.Contains(Control.GetLabel(%d),Search)' % HEADING
 
 
@@ -46,9 +55,9 @@ def _ring(ident, x, y, w, h, texture='round_s.png', border=0):
 
 def _key(r, c):
     ident = key_id(r, c)
-    x, y = KX + c * (KEY_W + GAP), KY + r * (KEY_H + GAP)
+    x, y = KEYS_X + c * (KEY_W + GAP), KY + r * (KEY_H + GAP)
     up = key_id(r - 1, c) if r else EDIT
-    down = key_id(r + 1, c) if r < 3 else (SHIFT if c < 2 else SYMBOLS if c < 4 else SPACE)
+    down = key_id(r + 1, c) if r < 3 else (SHIFT if c < 3 else SYMBOLS if c < 7 else SPACE)   # the key above each button
     left = key_id(r, c - 1) if c else ident
     right = key_id(r, c + 1) if c < 9 else ident
     return ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_action</font><textcolor>%s</textcolor>'
@@ -59,11 +68,11 @@ def _key(r, c):
 
 
 def _pill(ident, x, y, w, text, fill, ink, up, down, left, right, kind='button', clicks=()):
-    return (capsule.button(ident, x, y, w, 78, fill) +      # a true capsule, black gap and blue ring on focus (board 11 .wbtn)
-            '<control type="%s" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>78</height><label>%s</label><font>wd_button</font>'
+    return (capsule.button(ident, x, y, w, capsule.BT_H, fill) +      # a true capsule, black gap and blue ring on focus (board 11 .wbtn)
+            '<control type="%s" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>%s</label><font>%s</font>'
             '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny><texturefocus /><texturenofocus />%s'
             '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>%s</control>'
-            % (kind, ident, x, y, w, text, ink, ink,
+            % (kind, ident, x, y, w, capsule.BT_H, '[B]%s[/B]' % text if text else '', capsule.FONT, ink, ink,
                '<textureradioonfocus /><textureradioonnofocus /><textureradioofffocus /><textureradiooffnofocus />' if kind == 'radiobutton' else '',
                up, down, left, right, ''.join('<onclick>%s</onclick>' % c for c in clicks)))
 
@@ -74,27 +83,29 @@ def window():
     heading = ('<control type="label" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>60</height><font>wd_action</font><textcolor>%s</textcolor>'
                '<align>center</align><aligny>center</aligny><label></label></control>' % (HEADING, CX, CY + 30, CW, p.WHITE))
     sub = p.label(CX + 40, CY + 90, CW - 80, 44, 'Type it, or paste what you copied.', 'wd_body', p.GREY, 'center', '<visible>!%s</visible>' % SEARCHING)
-    field_w = CW - 120 - 190
-    edit = (p.surface(KX, EY, CW - 120, 100, 'round_s.png', 'FF2C2C2E', CARD_R) + _ring(EDIT, KX, EY, field_w, 100, 'round_s.png', CARD_R) +
-            '<control type="edit" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>100</height><font>wd_action</font><textcolor>%s</textcolor>'
+    show_w = 150
+    field_w = INNER - show_w - 20
+    edit = (p.surface(KX, EY, INNER, ENTRY_H, 'round_s.png', 'FF2C2C2E', CARD_R) + _ring(EDIT, KX, EY, field_w, ENTRY_H, 'round_s.png', CARD_R) +
+            '<control type="edit" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_action</font><textcolor>%s</textcolor>'
             '<focusedcolor>%s</focusedcolor><textoffsetx>30</textoffsetx><aligny>center</aligny><texturefocus /><texturenofocus />'
             '<ondown>%d</ondown><onup>%d</onup><onleft>%d</onleft><onright>%d</onright></control>'
-            % (EDIT, KX, EY, field_w, p.WHITE, p.WHITE, key_id(0, 0), EDIT, EDIT, SHOW) +
+            % (EDIT, KX, EY, field_w, ENTRY_H, p.WHITE, p.WHITE, key_id(0, 0), EDIT, EDIT, SHOW) +
             # Show, for hidden text: Kodi enables 310 only then
-            '<control type="group"><visible>Control.IsEnabled(%d)</visible>%s</control>' % (SHOW, _pill(SHOW, KX + CW - 120 - 170, EY + 11, 150, 'Show', capsule.GREY, p.WHITE,
+            '<control type="group"><visible>Control.IsEnabled(%d)</visible>%s</control>' % (SHOW, _pill(SHOW, KX + INNER - show_w, EY, show_w, 'Show', capsule.GREY, p.WHITE,
                                                                                                            SHOW, key_id(0, 9), EDIT, SHOW)))
     keys = ''.join(_key(r, c) for r in range(4) for c in range(10))
-    r1 = KY + 4 * (KEY_H + GAP) + 10
-    r2 = r1 + 96
-    tools = (_pill(SHIFT, KX, r1, 235, '⇧ Shift', capsule.GREY, p.WHITE, key_id(3, 0), PASTE, SHIFT, SYMBOLS, 'radiobutton') +
-             _pill(SYMBOLS, KX + 255, r1, 235, '@ _ #', capsule.GREY, p.WHITE, key_id(3, 2), DELETE, SHIFT, SPACE, 'radiobutton') +
-             _pill(SPACE, KX + 510, r1, CW - 120 - 510, 'Space', capsule.GREY, p.WHITE, key_id(3, 6), DONE, SYMBOLS, SPACE) +
-             _pill(PASTE, KX, r2, 300, 'Paste', capsule.GREY, p.WHITE, SHIFT, PASTE, PASTE, DELETE, clicks=('SetFocus(%d)' % EDIT, 'Action(Paste)')) +
-             _pill(DELETE, KX + 320, r2, 260, 'Delete', capsule.GREY, p.WHITE, SYMBOLS, DELETE, PASTE, DONE) +
-             _pill(DONE, KX + CW - 120 - 580, r2, 280, '', p.WHITE, 'FF000000', SPACE, DONE, DELETE, CLOSE) +
-             p.label(KX + CW - 120 - 580, r2, 280, 78, '[B]Search[/B]', 'wd_button', 'FF000000', 'center', '<visible>%s</visible>' % SEARCHING) +
-             p.label(KX + CW - 120 - 580, r2, 280, 78, '[B]Done[/B]', 'wd_button', 'FF000000', 'center', '<visible>!%s</visible>' % SEARCHING) +
-             _pill(CLOSE, KX + CW - 120 - 280, r2, 280, 'Close', 'FF2C2C2E', p.WHITE, SPACE, CLOSE, DONE, CLOSE))
+    r1, r2 = CY + R1_OFF, CY + R2_OFF
+    (a, b, c), w3 = capsule.split(INNER, 3)          # board: Shift, @ _ #, Space in one row of equal buttons
+    (d, e, f, g), w4 = capsule.split(INNER, 4)       # then Paste, Delete, Done, Close
+    tools = (_pill(SHIFT, KX + a, r1, w3, '⇧ Shift', capsule.GREY, p.WHITE, key_id(3, 1), PASTE, SHIFT, SYMBOLS, 'radiobutton') +
+             _pill(SYMBOLS, KX + b, r1, w3, '@ _ #', capsule.GREY, p.WHITE, key_id(3, 5), DELETE, SHIFT, SPACE, 'radiobutton') +
+             _pill(SPACE, KX + c, r1, w3, 'Space', capsule.GREY, p.WHITE, key_id(3, 8), DONE, SYMBOLS, SPACE) +
+             _pill(PASTE, KX + d, r2, w4, 'Paste', capsule.GREY, p.WHITE, SHIFT, PASTE, PASTE, DELETE, clicks=('SetFocus(%d)' % EDIT, 'Action(Paste)')) +
+             _pill(DELETE, KX + e, r2, w4, 'Delete', capsule.GREY, p.WHITE, SYMBOLS, DELETE, PASTE, DONE) +
+             _pill(DONE, KX + f, r2, w4, '', p.WHITE, 'FF000000', SPACE, DONE, DELETE, CLOSE) +
+             capsule.words(KX + f, r2, w4, capsule.BT_H, 'Search', 'FF000000', '<visible>%s</visible>' % SEARCHING) +
+             capsule.words(KX + f, r2, w4, capsule.BT_H, 'Done', 'FF000000', '<visible>!%s</visible>' % SEARCHING) +
+             _pill(CLOSE, KX + g, r2, w4, 'Close', capsule.GREY, p.WHITE, SPACE, CLOSE, DONE, CLOSE))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: the one keyboard, desktop (Version 1.2 Set 2 board 11) -->\n'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol>'
             '<animation effect="fade" start="0" end="100" time="140">WindowOpen</animation><animation effect="fade" start="100" end="0" time="100">WindowClose</animation>'

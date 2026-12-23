@@ -102,7 +102,7 @@ def _pill(ident, y, text, fill, ink, moves):
     return (capsule.button(ident, CAT_X, y, BTN_W, BTN_H, fill) +        # board 4 .act2.f: a black gap, then the blue ring
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><textcolor>00FFFFFF</textcolor>'
             '<focusedcolor>00FFFFFF</focusedcolor><disabledcolor>00FFFFFF</disabledcolor><texturefocus /><texturenofocus />%s</control>' % (ident, CAT_X, y, BTN_W, BTN_H, moves) +
-            p.label(CAT_X, y, BTN_W, BTN_H, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>'))
+            capsule.words(CAT_X, y, BTN_W, BTN_H, text, ink))
 
 
 def page():

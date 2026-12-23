@@ -80,18 +80,20 @@ def _list(ident, x, y, w, rows, moves, to_foot=False):
 
 
 def _button(ident, x, y, w, text, fill, ink, moves):
-    return (capsule.button(ident, x, y, w, 84, fill) +
-            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>84</height><label></label><texturefocus /><texturenofocus />'
-            '%s</control>' % (ident, x, y, w, moves) + p.label(x, y, w, 84, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>'))
+    h = capsule.BT_H
+    return (capsule.button(ident, x, y, w, h, fill) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '%s</control>' % (ident, x, y, w, h, moves) + capsule.words(x, y, w, h, text, ink))
 
 
 def _warning():
     """Screen 1: one calm box instead of Kodi's two pop-ups and a trip to settings. Cancel has the focus; addons_zip.py handles the presses."""
-    bw, bh = 1040, 560
+    bw, bh = 1020, 560                                  # board 6 .pop: 340 px wide, 16 px sides; the two .bt share the row 8 px apart
     bx, by = (W - bw) // 2, (H - bh) // 2
-    bwid = 300
-    gap = 30
-    first = bx + (bw - 2 * bwid - gap) // 2
+    (left, right), bwid = capsule.split(bw - 2 * capsule.PAD, 2)
+    first = bx + capsule.PAD + left
+    gap = right - left - bwid
+    # board 6: Cancel is the white one, with the focus; Turn on is grey
     return ('<control type="group"><visible>%s</visible>' % WARN +
             p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') + p.surface(bx, by, bw, bh, 'round_s.png', 'FF1C1C1E', CARD_R) +
             capsule.pill((W - 96) // 2, by + 44, 96, 96, 'FFE08A00') + p.icon((W - 52) // 2, by + 66, 52, 'file-zipper.png', p.WHITE) +
@@ -99,8 +101,8 @@ def _warning():
             '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>120</height><font>wd_body</font><textcolor>%s</textcolor><align>center</align>'
             '<label>Add-ons from a file have not been checked by Kodi. They can use your files and saved sign-ins. Only install ones from people you trust.</label></control>'
             % (bx + 60, by + 230, bw - 120, p.GREY) +
-            _button(CANCEL, first, by + 370, bwid, 'Cancel', 'FF2C2C2E', p.WHITE, '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, CANCEL, CANCEL)) +
-            _button(TURN_ON, first + bwid + gap, by + 370, bwid, 'Turn on', p.WHITE, 'FF000000', '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, TURN_ON, TURN_ON)) +
+            _button(CANCEL, first, by + 370, bwid, 'Cancel', p.WHITE, 'FF000000', '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, CANCEL, CANCEL)) +
+            _button(TURN_ON, first + bwid + gap, by + 370, bwid, 'Turn on', capsule.GREY, p.WHITE, '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, TURN_ON, TURN_ON)) +
             p.label(bx, by + 480, bw, 44, 'You can turn it off again in System settings, under Add-ons.', 'wd_caption', p.GREY, 'center') + '</control>')
 
 

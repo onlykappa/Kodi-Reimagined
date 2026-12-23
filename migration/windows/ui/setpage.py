@@ -39,7 +39,7 @@ PAGE = '!String.IsEmpty(%s)' % PROP('sp.page')      # the whole page is Coming s
 NOT_PAGE = 'String.IsEmpty(%s)' % PROP('sp.page')
 NO_LEVEL = 'String.IsEmpty(%s)' % PROP('sp.level')
 NOT_SOON = 'String.IsEmpty(%s)' % PROP('sp.soon')   # written out: '!' + SOON gave Kodi a double "not"
-PILL_H = 96                                         # the white Back pill (capsule.py keeps it a true capsule)
+PILL_H = capsule.BT_H                               # the white Back pill, board 5 .wbtn: 30 px (capsule.py keeps it a true capsule)
 KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
 # 16:10 and 3:2 (beta 1): what sits at the foot of the page (Level and Reset, the help line) is drawn in a 1080 frame pinned to the canvas bottom, and the two lists
 # end above it, so a taller screen shows more rows instead of an empty band. On 16:9 nothing moves.
@@ -108,7 +108,7 @@ def white_pill(ident, x, y, w, moves):
     return (capsule.button(ident, x, y, w, PILL_H, p.WHITE) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />%s</control>'
             % (ident, x, y, w, PILL_H, moves) +
-            p.label(x, y, w, PILL_H, '[B]Back[/B]', 'wd_action', 'FF000000', 'center'))
+            capsule.words(x, y, w, PILL_H, 'Back', 'FF000000'))
 
 
 def page():

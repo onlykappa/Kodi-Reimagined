@@ -119,15 +119,15 @@ def _search_pill():
 
 def _empty(x, w, y, ident, cond, left):
     """Board 8 screen 5: never a blank list. One line (al.empty), why (al.empty.line) and one button (al.empty.button) that does the obvious next thing."""
-    bw, by = 520, y + 170
+    bw, by = 600, y + 170                                # board 8 .empty .bt: 200 x 30 px
     bx = x + (w - bw) // 2
     return ('<control type="group"><visible>%s</visible>' % cond +
             p.label(x, y, w, 70, '[B]$INFO[Window().Property(al.empty)][/B]', 'wd_action', p.WHITE, 'center') +
             p.label(x, y + 70, w, 50, '$INFO[Window().Property(al.empty.line)]', 'wd_body', p.GREY, 'center') +
-            capsule.button(ident, bx, by, bw, 84, p.WHITE) +
-            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>84</height><label></label><texturefocus /><texturenofocus />'
-            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>' % (ident, bx, by, bw, SEARCH, ident, left, ident) +
-            p.label(bx, by, bw, 84, '[B]$INFO[Window().Property(al.empty.button)][/B]', 'wd_button', 'FF000000', 'center', '<scroll>false</scroll>') + '</control>')
+            capsule.button(ident, bx, by, bw, capsule.BT_H, p.WHITE) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>' % (ident, bx, by, bw, capsule.BT_H, SEARCH, ident, left, ident) +
+            capsule.words(bx, by, bw, capsule.BT_H, '$INFO[Window().Property(al.empty.button)]', 'FF000000') + '</control>')
 
 
 def page():

@@ -143,12 +143,24 @@ def _list(ident, top, height, up, down):
                 ident, M, top, LIST_W, height, up, down, ident, ident, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
 
 
-def _pill(ident, x, y, w, text, fill, ink, moves, click, visible):
+def _pill(ident, x, y, w, text, fill, ink, moves, click, visible, h=capsule.BT_H):
     return ('<control type="group"><visible>%s</visible>' % visible +
-            capsule.button(ident, x, y, w, 78, fill) +
-            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>78</height><label></label><texturefocus /><texturenofocus />'
-            '%s<onclick>%s</onclick></control>' % (ident, x, y, w, moves, click) +
-            p.label(x, y, w, 78, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>') + '</control>')
+            capsule.button(ident, x, y, w, h, fill) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '%s<onclick>%s</onclick></control>' % (ident, x, y, w, h, moves, click) +
+            capsule.words(x, y, w, h, text, ink) + '</control>')
+
+
+def _search_box(ident, x, y, w, moves, click, visible):
+    """Board 5 .sbox: a search field, not a button: 30 px tall, radius 10, the grey words after a magnifier; focused, the blue ring inside it (.sbox.focus)."""
+    h, focus = capsule.BT_H, '<visible>Control.HasFocus(%d)</visible>' % ident
+    return ('<control type="group"><visible>%s</visible>' % visible +
+            p.surface(x, y, w, h, 'round_s.png', p.SURFACE, CARD_R) +
+            p.surface(x, y, w, h, 'round_s.png', BLUE, CARD_R, focus) + p.surface(x + RING, y + RING, w - 2 * RING, h - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, focus) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '%s<onclick>%s</onclick></control>' % (ident, x, y, w, h, moves, click) +
+            p.icon(x + 33, y + (h - 36) // 2, 36, 'magnifying-glass.png', p.GREY) +
+            p.label(x + 33 + 36 + 24, y, w - 120, h, 'Search repositories', 'wd_body', p.GREY, 'left', '<scroll>false</scroll>') + '</control>')
 
 
 def page():
@@ -158,12 +170,12 @@ def page():
     named = ' + '.join('![%s]' % cond for cond, _ in TITLES)
     title += p.label(M + 78 + 30, 36, 1300, 78, '[B]$INFO[Container.FolderName][/B]', 'wd_s_title', p.WHITE, 'left', '<aligny>center</aligny><visible>%s</visible>' % named)
     # header: Search repositories (board 5) or Check now (board 7)
-    search = _pill(SEARCH, M, 150, 560, 'Search repositories', 'FF2C2C2E', p.WHITE,
+    search = _search_box(SEARCH, M, 130, LIST_W,
                    '<onup>%d</onup><ondown>50</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, SEARCH, SEARCH),
                    'RunScript(service.kodi.windows.bootstrap,addons_repo_search)', HAS_SEARCH)
-    check = _pill(CHECK, M, 150, 300, 'Check now', 'FF2C2C2E', p.WHITE,
+    check = _pill(CHECK, M, 126, 450, 'Check now', 'FF2C2C2E', p.WHITE,     # board 7 .bt: 150 x 28 px, above the UPDATES heading
                   '<onup>%d</onup><ondown condition="!%s">%d</ondown><ondown condition="%s">%d</ondown><onleft>%d</onleft><onright>%d</onright>'
-                  % (BACK, EMPTY, UPDATES_VIEW, EMPTY, AUTO, CHECK, CHECK), 'UpdateAddonRepos', OUTDATED)
+                  % (BACK, EMPTY, UPDATES_VIEW, EMPTY, AUTO, CHECK, CHECK), 'UpdateAddonRepos', OUTDATED, h=capsule.WP_H)
     headings = ''.join(p.label(M + PAD, top - 50, LIST_W, 44, text.upper(), 'wd_button', p.GREY, 'left', '<visible>%s</visible>' % cond) for cond, text in HEADINGS)
     headings += p.label(M + PAD, top - 50, LIST_W, 44, '$INFO[System.AddonUpdateCount] UPDATES', 'wd_button', p.GREY, 'left', '<visible>%s + !%s</visible>' % (OUTDATED, EMPTY))
     # Two views of Kodi's one list: 50 fills the page; 51 (the Updates page, picked when the window opens on addons://outdated/) is four rows high so
@@ -199,7 +211,7 @@ def page():
         empties += ('<control type="group"><visible>[%s] + %s</visible>' % (cond, EMPTY) +
                     p.label(M, 380, LIST_W, 70, '[B]%s[/B]' % line, 'wd_action', p.WHITE, 'center') +
                     p.label(M, 450, LIST_W, 50, grey, 'wd_body', p.GREY, 'center') + '</control>' +
-                    _pill(EMPTY_BUTTON + i, (W - 520) // 2, 540, 520, button, p.WHITE, 'FF000000',
+                    _pill(EMPTY_BUTTON + i, (W - 600) // 2, 540, 600, button, p.WHITE, 'FF000000',      # board 8 .empty .bt: 200 px wide
                           '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, EMPTY_BUTTON + i, EMPTY_BUTTON + i, EMPTY_BUTTON + i),
                           action, '[%s] + %s' % (cond, EMPTY)))
     footer = p.label(M, H - 80, LIST_W, 50, 'To add another repository, use Install from zip file.', 'wd_body', p.GREY, 'center', '<visible>%s + !%s</visible>' % (REPOS, EMPTY))

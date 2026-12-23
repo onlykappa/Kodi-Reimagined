@@ -34,9 +34,14 @@ ICON = 172
 LEFT_W = 816
 RIGHT_X = 920
 RIGHT_W = W - M - RIGHT_X               # 934
-BTN_Y, BTN_H, BTN_W, BTN_GAP = 368, 92, 254, 27
+# board 3 .btns: .bt 30 px tall (90), three across the 272 px left column with 8 px gaps (256 each). Each sits in a slot with EDGE all round, so the
+# ring (12 outside the pill) is inside the grouplist, which clips what lies outside it (beta 1: the ring was cut off at the top and bottom)
+BTN_Y, BTN_H = 368, capsule.BT_H
+EDGE = 2 * capsule.GAP
+BTN_W = (LEFT_W - 2 * capsule.STACK) // 3
+BTN_GAP = capsule.STACK
 ROW_H = 97
-CARD_Y = BTN_Y + BTN_H + 28             # 488
+CARD_Y = BTN_Y + BTN_H + 30             # 488: .btns margin-bottom 10
 DESC_Y, DESC_H = BTN_Y, 196
 LINE = 31.5                             # Kodi's line of wd_body (Inter 26: (2728 + 680) / 2816 x 26); the description box is whole lines high
 DESC_LINES = 4
@@ -49,6 +54,7 @@ ALSO = 9464                                  # not installed (board 5 screen 4):
 DEPS, LOG, VERSIONS = 9471, 9472, 9473
 BUTTONS, LEFT, FACTS = 9450, 9460, 9470
 DONE, LOG_BAR = 9502, 9504
+DONE_W = 330
 CARRIERS = (6, 7, 8, 9, 10, 12, 14)
 # Kodi's own state, read from its buttons
 INSTALLED = 'String.IsEqual(Control.GetLabel(6),$LOCALIZE[24037])'        # 6 reads "Uninstall" while installed
@@ -81,17 +87,17 @@ def carrier(ident):
             '<texturefocus /><texturenofocus /></control>' % ident)
 
 
-def _press(ident, w, h, click, extra=''):
-    return ('<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
-            '<enable>%s</enable>%s%s</control>' % (ident, w, h, NO_SHEET, ''.join('<onclick>%s</onclick>' % c for c in click), extra))
+def _press(ident, w, h, click, extra='', x=0, y=0):
+    return ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '<enable>%s</enable>%s%s</control>' % (ident, x, y, w, h, NO_SHEET, ''.join('<onclick>%s</onclick>' % c for c in click), extra))
 
 
 def _button(ident, text, fill, ink, visible, clicks):
     """A pill in the actions row (a horizontal grouplist, so a hidden one closes the gap). Focused: the blue ring around it."""
-    return ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (BTN_W + BTN_GAP, BTN_H, visible) +
-            _press(ident, BTN_W, BTN_H, clicks) +
-            capsule.button(ident, RING, RING, BTN_W - 2 * RING, BTN_H - 2 * RING, fill) +      # board 3 .bt.f: a black gap, then the blue ring
-            p.label(0, 0, BTN_W, BTN_H, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>') + '</control>')
+    return ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (BTN_W + BTN_GAP, BTN_H + 2 * EDGE, visible) +
+            _press(ident, BTN_W, BTN_H, clicks, x=EDGE, y=EDGE) +
+            capsule.button(ident, EDGE, EDGE, BTN_W, BTN_H, fill) +      # board 3 .bt.f: a black gap, then the blue ring
+            capsule.words(EDGE, EDGE, BTN_W, BTN_H, text, ink) + '</control>')
 
 
 def _left_rows():
@@ -151,7 +157,8 @@ def _hero():
             p.label(M + ICON + 36, 248, 1200, 50, '$INFO[ListItem.AddonCreator]$INFO[ListItem.AddonType, · ,]$INFO[ListItem.AddonVersion, · Version ,]', 'wd_body', p.GREY,
                     'left', '<scroll>false</scroll>') +
             chip(240, 'FF2C2C2E', 'Not installed', p.GREY, '![%s]' % INSTALLED) +
-            chip(260, '2B0A84FF', 'Update ready', p.ACCENT, SHOW_UPDATE) +
+            chip(260, '330A84FF', 'Update ready',      # board .chip: #0A84FF at 20 %
+                  p.ACCENT, SHOW_UPDATE) +
             chip(110, 'FF2C2C2E', 'Off', p.GREY, '%s + ![%s]' % (TURN_ON, HAS_UPDATE)))
 
 
@@ -164,7 +171,7 @@ def _log_sheet():
     return ('<control type="group"><visible>%s</visible>' % LOG_SHEET +
             p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') +
             '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>' % (W, H) +     # the card stays centred on a taller screen
-            p.surface(cx, cy, cw, done_y + 110 - cy, 'round_s.png', 'FF1C1C1E', CARD_R) +
+            p.surface(cx, cy, cw, done_y + capsule.BT_H + 42 - cy, 'round_s.png', 'FF1C1C1E', CARD_R) +
             p.label(cx, cy + 34, cw, 60, '[B]What changed[/B]', 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
             p.label(cx, cy + 92, cw, 44, '$INFO[ListItem.Label]', 'wd_body', p.GREY, 'center', '<scroll>false</scroll>') +
             p.surface(cx + 48, box_y, cw - 96, box_h, 'round_s.png', 'FF2C2C2E', CARD_R) +
@@ -175,16 +182,16 @@ def _log_sheet():
             '<texturesliderbackground colordiffuse="33EBEBF5">%swhite.png</texturesliderbackground><texturesliderbar colordiffuse="99EBEBF5">%swhite.png</texturesliderbar>'
             '<texturesliderbarfocus colordiffuse="%s">%swhite.png</texturesliderbarfocus><ondown>%d</ondown><onup>%d</onup><onleft>%d</onleft><onright>%d</onright>%s</control>'
             % (LOG_BAR, cx + cw - 48 - 30, box_y + 28, box_h - 56, p.MEDIA, p.MEDIA, BLUE, p.MEDIA, DONE, LOG_BAR, DONE, DONE, back) +
-            capsule.button(DONE, (W - 300) // 2, done_y, 300, 80, p.WHITE) +
-            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>300</width><height>80</height><label></label><texturefocus /><texturenofocus />'
+            capsule.button(DONE, (W - DONE_W) // 2, done_y, DONE_W, capsule.BT_H, p.WHITE) +      # board 3 .done: 110 x 30 px
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
             '<onclick>%s</onclick><onclick>SetFocus(%d)</onclick><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>%s</control>'
-            % (DONE, (W - 300) // 2, done_y, CLOSE_SHEET, LOG, LOG_BAR, DONE, DONE, DONE, back) +
-            p.label((W - 300) // 2, done_y, 300, 80, '[B]Done[/B]', 'wd_button', 'FF000000', 'center') + '</control></control>')
+            % (DONE, (W - DONE_W) // 2, done_y, DONE_W, capsule.BT_H, CLOSE_SHEET, LOG, LOG_BAR, DONE, DONE, DONE, back) +
+            capsule.words((W - DONE_W) // 2, done_y, DONE_W, capsule.BT_H, 'Done', 'FF000000') + '</control></control>')
 
 
 def page():
     up_to_buttons = '<onup condition="%s">%d</onup><onup condition="![%s]">%d</onup>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, BACK)
-    buttons = _grouplist(BUTTONS, M, BTN_Y, LEFT_W + 60, BTN_H, 'horizontal',
+    buttons = _grouplist(BUTTONS, M - EDGE, BTN_Y - EDGE, 3 * (BTN_W + BTN_GAP) + EDGE, BTN_H + 2 * EDGE, 'horizontal',
                          _button(INSTALL, 'Install', p.WHITE, 'FF000000', CAN_INSTALL, ['SendClick(6)']) +
                          _button(OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', CAN_OPEN, ['SendClick(12)']) +
                          _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', TURN_ON, ['SendClick(7)']) +

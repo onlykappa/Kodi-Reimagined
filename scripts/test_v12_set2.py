@@ -315,9 +315,9 @@ class ComingSoonPages(unittest.TestCase):
             if group.get('type') == 'group' and (setpage.SOON in visible or visible == setpage.PAGE):
                 textures = [i.findtext('texture') for i in group.iter('control') if i.get('type') == 'image']
                 self.assertFalse([x for x in textures if 'round_s' in x])               # no card panel behind the words
-                pills = [i.find('texture') for i in group.iter('control') if i.get('type') == 'image' and 'pill_96' in i.findtext('texture')]
+                pills = [i.find('texture') for i in group.iter('control') if i.get('type') == 'image' and 'pill_90' in i.findtext('texture')]       # board 5 .wbtn: 30 px
                 self.assertTrue(pills)
-                self.assertTrue(all(x.get('border') == '48' for x in pills))           # a capsule, not a stretched oval
+                self.assertTrue(all(x.get('border') == '45' for x in pills))           # a capsule, not a stretched oval
                 self.assertIn('FFFFFFFF', [x.get('colordiffuse') for x in pills])
         self.assertIn('[B]Coming soon[/B]', self.xml)
         self.assertNotIn('!!', self.xml)                                                 # no double "not" in a condition
@@ -673,6 +673,95 @@ class FullPage(unittest.TestCase):
         shape = load('v12_full_shape2', 'migration/windows/ui/screenshape.py')
         for name in ('AddonBrowser.xml', 'DialogAddonInfo.xml', 'DialogAddonSettings.xml'):
             self.assertIn(name, shape.PAGES)
+
+
+class ButtonSweep(unittest.TestCase):
+    """Advisor 2026-12-23 (Sir: "the install and update buttons needs to be fixed, have him do a full button sweep and fix for pixles"). Every capsule button of
+    every 1.2 window: the boards' height (x3), a true capsule, the boards' fills, a bold centred label in the boards' size, and a ring that nothing clips."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.capsule = load('v12_sweep_capsule', 'migration/windows/ui/capsule.py')
+        cls.dir = tempfile.TemporaryDirectory()
+        skin = Path(cls.dir.name)
+        (skin / '1080i').mkdir()
+        for name in V12_PAGES:
+            load('v12_sweep_' + name, 'migration/windows/ui/%s.py' % name).install(str(skin))
+        cls.pages = {f.name: ET.fromstring(f.read_text(encoding='utf-8').split('?>', 1)[1]) for f in (skin / '1080i').glob('*.xml')}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def buttons(self):
+        """(page, fill image, its label, its ring) for every capsule with a ring."""
+        for page, root in self.pages.items():
+            parent = {c: pp for pp in root.iter() for c in pp}
+            for image in root.iter('control'):
+                tex = image.find('texture')
+                if image.get('type') != 'image' or tex is None or 'pill_' not in (tex.text or '') or 'HasFocus' in (image.findtext('visible') or ''):
+                    continue
+                box = tuple(image.findtext(k) for k in ('left', 'top', 'width', 'height'))
+                siblings = list(parent[image])
+                grow = lambda s, k, d: s.findtext(k) is not None and box[('left', 'top', 'width', 'height').index(k)] is not None and \
+                    int(s.findtext(k)) == int(box[('left', 'top', 'width', 'height').index(k)]) + d
+                rings = [s for s in siblings if s.get('type') == 'image' and 'HasFocus' in (s.findtext('visible') or '') and s.find('texture').get('colordiffuse') == 'FF0A84FF'
+                         and grow(s, 'left', -12) and grow(s, 'top', -12) and grow(s, 'width', 24) and grow(s, 'height', 24)]
+                labels = [s for s in siblings if s.get('type') in ('label', 'button', 'radiobutton') and tuple(s.findtext(k) for k in ('left', 'top', 'width', 'height')) == box
+                          and (s.findtext('label') or '').strip()]
+                if rings:
+                    yield page, image, labels, rings, parent
+
+    def test_sizes_fills_and_labels(self):
+        cap = self.capsule
+        found = 0
+        for page, image, labels, rings, _ in self.buttons():
+            found += 1
+            h = int(image.findtext('height'))
+            where = (page, image.findtext('left'), image.findtext('top'))
+            self.assertIn(h, (cap.BT_H, cap.ACT_H, cap.WP_H), where)
+            self.assertEqual(image.find('texture').get('border'), str(h // 2), where)
+            self.assertIn(image.find('texture').get('colordiffuse'), ('FFFFFFFF', cap.GREY, cap.BLUE), where)
+            self.assertTrue(labels, where)
+            for label in labels:
+                self.assertEqual(label.findtext('font'), cap.FONT, where)
+                self.assertTrue(label.findtext('label').startswith('[B]'), where)
+                if label.get('type') == 'label':
+                    self.assertEqual(label.findtext('align'), 'center', where)
+                    self.assertEqual(label.findtext('aligny'), 'center', where)
+        self.assertGreater(found, 30)
+
+    def test_white_buttons_have_black_words_and_grey_ones_white_or_red(self):
+        for page, image, labels, _, _ in self.buttons():
+            fill = image.find('texture').get('colordiffuse')
+            inks = {(l.findtext('textcolor') or '') for l in labels if l.findtext('textcolor') not in (None, '00FFFFFF')}
+            allowed = {'FFFFFFFF': {'FF000000'}, 'FF2C2C2E': {'FFFFFFFF', 'FFFF453A'}, 'FF0A84FF': {'FFFFFFFF'}}[fill]
+            self.assertTrue(inks <= allowed, (page, fill, inks))
+
+    def test_rings_are_not_clipped(self):
+        for page, image, _, rings, parent in self.buttons():
+            node, clipped = image, None
+            while node in parent:
+                node = parent[node]
+                if node.tag == 'control' and node.get('type') == 'grouplist':
+                    clipped = node
+                    break
+            if clipped is None:
+                continue
+            slot = parent[image]
+            for ring in rings:
+                self.assertGreaterEqual(int(ring.findtext('left')), 0, page)
+                self.assertGreaterEqual(int(ring.findtext('top')), 0, page)
+                self.assertLessEqual(int(ring.findtext('top')) + int(ring.findtext('height')), int(slot.findtext('height')), page)
+            self.assertGreaterEqual(int(clipped.findtext('height')), int(slot.findtext('height')), page)
+
+    def test_board_widths(self):
+        detail = load('v12_sweep_detail', 'migration/windows/ui/addondetail.py')
+        self.assertEqual((detail.BTN_W, detail.BTN_H), (256, 90))            # board 3: three .bt across the 272 px column, 8 px apart
+        keyboard = load('v12_sweep_keyboard', 'migration/windows/ui/keyboard12.py')
+        self.assertEqual(keyboard.CW, 1200)                                    # board 11: the 400 px card
+        widths = sorted({int(i.findtext('width')) for page, i, *rest in self.buttons() if page == 'DialogKeyboard.xml' and i.findtext('height') == '90'})
+        self.assertEqual(widths, [150, 258, 352])                               # Show; four in the lower row, three in the upper
 
 
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')

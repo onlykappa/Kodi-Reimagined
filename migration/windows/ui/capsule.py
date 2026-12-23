@@ -18,6 +18,13 @@ import portrait as p
 BLUE = 'FF0A84FF'
 GAP = 6                     # the black gap, then the same again of blue
 GREY = 'FF2C2C2E'           # the boards' grey button (.g, .bt, .act2)
+# Button sweep (Advisor 2026-12-23, after beta 1). The boards are 640 x 360 windows, three times smaller than the screen:
+BT_H = 90                   # .bt and .wbtn: 30 px tall, radius 15
+ACT_H = 72                  # .act2 (add-on settings): 24 px, radius 12
+WP_H = 84                   # .wp and the small .bt of board 7: 28 px
+FONT = 'wd_heading'         # Inter Bold 34: the boards' 11.5 px bold labels (wd_button, 26, read small and thin beside them)
+STACK = 24                  # .wbtn margin-top 8 and the .btns gap 8
+PAD = 48                    # .pop padding 16
 
 
 def texture(h):
@@ -39,6 +46,17 @@ def focus_ring(ident, x, y, w, h):
 def button(ident, x, y, w, h, fill, extra=''):
     """The ring and the capsule of a button (the caller adds the button control and its label)."""
     return focus_ring(ident, x, y, w, h) + pill(x, y, w, h, fill, extra)
+
+
+def words(x, y, w, h, text, ink, extra=''):
+    """A button's label: bold, centred both ways, never scrolled."""
+    return p.label(x, y, w, h, '[B]%s[/B]' % text, FONT, ink, 'center', '<scroll>false</scroll>' + extra)
+
+
+def split(width, count, gap=STACK):
+    """Lefts and width of count equal buttons across width (the boards' flex:1 rows)."""
+    w = (width - gap * (count - 1)) // count
+    return [i * (w + gap) for i in range(count)], w
 
 
 PILL = re.compile(r'pill_(\d+)\.png')
