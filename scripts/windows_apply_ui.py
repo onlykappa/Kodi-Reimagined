@@ -293,6 +293,9 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_keyboard12', ROOT / 'migration/windows/ui/keyboard12.py')
     keyboard12 = importlib.util.module_from_spec(spec);spec.loader.exec_module(keyboard12)
     print('The one keyboard (Version 1.2 Set 2 board 11):', ', '.join(keyboard12.install(skin)) or 'already placed')   # draws over the 1.1 text box above
+    spec = importlib.util.spec_from_file_location('windows_stdnumeric', ROOT / 'migration/windows/ui/stdnumeric.py')
+    stdnumeric = importlib.util.module_from_spec(spec);spec.loader.exec_module(stdnumeric)
+    print('The one number pad (Version 1.2 board addon-windows-05):', ', '.join(stdnumeric.install(skin)) or 'already placed')
     spec = importlib.util.spec_from_file_location('windows_toasts', ROOT / 'migration/windows/ui/toasts.py')
     toasts = importlib.util.module_from_spec(spec);spec.loader.exec_module(toasts)
     print('Toasts (Elementum housekeeping and add-on updates are not drawn):', ', '.join(toasts.install(skin)) or 'none')
