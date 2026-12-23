@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import addonshome as home
+import capsule
 import addonsettings as layout
 
 NAME = 'IOSSetPage.xml'
@@ -28,7 +29,7 @@ CAT_X, CAT_Y, CAT_W, CAT_H = layout.CAT_X, layout.CAT_Y, layout.CAT_W, layout.CA
 LIST_X, LIST_Y, LIST_W = layout.LIST_X, layout.LIST_Y, layout.LIST_W
 ROW_H = layout.ROW_H
 PAD = layout.PAD
-LEVEL_Y, RESET_Y = 892, 975
+LEVEL_Y, RESET_Y, LR_H = 892, 972, 80               # Level and Reset: two rows of one card under the sections (boards 1-8 .lvc)
 HELP_H = 70
 BACK, SECTIONS, LEVEL, RESET, SETTINGS, SOON_BACK, PAGE_BACK = 9001, 9100, 9150, 9160, 9200, 9170, 9180
 PROP = lambda key: 'Window().Property(%s)' % key
@@ -36,8 +37,9 @@ HAS_LEVEL = '!String.IsEmpty(%s)' % PROP('sp.level')
 SOON = '!String.IsEmpty(%s)' % PROP('sp.soon')
 PAGE = '!String.IsEmpty(%s)' % PROP('sp.page')      # the whole page is Coming soon (Games, Profiles)
 NOT_PAGE = 'String.IsEmpty(%s)' % PROP('sp.page')
+NO_LEVEL = 'String.IsEmpty(%s)' % PROP('sp.level')
 NOT_SOON = 'String.IsEmpty(%s)' % PROP('sp.soon')   # written out: '!' + SOON gave Kodi a double "not"
-PILL_H = 96                                         # pill_96.png with border 48: a true capsule (border 0 stretched it into an oval)
+PILL_H = 96                                         # the white Back pill (capsule.py keeps it a true capsule)
 KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
 
 
@@ -78,19 +80,25 @@ def _row(focused):
 
 
 def _pill(ident, y, inner, moves, visible='true'):
+    """A row of the Level and Reset card (boards 1-8 .lvc .lr): no pill of its own; focused, the inset blue ring and the lighter fill, as the section rows."""
     v = '<visible>Control.HasFocus(%d)</visible>' % ident
     return ('<control type="group"><visible>%s</visible>' % visible +
-            p.surface(CAT_X, y, CAT_W, 71, 'pill_72.png', BLUE, 35, v) + p.surface(CAT_X + RING, y + RING, CAT_W - 2 * RING, 71 - 2 * RING, 'pill_72.png', 'FF2C2C2E', 30) +
-            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>71</height><label></label><texturefocus /><texturenofocus />%s</control>'
-            % (ident, CAT_X, y, CAT_W, moves) + inner + '</control>')
+            p.surface(CAT_X, y, CAT_W, LR_H, 'round_s.png', BLUE, CARD_R, v) +
+            p.surface(CAT_X + RING, y + RING, CAT_W - 2 * RING, LR_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, v) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />%s</control>'
+            % (ident, CAT_X, y, CAT_W, LR_H, moves) + inner + '</control>')
+
+
+def _lr_card():
+    """The card behind Level and Reset: both rows with a line between them, or Reset alone on a page without Level (Live TV, the file manager)."""
+    both = p.surface(CAT_X, LEVEL_Y, CAT_W, RESET_Y + LR_H - LEVEL_Y, 'round_s.png', p.SURFACE, CARD_R) + p.image(CAT_X + 28, RESET_Y, CAT_W - 28, 2, p.MEDIA + 'white.png', p.SEP)
+    return ('<control type="group"><visible>%s + %s</visible>%s</control>' % (HAS_LEVEL, NOT_PAGE, both) +
+            '<control type="group"><visible>%s + %s</visible>%s</control>' % (NO_LEVEL, NOT_PAGE, p.surface(CAT_X, RESET_Y, CAT_W, LR_H, 'round_s.png', p.SURFACE, CARD_R)))
 
 
 def white_pill(ident, x, y, w, moves):
     """The boards' white button: white fill, black bold text; focused, a black gap then the blue ring (box-shadow 0 0 0 2px #000, 0 0 0 4px blue)."""
-    v = '<visible>Control.HasFocus(%d)</visible>' % ident
-    return (p.surface(x - 2 * RING, y - 2 * RING, w + 4 * RING, PILL_H + 4 * RING, 'pill_96.png', BLUE, 48, v) +
-            p.surface(x - RING, y - RING, w + 2 * RING, PILL_H + 2 * RING, 'pill_96.png', 'FF000000', 48, v) +
-            p.surface(x, y, w, PILL_H, 'pill_96.png', p.WHITE, 48) +
+    return (capsule.button(ident, x, y, w, PILL_H, p.WHITE) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />%s</control>'
             % (ident, x, y, w, PILL_H, moves) +
             p.label(x, y, w, PILL_H, '[B]Back[/B]', 'wd_action', 'FF000000', 'center'))
@@ -107,12 +115,12 @@ def page():
                 % (SECTIONS, CAT_X, CAT_Y, CAT_W, LEVEL_Y - CAT_Y - 30, BACK, HAS_LEVEL, LEVEL, RESET, SECTIONS, right, NOT_PAGE,
                    CAT_W, CAT_H, _section(False), CAT_W, CAT_H, _section(True)))
     level = _pill(LEVEL, LEVEL_Y,
-                  p.label(CAT_X + 30, LEVEL_Y, 200, 71, '[B]Level[/B]', 'wd_button', p.WHITE, 'left', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.levelname')) +
-                  p.label(CAT_X + 30, LEVEL_Y, CAT_W - 60, 71, '[B]$INFO[%s][/B]' % PROP('sp.levelname'), 'wd_button', p.WHITE, 'left') +
-                  p.label(CAT_X + 200, LEVEL_Y, CAT_W - 230, 71, '$INFO[%s]' % PROP('sp.level'), 'wd_body', p.GREY, 'right'),
+                  p.label(CAT_X + 30, LEVEL_Y, 200, LR_H, '[B]Level[/B]', 'wd_button', p.WHITE, 'left', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.levelname')) +
+                  p.label(CAT_X + 30, LEVEL_Y, CAT_W - 60, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.levelname'), 'wd_button', p.WHITE, 'left') +
+                  p.label(CAT_X + 200, LEVEL_Y, CAT_W - 230, LR_H, '$INFO[%s]' % PROP('sp.level'), 'wd_body', p.GREY, 'right'),
                   '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (SECTIONS, RESET, LEVEL, right), '%s + %s' % (HAS_LEVEL, NOT_PAGE))
-    reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, 71, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
-                  p.label(CAT_X, RESET_Y, CAT_W, 71, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), 'wd_button', p.WHITE, 'center'),
+    reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
+                  p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), 'wd_button', p.WHITE, 'center'),
                   '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right), NOT_PAGE)
     settings = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
                 '<scrolltime tween="cubic" easing="out">200</scrolltime><onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>%s + %s</visible>'
@@ -135,7 +143,7 @@ def page():
              p.label(0, 418, W, 50, '$INFO[%s]' % PROP('sp.soon.line'), 'wd_body', p.GREY, 'center') +
              white_pill(PAGE_BACK, px, py, 600, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, PAGE_BACK, PAGE_BACK, PAGE_BACK)) +
              '</control>')
-    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + level + reset + settings + help_line + soon + whole)
+    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + _lr_card() + level + reset + settings + help_line + soon + whole)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: settings page, desktop (Version 1.2 Set 2) -->\n'
             '<window><defaultcontrol always="true">%d</defaultcontrol><animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>'
             '<controls>%s</controls></window>\n' % (SETTINGS, body))

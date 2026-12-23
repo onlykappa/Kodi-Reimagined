@@ -19,6 +19,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(HERE))
 import portrait as p
+import capsule
 import addonshome as home
 
 NAME = 'IOSAddonsList.xml'
@@ -74,10 +75,11 @@ def _addon_layout(width, focused, owner):
     out += p.image(0, 0, width, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Integer.IsEqual(ListItem.CurrentItem,1)</visible>')
     iy = (ROW_H - ICON) // 2
     has_icon = '!String.IsEmpty(ListItem.Art(icon))'
+    no_icon = 'String.IsEmpty(ListItem.Art(icon))'      # written out: '!' + has_icon gave Kodi a double "not"
     # the add-on's own icon, rounded like the board's; a puzzle tile only when the add-on has no icon at all
     for colour, cond in ((p.WHITE, on), (DIM, off)):
         out += p.image(PAD, iy, ICON, ICON, '$INFO[ListItem.Art(icon)]', colour, '<visible>%s + %s</visible>' % (has_icon, cond), '>keep', diffuse=p.MEDIA + 'tile_mask.png')
-    out += p.surface(PAD, iy, ICON, ICON, 'tile84.png', 'FF3A3A3C', 21, '<visible>!%s</visible>' % has_icon) + p.icon(PAD + 21, iy + 21, ICON - 42, 'puzzle-piece.png', p.WHITE, '<visible>!%s</visible>' % has_icon)
+    out += p.surface(PAD, iy, ICON, ICON, 'tile84.png', 'FF3A3A3C', 21, '<visible>%s</visible>' % no_icon) + p.icon(PAD + 21, iy + 21, ICON - 42, 'puzzle-piece.png', p.WHITE, '<visible>%s</visible>' % no_icon)
     tx = PAD + ICON + 28
     right = width - PAD - 30
     text_w = right - tx - 420
@@ -104,8 +106,8 @@ def _search_pill():
     x, y, w, h = SEARCH_X, 40, SEARCH_W, SEARCH_H
     focus = '<visible>Control.HasFocus(%d)</visible>' % SEARCH
     blur = '<visible>!Control.HasFocus(%d)</visible>' % SEARCH
-    return (p.surface(x, y, w, h, 'pill_72.png', BLUE, 35, focus) + p.surface(x + RING, y + RING, w - 2 * RING, h - 2 * RING, 'pill_72.png', FOCUS_FILL, 29, focus) +
-            p.surface(x, y, w, h, 'pill_72.png', home.p.SURFACE2, 35, blur) +
+    return (capsule.pill(x, y, w, h, BLUE, focus) + capsule.pill(x + RING, y + RING, w - 2 * RING, h - 2 * RING, FOCUS_FILL, focus) +
+            capsule.pill(x, y, w, h, home.p.SURFACE2, blur) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
             '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown condition="%s + Integer.IsEqual(Container(%d).NumItems,0)">%d</ondown>'
             '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown></control>'
@@ -119,11 +121,10 @@ def _empty(x, w, y, ident, cond, left):
     """Board 8 screen 5: never a blank list. One line (al.empty), why (al.empty.line) and one button (al.empty.button) that does the obvious next thing."""
     bw, by = 520, y + 170
     bx = x + (w - bw) // 2
-    focus = '<visible>Control.HasFocus(%d)</visible>' % ident
     return ('<control type="group"><visible>%s</visible>' % cond +
             p.label(x, y, w, 70, '[B]$INFO[Window().Property(al.empty)][/B]', 'wd_action', p.WHITE, 'center') +
             p.label(x, y + 70, w, 50, '$INFO[Window().Property(al.empty.line)]', 'wd_body', p.GREY, 'center') +
-            p.surface(bx, by, bw, 84, 'pill_96.png', BLUE, 0, focus) + p.surface(bx + RING, by + RING, bw - 2 * RING, 84 - 2 * RING, 'pill_72.png', p.WHITE, 0) +
+            capsule.button(ident, bx, by, bw, 84, p.WHITE) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>84</height><label></label><texturefocus /><texturenofocus />'
             '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>' % (ident, bx, by, bw, SEARCH, ident, left, ident) +
             p.label(bx, by, bw, 84, '[B]$INFO[Window().Property(al.empty.button)][/B]', 'wd_button', 'FF000000', 'center', '<scroll>false</scroll>') + '</control>')

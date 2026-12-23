@@ -27,6 +27,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(HERE))
 import portrait as p
+import capsule
 import addonshome as home
 
 NAME = 'AddonBrowser.xml'
@@ -60,6 +61,7 @@ HEADER_BUTTON = '[%s] | [%s]' % (HAS_SEARCH, OUTDATED)
 
 # a row: what Kodi says about the item
 IS_ADDON = '!String.IsEmpty(ListItem.AddonVersion)'
+NOT_ADDON = 'String.IsEmpty(ListItem.AddonVersion)'   # written out: '!' + IS_ADDON gave Kodi a double "not"
 UPDATE_ALL = 'String.IsEqual(ListItem.FolderPath,addons://update_all/)'
 HIDDEN = '[String.IsEqual(ListItem.FolderPath,addons://search/) | String.IsEqual(ListItem.Label,..)]'
 INSTALLED = 'String.IsEqual(ListItem.Property(Addon.IsInstalled),true)'
@@ -109,7 +111,7 @@ def _row(focused):
             p.label(TEXT_X, 22, LIST_W - TEXT_X - 400, 48, '[B]$INFO[ListItem.Label][/B]', 'wd_action', p.WHITE, 'left',
                     '<scroll>%s</scroll><visible>%s</visible>' % ('true' if focused else 'false', IS_ADDON)) +
             p.label(TEXT_X, 0, LIST_W - TEXT_X - 400, ROW_H, '[B]$INFO[ListItem.Label][/B]', 'wd_action', p.WHITE, 'left',
-                    '<scroll>false</scroll><visible>!%s</visible>' % IS_ADDON) +
+                    '<scroll>false</scroll><visible>%s</visible>' % NOT_ADDON) +
             p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_repo, 'wd_body', p.GREY, 'left', '<scroll>false</scroll><visible>%s + %s</visible>' % (IS_ADDON, REPOS)) +
             p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_running, 'wd_body', p.GREY, 'left', '<scroll>false</scroll><visible>%s + %s</visible>' % (IS_ADDON, RUNNING)) +
             p.label(TEXT_X, 72, LIST_W - TEXT_X - 400, 40, sub_addon, 'wd_body', p.GREY, 'left',
@@ -142,9 +144,8 @@ def _list(ident, top, height, up, down):
 
 
 def _pill(ident, x, y, w, text, fill, ink, moves, click, visible):
-    v = '<visible>Control.HasFocus(%d)</visible>' % ident
     return ('<control type="group"><visible>%s</visible>' % visible +
-            p.surface(x, y, w, 78, 'pill_96.png', BLUE, 0, v) + p.surface(x + RING, y + RING, w - 2 * RING, 78 - 2 * RING, 'pill_72.png', fill, 0) +
+            capsule.button(ident, x, y, w, 78, fill) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>78</height><label></label><texturefocus /><texturenofocus />'
             '%s<onclick>%s</onclick></control>' % (ident, x, y, w, moves, click) +
             p.label(x, y, w, 78, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>') + '</control>')

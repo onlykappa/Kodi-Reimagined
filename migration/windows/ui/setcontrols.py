@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import addonshome as home
+import capsule
 
 W, H = home.W, home.H
 BLUE, FOCUS_FILL, RING, CARD_R = home.BLUE, home.FOCUS_FILL, home.RING, home.CARD_R
@@ -30,14 +31,9 @@ PROP = lambda key: 'Window().Property(%s)' % key
 FILES = ('IOSChoice.xml', 'IOSNumber.xml', 'IOSAsk.xml')
 
 
-def ring(x, y, w, h, ident, texture='pill_96.png', border=0):
-    v = '<visible>Control.HasFocus(%d)</visible>' % ident
-    return p.surface(x - RING, y - RING, w + 2 * RING, h + 2 * RING, texture, BLUE, border, v)
-
-
 def button(ident, x, y, w, h, text, fill, ink, moves, extra=''):
-    """A pill: the label drawn over a 1x1-free full-size button. Focused: the blue ring outside it."""
-    return (ring(x, y, w, h, ident) + p.surface(x, y, w, h, 'pill_96.png', fill, 0) +
+    """A capsule (board 11 .wbtn): the label drawn over a full-size button. Focused: a black gap, then the blue ring."""
+    return (capsule.button(ident, x, y, w, h, fill) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
             '%s%s</control>' % (ident, x, y, w, h, moves, extra) +
             p.label(x, y, w, h, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>'))
@@ -73,7 +69,7 @@ def choice():
         if focused:
             out += p.surface(0, 0, cw - 80, row_h, 'round_s.png', BLUE, CARD_R) + p.surface(RING, RING, cw - 80 - 2 * RING, row_h - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING)
         else:
-            out += p.image(0, 0, cw - 80, row_h, p.MEDIA + 'white.png', 'FF2C2C2E') + p.image(30, 0, cw - 110, 2, p.MEDIA + 'white.png', p.SEP)
+            out += p.image(0, 0, cw - 80, row_h, p.MEDIA + 'white.png', capsule.GREY) + p.image(30, 0, cw - 110, 2, p.MEDIA + 'white.png', p.SEP)
         tick = 'String.IsEqual(ListItem.Property(ticked),true)'
         return (out + p.icon(30, (row_h - 34) // 2, 34, 'check.png', p.ACCENT, '<visible>%s</visible>' % tick) +
                 p.label(86, 12, cw - 80 - 116, 44, '[B]$INFO[ListItem.Label][/B]', 'wd_button', p.WHITE, 'left',
@@ -88,10 +84,10 @@ def choice():
            % (LIST, cx + 40, ly, cw - 80, list_h, LIST, LIST, LIST, several, CLOSE, several, SAVE, cw - 80, row_h, row(False), cw - 80, row_h, row(True)))
     by = ly + list_h + 40
     one = '<control type="group"><visible>!%s</visible>%s</control>' % (
-        several, button(CLOSE, (W - 300) // 2, by, 300, 78, 'Close', 'FF2C2C2E', p.WHITE, moves(LIST, CLOSE, CLOSE, CLOSE)))
+        several, button(CLOSE, (W - 300) // 2, by, 300, 78, 'Close', capsule.GREY, p.WHITE, moves(LIST, CLOSE, CLOSE, CLOSE)))
     many = '<control type="group"><visible>%s</visible>%s%s</control>' % (
         several, button(SAVE, W // 2 - 320, by, 300, 78, 'Save', p.WHITE, 'FF000000', moves(LIST, SAVE, SAVE, CANCEL)),
-        button(CANCEL, W // 2 + 20, by, 300, 78, 'Cancel', 'FF2C2C2E', p.WHITE, moves(LIST, CANCEL, SAVE, CANCEL)))
+        button(CANCEL, W // 2 + 20, by, 300, 78, 'Cancel', capsule.GREY, p.WHITE, moves(LIST, CANCEL, SAVE, CANCEL)))
     return window(card(cx, cy, cw, ch, 'sc.title', 'sc.sub') + lst + one + many, LIST)
 
 
@@ -100,11 +96,11 @@ def number():
     cx, cy = (W - cw) // 2, (H - ch) // 2
     vy = cy + 160
     body = (card(cx, cy, cw, ch, 'sn.title', 'sn.sub') +
-            button(MINUS, cx + 120, vy, 120, 120, '−', 'FF2C2C2E', p.WHITE, moves(MINUS, DONE_N, MINUS, PLUS)) +
+            button(MINUS, cx + 120, vy, 120, 120, '−', capsule.GREY, p.WHITE, moves(MINUS, DONE_N, MINUS, PLUS)) +
             p.label(cx + 260, vy, cw - 520, 120, '[B]$INFO[%s][/B]' % PROP('sn.value'), 'wd_title', p.WHITE, 'center', '<scroll>false</scroll>') +
-            button(PLUS, cx + cw - 240, vy, 120, 120, '+', 'FF2C2C2E', p.WHITE, moves(PLUS, CLOSE_N, MINUS, PLUS)) +
+            button(PLUS, cx + cw - 240, vy, 120, 120, '+', capsule.GREY, p.WHITE, moves(PLUS, CLOSE_N, MINUS, PLUS)) +
             button(DONE_N, W // 2 - 320, cy + ch - 120, 300, 78, 'Done', p.WHITE, 'FF000000', moves(MINUS, DONE_N, DONE_N, CLOSE_N)) +
-            button(CLOSE_N, W // 2 + 20, cy + ch - 120, 300, 78, 'Close', 'FF2C2C2E', p.WHITE, moves(PLUS, CLOSE_N, DONE_N, CLOSE_N)))
+            button(CLOSE_N, W // 2 + 20, cy + ch - 120, 300, 78, 'Close', capsule.GREY, p.WHITE, moves(PLUS, CLOSE_N, DONE_N, CLOSE_N)))
     return window(body, MINUS)
 
 
@@ -113,6 +109,7 @@ def ask():
     cw, ch = 980, 420
     cx, cy = (W - cw) // 2, (H - ch) // 2
     two = '!String.IsEmpty(%s)' % PROP('sa.b2')
+    one = 'String.IsEmpty(%s)' % PROP('sa.b2')          # written out: '!' + two gave Kodi a double "not"
     danger = 'String.IsEqual(%s,true)' % PROP('sa.danger')
     by = cy + ch - 120
     b1, b2 = '$INFO[%s]' % PROP('sa.b1'), '$INFO[%s]' % PROP('sa.b2')
@@ -122,11 +119,12 @@ def ask():
             p.label(cx, cy + 40, cw, 60, '[B]$INFO[%s][/B]' % PROP('sa.title'), 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
             '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>130</height><font>wd_body</font><textcolor>%s</textcolor><align>center</align>'
             '<label>$INFO[%s]</label></control>' % (cx + 60, cy + 120, cw - 120, p.GREY, PROP('sa.text')) +
-            group('!' + two, button(B1, (W - 300) // 2, by, 300, 78, b1, p.WHITE, 'FF000000', moves(B1, B1, B1, B1))) +
-            group(two, button(B1 + 10, W // 2 - 320, by, 300, 78, b1, 'FF2C2C2E', p.WHITE,
+            group(one, button(B1, (W - 300) // 2, by, 300, 78, b1, p.WHITE, 'FF000000', moves(B1, B1, B1, B1))) +
+            group(two, button(B1 + 10, W // 2 - 320, by, 300, 78, b1, capsule.GREY, p.WHITE,
                               '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (B1 + 10, B1 + 10, B1 + 10, other))) +
             group('%s + !%s' % (two, danger), button(B2, W // 2 + 20, by, 300, 78, b2, p.WHITE, 'FF000000', moves(B2, B2, B1 + 10, B2))) +
-            group('%s + %s' % (two, danger), button(B2 + 10, W // 2 + 20, by, 300, 78, b2, RED, p.WHITE, moves(B2 + 10, B2 + 10, B1 + 10, B2 + 10))))
+            group('%s + %s' % (two, danger), button(B2 + 10, W // 2 + 20, by, 300, 78, b2, capsule.GREY, RED,   # board 11 .wbtn.r: grey, red words
+                                                                  moves(B2 + 10, B2 + 10, B1 + 10, B2 + 10))))
     return window(body, B1)
 
 

@@ -18,6 +18,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(HERE))
 import portrait as p
+import capsule
 import addonshome as home
 
 NAME = 'DialogAddonSettings.xml'
@@ -26,7 +27,7 @@ W, H = home.W, home.H
 M = 66                                  # board 4: 26 at 1/2.54
 BLUE, FOCUS_FILL, RING = home.BLUE, home.FOCUS_FILL, home.RING
 CAT_X, CAT_Y, CAT_W, CAT_H = M, 147, 450, 69
-BTN_W, BTN_H = CAT_W, 71
+BTN_W, BTN_H = CAT_W, 72                # board 4 .act2: 24 at 1/3, a capsule
 DONE_Y, CANCEL_Y, RESET_Y = 808, 892, 975
 LIST_X, LIST_Y = 559, 147
 LIST_W = W - M - LIST_X                 # 1295
@@ -99,9 +100,7 @@ def templates():
 
 def _pill(ident, y, text, fill, ink, moves):
     """Done (white), Cancel and Reset to defaults (grey) under the sections: Kodi's own 28, 29 and 30, their labels drawn here."""
-    focus = '<visible>Control.HasFocus(%d)</visible>' % ident
-    return (p.surface(CAT_X, y, BTN_W, BTN_H, 'pill_72.png', BLUE, 35, focus) +
-            p.surface(CAT_X + RING, y + RING, BTN_W - 2 * RING, BTN_H - 2 * RING, 'pill_72.png', fill, 30) +
+    return (capsule.button(ident, CAT_X, y, BTN_W, BTN_H, fill) +        # board 4 .act2.f: a black gap, then the blue ring
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><textcolor>00FFFFFF</textcolor>'
             '<focusedcolor>00FFFFFF</focusedcolor><disabledcolor>00FFFFFF</disabledcolor><texturefocus /><texturenofocus />%s</control>' % (ident, CAT_X, y, BTN_W, BTN_H, moves) +
             p.label(CAT_X, y, BTN_W, BTN_H, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>'))

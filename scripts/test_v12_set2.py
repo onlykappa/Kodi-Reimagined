@@ -334,5 +334,94 @@ class ComingSoonPages(unittest.TestCase):
         self.assertEqual(set_page.PAGE_BACK, setpage.PAGE_BACK)
 
 
+
+V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
+
+
+class AllVersion12Pages(unittest.TestCase):
+    """Sir's beta 1 check (2026-12-23): ovals for pills and "!!" in conditions. Every window 1.2 writes is checked, not one board at a time."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        skin = Path(cls.dir.name)
+        (skin / '1080i').mkdir()
+        (skin / 'extras/portrait').mkdir(parents=True)
+        cls.pages = {}
+        for name in V12_PAGES:
+            module = load('v12_all_' + name, 'migration/windows/ui/%s.py' % name)
+            before = {page.name: page.read_text(encoding='utf-8') for page in (skin / '1080i').glob('*.xml')}
+            module.install(str(skin))
+            for page in (skin / '1080i').glob('*.xml'):
+                text = page.read_text(encoding='utf-8')
+                if before.get(page.name) != text:
+                    cls.pages['%s/%s' % (name, page.name)] = text
+        cls.capsule = load('v12_capsule', 'migration/windows/ui/capsule.py')
+        cls.written = cls.capsule.install(str(skin))
+        cls.media = skin / 'extras/portrait'
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def test_every_page_was_written(self):
+        self.assertGreaterEqual(len(self.pages), len(V12_PAGES))
+
+    def test_no_double_not(self):
+        for name, text in self.pages.items():
+            self.assertNotIn('!!', text, name)
+
+    def pills(self):
+        for name, text in self.pages.items():
+            root = ET.fromstring(text.split('\n', 1)[1])
+            for control in root.iter('control'):
+                for tag in ('texture', 'texturefocus', 'texturenofocus'):
+                    for texture in control.findall(tag):
+                        if texture.text and 'pill_' in texture.text:
+                            yield name, control, texture
+
+    def test_every_pill_is_a_true_capsule(self):
+        """A pill is drawn with pill_<its height>.png and a border of half its height: border 0, or another size, stretches it into an oval."""
+        seen = 0
+        for name, control, texture in self.pills():
+            seen += 1
+            height = int(control.findtext('height'))
+            where = '%s %s' % (name, ET.tostring(control, encoding='unicode')[:160])
+            self.assertEqual(texture.text.rsplit('/', 1)[-1], 'pill_%d.png' % height, where)
+            self.assertEqual(texture.get('border'), str(height // 2), where)
+        self.assertGreater(seen, 50)
+
+    def test_every_named_pill_is_written(self):
+        for name, control, texture in self.pills():
+            self.assertTrue((self.media / texture.text.rsplit('/', 1)[-1]).is_file(), name)
+        self.assertEqual(self.capsule.install(str(self.media.parents[1])), [])     # once only
+
+    def test_the_pill_file_is_round(self):
+        from PIL import Image
+        import io
+        image = Image.open(io.BytesIO((self.media / 'pill_78.png').read_bytes())).convert('RGBA')
+        self.assertEqual(image.size, (78, 78))
+        self.assertEqual(image.getpixel((0, 0))[3], 0)        # the corner is clear
+        self.assertEqual(image.getpixel((39, 39))[3], 255)    # the middle is filled
+
+    def test_focus_is_a_black_gap_then_the_blue_ring(self):
+        ring = self.capsule.focus_ring(5, 100, 100, 300, 78)
+        self.assertIn('colordiffuse="FF0A84FF"', ring)
+        self.assertIn('colordiffuse="FF000000"', ring)
+        self.assertLess(ring.index('FF0A84FF'), ring.index('FF000000'))     # the blue drawn first, the black over it
+
+    def test_fills_follow_the_boards(self):
+        keyboard = self.pages['keyboard12/DialogKeyboard.xml']
+        self.assertNotIn('FF3A3A3C', keyboard)                            # board 11: keys and buttons are #2C2C2E
+        ask = self.pages['setcontrols/IOSAsk.xml']
+        self.assertNotIn('<texture border="39" colordiffuse="FFFF453A"', ask)   # the risky button is grey with red words (.wbtn.r)
+        self.assertIn('<textcolor>FFFF453A</textcolor>', ask)
+
+    def test_windows_installs_the_capsules_after_the_pages(self):
+        text = (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8')
+        self.assertLess(text.index('keyboard12.py'), text.index('capsule.py'))
+        self.assertLess(text.index("dpad.problems"), text.index("capsule.py"))    # last, so it also covers what the d-pad pass draws
+
+
 if __name__ == '__main__':
     unittest.main()

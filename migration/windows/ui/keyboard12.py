@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import addonshome as home
+import capsule
 
 FILE = 'DialogKeyboard.xml'
 W, H = home.W, home.H
@@ -39,7 +40,7 @@ def key_id(r, c):
     return ROWS[r] + c
 
 
-def _ring(ident, x, y, w, h, texture='pill_96.png', border=0):
+def _ring(ident, x, y, w, h, texture='round_s.png', border=0):
     return p.surface(x - RING, y - RING, w + 2 * RING, h + 2 * RING, texture, BLUE, border, '<visible>Control.HasFocus(%d)</visible>' % ident)
 
 
@@ -52,13 +53,13 @@ def _key(r, c):
     right = key_id(r, c + 1) if c < 9 else ident
     return ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_action</font><textcolor>%s</textcolor>'
             '<focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny>'
-            '<texturefocus border="%d">%sfocus_row.png</texturefocus><texturenofocus border="%d" colordiffuse="FF3A3A3C">%sround_s.png</texturenofocus>'
+            '<texturefocus border="%d">%sfocus_row.png</texturefocus><texturenofocus border="%d" colordiffuse="FF2C2C2E">%sround_s.png</texturenofocus>'
             '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>'
             % (ident, x, y, KEY_W, KEY_H, p.WHITE, p.WHITE, CARD_R, p.MEDIA, CARD_R, p.MEDIA, up, down, left, right))
 
 
 def _pill(ident, x, y, w, text, fill, ink, up, down, left, right, kind='button', clicks=()):
-    return (_ring(ident, x, y, w, 78) + p.surface(x, y, w, 78, 'pill_96.png', fill, 0) +
+    return (capsule.button(ident, x, y, w, 78, fill) +      # a true capsule, black gap and blue ring on focus (board 11 .wbtn)
             '<control type="%s" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>78</height><label>%s</label><font>wd_button</font>'
             '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny><texturefocus /><texturenofocus />%s'
             '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>%s</control>'
@@ -80,16 +81,16 @@ def window():
             '<ondown>%d</ondown><onup>%d</onup><onleft>%d</onleft><onright>%d</onright></control>'
             % (EDIT, KX, EY, field_w, p.WHITE, p.WHITE, key_id(0, 0), EDIT, EDIT, SHOW) +
             # Show, for hidden text: Kodi enables 310 only then
-            '<control type="group"><visible>Control.IsEnabled(%d)</visible>%s</control>' % (SHOW, _pill(SHOW, KX + CW - 120 - 170, EY + 11, 150, 'Show', 'FF3A3A3C', p.WHITE,
+            '<control type="group"><visible>Control.IsEnabled(%d)</visible>%s</control>' % (SHOW, _pill(SHOW, KX + CW - 120 - 170, EY + 11, 150, 'Show', capsule.GREY, p.WHITE,
                                                                                                            SHOW, key_id(0, 9), EDIT, SHOW)))
     keys = ''.join(_key(r, c) for r in range(4) for c in range(10))
     r1 = KY + 4 * (KEY_H + GAP) + 10
     r2 = r1 + 96
-    tools = (_pill(SHIFT, KX, r1, 235, '⇧ Shift', 'FF3A3A3C', p.WHITE, key_id(3, 0), PASTE, SHIFT, SYMBOLS, 'radiobutton') +
-             _pill(SYMBOLS, KX + 255, r1, 235, '@ _ #', 'FF3A3A3C', p.WHITE, key_id(3, 2), DELETE, SHIFT, SPACE, 'radiobutton') +
-             _pill(SPACE, KX + 510, r1, CW - 120 - 510, 'Space', 'FF3A3A3C', p.WHITE, key_id(3, 6), DONE, SYMBOLS, SPACE) +
-             _pill(PASTE, KX, r2, 300, 'Paste', 'FF3A3A3C', p.WHITE, SHIFT, PASTE, PASTE, DELETE, clicks=('SetFocus(%d)' % EDIT, 'Action(Paste)')) +
-             _pill(DELETE, KX + 320, r2, 260, 'Delete', 'FF3A3A3C', p.WHITE, SYMBOLS, DELETE, PASTE, DONE) +
+    tools = (_pill(SHIFT, KX, r1, 235, '⇧ Shift', capsule.GREY, p.WHITE, key_id(3, 0), PASTE, SHIFT, SYMBOLS, 'radiobutton') +
+             _pill(SYMBOLS, KX + 255, r1, 235, '@ _ #', capsule.GREY, p.WHITE, key_id(3, 2), DELETE, SHIFT, SPACE, 'radiobutton') +
+             _pill(SPACE, KX + 510, r1, CW - 120 - 510, 'Space', capsule.GREY, p.WHITE, key_id(3, 6), DONE, SYMBOLS, SPACE) +
+             _pill(PASTE, KX, r2, 300, 'Paste', capsule.GREY, p.WHITE, SHIFT, PASTE, PASTE, DELETE, clicks=('SetFocus(%d)' % EDIT, 'Action(Paste)')) +
+             _pill(DELETE, KX + 320, r2, 260, 'Delete', capsule.GREY, p.WHITE, SYMBOLS, DELETE, PASTE, DONE) +
              _pill(DONE, KX + CW - 120 - 580, r2, 280, '', p.WHITE, 'FF000000', SPACE, DONE, DELETE, CLOSE) +
              p.label(KX + CW - 120 - 580, r2, 280, 78, '[B]Search[/B]', 'wd_button', 'FF000000', 'center', '<visible>%s</visible>' % SEARCHING) +
              p.label(KX + CW - 120 - 580, r2, 280, 78, '[B]Done[/B]', 'wd_button', 'FF000000', 'center', '<visible>!%s</visible>' % SEARCHING) +

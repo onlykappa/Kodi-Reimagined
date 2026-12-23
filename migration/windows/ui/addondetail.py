@@ -20,6 +20,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(HERE))
 import portrait as p
+import capsule
 import addonshome as home
 
 NAME = 'DialogAddonInfo.xml'
@@ -81,8 +82,7 @@ def _button(ident, text, fill, ink, visible, clicks):
     """A pill in the actions row (a horizontal grouplist, so a hidden one closes the gap). Focused: the blue ring around it."""
     return ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (BTN_W + BTN_GAP, BTN_H, visible) +
             _press(ident, BTN_W, BTN_H, clicks) +
-            p.surface(0, 0, BTN_W, BTN_H, 'pill_96.png', BLUE, 46, '<visible>Control.HasFocus(%d)</visible>' % ident) +
-            p.surface(RING, RING, BTN_W - 2 * RING, BTN_H - 2 * RING, 'pill_96.png', fill, 40) +
+            capsule.button(ident, RING, RING, BTN_W - 2 * RING, BTN_H - 2 * RING, fill) +      # board 3 .bt.f: a black gap, then the blue ring
             p.label(0, 0, BTN_W, BTN_H, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>') + '</control>')
 
 
@@ -122,7 +122,7 @@ def _grouplist(ident, x, y, w, h, orientation, body, extra=''):
 
 def _hero():
     no_icon = 'String.IsEmpty(ListItem.Icon)'
-    chip = lambda w, fill, text, ink, cond: (p.surface(W - M - w, 205, w, 66, 'pill_72.png', fill, 33, '<visible>%s</visible>' % cond) +
+    chip = lambda w, fill, text, ink, cond: (capsule.pill(W - M - w, 205, w, 66, fill, '<visible>%s</visible>' % cond) +
                                             p.label(W - M - w, 205, w, 66, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<visible>%s</visible>' % cond))
     return (p.image(0, 0, W, HERO_H, '$INFO[ListItem.Art(fanart)]', 'B3FFFFFF', '', '>scale') +
             p.image(0, 0, W, HERO_H, p.MEDIA + 'fade_up.png', 'FF000000') +
@@ -157,8 +157,7 @@ def _log_sheet():
             '<texturesliderbackground colordiffuse="33EBEBF5">%swhite.png</texturesliderbackground><texturesliderbar colordiffuse="99EBEBF5">%swhite.png</texturesliderbar>'
             '<texturesliderbarfocus colordiffuse="%s">%swhite.png</texturesliderbarfocus><ondown>%d</ondown><onup>%d</onup><onleft>%d</onleft><onright>%d</onright>%s</control>'
             % (LOG_BAR, cx + cw - 48 - 30, box_y + 28, box_h - 56, p.MEDIA, p.MEDIA, BLUE, p.MEDIA, DONE, LOG_BAR, DONE, DONE, back) +
-            _ring((W - 300) // 2 - RING, done_y - RING, 300 + 2 * RING, 80 + 2 * RING, DONE, 'pill_96.png', 46) +
-            p.surface((W - 300) // 2, done_y, 300, 80, 'pill_96.png', p.WHITE, 40) +
+            capsule.button(DONE, (W - 300) // 2, done_y, 300, 80, p.WHITE) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>300</width><height>80</height><label></label><texturefocus /><texturenofocus />'
             '<onclick>%s</onclick><onclick>SetFocus(%d)</onclick><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>%s</control>'
             % (DONE, (W - 300) // 2, done_y, CLOSE_SHEET, LOG, LOG_BAR, DONE, DONE, DONE, back) +

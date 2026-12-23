@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import portrait as p
+import capsule
 
 NAME = 'IOSAddonsHome.xml'
 W, H = 1920, 1080
@@ -92,7 +93,7 @@ def _row(spec, y, first, move):
     if ident == 9712:
         has = '<visible>!String.IsEmpty(Window().Property(ah.updates))</visible>'
         bx = right_edge - 24 - 56
-        out += p.surface(bx, y + (ROW_H - 56) // 2, 56, 56, 'pill_56.png', BLUE, 0, has)
+        out += capsule.pill(bx, y + (ROW_H - 56) // 2, 56, 56, BLUE, has)
         out += p.label(bx, y + (ROW_H - 56) // 2, 56, 56, '[B]%s[/B]' % prop('updates'), 'wd_button', p.WHITE, 'center', has)
     out += p.icon(right_edge, y + (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY)
     return out
@@ -112,8 +113,8 @@ def back(down=None, right=BACK, extra='', x=M):
     down = FIRST if down is None else down
     size, y = 78, 36
     focus = '<visible>Control.HasFocus(%d)</visible>' % BACK
-    return (p.surface(x, y, size, size, 'pill_96.png', BLUE, 0, focus) +
-            p.surface(x + RING, y + RING, size - 2 * RING, size - 2 * RING, 'pill_72.png', FOCUS_FILL, 0, focus) +
+    return (capsule.pill(x, y, size, size, BLUE, focus) +
+            capsule.pill(x + RING, y + RING, size - 2 * RING, size - 2 * RING, FOCUS_FILL, focus) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
             '<onup>%d</onup>%s<onleft>%d</onleft>%s%s</control>' % (BACK, x, y, size, size, BACK, _move('ondown', down), BACK, _move('onright', right), extra) +
             p.icon(x + 19, y + 19, 40, 'chevron-left.png', p.ACCENT))

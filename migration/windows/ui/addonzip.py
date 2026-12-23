@@ -19,6 +19,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(HERE))
 import portrait as p
+import capsule
 import addonshome as home
 
 NAME = 'IOSAddonsZip.xml'
@@ -36,7 +37,7 @@ PROP = lambda key: 'Window().Property(az.%s)' % key
 PLACES = 'String.IsEqual(%s,places)' % PROP('mode')
 IN_FOLDER = 'String.IsEqual(%s,files)' % PROP('mode')
 WARN = '!String.IsEmpty(%s)' % PROP('warn')
-CALM = '!%s' % WARN
+CALM = 'String.IsEmpty(%s)' % PROP('warn')      # written out: '!' + WARN gave Kodi a double "not"
 FOLDERS_SHOWN = 4
 DRIVES_SHOWN = 4
 
@@ -63,8 +64,8 @@ def _row(w, focused):
     bx = w - PAD - bar_w
     out += ('<control type="group"><visible>%s</visible>' % installing +
             p.label(bx, 18, bar_w, 44, '[B]Installing[/B]', 'wd_button', p.ACCENT, 'right') +
-            p.surface(bx, 78, bar_w, 12, 'pill_6.png', 'FF3A3A3C', 3) +
-            ''.join(p.surface(bx, 78, bar_w * k // 10, 12, 'pill_6.png', BLUE, 3,
+            capsule.pill(bx, 78, bar_w, 12, 'FF3A3A3C') +
+            ''.join(capsule.pill(bx, 78, bar_w * k // 10, 12, BLUE,
                               '<visible>String.IsEqual(%s,%d)</visible>' % (PROP('pct'), k * 10)) for k in range(1, 11)) + '</control>')
     return out
 
@@ -77,8 +78,7 @@ def _list(ident, x, y, w, rows, moves):
 
 
 def _button(ident, x, y, w, text, fill, ink, moves):
-    v = '<visible>Control.HasFocus(%d)</visible>' % ident
-    return (p.surface(x, y, w, 84, 'pill_96.png', BLUE, 0, v) + p.surface(x + RING, y + RING, w - 2 * RING, 84 - 2 * RING, 'pill_72.png', fill, 0) +
+    return (capsule.button(ident, x, y, w, 84, fill) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>84</height><label></label><texturefocus /><texturenofocus />'
             '%s</control>' % (ident, x, y, w, moves) + p.label(x, y, w, 84, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<scroll>false</scroll>'))
 
@@ -92,7 +92,7 @@ def _warning():
     first = bx + (bw - 2 * bwid - gap) // 2
     return ('<control type="group"><visible>%s</visible>' % WARN +
             p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') + p.surface(bx, by, bw, bh, 'round_s.png', 'FF1C1C1E', CARD_R) +
-            p.surface((W - 96) // 2, by + 44, 96, 96, 'pill_96.png', 'FFE08A00', 0) + p.icon((W - 52) // 2, by + 66, 52, 'file-zipper.png', p.WHITE) +
+            capsule.pill((W - 96) // 2, by + 44, 96, 96, 'FFE08A00') + p.icon((W - 52) // 2, by + 66, 52, 'file-zipper.png', p.WHITE) +
             p.label(bx, by + 160, bw, 60, '[B]Installing from a file is off[/B]', 'wd_action', p.WHITE, 'center') +
             '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>120</height><font>wd_body</font><textcolor>%s</textcolor><align>center</align>'
             '<label>Add-ons from a file have not been checked by Kodi. They can use your files and saved sign-ins. Only install ones from people you trust.</label></control>'
