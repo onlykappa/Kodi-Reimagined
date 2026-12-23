@@ -917,6 +917,28 @@ class AddonSettingsTitle(unittest.TestCase):
         self.assertIn("argv[1] == 'addon_settings_title':", service)
 
 
+class DescriptionEllipsis(unittest.TestCase):
+    """Advisor (e): a description cut at 4 lines ends with "…", never mid-sentence with no mark."""
+
+    def test_a_cut_description_ends_in_an_ellipsis_on_its_last_line(self):
+        ui = load('v12_desc_more', 'migration/windows/ui/addondetail.py')
+        root = ET.fromstring(ui.page().split('\n', 2)[2] if ui.page().startswith('<?xml') else ui.page())
+        box = next(c for c in root.iter('control') if c.get('id') == str(ui.DESC_TEXT))
+        self.assertEqual(box.get('type'), 'textbox')
+        self.assertIn('ListItem.AddonDescription', box.findtext('label'))
+        mark = [c for c in root.iter('control') if c.findtext('label') == '\u2026']
+        self.assertEqual(len(mark), 1)
+        self.assertEqual(mark[0].findtext('visible'), 'Container(%d).HasNext' % ui.DESC_TEXT)
+        top, height = int(box.findtext('top')), int(box.findtext('height'))
+        line = int(mark[0].findtext('top'))
+        self.assertGreaterEqual(line, top + height - ui.LINE - 1)                    # on the last line
+        self.assertLessEqual(line + int(mark[0].findtext('height')), top + height + 1)
+        right = int(box.findtext('left')) + int(box.findtext('width'))
+        self.assertEqual(int(mark[0].findtext('left')) + int(mark[0].findtext('width')), right)
+        cover = next(c for c in root.iter('control') if c.get('type') == 'image' and c.findtext('visible') == mark[0].findtext('visible'))
+        self.assertLessEqual(int(cover.findtext('left')), int(mark[0].findtext('left')) - 8)      # the cut word's end is under it, the mark sits after it
+
+
 class ToastFits(unittest.TestCase):
     """1.2 beta 1: the "Add-on installed" toast was seen cut off at the right edge, caught in the middle of its 620-unit slide in."""
 

@@ -45,6 +45,8 @@ CARD_Y = BTN_Y + BTN_H + 30             # 488: .btns margin-bottom 10
 DESC_Y, DESC_H = BTN_Y, 196
 LINE = 31.5                             # Kodi's line of wd_body (Inter 26: (2728 + 680) / 2816 x 26); the description box is whole lines high
 DESC_LINES = 4
+DESC_TEXT = 9465                         # the description textbox; Container(9465).HasNext: Kodi cut it at DESC_LINES
+MORE_W = 64                              # Advisor (e): a cut description ends in "…", on a card-coloured end of the last line
 LIFT = 100                              # taller screens (16:10, 3:2): the page is centred, and the art reaches up this far above it to the top edge
 FACTS_Y = DESC_Y + DESC_H + 32          # 596
 BACK = 9001
@@ -154,6 +156,19 @@ def desc_text_h():
     return int(DESC_LINES * LINE)
 
 
+def desc_top():
+    return DESC_Y + (DESC_H - desc_text_h()) // 2
+
+
+def more():
+    """When Kodi cut the description (its textbox has a next page), the end of its last line is covered by the card's colour and "…"."""
+    shown = '<visible>Container(%d).HasNext</visible>' % DESC_TEXT
+    right = RIGHT_X + RIGHT_W - 32
+    top = int(desc_top() + (DESC_LINES - 1) * LINE)
+    return (p.image(right - MORE_W, top, MORE_W + 16, int(LINE) + 12, p.MEDIA + 'white.png', p.SURFACE, shown) +     # + the descenders under the line
+            p.label(right - MORE_W + 8, top, MORE_W - 8, int(LINE), '\u2026', 'wd_body', 'E6EBEBF5', 'left', shown))
+
+
 def _grouplist(ident, x, y, w, h, orientation, body, extra=''):
     return ('<control type="grouplist" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>%s</orientation><itemgap>0</itemgap>'
             '<usecontrolcoords>true</usecontrolcoords>%s%s</control>' % (ident, x, y, w, h, orientation, extra, body))
@@ -221,9 +236,9 @@ def page():
             p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, NO_ORIGIN)) +
             _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 3, 'vertical', _left_rows(), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
     desc = (p.surface(RIGHT_X, DESC_Y, RIGHT_W, DESC_H, 'round_s.png', p.SURFACE, CARD_R) +
-            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_body</font><textcolor>%s</textcolor>'
+            '<control type="textbox" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_body</font><textcolor>%s</textcolor>'
             '<autoscroll>false</autoscroll><label>$INFO[ListItem.AddonDescription]</label></control>'   # whole lines: never half a line at the foot (beta 1)
-            % (RIGHT_X + 32, DESC_Y + (DESC_H - desc_text_h()) // 2, RIGHT_W - 64, desc_text_h(), 'E6EBEBF5'))
+            % (DESC_TEXT, RIGHT_X + 32, desc_top(), RIGHT_W - 64, desc_text_h(), 'E6EBEBF5') + more())
     facts = (p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % INSTALLED) +
              p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % NOT_INSTALLED) +
              _grouplist(FACTS, RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'vertical',
