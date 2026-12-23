@@ -41,7 +41,16 @@ def run(addons, abort, log, clock=time.time, compile_dir=None, marker=None):
                 pass
         if compile_dir is None:
             import compileall
-            compile_dir = lambda folder: compileall.compile_dir(folder, quiet=2, workers=1)
+
+            def compile_dir(folder):      # file by file, so a page that is opening gets its turn (abort waits for it: give_way.py)
+                fine = True
+                for place, _, files in os.walk(folder):
+                    for name in sorted(files):
+                        if name.endswith('.py'):
+                            if abort():
+                                return False
+                            fine = bool(compileall.compile_file(os.path.join(place, name), quiet=2)) and fine
+                return fine
         began, done, success = clock(), 0, True
         before = pyc_count(addons)
         for name in names(addons):

@@ -34,6 +34,13 @@ def run():
     if 'auto' in sys.argv and not state.pending(folder):return
     first = state.pending(folder)    # the Welcome page is for the very first open only; Settings can open the checklist again later without it
     home.setProperty('KodiIOS.OnboardingOpen', 'true')
+    one = None
+    if windows:      # one sign-in at a time: taps on a busy start each opened their own (Sir, 2026-12-23)
+        import page_guard
+        one = page_guard.OneAtATime(xbmc, xbmcgui)
+    take = lambda: one is None or one.take()
+    started = lambda: one.started() if one else None        # the step only handed a command to Kodi
+    finished = lambda: one.finished() if one else None      # the step waited for its own window
     shown = {'chosen': False, 'clicked': False, 'outcome': '', 'summary': None}    # chosen: the person left the page (Skip, Back, Continue); clicked: a sign-in was started from it
 
     def debrid_state():
@@ -76,8 +83,12 @@ def run():
             key = firstrun.PICK_SERVICES[n][0]
             before = self.ops.signed()
             if before.get(key):return                                  # already signed in: the Debrid services page in Accounts manages it
+            if not take():return
             shown['clicked'] = True
-            self.ops.sign_in(key)                                       # waits until the service's code sheet is done
+            began = one.clock() if one else 0
+            try:self.ops.sign_in(key)                                   # waits until the service's code sheet is done
+            finally:
+                if one:one.handed(began)
             after = self.ops.signed()
             if after.get(key):
                 debrid_services.after_sign_in(key, before, folder)
@@ -165,6 +176,7 @@ def run():
                 if saved:vpn_flow.addresses(profile, peer_window.info)
                 else:vpn_flow.learn(profile, peer_window.info)
             except Exception as error:xbmc.log('Kodi Windows welcome: home network card: ' + type(error).__name__, xbmc.LOGWARNING)
+            finally:finished()
             self.refresh()
 
         def subtitle_key(self):
@@ -198,28 +210,31 @@ def run():
             if ident == 9201:self.finish('skip');return
             key = KEYS[ident - 9100] if 9100 <= ident < 9100 + len(KEYS) else None
             if key is None:return
+            if key != 'home' and key != 'download' and self.states.get(key) == 'done':return
+            if not take():return
             if key == 'download':
                 shown['clicked'] = True
-                xbmc.executebuiltin(DOWNLOAD_ACTION);return
+                xbmc.executebuiltin(DOWNLOAD_ACTION);started();return
             if key == 'home':
                 threading.Thread(target=self.open_home, args=(self.states.get(key) == 'done',), daemon=True).start();return
-            if self.states.get(key) == 'done':return
             if self.states.get(key) == 'subscribe':
                 import setup_items
                 shown['clicked'] = True
-                xbmc.executebuiltin(setup_items.SUBSCRIBE_ACTION);return
+                xbmc.executebuiltin(setup_items.SUBSCRIBE_ACTION);started();return
             shown['clicked'] = True
             if key == 'alldebrid':
+                finished()                           # the picker's own rows ask again, one at a time
                 tool_windows.show(Pick, page.PICK_WINDOW)
                 try:self.refresh()
                 except Exception as error:xbmc.log('Kodi iOS welcome: %s' % type(error).__name__, xbmc.LOGWARNING)
             elif key == 'subtitles':
-                xbmc.executebuiltin('RunScript(service.kodi.windows.bootstrap,subtitlekey)')
+                xbmc.executebuiltin('RunScript(service.kodi.windows.bootstrap,subtitlekey)');started()
             elif key == 'notify':
                 import native_notify
-                native_notify.ask()  # explanatory row precedes the real system permission prompt
+                try:native_notify.ask()  # explanatory row precedes the real system permission prompt
+                finally:finished()
             else:
-                xbmc.executebuiltin(action_for(key))
+                xbmc.executebuiltin(action_for(key));started()
 
     def settle():
         """A sign-in can close this page (PC 2026-12-12: after Google Drive the person landed on Home, not back on the checklist). Wait for the flow's own dialogs to finish,

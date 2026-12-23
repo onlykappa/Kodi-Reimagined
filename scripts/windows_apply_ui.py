@@ -335,6 +335,9 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_capsule', ROOT / 'migration/windows/ui/capsule.py')
     capsule = importlib.util.module_from_spec(spec);spec.loader.exec_module(capsule)
     print('Capsule buttons (pill_<height>.png, so each pill is round at any width):', ', '.join(capsule.install(skin)) or 'already placed')
+    spec = importlib.util.spec_from_file_location('windows_tapcircle', ROOT / 'migration/windows/ui/tapcircle.py')
+    tapcircle = importlib.util.module_from_spec(spec);spec.loader.exec_module(tapcircle)
+    print('Taps answered at once (white circle):', ', '.join(tapcircle.install(skin)) or 'already placed')   # last: it reads the finished pages
     print('Staged Windows Home; fixture metadata:', bool(args.fixture))
 
 

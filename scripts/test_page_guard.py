@@ -1,0 +1,264 @@
+"""One tap opens one page on Windows (page_guard.py, tapcircle.py, default.py, service.py, onboarding.py)."""
+import importlib.util
+import sys
+import threading
+import time
+import types
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/windows/ui')]
+import page_guard
+import tapcircle
+
+
+class Home:
+    def __init__(self):
+        self.values = {}
+
+    def getProperty(self, name):
+        return self.values.get(name, '')
+
+    def setProperty(self, name, value):
+        self.values[name] = value
+
+    def clearProperty(self, name):
+        self.values.pop(name, None)
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class Taps(unittest.TestCase):
+    def setUp(self):
+        self.home, self.clock = Home(), Clock()
+
+    def tap(self, page='debrid_signin_page', *words):
+        guard = page_guard.Guard(self.home, page, words, self.clock, self.clock.sleep)
+        return guard if guard.begin(beat=False) else None
+
+    def test_five_taps_in_a_second_open_one(self):
+        opened = []
+        for _ in range(5):
+            opened.append(self.tap())
+            self.clock.now += .2
+        self.assertEqual([bool(g) for g in opened], [True, False, False, False, False])
+        self.assertEqual(self.home.getProperty(page_guard.PROPERTY), 'debrid_signin_page')
+
+    def test_same_instant_opens_one(self):
+        home, results = Home(), []
+        gate = threading.Barrier(5)
+
+        def tap():
+            guard = page_guard.Guard(home, 'accounts_page')
+            gate.wait()
+            results.append(guard.begin(beat=False))
+        threads = [threading.Thread(target=tap) for _ in range(5)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(results.count(True), 1)
+
+    def test_another_page_or_other_words_still_open(self):
+        self.assertTrue(self.tap())
+        self.assertTrue(self.tap('accounts_page'))
+        self.assertTrue(self.tap('more_signin_page', 'premiumize'))
+        self.assertTrue(self.tap('more_signin_page', 'realdebrid'))
+        self.assertFalse(self.tap('more_signin_page', 'realdebrid'))
+
+    def test_closing_or_failing_lets_it_open_again(self):
+        guard = self.tap()
+        guard.end()
+        self.assertEqual(self.home.values, {})
+        guard = self.tap()
+        guard.shown()
+        self.assertNotIn(page_guard.PROPERTY, self.home.values)      # the circle goes when the page is there
+        self.assertFalse(self.tap())                                 # a tap made just before
+        guard.end()
+        self.assertTrue(self.tap())
+
+    def test_a_dead_script_never_blocks_its_page(self):
+        self.assertTrue(self.tap())
+        self.clock.now += page_guard.STALE + .1
+        self.assertTrue(self.tap())
+
+    def test_a_slow_page_keeps_its_mark(self):
+        guard = self.tap()
+        for _ in range(30):
+            self.clock.now += 1
+            guard._write()          # what the beat does every second
+            self.assertFalse(self.tap())
+
+    def test_a_page_opened_again_from_on_top_of_itself(self):
+        guard = self.tap('accounts_page')
+        guard.shown()
+        self.clock.now += page_guard.SETTLED + .1
+        self.assertTrue(self.tap('accounts_page'))
+        guard.end()                                                  # the older one must not wipe the newer one's mark
+        self.assertFalse(self.tap('accounts_page'))
+
+    def test_which_commands(self):
+        self.assertEqual(page_guard.page_of('RunScript(service.kodi.ios.bootstrap,more_signin_page,premiumize)'), 'more_signin_page')
+        self.assertEqual(page_guard.page_of('RunScript(service.kodi.windows.bootstrap,setpage,player)'), 'setpage')
+        for other in ('RunScript(service.kodi.windows.bootstrap,hometab)', 'RunScript(service.kodi.windows.bootstrap,favourite,title=x)', 'RunScript(script.trakt,action=auth)',
+                      'RunScript(service.kodi.ios.bootstrap,refresh_rows,tab=home)', 'RunScript(service.kodi.ios.bootstrap,tabs_sync)', 'RunScript(service.kodi.windows.bootstrap)',
+                      'RunScript(service.kodi.ios.bootstrap,reimagined_values,open)', 'RunScript(service.kodi.windows.bootstrap,saturation,up)', 'ActivateWindow(settings)', ''):
+            self.assertEqual(page_guard.page_of(other), '', other)
+
+    def test_every_page_named_is_one_the_entries_know(self):
+        default = (ROOT / 'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8')
+        service = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
+        self.assertEqual([p for p in page_guard.IOS_PAGES if "'%s'" % p not in default], [])
+        self.assertEqual([p for p in page_guard.WINDOWS_PAGES if "'%s'" % p not in service], [])
+
+
+class Windows(unittest.TestCase):
+    def open(self, clicks):
+        """A page whose onInit takes .3 s; clicks: (seconds after the window came, control)."""
+        clock, shown, pressed = Clock(), [], []
+
+        class Base:
+            def onInit(self):
+                pass
+
+            def onClick(self, control):
+                pass
+
+            def doModal(self):
+                self.onInit()
+                at = clock.now
+                for after, control in clicks:
+                    clock.now = at + after
+                    self.onClick(control)
+
+        class Page(page_guard.settled_window(Base, lambda: shown.append(1), clock)):
+            def onInit(self):
+                clock.now += .3
+
+            def onClick(self, control):
+                pressed.append(control)
+        page = Page()
+        page.doModal()
+        self.assertEqual((shown, page.__dict__), ([1], {}))
+        return pressed
+
+    def test_presses_made_before_the_page_do_nothing_on_it(self):
+        self.assertEqual(self.open([(0, 1), (.05, 2), (.2, 3), (5, 4)]), [3, 4])
+
+    def test_rows_that_open_pages_put_the_circle_on(self):
+        ran, home = [], Home()
+        xbmc = types.SimpleNamespace(executebuiltin=lambda *a: ran.append(a))
+        gui = types.SimpleNamespace(WindowXMLDialog=object, WindowXML=object)
+        page_guard.install(xbmc, gui, types.SimpleNamespace(home=home, shown=None))
+        xbmc.executebuiltin('Skin.Reset(x)')
+        self.assertEqual(home.values, {})
+        xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,torbox_signin_page)', True)
+        self.assertEqual(home.getProperty(page_guard.PROPERTY), 'torbox_signin_page')
+        self.assertEqual(len(ran), 2)
+
+
+class SignIns(unittest.TestCase):
+    def gate(self):
+        self.home, self.dialog, self.now = Home(), 9000, [50.0]
+        case = self
+
+        class Monitor:
+            def waitForAbort(self, seconds):
+                case.now[0] += seconds
+                case.step()
+                return False
+        self.steps = {}
+        gui = types.SimpleNamespace(Window=lambda n: self.home, getCurrentWindowDialogId=lambda: self.dialog)
+        return page_guard.OneAtATime(types.SimpleNamespace(Monitor=Monitor), gui, clock=lambda: self.now[0])
+
+    def step(self):
+        for at, dialog in self.steps.items():
+            if self.now[0] >= at:
+                self.dialog = dialog
+
+    def test_five_taps_start_one_and_it_can_be_opened_again(self):
+        gate = self.gate()
+        self.assertEqual([gate.take() for _ in range(5)], [True] + [False] * 4)
+        self.steps = {52: 12000, 60: 9000}          # its window comes after 2 s and is closed (Cancel) at 60
+        gate._watch(9000)
+        self.assertGreaterEqual(self.now[0], 60)
+        self.assertFalse(gate.take())               # a tap Kodi had kept
+        self.now[0] += .5
+        self.assertTrue(gate.take())
+
+    def test_a_sign_in_that_never_shows_lets_go(self):
+        gate = self.gate()
+        gate.take()
+        gate._watch(9000)
+        self.assertLess(self.now[0], 60)
+        self.assertEqual(self.home.values, {})
+        self.now[0] += .5
+        self.assertTrue(gate.take())
+
+
+class StartUp(unittest.TestCase):
+    def test_warm_ups_wait_for_a_page(self):
+        sys.path.append(str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
+        import give_way
+        home, clock, case = Home(), Clock(), self
+
+        class Kodi:
+            def abortRequested(self):
+                return False
+
+            def waitForAbort(self, seconds=0):
+                clock.now += seconds
+                if clock.now >= 1003:
+                    home.clearProperty(page_guard.PROPERTY)
+                return False
+        self.assertEqual(give_way.PROPERTY, page_guard.PROPERTY)
+        gentle = give_way.Monitor(Kodi(), home, clock)
+        self.assertFalse(gentle.waitForAbort(1))
+        self.assertEqual(clock.now, 1001)                       # nothing opening: no extra wait
+        home.setProperty(page_guard.PROPERTY, 'addons')
+        self.assertFalse(gentle.waitForAbort(0))
+        self.assertAlmostEqual(clock.now, 1003 + give_way.AFTER, delta=.7)
+        Kodi.waitForAbort = lambda self, seconds=0: setattr(clock, 'now', clock.now + seconds)
+        home.setProperty(page_guard.PROPERTY, 'addons')
+        began = clock.now
+        gentle.rest()
+        self.assertLess(clock.now - began, give_way.LIMIT + 1)  # never held for good
+
+    def test_the_torrent_lock_comes_first(self):
+        text = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
+        run = text[text.index('\ndef run():'):]
+        self.assertLess(run.index('engine_net.lock('), run.index('give_way'))
+
+
+class Circle(unittest.TestCase):
+    def test_the_skin_answers_before_python(self):
+        text = ('<item><onclick>RunScript(service.kodi.windows.bootstrap,setpage,player)</onclick></item><onclick condition="x">RunScript(service.kodi.ios.bootstrap,live)</onclick>'
+                '<onclick>RunScript(service.kodi.ios.bootstrap,refresh_rows,tab=home)</onclick>')
+        out = tapcircle.answer(text, page_guard)
+        self.assertIn('<item><onclick>SetProperty(KodiWindows.Opening,setpage,home)</onclick><onclick>RunScript(', out)
+        self.assertIn('<onclick condition="x">SetProperty(KodiWindows.Opening,live,home)</onclick><onclick condition="x">RunScript(', out)
+        self.assertEqual(out.count('SetProperty'), 2)
+        self.assertEqual(tapcircle.answer(out, page_guard), out)
+
+    def test_the_circle_always_goes(self):
+        root = ET.fromstring(tapcircle.window(page_guard.PROPERTY).split('?>', 1)[1])
+        self.assertEqual(root.findtext('onload'), 'AlarmClock(kwopening,ClearProperty(KodiWindows.Opening,home),00:08,silent)')
+        self.assertEqual({c.get('type') for c in root.iter('control')}, {'image'})        # nothing to press, nothing to focus
+
+    def test_the_phone_does_not_use_it(self):
+        text = (ROOT / 'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8')
+        self.assertIn("if os.name=='nt':", text)
+        self.assertLess(text.index("if os.name=='nt':"), text.index('import page_guard'))
+
+
+if __name__ == '__main__':
+    unittest.main()

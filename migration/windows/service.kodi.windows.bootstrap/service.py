@@ -67,7 +67,7 @@ def needs_full_check(profile):
     return old.get('initialization') != 'completed' or not old.get('verified')
 
 
-def initialize(root, profile, enabled, hash_files=True):
+def initialize(root, profile, enabled, hash_files=True, rest=None):
     """Validate installed assets every launch, independently of onboarding/accounts."""
     root, profile = Path(root), Path(profile)
     receipt = profile / 'addon_data' / ID / 'startup.json'
@@ -112,6 +112,7 @@ def initialize(root, profile, enabled, hash_files=True):
                 verified[name] = stamp
                 continue
             if not hash_files:continue          # start-up only looks that every file is there; `verify_later` reads the bytes once Home is up
+            if rest is not None and rest():raise RuntimeError('Kodi is closing')      # a page is opening: it goes first (give_way.py)
             if hashlib.sha256(path.read_bytes()).hexdigest() == expected:
                 verified[name] = stamp
             else:
@@ -141,13 +142,13 @@ def where(error):
     return ' at ' + ' < '.join('%s:%d %s' % (Path(f.filename).name, f.lineno, f.name) for f in traceback.extract_tb(error.__traceback__)[-3:][::-1])
 
 
-def verify_later(xbmc, monitor, root, profile, delay=25):
+def verify_later(xbmc, monitor, root, profile, delay=60):
     """Reading every file of the package (about 25 s on the first launch of an install, 71 s on the PC's older build) used to stand in front of Home. Start-up now
     only checks that each file is there, and this reads the bytes after Home has been up for `delay` seconds, as the old check did: a changed program file is
     logged and the receipt says failed, so the next launch checks in front and stops. The owner wants the first launch to show rows and hero at once."""
     try:
         if monitor.waitForAbort(delay):return
-        initialize(root, profile, lambda addon: xbmc.getCondVisibility('System.HasAddon(%s)' % addon))
+        initialize(root, profile, lambda addon: xbmc.getCondVisibility('System.HasAddon(%s)' % addon), rest=getattr(monitor, 'rest', None))
         xbmc.log('Kodi Windows package check finished (in the background)', xbmc.LOGINFO)
     except Exception as error:
         xbmc.log('Kodi Windows package check failed: ' + type(error).__name__ + where(error), xbmc.LOGERROR)
@@ -330,6 +331,8 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
     try:
         import threading
         import trail
+        import give_way
+        gentle = give_way.Monitor(monitor, xbmcgui.Window(10000))      # the warm-ups below step aside while a page is opening
         threading.Thread(target=trail.run, args=(xbmc, monitor, log), name='kodi-windows-trail', daemon=True).start()
         import pointer_nudge
         threading.Thread(target=pointer_nudge.run, args=(xbmc, monitor, log), name='kodi-windows-pointer-nudge', daemon=True).start()
@@ -348,14 +351,14 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         threading.Thread(target=tab_rows.run, args=(xbmc, monitor, log), name='kodi-windows-tab-rows', daemon=True).start()   # Movies and TV rows load in the background, not with the stop refresh
         import tab_art
         import xbmcvfs as _vfs
-        threading.Thread(target=tab_art.run, args=(xbmc, _vfs, monitor, os.path.join(str(root), 'addons', SKIN, '1080i'), str(profile), log),
+        threading.Thread(target=tab_art.run, args=(xbmc, _vfs, gentle, os.path.join(str(root), 'addons', SKIN, '1080i'), str(profile), log),
                          name='kodi-windows-tab-pictures', daemon=True).start()   # and their pictures go in the picture cache once Home is quiet (fresh profile: no slow first Movies / TV page)
         import pvr_guard
         threading.Thread(target=pvr_guard.run, args=(xbmc, monitor, log), name='kodi-windows-pvr-guard', daemon=True).start()   # F: no stock PVR box
         import sports_answer
-        threading.Thread(target=sports_answer.run, args=(xbmc, xbmcgui, monitor, root, log), name='kodi-windows-sports-answer', daemon=True).start()   # the Sports pages' ESPN answer is saved within the first minute
+        threading.Thread(target=sports_answer.run, args=(xbmc, xbmcgui, gentle, root, log), name='kodi-windows-sports-answer', daemon=True).start()   # the Sports pages' ESPN answer is saved within the first minute
         import sports_prefetch
-        threading.Thread(target=sports_prefetch.run, args=(xbmc, xbmcgui, monitor, root, log), name='kodi-windows-sports-prefetch', daemon=True).start()   # live games' sources are found before the page is opened
+        threading.Thread(target=sports_prefetch.run, args=(xbmc, xbmcgui, gentle, root, log), name='kodi-windows-sports-prefetch', daemon=True).start()   # live games' sources are found before the page is opened
         import airplay_prewarm
 
         def prewarm_maker(source):
@@ -364,17 +367,17 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         def live_remux_on():
             import airplay_stream
             return airplay_stream.enabled(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/'))
-        threading.Thread(target=airplay_prewarm.run, args=(xbmc, None, monitor, log, prewarm_maker), kwargs={'skip': live_remux_on}, name='kodi-windows-airplay-prewarm', daemon=True).start()   # a streamed video the TV cannot play as it is is made TV-friendly in the background, so Play on TV is near instant
+        threading.Thread(target=airplay_prewarm.run, args=(xbmc, None, gentle, log, prewarm_maker), kwargs={'skip': live_remux_on}, name='kodi-windows-airplay-prewarm', daemon=True).start()   # a streamed video the TV cannot play as it is is made TV-friendly in the background, so Play on TV is near instant
         import airplay_client
 
         def warm_airplay():
-            if monitor.waitForAbort(40):      # after the start-up work, so the first Home is not slowed
+            if gentle.waitForAbort(40):      # after the start-up work, so the first Home is not slowed
                 return
             import os as _os
             airplay_client.warm(_os.path.dirname(_os.path.abspath(__file__)), lambda text: log('Kodi Windows play on TV: ' + text))
         threading.Thread(target=warm_airplay, name='kodi-windows-airplay-warm', daemon=True).start()
         import gpu_probe
-        threading.Thread(target=gpu_probe.run, args=(xbmc, monitor, log), name='kodi-windows-gpu-probe', daemon=True).start()   # does the card decode AV1: the ranking's codec rule
+        threading.Thread(target=gpu_probe.run, args=(xbmc, gentle, log), name='kodi-windows-gpu-probe', daemon=True).start()   # does the card decode AV1: the ranking's codec rule
         import show_warm
         import importlib.util
         spec = importlib.util.spec_from_file_location('showcache_forget', os.path.join(str(root), 'addons', 'plugin.video.themoviedb.helper', 'resources', 'showcache.py'))
@@ -382,16 +385,16 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         base = os.path.join(str(profile), 'addon_data', 'plugin.video.themoviedb.helper', 'showcache')
         try:
             spec.loader.exec_module(forgetting)
-            threading.Thread(target=show_warm.idle_refresh, args=(xbmc, monitor, forgetting.refresh_pending, log), name='kodi-windows-show-cache-refresh', daemon=True).start()
+            threading.Thread(target=show_warm.idle_refresh, args=(xbmc, gentle, forgetting.refresh_pending, log), name='kodi-windows-show-cache-refresh', daemon=True).start()
             threading.Thread(target=show_warm.watch_stop, args=(xbmc, monitor, base, forgetting.forget_episodes, log), name='kodi-windows-show-listings', daemon=True).start()
         except Exception as error:
             log('Kodi Windows show listings: watcher not started (%s)' % type(error).__name__)
-        threading.Thread(target=show_warm.focus_warm, args=(xbmc, monitor, str(profile), lambda path: (json.loads(xbmc.executeJSONRPC(json.dumps({
+        threading.Thread(target=show_warm.focus_warm, args=(xbmc, gentle, str(profile), lambda path: (json.loads(xbmc.executeJSONRPC(json.dumps({
             'jsonrpc': '2.0', 'id': 1, 'method': 'Files.GetDirectory', 'params': {'directory': path, 'media': 'video', 'properties': ['season', 'episode'], 'limits': {'start': 0, 'end': 60}}}))).get('result') or {}).get('files') or [],
             log), name='kodi-windows-show-focus-warm', daemon=True).start()   # WIN-155
-        threading.Thread(target=show_warm.connection_warm, args=(xbmc, monitor, lambda path: xbmc.executeJSONRPC(json.dumps({
+        threading.Thread(target=show_warm.connection_warm, args=(xbmc, gentle, lambda path: xbmc.executeJSONRPC(json.dumps({
             'jsonrpc': '2.0', 'id': 1, 'method': 'Files.GetDirectory', 'params': {'directory': path, 'media': 'video'}})), log), name='kodi-windows-tmdb-warm', daemon=True).start()
-        threading.Thread(target=show_warm.search_warm, args=(xbmc, monitor, str(profile), lambda path: (json.loads(xbmc.executeJSONRPC(json.dumps({
+        threading.Thread(target=show_warm.search_warm, args=(xbmc, gentle, str(profile), lambda path: (json.loads(xbmc.executeJSONRPC(json.dumps({
             'jsonrpc': '2.0', 'id': 1, 'method': 'Files.GetDirectory', 'params': {'directory': path, 'media': 'video', 'properties': ['season', 'episode'], 'limits': {'start': 0, 'end': 60}}}))).get('result') or {}).get('files') or [],
             log), name='kodi-windows-search-warm-watch', daemon=True).start()   # the first TV results of a search are warmed before they are tapped
         import xbmcvfs
@@ -412,7 +415,7 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         except Exception as error:
             log('[kodi-windows] upscale not checked: %s' % type(error).__name__)
         import precompile
-        threading.Thread(target=precompile.run, args=(os.path.join(str(root), 'addons'), monitor.abortRequested, log), kwargs={'marker': str(profile / 'addon_data/service.kodi.windows.bootstrap/precompile.json')}, name='kodi-windows-precompile', daemon=True).start()
+        threading.Thread(target=precompile.run, args=(os.path.join(str(root), 'addons'), gentle.rest, log), kwargs={'marker': str(profile / 'addon_data/service.kodi.windows.bootstrap/precompile.json')}, name='kodi-windows-precompile', daemon=True).start()
     except Exception as error:
         xbmc.log('Kodi Windows trail not started: ' + type(error).__name__, xbmc.LOGWARNING)
     start_home_watch(xbmc, monitor, xbmcgui)   # before welcome(): that page is modal and holds this thread until it is closed (owner log, 2026-12-11: nothing after it was logged)
@@ -858,11 +861,13 @@ def run():
             if first_run:threading.Thread(target=early_welcome, args=(xbmc, xbmcgui, root, profile, monitor, ready, screen), name='kodi-windows-early-welcome', daemon=True).start()
             threading.Thread(target=settled_later, args=(xbmc, xbmcgui, monitor), daemon=True).start()
             xbmc.log('Kodi Windows timing: workers started %.2f s after the service entered' % (_time.monotonic() - _began), xbmc.LOGINFO)
-            threading.Thread(target=verify_later, args=(xbmc, monitor, root, profile), daemon=True).start()
-            threading.Thread(target=start_live, args=(xbmc, monitor, root, profile, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-windows-live-start', daemon=True).start()
+            import give_way
+            gentle = give_way.Monitor(monitor, xbmcgui.Window(10000))      # these step aside while a page is opening
+            threading.Thread(target=verify_later, args=(xbmc, gentle, root, profile), daemon=True).start()
+            threading.Thread(target=start_live, args=(xbmc, gentle, root, profile, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-windows-live-start', daemon=True).start()
             try:
                 import updater
-                threading.Thread(target=updater.background, args=(xbmc, monitor), daemon=True).start()
+                threading.Thread(target=updater.background, args=(xbmc, gentle), daemon=True).start()
             except Exception as error:   # looking for updates must never stop the app starting
                 xbmc.log('Kodi Windows update check not started: ' + type(error).__name__, xbmc.LOGWARNING)
             manifest=json.loads((root/'windows-manifest.json').read_text(encoding='utf-8'))
@@ -1087,6 +1092,29 @@ def main(argv):
     run()
 
 
+def guarded(argv):
+    """main() behind the tap guard (page_guard.py): a second tap on a page that is still opening ends here. The service itself (no words) is never touched."""
+    guard = None
+    if len(argv) > 1:
+        try:
+            import sys, xbmc, xbmcgui, xbmcaddon
+            lib = os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib')
+            if lib not in sys.path:
+                sys.path.append(lib)
+            import page_guard
+            guard = page_guard.start(xbmc, xbmcgui, argv[1], argv[2:], page_guard.WINDOWS_PAGES)
+            if guard is False:
+                xbmc.log('Kodi Windows page: %s is already opening, extra tap ignored' % argv[1], xbmc.LOGINFO)
+                return
+        except Exception:      # a page must open without the guard too
+            guard = None
+    try:
+        main(argv)
+    finally:
+        if guard:
+            guard.end()
+
+
 if __name__ == '__main__':
     import sys
-    main(sys.argv)
+    guarded(sys.argv)

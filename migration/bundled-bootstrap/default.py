@@ -38,6 +38,12 @@ if __name__=='__main__':
    if began_at and time.time()-float(began_at)<6:twice=True
    else:home.setProperty(mark,str(time.time()))
   except Exception:pass
+ guard=None
+ if os.name=='nt':   # Windows: one tap opens one page, for every page with a window (page_guard.py); the phone keeps its own way
+  try:
+   import page_guard,xbmcgui;guard=page_guard.start(xbmc,xbmcgui,page,sys.argv[1:])
+   if guard is False:twice=True
+  except Exception as error:write('Kodi iOS page: tap guard not used (%s)'%type(error).__name__);guard=None
  if twice:write('Kodi iOS page: %s is already opening, extra tap ignored'%page)
  else:
   counted=page.startswith('sports') and page not in ('sports_jet_run','sports_remind')   # a Sports page: source searching runs only while one is open (sports_presence)
@@ -52,6 +58,7 @@ if __name__=='__main__':
    diagnostics.log_exception(xbmc,'ui',error,page=page);raise
   finally:
    diagnostics.event(write,'ui','close',page=page,elapsed_s=round(time.monotonic()-begun,3))
+   if guard:guard.end()
    if counted:
     try:import sports_presence,xbmcgui;sports_presence.leave(xbmcgui.Window(10000),time.time())
     except Exception:pass
