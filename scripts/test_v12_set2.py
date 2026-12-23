@@ -764,6 +764,26 @@ class ButtonSweep(unittest.TestCase):
         self.assertEqual(widths, [150, 258, 352])                               # Show; four in the lower row, three in the upper
 
 
+class StoreSearchField(unittest.TestCase):
+    """Board 5: Search repositories on the repositories and on a repository's categories, never above an add-on list."""
+
+    def test_where_the_search_field_shows(self):
+        store = load('v12_store_search', 'migration/windows/ui/addonstore.py')
+
+        def shown(path):
+            def atom(name):
+                found = re.match(r'String\.(StartsWith|Contains|IsEqual)\(Container\.FolderPath,(.*)\)$', name)
+                kind, text = found.groups()
+                return {'StartsWith': path.startswith, 'Contains': lambda s: s in path, 'IsEqual': lambda s: s == path}[kind](text)
+            return kodi_condition(store.HAS_SEARCH, atom)
+        self.assertTrue(shown('addons://repos/'))
+        self.assertTrue(shown('addons://repos/repository.xbmc.org/'))
+        self.assertTrue(shown('addons://repos/repository.xbmc.org/category.lookandfeel/'))
+        self.assertFalse(shown('addons://repos/repository.xbmc.org/xbmc.addon.video/'))
+        self.assertFalse(shown('addons://repos/repository.xbmc.org/kodi.context.item/'))
+        self.assertFalse(shown('addons://outdated/'))
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 

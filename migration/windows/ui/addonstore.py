@@ -56,7 +56,10 @@ IN_REPOS = 'String.StartsWith(%s,addons://repos/)' % PATH
 OUTDATED = 'String.StartsWith(%s,addons://outdated)' % PATH
 RUNNING = 'String.StartsWith(%s,addons://running)' % PATH
 EMPTY = 'Integer.IsEqual(Container.NumItems,0)'
-HAS_SEARCH = IN_REPOS                       # board 5 screens 1 and 2 (the add-on list under a category has none)
+# An add-on list is a category's folder, named by the kind's id (addons://repos/repository.xbmc.org/xbmc.addon.video/); the repositories and their
+# categories are not. Beta 1 render: the search field also showed above the Video add-ons list, where board 5 screen 4 has none.
+IN_KIND = 'String.Contains(%s,/xbmc.) | String.Contains(%s,/kodi.)' % (PATH, PATH)
+HAS_SEARCH = '%s + ![%s]' % (IN_REPOS, IN_KIND)       # board 5 screens 1 and 2 only
 HEADER_BUTTON = '[%s] | [%s]' % (HAS_SEARCH, OUTDATED)
 
 # a row: what Kodi says about the item
