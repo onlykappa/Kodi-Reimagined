@@ -3,7 +3,9 @@ owner 2026-12-22): the approved add-on settings page (Set 1 board 4) joined with
 
 Back and the page's name on the top line; its sections down the left (list 9100, the open one lighter); Level (9150: Basic, Standard, Advanced, Expert, one press
 each, no pop-up) and Reset to defaults (9160) under them; the open section's settings as rows on the right (list 9200), a grey help line under them for the
-focused row. A section that has nothing yet shows "Coming soon", one grey line and a Back button (9170) that returns to the sections.
+focused row. A section that has nothing yet (Music, boards 1 and 2) shows "Coming soon" in bold white, one grey line and a white Back pill (9170) that returns to the
+sections, straight on the black page as the boards draw it. A page that is only "Coming soon" (Games, board 5; Profiles, board 8) has no sections, Level or Reset at
+all: Back and the title at the top left, the words in the middle of the screen and a white Back pill (9180) that closes the page (sp.page = soon).
 set_page.py (Windows bootstrap) fills everything. Window properties: sp.title, sp.level (empty: no Level button, as on Live TV), sp.soon, sp.soon.line; sp.levelname and sp.resetname rename the two
 buttons (the file manager's Choose several and New folder).
 Rows carry ListItem properties: kind (heading | switch | value | action | info), on (true), dim (true: waits for a switch, drawn faded), help.
@@ -28,10 +30,14 @@ ROW_H = layout.ROW_H
 PAD = layout.PAD
 LEVEL_Y, RESET_Y = 892, 975
 HELP_H = 70
-BACK, SECTIONS, LEVEL, RESET, SETTINGS, SOON_BACK = 9001, 9100, 9150, 9160, 9200, 9170
+BACK, SECTIONS, LEVEL, RESET, SETTINGS, SOON_BACK, PAGE_BACK = 9001, 9100, 9150, 9160, 9200, 9170, 9180
 PROP = lambda key: 'Window().Property(%s)' % key
 HAS_LEVEL = '!String.IsEmpty(%s)' % PROP('sp.level')
 SOON = '!String.IsEmpty(%s)' % PROP('sp.soon')
+PAGE = '!String.IsEmpty(%s)' % PROP('sp.page')      # the whole page is Coming soon (Games, Profiles)
+NOT_PAGE = 'String.IsEmpty(%s)' % PROP('sp.page')
+NOT_SOON = 'String.IsEmpty(%s)' % PROP('sp.soon')   # written out: '!' + SOON gave Kodi a double "not"
+PILL_H = 96                                         # pill_96.png with border 48: a true capsule (border 0 stretched it into an oval)
 KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
 
 
@@ -79,43 +85,57 @@ def _pill(ident, y, inner, moves, visible='true'):
             % (ident, CAT_X, y, CAT_W, moves) + inner + '</control>')
 
 
+def white_pill(ident, x, y, w, moves):
+    """The boards' white button: white fill, black bold text; focused, a black gap then the blue ring (box-shadow 0 0 0 2px #000, 0 0 0 4px blue)."""
+    v = '<visible>Control.HasFocus(%d)</visible>' % ident
+    return (p.surface(x - 2 * RING, y - 2 * RING, w + 4 * RING, PILL_H + 4 * RING, 'pill_96.png', BLUE, 48, v) +
+            p.surface(x - RING, y - RING, w + 2 * RING, PILL_H + 2 * RING, 'pill_96.png', 'FF000000', 48, v) +
+            p.surface(x, y, w, PILL_H, 'pill_96.png', p.WHITE, 48) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />%s</control>'
+            % (ident, x, y, w, PILL_H, moves) +
+            p.label(x, y, w, PILL_H, '[B]Back[/B]', 'wd_action', 'FF000000', 'center'))
+
+
 def page():
     title = p.label(M + 78 + 24, 28, 1500, 81, '[B]$INFO[%s][/B]' % PROP('sp.title'), 'wd_page', p.WHITE, 'left', '<scroll>false</scroll>')
-    back_down = '<ondown condition="%s">%d</ondown><ondown>%d</ondown>' % (SOON, SOON_BACK, SETTINGS)
-    back = home.back(back_down, '<onright condition="%s">%d</onright><onright>%d</onright>' % (SOON, SOON_BACK, SETTINGS), '', M)
+    back_down = '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown><ondown>%d</ondown>' % (PAGE, PAGE_BACK, SOON, SOON_BACK, SETTINGS)
+    back = home.back(back_down, '<onright condition="%s">%d</onright><onright condition="%s">%d</onright><onright>%d</onright>' % (PAGE, PAGE_BACK, SOON, SOON_BACK, SETTINGS), '', M)
     right = '<onright condition="%s">%d</onright><onright>%d</onright>' % (SOON, SOON_BACK, SETTINGS)
     sections = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
-                '<onup>%d</onup><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft>%d</onleft>%s'
+                '<onup>%d</onup><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft>%d</onleft>%s<visible>%s</visible>'
                 '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-                % (SECTIONS, CAT_X, CAT_Y, CAT_W, LEVEL_Y - CAT_Y - 30, BACK, HAS_LEVEL, LEVEL, RESET, SECTIONS, right,
+                % (SECTIONS, CAT_X, CAT_Y, CAT_W, LEVEL_Y - CAT_Y - 30, BACK, HAS_LEVEL, LEVEL, RESET, SECTIONS, right, NOT_PAGE,
                    CAT_W, CAT_H, _section(False), CAT_W, CAT_H, _section(True)))
     level = _pill(LEVEL, LEVEL_Y,
                   p.label(CAT_X + 30, LEVEL_Y, 200, 71, '[B]Level[/B]', 'wd_button', p.WHITE, 'left', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.levelname')) +
                   p.label(CAT_X + 30, LEVEL_Y, CAT_W - 60, 71, '[B]$INFO[%s][/B]' % PROP('sp.levelname'), 'wd_button', p.WHITE, 'left') +
                   p.label(CAT_X + 200, LEVEL_Y, CAT_W - 230, 71, '$INFO[%s]' % PROP('sp.level'), 'wd_body', p.GREY, 'right'),
-                  '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (SECTIONS, RESET, LEVEL, right), HAS_LEVEL)
+                  '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (SECTIONS, RESET, LEVEL, right), '%s + %s' % (HAS_LEVEL, NOT_PAGE))
     reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, 71, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
                   p.label(CAT_X, RESET_Y, CAT_W, 71, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), 'wd_button', p.WHITE, 'center'),
-                  '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right))
+                  '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right), NOT_PAGE)
     settings = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
-                '<scrolltime tween="cubic" easing="out">200</scrolltime><onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>!%s</visible>'
+                '<scrolltime tween="cubic" easing="out">200</scrolltime><onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>%s + %s</visible>'
                 '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-                % (SETTINGS, LIST_X, LIST_Y, LIST_W, H - LIST_Y - HELP_H - 30, BACK, SECTIONS, SETTINGS, SOON, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
+                % (SETTINGS, LIST_X, LIST_Y, LIST_W, H - LIST_Y - HELP_H - 30, BACK, SECTIONS, SETTINGS, NOT_SOON, NOT_PAGE, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
     help_line = p.label(LIST_X + PAD, H - HELP_H - 20, LIST_W - 2 * PAD, HELP_H, '$INFO[Container(%d).ListItem.Property(help)]' % SETTINGS, 'wd_caption', p.GREY, 'left',
-                        '<visible>!%s + Control.HasFocus(%d)</visible>' % (SOON, SETTINGS))
-    soon_back_v = '<visible>Control.HasFocus(%d)</visible>' % SOON_BACK
-    bx, by = LIST_X + (LIST_W - 300) // 2, 560
-    soon = ('<control type="group"><visible>%s</visible>' % SOON +
-            p.surface(LIST_X, LIST_Y, LIST_W, 560, 'round_s.png', p.SURFACE, CARD_R) +
-            p.label(LIST_X, 300, LIST_W, 70, '[B]Coming soon[/B]', 'wd_page', p.WHITE, 'center') +
-            p.label(LIST_X, 380, LIST_W, 50, '$INFO[%s]' % PROP('sp.soon.line'), 'wd_body', p.GREY, 'center') +
-            p.surface(bx - RING, by - RING, 300 + 2 * RING, 78 + 2 * RING, 'pill_96.png', BLUE, 0, soon_back_v) +
-            p.surface(bx, by, 300, 78, 'pill_96.png', p.WHITE, 0) +
-            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>300</width><height>78</height><label></label><texturefocus /><texturenofocus />'
-            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><onclick>SetFocus(%d)</onclick></control>'
-            % (SOON_BACK, bx, by, BACK, SOON_BACK, SECTIONS, SOON_BACK, SECTIONS) +
-            p.label(bx, by, 300, 78, '[B]Back[/B]', 'wd_button', 'FF000000', 'center') + '</control>')
-    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + level + reset + settings + help_line + soon)
+                        '<visible>%s + %s + Control.HasFocus(%d)</visible>' % (NOT_SOON, NOT_PAGE, SETTINGS))
+    # A section with nothing yet (boards 1 and 2, Music): the words straight on the black page in the right-hand pane, a white Back pill 540 wide (180 on the board).
+    bx, by = LIST_X + (LIST_W - 540) // 2, 470
+    soon = ('<control type="group"><visible>%s + %s</visible>' % (SOON, NOT_PAGE) +
+            p.label(LIST_X, 300, LIST_W, 70, '[B]Coming soon[/B]', 'wd_s_title', p.WHITE, 'center') +
+            p.label(LIST_X, 384, LIST_W, 50, '$INFO[%s]' % PROP('sp.soon.line'), 'wd_body', p.GREY, 'center') +
+            white_pill(SOON_BACK, bx, by, 540, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><onclick>SetFocus(%d)</onclick>'
+                       % (BACK, SOON_BACK, SECTIONS, SOON_BACK, SECTIONS)) + '</control>')
+    # A page that is only Coming soon (board 5 Games, board 8 Profiles): no sections, Level or Reset; the words in the middle of the screen, a white Back pill 600 wide
+    # (200 on the board) that closes the page (set_page.py). Up reaches the Back at the top left.
+    px, py = (W - 600) // 2, 524
+    whole = ('<control type="group"><visible>%s</visible>' % PAGE +
+             p.label(0, 330, W, 80, '[B]Coming soon[/B]', 'wd_s_title', p.WHITE, 'center') +
+             p.label(0, 418, W, 50, '$INFO[%s]' % PROP('sp.soon.line'), 'wd_body', p.GREY, 'center') +
+             white_pill(PAGE_BACK, px, py, 600, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, PAGE_BACK, PAGE_BACK, PAGE_BACK)) +
+             '</control>')
+    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + level + reset + settings + help_line + soon + whole)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: settings page, desktop (Version 1.2 Set 2) -->\n'
             '<window><defaultcontrol always="true">%d</defaultcontrol><animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>'
             '<controls>%s</controls></window>\n' % (SETTINGS, body))

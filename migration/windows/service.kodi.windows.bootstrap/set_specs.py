@@ -357,5 +357,13 @@ def sections(spec, level):
     return [(entry[0], entry[1]) for entry in spec['sections'] if len(entry) < 3 or LEVELS.index(entry[2]) <= limit]
 
 
+def soon_page(spec):
+    """The grey line when the whole page is only Coming soon (boards 5 and 8: Games, Profiles; no sections, Level or Reset), else ''."""
+    entries = spec.get('sections') or []
+    if spec.get('level') or len(entries) != 1 or not isinstance(entries[0][1], dict):
+        return ''
+    return entries[0][1].get('soon', '')
+
+
 def next_level(level):
     return LEVELS[(LEVELS.index(level) + 1) % len(LEVELS)] if level in LEVELS else 'standard'

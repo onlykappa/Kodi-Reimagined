@@ -14,7 +14,7 @@ import playontv_ui
 import set_controls as ui
 import set_specs as specs
 
-BACK, SECTIONS, LEVEL, RESET, SETTINGS, SOON_BACK = 9001, 9100, 9150, 9160, 9200, 9170
+BACK, SECTIONS, LEVEL, RESET, SETTINGS, SOON_BACK, PAGE_BACK = 9001, 9100, 9150, 9160, 9200, 9170, 9180
 BACK_ACTIONS = (9, 10, 92)
 UP, DOWN = 3, 4
 LEVEL_KEY = 'Reimagined.SettingsLevel'
@@ -117,6 +117,13 @@ def show(key):
             self.section = 0
             self.rows = []
             self.setProperty('sp.title', spec['title'])
+            soon = specs.soon_page(spec)
+            if soon:                     # Games, Profiles (boards 5 and 8): the whole page says Coming soon, focus on its Back pill
+                self.visible, self.rows = [], []
+                self.setProperty('sp.page', 'soon')
+                self.setProperty('sp.soon.line', soon)
+                self.setFocusId(PAGE_BACK)
+                return
             self.level = xbmc.getInfoLabel('Skin.String(%s)' % LEVEL_KEY) or 'standard'
             if self.level not in specs.LEVELS:
                 self.level = 'standard'
@@ -254,7 +261,7 @@ def show(key):
 
         # --- presses -----------------------------------------------------------------
         def onClick(self, ident):
-            if ident == BACK:
+            if ident in (BACK, PAGE_BACK):
                 self.close()
             elif ident == SECTIONS:
                 self.open_section(self.getControl(SECTIONS).getSelectedPosition())

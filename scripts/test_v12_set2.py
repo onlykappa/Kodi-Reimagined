@@ -275,5 +275,64 @@ class LiveTV(unittest.TestCase):
         self.assertEqual(settings.RIGHT_ORDER[-2:], ('Live TV', 'Games'))
 
 
+
+class ComingSoonPages(unittest.TestCase):
+    """Boards 5 (Games) and 8 (Profiles): no section list, no Level or Reset, no grey card; bold white Coming soon, a grey line and the white Back pill.
+    Boards 1 and 2 (Music): a section of the normal page, the words straight on the page with the same white pill."""
+
+    def setUp(self):
+        self.xml = setpage.page()
+        self.root = ET.fromstring(self.xml.split('\n', 2)[2])
+        self.byid = {c.get('id'): c for c in self.root.iter('control') if c.get('id')}
+
+    def shown_on_a_soon_page(self, control):
+        """False when the control, or a group around it, is hidden while sp.page is set."""
+        parents = {c: p for p in self.root.iter() for c in p}
+        node = control
+        while node is not None:
+            if re.search(r'(?<!!)' + re.escape(setpage.NOT_PAGE), node.findtext('visible') or ''):
+                return False
+            node = parents.get(node)
+        return True
+
+    def test_games_and_profiles_are_whole_soon_pages_and_music_is_a_section(self):
+        self.assertEqual(specs.soon_page(specs.PAGES['games']), 'Games will arrive in a later update.')
+        self.assertEqual(specs.soon_page(specs.PAGES['profiles']), 'Profiles will arrive in a later update.')
+        for key in ('player', 'media', 'livetv', 'services', 'sysinfo'):
+            self.assertEqual(specs.soon_page(specs.PAGES[key]), '', key)
+        self.assertIn(('Music', specs.MUSIC_SOON), specs.PLAYER['sections'])
+        self.assertIn(('Music', specs.MUSIC_SOON), specs.MEDIA['sections'])
+
+    def test_no_section_list_and_no_level_or_reset_on_a_soon_page(self):
+        for ident in (setpage.SECTIONS, setpage.LEVEL, setpage.RESET, setpage.SETTINGS, setpage.SOON_BACK):
+            self.assertFalse(self.shown_on_a_soon_page(self.byid[str(ident)]), ident)
+        self.assertTrue(self.shown_on_a_soon_page(self.byid[str(setpage.PAGE_BACK)]))
+
+    def test_no_grey_card_and_white_capsule_pills(self):
+        for group in self.root.iter('control'):
+            visible = group.findtext('visible') or ''
+            if group.get('type') == 'group' and (setpage.SOON in visible or visible == setpage.PAGE):
+                textures = [i.findtext('texture') for i in group.iter('control') if i.get('type') == 'image']
+                self.assertFalse([x for x in textures if 'round_s' in x])               # no card panel behind the words
+                pills = [i.find('texture') for i in group.iter('control') if i.get('type') == 'image' and 'pill_96' in i.findtext('texture')]
+                self.assertTrue(pills)
+                self.assertTrue(all(x.get('border') == '48' for x in pills))           # a capsule, not a stretched oval
+                self.assertIn('FFFFFFFF', [x.get('colordiffuse') for x in pills])
+        self.assertIn('[B]Coming soon[/B]', self.xml)
+        self.assertNotIn('!!', self.xml)                                                 # no double "not" in a condition
+        checked = [g.findtext('visible') for g in self.root.iter('control') if g.get('type') == 'group' and setpage.PAGE in (g.findtext('visible') or '')]
+        self.assertIn(setpage.PAGE, checked)
+
+    def test_focus_moves(self):
+        nav = lambda ident, tag: [(m.get('condition'), m.text) for m in self.byid[str(ident)].findall(tag)]
+        self.assertEqual(nav(setpage.PAGE_BACK, 'onup'), [(None, str(setpage.BACK))])               # Up reaches Back at the top left
+        self.assertEqual(nav(setpage.BACK, 'ondown')[0], (setpage.PAGE, str(setpage.PAGE_BACK)))
+        self.assertEqual(nav(setpage.SOON_BACK, 'onleft'), [(None, str(setpage.SECTIONS))])         # Music: Left goes to the sections
+        code = (BOOT / 'set_page.py').read_text(encoding='utf-8')
+        self.assertIn('self.setFocusId(PAGE_BACK)', code)                                            # focus starts on Back
+        self.assertIn('if ident in (BACK, PAGE_BACK):', code)                                        # Enter returns to Settings
+        self.assertEqual(set_page.PAGE_BACK, setpage.PAGE_BACK)
+
+
 if __name__ == '__main__':
     unittest.main()
