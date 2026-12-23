@@ -952,3 +952,8 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Platform boundary:** Android gets its own start-up adapter, as Windows has (`migration/windows`, Windows owner direction of 2026-12-09). Android-only code lives in `migration/android` and `scripts/android_*.py`. A shared change that Android needs (for example a skin condition that today reads only `System.Platform.IOS`) is a separate, reviewed change, checked on the iPhone before it ships.
 - **Base:** `migration/android/foundation.json` pins the 1.1 commit and the official Kodi 21.3 APKs. Version 1.1 is not merged into `main`; the rig checks out the pinned commit by itself.
 - **Not decided:** the package name and signing key of a real Android app, whether landscape video needs native Kodi changes, and how P2P runs on Android. See [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md).
+
+## DEC-AND-002: Android gets debrid, Live TV and Sports first; P2P is separate, later development (owner, 2026-12-23)
+
+- **Owner:** "p2p can be a different development and it can be in development id rather have normal debrid and live tv and sports working first before p2p".
+- **What it means:** P2P is not part of the first Android milestone (ANDROID-ROADMAP A4) and does not block a test APK. Until it is built, the Android app labels P2P "in development" and does not start peer streams or downloads, including the signed-out fallback of DEC-106.

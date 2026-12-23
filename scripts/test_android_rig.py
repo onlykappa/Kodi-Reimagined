@@ -3,6 +3,7 @@ import struct
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
@@ -25,6 +26,29 @@ class Upright(unittest.TestCase):
     def test_another_attribute_with_the_same_value_is_left_alone(self):
         data = manifest([6], attribute=0x0101001d)
         self.assertEqual(rig.upright(data), (data, 0))
+
+
+class Launch(unittest.TestCase):
+    def fake(self, pids):
+        calls, pids = [], iter(pids)
+
+        def adb(*args, **_):
+            calls.append(args)
+            return next(pids, b'') if args[1] == 'pidof' else b'reply'
+        return calls, adb
+
+    def test_a_lost_start_is_sent_again_and_counted(self):
+        calls, adb = self.fake([b''] * 1 + [b'123'])
+        with mock.patch.object(rig, 'adb', adb), mock.patch.object(rig.time, 'sleep'), \
+                mock.patch.object(rig.time, 'monotonic', side_effect=[0, 1, 99, 100, 101]):
+            self.assertEqual(rig.launch(), (2, ['reply', 'reply']))
+        self.assertEqual(sum('am start' in str(c) for c in calls), 2)
+
+    def test_a_kodi_that_dies_is_a_failure_at_once(self):
+        _, adb = self.fake([b'123', b''])
+        with mock.patch.object(rig, 'adb', adb), mock.patch.object(rig, 'rpc', side_effect=AssertionError):
+            with self.assertRaises(rig.Died):
+                rig.start({}, 'first')
 
 
 class Foundation(unittest.TestCase):

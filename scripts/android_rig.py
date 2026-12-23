@@ -126,21 +126,48 @@ def rpc(method, params=None):
                     return value['result']
 
 
+class Died(Exception):
+    """Not worth waiting for."""
+
+
 def wait(action, seconds, what):
     end, last = time.monotonic() + seconds, None
     while time.monotonic() < end:
         try:
             return action()
+        except Died:
+            raise
         except Exception as error:
             last = error
             time.sleep(2)
     raise RuntimeError('%s: nothing after %d s (%s)' % (what, seconds, last))
 
 
-def start():
-    adb('shell', 'am', 'start', '-n', PACKAGE + '/.Splash')
+def launch(tries=4, seconds=15):
+    """Send the start and see the process appear. Run 51467127695 (Android 11): the only `am start`, sent right after the install, left no
+    launch in logcat and its reply was thrown away. Only a launch that produced no process is sent again; a Kodi that dies is a failure."""
+    replies = []
+    for attempt in range(1, tries + 1):
+        replies.append(adb('shell', 'am start -n %s/.Splash 2>&1' % PACKAGE, check=False).decode(errors='replace').strip()[-200:])
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if adb('shell', 'pidof', PACKAGE, check=False).strip():
+                return attempt, replies
+            time.sleep(0.5)
+    raise RuntimeError('Kodi process never appeared: %s' % replies)
+
+
+def start(result, name):
+    attempt, replies = launch()
+    if attempt > 1:
+        result[name + '_launch_retries'] = replies
     adb('forward', 'tcp:9090', 'tcp:9090')
-    return wait(lambda: rpc('Application.GetProperties', {'properties': ['version']}), 150, 'Kodi start')
+
+    def ready():
+        if not adb('shell', 'pidof', PACKAGE, check=False).strip():
+            raise Died('Kodi started and then died')
+        return rpc('Application.GetProperties', {'properties': ['version']})
+    return wait(ready, 150, 'Kodi start')
 
 
 def shot(folder, name):
@@ -188,7 +215,7 @@ def run(abi, upright_copy, source):
         adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed', check=False)   # Android 14 covered Kodi with 'Viewing full screen'
         adb('shell', 'appops', 'set', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow', check=False)
         began = time.monotonic()
-        result['application'] = start()
+        result['application'] = start(result, 'first')
         result['first_start_seconds'] = round(time.monotonic() - began, 1)
         time.sleep(8)
         result['screenshot_size'] = shot(folder, 'first-start.png')
@@ -200,7 +227,7 @@ def run(abi, upright_copy, source):
                         ignore=shutil.ignore_patterns('__pycache__'))
         install_addons(staged)
         began = time.monotonic()
-        start()
+        start(result, 'second')
         result['second_start_seconds'] = round(time.monotonic() - began, 1)
         for addon in ('service.kodi.ios.bootstrap', 'script.kodi.android.probe'):
             wait(lambda: rpc('Addons.SetAddonEnabled', {'addonid': addon, 'enabled': True}), 30, 'enable ' + addon)
@@ -216,7 +243,7 @@ def run(abi, upright_copy, source):
         except Exception:
             pass
     (folder / 'kodi.log').write_bytes(adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False) or adb('shell', 'cat', DATA + '/temp/kodi.log', check=False))
-    (folder / 'logcat.txt').write_bytes(adb('logcat', '-d', '-t', '3000', check=False))
+    (folder / 'logcat.txt').write_bytes(adb('logcat', '-d', check=False))
     (folder / 'result.json').write_text(json.dumps(result, indent=1))
     print(json.dumps(result, indent=1))
     return 0 if result['passed'] else 1

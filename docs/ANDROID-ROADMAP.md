@@ -4,6 +4,8 @@
 
 **Goal:** an installable Android APK of Kodi Reimagined Version 1.1 that shows the iPhone's portrait pages. No page is redesigned for Android.
 
+**Order of work (owner, 2026-12-23, DEC-AND-002):** debrid streaming and downloading, Live TV and Sports work first. P2P is separate, later development and shows as "in development" until then.
+
 **Evidence so far: the Android emulator rig only.** Nothing has run on a real Android phone, and no customized APK exists. Never merge, release or publish an Android build without the owner's explicit approval (AGENTS.md).
 
 ## Where we are
@@ -16,7 +18,7 @@
 | Kodi | Official Kodi 21.3 for Android: arm64-v8a, armeabi-v7a and x86 APKs, SHA-256 pinned and checked against Kodi's published hashes. Minimum SDK 21, target SDK 34. Package `org.xbmc.kodi`. |
 | This branch | Sits on `main`'s code. 1.1 is **not** merged into it: the rig checks out the pinned commit separately. A trial merge of 1.1 into `main` conflicts in 10 files, including `default.py` and `own_play.py`. PR #129 (Version 1 to `main`) is still open. |
 
-### Rig results (GitHub Actions run 51466376635, 2026-12-23)
+### Rig results (GitHub Actions runs 51466376635 and 51467127695, 2026-12-23)
 
 | | Android 11, landscape | Android 11, portrait copy | Android 14, arm64, portrait copy |
 | --- | --- | --- | --- |
@@ -24,10 +26,10 @@
 | Kodi's window | 2204 x 1080 | **1080 x 2195, upright, full screen** | **1080 x 2204, upright, full screen** |
 | Python | 3.11.7 | 3.11.7 | 3.11.7 |
 | OpenSSL / SQLite / `fcntl` | 1.1.1w / 3.39.4 / yes | Same | Same |
-| HTTPS from Kodi's Python | 200 | Connection refused (emulator network; not repeated yet) | 200 |
+| HTTPS from Kodi's Python | 200 | Refused once, 200 on the rerun | 200 |
 | **Shared 1.1 modules that import** | **382 of 382** | **382 of 382** | **382 of 382** |
 | Run a program from Kodi's own files | No (Permission denied) | No | No |
-| Load a library Kodi copied itself | Not tried: the probe found no library to copy. Fixed in `a5a8eeb`; see the next run. | Same | Same |
+| Load a library Kodi copied itself | Not tested: Kodi was never launched in the rerun | Yes | Yes |
 
 Notes:
 
@@ -35,13 +37,15 @@ Notes:
 - On the portrait screen, Kodi draws a little less than the full 2340 pixels: it leaves out the top band (status bar and camera cut-out).
 - Stock Estuary on the portrait copy is a 16:9 skin squeezed into an upright window, with narrow text. That is expected: the iPhone pages bring their own portrait canvas (see A1).
 - Android 14 covered the first screenshots with its one-time "Viewing full screen" notice. The rig now turns that notice off.
+- Start times are from the first run. In the rerun the two portrait jobs passed (first start 10.1 s and 10.3 s) and the landscape job failed: Android's log holds no launch of Kodi at all after the rig's single start command, and the rig had thrown the reply away. Why it was lost is not known. The rig now checks that the process appears, sends a lost start again and records it.
+- The library test copied `libc++_shared.so`, which Kodi had already loaded. The probe now also checks that the copy itself is what got mapped; until that has run, read "Yes" as likely, not proven.
 - The arm64 job runs through the x86_64 image's ARM translation. It proves the arm64 APK starts and runs Python, not its speed.
 
 ### Findings from the source
 
 - **Portrait.** Stock Kodi locks both activities to landscape, so a portrait app needs a repackaged APK; the rig's manifest change shows this works.
   - Kodi takes the window size at start, which is why the upright window works.
-  - Kodi does not handle rotation later. `XBMCApp.cpp` `onResizeWindow` is "fixed in fullscreen landscape mode". So turning to landscape for video probably needs native work. See A4.
+  - Kodi does not handle rotation later. `XBMCApp.cpp` `onResizeWindow` is "fixed in fullscreen landscape mode". So turning to landscape for video probably needs native work. See A5.
 - **The portrait canvas.** The pages are drawn on 1080 x 2090, labelled `1080:2090`, with a `9:16` fallback (`portrait.py`). Kodi picks the canvas by that label's ratio.
   - The Android emulators give 0.49 (1080 / 2204). The iPhone 16 Pro's safe area gives 0.517.
   - So Android would draw the pages about 5 % taller unless it gets its own canvas label. Check this in A1 before changing anything.
@@ -56,7 +60,7 @@ Notes:
 - **Video add-ons.** `inputstream.adaptive` 21.5.25 and `inputstream.ffmpegdirect` 21.3.8 exist for Android on Kodi's mirror. The APK does not include them.
 - **P2P.**
   - Elementum 0.1.119 has Android builds for arm64, arm, x86 and x64, each with a program and a `.so`.
-  - The rig shows that Android refuses to run a program Kodi wrote itself, as expected for target SDK 29 and later. So the program route is closed, and the `.so` route depends on the library-load result.
+  - The rig shows that Android refuses to run a program Kodi wrote itself, as expected for target SDK 29 and later. So the program route is closed. The `.so` route looks open (a copied library loads), but no Elementum file has been tried.
   - `vpn_check.py` is Windows-only, so Android needs its own VPN check.
 
 ## Phases
@@ -71,7 +75,7 @@ Each phase ends with evidence of the class it names. An emulator result never st
 - Host tests: `scripts/test_android_rig.py`.
 - Results above.
 
-Left over: the library-load result, and a second HTTPS check on Android 11 portrait.
+Left over: a green run of all three jobs with the launch check and the stricter library test.
 
 ### A1. The iPhone pages on the Android rig
 
@@ -116,7 +120,23 @@ Left over: the library-load result, and a second HTTPS check on Android 11 portr
 
 **Done when:** an APK built by the workflow installs on a test phone and the owner has reported the first start.
 
-### A4. Video in landscape
+### A4. Debrid, Live TV and Sports: the first real milestone
+
+**Evidence: rig, then phone.**
+
+In this order:
+
+1. **Streaming with AllDebrid or TorBox:** sign in, the quality picker, play, resume. The rig uses fixtures, never a real account; the real account test is the owner's, on a phone.
+2. **Live TV:** the built-in channels and the owner's own playlist. No account needed, so the rig can test it for real. Add the pinned Android builds of `inputstream.adaptive` 21.5.25 and `inputstream.ffmpegdirect` 21.3.8, and check one HLS and one MPEG-TS stream.
+3. **Sports:** schedule, scores, opening a game.
+4. **Downloading** to Google Drive, and Library status.
+5. **Updates:** an updater that reads Android release tags (named like `android-N`). Untested until a second test APK exists.
+
+**P2P stays off.** Version 1.1 can fall back to peers when no debrid service is signed in (DEC-106). On Android that path is closed, and the app says P2P is in development.
+
+**Done when:** the owner has streamed one title through a debrid service, watched one Live TV channel and opened one game on an Android phone.
+
+### A5. Video in landscape
 
 **Evidence: rig, then phone.**
 
@@ -128,37 +148,29 @@ The pages are portrait. Video should fill the screen sideways, as on the iPhone.
 
 Spike (b) on the rig first. The owner chooses.
 
-### A5. Version 1.1 features on Android
-
-**Evidence: rig, then phone.**
-
-- **Streaming and downloading with AllDebrid or TorBox.** Sign in, quality picker, own downloads to Drive, Library status.
-- **Live TV and Sports.** Add the pinned Android builds of `inputstream.adaptive` 21.5.25 and `inputstream.ffmpegdirect` 21.3.8. Check one HLS stream and one MPEG-TS stream on the rig, then on the phone.
-- **Updates.** An updater that reads the Android release tags, named like `android-N`, matching `build-N` and `windows-N`. Untested until a second test APK exists.
-
-### A6. P2P on Android
-
-**Evidence: rig, then phone.**
-
-1. **Engine.** Use the library-load result from A0.
-   - If a copied `.so` loads, try Elementum's Android `.so` the same way.
-   - If not, the `.so` has to sit in the APK's own native library folder, which A3's packaging can do.
-2. **VPN check.** Android's own check, from inside Kodi's Python. Find out what Android lets an app see (network interfaces, routes) before choosing. The Windows rule stays: the engine starts only while a VPN carries the traffic.
-3. **Phone test** over a real VPN app.
-
-### A7. Matching the iPhone app, and release
+### A6. Matching the iPhone app, and release
 
 - Everything the iPhone has that Android can have: AirPlay stays Apple-only; Google Cast is a separate decision.
 - Performance on a low-end phone.
 - Store questions: sideload only, or a store.
 - Release only with the owner's explicit approval.
 
+## Separate track: P2P on Android (in development, after A4)
+
+**Evidence: rig, then phone.**
+
+1. **Engine.** Start from the library-load result in A0.
+   - If a copied `.so` loads, try Elementum's Android `.so` the same way.
+   - If not, the `.so` has to sit in the APK's own native library folder, which A3's packaging can do.
+2. **VPN check.** Android's own check, from inside Kodi's Python. Find out what Android lets an app see (network interfaces, routes) before choosing. The Windows rule stays: the engine starts only while a VPN carries the traffic.
+3. **Phone test** over a real VPN app.
+
 ## Estimate
 
 From the previous session's look at the source:
 
 - 4/10 difficulty for a first installable APK (A1–A3).
-- 7/10 to match the iPhone app (A4–A6). Most of that is landscape video and P2P.
+- 7/10 to match the iPhone app. Most of that is landscape video and P2P, which now come after debrid, Live TV and Sports.
 
 ## Owner questions (no answer needed before A1)
 
@@ -169,5 +181,5 @@ From the previous session's look at the source:
 
 ## Next
 
-1. Read the library-load result from the rerun of `a5a8eeb`, and repeat the Android 11 portrait HTTPS check.
+1. A green rig run on all three emulators with the launch check.
 2. Start A1: the rig payload and the Android start-up adapter.

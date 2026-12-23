@@ -44,7 +44,9 @@ def native(kind):
     target = os.path.join(folder, 'libprobe.so')
     shutil.copyfile(source, target)
     ctypes.CDLL(target)
-    return {'loaded': True, 'copied_from': source, 'loaded_libraries_below_data': on_disk[:12]}
+    # dlopen could have answered with the copy already in memory: only our own path in the process map counts
+    mapped = target in open('/proc/self/maps').read() or os.path.realpath(target) in open('/proc/self/maps').read()
+    return {'loaded': mapped, 'copied_from': source, 'loaded_libraries_below_data': on_disk[:12]}
 
 
 def modules():
@@ -68,7 +70,7 @@ check('ssl', lambda: __import__('ssl').OPENSSL_VERSION)
 check('sqlite', lambda: __import__('sqlite3').sqlite_version)
 check('fcntl', lambda: bool(__import__('fcntl').flock))
 check('home', lambda: xbmcvfs.translatePath('special://home/'))
-check('https', lambda: __import__('urllib.request').request.urlopen('https://api.github.com/zen', timeout=15).status)
+check('https', lambda: __import__('urllib.request').request.urlopen('https://github.com/robots.txt', timeout=15).status)
 check('exec_system_file', lambda: subprocess.run(['/system/bin/toybox', 'true'], timeout=10).returncode)
 check('exec_own_file', lambda: native('exec'))
 check('load_own_library', lambda: native('load'))
