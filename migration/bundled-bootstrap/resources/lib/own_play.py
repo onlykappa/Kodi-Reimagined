@@ -473,7 +473,7 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
         threading.Thread(target=fetch, daemon=True).start()
 
     def choose(ranked):
-        cards = stream_quality.model(ranked, fit() if callable(fit) else fit, values.get('type') == 'episode')
+        cards = stream_quality.model(ranked, fit() if callable(fit) else fit, values.get('type') == 'episode', values)
         if auto:       # board 1: the same card opens at once and says it is picking; Best match plays (no tap needed) and the best fit's box shows the spinner
             sheet = state['sheet']
             if sheet is None:
@@ -506,13 +506,13 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
         if sheet is not None:       # opened early: the real boxes replace the greyed ones
             art, meta = page_art(values, cached_only=True)
             sheet.fill(cards, art, meta)
-            seeders_later(sheet, ranked, lambda: stream_quality.model(ranked, fit() if callable(fit) else fit, values.get('type') == 'episode'))
+            seeders_later(sheet, ranked, lambda: stream_quality.model(ranked, fit() if callable(fit) else fit, values.get('type') == 'episode', values))
             answer = sheet.wait()
         else:
             art, meta = page_art(values)
             sheet = (sheet_factory or stream_quality.Sheet)(cards, str(values.get('title') or ''), stream_quality.sub_line(values), art, meta=meta, **extra)
             state['sheet'] = sheet
-            seeders_later(sheet, ranked, lambda: stream_quality.model(ranked, fit() if callable(fit) else fit, values.get('type') == 'episode'))
+            seeders_later(sheet, ranked, lambda: stream_quality.model(ranked, fit() if callable(fit) else fit, values.get('type') == 'episode', values))
             answer = sheet.ask()
         own_pipeline.line(log, 'quality sheet answer=%s' % (answer or 'cancel'))
         if answer:

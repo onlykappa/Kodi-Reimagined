@@ -42,7 +42,7 @@ def downloadable(ranked):
     return [item for item in ranked if _hash(item)]
 
 
-def pick_for(ranked, wanted, episode=False):
+def pick_for(ranked, wanted, episode=False, film=None):
     """-> (item, bucket, dropped). The best row of the wanted quality; when it has none, the best row of any quality (dropped=True). The row is the one the quality card showed:
     for an episode a single file beats a season pack (stream_quality.model), so the file that downloads weighs what the box said."""
     rows = downloadable(ranked)
@@ -52,7 +52,7 @@ def pick_for(ranked, wanted, episode=False):
         mine = [i for i in rows if own_pipeline.bucket_of(i.get('quality')) == wanted]
         if mine:
             import stream_quality
-            return next((i for i in mine if not stream_quality.is_pack(i, episode)), mine[0]), wanted, False
+            return next((i for i in mine if not stream_quality.is_pack(i, episode, film)), mine[0]), wanted, False
     return rows[0], own_pipeline.bucket_of(rows[0].get('quality')), bool(wanted)
 
 
@@ -102,7 +102,7 @@ def run(request, search_fn, pool, queue_fn, choose=None, cancel=None, clock=time
         return Outcome(CANCELED)
     if cancel and cancel():
         return Outcome(CANCELED)
-    item, bucket, dropped = pick_for(ranked, wanted, (request or {}).get('media_type') == 'episode')
+    item, bucket, dropped = pick_for(ranked, wanted, (request or {}).get('media_type') == 'episode', request)
     if item is None:
         own_pipeline.line(log, 'download result=none why=no_torrent')
         return Outcome(NONE, why='no_torrent')

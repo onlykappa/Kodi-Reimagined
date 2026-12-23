@@ -84,10 +84,11 @@ YEAR = re.compile(r'(?<![A-Za-z0-9])((?:19|20)\d\d)(?![A-Za-z0-9])')
 CAP_GB = {'sd': 6.0, '720p': 15.0, '1080p': 40.0}      # no single film file is heavier than this at that quality; 4K has no ceiling
 
 
-def is_pack(item, episode=False):
+def is_pack(item, episode=False, film=None):
     """True for a source whose size is more than the one thing asked for. For an episode: a season pack (S01, Season 1, Complete Series) that names no single episode, and, on an
     episode's card, a name that names no episode at all (no S01E02 or 1x02), whose size is the whole torrent's. For a film: a collection (Collection, Trilogy, a year range, two
-    release years) or a file heavier than any one film is at that quality (Night of the Living Dead's 62 GB SD)."""
+    release years) or a file heavier than any one film is at that quality (Night of the Living Dead's 62 GB SD). `film` is the request ({'title', 'year'}): a year in the film's own
+    title (Blade Runner 2049, 1917, 2012) or its release year is not a second film's."""
     name = str((item or {}).get('name') or '')
     if SINGLE.search(name):
         return False
@@ -95,10 +96,19 @@ def is_pack(item, episode=False):
         return True
     if episode:
         return bool(name)
-    if MOVIE_PACK.search(name) or len(set(YEAR.findall(name))) > 1:
+    if MOVIE_PACK.search(name) or extra_years(name, film):
         return True
     cap = CAP_GB.get(own_pipeline.bucket_of((item or {}).get('quality')))
     return bool(cap and own_pipeline.size_gb(item or {}) > cap)
+
+
+def extra_years(name, film=None):
+    """True when a film's source names years beyond the film's own: with the request, any year that is not in its title or its release year; without it, two different years."""
+    years = set(YEAR.findall(name))
+    if not film:
+        return len(years) > 1
+    own = set(YEAR.findall(str(film.get('title') or ''))) | set(YEAR.findall(str(film.get('year') or '')))
+    return len(years) > 1 and bool(years - own)
 
 
 def pack_word(item, episode=False):
@@ -106,14 +116,14 @@ def pack_word(item, episode=False):
     return 'Season pack' if episode or PACK.search(str((item or {}).get('name') or '')) else 'Collection'
 
 
-def model(ranked, fit=None, episode=False):
+def model(ranked, fit=None, episode=False, film=None):
     """-> [{key, label, found, size, tag, kind, line}] for the four qualities, in order. `ranked` is the pipeline's automatic order, so the first row is what Best match
     would play: its quality carries BEST FIT. A quality with nothing found stays in
     its place, greyed (found False)."""
     best = {}
     for item in ranked:
         key = own_pipeline.bucket_of(item.get('quality'))
-        if key not in best or (is_pack(best[key], episode) and not is_pack(item, episode)):      # a single file beats a pack: the card's size is what this download weighs
+        if key not in best or (is_pack(best[key], episode, film) and not is_pack(item, episode, film)):      # a single file beats a pack: the card's size is what this download weighs
             best[key] = item
     top = own_pipeline.bucket_of(ranked[0].get('quality')) if ranked else None
     found = [k for k in BUCKETS if k in best]
@@ -124,7 +134,7 @@ def model(ranked, fit=None, episode=False):
         card = {'key': key, 'label': label(key), 'found': item is not None, 'size': '', 'tag': '', 'kind': '', 'line': '', 'top': item is not None and key == top, 'seeders': '', 'tone': ''}
         if item is not None:
             card['size'] = gb_text(own_pipeline.size_gb(item))
-            if card['size'] and is_pack(item, episode):
+            if card['size'] and is_pack(item, episode, film):
                 card['size'] = pack_word(item, episode) + ' \u00b7 ' + card['size']     # a whole season's or collection's weight is never shown as one episode's or film's
             card['seeders'], card['tone'] = seeders_text(item)
             if key == top:        # no MAY BUFFER pill (owner, DEC-102: not in the mockup); the ranking already keeps a too-heavy quality from leading

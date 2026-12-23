@@ -53,6 +53,9 @@ class PickMatchesTheCard(unittest.TestCase):
         self.assertIs(d.pick_for([collection, film], 'sd', False)[0], film)
         self.assertIs(d.pick_for([heavy, film], 'sd', False)[0], film)
         self.assertIs(d.pick_for([collection], 'sd', False)[0], collection)      # only a collection: still what there is
+        blade = dict(row('d', 'sd', 2.2), name='Blade.Runner.2049.2017.480p')
+        other = dict(row('e', 'sd', 1.4), name='Blade.Runner.2049.2017.480p.x265')
+        self.assertIs(d.pick_for([blade, other], 'sd', False, {'title': 'Blade Runner 2049', 'year': '2017'})[0], blade)      # its title's year is not a second film
 
 
 class SeasonCardSizes(unittest.TestCase):

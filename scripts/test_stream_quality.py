@@ -55,6 +55,18 @@ class Cards(unittest.TestCase):
         self.assertFalse(q.is_pack(dict(row('e', '4k', 70), name='Dune.2021.2160p.UHD.Remux')))      # 4K has no ceiling
         self.assertFalse(q.is_pack(dict(row('f', '1080p', 30), name='Charade.1963.1080p.Remux')))
 
+    def test_a_year_in_the_films_own_title_is_not_a_second_film(self):
+        for title, year, name in (('Blade Runner 2049', '2017', 'Blade.Runner.2049.2017.1080p.BluRay'), ('1917', '2019', '1917.2019.1080p.WEB-DL'),
+                                  ('2001: A Space Odyssey', '1968', '2001.A.Space.Odyssey.1968.1080p'), ('2012', '2009', '2012.2009.1080p.BluRay')):
+            film = {'title': title, 'year': year}
+            item = dict(row('a', '1080p', 9), name=name)
+            self.assertFalse(q.is_pack(item, False, film), name)
+            self.assertEqual(next(c for c in q.model(ranked([item]), None, False, film) if c['key'] == '1080p')['size'], '9.0 GB')
+        night = {'title': 'Night of the Living Dead', 'year': '1968'}
+        self.assertTrue(q.is_pack({'name': 'Night.of.the.Living.Dead.1968.1990.1080p'}, False, night))      # another year than its own: two films
+        self.assertTrue(q.is_pack({'name': 'Blade.Runner.1982.2049.2017.1080p'}, False, {'title': 'Blade Runner 2049', 'year': '2017'}))
+        self.assertTrue(q.is_pack({'name': 'Alien.1979.2003.Directors.Cut'}))      # no request: two different years still read as a collection
+
     def test_an_episode_card_never_shows_a_torrent_that_names_no_episode_as_one_file(self):
         loose = dict(row('a', 'sd', 5), name='Breaking Bad 480p DVDRip')
         single = dict(row('b', '1080p', 1.1), name='Breaking.Bad.S01E01.1080p')
