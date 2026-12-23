@@ -1984,6 +1984,68 @@ class RoundedCards(unittest.TestCase):
         self.assertNotIn("'Folder  ›'", code)
 
 
+class EventsPage(unittest.TestCase):
+    """Board settings-10 screens 3-7: What happened lately, the app's message history in plain words (ui/eventspage.py, events_page.py)."""
+
+    def setUp(self):
+        self.ui = load('v12_eventspage', 'migration/windows/ui/eventspage.py')
+        import events_page
+        self.ep = events_page
+
+    def test_dots_follow_what_happened(self):
+        dot = self.ep.dot_for
+        self.assertEqual([dot({'kind': 'problem', 'title': 'Play on TV did not start'}), dot({'kind': 'problem', 'title': 'Sign-in needed'}),
+                          dot({'kind': 'update', 'title': 'Add-on updated'}), dot({'kind': 'download', 'title': 'Copy finished'}), dot({'kind': 'info', 'title': 'App started'})],
+                         ['red', 'yellow', 'green', 'green', 'grey'])
+
+    def test_times_say_today_yesterday_or_the_day(self):
+        now = time.mktime((2026, 12, 23, 20, 0, 0, 0, 0, -1))
+        at = lambda d, h, m: time.mktime((2026, 12, d, h, m, 0, 0, 0, -1))
+        self.assertEqual(self.ep.when_words(at(23, 18, 40), now), '18:40')
+        self.assertEqual(self.ep.when_words(at(22, 9, 5), now), 'Yesterday')
+        self.assertEqual(self.ep.when_words(at(12, 9, 5), now), '12 Dec')
+        self.assertEqual(self.ep.when_words(at(23, 18, 40), now, True), 'Today 18:40')
+        self.assertEqual(self.ep.when_words(at(22, 9, 5), now, True), 'Yesterday 09:05')
+
+    def test_entries_filter_and_explain(self):
+        items = [{'kind': 'problem', 'title': 'Sign-in needed', 'text': 'Premiumize', 'time': 1}, {'kind': 'info', 'title': 'App started', 'text': 'Version 1.2', 'time': 2}]
+        explain = lambda item: {'title': item['title'], 'line': item['text'], 'safe': 'Nothing to do.', 'fixes': [('Open Accounts', 'x', 'accounts')]}
+        everything = self.ep.entries(items, False, explain, now=3)
+        self.assertEqual([e['title'] for e in everything], ['Sign-in needed', 'App started'])
+        only = self.ep.entries(items, True, explain, now=3)
+        self.assertEqual([(e['title'], e['index'], e['fixlabel'], e['action']) for e in only], [('Sign-in needed', 0, 'Open Accounts', 'accounts')])
+        self.assertEqual(self.ep.entries([], False), [])
+
+    def test_the_page_has_every_screen_and_every_move_lands_on_a_control(self):
+        xml = self.ui.page()
+        root = ET.fromstring(xml.split('\n', 2)[2])
+        have = {int(c.get('id')) for c in root.iter('control') if c.get('id')}
+        for ident in (self.ui.BACK, self.ui.LIST, self.ui.ONLY, self.ui.CLEAR_ALL, self.ui.FIX, self.ui.CLOSE, self.ui.CLEAR, self.ui.CANCEL, self.ui.EMPTY_BACK):
+            self.assertIn(ident, have)
+        for tag in ('onup', 'ondown', 'onleft', 'onright'):
+            for node in root.iter(tag):
+                self.assertIn(int(node.text), have, (tag, node.text))
+        for mode in ('list', 'entry', 'clear', 'empty'):
+            self.assertIn('ev.mode),%s' % mode, xml)
+        self.assertIn('Nothing to show', xml)
+        self.assertIn('This cannot be undone.', xml)
+
+    def test_one_ring_on_the_list_and_cancel_is_the_safe_start(self):
+        xml = self.ui.page()
+        self.assertIn('Control.HasFocus(%d)' % self.ui.LIST, xml)
+        self.assertEqual(self.ui.CANCEL, 9241)
+        src = (BOOT / 'events_page.py').read_text(encoding='utf-8')
+        self.assertIn("'clear': CANCEL", src)
+
+    def test_it_is_the_row_of_help_and_logs(self):
+        row = next(l for l in (BOOT / 'set_specs.py').read_text(encoding='utf-8').split('\n') if "'What happened lately'" in l)
+        self.assertIn('RunScript(service.kodi.windows.bootstrap,events_page)', row)
+        self.assertNotIn('ActivateWindow(eventlog)', row)
+        self.assertIn('events_page', (BOOT / 'service.py').read_text(encoding='utf-8'))
+        self.assertIn('eventspage', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
+        self.assertIn('events_page', (ROOT / 'migration/bundled-bootstrap/resources/lib/reimagined_settings.py').read_text(encoding='utf-8'))
+
+
 class SystemInformation(unittest.TestCase):
     """Beta 2: Running for read "Busy", Version read 1.0.0 (the add-on's, not the app's) and the page had a Reset button the board lacks."""
 

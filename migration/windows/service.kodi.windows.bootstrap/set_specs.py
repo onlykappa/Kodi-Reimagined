@@ -230,7 +230,7 @@ SYSTEM = {
                     help='Needed for add-ons that are not from the official Kodi store.'),
         ]),
         ('Help and logs', [
-            A('What happened lately', 'ActivateWindow(eventlog)', help='The event log in plain words.'),
+            A('What happened lately', 'RunScript(service.kodi.windows.bootstrap,events_page)', help='The event log in plain words.'),
             A('System information', 'RunScript(service.kodi.windows.bootstrap,setpage,sysinfo)'),
         ]),
     ],

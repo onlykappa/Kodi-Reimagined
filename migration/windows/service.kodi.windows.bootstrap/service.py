@@ -1021,6 +1021,10 @@ def main(argv):
         import file_manager
         file_manager.show()   # Settings > File manager (Version 1.2 Set 2 board 9)
         return
+    if len(argv) > 1 and argv[1] == 'events_page':
+        import events_page
+        events_page.show()   # What happened lately (Version 1.2 Set 2 board 10 screens 3-7)
+        return
     if len(argv) > 1 and argv[1] == 'addons_zip':
         import addons_zip
         addons_zip.show()   # Install from zip file (board 6)
