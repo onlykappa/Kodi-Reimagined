@@ -121,7 +121,7 @@ class Hook(unittest.TestCase):
    self.assertTrue(hooks.direct_wanted())
   calls=[]
   fake_direct=types.SimpleNamespace(stream=lambda *a,**k:calls.append(k.get('health')) or 'playing')
-  mods={'xbmc':MagicMock(),'xbmcgui':MagicMock(),'elementum_download':types.SimpleNamespace(_torrent_gate=lambda:None,Canceled=Canceled),'p2p_rules':types.SimpleNamespace(stream_best=lambda *a,**k:calls.append(k.get('health')) or (CAND,'playing'),STATUS='s'),'backup_playback':MagicMock()}
+  mods={'xbmc':MagicMock(),'xbmcgui':MagicMock(),'elementum_download':types.SimpleNamespace(_torrent_gate=lambda stream=False:None,Canceled=Canceled),'p2p_rules':types.SimpleNamespace(stream_best=lambda *a,**k:calls.append(k.get('health')) or (CAND,'playing'),STATUS='s'),'backup_playback':MagicMock()}
   with patch.object(hooks,'direct_wanted',return_value=True),patch.dict(sys.modules,mods):
    self.assertTrue(hooks.dispatch(sel,cancel=lambda:False))
   self.assertEqual(len(calls),1)

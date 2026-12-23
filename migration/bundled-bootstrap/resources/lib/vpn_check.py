@@ -69,7 +69,7 @@ def assess(home, address, table, binding):
     route = next((a for a in table if a.get('default')), None)
     vpn = route if route and is_vpn(route) else next((a for a in table if is_vpn(a) and a.get('default')), None)
     in_use = vpn is not None
-    out = {'adapter': (vpn or route or {}).get('name') or '', 'home': home, 'now': address, 'checks': [], 'vpn': in_use}
+    out = {'adapter': (vpn or route or {}).get('name') or '', 'ip': (vpn or {}).get('ip') or '', 'home': home, 'now': address, 'checks': [], 'vpn': in_use}
     out['checks'].append(('VPN adapter in use' if in_use else 'No VPN adapter in use', in_use))
     if not home:
         out['checks'].append(('Home network not saved', None))

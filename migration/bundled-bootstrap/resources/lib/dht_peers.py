@@ -96,7 +96,15 @@ def lookup(info_hash, timeout=TIMEOUT, routers=ROUTERS, make_socket=None, clock=
     if len(target) != 20:
         return set()
     try:
-        sock = (make_socket or (lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM)))()
+        if make_socket is None:
+            # Sir's rule: nothing is asked of the DHT before the check of what others will see (peer_permit): no confirmed VPN and no yes from the person = no question; with a VPN the
+            # socket is bound to its address.
+            import peer_permit
+            allowed, bind = peer_permit.permit()
+            if not allowed:
+                return set()
+            make_socket = lambda: peer_permit.make_socket(bind)
+        sock = make_socket()
         sock.setblocking(False)
     except OSError:
         return set()

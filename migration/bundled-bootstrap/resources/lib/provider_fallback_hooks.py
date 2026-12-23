@@ -170,6 +170,14 @@ def direct(selected,request,cancel=None):
   return outside or button     # its Cancel button ends the wait and never moves on to another swarm
  import p2p_engine_rest,xbmc
  note=lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO)
+ # Sir, 2026-12-23: "the app MUST check what others will see BEFORE any stream is ever sent". The torrent question (and the VPN check behind it) comes first: no engine wake, no tracker
+ # scan, no DHT question until it has passed. A decline sends nothing at all. (Before this, the wake and the scans ran first and the question was asked inside stream_best.)
+ try:
+  trace.mark('p2p','gate first',home);elementum_download._torrent_gate(stream=True);trace.mark('p2p','gate passed first',home)
+ except Exception as _g:
+  if type(_g).__name__ in ('Canceled','Cancelled'):
+   trace.mark('p2p','declined before anything was sent',home);note('p2p: declined at the question; nothing was sent');return False
+  raise
  try:
   trace.mark('p2p','engine wake',home);p2p_engine_rest.wake(log=note);trace.mark('p2p','engine awake',home)       # a paused engine (after an earlier video) starts again; the first start is Elementum's own
   try:

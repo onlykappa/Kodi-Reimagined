@@ -55,9 +55,13 @@ def _resolve(host):
     return address
 
 
-def scrape_one(url, hashes, timeout, make_socket=None, clock=time.monotonic):
-    """{hash: (seeders, leechers)} from one UDP tracker, {} when it does not answer in time."""
-    sock = (make_socket or (lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM)))()
+def scrape_one(url, hashes, timeout, make_socket=None, clock=time.monotonic, bind=''):
+    """{hash: (seeders, leechers)} from one UDP tracker, {} when it does not answer in time. `bind`: the VPN adapter's address the socket must leave from."""
+    try:
+        sock = (make_socket or (lambda: __import__('peer_permit').make_socket(bind)))()
+    except OSError:
+        _WHY[url] = 'not sent: the VPN address is gone'     # the tunnel dropped: nothing leaves on another adapter
+        return {}
     _WHY[url] = 'no reply'
     try:
         host, port = _address(url)
@@ -135,10 +139,19 @@ def scan(candidates, timeout=TIMEOUT, clock=time.monotonic, scrape=scrape_one, t
     hashes = [h for h in hashes if h not in kept]
     if not hashes:
         return kept
+    bind = ''
+    if scrape is scrape_one:
+        # Sir's rule: what others will see is checked BEFORE anything is sent. Without a confirmed VPN or the person's yes, no tracker is asked (peer_permit); with a VPN the socket is
+        # bound to its address.
+        import peer_permit
+        allowed, bind = peer_permit.permit()
+        if not allowed:
+            LAST.clear()
+            return kept
     answers, lock = [], threading.Lock()
 
     def ask(url):
-        got = scrape(url, hashes, timeout)
+        got = scrape(url, hashes, timeout) if not bind else scrape(url, hashes, timeout, bind=bind)
         with lock:
             answers.append(got)
     asked_urls = list(trackers or trackers_of(candidates))
@@ -196,7 +209,7 @@ def apply(candidates, found):
 def rescue(candidates):
     """The sources the trackers saw nobody in are asked of the DHT too (dht_peers): a torrent shared only there is not dead. -> (asked, back). Never raises."""
     try:
-        import dht_peers
+        import dht_peers      # dht_peers asks peer_permit itself before it opens a socket
         return dht_peers.rescue(candidates)
     except Exception:
         return 0, 0

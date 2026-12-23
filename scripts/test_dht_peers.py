@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import dht_peers as d  # noqa: E402
+import peer_permit  # noqa: E402
+peer_permit.permit = lambda clock=None: (True, '')      # these tests are about the sockets; the permit has its own tests (test_peer_permit.py)
 
 H = 'ab' * 20
 

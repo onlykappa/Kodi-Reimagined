@@ -8,6 +8,7 @@ import vpn_hint
 
 REMEMBER = 90      # seconds a yes holds: one tap on Download reached this question twice, two seconds apart (owner log 3fcddd6f, iPhone 7)
 _approved = {}
+SHARED_STATE = 'KodiIOS.TorrentState.'   # the VPN state when that yes was said (a yes holds only while the state still does)
 SHARED = 'KodiIOS.TorrentYes.'   # ISSUE-748: each plugin call is its own script with its own module state, so a yes is also kept on the Home window
 
 HEADING = 'Download this torrent directly?'
@@ -40,6 +41,44 @@ def _shared(stream, value=None):
         return None
 
 
+def _shared_state(stream, value=None):
+    try:
+        import xbmcgui
+        window = xbmcgui.Window(10000)
+        if value is not None:
+            window.setProperty(SHARED_STATE + str(bool(stream)), value)
+            return value
+        return window.getProperty(SHARED_STATE + str(bool(stream))) or ''
+    except Exception:
+        return ''
+
+
+def _holds(approved, now):
+    """A yes said while the VPN was in state `approved` still holds when the state is the same, or is now a confirmed VPN (never less safe than when it was said)."""
+    return approved == now or now in ('tunnel', 'on')
+
+
+def _state_now(found):
+    """The VPN state right now, looked at silently on every ask, so a remembered yes never skips the check: Windows runs the real check (vpn_flow, which also ties the engine to the
+    VPN adapter); elsewhere vpn_hint's fresh answer in `found`."""
+    if os.name == 'nt':
+        import peer_permit
+        return peer_permit.look(fresh=True)['state']
+    return found.get('state') or 'unknown'
+
+
+def said_yes(clock=None):
+    """True when the person said yes to this question (stream or download) in the last REMEMBER seconds, here or in another script. Used by peer_permit."""
+    now = (clock or time.monotonic)()
+    if any(now - held[0] < REMEMBER for held in _approved.values()):
+        return True
+    for stream in (True, False):
+        said = _shared(stream)
+        if said and 0 <= time.time() - said < REMEMBER:
+            return True
+    return False
+
+
 def message(found, stream=False):
     """(text for the dialog, the button that goes on) for a vpn_hint look."""
     status, tail, yes = STATUS[found['state']]
@@ -54,13 +93,20 @@ def ask(found, dialog, log=lambda text: None, stream=False, clock=None):
         log('torrent prompt: not asked; %s' % vpn_hint.line(found))
         return True
     now = (clock or time.monotonic)()
-    if now - _approved.get(bool(stream), -1e9) < REMEMBER:
-        log('torrent prompt: not asked again; the person said yes %d s ago' % (now - _approved[bool(stream)]))
-        return True
-    said = _shared(stream)
-    if said and 0 <= time.time() - said < REMEMBER:   # owner log e2fe20d4 (iPhone 7): Download, then the same question 0.5 s later from the next script, and the second tap cancelled
-        log('torrent prompt: not asked again; the person said yes %d s ago (another script)' % (time.time() - said))
-        return True
+    current = _state_now(found)      # every time, also inside REMEMBER: the memory may skip the question, never the check
+    held = _approved.get(bool(stream))
+    if held and now - held[0] < REMEMBER:
+        if _holds(held[1], current):
+            log('torrent prompt: not asked again; the person said yes %d s ago and the VPN check is the same (%s)' % (now - held[0], current))
+            return True
+        log('torrent prompt: the VPN check changed since the yes %d s ago (%s, now %s); asking again' % (now - held[0], held[1], current))
+    else:
+        said = _shared(stream)
+        if said and 0 <= time.time() - said < REMEMBER:   # owner log e2fe20d4 (iPhone 7): Download, then the same question 0.5 s later from the next script, and the second tap cancelled
+            if _holds(_shared_state(stream), current):
+                log('torrent prompt: not asked again; the person said yes %d s ago (another script) and the VPN check is the same (%s)' % (time.time() - said, current))
+                return True
+            log('torrent prompt: the VPN check changed since the yes (another script) (now %s); asking again' % current)
     text, yes = message(found, stream)
     # On the PC the card runs the real VPN check, so the phone's hint line would only say 'cannot tell' (owner log 2026-12-20: the card said VPN on)
     log('torrent prompt: asked (%s)%s' % ('the PC card checks the VPN' if os.name == 'nt' else vpn_hint.line(found), ' to stream' if stream else ''))
@@ -78,7 +124,13 @@ def ask(found, dialog, log=lambda text: None, stream=False, clock=None):
     if answer is None:
         answer = bool(dialog.yesno(STREAM_HEADING if stream else HEADING, text, nolabel='Cancel', yeslabel=yes))
     if answer:
-        _approved[bool(stream)] = (clock or time.monotonic)()
+        _approved[bool(stream)] = ((clock or time.monotonic)(), current)
         _shared(stream, time.time())
+        _shared_state(stream, current)
+        try:
+            import peer_permit
+            peer_permit.forget()      # the next look is a new one: what the person was just asked about is what is checked
+        except Exception:
+            pass
     log('torrent prompt: %s' % (('the person chose to %s directly' % ('stream' if stream else 'download')) if answer else 'cancelled; nothing started'))
     return answer

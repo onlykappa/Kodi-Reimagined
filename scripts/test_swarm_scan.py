@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import p2p_rules  # noqa: E402
 import swarm_scan  # noqa: E402
 import ticker  # noqa: E402
+import peer_permit  # noqa: E402
+peer_permit.permit = lambda clock=None: (True, '')      # these tests are about the sockets; the permit has its own tests (test_peer_permit.py)
 
 A, B, C = 'a' * 40, 'b' * 40, 'c' * 40
 
