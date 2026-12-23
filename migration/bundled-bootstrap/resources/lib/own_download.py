@@ -148,7 +148,9 @@ def season_cards(per_episode):
     rows = {}
     for number, ranked in per_episode.items():
         seen = set()
-        for item in downloadable(ranked):
+        import stream_quality
+        # one episode's own file first, a season pack only when that is all there is (the same pick as the episode card and the download)
+        for item in sorted(downloadable(ranked), key=lambda i: stream_quality.is_pack(i, True)):
             bucket = own_pipeline.bucket_of(item.get('quality'))
             if bucket in seen:
                 continue

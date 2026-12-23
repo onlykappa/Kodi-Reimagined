@@ -47,6 +47,17 @@ class PickMatchesTheCard(unittest.TestCase):
         self.assertIs(d.pick_for([pack], '1080p', True)[0], pack)      # a pack alone is still downloaded
 
 
+class SeasonCardSizes(unittest.TestCase):
+    def test_a_season_card_adds_up_single_episodes_not_packs_ranked_first(self):
+        def ep(n):
+            pack = dict(row('a', '1080p', 40), name='Breaking.Bad.Season.1.Complete.1080p')
+            single = dict(row('b', '1080p', 1.5), name='Breaking.Bad.S01E0%d.1080p' % n)
+            return [pack, single]
+        cards = d.season_cards({1: ep(1), 2: ep(2)})
+        self.assertEqual(round(cards[0]['size'] / float(1 << 30), 1), 3.0)
+        self.assertEqual(cards[0]['episodes'], 2)
+
+
 class SurveyOrder(unittest.TestCase):
     def test_episodes_are_searched_together_and_read_back_in_order(self):
         import threading
