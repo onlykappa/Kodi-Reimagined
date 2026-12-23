@@ -35,6 +35,8 @@ ROW_H = 94
 PAD = 32
 BACK = 9001
 ID = '$INFO[Window.Property(Addon.ID)]'
+TITLE_NAME = 'Window(Home).Property(kr.addonsettings.name)'     # addon_settings_title.py
+TITLE_ICON = 'Window(Home).Property(kr.addonsettings.icon)'
 
 
 def focus_png():
@@ -109,8 +111,14 @@ def page():
     hidden = ''.join('<control type="button" id="%d"><width>1</width><height>1</height><visible>false</visible><texturefocus /><texturenofocus /></control>' % i for i in (20,))
     heading = ('<control type="label" id="2"><left>0</left><top>0</top><width>1</width><height>1</height><textcolor>00FFFFFF</textcolor><font>wd_caption</font></control>'
                '<control type="label" id="6"><left>0</left><top>0</top><width>1</width><height>1</height><textcolor>00FFFFFF</textcolor><font>wd_caption</font></control>')
-    title = (p.image(M + 78 + 24, 28, 81, 81, '$INFO[System.AddonIcon(%s)]' % ID, p.WHITE, '', '>keep', diffuse=p.MEDIA + 'tile_mask.png') +
-             p.label(M + 78 + 24 + 81 + 30, 28, 1300, 81, '[B]$INFO[System.AddonTitle(%s)] settings[/B]' % ID, 'wd_page', p.WHITE, 'left', '<scroll>false</scroll>'))
+    # board 4: "<add-on> settings" and its icon, set by addon_settings_title.py when the page opens (beta 1: a bare "settings"); until then Kodi's own heading
+    named = '!String.IsEmpty(%s)' % TITLE_NAME
+    title = (p.image(M + 78 + 24, 28, 81, 81, '$INFO[%s]' % TITLE_ICON, p.WHITE, '<visible>!String.IsEmpty(%s)</visible>' % TITLE_ICON, '>keep',
+                     diffuse=p.MEDIA + 'tile_mask.png') +
+             p.label(M + 78 + 24 + 81 + 30, 28, 1300, 81, '[B]$INFO[%s] settings[/B]' % TITLE_NAME, 'wd_page', p.WHITE, 'left',
+                     '<scroll>false</scroll><visible>%s</visible>' % named) +
+             p.label(M + 78 + 24 + 81 + 30, 28, 1300, 81, '[B]$INFO[Control.GetLabel(2)][/B]', 'wd_page', p.WHITE, 'left',
+                     '<scroll>false</scroll><visible>String.IsEmpty(%s)</visible>' % TITLE_NAME))
     back = home.back(5, 5, '<onclick>SendClick(29)</onclick>', M)       # Back is Cancel: nothing changes (board 4)
     cats = (p.surface(CAT_X, CAT_Y, CAT_W, CAT_H * 9, 'round_s.png', p.SURFACE, home.CARD_R, '<visible>Integer.IsGreater(Container(3).NumItems,0)</visible>') +
             '<control type="grouplist" id="3"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation><itemgap>0</itemgap>'
@@ -125,7 +133,9 @@ def page():
     foot = '<control type="group"><left>0</left><bottom>0</bottom><width>%d</width><height>%d</height>%s</control>' % (W, H, buttons)
     body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + heading + hidden + templates() + back + title + cats + settings + foot)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: add-on settings, desktop (Version 1.2 board 4) -->\n'
-            '<window><defaultcontrol always="true">5</defaultcontrol><animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>'
+            '<window><defaultcontrol always="true">5</defaultcontrol><onload>RunScript(service.kodi.windows.bootstrap,addon_settings_title)</onload>'
+            '<onunload>ClearProperty(kr.addonsettings.name,home)</onunload><onunload>ClearProperty(kr.addonsettings.icon,home)</onunload>'
+            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>'
             '<controls>%s</controls></window>\n' % body)
 
 

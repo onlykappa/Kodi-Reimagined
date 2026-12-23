@@ -967,6 +967,10 @@ def main(argv):
         import addons_home
         addons_home.show()   # Settings > Add-ons (Version 1.2 board 1)
         return
+    if len(argv) > 1 and argv[1] == 'addon_settings_title':
+        import addon_settings_title
+        addon_settings_title.run(xbmc, xbmcgui)   # the add-on settings page's title and icon (board 4; beta 1 read a bare "settings")
+        return
     if len(argv) > 1 and argv[1] == 'addons_list':
         import addons_list
         addons_list.show('search' if argv[2:3] == ['search'] else 'list')   # My add-ons and add-on search (board 2)

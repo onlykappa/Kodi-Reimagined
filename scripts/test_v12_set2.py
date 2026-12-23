@@ -872,6 +872,37 @@ class KeyboardBetaOne(unittest.TestCase):
             self.assertEqual(events, ['window', 'modal list '])
 
 
+class AddonSettingsTitle(unittest.TestCase):
+    """Beta 1 (Dailymotion): the add-on settings title read a bare lowercase "settings". Board 4: "<add-on> settings" with its icon."""
+
+    def test_the_name_comes_from_kodis_heading(self):
+        title = load('v12_settings_title', 'migration/windows/service.kodi.windows.bootstrap/addon_settings_title.py')
+        self.assertEqual(title.name_from_heading('Settings - Dailymotion'), 'Dailymotion')
+        self.assertEqual(title.name_from_heading('Einstellungen - TMDb Helper - Beta'), 'TMDb Helper - Beta')
+        self.assertEqual(title.name_from_heading('Dailymotion'), 'Dailymotion')
+        self.assertEqual(title.name_from_heading(''), '')
+        addons = [{'name': 'YouTube', 'thumbnail': 'y.png'}, {'name': 'Dailymotion', 'thumbnail': 'd.png'}]
+        self.assertEqual(title.icon_for('Dailymotion', addons), 'd.png')
+        self.assertEqual(title.icon_for('Nope', addons), '')
+
+    def test_run_sets_and_the_page_clears(self):
+        title = load('v12_settings_title_run', 'migration/windows/service.kodi.windows.bootstrap/addon_settings_title.py')
+        props = {}
+        xbmc = types.SimpleNamespace(getInfoLabel=lambda label: 'Settings - Dailymotion' if label == 'Control.GetLabel(2)' else '',
+                                     executeJSONRPC=lambda text: '{"result": {"addons": [{"name": "Dailymotion", "thumbnail": "d.png"}]}}')
+        xbmcgui = types.SimpleNamespace(Window=lambda ident: types.SimpleNamespace(setProperty=props.__setitem__))
+        title.run(xbmc, xbmcgui)
+        self.assertEqual(props, {title.NAME: 'Dailymotion', title.ICON: 'd.png'})
+        page = load('v12_settings_title_page', 'migration/windows/ui/addonsettings.py').page()
+        self.assertIn('<onload>RunScript(service.kodi.windows.bootstrap,addon_settings_title)</onload>', page)
+        self.assertIn('ClearProperty(kr.addonsettings.name,home)', page)
+        self.assertIn('[B]$INFO[Window(Home).Property(kr.addonsettings.name)] settings[/B]', page)
+        self.assertIn('[B]$INFO[Control.GetLabel(2)][/B]', page)                     # Kodi's own heading, with the name, until then
+        self.assertNotIn('System.AddonTitle(', page)
+        service = (BOOT / 'service.py').read_text(encoding='utf-8')
+        self.assertIn("argv[1] == 'addon_settings_title':", service)
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 
