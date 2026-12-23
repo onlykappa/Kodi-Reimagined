@@ -1690,6 +1690,120 @@ class TextReader(unittest.TestCase):
         self.assertIn('textreader.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
+class FilePicker(unittest.TestCase):
+    """1.2 board popups-05 (owner 2026-12-23): Kodi's browse box on Windows is our picker page, the File manager's places first."""
+
+    FS = {'H:\\Videos\\': (['TV shows', 'Movies', '$RECYCLE'], []), 'H:\\Documents\\': (['Old lists'], ['photo.jpg', 'watch later.txt', 'my-list.txt']),
+          'H:\\Videos\\Movies\\': ([], ['a.mkv'])}
+
+    def setUp(self):
+        self.ui = load('v12_filepicker', 'migration/windows/ui/filepicker.py')
+        self.root = ET.fromstring(self.ui.page().split('\n', 2)[2])
+        import file_picker
+        self.fp = file_picker
+
+    def state(self, want_file, sub=''):
+        isdir = lambda pth: pth.rstrip('\\') in ('H:\\Downloads', 'H:\\Videos', 'H:\\Documents')
+        made = []
+        return self.fp.State(want_file, '.txt|.text|.md' if want_file else '', sub, lambda d: self.FS.get(d, ([], [])), {'H:\\Documents\\my-list.txt': 2048}.get,
+                             made.append, home='H:\\', isdir=isdir, network=[('NAS', 'smb://nas/share')], drive_list=['D:', 'E:']), made
+
+    def control(self, ident):
+        return next(c for c in self.root.iter('control') if c.get('id') == str(ident))
+
+    def test_the_first_screen_is_the_places(self):
+        st, _ = self.state(False, 'For downloads to This PC')
+        self.assertEqual([r['label'] for r in st.rows], ['Downloads', 'Videos', 'Documents', 'Other drives', 'Network folders'])
+        self.assertEqual((st.rows[3]['detail'], st.path_line(), st.foot()), ('D:, E: and USB sticks', 'For downloads to This PC', 'one'))
+        self.assertEqual([i[2]['edge'] for i in st.items()], ['top', '', '', '', 'bottom'])
+        self.assertFalse(st.up())                                      # Back on the first screen closes
+
+    def test_choosing_a_folder(self):
+        st, made = self.state(False)
+        st.open(1)
+        self.assertEqual(([r['label'] for r in st.rows], st.path_line(), st.foot(), st.where()), (['Movies', 'TV shows'], 'This PC \u203a Videos', 'folder', 'H:\\Videos\\'))
+        self.assertTrue(st.new_folder('Kodi'))
+        self.assertEqual((made, st.where(), st.empty_line()), (['H:\\Videos\\Kodi\\'], 'H:\\Videos\\Kodi\\', 'No folders here.'))
+        self.assertTrue(st.up() and st.up())
+        self.assertEqual(st.foot(), 'one')
+        st.open(4)
+        self.assertEqual(([r['path'] for r in st.rows], st.foot()), (['smb://nas/share/'], 'one'))     # network folders: open one to use it
+
+    def test_choosing_a_file(self):
+        st, _ = self.state(True)
+        st.open(2)
+        self.assertEqual([(r['label'], r['detail'], r['dim']) for r in st.rows],
+                         [('Old lists', '', False), ('my-list.txt', '2 KB', False), ('watch later.txt', '', False), ('photo.jpg', 'Not a text file', True)])
+        self.assertIsNone(st.open(3))                                  # grey: cannot be picked
+        self.assertEqual(st.open(1), 'H:\\Documents\\my-list.txt')
+        st.up(); st.open(1); st.open(0)
+        self.assertEqual((st.rows, st.foot(), st.empty_line(), st.path_line()), ([], 'empty', 'No text files here.', 'This PC \u203a Videos \u203a Movies'))
+
+    def test_page_reach(self):
+        ui = self.ui
+        self.assertEqual((ui.BACK, ui.LIST, ui.ONE, ui.FOLDER, ui.EMPTY), (self.fp.BACK, self.fp.LIST, self.fp.ONE, self.fp.FOLDER, self.fp.EMPTY))
+        box = self.control(ui.LIST)
+        self.assertEqual(box.findtext('onup'), str(ui.BACK))
+        self.assertEqual({d.get('condition'): d.text for d in box.findall('ondown')}, {ui.IS_FOOT(s): str(ui.FEET[s][0][0]) for s in ui.FEET})
+        for shape, (ids, words) in ui.FEET.items():
+            for ident in ids:
+                ups = {u.get('condition'): u.text for u in self.control(ident).findall('onup')}
+                self.assertEqual(ups, {ui.HAS_ROWS: str(ui.LIST), '!' + ui.HAS_ROWS: str(ui.BACK)})
+        downs = [d.text for d in self.control(ui.BACK).findall('ondown')]
+        self.assertEqual(sorted(downs), sorted([str(ui.LIST)] + [str(ui.FEET[s][0][0]) for s in ui.FEET]))
+        self.assertEqual(ui.FOOT_Y + ui.FOOT_H, 1080 - 44)                # the board's 22 px from the bottom
+        self.assertLessEqual(ui.LIST_Y + ui.MAX_ROWS * ui.ROW, ui.FOOT_Y)
+
+    def test_the_window_picks_and_the_phone_keeps_kodis_box(self):
+        clicks = []
+
+        class Box:
+            def reset(self):
+                pass
+
+            def addItem(self, item):
+                pass
+
+            def getSelectedPosition(self):
+                return clicks.pop(0)
+
+        class Window:
+            def __init__(self, *args):
+                self.props = {}
+
+            def setProperty(self, k, v):
+                self.props[k] = v
+
+            def getControl(self, ident):
+                return Box()
+
+            def setFocusId(self, ident):
+                pass
+
+            def close(self):
+                pass
+
+            def doModal(self):
+                self.onInit()
+                clicks.extend([1, 0])
+                self.onClick(self.fp.LIST); self.onClick(self.fp.LIST); self.onClick(self.fp.FOLDER[0])
+        Window.fp = self.fp
+        item = lambda *a: types.SimpleNamespace(setProperty=lambda k, v: None)
+        xbmcgui = types.SimpleNamespace(WindowXMLDialog=Window, ListItem=item, Dialog=lambda: types.SimpleNamespace(browse=lambda *a: 'kodi:' + a[1]))
+        st, _ = self.state(False)
+        win = lambda w: dict(xbmc=types.SimpleNamespace(getCondVisibility=lambda c: w), xbmcvfs=types.SimpleNamespace(exists=lambda p: True))
+        self.assertEqual(self.fp.browse(0, 'Choose a folder', defaultt='old', xbmcgui=xbmcgui, path='', state=st, **win(True)), 'H:\\Videos\\Movies\\')
+        self.assertEqual(self.fp.browse(0, 'Choose a folder', xbmcgui=xbmcgui, **win(False)), 'kodi:Choose a folder')
+
+    def test_the_windows_paths_use_it(self):
+        mig = ROOT / 'migration'
+        for rel in ('bundled-bootstrap/addon_settings.py', 'bundled-bootstrap/download_route_page.py', 'bundled-bootstrap/favourites_import_page.py'):
+            self.assertIn('file_picker.browse(', (mig / rel).read_text(encoding='utf-8'), rel)
+        for rel in ('windows/service.kodi.windows.bootstrap/addons_zip.py', 'windows/service.kodi.windows.bootstrap/file_manager.py'):
+            self.assertIn("module('file_picker')", (mig / rel).read_text(encoding='utf-8'), rel)
+        self.assertIn('filepicker.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 

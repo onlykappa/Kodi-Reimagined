@@ -283,7 +283,8 @@ def show():
         def add_folder(self):
             pick = ui.choose('Add a folder', [('A folder on this PC', ''), ('A network folder', 'For example smb://server/share')], -1, 'Where is it?')
             if pick == 0:
-                path = xbmcgui.Dialog().browse(0, 'Choose a folder', 'files')
+                picker = __import__('shared').module('file_picker')   # the picker page (board popups-05)
+                path = picker.browse(0, 'Choose a folder', 'files', sub='Add a folder') if picker else xbmcgui.Dialog().browse(0, 'Choose a folder', 'files')
             elif pick == 1:
                 path = ui.type_text('A network folder', 'smb://', 'The address of the shared folder.', hint='smb://server/share')
                 if path and not path.endswith('/'):

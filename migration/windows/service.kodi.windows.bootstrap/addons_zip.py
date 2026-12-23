@@ -186,7 +186,8 @@ def show():
                 rows = self.folders if ident == FOLDERS else self.drives
                 name, path, _, _ = rows[self.getControl(ident).getSelectedPosition()]
                 if not path:
-                    picked = xbmcgui.Dialog().browse(1, 'Network location', 'files', '.zip')
+                    picker = __import__('shared').module('file_picker')   # the picker page (board popups-05)
+                    picked = picker.browse(1, 'Choose a zip file', 'files', '.zip', sub='Network location') if picker else xbmcgui.Dialog().browse(1, 'Network location', 'files', '.zip')
                     if picked and picked.lower().endswith('.zip'):
                         self.install(picked, None)
                     return

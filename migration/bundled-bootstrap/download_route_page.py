@@ -28,7 +28,10 @@ class Ops(object):
  def pm_info(self):
   import premiumize_account;return premiumize_account.read(self.profile)
  def browse(self,folder):
-  return self.xbmcgui.Dialog().browse(3,'Folder for downloads to This PC','files','',False,True,folder if os.path.isdir(folder or '') else '')
+  # Windows: the picker page (board popups-05 screen 1: 'Choose a folder', 'For downloads to This PC').
+  import file_picker;start=folder if os.path.isdir(folder or '') else ''
+  return file_picker.browse(3,'Choose a folder','files','',False,True,start,sub='For downloads to This PC',
+                            fallback=lambda:self.xbmcgui.Dialog().browse(3,'Folder for downloads to This PC','files','',False,True,start))
  def sign_in(self,word):
   """The same sign-in the Accounts page opens: the Google Drive accounts page, the Premiumize key card."""
   try:

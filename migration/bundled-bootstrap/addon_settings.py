@@ -145,7 +145,9 @@ def run(addon_id):
                     return
                 put(sid, typed)
             elif kind == 'path':
-                picked = dialog.browse(0, r['label'], 'files', '', False, False, str(current or ''))
+                import file_picker   # Windows: the picker page (board popups-05)
+                picked = file_picker.browse(0, r['label'], 'files', '', False, False, str(current or ''),
+                                            fallback=lambda: dialog.browse(0, r['label'], 'files', '', False, False, str(current or '')))
                 if not picked:
                     return
                 put(sid, picked)

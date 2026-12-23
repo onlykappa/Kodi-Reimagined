@@ -74,7 +74,9 @@ def read_source(xbmc, xbmcgui, profile=None):
         text = dialog.input('Paste your list', type=xbmcgui.INPUT_ALPHANUM) or ''
         return text, fi.default_list_name()
     if choice == 1:
-        chosen = dialog.browse(1, 'Choose a text file', 'files', '.txt|.text|.md', False, False, '')
+        import file_picker   # Windows: the picker page (board popups-05 screen 3)
+        chosen = file_picker.browse(1, 'Choose a text file', 'files', '.txt|.text|.md', False, False, '',
+                                    fallback=lambda: dialog.browse(1, 'Choose a text file', 'files', '.txt|.text|.md', False, False, ''))
         if not chosen:
             return '', ''
         try:
