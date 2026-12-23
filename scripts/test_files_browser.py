@@ -47,7 +47,7 @@ class Layouts(unittest.TestCase):
         self.assertIn('ListItem.Property(kind)', cloud.files_browser_xml())
 
     def test_the_drive_account_page_keeps_the_phone_page_ids(self):
-        self.assertEqual(sorted(ids(cloud.drive_account_xml())), sorted(['9300', '9611', '9612', '9613', '9002', '9001']))
+        self.assertEqual(sorted(ids(cloud.drive_account_xml())), sorted(['9300', '9611', '9612', '9613', '9614', '9002', '9001']))
         text = cloud.drive_account_xml()
         for prop in ('name', 'initial', 'tint', 'multi', 'here', 'other'):
             self.assertIn('Property(%s)' % prop, text)
