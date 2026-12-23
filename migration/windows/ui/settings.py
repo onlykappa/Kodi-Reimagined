@@ -46,6 +46,7 @@ DEVICE = [
     ('System', 'Display, audio, internet', 'RunScript(service.kodi.windows.bootstrap,setpage,system)', 'gear.png', SILVER, ''),
     ('Services', 'Control, UPnP, weather', 'RunScript(service.kodi.windows.bootstrap,setpage,services)', 'sitemap.png', TEAL, ''),
     ('Add-ons', 'Install, update, manage', 'RunScript(service.kodi.windows.bootstrap,addons)', 'puzzle-piece.png', ORANGE, ''),   # the Add-ons home (Version 1.2 board 1)
+    ('Live TV', 'Channels, playlists, local', 'RunScript(service.kodi.windows.bootstrap,setpage,livetv)', 'tower-broadcast.png', BLUE, ''),   # Version 1.2 Set 2 board 3
     ('Games', 'Coming soon', 'RunScript(service.kodi.windows.bootstrap,setpage,games)', 'gamepad.png', PURPLE, ''),   # Version 1.2 Set 2 board 5
 ]
 TOOLS_WINDOW = 1130                    # the Reimagined settings window (it was Tools and help; the id and file are kept so an update replaces it in place)
@@ -133,7 +134,7 @@ RIGHT_X, RIGHT_W = 832, 1016
 TOP = 124
 PAGE_BOTTOM = 1040
 RIGHT_ROW = 82                         # nine rows: 158 + 738 = 896, inside 1080
-RIGHT_ORDER = rs.KODI_PAGES + ('Games',)   # Games: Version 1.2 Set 2 board 5 (ten rows: 158 + 820 = 978, inside 1080)
+RIGHT_ORDER = rs.KODI_PAGES + ('Live TV', 'Games')   # Version 1.2 Set 2 boards 3 and 5 (eleven rows: 158 + 902 = 1060, inside 1080)
 # Kodi's own pages only (board reimagined-settings-mockups, Option A); ours are on the Reimagined settings page
 RIGHT_TOP = TOP + 34                   # under the KODI heading
 RIGHT_ID = 9100

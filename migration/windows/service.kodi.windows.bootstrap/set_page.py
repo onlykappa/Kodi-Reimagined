@@ -183,6 +183,9 @@ def show(key):
                 return ('switch', mode not in (0, None), '', False) if mode is not None else None
             if kind == 'live':
                 return 'info', False, self.fact(row['source']), False
+            if kind.startswith('lv_'):
+                import live_settings
+                return live_settings.state(row)
             if kind == 'tv':
                 return 'value', False, 'Ready', False
             if kind == 'info':
@@ -276,6 +279,9 @@ def show(key):
                           'Cancel', 'Reset', risky=True):
                 self.setFocusId(RESET)
                 return
+            if key == 'livetv':
+                import live_settings
+                live_settings.reset()
             if isinstance(body, list):
                 for row in body:
                     for setting in ([row['setting']] if row['kind'] == 'kodi' else list(row.get('settings', ())) if row['kind'] == 'kodis' else []):
@@ -312,6 +318,9 @@ def show(key):
                 self.do_language()
             elif kind == 'clicks':
                 self.set_value('audiooutput.guisoundmode', 0 if state[1] else 1)
+            elif kind.startswith('lv_'):
+                import live_settings
+                live_settings.press(row, state)
             elif kind == 'tv':
                 if ui.ask(row['label'], "Saved on this PC. Forgetting it means typing the TV's PIN again next time.", 'Close', 'Forget this TV', risky=True):
                     playontv_ui.forget_tv(PROFILE, row['ident'])
@@ -385,7 +394,10 @@ def show(key):
             """Rows that stand for a list: the saved TVs (board 4 screen 1) and the remote's steps while it is on (screen 3)."""
             out = []
             for row in rows:
-                if row['kind'] == 'tvs':
+                if row['kind'] == 'lv_playlists':
+                    import live_settings
+                    out += live_settings.expand(row)
+                elif row['kind'] == 'tvs':
                     out += [{'kind': 'tv', 'ident': ident, 'label': name, 'level': 'basic', 'help': row['help']} for ident, name in playontv_ui.saved_tvs(PROFILE)]
                 elif row['kind'] == 'remote_steps':
                     if (self.settings.get('services.webserver') or {}).get('value'):

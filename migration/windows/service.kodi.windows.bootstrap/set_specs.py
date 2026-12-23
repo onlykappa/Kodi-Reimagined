@@ -240,6 +240,39 @@ def LIVE(label, source):
     return {'kind': 'live', 'label': label, 'source': source, 'level': 'basic', 'help': ''}
 
 
+def LV(kind, label, help='', **extra):
+    row = {'kind': kind, 'label': label, 'help': help, 'level': 'basic'}
+    row.update(extra)
+    return row
+
+
+LIVETV = {
+    'title': 'Live TV', 'level': False,
+    'sections': [
+        ('Channels', [
+            H('Your channels'),
+            LV('lv_choose', 'Choose channels', 'Opens the channel chooser.'),
+            LV('lv_set', "Hide channels that don't work", "They come back if they start working.", key='hide_dead'),
+            LV('lv_set', 'Show a picture from the channel', 'Uses a little data as you scroll.', key='frames'),
+            H('TV guide'),
+            LV('lv_guide', 'Update the guide now', 'Reads the TV guide again for every playlist and free service.'),
+        ]),
+        ('Playlists', [
+            H('Your playlists'),
+            LV('lv_playlists', ''),
+            LV('lv_add', 'Add a playlist', 'Live TV from your own provider. The link is checked before saving.'),
+            H('Free channels'),
+        ] + [LV('lv_free', name, 'Free channels from %s on the Live page.' % name, id=ident) for ident, name in (
+            ('pluto', 'Pluto TV'), ('plex', 'Plex'), ('samsung', 'Samsung TV Plus'), ('roku', 'The Roku Channel'), ('tubi', 'Tubi'))]),
+        ('Local', [
+            H('Your area'),
+            LV('lv_area', 'City, town or state', 'Your area decides which local channels show.'),
+            H('On the Live page'),
+            LV('lv_local', 'Show local news and weather', 'Used to find local news, weather and community channels.'),
+        ]),
+    ],
+}
+
 SYSINFO = {
     'title': 'System information', 'level': False,
     'sections': [
@@ -303,7 +336,7 @@ SERVICES = {
 GAMES = {'title': 'Games', 'level': False, 'sections': [('Games', SOON('Games will arrive in a later update.'))]}
 PROFILES = {'title': 'Profiles', 'level': False, 'sections': [('Profiles', SOON('Profiles will arrive in a later update.'))]}
 
-PAGES = {'sysinfo': SYSINFO, 'services': SERVICES, 'player': PLAYER, 'media': MEDIA, 'interface': INTERFACE, 'system': SYSTEM, 'games': GAMES, 'profiles': PROFILES}
+PAGES = {'livetv': LIVETV, 'sysinfo': SYSINFO, 'services': SERVICES, 'player': PLAYER, 'media': MEDIA, 'interface': INTERFACE, 'system': SYSTEM, 'games': GAMES, 'profiles': PROFILES}
 
 
 def shown(rows, level):
