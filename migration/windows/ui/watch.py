@@ -163,7 +163,9 @@ def patch_busy(target):
 LIVE_RING = 'String.IsEmpty(Window(home).Property(KodiIOS.LiveRing))'
 
 
-CARD_UP = 'String.IsEmpty(Window(home).Property(KodiIOS.CardUp))'      # loading.Card sets it while our loading card is on screen (Advisor ruling 1: never two loaders)
+# Kodi itself says whether our loading card is on screen (Advisor ruling 1: never two loaders). A property of ours stayed set when a script died with the card open,
+# and the busy circle was then hidden until Kodi restarted.
+CARD_UP = '!Window.IsVisible(IOSLoading.xml)'
 
 
 def _hide_while(target, condition):

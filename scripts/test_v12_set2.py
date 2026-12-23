@@ -1628,13 +1628,12 @@ class LoadingCard(unittest.TestCase):
             self.assertTrue(w.closed)
 
     def test_the_plain_circle_waits_behind_the_card(self):
-        """Advisor ruling 1: never two loaders. The card marks the home window while it is up, and the Windows DialogBusy hides under that mark."""
+        """Advisor ruling 1: never two loaders. DialogBusy hides while Kodi itself says our card's window is visible: nothing of ours can stay set."""
         kw, made, home = self.fake(True)
         card = self.ld.progress(path='', **kw)
         card.create('Rest of season 2', 'Finding versions')
-        self.assertEqual(home[self.ld.CARD_UP], '1')
+        self.assertEqual(home, {})
         card.close()
-        self.assertNotIn(self.ld.CARD_UP, home)
         watch = load('v12_watch', 'migration/windows/ui/watch.py')
         with tempfile.TemporaryDirectory() as skin:
             (Path(skin) / '1080i').mkdir()
@@ -1643,8 +1642,7 @@ class LoadingCard(unittest.TestCase):
             self.assertTrue(watch.hide_for_card(Path(skin) / '1080i'))
             self.assertFalse(watch.hide_for_card(Path(skin) / '1080i'))                     # once
             text = busy.read_text(encoding='utf-8')
-            self.assertIn('KodiIOS.CardUp', text)
-            self.assertIn('KodiIOS.CardUp', self.ld.CARD_UP)
+            self.assertIn('!Window.IsVisible(%s)' % self.ld.WINDOW, text)
 
     def test_the_note_marks_our_box_while_it_runs(self):
         kw, made, home = self.fake(True)
@@ -2031,8 +2029,9 @@ class EventsPage(unittest.TestCase):
     def test_dots_follow_what_happened(self):
         dot = self.ep.dot_for
         self.assertEqual([dot({'kind': 'problem', 'title': 'Play on TV did not start'}), dot({'kind': 'problem', 'title': 'Sign-in needed'}),
-                          dot({'kind': 'update', 'title': 'Add-on updated'}), dot({'kind': 'download', 'title': 'Copy finished'}), dot({'kind': 'info', 'title': 'App started'})],
-                         ['red', 'yellow', 'green', 'green', 'grey'])
+                          dot({'kind': 'update', 'title': 'Add-on updated'}), dot({'kind': 'download', 'title': 'Copy finished'}), dot({'kind': 'info', 'title': 'App started'}),
+                          dot({'kind': 'problem', 'title': 'No signal'}), dot({'kind': 'problem', 'title': 'Signed out of Trakt'})],
+                         ['red', 'yellow', 'green', 'green', 'grey', 'red', 'yellow'])
 
     def test_times_say_today_yesterday_or_the_day(self):
         now = time.mktime((2026, 12, 23, 20, 0, 0, 0, 0, -1))
@@ -2051,6 +2050,17 @@ class EventsPage(unittest.TestCase):
         only = self.ep.entries(items, True, explain, now=3)
         self.assertEqual([(e['title'], e['index'], e['fixlabel'], e['action']) for e in only], [('Sign-in needed', 0, 'Open Accounts', 'accounts')])
         self.assertEqual(self.ep.entries([], False), [])
+
+    def test_the_card_grows_with_its_words_and_no_control_is_there_twice(self):
+        row = {'long': 'Today 18:40', 'line': 'The TV did not answer.', 'fix': 'Check the TV is on and on the same Wi-Fi.'}
+        self.assertEqual(self.ep.card_words(row), ('Today 18:40 \u00b7 The TV did not answer.', 'Check the TV is on and on the same Wi-Fi.', 1))
+        self.assertEqual(self.ep.card_words(dict(row, fix=''))[2], 0)
+        sub, fix, count = self.ep.card_words(dict(row, line='word ' * 30))
+        self.assertEqual((sub, count), ('Today 18:40', 5))
+        self.assertEqual(self.ep.card_words(dict(row, fix='word ' * 100))[2], 5)
+        root = ET.fromstring(self.ui.page().split('\n', 2)[2])
+        ids = [c.get('id') for c in root.iter('control') if c.get('id')]
+        self.assertEqual(len(ids), len(set(ids)))
 
     def test_no_key_address_or_account_is_shown(self):
         text = 'Signed in as someone@example.com at 192.168.1.20 with ' + 'a1' * 20

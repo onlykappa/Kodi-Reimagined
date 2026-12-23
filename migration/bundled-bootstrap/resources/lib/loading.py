@@ -14,17 +14,16 @@ WINDOW = 'IOSLoading.xml'
 BAR, CANCEL = 9821, 9822
 BACK_KEYS = (9, 10, 92, 110)
 NOTE = 'KodiIOS.Note'
-CARD_UP = 'KodiIOS.CardUp'      # set while our loading card is on screen
-COUNT = re.compile(r'\(?\b(\d+) of (\d+)\b\)?')
+COUNT = re.compile(r'\(?\b(\d+) of (\d+)\b(?: ([kKMGT]B)\b)?\)?')   # with its unit, when it counts a download
 
 
 def lines(message):
-    """(item, count) from an update message: 'Finding X · S01E02 (3 of 9)' -> ('Finding X · S01E02', '3 of 9')."""
+    """(item, count) from an update message: 'Finding X · S01E02 (3 of 9)' -> ('Finding X · S01E02', '3 of 9'); '40 of 95 MB' -> ('', '40 of 95 MB')."""
     text = str(message or '').replace('[CR]', ' ').strip()
     found = COUNT.search(text)
     if not found:
         return text, ''
-    count = '%s of %s' % (found.group(1), found.group(2))
+    count = '%s of %s' % (found.group(1), found.group(2)) + (' ' + found.group(3) if found.group(3) else '')
     item = (text[:found.start()] + text[found.end():]).strip()
     item = re.sub(r'^[\s\u00b7\-:]+|[\s\u00b7\-:]+$', '', item)
     return item, count
@@ -70,10 +69,6 @@ class Card(object):
         self.win.setProperty('ld.sub', '')
         self.win.setProperty('ld.count', '')
         self.win.show()
-        try:
-            self.xbmcgui.Window(10000).setProperty(CARD_UP, '1')      # the plain busy circle waits behind our card (windows/ui/watch.py hide_for_card)
-        except Exception:
-            pass
 
     def update(self, percent=0, message=''):
         if self.win is None:
@@ -92,10 +87,6 @@ class Card(object):
 
     def close(self):
         win, self.win = self.win, None
-        try:
-            self.xbmcgui.Window(10000).clearProperty(CARD_UP)
-        except Exception:
-            pass
         if win is not None:
             win.close()
 

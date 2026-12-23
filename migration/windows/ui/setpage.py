@@ -25,7 +25,9 @@ import filepicker as fp
 
 NAME = 'IOSSetPage.xml'
 W, H, M = home.W, home.H, layout.M
-BLUE, FOCUS_FILL, RING, CARD_R = home.BLUE, home.FOCUS_FILL, home.RING, home.CARD_R
+BLUE, FOCUS_FILL, RING = home.BLUE, home.FOCUS_FILL, home.RING
+CARD_R = 33                                         # the boards' cards: 11 px corners x 3
+TEX = 72                                            # corner textures: twice the corner and a little more
 CAT_X, CAT_Y, CAT_W, CAT_H = layout.CAT_X, layout.CAT_Y, layout.CAT_W, layout.CAT_H
 LIST_X, LIST_Y, LIST_W = layout.LIST_X, layout.LIST_Y, layout.LIST_W
 ROW_H = layout.ROW_H
@@ -50,9 +52,9 @@ PILL_H = capsule.BT_H                               # the white Back pill, board
 EDGES = ('first', 'mid', 'last', 'only')            # a row's place in its card (ListItem property pos): the card's rounded ends (boards 1-8 .cats, .lvc: 16 px corners)
 EDGE_PNG = {'first': 'top', 'mid': 'mid', 'last': 'bottom', 'only': 'both'}
 SHAPES = {'top': (True, False), 'bottom': (False, True), 'both': (True, True), 'mid': (False, False)}
-TEXTURES = {'sp_%s.png' % png: (lambda t=_t, b=_b: fp._corners(64, 64, CARD_R, t, b)) for png, (_t, _b) in SHAPES.items()}
+TEXTURES = {'sp_%s.png' % png: (lambda t=_t, b=_b: fp._corners(TEX, TEX, CARD_R, t, b)) for png, (_t, _b) in SHAPES.items()}
 # The focus ring follows the row's place in its card (the boards clip an inset 2 px ring to the rounded card): first rounds the top, last the bottom, only both, mid none.
-TEXTURES.update({'spi_%s.png' % png: (lambda t=_t, b=_b: fp._corners(64, 64, CARD_R - RING, t, b)) for png, (_t, _b) in SHAPES.items()})
+TEXTURES.update({'spi_%s.png' % png: (lambda t=_t, b=_b: fp._corners(TEX, TEX, CARD_R - RING, t, b)) for png, (_t, _b) in SHAPES.items()})
 POS = lambda edge: 'String.IsEqual(ListItem.Property(pos),%s)' % edge
 KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
 # 16:10 and 3:2 (beta 1): what sits at the foot of the page (Level and Reset, the help line) is drawn in a 1080 frame pinned to the canvas bottom, and the two lists
@@ -102,8 +104,9 @@ def _row(focused):
            p.label(PAD, ROW_H - 49, LIST_W - 2 * PAD, 44, '[B]$INFO[ListItem.Label][/B]', 'wd_button', p.GREY, 'left', '<scroll>false</scroll>') + '</control>' +
            # A group's note (boards 4, 6 and 7 .tip): grey, two lines at most, straight on the black page under its card.
            '<control type="group"><visible>%s</visible>' % tip +
-           '<control type="textbox"><left>%d</left><top>6</top><width>%d</width><height>%d</height><font>wd_v12_tip</font><textcolor>%s</textcolor><align>left</align>'
-           '<label>$INFO[ListItem.Label]</label></control>' % (PAD, LIST_W - 2 * PAD, ROW_H - 6, p.GREY) + '</control>')
+           '<control type="textbox"><left>%d</left><top>19</top><width>%d</width><height>%d</height><font>wd_v12_tip</font><textcolor>%s</textcolor><align>left</align>'
+           '<label>$INFO[ListItem.Label]</label></control>' % (PAD, LIST_W - 2 * PAD, 92, p.GREY)      # two lines of 45 need 90: it runs a little into the empty top of the next heading row
+           + '</control>')
     body = ''
     # Kodi draws a list's focused layout on its current row even while the focus is in the sections: the ring shows only while this list has the focus
     # (beta 2: two blue rings at once, one on a section and one on the row).
@@ -141,9 +144,9 @@ def _pill(ident, y, inner, moves, visible='true', edges=(('first', ''),)):
 
 def _lr_card():
     """The card behind Level and Reset: both rows with a line between them, or Reset alone on a page without Level (Live TV, the file manager)."""
-    both = p.surface(CAT_X, LEVEL_Y, CAT_W, RESET_Y + LR_H - LEVEL_Y, 'round_s.png', p.SURFACE, CARD_R) + p.image(CAT_X + 28, RESET_Y, CAT_W - 56, HAIR, p.MEDIA + 'white.png', SEP_W)
+    both = p.surface(CAT_X, LEVEL_Y, CAT_W, RESET_Y + LR_H - LEVEL_Y, 'sp_both.png', p.SURFACE, CARD_R) + p.image(CAT_X + 28, RESET_Y, CAT_W - 56, HAIR, p.MEDIA + 'white.png', SEP_W)
     return ('<control type="group"><visible>%s + %s</visible>%s</control>' % (HAS_LEVEL, NOT_PAGE, both) +
-            '<control type="group"><visible>%s + %s + %s</visible>%s</control>' % (NO_LEVEL, NOT_PAGE, HAS_RESET, p.surface(CAT_X, RESET_Y, CAT_W, LR_H, 'round_s.png', p.SURFACE, CARD_R)))
+            '<control type="group"><visible>%s + %s + %s</visible>%s</control>' % (NO_LEVEL, NOT_PAGE, HAS_RESET, p.surface(CAT_X, RESET_Y, CAT_W, LR_H, 'sp_both.png', p.SURFACE, CARD_R)))
 
 
 def white_pill(ident, x, y, w, moves):
@@ -221,9 +224,10 @@ def install(skin):
     done = []
     for name, draw in TEXTURES.items():
         target = media / name
-        if not target.is_file():
+        data = draw()
+        if not target.is_file() or target.read_bytes() != data:      # an older build's corners are replaced
             media.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(draw())
+            target.write_bytes(data)
             done.append(name)
     target = Path(skin) / '1080i' / NAME
     text = page()

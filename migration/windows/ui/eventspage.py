@@ -4,8 +4,8 @@ approved by the owner 2026-12-22). Opened from System > Help and logs; it replac
 IOSEvents.xml, opened by events_page.py (Windows bootstrap), which reads the app's own message history (notices.json) and sets:
   ev.mode    list | entry | clear | empty             which of the boards' four screens shows
   ev.only    1 while "Only problems" is on (the button then reads Show all)
-  ev.title, ev.when, ev.line   the open entry's title, "Today 18:40" and its grey line
-  ev.fix     the one fix line under it, ev.fixlabel the white button's words (no button when empty)
+  ev.title   the open entry's title
+  ev.sub     the grey line under the title; ev.fix the fix text (ev.lines: how many lines it needs), ev.fixlabel the white button's words (no button when empty)
 Rows (list 9200): label = the title, label2 = the time at the right, properties line (grey line under the title), dot (red | yellow | green | grey), pos (first |
 mid | last | only: the rows are one rounded card with thin inset lines, as the Set 2 pages draw theirs).
 Ids: Back 9001; list 9200; Only problems 9210, Clear the list 9211; the entry's fix 9230 and Close 9231; Clear 9240 and Cancel 9241 (focus starts on Cancel,
@@ -41,14 +41,15 @@ LIST_W = W - 2 * M
 DOT = 18
 EDGE, DOT_X, TEXT_X = 36, 38, 102       # board .o: padding 12, the 12 px dot column, gap 10 (x 3)
 FEW = 5                                  # up to this many rows the buttons sit right under them, as on the board
-CW = 900                                 # the entry and clear cards (board 300 / 3)
+CW, CX, POP_R = 900, (W - 900) // 2, 48    # the entry and clear cards: board .pop 300 wide, 16 px corners (x 3)
+TIP_LINE, MAX_LINES = 45, 5              # the fix text: 1.5 lines of 30 px, five lines at most
 
 
 def _row(focused):
     here = 'Control.HasFocus(%d)' % LIST
     body = ''
     if focused:
-        body += (sp.ring(0, 0, LIST_W, ROW_H, here) +
+        body += (sp.ring(0, 0, LIST_W, ROW_H, here) +      # by the row's place, as on every page (Advisor 2026-12-23)
                  sp.card_edge(LIST_W, ROW_H, p.SURFACE, '!' + here) + sp.hairline(EDGE, LIST_W - 2 * EDGE, 0, '!' + here))
     else:
         body += sp.card_edge(LIST_W, ROW_H, p.SURFACE) + sp.hairline(EDGE, LIST_W - 2 * EDGE)
@@ -89,73 +90,70 @@ def _list_buttons():
     return '<control type="group">%s%s</control>' % (slides, buttons)
 
 
-def _card(h, cond):
-    x, y = (W - CW) // 2, (H - h) // 2 + 40
-    return x, y, p.surface(x, y, CW, h, 'round_s.png', CARD, CARD_R, '<visible>%s</visible>' % cond)
+def _slide(dy, cond):
+    return '<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (dy, cond)
+
+
+def _card(y, h, cond=''):
+    return p.surface(CX, y, CW, h, 'ev_card.png', CARD, POP_R, '<visible>%s</visible>' % cond if cond else '')
+
+
+def _pop_words(y, title, line):
+    return (p.label(CX + 48, y + 42, CW - 96, 51, '[B]%s[/B]' % title, 'wd_v12_title', p.WHITE, 'center', '<scroll>false</scroll>') +
+            p.label(CX + 48, y + 102, CW - 96, 46, line, capsule.BODY_FONT, p.GREY, 'center', '<scroll>false</scroll>'))
 
 
 def _entry():
-    """Screen 4: the title, when and what, the one fix line, the white fix button and Close."""
-    cond = IS('entry')
-    inner = CW - 2 * 64
-    has_fix = '!String.IsEmpty(Window().Property(ev.fixlabel))'
-    no_fix = 'String.IsEmpty(Window().Property(ev.fixlabel))'
-    out = ''
-    for h, shown in ((560, '%s + %s' % (cond, has_fix)), (440, '%s + %s' % (cond, no_fix))):
-        x, y, card = _card(h, shown)
-        v = '<visible>%s</visible>' % shown
-        out += card
-        out += p.label(x + 40, y + 44, CW - 80, 60, '[B]%s[/B]' % PROP('ev.title'), 'wd_v12_title', p.WHITE, 'center', '<scroll>false</scroll>' + v)
-        out += p.label(x + 40, y + 108, CW - 80, 46, '$INFO[Window().Property(ev.when)] \u00b7 $INFO[Window().Property(ev.line)]', capsule.BODY_FONT, p.GREY, 'center', '<scroll>false</scroll>' + v)
-        out += ('<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>110</height><font>%s</font><textcolor>%s</textcolor><align>left</align>'
-                '<label>%s</label>%s</control>' % (x + 64, y + 176, inner, capsule.BODY_FONT, p.GREY, PROP('ev.fix'), v))
-        fy = y + h - 64 - capsule.BT_H * 2 - capsule.STACK if shown.endswith(has_fix) else None
-        if fy is not None:
-            out += _button(FIX, x + 64, fy, inner, '$INFO[Window().Property(ev.fixlabel)]', p.WHITE, 'FF000000',
-                           '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (FIX, CLOSE, FIX, FIX), shown)
-            cy = fy + capsule.BT_H + capsule.STACK
-            ups = FIX
-        else:
-            cy = y + h - 64 - capsule.BT_H
-            ups = CLOSE
-        out += _button(CLOSE, x + 64, cy, inner, 'Close', capsule.GREY, p.WHITE,
-                       '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (ups if shown.endswith(has_fix) else BACK, CLOSE, CLOSE, CLOSE), shown)
-    return out
+    """Screen 4: the title, when and what, the fix lines, the white fix button and Close. One set of controls: the card grows with the fix text (ev.lines, 0 to
+    MAX_LINES) and shrinks when there is no fix button, and Kodi slides the buttons to match, so no control id is there twice."""
+    h, y = 493, (H - 493) // 2
+    has_fix, no_fix = '!String.IsEmpty(Window().Property(ev.fixlabel))', 'String.IsEmpty(Window().Property(ev.fixlabel))'
+    lines = lambda n: 'String.IsEqual(Window().Property(ev.lines),%d)' % n
+    grow = lambda n: (n - 1) * TIP_LINE if n else -(TIP_LINE + 24)
+    cards, centre, buttons = '', '', ''
+    for n in range(MAX_LINES + 1):
+        buttons += _slide(grow(n), lines(n)) if grow(n) else ''
+        for shown, less in ((has_fix, 0), (no_fix, capsule.BT_H + capsule.STACK)):
+            cond, more = '%s + %s' % (lines(n), shown), grow(n) - less
+            cards += _card(y, h + more, cond)
+            centre += _slide(-more // 2, cond) if more else ''
+    x, w, fy = CX + 48, CW - 96, y + 247
+    cy = fy + capsule.BT_H + capsule.STACK
+    tip = ('<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_tip</font><textcolor>%s</textcolor><align>left</align>'
+           '<label>%s</label></control>' % (x + 12, y + 178, w - 24, MAX_LINES * TIP_LINE, p.GREY, PROP('ev.fix')))
+    fix = _button(FIX, x, fy, w, PROP('ev.fixlabel'), p.WHITE, 'FF000000',
+                  '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, CLOSE, FIX, FIX), has_fix)
+    close = _button(CLOSE, x, cy, w, 'Close', capsule.GREY, p.WHITE,
+                    '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (has_fix, FIX, BACK, CLOSE, CLOSE, CLOSE), 'true')
+    return ('<control type="group"><visible>%s</visible>%s%s%s%s<control type="group">%s%s<control type="group">%s%s</control></control></control>'
+            % (IS('entry'), centre, cards, _pop_words(y, PROP('ev.title'), PROP('ev.sub')), tip, buttons, fix, _slide(-(capsule.BT_H + capsule.STACK), no_fix), close))
 
 
 def _clear():
     """Screen 5: "Clear the list?", the words, Clear (red) and Cancel; focus starts on Cancel."""
-    cond = IS('clear')
-    h = 470
-    x, y, card = _card(h, cond)
-    v = '<visible>%s</visible>' % cond
-    inner = CW - 2 * 64
-    out = card
-    out += p.label(x + 40, y + 48, CW - 80, 60, '[B]Clear the list?[/B]', 'wd_v12_title', p.WHITE, 'center', '<scroll>false</scroll>' + v)
-    out += p.label(x + 40, y + 112, CW - 80, 46, 'All entries are removed. This cannot be undone.', capsule.BODY_FONT, p.GREY, 'center', '<scroll>false</scroll>' + v)
-    by = y + 200
-    out += _button(CLEAR, x + 64, by, inner, 'Clear', capsule.GREY, RED, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, CANCEL, CLEAR, CLEAR), cond)
-    out += _button(CANCEL, x + 64, by + capsule.BT_H + capsule.STACK, inner, 'Cancel', capsule.GREY, p.WHITE,
-                   '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (CLEAR, CANCEL, CANCEL, CANCEL), cond)
-    return out
+    h, y = 424, (H - 424) // 2
+    x, w, by = CX + 48, CW - 96, y + 178
+    moves = '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>'
+    return ('<control type="group"><visible>%s</visible>%s%s%s%s</control>' % (
+        IS('clear'), _card(y, h), _pop_words(y, 'Clear the list?', 'All entries are removed. This cannot be undone.'),
+        _button(CLEAR, x, by, w, 'Clear', capsule.GREY, RED, moves % (BACK, CANCEL, CLEAR, CLEAR), 'true'),
+        _button(CANCEL, x, by + capsule.BT_H + capsule.STACK, w, 'Cancel', capsule.GREY, p.WHITE, moves % (CLEAR, CANCEL, CANCEL, CANCEL), 'true')))
 
 
 def _empty():
     """Screen 7: Nothing to show, and a white Back."""
     cond = IS('empty')
-    v = '<visible>%s</visible>' % cond
-    out = p.label(0, 400, W, 80, '[B]Nothing to show[/B]', 'wd_s_title', p.WHITE, 'center', '<scroll>false</scroll>' + v)
-    bw = 600
-    out += _button(EMPTY_BACK, (W - bw) // 2, 520, bw, 'Back', p.WHITE, 'FF000000', '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, EMPTY_BACK, EMPTY_BACK, EMPTY_BACK), cond)
-    return out
+    bw = 660
+    return (p.label(0, 337, W, 80, '[B]Nothing to show[/B]', 'wd_v12_head', p.WHITE, 'center', '<scroll>false</scroll><visible>%s</visible>' % cond) +
+            _button(EMPTY_BACK, (W - bw) // 2, 455, bw, 'Back', p.WHITE, 'FF000000',
+                    '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, EMPTY_BACK, EMPTY_BACK, EMPTY_BACK), cond))
 
 
 def page():
-    dim = '<animation effect="fade" start="100" end="40" time="0" condition="![%s]">Conditional</animation>' % IS('list')
-    title = ('<control type="group">%s' % dim + p.label(M + 78 + 30, 36, 1300, 78, '[B]What happened lately[/B]', 'wd_s_title', p.WHITE, 'left', '<aligny>center</aligny>') + '</control>')
+    dim = '<animation effect="fade" start="100" end="38" time="0" condition="%s | %s">Conditional</animation>' % (IS('entry'), IS('clear'))
     down = ''.join('<ondown condition="%s">%d</ondown>' % (IS(m), t) for m, t in (('list', LIST), ('entry', CLOSE), ('clear', CANCEL), ('empty', EMPTY_BACK)))
-    back = sp.back_button(down, BACK, '', M)
-    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + _list() + _list_buttons() + _entry() + _clear() + _empty())
+    title = ('<control type="group">%s' % dim + p.label(M + 78 + 30, 36, 1300, 78, '[B]What happened lately[/B]', 'wd_s_title', p.WHITE, 'left', '<aligny>center</aligny>') + sp.back_button(down, BACK, '', M) + '</control>')
+    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + title + _list() + _list_buttons() + _entry() + _clear() + _empty())
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows What happened lately (Version 1.2 board settings-10 screens 3-7) -->\n'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><zorder>2</zorder>'
             '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (LIST, body))
@@ -164,9 +162,9 @@ def page():
 def install(skin):
     media = Path(skin) / 'extras' / 'portrait'
     done = []
-    for name, draw in sp.TEXTURES.items():
+    for name, draw in dict(sp.TEXTURES, **{'ev_card.png': lambda: p.rounded(104, 104, POP_R)}).items():
         target = media / name
-        if not target.is_file():
+        if not target.is_file() or target.read_bytes() != draw():
             media.mkdir(parents=True, exist_ok=True)
             target.write_bytes(draw())
             done.append(name)

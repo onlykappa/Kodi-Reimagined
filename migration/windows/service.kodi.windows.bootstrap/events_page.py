@@ -6,17 +6,19 @@ by notice_help.explain, so the one-entry screen can give its fix line and its on
 on Cancel. Nothing here reaches the network. Every word shown goes through
 the bug report's scrub first: no key, address or account name appears.
 """
+import re
 import time
 
 BACK, LIST, ONLY, CLEAR_ALL, FIX, CLOSE, CLEAR, CANCEL, EMPTY_BACK = 9001, 9200, 9210, 9211, 9230, 9231, 9240, 9241, 9250
 BACK_KEYS = (9, 10, 92)
+SIGN_IN = re.compile(r'(?i)\bsign(?:ed)?[ -]?(?:in|out)\b')      # "Sign-in needed", "Signed out"; never "No signal"
 GREEN_KINDS = ('download', 'drive', 'update')
 
 
 def dot_for(item):
     """red for a problem, yellow for one that waits for the person ("Sign-in needed"), green for something that worked, grey for the rest."""
     if item.get('kind') == 'problem':
-        return 'yellow' if 'sign' in str(item.get('title') or '').lower() else 'red'
+        return 'yellow' if SIGN_IN.search(str(item.get('title') or '')) else 'red'
     return 'green' if item.get('kind') in GREEN_KINDS else 'grey'
 
 
@@ -55,6 +57,19 @@ def entries(items, only_problems=False, explain=None, now=None):
                     'when': when_words(item.get('time') or 0, now), 'long': when_words(item.get('time') or 0, now, True), 'dot': dot_for(item),
                     'fix': clean(say.get('safe') or say.get('happened'))[:240], 'fixlabel': fixes[0][0] if fixes else '', 'action': fixes[0][2] if fixes else '', 'index': n})
     return out
+
+
+def card_words(row):
+    """(grey line, fix text, its number of lines) of the one-entry card. A grey line too long for the card's one line moves into the text below, so nothing is
+    cut with dots; the card grows with the text (ui/eventspage.py, five lines at most)."""
+    import textwrap
+    sub, fix = ' \u00b7 '.join(w for w in (row['long'], row['line']) if w), row['fix']
+    if len(sub) > 48:
+        sub, fix = row['long'], ' '.join(w for w in (row['line'], fix if fix != row['line'] else '') if w)
+    wrapped = textwrap.wrap(fix, 46)
+    if len(wrapped) > 5:
+        fix, wrapped = textwrap.shorten(' '.join(wrapped[:5]), 225, placeholder='\u2026'), wrapped[:5]
+    return sub, fix, len(wrapped)
 
 
 def positions(count):
@@ -120,7 +135,8 @@ def show():
             if not 0 <= n < len(self.shown):
                 return
             row = self.shown[n]
-            for key, value in (('title', row['title']), ('when', row['long']), ('line', row['line']), ('fix', row['fix']), ('fixlabel', row['fixlabel'])):
+            sub, fix, count = card_words(row)
+            for key, value in (('title', row['title']), ('sub', sub), ('fix', fix), ('lines', str(count)), ('fixlabel', row['fixlabel'])):
                 self.setProperty('ev.' + key, value)
             self.at = n
             self.mode('entry')
