@@ -105,15 +105,16 @@ def page():
 
 
 def welcome():
+    dy = 127          # the block runs 230 to 756 of a 1080 canvas; the window is taller, so it sits centred on 620 like the sheets (owner 2026-12-22)
     body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG)
-    body += p.image((1920 - 130) // 2, 230, 130, 129, p.MEDIA + 'kodi_k.png')
-    body += p.label(360, 390, 1200, 90, '[B]Welcome to Kodi Reimagined[/B]', 'wd_title', p.WHITE, 'center')
-    body += p.label(510, 500, 900, 110, 'Films, shows and live sports in one place. Sign in to the services you use and you are ready in about two minutes.', 'wd_body', p.GREY, 'center',
+    body += p.image((1920 - 130) // 2, 230 + dy, 130, 129, p.MEDIA + 'kodi_k.png')
+    body += p.label(360, 390 + dy, 1200, 90, '[B]Welcome to Kodi Reimagined[/B]', 'wd_title', p.WHITE, 'center')
+    body += p.label(510, 500 + dy, 900, 110, 'Films, shows and live sports in one place. Sign in to the services you use and you are ready in about two minutes.', 'wd_body', p.GREY, 'center',
                     '<aligny>top</aligny><wrapmultiline>true</wrapmultiline>')
-    body += _halo(9200, (1920 - 460) // 2, 660, 460, BUTTON_H)
-    body += p.pill_button(9200, (1920 - 460) // 2, 660, 460, BUTTON_H, 'Get started', [], 'primary')
+    body += _halo(9200, (1920 - 460) // 2, 660 + dy, 460, BUTTON_H)
+    body += p.pill_button(9200, (1920 - 460) // 2, 660 + dy, 460, BUTTON_H, 'Get started', [], 'primary')
     if firstrun.RESTORE_ACTION:
-        body += p.label(660, 780, 600, LATER_H, 'I already have a backup \u00b7 Restore', 'wd_body', p.ACCENT, 'center') + u.tap(p, 9201, 660, 780, 600, LATER_H)
+        body += p.label(660, 780 + dy, 600, LATER_H, 'I already have a backup \u00b7 Restore', 'wd_body', p.ACCENT, 'center') + u.tap(p, 9201, 660, 780 + dy, 600, LATER_H)
     return ('<?xml version="1.0" encoding="UTF-8"?><!-- Kodi-iOS player controls: approved first-run Welcome, desktop (first-run-signin board) -->'
             '<window type="dialog"><defaultcontrol always="true">9200</defaultcontrol><controls>' + body + '</controls></window>')
 
