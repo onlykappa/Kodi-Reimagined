@@ -60,6 +60,8 @@ EMPTY = 'Integer.IsEqual(Container.NumItems,0)'
 # categories are not. Beta 1 render: the search field also showed above the Video add-ons list, where board 5 screen 4 has none.
 IN_KIND = 'String.Contains(%s,/xbmc.) | String.Contains(%s,/kodi.)' % (PATH, PATH)
 HAS_SEARCH = '%s + ![%s]' % (IN_REPOS, IN_KIND)       # board 5 screens 1 and 2 only
+ABOVE = '[%s] | %s | %s | %s' % (HAS_SEARCH, REPOS, RUNNING, OUTDATED)    # something between the title and the list
+LIST_TOP = 144                                   # board 5 screen 4: the list right under the title
 HEADER_BUTTON = '[%s] | [%s]' % (HAS_SEARCH, OUTDATED)
 
 # a row: what Kodi says about the item
@@ -139,11 +141,11 @@ def _recent_row(focused):
                     '<scroll>false</scroll>'))
 
 
-def _list(ident, top, height, up, down):
+def _list(ident, top, height, up, down, extra=''):
     return ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
-            '<scrolltime tween="cubic" easing="out">200</scrolltime>%s%s<onleft>%d</onleft><onright>%d</onright>'
+            '<scrolltime tween="cubic" easing="out">200</scrolltime>%s%s<onleft>%d</onleft><onright>%d</onright>%s'
             '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>' % (
-                ident, M, top, LIST_W, height, up, down, ident, ident, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
+                ident, M, top, LIST_W, height, up, down, ident, ident, extra, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
 
 
 def _pill(ident, x, y, w, text, fill, ink, moves, click, visible, h=capsule.BT_H):
@@ -185,7 +187,11 @@ def page():
     # Automatic updates and Recently updated fit under it. Kodi lists cannot change height, and a media window shows one view at a time.
     updates_h = ROW_H * 4
     up50 = '<onup condition="%s">%d</onup><onup condition="!%s">%d</onup>' % (HAS_SEARCH, SEARCH, HAS_SEARCH, BACK)
-    lst = (_list(50, top, H - top - 40, up50, '') +
+    # Sir after beta 1, "its still not filling the page for video addons": an add-on list starts right under the title, as on board 5 screen 4 (.wl top 48 px).
+    # Only a screen with something between the title and the list (Search repositories, a heading) moves it down, by a conditional slide (Kodi lists
+    # cannot change their top); there its foot runs past the screen's, on lists that are a few rows long (repositories, categories, running).
+    drop = '<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (top - LIST_TOP, ABOVE)
+    lst = (_list(50, LIST_TOP, H - LIST_TOP - 40, up50, '', drop) +
            _list(UPDATES_VIEW, top, updates_h, '<onup>%d</onup>' % CHECK, '<ondown>%d</ondown>' % AUTO))
     # board 7: Automatic updates and Recently updated under the updates
     ay = top + updates_h + 30
@@ -223,7 +229,7 @@ def page():
     down += '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown><ondown>50</ondown>' % (HAS_SEARCH, SEARCH, OUTDATED, CHECK)
     back = home.back(down, BACK, '<onclick>Action(Back)</onclick>', M)
     body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + lst + updates_more + up_to_date + empties + footer +
-            p.image(0, 0, W, top - 56, p.MEDIA + 'white.png', p.BG) + headings + search + check + back + title)
+            p.image(0, 0, W, top - 56, p.MEDIA + 'white.png', p.BG, '<visible>%s</visible>' % ABOVE) + headings + search + check + back + title)
     root = ET.fromstring('<window><defaultcontrol always="true">50</defaultcontrol><views>50,%d</views>'
                          '<onload condition="%s">Container.SetViewMode(%d)</onload><onload condition="![%s]">Container.SetViewMode(50)</onload>'
                          '<onload condition="%s">RunScript(service.kodi.windows.bootstrap,addons_auto,label)</onload>'

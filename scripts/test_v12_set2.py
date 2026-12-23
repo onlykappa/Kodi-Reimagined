@@ -918,6 +918,32 @@ class ToastFits(unittest.TestCase):
                 self.assertLessEqual(right + farthest, 1920, animation.text)
 
 
+class StoreListFillsThePage(unittest.TestCase):
+    """Sir after beta 1: "its still not filling the page for video addons". Board 5 screen 4: the add-on list right under the title, down to the foot."""
+
+    def test_an_add_on_list_starts_under_the_title_and_reaches_the_foot(self):
+        store = load('v12_store_fill', 'migration/windows/ui/addonstore.py')
+        root = ET.fromstring(store.page().split('\n', 2)[2] if store.page().startswith('<?xml') else store.page())
+        lst = next(c for c in root.iter('control') if c.get('id') == '50')
+        self.assertEqual(int(lst.findtext('top')), 144)
+        self.assertLessEqual(1080 - 144 - int(lst.findtext('height')), 60)        # screenshape pins it to the canvas foot
+        drop = [a for a in lst.findall('animation') if a.text == 'Conditional']
+        self.assertEqual(len(drop), 1)
+        self.assertEqual(drop[0].get('condition'), store.ABOVE)
+        self.assertEqual(drop[0].get('end'), '0,%d' % (store.list_top() - 144))
+
+        def moved(path):
+            def atom(name):
+                found = re.match(r'String\.(StartsWith|Contains|IsEqual)\(Container\.FolderPath,(.*)\)$', name)
+                kind, text = found.groups()
+                return {'StartsWith': path.startswith, 'Contains': lambda s: s in path, 'IsEqual': lambda s: s == path}[kind](text)
+            return kodi_condition(store.ABOVE, atom)
+        self.assertFalse(moved('addons://repos/repository.xbmc.org/xbmc.addon.video/'))   # the add-on list: under the title
+        self.assertTrue(moved('addons://repos/'))                                          # Search repositories and the heading above it
+        self.assertTrue(moved('addons://repos/repository.xbmc.org/'))
+        self.assertTrue(moved('addons://running/'))
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 
