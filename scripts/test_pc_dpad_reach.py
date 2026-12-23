@@ -83,5 +83,60 @@ class PcDpad(unittest.TestCase):
                 self.check(name, xml)
 
 
+class DpadCompletion(unittest.TestCase):
+    """windows/ui/dpad.py fills in what touch-only pages lack (owner 2026-12-22): arrows reach everything, Back or Close is always on the page and reachable."""
+    PAGE = ('<window><defaultcontrol>9001</defaultcontrol><controls>'
+            '<control type="button" id="9001"><left>20</left><top>20</top><width>150</width><height>150</height><texturefocus /><texturenofocus /><onclick>Close</onclick></control>'
+            '<control type="button" id="9101"><left>100</left><top>300</top><width>800</width><height>100</height><label>One</label><onclick>noop</onclick></control>'
+            '<control type="button" id="9102"><left>100</left><top>420</top><width>800</width><height>100</height><label>Two</label><onclick>noop</onclick></control>'
+            '<control type="button" id="9103"><left>100</left><top>540</top><width>800</width><height>100</height><label>Three</label><onclick>noop</onclick></control>'
+            '</controls></window>')
+    SHEET = ('<window><defaultcontrol>9201</defaultcontrol><controls>'
+             '<control type="button" id="9201"><left>700</left><top>300</top><width>400</width><height>100</height><label>Download</label><onclick>noop</onclick></control>'
+             '<control type="button" id="9202"><left>700</left><top>420</top><width>400</width><height>100</height><label>Stream</label><onclick>noop</onclick></control>'
+             '</controls></window>')
+
+    def run_fix(self, xml):
+        import dpad
+        out = dpad.fix(xml)
+        return dpad, (out or xml)
+
+    def test_a_touch_page_gets_arrow_navigation_and_opens_on_its_first_row(self):
+        dpad, xml = self.run_fix(self.PAGE)
+        default, ids, edges = dpad.graph(xml)
+        self.assertEqual(default, '9101')
+        self.assertEqual(dpad.reach('9101', edges), set(ids))
+        self.assertEqual(edges['9101']['onup'], ['9001'])
+        self.assertEqual(edges['9001']['ondown'], ['9101'])
+
+    def test_a_sheet_with_no_close_gets_a_visible_one_that_arrows_reach(self):
+        dpad, xml = self.run_fix(self.SHEET)
+        default, ids, edges = dpad.graph(xml)
+        root = ET.fromstring(xml)
+        self.assertTrue(dpad.closers(root, ids), 'no Back or Close was added')
+        self.assertEqual(dpad.reach(default, edges), set(ids))
+        close = dpad.closers(root, ids)
+        for ident in ids:
+            self.assertTrue(any(c in dpad.reach(ident, edges) for c in close), ident)
+
+    def test_navigation_a_page_already_sets_is_never_changed(self):
+        import dpad
+        page = self.PAGE.replace('<label>Two</label>', '<label>Two</label><onup>9103</onup>')
+        out = ET.fromstring(dpad.fix(page) or page)
+        two = next(n for n in out.iter('control') if n.get('id') == '9102')
+        self.assertEqual([e.text for e in two.findall('onup')], ['9103'])
+
+    def test_a_button_with_no_look_for_focus_gets_a_blue_outline(self):
+        dpad, xml = self.run_fix(self.PAGE.replace('<label>One</label>', '').replace('<label>Two</label>', ''))
+        self.assertIn('HasFocus(9101)', xml)
+        self.assertIn('HasFocus(9102)', xml)
+
+    def test_a_page_that_is_already_complete_is_left_alone(self):
+        import dpad
+        dpad_xml, _ = None, None
+        first = dpad.fix(self.PAGE)
+        self.assertIsNone(dpad.fix(first))
+
+
 if __name__ == '__main__':
     unittest.main()

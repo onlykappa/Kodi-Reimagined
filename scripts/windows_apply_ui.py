@@ -245,6 +245,12 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_quietwindows', ROOT / 'migration/windows/ui/quietwindows.py')
     quietwindows = importlib.util.module_from_spec(spec);spec.loader.exec_module(quietwindows)
     print('No Options side bar, no PVR windows:', ', '.join(quietwindows.install(skin)) or 'already placed')
+    spec = importlib.util.spec_from_file_location('windows_dpad', ROOT / 'migration/windows/ui/dpad.py')
+    dpad = importlib.util.module_from_spec(spec);spec.loader.exec_module(dpad)
+    print('D-pad and keyboard (arrows reach every control and Back / Close, visible focus):', ', '.join(dpad.install(skin)) or 'already placed')
+    left = dpad.problems(skin)
+    if left:
+        raise ValueError('Windows pages the keyboard cannot drive: ' + '; '.join('%s (%s)' % kv for kv in left))
     print('Staged Windows Home; fixture metadata:', bool(args.fixture))
 
 
