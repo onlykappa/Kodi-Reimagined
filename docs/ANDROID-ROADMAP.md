@@ -98,7 +98,11 @@ Left over: a green run of all three jobs with the launch check and the stricter 
 **Evidence: host tests and rig.**
 
 - **Wording.** "this phone" on Android. Today `device_words.py` says "this iPhone" everywhere but Windows.
-- **Back.** Android's Back gesture or key does what Back does on the iPhone pages.
+- **Back (DEC-AND-003).** Android's Back replaces the pages' own back arrows.
+  - The portrait pages draw the arrow with one helper, `portrait.nav_button` with `chevron-left.png` (about 34 places, including `pages.back_header`). The adapter can hide them in one place, on Android only.
+  - First prove Back on the rig: send Android's Back key on every page and compare it with the arrow. Some arrows do more than close the page: Library closes only when no filter is on, the file browser presses its own Cancel, and several Sports, queue and upscale pages handle the arrow in Python.
+  - Then check what is left behind: the empty space at the top left, titles that sit to the right of the arrow, and focus, since page lists point "up" to the arrow's control.
+  - Back on Home must not close the app by surprise.
 - **Screen edges.** The status bar and cut-out band at the top, and the gesture bar at the bottom. Check the pages' top and bottom insets, which were made for the iPhone safe area.
 - **Canvas.** If A1 shows a 5 % stretch, add an Android canvas label beside `1080:2090`, through the adapter.
 - **Links out.** Google Drive sign-in and the debrid code pages open the Android browser.

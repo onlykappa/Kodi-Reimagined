@@ -957,3 +957,10 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 
 - **Owner:** "p2p can be a different development and it can be in development id rather have normal debrid and live tv and sports working first before p2p".
 - **What it means:** P2P is not part of the first Android milestone (ANDROID-ROADMAP A4) and does not block a test APK. Until it is built, the Android app labels P2P "in development" and does not start peer streams or downloads, including the signed-out fallback of DEC-106.
+
+## DEC-AND-003: No on-screen back arrows on Android (owner, 2026-12-23)
+
+- **Owner:** "back buttons can be removed on the pages and stuff like that due to android having a back button".
+- **What it means:** the iPhone pages stay as they are (DEC-AND-001), minus the back arrow at the top left, because Android's own Back does that job. The iPhone and Windows apps keep theirs.
+- **Order:** an arrow goes only after Android's Back is shown to do the same thing on that page. Until then the arrow stays, so nobody is stuck.
+- **"Stuff like that":** other controls that only go back (for example the X on a Library item) are listed with screenshots for the owner once the pages run on the Android rig. Buttons that do something, such as Cancel on a download or while a stream opens, stay.
