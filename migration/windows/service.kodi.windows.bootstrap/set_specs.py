@@ -230,7 +230,39 @@ SYSTEM = {
         ]),
         ('Help and logs', [
             A('What happened lately', 'ActivateWindow(eventlog)', help='The event log in plain words.'),
-            A('System information', 'ActivateWindow(systeminfo)'),
+            A('System information', 'RunScript(service.kodi.windows.bootstrap,setpage,sysinfo)'),
+        ]),
+    ],
+}
+
+def LIVE(label, source):
+    """A line of facts (board 10): source is a Kodi info label, or 'py:<name>' worked out by set_page."""
+    return {'kind': 'live', 'label': label, 'source': source, 'level': 'basic', 'help': ''}
+
+
+SYSINFO = {
+    'title': 'System information', 'level': False,
+    'sections': [
+        ('Summary', [
+            H('This app'),
+            LIVE('Version', 'py:version'),
+            LIVE('Running for', 'System.Uptime'),
+            H('This PC'),
+            LIVE('Windows', 'py:windows'),
+            LIVE('Screen', 'py:screen'),
+            LIVE('Free space', 'py:space'),
+            H('Help'),
+            A('Save a bug report', 'py:bug_report', help='A file with what the app did lately, saved to Downloads. Sign-ins and keys are left out.'),
+        ]),
+        ('More details', [
+            H('Internet'),
+            LIVE('Connected by', 'py:link'),
+            LIVE('Address on this network', 'py:address'),
+            LIVE('Last speed test', 'py:speed'),
+            H('Hardware'),
+            LIVE('Processor', 'py:processor'),
+            LIVE('Memory in use', 'py:memory'),
+            LIVE('Graphics', 'System.RenderRenderer'),
         ]),
     ],
 }
@@ -271,7 +303,7 @@ SERVICES = {
 GAMES = {'title': 'Games', 'level': False, 'sections': [('Games', SOON('Games will arrive in a later update.'))]}
 PROFILES = {'title': 'Profiles', 'level': False, 'sections': [('Profiles', SOON('Profiles will arrive in a later update.'))]}
 
-PAGES = {'services': SERVICES, 'player': PLAYER, 'media': MEDIA, 'interface': INTERFACE, 'system': SYSTEM, 'games': GAMES, 'profiles': PROFILES}
+PAGES = {'sysinfo': SYSINFO, 'services': SERVICES, 'player': PLAYER, 'media': MEDIA, 'interface': INTERFACE, 'system': SYSTEM, 'games': GAMES, 'profiles': PROFILES}
 
 
 def shown(rows, level):

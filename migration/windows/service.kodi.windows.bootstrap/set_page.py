@@ -87,6 +87,16 @@ def row_state(row, settings, has_skin):
     return 'value', False, '', False
 
 
+def screen_words(label):
+    """Kodi's '1920x1080 @ 60.00Hz - Full Screen' as '1920 × 1080 · 60 Hz'."""
+    import re
+    found = re.match(r'\s*(\d+)\s*x\s*(\d+)(?:\s*@\s*([\d.]+)\s*Hz)?', label or '')
+    if not found:
+        return label or ''
+    rate = found.group(3)
+    return '%s × %s%s' % (found.group(1), found.group(2), ' · %g Hz' % round(float(rate)) if rate else '')
+
+
 def show(key):
     import xbmc
     import xbmcaddon
@@ -171,6 +181,8 @@ def show(key):
             if kind == 'clicks':
                 mode = (self.settings.get('audiooutput.guisoundmode') or {}).get('value')
                 return ('switch', mode not in (0, None), '', False) if mode is not None else None
+            if kind == 'live':
+                return 'info', False, self.fact(row['source']), False
             if kind == 'tv':
                 return 'value', False, 'Ready', False
             if kind == 'info':
@@ -405,6 +417,58 @@ def show(key):
             self.set_value('services.webserverpassword', password)
             self.set_value('services.webserverauthentication', True)
             self.set_value('services.webserver', True)
+
+        def fact(self, source):
+            """Board 10's facts, from Kodi's info labels or worked out here; '' when unknown."""
+            import platform
+            if not source.startswith('py:'):
+                return xbmc.getInfoLabel(source)
+            name = source[3:]
+            try:
+                if name == 'version':
+                    return xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('version')
+                if name == 'windows':
+                    build = int((platform.version() or '0').split('.')[-1] or 0)
+                    return 'Windows 11' if platform.release() == '10' and build >= 22000 else 'Windows ' + platform.release()
+                if name == 'screen':
+                    return screen_words(xbmc.getInfoLabel('System.ScreenResolution'))
+                if name == 'space':
+                    import shutil
+                    total, _, free = shutil.disk_usage(xbmcvfs.translatePath('special://home/'))
+                    return '%d GB of %d GB' % (free // 10 ** 9, total // 10 ** 9)
+                if name == 'link':
+                    import sys
+                    sys.path.insert(0, xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path') + '/resources/lib')
+                    import cache_tune
+                    return {'wifi': 'Wi-Fi', 'cellular': 'Mobile data', 'other': 'Cable'}.get(cache_tune.link_kind(), '')
+                if name == 'address':
+                    parts = xbmc.getInfoLabel('Network.IPAddress').split('.')
+                    return '.'.join(parts[:2] + ['x', 'x']) if len(parts) == 4 else ''
+                if name == 'speed':
+                    return self.speed_words()
+                if name == 'processor':
+                    return platform.processor() or xbmc.getInfoLabel('System.CpuFrequency')
+                if name == 'memory':
+                    import ctypes
+
+                    class Status(ctypes.Structure):
+                        _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong), ('total', ctypes.c_ulonglong), ('free', ctypes.c_ulonglong),
+                                    ('pagetotal', ctypes.c_ulonglong), ('pagefree', ctypes.c_ulonglong), ('virtualtotal', ctypes.c_ulonglong),
+                                    ('virtualfree', ctypes.c_ulonglong), ('extended', ctypes.c_ulonglong)]
+                    status = Status()
+                    status.length = ctypes.sizeof(Status)
+                    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+                    return '%.1f of %d GB' % ((status.total - status.free) / 2.0 ** 30, round(status.total / 2.0 ** 30))
+            except Exception:
+                return ''
+            return ''
+
+        def do_bug_report(self):
+            import bug_report
+            summary = '\n'.join('%s: %s' % (label, self.fact(source)) for label, source in (
+                ('Version', 'py:version'), ('Windows', 'py:windows'), ('Screen', 'py:screen'), ('Free space', 'py:space'), ('Connected by', 'py:link'),
+                ('Processor', 'py:processor'), ('Memory in use', 'py:memory'), ('Graphics', 'System.RenderRenderer')))
+            bug_report.save(summary)
 
         def speed_words(self):
             done = buffer_win.read_marker(PROFILE).get('speed')

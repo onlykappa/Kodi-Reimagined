@@ -62,7 +62,7 @@ WINDOWS_ACTION = {
     'export': BOOT % 'export_logs',
     'files': 'ActivateWindow(filemanager)',
     'events': 'ActivateWindow(eventlog)',
-    'info': 'ActivateWindow(systeminfo)',
+    'info': 'RunScript(service.kodi.windows.bootstrap,setpage,sysinfo)',   # Version 1.2 Set 2 board 10
 }
 
 
