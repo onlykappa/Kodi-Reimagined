@@ -22,6 +22,7 @@ UP, DOWN = 3, 4
 LEVEL_KEY = 'Reimagined.SettingsLevel'
 OFF_WORDS = {True: 'On', False: 'Off'}
 PROFILE = ''
+NO_ROW = ('heading', 'tip')       # a grey heading and a group's grey note are no card rows: focus skips them and they break a card (set_values.positions)
 
 
 def rpc(kodi, method, params=None):
@@ -96,8 +97,8 @@ def _value_words(row, setting):
 def row_state(row, settings, has_skin):
     """(kind for the page, on, grey value, dim) of one row."""
     kind = row['kind']
-    if kind == 'heading':
-        return 'heading', False, '', False
+    if kind in NO_ROW:
+        return kind, False, '', False
     if kind == 'skin':
         on = has_skin(row['setting']) != row['inverted']
         return 'switch', on, '', False
@@ -219,7 +220,7 @@ def show(key):
             self.rows = rows
             control = self.getControl(SETTINGS)
             control.reset()
-            places = set_values.positions([state[0] == 'heading' for _, state in rows])
+            places = set_values.positions([state[0] in NO_ROW for _, state in rows])
             for (row, (kind, on, value, dim)), pos in zip(rows, places):
                 item = xbmcgui.ListItem(row['label'].upper() if kind == 'heading' else row['label'], value)
                 for k, v in (('kind', kind), ('on', 'true' if on else ''), ('dim', 'true' if dim else ''), ('help', row.get('help', '')), ('pos', pos)):
@@ -271,7 +272,7 @@ def show(key):
 
         def first_row(self):
             for n, (_, state) in enumerate(self.rows):
-                if state[0] != 'heading':
+                if state[0] not in NO_ROW:
                     return n
             return 0
 
@@ -300,14 +301,14 @@ def show(key):
         def skip_headings(self, direction):
             control = self.getControl(SETTINGS)
             n = control.getSelectedPosition()
-            while 0 <= n < len(self.rows) and self.rows[n][1][0] == 'heading':
+            while 0 <= n < len(self.rows) and self.rows[n][1][0] in NO_ROW:
                 n += direction
             if n < 0:
                 control.selectItem(self.first_row())
                 self.setFocusId(BACK)
             elif n >= len(self.rows):
                 n = len(self.rows) - 1
-                while n > 0 and self.rows[n][1][0] == 'heading':
+                while n > 0 and self.rows[n][1][0] in NO_ROW:
                     n -= 1
                 control.selectItem(n)
             else:

@@ -37,6 +37,11 @@ def A(label, action, value='', level='basic', help='', source=''):
     return {'kind': 'action', 'label': label, 'action': action, 'value': value, 'level': level, 'help': help, 'source': source}
 
 
+def T(text, level='basic'):
+    """A group's grey note under its card (boards 4, 6 and 7 .tip). Not a row: focus skips it."""
+    return {'kind': 'tip', 'label': text, 'level': level, 'help': ''}
+
+
 def SOON(line):
     return {'soon': line}
 
@@ -164,8 +169,10 @@ INTERFACE = {
     'sections': [
         ('Look', [
             H('On your screen'),
-            K('lookandfeel.skinzoom', 'Size on screen', unit='%', help='Make everything a little smaller if edges are cut off on your TV.'),
+            K('lookandfeel.skinzoom', 'Size on screen', unit='%'),
+            T('Make everything a little smaller if edges are cut off on your TV.'),
             H('Language'), LANGUAGE_ROW,
+            T('One choice for the whole app.'),
         ]),
         ('Time and region', [
             H('Formats'),
@@ -195,16 +202,17 @@ SYSTEM = {
         ('Display', [
             H('Screen'),
             K('videoscreen.screen', 'Show the app', help='Full screen or a window.'),
-            K('videoscreen.resolution', 'Refresh rate', help='Read from your screen. You are asked to keep a change.'),
+            K('videoscreen.resolution', 'Refresh rate'),
+            T('Read from your screen. You are asked to keep a change. If the picture goes black, wait 10 seconds and it goes back.'),
         ]),
         ('Sound', [
             H('Speakers'),
             K('audiooutput.channels', 'Speaker setup', help='Match this to your speakers.'),
-            K('audiooutput.passthrough', 'Send surround sound to my receiver',
-              help='Turn this on only if you have a receiver or soundbar that supports it.'),
+            K('audiooutput.passthrough', 'Send surround sound to my receiver'),
             H('App sounds'),
             special('clicks', 'Clicks when you move around'),
             K('audiooutput.guisoundvolume', 'Click volume', unit='%', step=10, low=0, high=100),
+            T('Turn on the receiver switch only if you have a receiver or soundbar that supports it.'),
         ]),
         ('Controls', [
             A('Add a controller or remote', 'py:add_controller', help='Walks you through each kind.'),
@@ -215,8 +223,9 @@ SYSTEM = {
         ]),
         ('Internet and power', [
             H('Internet'),
-            K('network.bandwidth', 'Limit download speed', help='A speed limit also slows films and shows.'),
+            K('network.bandwidth', 'Limit download speed'),
             A('Proxy server', 'py:proxy', help='Only if your network needs one.'),
+            T('A speed limit also slows films and shows.'),
             H('Power'),
             K('powermanagement.displaysoff', 'Turn the screen off when idle'),
         ]),
@@ -226,8 +235,8 @@ SYSTEM = {
               names={0: 'Install it for me', 1: "Tell me, don't install", 2: 'Never check'}),
             K('general.addonnotifications', 'Tell me after one updates'),
             H('Safety'),
-            special('unknown_sources', 'Allow add-ons from unknown sources',
-                    help='Needed for add-ons that are not from the official Kodi store.'),
+            special('unknown_sources', 'Allow add-ons from unknown sources'),
+            T('Needed for add-ons that are not from the official Kodi store.'),
         ]),
         ('Help and logs', [
             A('What happened lately', 'RunScript(service.kodi.windows.bootstrap,events_page)', help='The event log in plain words.'),
@@ -329,8 +338,11 @@ SERVICES = {
         ('Buffering', [
             special('speedtest', 'Test my speed', help='Downloads a few MB and times it. Stop any big downloads first.'),
             H('Buffering streams'),
-            special('memory', 'Memory for buffering', help='Loads streams ahead of where you are. The PC uses about three times this much memory.'),
-            special('factor', 'How fast to fill it', help='How quickly it loads ahead. Changes start with the next video you open.'),
+            special('memory', 'Memory for buffering'),
+            T('Loads streams ahead of where you are. The PC uses about three times this much memory.'),
+            H(''),
+            special('factor', 'How fast to fill it'),
+            T('How quickly it loads ahead. Changes start with the next video you open.'),
         ], 'advanced'),
     ],
 }
@@ -347,8 +359,10 @@ def shown(rows, level):
     rows = [r for r in rows if LEVELS.index(r.get('level', 'basic')) <= limit]
     out = []
     for n, row in enumerate(rows):
-        if row['kind'] == 'heading' and (n + 1 >= len(rows) or rows[n + 1]['kind'] == 'heading'):
+        if row['kind'] == 'heading' and (n + 1 >= len(rows) or rows[n + 1]['kind'] in ('heading', 'tip')):
             continue
+        if row['kind'] == 'tip' and (not out or out[-1]['kind'] in ('heading', 'tip')):
+            continue          # a note belongs to the card above it: when that card has no rows at this Level, the note goes too
         out.append(row)
     return out
 

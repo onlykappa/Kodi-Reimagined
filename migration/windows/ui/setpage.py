@@ -30,8 +30,12 @@ CAT_X, CAT_Y, CAT_W, CAT_H = layout.CAT_X, layout.CAT_Y, layout.CAT_W, layout.CA
 LIST_X, LIST_Y, LIST_W = layout.LIST_X, layout.LIST_Y, layout.LIST_W
 ROW_H = layout.ROW_H
 PAD = layout.PAD
-LEVEL_Y, RESET_Y, LR_H = 892, 972, 80               # Level and Reset: two rows of one card under the sections (boards 1-8 .lvc)
+LEVEL_Y, RESET_Y, LR_H = 870, 960, 90               # Level and Reset: two rows of one card under the sections (boards 1-8 .lvc: .acts bottom 10, .lr 30 px, x 3)
 HELP_H = 70
+SEP_W = 'FF3D3D40'                                  # the boards' hairline: rgba(235,235,245,.16) on #1c1c1e, 1 px x 3
+HAIR = 3
+SET_Y = 116                                         # the first heading row's top: the board's first card starts at y 210 (.pane top 44 + .hd 8 + 18, x 3)
+TIP_ID = 'tip'
 BACK, SECTIONS, LEVEL, RESET, SETTINGS, SOON_BACK, PAGE_BACK = 9001, 9100, 9150, 9160, 9200, 9170, 9180
 PROP = lambda key: 'Window().Property(%s)' % key
 HAS_LEVEL = '!String.IsEmpty(%s)' % PROP('sp.level')
@@ -45,8 +49,10 @@ NOT_SOON = 'String.IsEmpty(%s)' % PROP('sp.soon')   # written out: '!' + SOON ga
 PILL_H = capsule.BT_H                               # the white Back pill, board 5 .wbtn: 30 px (capsule.py keeps it a true capsule)
 EDGES = ('first', 'mid', 'last', 'only')            # a row's place in its card (ListItem property pos): the card's rounded ends (boards 1-8 .cats, .lvc: 16 px corners)
 EDGE_PNG = {'first': 'top', 'mid': 'mid', 'last': 'bottom', 'only': 'both'}
-TEXTURES = {'sp_%s.png' % png: (lambda t=_t, b=_b: fp._corners(64, 64, CARD_R, t, b))
-            for png, (_t, _b) in {'top': (True, False), 'bottom': (False, True), 'both': (True, True), 'mid': (False, False)}.items()}
+SHAPES = {'top': (True, False), 'bottom': (False, True), 'both': (True, True), 'mid': (False, False)}
+TEXTURES = {'sp_%s.png' % png: (lambda t=_t, b=_b: fp._corners(64, 64, CARD_R, t, b)) for png, (_t, _b) in SHAPES.items()}
+# The focus ring follows the row's place in its card (the boards clip an inset 2 px ring to the rounded card): first rounds the top, last the bottom, only both, mid none.
+TEXTURES.update({'spi_%s.png' % png: (lambda t=_t, b=_b: fp._corners(64, 64, CARD_R - RING, t, b)) for png, (_t, _b) in SHAPES.items()})
 POS = lambda edge: 'String.IsEqual(ListItem.Property(pos),%s)' % edge
 KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
 # 16:10 and 3:2 (beta 1): what sits at the foot of the page (Level and Reset, the help line) is drawn in a 1080 frame pinned to the canvas bottom, and the two lists
@@ -63,7 +69,17 @@ def card_edge(w, h, ink, extra=''):
 
 def hairline(x, w, y=0, extra=''):
     """The thin grey line between two rows of one card: inset, and none above the card's first row (the row draws it only when it is not first or only)."""
-    return p.image(x, y, w, 2, p.MEDIA + 'white.png', p.SEP, '<visible>[%s | %s]%s</visible>' % (POS('mid'), POS('last'), ' + ' + extra if extra else ''))
+    return p.image(x, y, w, HAIR, p.MEDIA + 'white.png', SEP_W, '<visible>[%s | %s]%s</visible>' % (POS('mid'), POS('last'), ' + ' + extra if extra else ''))
+
+
+def ring(x, y, w, h, here, edges=EDGES):
+    """The blue ring and the lighter fill of a focused row, shaped by the row's place in its card; `here` is the Kodi condition that shows it."""
+    out = ''
+    for edge in edges:
+        v = '<visible>%s + %s</visible>' % (POS(edge), here)
+        out += (p.surface(x, y, w, h, 'sp_%s.png' % EDGE_PNG[edge], BLUE, CARD_R, v) +
+                p.surface(x + RING, y + RING, w - 2 * RING, h - 2 * RING, 'spi_%s.png' % EDGE_PNG[edge], FOCUS_FILL, CARD_R - RING, v))
+    return out
 
 
 def _section(focused):
@@ -72,57 +88,60 @@ def _section(focused):
     # (Kodi draws a list's focused layout on its current item even when the focus is in the rows). The current section keeps its blue words.
     out = card_edge(CAT_W, CAT_H, p.SURFACE)
     if focused:
-        here = '<visible>Control.HasFocus(%d)</visible>' % SECTIONS
-        out += (p.surface(0, 0, CAT_W, CAT_H, 'round_s.png', BLUE, CARD_R, here) +
-                p.surface(RING, RING, CAT_W - 2 * RING, CAT_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, here))
+        out += ring(0, 0, CAT_W, CAT_H, 'Control.HasFocus(%d)' % SECTIONS)
     out += hairline(28, CAT_W - 56)
-    return (out + p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.ACCENT, 'left', '<scroll>false</scroll><visible>%s</visible>' % selected) +
-            p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>!%s</visible>' % selected))
+    return (out + p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', capsule.NAME_FONT, p.ACCENT, 'left', '<scroll>false</scroll><visible>%s</visible>' % selected) +
+            p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>!%s</visible>' % selected))
 
 
 def _row(focused):
     heading = KIND('heading')
     dim = '<animation effect="fade" start="100" end="40" time="0" condition="String.IsEqual(ListItem.Property(dim),true)">Conditional</animation>'
+    tip = KIND(TIP_ID)
     out = ('<control type="group"><visible>%s</visible>' % heading +
-           p.label(PAD, ROW_H - 52, LIST_W - 2 * PAD, 44, '$INFO[ListItem.Label]', 'wd_button', p.GREY, 'left', '<scroll>false</scroll>') + '</control>')
+           p.label(PAD, ROW_H - 49, LIST_W - 2 * PAD, 44, '[B]$INFO[ListItem.Label][/B]', 'wd_button', p.GREY, 'left', '<scroll>false</scroll>') + '</control>' +
+           # A group's note (boards 4, 6 and 7 .tip): grey, two lines at most, straight on the black page under its card.
+           '<control type="group"><visible>%s</visible>' % tip +
+           '<control type="textbox"><left>%d</left><top>6</top><width>%d</width><height>%d</height><font>wd_v12_tip</font><textcolor>%s</textcolor><align>left</align>'
+           '<label>$INFO[ListItem.Label]</label></control>' % (PAD, LIST_W - 2 * PAD, ROW_H - 6, p.GREY) + '</control>')
     body = ''
     # Kodi draws a list's focused layout on its current row even while the focus is in the sections: the ring shows only while this list has the focus
     # (beta 2: two blue rings at once, one on a section and one on the row).
     here = 'Control.HasFocus(%d)' % SETTINGS
     if focused:
-        body += (p.surface(0, 0, LIST_W, ROW_H, 'round_s.png', BLUE, CARD_R, '<visible>%s</visible>' % here) +
-                 p.surface(RING, RING, LIST_W - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, '<visible>%s</visible>' % here) +
-                 card_edge(LIST_W, ROW_H, p.SURFACE, '!' + here) + hairline(PAD, LIST_W - 2 * PAD, 0, '!' + here))
+        body += ring(0, 0, LIST_W, ROW_H, here) + card_edge(LIST_W, ROW_H, p.SURFACE, '!' + here) + hairline(PAD, LIST_W - 2 * PAD, 0, '!' + here)
     else:
         body += card_edge(LIST_W, ROW_H, p.SURFACE) + hairline(PAD, LIST_W - 2 * PAD)
     switch = KIND('switch')
     on = 'String.IsEqual(ListItem.Property(on),true)'
     chevron = '[%s | %s]' % (KIND('value'), KIND('action'))
     wide = '%s + String.IsEmpty(ListItem.Label2)' % KIND('info')     # the remote's steps: one line across the row
+    # The value and its chevron are one line of the same grey, the chevron right beside the value (the boards' "Full screen ›").
+    with_chevron = '$INFO[ListItem.Label2] ›'
     body += (p.label(PAD, 0, LIST_W - 2 * PAD - 520, ROW_H, '$INFO[ListItem.Label]', capsule.NAME_FONT, p.WHITE, 'left',
                      '<scroll>%s</scroll><visible>![%s]</visible>' % ('true' if focused else 'false', wide)) +   # bracketed: '!' + wide hid the label whenever a value showed (beta 1)
              p.label(PAD, 0, LIST_W - 2 * PAD, ROW_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % wide) +
-             p.label(LIST_W - PAD - 30 - 20 - 500, 0, 500, ROW_H, '$INFO[ListItem.Label2]', capsule.BODY_FONT, p.GREY, 'right',
-                     '<scroll>false</scroll><visible>!%s</visible>' % switch) +
-             p.icon(LIST_W - PAD - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY, '<visible>%s</visible>' % chevron) +
+             p.label(LIST_W - PAD - 500, 0, 500, ROW_H, '$INFO[ListItem.Label2]', capsule.BODY_FONT, p.GREY, 'right',
+                     '<scroll>false</scroll><visible>![%s] + ![%s]</visible>' % (switch, chevron)) +
+             p.label(LIST_W - PAD - 500, 0, 500, ROW_H, with_chevron, capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll><visible>%s</visible>' % chevron) +
              p.image(LIST_W - PAD - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_on.png', p.WHITE, '<visible>%s + %s</visible>' % (switch, on)) +
              p.image(LIST_W - PAD - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>%s + !%s</visible>' % (switch, on)))
-    return out + '<control type="group"><visible>!%s</visible>%s%s</control>' % (heading, dim, body)
+    return out + '<control type="group"><visible>![%s | %s]</visible>%s%s</control>' % (heading, tip, dim, body)
 
 
-def _pill(ident, y, inner, moves, visible='true'):
-    """A row of the Level and Reset card (boards 1-8 .lvc .lr): no pill of its own; focused, the inset blue ring and the lighter fill, as the section rows."""
-    v = '<visible>Control.HasFocus(%d)</visible>' % ident
+def _pill(ident, y, inner, moves, visible='true', edges=(('first', ''),)):
+    """A row of the Level and Reset card (boards 1-8 .lvc .lr): no pill of its own; focused, the inset blue ring and the lighter fill shaped like its place in the card."""
     return ('<control type="group"><visible>%s</visible>' % visible +
-            p.surface(CAT_X, y, CAT_W, LR_H, 'round_s.png', BLUE, CARD_R, v) +
-            p.surface(CAT_X + RING, y + RING, CAT_W - 2 * RING, LR_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, v) +
+            ''.join(p.surface(CAT_X, y, CAT_W, LR_H, 'sp_%s.png' % EDGE_PNG[e], BLUE, CARD_R, '<visible>Control.HasFocus(%d)%s</visible>' % (ident, ' + ' + c if c else '')) +
+                    p.surface(CAT_X + RING, y + RING, CAT_W - 2 * RING, LR_H - 2 * RING, 'spi_%s.png' % EDGE_PNG[e], FOCUS_FILL, CARD_R - RING,
+                              '<visible>Control.HasFocus(%d)%s</visible>' % (ident, ' + ' + c if c else '')) for e, c in edges) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />%s</control>'
             % (ident, CAT_X, y, CAT_W, LR_H, moves) + inner + '</control>')
 
 
 def _lr_card():
     """The card behind Level and Reset: both rows with a line between them, or Reset alone on a page without Level (Live TV, the file manager)."""
-    both = p.surface(CAT_X, LEVEL_Y, CAT_W, RESET_Y + LR_H - LEVEL_Y, 'round_s.png', p.SURFACE, CARD_R) + p.image(CAT_X + 28, RESET_Y, CAT_W - 56, 2, p.MEDIA + 'white.png', p.SEP)
+    both = p.surface(CAT_X, LEVEL_Y, CAT_W, RESET_Y + LR_H - LEVEL_Y, 'round_s.png', p.SURFACE, CARD_R) + p.image(CAT_X + 28, RESET_Y, CAT_W - 56, HAIR, p.MEDIA + 'white.png', SEP_W)
     return ('<control type="group"><visible>%s + %s</visible>%s</control>' % (HAS_LEVEL, NOT_PAGE, both) +
             '<control type="group"><visible>%s + %s + %s</visible>%s</control>' % (NO_LEVEL, NOT_PAGE, HAS_RESET, p.surface(CAT_X, RESET_Y, CAT_W, LR_H, 'round_s.png', p.SURFACE, CARD_R)))
 
@@ -135,10 +154,24 @@ def white_pill(ident, x, y, w, moves):
             capsule.words(x, y, w, PILL_H, 'Back', 'FF000000'))
 
 
+TITLE_X = 120                                       # the board's .sh: the page's name starts 120 px in (1280 px render: board 80, ours was 112)
+BACK_X, BACK_SIZE, BACK_Y = 36, 78, 30              # the chevron's middle sits at 75 (.sh left 22 x 3 + half the glyph); the ring around it is the same 78 as before
+
+
+def back_button(down, right, extra='', x=BACK_X):
+    """The board's Back: a bold blue chevron at the top left (a text glyph, 52 px bold; the icon pack's was thin); focused, the blue ring and the lighter fill."""
+    focus = '<visible>Control.HasFocus(%d)</visible>' % BACK
+    size, y = BACK_SIZE, BACK_Y
+    return (capsule.pill(x, y, size, size, BLUE, focus) + capsule.pill(x + RING, y + RING, size - 2 * RING, size - 2 * RING, FOCUS_FILL, focus) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '<onup>%d</onup>%s<onleft>%d</onleft>%s%s</control>' % (BACK, x, y, size, size, BACK, home._move('ondown', down), BACK, home._move('onright', right), extra) +
+            p.label(x, y - 3, size, size, '[B]\u2039[/B]', 'wd_v12_head', p.ACCENT, 'center', '<scroll>false</scroll>'))
+
+
 def page():
-    title = p.label(M + 78 + 24, 28, 1500, 81, '[B]$INFO[%s][/B]' % PROP('sp.title'), 'wd_page', p.WHITE, 'left', '<scroll>false</scroll>')
+    title = p.label(TITLE_X, 26, 1500, 81, '[B]$INFO[%s][/B]' % PROP('sp.title'), 'wd_v12_head', p.WHITE, 'left', '<scroll>false</scroll>')
     back_down = '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown><ondown>%d</ondown>' % (PAGE, PAGE_BACK, SOON, SOON_BACK, SETTINGS)
-    back = home.back(back_down, '<onright condition="%s">%d</onright><onright condition="%s">%d</onright><onright>%d</onright>' % (PAGE, PAGE_BACK, SOON, SOON_BACK, SETTINGS), '', M)
+    back = back_button(back_down, '<onright condition="%s">%d</onright><onright condition="%s">%d</onright><onright>%d</onright>' % (PAGE, PAGE_BACK, SOON, SOON_BACK, SETTINGS), '')
     right = '<onright condition="%s">%d</onright><onright>%d</onright>' % (SOON, SOON_BACK, SETTINGS)
     sections = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation>'
                 '<onup>%d</onup><ondown condition="%s + %s">%d</ondown><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft>%d</onleft>%s<visible>%s</visible>'
@@ -150,15 +183,18 @@ def page():
                   p.label(CAT_X + 30, LEVEL_Y, CAT_W - 60, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.levelname'), capsule.NAME_FONT, p.WHITE, 'left') +
                   p.label(CAT_X + 200, LEVEL_Y, CAT_W - 230, LR_H, '$INFO[%s]' % PROP('sp.level'), capsule.BODY_FONT, p.GREY, 'right'),
                   '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (SECTIONS, RESET, LEVEL, right), '%s + %s' % (HAS_LEVEL, NOT_PAGE))
-    reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
-                  p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), 'wd_button', p.WHITE, 'center'),
-                  '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right), '%s + %s' % (NOT_PAGE, HAS_RESET))
+    reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]Reset to defaults[/B]', capsule.NAME_FONT, p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
+                  p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), capsule.NAME_FONT, p.WHITE, 'center'),
+                  '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right), '%s + %s' % (NOT_PAGE, HAS_RESET),
+                  (('last', HAS_LEVEL), ('only', NO_LEVEL)))
     settings = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation>'
                 '<scrolltime tween="cubic" easing="out">200</scrolltime><onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>%s + %s</visible>'
                 '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-                % (SETTINGS, LIST_X, LIST_Y, LIST_W, HELP_H + 30, BACK, SECTIONS, SETTINGS, NOT_SOON, NOT_PAGE, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
-    help_line = p.label(LIST_X + PAD, H - HELP_H - 20, LIST_W - 2 * PAD, HELP_H, '$INFO[Container(%d).ListItem.Property(help)]' % SETTINGS, 'wd_caption', p.GREY, 'left',
-                        '<visible>%s + %s + Control.HasFocus(%d)</visible>' % (NOT_SOON, NOT_PAGE, SETTINGS))
+                % (SETTINGS, LIST_X, SET_Y, LIST_W, HELP_H + 30, BACK, SECTIONS, SETTINGS, NOT_SOON, NOT_PAGE, LIST_W, ROW_H, _row(False), LIST_W, ROW_H, _row(True)))
+    # The focused row's help line at the foot of the right-hand pane (board .helpl: left 186 + 4, bottom 8, 10 px, x 3), drawn from the first line down.
+    help_line = ('<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_tip</font><textcolor>%s</textcolor><align>left</align>'
+                 '<label>$INFO[Container(%d).ListItem.Property(help)]</label><visible>%s + %s + Control.HasFocus(%d)</visible></control>'
+                 % (LIST_X + 12, H - 24 - 90, LIST_W - 24, 90, p.GREY, SETTINGS, NOT_SOON, NOT_PAGE, SETTINGS))
     # A section with nothing yet (boards 1 and 2, Music): the words straight on the black page in the right-hand pane, a white Back pill 540 wide (180 on the board).
     bx, by = LIST_X + (LIST_W - 540) // 2, 470
     soon = ('<control type="group"><visible>%s + %s</visible>' % (SOON, NOT_PAGE) +

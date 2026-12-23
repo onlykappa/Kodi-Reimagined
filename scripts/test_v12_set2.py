@@ -452,7 +452,8 @@ class RowLabels(unittest.TestCase):
         for kind in ('value', 'info', 'action'):
             words = self.shown(kind, 'Full screen')
             self.assertIn('$INFO[ListItem.Label]', words, kind)
-            self.assertIn('$INFO[ListItem.Label2]', words, kind)
+            # a value row's chevron is part of its value line: "Full screen ›", one grey, right beside it (Advisor, beta 3)
+            self.assertIn('$INFO[ListItem.Label2] \u203a' if kind != 'info' else '$INFO[ListItem.Label2]', words, kind)
 
     def test_a_switch_shows_its_name(self):
         self.assertIn('$INFO[ListItem.Label]', self.shown('switch', ''))
@@ -470,7 +471,7 @@ class RowLabels(unittest.TestCase):
         for kind in ('value',):
             words = self.shown(kind, '100%')
             self.assertIn('$INFO[ListItem.Label]', words)
-            self.assertIn('$INFO[ListItem.Label2]', words)
+            self.assertIn('$INFO[ListItem.Label2] \u203a', words)
 
     def test_a_long_info_line_without_a_value_runs_across(self):
         self.assertEqual(self.shown('info', ''), {'$INFO[ListItem.Label]', '$INFO[ListItem.Label2]'})
@@ -1982,6 +1983,28 @@ class RoundedCards(unittest.TestCase):
         self.assertNotIn('＋', code)
         self.assertNotIn('⋯', code)
         self.assertNotIn("'Folder  ›'", code)
+
+
+class BoardLook(unittest.TestCase):
+    """The settings page against its boards (Advisor's beta 3 list): the ring follows the row's place, and a group's grey note is no row."""
+
+    def test_the_ring_has_a_shape_for_every_place(self):
+        import setpage
+        xml = setpage.page()
+        for png in ('top', 'mid', 'bottom', 'both'):
+            self.assertIn('sp_%s.png' % png, xml)
+            self.assertIn('spi_%s.png' % png, xml)
+            self.assertIn('spi_%s.png' % png, setpage.TEXTURES)
+
+    def test_a_note_breaks_the_card_and_goes_with_it(self):
+        self.assertEqual(set_page.row_state(specs.T('x'), {}, lambda s: False), ('tip', False, '', False))
+        rows = [specs.H('A'), specs.K('a.b', 'Row', level='expert'), specs.T('About the row')]
+        self.assertEqual(specs.shown(rows, 'basic'), [])
+        self.assertEqual([r['kind'] for r in specs.shown(rows, 'expert')], ['heading', 'kodi', 'tip'])
+
+    def test_the_name_of_a_row_is_not_drawn_over_a_note(self):
+        import setpage
+        self.assertIn('![%s | %s]' % (setpage.KIND('heading'), setpage.KIND('tip')), setpage._row(True))
 
 
 class EventsPage(unittest.TestCase):
