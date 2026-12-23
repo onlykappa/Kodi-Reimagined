@@ -100,9 +100,10 @@ def drive_account_xml():
     use_button = ('<control type="button" id="9611"><left>0</left><top>0</top><width>%d</width><height>100</height><label></label><texturefocus /><texturenofocus /><onup>9001</onup><ondown>9612</ondown></control>' % W +
                   _rim(W, 100, '<visible>Control.HasFocus(9611)</visible>') + p.surface(28, 18, 64, 64, 'tile84.png', GREEN, 18) + p.icon(37, 27, 46, 'cloud.png', p.WHITE) + use)
     browse = (_row(9612, 0, 'folder.png', BLUE, 'My Drive', 'Every folder and video in this account', True, '<onup condition="%s">9611</onup><onup>9001</onup><ondown>9613</ondown>' % multi) +
-              _row(9613, 100, 'magnifying-glass.png', SILVER, 'Search', 'Find a video by name', False, '<onup>9612</onup><ondown>9002</ondown>'))
-    more = _row(9002, 0, 'ellipsis.png', SILVER, 'More', 'Exports and Remove account', True, '<onup>9613</onup>')
-    body = (card + spacer(10) + heading('Downloads', multi) + group(100, use_button, multi) + heading('Browse') + group(200, browse) + spacer(30) + group(100, more) + spacer(120))
+              _row(9613, 100, 'magnifying-glass.png', SILVER, 'Search', 'Find a video by name', False, '<onup>9612</onup><ondown>9614</ondown>'))
+    where = _row(9614, 0, 'circle-down.png', BLUE, 'Where downloads go', P('route'), True, '<onup>9613</onup><ondown>9002</ondown>')
+    more = _row(9002, 0, 'ellipsis.png', SILVER, 'More', 'Exports and Remove account', True, '<onup>9614</onup>')
+    body = (card + spacer(10) + heading('Downloads', multi) + group(100, use_button, multi) + heading('Browse') + group(200, browse) + spacer(30) + group(100, where) + spacer(30) + group(100, more) + spacer(120))
     shell = ('<control type="grouplist" id="9300"><left>%d</left><top>170</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation><itemgap>0</itemgap>'
              '<usecontrolcoords>true</usecontrolcoords>%s</control>' % (MARGIN, W, body))
     arrow = p.nav_button(9001, MARGIN - 18, 40, 'chevron-left.png', [('', 'Close')], '<ondown>9612</ondown>')

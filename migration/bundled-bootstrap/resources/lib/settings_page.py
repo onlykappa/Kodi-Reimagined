@@ -1388,12 +1388,13 @@ def drive_account_page(p):
           '<control type="group"><visible>%s</visible>'%here+p.label(PAD,26,w-2*PAD-160,64,'Downloads go here','p_body')+
           p.label(PAD,92,w-2*PAD-160,56,'New downloads upload to this account','p_foot',p.GREY,'left')+p.icon(w-PAD-50,(ROW2-50)//2,50,'check.png',GREEN)+'</control>'))
  browse=nav_row(9612,0,True,'folder.png',BLUE,'My Drive')+nav_row(9613,ROW2,False,'magnifying-glass.png','FF636366','Search')
+ where=nav_row(9614,0,True,'circle-down.png',BLUE,'Where downloads go')
  def card_of(inner,h):
   return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.surface(p.SIDE,0,w,h,'group.png',p.SURFACE,RADIUS)+
           '<control type="group"><left>%d</left>%s</control></control>'%(p.SIDE,inner))
  body=(head+'<control type="group"><visible>%s</visible><width>%d</width><height>80</height>%s</control>'%(multi,p.WIDTH,section(p,'Downloads'))+
        '<control type="group"><visible>%s</visible><width>%d</width><height>%d</height>%s</control>'%(multi,p.WIDTH,ROW2,card_of(use,ROW2))+
-       spacer(GAP-30,multi)+section(p,'Browse')+card_of(browse,2*ROW2)+footer(p,'Exports and Remove account are under the ··· button.',110)+spacer(160))
+       spacer(GAP-30,multi)+section(p,'Browse')+card_of(browse,2*ROW2)+spacer(GAP-30)+card_of(where,ROW2)+footer(p,'Exports and Remove account are under the ··· button.',110)+spacer(160))
  lst=('<control type="grouplist" id="9300"><left>0</left><top>170</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
       '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords>%s</control>')%(p.WIDTH,body)
  more=p.circle_button(9002,p.WIDTH-p.SIDE-108,36,108,'ellipsis.png','SetFocus(9002)')

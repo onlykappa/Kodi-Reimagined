@@ -533,6 +533,18 @@ class Queue(unittest.TestCase):
         self.assertEqual(job['status'], 'failed')
         self.assertEqual(self.notes[0][0], "Can't reach Premiumize")
 
+class DriveAccountRow(unittest.TestCase):
+    """The Google Drive account page has a Where downloads go row (id 9614) that opens the full page, like the Premiumize page; phone and Windows."""
+
+    def test_both_layouts_have_the_row_and_the_page_opens_the_full_page(self):
+        sys.path.insert(0, str(ROOT / 'migration/windows/ui'))
+        import cloudpages
+        self.assertIn('id="9614"', cloudpages.drive_account_xml())
+        text = (ROOT / 'migration/bundled-bootstrap/drive_accounts_page.py').read_text(encoding='utf-8')
+        self.assertIn('control == 9614', text)
+        self.assertIn('download_route_page', text)
+        self.assertIn("nav_row(9614", (ROOT / 'migration/bundled-bootstrap/resources/lib/settings_page.py').read_text(encoding='utf-8'))
+
 
 if __name__ == '__main__':
     unittest.main()

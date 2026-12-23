@@ -140,6 +140,11 @@ def account_page(xbmc, xbmcgui, account_id):
         def refresh(self):
             for key, value in drive_target.account_properties(accounts_now(), account_id).items():
                 self.setProperty(key, value)
+            try:                          # the place downloads go now, under "Where downloads go" (the full page, as on the Premiumize page)
+                import download_route as dr
+                self.setProperty('route', dr.LABEL.get(dr.current(state_dir(), True, dr.premiumize_signed(state_dir()), dr.pc_available()), ''))
+            except Exception:
+                self.setProperty('route', '')
 
         def onAction(self, action):
             if action.getId() in BACK:
@@ -148,6 +153,10 @@ def account_page(xbmc, xbmcgui, account_id):
         def onClick(self, control):
             found = accounts_now()
             account = found.get(account_id)
+            if control == 9614:
+                xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,download_route_page)', True)
+                self.refresh()
+                return
             if control == 9001:
                 self.close()
             elif account is None:
