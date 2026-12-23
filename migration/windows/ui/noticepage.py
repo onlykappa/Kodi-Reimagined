@@ -67,7 +67,7 @@ def sidebar():
     work = _image(0, 0, SIDE_W, 168, MEDIA + 'r27.png', SURFACE, border=27)
     work += _label(26, 18, SIDE_W - 52, 44, '[B]Working now: %s[/B]' % _p('live.count'), 'wd_body', 'FFFFFFFF')
     work += ('<control type="textbox"><left>26</left><top>62</top><width>%d</width><height>96</height><font>wd_caption</font><textcolor>99EBEBF5</textcolor>'
-             '<label>Downloads and copies keep running while you watch. They slow down while a video plays so it stays smooth.</label></control>' % (SIDE_W - 52))
+             '<label>Downloads keep going while you watch and slow down during playback.</label></control>' % (SIDE_W - 52))
     out += ('<control type="group"><left>%d</left><top>%d</top><width>%d</width><height>168</height><visible>!String.IsEmpty(Window().Property(live.count))</visible>%s</control>'
             % (SIDE_X, wy, SIDE_W, work))
     return out
@@ -152,7 +152,15 @@ def place(page_xml):
             node = clear.find(tag)
             if node is None:
                 node = ET.SubElement(clear, tag)
-            node.text, node.attrib = MEDIA + 'pill_72.png', {'border': '32', 'colordiffuse': 'FF2C2C2E' if tag == 'texturenofocus' else 'FF48484A'}
+            node.text, node.attrib = MEDIA + 'pill_72.png', {'border': '32', 'colordiffuse': 'FF2C2C2E' if tag == 'texturenofocus' else 'FFE5E5EA'}
+        clear.find('focusedcolor').text = 'FF000000'      # a light pill with dark words: the focus can't be missed (the grey one was hard to see)
+        for node in clear.findall('animation'):
+            clear.remove(node)                             # the 70% dim on focus made it fainter still
+        for tag, value in (('ondown', '9300'), ('onleft', '9101')):   # the phone's targets are cards that are often hidden, so Down went nowhere
+            node = clear.find(tag)
+            if node is None:
+                node = ET.SubElement(clear, tag)
+            node.text = value
     if grouplist.find('onleft') is None:
         ET.SubElement(grouplist, 'onleft').text = '9101'
     index = list(column).index(grouplist)
