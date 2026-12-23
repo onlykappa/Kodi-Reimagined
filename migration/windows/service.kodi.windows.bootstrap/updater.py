@@ -114,9 +114,172 @@ def releases(fetch=None):
         return json.loads(response.read().decode('utf-8'))
 
 
+LEFT_OUT = re.compile(r'install|checksum|sha-?256|verif|by hand|file code|how to', re.I)     # release sections the app leaves out (board settings-13 screen 3)
+
+
+def _inline(text):
+    """Markdown in a note line -> Kodi text: **lead** white and bold, links and code as plain words."""
+    text = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', text)
+    text = re.sub(r'\*\*(.+?)\*\*', r'[B][COLOR FFFFFFFF]\1[/COLOR][/B]', text)
+    return re.sub(r'[`]|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)', '', text).strip()
+
+
+def release_notes(body):
+    """The release text as the notes box shows it (board settings-13): every point and sub-point, the install steps and the file code left out."""
+    out, skip = [], False
+    for line in str(body or '').splitlines():
+        heading = re.match(r'^\s{0,3}#{1,6}\s*(.*)', line)
+        if heading:
+            skip = bool(LEFT_OUT.search(heading.group(1)))
+            continue
+        point = re.match(r'^(\s*)[-*\u2022]\s+(\S.*)', line)
+        if skip or not point or re.search(r'\b[0-9a-f]{64}\b', point.group(2), re.I) or LEFT_OUT.match(point.group(2)):
+            continue
+        words = _inline(point.group(2))
+        if len(point.group(1).expandtabs(4)) >= 2:
+            out.append('      \u2022 ' + words)
+        else:
+            if out:
+                out.append('')
+            out.append('\u2022 ' + words)
+    return '\n'.join(out)
+
+
+def version_name(releases, build):
+    """The name of this install's own release (windows-<build>), e.g. 'Version 1.1 "Providers"', else 'Build N'."""
+    for release in releases if isinstance(releases, list) else []:
+        if build and build_number(release.get('tag_name')) == build and release.get('name'):
+            return str(release['name'])
+    return 'Build %d' % build if build else 'This version'
+
+
+def megabytes(size):
+    return '%.0f MB' % (size / 1e6) if size else ''
+
+
+def show_page(xbmc, xbmcgui, root, work, current):
+    """Check for updates as one page of our own (IOSUpdates.xml, migration/windows/ui/updatespage.py): it checks, shows the new version with its notes,
+    downloads with a bar and Cancel, and says what went wrong, with Try again. Returns the installer it ran, or None. Raises if the page cannot open."""
+    import threading
+    monitor = xbmc.Monitor()
+    CHECK_AGAIN, CLOSE, UPDATE_NOW, LATER, CANCEL, TRY_AGAIN, BAR = 9611, 9612, 9613, 9614, 9615, 9616, 9620
+    BACK_KEYS = (9, 10, 92)
+
+    class Page(xbmcgui.WindowXMLDialog):
+        state, update, launch, found, stop = 'checking', None, None, [], False
+
+        def show(self, state, title, sub='', focus=None, **more):
+            for key, value in dict(more, title=title, sub=sub).items():
+                self.setProperty('up.' + key, value)
+            self.state = state
+            self.setProperty('up.state', state)
+            if focus:
+                try:
+                    self.setFocusId(focus)
+                except Exception:
+                    pass
+
+        def onInit(self):
+            self.check()
+
+        def check(self):
+            self.show('checking', 'Checking\u2026', '', 9001)
+            threading.Thread(target=self._check, name='kodi-windows-update-check', daemon=True).start()
+
+        def _check(self):
+            try:
+                self.found = releases()
+            except Exception as error:
+                xbmc.log('Kodi Windows update check failed: ' + type(error).__name__, xbmc.LOGWARNING)
+                return self.show('nocheck', 'Could not check', 'Check your internet connection.', TRY_AGAIN)
+            (work / 'update_checked').write_text(str(time.time()), encoding='utf-8')
+            self.update = newest(self.found, current)
+            mine = version_name(self.found, current)
+            if self.update is None:
+                return self.show('current', 'You are up to date', '%s \u00b7 checked just now' % mine, CHECK_AGAIN)
+            body = next((r.get('body') for r in self.found if build_number(r.get('tag_name')) == self.update['number']), '')
+            self.show('ready', '', '', UPDATE_NOW, name=self.update['name'], size=megabytes(self.update['size']),
+                      keep='Your accounts, library and settings stay.', heading='New since %s' % mine if mine.startswith('Version') else 'What is new',
+                      notes=release_notes(body) or 'The release has no notes.')
+
+        def fetch(self):
+            self.stop = False
+            name = self.update['name']
+            self.show('downloading', 'Downloading %s' % name, 'Kodi closes, updates and opens again by itself', CANCEL, done='')
+            try:
+                self.getControl(BAR).setPercent(0)
+            except Exception:
+                pass
+            threading.Thread(target=self._fetch, name='kodi-windows-update-download', daemon=True).start()
+
+        def _fetch(self):
+            for old in work.glob('Kodi-Reimagined-Setup*'):
+                old.unlink()
+
+            def report(done, total):
+                try:
+                    self.getControl(BAR).setPercent(done * 100.0 / (total or 1))
+                except Exception:
+                    pass
+                self.setProperty('up.done', '%.0f of %.0f MB' % (done / 1e6, (total or done) / 1e6))
+                return self.stop or monitor.abortRequested()
+            try:
+                exe = download(self.update['url'], work / ASSET, self.update['size'], report)
+            except Exception as error:
+                xbmc.log('Kodi Windows update download failed: ' + type(error).__name__, xbmc.LOGWARNING)
+                return self.show('failed', 'Update did not finish', 'Nothing was changed.', TRY_AGAIN)
+            if exe is None:                               # Cancel or Back: nothing changed, the version card again
+                return self.show('ready', '', '', UPDATE_NOW)
+            if not verified(exe, self.update['size'], self.update['sha256']):
+                exe.unlink()
+                xbmc.log('Kodi Windows update: the file failed its checksum, not run', xbmc.LOGWARNING)
+                return self.show('failed', 'Update did not finish', 'Nothing was changed.', TRY_AGAIN)
+            self.launch = exe
+            self.close()
+
+        def onClick(self, ident):
+            if ident == CHECK_AGAIN or (ident == TRY_AGAIN and self.state == 'nocheck'):
+                self.check()
+            elif ident == UPDATE_NOW or (ident == TRY_AGAIN and self.state == 'failed'):
+                self.fetch()
+            elif ident == CANCEL:
+                self.stop = True
+            elif ident in (CLOSE, LATER, 9001):
+                if self.state == 'downloading':
+                    self.stop = True
+                else:
+                    self.close()
+
+        def onAction(self, action):
+            if action.getId() in BACK_KEYS:
+                if self.state == 'downloading':
+                    self.stop = True                     # Back stops the download too and changes nothing
+                else:
+                    self.close()
+
+    import xbmcaddon
+    page = Page('IOSUpdates.xml', xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'Default', '1080i')
+    page.doModal()
+    exe, page.stop = page.launch, True
+    del page
+    if exe is None:
+        return None
+    subprocess.Popen(command(exe), close_fds=True, creationflags=DETACHED)
+    xbmc.executebuiltin('Quit')
+    return exe
+
+
 def run(check_only=False):
-    """The Check for updates button (check_only=False) and the quiet startup check (True: a bell notice, nothing downloaded)."""
+    """The Check for updates button (check_only=False: the settings-13 page, or the plain boxes below on a skin without it) and the quiet startup check
+    (True: a bell notice, nothing downloaded)."""
     import xbmc, xbmcgui, xbmcvfs
+    if not check_only and xbmc.getCondVisibility('System.Platform.Windows'):
+        root = Path(xbmcvfs.translatePath('special://xbmc/'))
+        work = Path(xbmcvfs.translatePath('special://profile/')) / 'addon_data' / ID
+        work.mkdir(parents=True, exist_ok=True)
+        skin = Path(xbmcvfs.translatePath('special://skin/')) / '1080i' / 'IOSUpdates.xml'
+        if skin.is_file():
+            return show_page(xbmc, xbmcgui, root, work, installed_build(root))
     root = Path(xbmcvfs.translatePath('special://xbmc/'))
     profile = Path(xbmcvfs.translatePath('special://profile/'))
     work = profile / 'addon_data' / ID

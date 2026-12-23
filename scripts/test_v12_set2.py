@@ -1102,6 +1102,167 @@ class AllVersion12Pages(unittest.TestCase):
         text = (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8')
         self.assertLess(text.index('keyboard12.py'), text.index('capsule.py'))
         self.assertLess(text.index("dpad.problems"), text.index("capsule.py"))    # last, so it also covers what the d-pad pass draws
+
+
+class UpdatesPage(unittest.TestCase):
+    """1.2 board settings-13 (owner 2026-12-23): Check for updates is one page of our own; no plain Kodi box on the way to an update."""
+
+    def setUp(self):
+        self.ui = load('v12_updatespage', 'migration/windows/ui/updatespage.py')
+        self.root = ET.fromstring(self.ui.page().split('\n', 2)[2])
+        import updater
+        self.updater = updater
+
+    def control(self, ident):
+        return next(c for c in self.root.iter('control') if c.get('id') == str(ident))
+
+    def test_every_state_has_its_buttons_and_up_reaches_back(self):
+        ui = self.ui
+        for ident in (ui.CHECK_AGAIN, ui.CLOSE, ui.UPDATE_NOW, ui.LATER, ui.CANCEL, ui.TRY_AGAIN, ui.BAR, ui.NOTES, ui.SCROLL, ui.BACK):
+            self.control(ident)
+        for ident in (ui.CHECK_AGAIN, ui.CLOSE, ui.UPDATE_NOW, ui.CANCEL, ui.TRY_AGAIN):
+            self.assertEqual(self.control(ident).findtext('onup'), str(ui.BACK), ident)
+        downs = {d.get('condition'): d.text for d in self.control(ui.BACK).findall('ondown')}
+        self.assertEqual(sorted(downs.values()), sorted(str(i) for i in (ui.CHECK_AGAIN, ui.TRY_AGAIN, ui.UPDATE_NOW, ui.CANCEL)))
+        self.assertEqual(self.control(ui.NOTES).findtext('pagecontrol'), str(ui.SCROLL))          # the notes scroll; the buttons never move
+        self.assertEqual(self.control(ui.UPDATE_NOW).findtext('onright'), str(ui.SCROLL))         # Right goes into the notes
+        self.assertEqual(self.control(ui.SCROLL).findtext('onleft'), str(ui.UPDATE_NOW))          # Left comes back
+
+    def test_the_cards_fit_the_screen(self):
+        for c in self.root.iter('control'):
+            if c.findtext('left') and c.findtext('width'):
+                self.assertLessEqual(int(c.findtext('left')) + int(c.findtext('width')), 1920 + 6, c.get('id'))
+            if c.findtext('top') and c.findtext('height'):
+                self.assertLessEqual(int(c.findtext('top')) + int(c.findtext('height')), 1080 + 6, c.get('id'))
+
+    def test_notes_leave_out_install_steps_and_the_file_code(self):
+        body = ('## New\n- **Four debrid services.** AllDebrid and [TorBox](https://example.invalid).\n- **Smarter downloads.**\n  - The quality card.\n\n'
+                '## How to install by hand\n- Run the Setup file\n- sha256: ' + 'a' * 64 + '\n')
+        notes = self.updater.release_notes(body)
+        self.assertIn('[B][COLOR FFFFFFFF]Four debrid services.[/COLOR][/B] AllDebrid and TorBox.', notes)
+        self.assertIn('      \u2022 The quality card.', notes)
+        self.assertNotIn('Setup file', notes)
+        self.assertNotIn('a' * 64, notes)
+        self.assertEqual(self.updater.version_name([{'tag_name': 'windows-224', 'name': 'Version 1.1'}], 224), 'Version 1.1')
+        self.assertEqual(self.updater.version_name([], 9), 'Build 9')
+
+    def flow(self, found, script, verified=True, fail_download=False):
+        """Run show_page against a fake Kodi (threads run at once). script(page) presses buttons. -> (page, launched, calls)."""
+        updater = self.updater
+        calls = {'quit': 0, 'popen': []}
+        pages = []
+
+        class Window:
+            def __init__(self, *args):
+                self.props, self.focus, self.closed, self.percent = {}, None, False, None
+                pages.append(self)
+
+            def setProperty(self, key, value):
+                self.props[key] = value
+
+            def setFocusId(self, ident):
+                self.focus = ident
+
+            def getControl(self, ident):
+                page = self
+                return types.SimpleNamespace(setPercent=lambda value: setattr(page, 'percent', value))
+
+            def close(self):
+                self.closed = True
+
+            def doModal(self):
+                self.onInit()
+                script(self)
+
+        xbmc = types.SimpleNamespace(LOGWARNING=2, log=lambda *a: None, executebuiltin=lambda c: calls.__setitem__('quit', calls['quit'] + (c == 'Quit')),
+                                     Monitor=lambda: types.SimpleNamespace(abortRequested=lambda: False))
+        xbmcgui = types.SimpleNamespace(WindowXMLDialog=Window)
+
+        class Now:
+            def __init__(self, target, **kw):
+                self.target = target
+
+            def start(self):
+                self.target()
+
+        def fake_download(url, dest, size, report):
+            if fail_download:
+                raise OSError('gone')
+            if report(size // 2, size):
+                return None
+            Path(dest).write_bytes(b'x')
+            return Path(dest)
+        addon = types.SimpleNamespace(Addon=lambda ident: types.SimpleNamespace(getAddonInfo=lambda k: ''))
+        with tempfile.TemporaryDirectory() as work, mock.patch('threading.Thread', Now), mock.patch.dict(sys.modules, {'xbmcaddon': addon}), \
+                mock.patch.object(updater, 'releases', found if callable(found) else (lambda: found)), \
+                mock.patch.object(updater, 'download', fake_download), mock.patch.object(updater, 'verified', lambda *a: verified), \
+                mock.patch.object(updater.subprocess, 'Popen', lambda cmd, **kw: calls['popen'].append(cmd)):
+            exe = updater.show_page(xbmc, xbmcgui, work, Path(work), 224)
+        return pages[0], exe, calls
+
+    RELEASES = [{'tag_name': 'windows-224', 'name': 'Version 1.1', 'assets': []},
+                {'tag_name': 'windows-230', 'name': 'Version 1.2', 'body': '- **Add-ons.** A new store.',
+                 'assets': [{'name': 'Kodi-Reimagined-Setup-x64.exe', 'browser_download_url': 'https://example.invalid/s.exe', 'size': 488000000,
+                             'digest': 'sha256:' + 'b' * 64}]}]
+
+    def test_up_to_date(self):
+        page, exe, calls = self.flow(self.RELEASES[:1], lambda page: page.onClick(self.ui.CLOSE))
+        self.assertEqual((page.props['up.state'], page.props['up.title'], page.props['up.sub']), ('current', 'You are up to date', 'Version 1.1 \u00b7 checked just now'))
+        self.assertEqual(page.focus, self.ui.CHECK_AGAIN)
+        self.assertTrue(page.closed)
+        self.assertEqual((exe, calls['quit']), (None, 0))
+
+    def test_could_not_check_then_try_again(self):
+        answers = [OSError('offline'), self.RELEASES[:1]]
+
+        def found():
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        seen = []
+
+        def script(page):
+            seen.append((page.props['up.state'], page.props['up.title'], page.focus))
+            page.onClick(self.ui.TRY_AGAIN)
+            seen.append(page.props['up.state'])
+        self.flow(found, script)
+        self.assertEqual(seen, [('nocheck', 'Could not check', self.ui.TRY_AGAIN), 'current'])
+
+    def test_update_now_downloads_checks_and_runs_the_installer(self):
+        def script(page):
+            self.assertEqual((page.props['up.state'], page.props['up.name'], page.props['up.size'], page.props['up.heading']),
+                             ('ready', 'Version 1.2', '488 MB', 'New since Version 1.1'))
+            self.assertIn('A new store.', page.props['up.notes'])
+            page.onClick(self.ui.UPDATE_NOW)
+        page, exe, calls = self.flow(self.RELEASES, script)
+        self.assertTrue(page.closed)
+        self.assertEqual(page.props['up.done'], '244 of 488 MB')
+        self.assertEqual(calls['quit'], 1)
+        self.assertIn('/SILENT', calls['popen'][0])
+
+    def test_a_bad_file_or_a_broken_download_changes_nothing(self):
+        for kw in ({'verified': False}, {'fail_download': True}):
+            page, exe, calls = self.flow(self.RELEASES, lambda page: page.onClick(self.ui.UPDATE_NOW), **kw)
+            self.assertEqual((page.props['up.state'], page.props['up.title'], page.props['up.sub']), ('failed', 'Update did not finish', 'Nothing was changed.'), kw)
+            self.assertEqual((exe, calls['quit'], calls['popen']), (None, 0, []))
+
+    def test_back_while_downloading_cancels_and_changes_nothing(self):
+        def script(page):
+            page.state = 'downloading'
+            page.onAction(types.SimpleNamespace(getId=lambda: 10))
+            self.assertTrue(page.stop)
+            self.assertFalse(page.closed)
+        self.flow(self.RELEASES, script)
+
+    def test_the_button_uses_the_page_not_the_plain_boxes(self):
+        source = (BOOT / 'updater.py').read_text(encoding='utf-8')
+        page_part = source.split('def show_page(', 1)[1].split('\ndef run(', 1)[0]
+        for plain in ('Dialog()', 'DialogProgress', '.yesno(', '.ok('):
+            self.assertNotIn(plain, page_part)
+        self.assertIn('return show_page(', source.split('\ndef run(', 1)[1])
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 

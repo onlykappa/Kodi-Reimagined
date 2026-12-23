@@ -22,7 +22,8 @@ FONTS = [('wd_title', 'Inter-Bold.ttf', 64), ('wd_heading', 'Inter-Bold.ttf', 34
          ('wd_s_name', 'Inter-Bold.ttf', 17), ('wd_s_year', 'Inter-Regular.ttf', 15),
          ('wd_score', 'Inter-Bold.ttf', 140), ('wd_clock', 'Inter-Bold.ttf', 54),
          ('wd_s_row', 'Inter-Bold.ttf', 28), ('wd_s_sub', 'Inter-Regular.ttf', 18), ('wd_s_cap', 'Inter-Bold.ttf', 15),
-         ('wd_v12_name', 'Inter-Bold.ttf', 33), ('wd_v12_body', 'Inter-Regular.ttf', 33)]   # the 1.2 boards' 11 px x 3 (capsule.NAME_FONT, BODY_FONT)
+         ('wd_v12_name', 'Inter-Bold.ttf', 33), ('wd_v12_body', 'Inter-Regular.ttf', 33),
+         ('wd_v12_title', 'Inter-Bold.ttf', 40)]   # the 1.2 boards' 11 px x 3 (capsule.NAME_FONT, BODY_FONT)
 
 
 def label(x, y, w, h, text, font='wd_body', color=p.WHITE, extra=''):
