@@ -153,6 +153,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/provider_addons.py --output "$RUNNER_TEMP/provider-inputs"
+      - name: Install pyflakes (the undefined-name test must not skip)
+        run: python3 -m pip install 'pyflakes==4.1.0'
       - name: Test staged import and navigation safety
         env:
           KODI_IOS_PYTHON311: ${{ steps.py311.outputs.python-path }}
@@ -299,6 +301,7 @@ jobs:
           python3 -B scripts/test_season_quality.py
           python3 -B scripts/test_quality_choice.py
           python3 -B scripts/test_undefined_names.py
+          python3 -B scripts/test_pyflakes_undefined_names.py
           python3 -B scripts/test_stream_fallback.py
           python3 -B scripts/test_provider_fallback.py
           python3 -B scripts/test_source_contract.py
