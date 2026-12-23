@@ -944,3 +944,11 @@ DEC-102 addendum (2026-12-06, owner: "depending on speed we may not need a loade
 ## DEC-106: Peer downloads when signed out are built (2026-12-09)
 
 Supersedes the "later" in DEC-103: with no debrid service signed in, Download starts a peer download through the engine (`peer_download.wanted()`), shown in Library status. Signed-in behaviour is unchanged. Season downloads signed out still use the old route.
+
+## DEC-AND-001: Android uses the iPhone portrait pages; the base is Version 1.1 (owner, 2026-12-23)
+
+- **Owner:** "Use the existing iOS pages (portrait) on Android. Do not remake pages." and "Base it on Version 1.1: release windows-223, commit 0f9c46fe1274c02e207b62fe4bb7e1534e2f6e3b (branch feature/v1.1-debrid-ui)."
+- **What it means:** the Android app shows the same generated portrait skin (`portrait.py`, `pages.py`) as the iPhone. There are no Android page designs, mockups or a second skin. Where the iPhone uses something Apple-only, Android uses the Kodi-drawn version that the pages already have: the skin's own floating tab bar instead of the native glass bar, and Kodi's own dialogs instead of native notifications.
+- **Platform boundary:** Android gets its own start-up adapter, as Windows has (`migration/windows`, Windows owner direction of 2026-12-09). Android-only code lives in `migration/android` and `scripts/android_*.py`. A shared change that Android needs (for example a skin condition that today reads only `System.Platform.IOS`) is a separate, reviewed change, checked on the iPhone before it ships.
+- **Base:** `migration/android/foundation.json` pins the 1.1 commit and the official Kodi 21.3 APKs. Version 1.1 is not merged into `main`; the rig checks out the pinned commit by itself.
+- **Not decided:** the package name and signing key of a real Android app, whether landscape video needs native Kodi changes, and how P2P runs on Android. See [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md).
