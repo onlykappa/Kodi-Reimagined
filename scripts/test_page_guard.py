@@ -205,6 +205,40 @@ class SignIns(unittest.TestCase):
         self.assertTrue(gate.take())
 
 
+class Lock(unittest.TestCase):
+    def start(self, page, locks, gives=False, broken=False):
+        asked, self.home = [], Home()
+        state = {'master': False}
+
+        def cond(name):
+            if broken:
+                raise RuntimeError
+            return locks if name == 'System.HasLocks' else state['master']
+
+        def run(command, *rest):
+            asked.append((command, self.home.getProperty(page_guard.PROPERTY)))
+            state['master'] = gives
+        xbmc = types.SimpleNamespace(getCondVisibility=cond, executebuiltin=run, log=lambda *a: None, LOGWARNING=2)
+        said = []
+        gui = types.SimpleNamespace(Window=lambda n: self.home, WindowXMLDialog=object, WindowXML=object,
+                                    Dialog=lambda: types.SimpleNamespace(notification=lambda *a: said.append(a)))
+        guard = page_guard.start(xbmc, gui, page, (), page_guard.IOS_PAGES | page_guard.WINDOWS_PAGES)
+        if guard:
+            guard.end()
+        return bool(guard), asked, len(said)
+
+    def test_the_pin_is_asked_for_pages_with_accounts_or_settings(self):
+        self.assertEqual(self.start('accounts_page', False), (True, [], 0))
+        self.assertEqual(self.start('accounts_page', True, gives=True), (True, [('Mastermode', '')], 0))    # and no circle over Kodi's pad
+        self.assertEqual(self.start('setpage', True), (False, [('Mastermode', '')], 0))
+        self.assertEqual(self.home.values, {})                                                              # nothing half open: it can be pressed again
+        self.assertEqual(self.start('notifications', True), (True, [], 0))
+        self.assertEqual(self.start('setpage', True, broken=True), (False, [], 1))                          # shut, and it says so
+
+    def test_no_name_is_misspelt(self):
+        self.assertEqual(page_guard.LOCKED - page_guard.IOS_PAGES - page_guard.WINDOWS_PAGES, frozenset())
+
+
 class StartUp(unittest.TestCase):
     def test_warm_ups_wait_for_a_page(self):
         sys.path.append(str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))

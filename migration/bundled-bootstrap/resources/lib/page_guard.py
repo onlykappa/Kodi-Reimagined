@@ -29,6 +29,13 @@ IOS_PAGES = frozenset(('files_browser', 'onboarding', 'drive_accounts_page', 'ad
                        'upscale_settings', 'library_manager', 'library_repair_page', 'copy_problems', 'peer_details'))
 WINDOWS_PAGES = frozenset(('subtitlekey', 'exit', 'addons', 'addons_list', 'setpage', 'files', 'events_page', 'addons_zip', 'addons_repo_search', 'custom', 'videosettings',
                            'update'))
+# Behind the app lock (Settings > Interface > Lock, board settings-06: it "keeps others out of settings and profiles"): every page of ours that shows an account or changes a
+# setting. The settings list itself is Kodi's window and only holds the names of these pages.
+LOCKED = frozenset(('setpage', 'addons', 'addons_list', 'addons_zip', 'addons_repo_search', 'files', 'custom', 'videosettings', 'subtitlekey',
+                    'accounts_page', 'profiles_page', 'drive_accounts_page', 'debrid_choose_page', 'debrid_signin_page', 'torbox_signin_page', 'more_signin_page',
+                    'simkl_signin_page', 'simkl_page', 'trakt_page', 'watch_history_page', 'download_route_page', 'providers_page', 'playlist_page',
+                    'setup_open', 'setup_home', 'drive_attention', 'addon_search', 'addon_zip', 'addon_updates', 'addon_settings', 'settings_search', 'settings_category',
+                    'section_page', 'skin_settings_page', 'customise_rows', 'upscale_settings'))
 ADDONS = {'service.kodi.ios.bootstrap': IOS_PAGES, 'service.kodi.windows.bootstrap': WINDOWS_PAGES}
 
 
@@ -137,12 +144,30 @@ def install(xbmc, xbmcgui, guard):
     xbmc.executebuiltin = executebuiltin
 
 
+def unlocked(xbmc, home, say):
+    """True when this page may open: no lock, or the PIN (or the pad or the text the person chose on Kodi's own page) was given since the app opened. Kodi asks and keeps the
+    answer. When the lock cannot be read the page stays shut and says so; nothing is remembered, so the next press asks again."""
+    try:
+        if not xbmc.getCondVisibility('System.HasLocks') or xbmc.getCondVisibility('System.IsMaster'):
+            return True                             # never call Mastermode here: it is a toggle and would lock again
+        home.clearProperty(PROPERTY)                # Kodi's pad comes up: no circle over it
+        xbmc.executebuiltin('Mastermode', True)
+        return bool(xbmc.getCondVisibility('System.IsMaster'))
+    except Exception as error:
+        xbmc.log('Kodi Windows lock: not read (%s), page kept shut' % type(error).__name__, xbmc.LOGWARNING)
+        say('The lock could not be checked', 'Press it once more.')
+        return False
+
+
 def start(xbmc, xbmcgui, page, words=(), pages=IOS_PAGES):
-    """For the two script entries. None: not a page this looks after. False: already opening, stop here. Else the guard, to be ended when the script is done."""
+    """For the two script entries. None: not a page this looks after. False: already opening, or behind the lock: stop here. Else the guard, to be ended when the script is done."""
     if page not in pages:
         return None
     guard = Guard(xbmcgui.Window(10000), page, words)
     if not guard.begin():
+        return False
+    if page in LOCKED and not unlocked(xbmc, guard.home, lambda title, text: xbmcgui.Dialog().notification(title, text)):
+        guard.end()                                 # nothing was opened, so the row that was pressed still has the focus
         return False
     install(xbmc, xbmcgui, guard)
     return guard

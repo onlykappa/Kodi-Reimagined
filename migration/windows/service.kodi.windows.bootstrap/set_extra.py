@@ -24,9 +24,9 @@ OVER_HOME = {'live': 'RunScript(service.kodi.ios.bootstrap,live)', 'library': 'A
 START_LOCK = 'masterlock.startuplock'
 LOCK_PAGE = 'ActivateWindow(interfacesettings,masterlock)'
 LOCK_STEPS = {
-    'set': ('Set a PIN', "Kodi's own lock page opens next. Choose Master lock code and settings, pick Numeric password, then type four numbers twice."),
-    'change': ('Change PIN', "Kodi's own lock page opens next. Choose Master lock code and settings, pick Numeric password, then type the new four numbers twice."),
-    'off': ('Turn the lock off', "Kodi's own lock page opens next. Choose Master lock code and settings, then pick Disabled."),
+    'set': ('Set a PIN', "Kodi's own lock page opens next; it looks different from ours. Choose Master lock code and settings, pick Numeric password, then type four numbers twice."),
+    'change': ('Change PIN', "Kodi's own lock page opens next; it looks different from ours. Choose Master lock code and settings, pick Numeric password, then type the new four numbers twice."),
+    'off': ('Turn the lock off', "Kodi's own lock page opens next; it looks different from ours. Choose Master lock code and settings, then pick Disabled."),
 }
 OFF_TIP = 'A four-number PIN that keeps others out of settings and profiles.'
 ON_TIP = "Forgot it? You would have to reset the app's settings, so keep it somewhere safe."

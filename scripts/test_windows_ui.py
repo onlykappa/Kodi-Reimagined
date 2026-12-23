@@ -784,7 +784,7 @@ class DesktopSettings(unittest.TestCase):
         self.assertNotIn('AI Upscale', names(table))     # 1.2 board 12 (owner 2026-12-23): never on the PC, even with a converter
         self.assertEqual(settings.note(table), '')
         table['notifications_when_closed'] = {'status': 'unsupported'}
-        self.assertNotIn('Notifications', names(table))
+        self.assertIn('Notifications', names(table))     # 1.2 board 12: the row opens the bell's page, which the PC has
         table['notifications_when_closed'] = {'status': 'supported'}
         table['preparation_conversion'] = {'status': 'unsupported'}
         self.assertEqual(settings.note(table), 'Not on Windows: AI upscale and the converter.')
@@ -793,7 +793,8 @@ class DesktopSettings(unittest.TestCase):
         text = settings.xml()
         for gone in ('AI Upscale', 'Notifications', 'AirPlay'):
             self.assertNotIn('>[B]%s[/B]<' % gone, text)
-            self.assertNotIn('>[B]%s[/B]<' % gone, settings.reimagined_xml())      # AI Upscale and Notifications are off on Windows; AirPlay test is hidden everywhere
+            if gone != 'Notifications':
+                self.assertNotIn('>[B]%s[/B]<' % gone, settings.reimagined_xml())      # AI Upscale is off on Windows; AirPlay test is hidden everywhere
         for page_xml in (text, settings.reimagined_xml()):
             ids = [c.get('id') for c in ET.fromstring(page_xml).iter('control') if c.get('id')]
             self.assertEqual(len(ids), len(set(ids)))

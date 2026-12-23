@@ -211,7 +211,8 @@ def show():
             control.reset()
             if not rows and empty:
                 self.setProperty('sp.soon', 'true')
-                self.setProperty('sp.soon.line', empty)
+                self.setProperty('sp.soon.title', empty)        # board 9: these words alone, no "Coming soon"
+                self.setProperty('sp.soon.line', '')
                 return
             self.clearProperty('sp.soon')
             for row, pos in zip(rows, set_values.positions([False] * len(rows))):

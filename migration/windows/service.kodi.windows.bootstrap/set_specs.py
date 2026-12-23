@@ -19,8 +19,9 @@ def H(text, level='basic'):
     return {'kind': 'heading', 'label': text, 'level': level}
 
 
-def K(setting, label, level='basic', help='', names=None, needs='', unit='', step=None, low=None, high=None):
-    return {'kind': 'kodi', 'setting': setting, 'label': label, 'level': level, 'help': help, 'names': names or {}, 'needs': needs,
+def K(setting, label, level='basic', help='', names=None, needs='', unit='', step=None, low=None, high=None, hides=None):
+    """hides: the setting is a list of what is still shown; the row is one switch that empties it (on) or puts this back (off)."""
+    return {'hides': hides, 'kind': 'kodi', 'setting': setting, 'label': label, 'level': level, 'help': help, 'names': names or {}, 'needs': needs,
             'unit': unit, 'step': step, 'low': low, 'high': high}
 
 
@@ -153,7 +154,7 @@ MEDIA = {
             K('myvideos.selectaction', 'What happens', help='Open its page first, or play straight away.'),
             H('Our film and show pages'),
             K('videolibrary.groupmoviesets', 'Group film series together'),
-            K('videolibrary.showunwatchedplots', 'Hide details until watched'),
+            K('videolibrary.showunwatchedplots', 'Hide details until watched', hides=(0, 1, 2)),
         ]),
         ('Music', MUSIC_SOON),
         ('Pictures', [
@@ -192,6 +193,7 @@ INTERFACE = {
             A('Try it now', 'ActivateScreensaver'),
             H('While you watch'),
             K('screensaver.usedimonpause', 'Dim when paused'),
+            H(''),
             A('Get more screensavers', 'ActivateWindow(addonbrowser,addons://all/xbmc.ui.screensaver/,return)'),
         ]),
         ('Start-up', [                                  # screens 4 and 5: set_extra.py
@@ -209,7 +211,7 @@ SYSTEM = {
         ('Display', [
             H('Screen'),
             K('videoscreen.screen', 'Show the app', help='Full screen or a window.'),
-            K('videoscreen.resolution', 'Refresh rate'),
+            K('videoscreen.resolution', 'Resolution', help='The size of the picture on your screen.'),
             T('Read from your screen. You are asked to keep a change. If the picture goes black, wait 10 seconds and it goes back.'),
         ]),
         ('Sound', [

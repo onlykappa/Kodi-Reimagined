@@ -201,7 +201,8 @@ def page():
     # A section with nothing yet (boards 1 and 2, Music): the words straight on the black page in the right-hand pane, a white Back pill 540 wide (180 on the board).
     bx, by = LIST_X + (LIST_W - 540) // 2, 470
     soon = ('<control type="group"><visible>%s + %s</visible>' % (SOON, NOT_PAGE) +
-            p.label(LIST_X, 300, LIST_W, 70, '[B]Coming soon[/B]', 'wd_s_title', p.WHITE, 'center') +
+            p.label(LIST_X, 300, LIST_W, 70, '[B]Coming soon[/B]', 'wd_s_title', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.soon.title')) +
+            p.label(LIST_X, 300, LIST_W, 70, '[B]$INFO[%s][/B]' % PROP('sp.soon.title'), 'wd_s_title', p.WHITE, 'center') +
             p.label(LIST_X, 384, LIST_W, 50, '$INFO[%s]' % PROP('sp.soon.line'), capsule.BODY_FONT, p.GREY, 'center') +
             white_pill(SOON_BACK, bx, by, 540, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><onclick>SetFocus(%d)</onclick>'
                        % (BACK, SOON_BACK, SECTIONS, SOON_BACK, SECTIONS)) + '</control>')

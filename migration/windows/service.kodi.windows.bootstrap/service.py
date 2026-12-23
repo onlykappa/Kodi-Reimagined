@@ -1104,7 +1104,7 @@ def guarded(argv):
             import page_guard
             guard = page_guard.start(xbmc, xbmcgui, argv[1], argv[2:], page_guard.WINDOWS_PAGES)
             if guard is False:
-                xbmc.log('Kodi Windows page: %s is already opening, extra tap ignored' % argv[1], xbmc.LOGINFO)
+                xbmc.log('Kodi Windows page: %s not opened again (already opening) or locked' % argv[1], xbmc.LOGINFO)
                 return
         except Exception:      # a page must open without the guard too
             guard = None

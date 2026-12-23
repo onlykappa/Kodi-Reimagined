@@ -56,7 +56,7 @@ WINDOWS_ACTION = {
     'drive': BOOT % 'drive_accounts_page',
     'premiumize': BOOT % 'reimagined_values,premiumize',
     'favourites': BOOT % 'favourites_manager',
-    'notifications': BOOT % 'notify_test',
+    'notifications': BOOT % 'notifications',      # Version 1.2 board 12: the bell's page (the PC has no messages while Kodi is closed)
     'updates': 'RunScript(service.kodi.windows.bootstrap,update)',
     'how': BOOT % 'how_it_works_page',
     'export': BOOT % 'export_logs',
@@ -70,7 +70,7 @@ def rows(platform='phone', supported=lambda cap: True):
     """[(group heading, [key, ...])] for 'win' or 'phone': a row for the other platform or whose capability is unsupported is left out; an empty group goes."""
     out = []
     for heading, keys in GROUPS:
-        keep = [k for k in keys if ITEMS[k][4] in ('both', 'win' if platform == 'win' else 'phone') and (platform != 'win' or not ITEMS[k][5] or supported(ITEMS[k][5]))]
+        keep = [k for k in keys if ITEMS[k][4] in ('both', 'win' if platform == 'win' else 'phone') and (platform != 'win' or not ITEMS[k][5] or supported(ITEMS[k][5]) or k == 'notifications')]
         if keep:
             out.append((heading, keep))
     return out

@@ -64,6 +64,9 @@ def _value_words(row, setting):
     value = setting.get('value')
     names = row.get('names') or {}
     options = [o for o in setting.get('options') or [] if isinstance(o, (list, tuple)) and len(o) == 2]
+    plain = set_values.plain_words(row.get('setting'), value, options)
+    if plain is not None:
+        return plain
     if isinstance(value, (list, tuple)):         # first: a list is unhashable (Skip steps, videoplayer.seeksteps)
         labels = {}
         for v, label in options:
@@ -83,10 +86,6 @@ def _value_words(row, setting):
             return names[value]
     except TypeError:
         pass
-    if row.get('setting') in (set_values.RATE_SETTING, set_values.RESOLUTION):
-        words = set_values.refresh_words(options, value)       # board 7: "144 Hz", not Kodi's "2880x1920p at 144.00 Hz"
-        if words:
-            return words
     for v, label in options:
         if v == value:
             return label
@@ -115,6 +114,8 @@ def row_state(row, settings, has_skin):
         if setting is None:
             return None
         dim = not setting.get('enabled', True)
+        if row.get('hides') is not None:            # board 2: one switch; Kodi keeps a list of what it still shows
+            return 'switch', not setting['value'], '', dim
         if setting['type'] == 'boolean':
             return 'switch', bool(setting['value']), '', dim
         return 'value', False, value_words(row, setting), dim
@@ -246,6 +247,16 @@ def show(key):
 
         def state(self, row):
             kind = row['kind']
+            if kind == 'kodi' and row['setting'] in (set_values.RESOLUTION, set_values.SAVER) and self.settings.get(row['setting']):
+                setting = self.settings[row['setting']]
+                if row['setting'] == set_values.SAVER:
+                    words = set_values.saver_words(setting['value'], lambda ident: xbmc.getInfoLabel('System.AddonTitle(%s)' % ident))
+                else:
+                    words = set_values.resolution_words(setting['options'], setting['value'], xbmc.getInfoLabel('System.ScreenResolution'))
+                return 'value', False, words or value_words(row, setting), not setting.get('enabled', True)
+            if row.get('action') == 'py:proxy':
+                on = (self.settings.get('network.usehttpproxy') or {}).get('value')
+                return 'value', False, ((self.settings.get('network.httpproxyserver') or {}).get('value') or 'On') if on else 'Off', False
             if kind == 'language':
                 current = (self.settings.get('locale.language') or {}).get('value')
                 return 'value', False, next((n for n, ident in specs.LANGUAGES if ident == current), current or ''), False
@@ -431,14 +442,19 @@ def show(key):
             if setting is None:
                 return
             kind, value = setting['type'], setting['value']
+            if row.get('hides') is not None:
+                self.set_value(row['setting'], [] if value else list(row['hides']))
+                return
+            if row['setting'] == set_values.SAVER and not setting['options']:
+                self.pick_saver(row, value)
+                return
             if setting['options']:
                 names = row.get('names') or {}
-                choices = [(names.get(v, label), '') for v, label in setting['options']]
+                choices = [(names.get(v, set_values.option_name(row['setting'], label)), '') for v, label in setting['options']]
                 values = [v for v, _ in setting['options']]
-                if row['setting'] in (set_values.RATE_SETTING, set_values.RESOLUTION) and not isinstance(value, list):
-                    rates = set_values.rate_choices(setting['options'], value)    # only the rates this screen size has
-                    if rates and rates[0]:
-                        choices, values = [(words, '') for _, words in rates[0]], [v for v, _ in rates[0]]
+                if row['setting'] == set_values.RESOLUTION:
+                    sizes = set_values.resolution_choices(setting['options'])
+                    choices, values = [(words, '') for _, words in sizes], [v for v, _ in sizes]
                 if isinstance(value, list):
                     ticked = ui.tick(row['label'], choices, {n for n, v in enumerate(values) if v in value}, 'Choose any')
                     if ticked is not None:
@@ -447,7 +463,7 @@ def show(key):
                 pick = ui.choose(row['label'], choices, values.index(value) if value in values else -1, 'Choose one')
                 if pick >= 0 and values[pick] != value:
                     self.set_value(row['setting'], values[pick])
-                    if row['setting'] in (set_values.RATE_SETTING, set_values.RESOLUTION, 'videoscreen.screen'):
+                    if row['setting'] in (set_values.RESOLUTION, 'videoscreen.screen'):
                         self.keep_or_undo(row['setting'], value)
                 return
             if kind == 'boolean':
@@ -456,7 +472,9 @@ def show(key):
                 low = row['low'] if row.get('low') is not None else setting['minimum'] or 0
                 high = row['high'] if row.get('high') is not None else setting['maximum'] or 100
                 step = row['step'] or setting['step'] or 1
-                new = ui.number(row['label'], value, low, high, step, row.get('unit', ''))
+                base = 100 if row['setting'] == set_values.ZOOM else 0        # Kodi's 0 is the full size: 100 %
+                new = ui.number(row['label'], value + base, low + base, high + base, step, row.get('unit', ''))
+                new = None if new is None else new - base
                 if new is not None and new != value:
                     self.set_value(row['setting'], new)
             elif row['setting'] == FOLDER_SETTING:     # a folder Kodi can write to; its own folder window, which wears our look (stdfiles.py)
@@ -468,6 +486,16 @@ def show(key):
                 text = ui.type_text(row['label'], value or '')
                 if text is not None:
                     self.set_value(row['setting'], text)
+
+        def pick_saver(self, row, value):
+            """Kodi gives no list for this one: the screensavers this PC has, by name, with Off first."""
+            found = rpc(xbmc, 'Addons.GetAddons', {'type': 'xbmc.ui.screensaver', 'enabled': True, 'properties': ['name']}) or {}
+            savers = [('', 'Off')] + sorted(((a['addonid'], set_values.saver_words(a['addonid'], lambda i, name=a.get('name', ''): name)) for a in found.get('addons') or []),
+                                            key=lambda s: s[1].lower())
+            idents = [i for i, _ in savers]
+            pick = ui.choose(row['label'], [(name, '') for _, name in savers], idents.index(value) if value in idents else -1, 'Choose one')
+            if pick >= 0 and idents[pick] != value:
+                self.set_value(row['setting'], idents[pick])
 
         def keep_or_undo(self, setting, old):
             """Board 7 screen 1: "Keep these screen settings?" Going back unless Keep is pressed within 10 seconds."""
@@ -497,8 +525,6 @@ def show(key):
                 elif row['kind'] == 'remote_steps':
                     if (self.settings.get('services.webserver') or {}).get('value'):
                         out += self.remote_steps()
-                elif row.get('setting') == set_values.RESOLUTION:
-                    out.append(dict(row, setting=set_values.rate_setting(self.settings)))
                 else:
                     out.append(row)
             return out
@@ -508,11 +534,9 @@ def show(key):
             user = (self.settings.get('services.webserverusername') or {}).get('value') or 'kodi'
             address = xbmc.getInfoLabel('Network.IPAddress') or 'this PC'
             info = lambda label, value='': {'kind': 'info', 'label': label, 'value': value, 'level': 'basic', 'help': ''}
-            return [info('User name', user), info('Password', '••••••••'),
-                    info('1. Put your phone on the same Wi-Fi as this PC.'),
-                    info('2. On your phone, open the web browser and go to http://%s:%s' % (address, port)),
-                    info('3. Sign in with the user name %s and your password.' % user),
-                    info('If Windows asks to let Kodi use your network, press Allow. Kodi must stay open.')]
+            return [info('User name', user), info('Password', '••••••••'),       # board 4 screen 3: the steps are the card's grey note, not rows
+                    specs.T('1. Put your phone on the same Wi-Fi as this PC.[CR]2. On your phone, open the web browser and go to http://%s:%s' % (address, port)),
+                    specs.T('3. Sign in with the user name %s and your password.[CR]If Windows asks, press Allow. Kodi must stay open.' % user)]
 
         def do_webremote(self, on):
             """Board 4 screen 3: turning it on asks for a password first; Close leaves the remote off."""
@@ -558,7 +582,7 @@ def show(key):
                 if name == 'speed':
                     return self.speed_words()
                 if name == 'processor':
-                    return platform.processor() or xbmc.getInfoLabel('System.CpuFrequency')
+                    return set_values.processor_name() or platform.processor() or xbmc.getInfoLabel('System.CpuFrequency')
                 if name == 'memory':
                     import ctypes
 

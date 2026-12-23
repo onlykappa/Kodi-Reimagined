@@ -82,30 +82,18 @@ def positions(headings):
     return out
 
 
-RESOLUTION, RATE_SETTING = 'videoscreen.resolution', 'videoscreen.screenmode'
+RESOLUTION = 'videoscreen.resolution'
+SKIP, ZOOM, UNWATCHED, SAVER = 'videoplayer.seeksteps', 'lookandfeel.skinzoom', 'videolibrary.showunwatchedplots', 'screensaver.mode'
+CLOCK, REGION = 'locale.timeformat', 'locale.country'
+NONE_WORDS = {'network.bandwidth': 'No limit', 'powermanagement.displaysoff': 'Never'}
+AMOUNT = {'network.bandwidth': '%s KB/s', 'powermanagement.displaysoff': '%s min'}
 
 
-def rate_setting(settings):
-    """The Kodi setting behind the Refresh rate row: Kodi's own refresh rate setting when it offers it with choices, else the screen size setting as before.
-    Kodi's settings.xml gives videoscreen.screenmode the requirement IsStandAlone, so a normal Windows start may not offer it."""
-    return RATE_SETTING if (settings.get(RATE_SETTING) or {}).get('options') else RESOLUTION
-
-
-def _mode(label):
-    """(size, hertz) from one of Kodi's screen-mode names ('1920x1080 @ 144.00Hz - Full screen'), or None when the name has no size and rate."""
+def size_name(label):
+    """'2880x1920p ' (Kodi's own name on Windows, a size only) -> '2880 \u00d7 1920'; '' when there is no size in it."""
     import re
     size = re.search(r'(\d{3,5})\s*[x\u00d7]\s*(\d{3,5})', label or '')
-    rate = re.search(r'(\d+(?:[.,]\d+)?)\s*hz', label or '', re.I)
-    if not size or not rate:
-        return None
-    return '%sx%s' % size.groups(), float(rate.group(1).replace(',', '.'))
-
-
-def _plain_rate(label):
-    """144.0 from Kodi's refresh rate names ('144.00', '59.94 Hz'), None for anything else."""
-    import re
-    found = re.match(r'\s*(\d{2,3}(?:[.,]\d+)?)\s*(?:hz)?\s*$', label or '', re.I)
-    return float(found.group(1).replace(',', '.')) if found else None
+    return '%s \u00d7 %s' % size.groups() if size else ''
 
 
 def rate_words(hertz):
@@ -115,33 +103,101 @@ def rate_words(hertz):
     return ('%.2f' % hertz).rstrip('0').rstrip('.') + ' Hz'
 
 
-def rate_choices(options, value):
-    """Board 7, Refresh rate: Kodi's screen setting lists every size and rate together; the page asks only about the rate for the size in use.
-    Returns (value, [(setting value, 'N Hz')], current index) or None when the names cannot be read (the page then keeps Kodi's list)."""
-    if options and all(_plain_rate(label) is not None for _, label in options):          # Kodi's own rate list: "144.00", for the size in use only
-        rows = [(v, rate_words(_plain_rate(label))) for v, label in sorted(options, key=lambda o: _plain_rate(o[1]))]
-        return rows, next((n for n, (v, _) in enumerate(rows) if v == value), -1)
-    modes = [(v, _mode(label)) for v, label in options]
-    mine = next((m for v, m in modes if v == value and m), None)
-    if mine is None:
-        return None
-    same = sorted(((m[1], v) for v, m in modes if m and m[0] == mine[0]))
-    seen, rows = set(), []
-    for hertz, v in same:
-        words = rate_words(hertz)
-        if words not in seen:
-            seen.add(words)
-            rows.append((v, words))
-    return rows, [v for v, _ in rows].index(value) if value in [v for v, _ in rows] else -1
+def resolution_words(options, value, now=''):
+    """The grey value of System > Display > Resolution (Sir, 2026-12-23): the size in use and the rate Kodi says it runs at now (its info label, '2880x1920 @ 60.00 Hz - Full
+    screen'). The size alone when no rate can be read or the label is about another size: never a guess."""
+    import re
+    size = size_name(next((label for v, label in options if v == value), '')) or size_name(now)
+    rate = re.search(r'(\d+(?:[.,]\d+)?)\s*hz', now or '', re.I)
+    if size and rate and size_name(now) == size:
+        return '%s \u00b7 %s' % (size, rate_words(float(rate.group(1).replace(',', '.'))))
+    return size
 
 
-def refresh_words(options, value):
-    """The grey value of the Refresh rate row: '144 Hz'; '' when Kodi's name for the mode has no rate."""
-    plain = _plain_rate(next((label for v, label in options if v == value), None))
-    if plain is not None:
-        return rate_words(plain)
-    mode = next((_mode(label) for v, label in options if v == value), None)
-    return rate_words(mode[1]) if mode else ''
+def resolution_choices(options):
+    """[(setting value, '2880 \u00d7 1920')], largest first. Two that would read the same keep what sets them apart in Kodi's own name, or a number."""
+    rows = []
+    for v, label in options:
+        size = size_name(label)
+        wide = [int(n) for n in size.split(' \u00d7 ')] if size else [0, 0]
+        rows.append((-wide[0] * wide[1], -wide[0], v, size or (label or '').strip(), (label or '').strip()))
+    rows.sort(key=lambda r: r[:2])
+    names, used = [r[3] for r in rows], {}
+    out = []
+    for _, _, v, name, label in rows:
+        if names.count(name) > 1:
+            used[name] = used.get(name, 0) + 1
+            rest = label.split('p', 1)[1].strip(' @-') if 'p' in label else ''
+            name = '%s (%s)' % (name, rest or used[name])
+        out.append((v, name))
+    return out
+
+
+def seconds_words(seconds):
+    seconds = abs(int(seconds))
+    return '%d min' % (seconds // 60) if seconds >= 60 and not seconds % 60 else '%d sec' % seconds
+
+
+def clock_words(pattern):
+    """'h:mm:ss a' -> '12-hour', 'HH:mm:ss' -> '24-hour'; '' for anything else."""
+    return '12-hour' if 'h' in pattern else '24-hour' if 'H' in pattern else ''
+
+
+def _inside(label):
+    """'Regional (h:mm:ss a)' -> 'h:mm:ss a'; None when the label is not Kodi's "as the region" choice."""
+    import re
+    found = re.match(r'\s*Regional\s*\((.*)\)\s*$', label or '')
+    return found.group(1) if found else None
+
+
+def option_name(setting, label):
+    """One of Kodi's own choices in plain words, for the list a row opens."""
+    import re
+    if setting == REGION:
+        return re.sub(r'\s*\((?:12|24)h\)\s*$', '', label or '')
+    inside = _inside(label)
+    if setting == CLOCK:
+        pattern = inside or label or ''
+        words = clock_words(pattern)
+        if words:
+            words = '%s, %s' % (words, '09:05' if 'hh' in pattern.lower() else '9:05')
+            return 'As the region (%s)' % words if inside else words
+    return 'As the region (%s)' % inside if inside else label
+
+
+def plain_words(setting, value, options):
+    """The grey value of a Kodi setting whose own words a person cannot read ("0", "Regional (h:mm:ss a)", every skip step); None: Kodi's words are fine."""
+    label = next((name for v, name in options if v == value), None) if not isinstance(value, (list, tuple)) else None
+    if setting == SKIP and isinstance(value, (list, tuple)):
+        ahead = sorted(v for v in value if isinstance(v, (int, float)) and v > 0)
+        return '%s up to %s' % (seconds_words(ahead[0]), seconds_words(ahead[-1])) if len(ahead) > 1 else seconds_words(ahead[0]) if ahead else None
+    if setting == ZOOM and isinstance(value, (int, float)):
+        return '%d%%' % (100 + value)
+    if setting in NONE_WORDS:
+        return NONE_WORDS[setting] if not value else label if label and not label.strip().isdigit() else AMOUNT[setting] % value
+    if setting == REGION and label:
+        return option_name(setting, label)
+    if setting == CLOCK and label:
+        return clock_words(_inside(label) or label) or None
+    if label and _inside(label):
+        return _inside(label)
+    return None
+
+
+def saver_words(ident, title=lambda ident: ''):
+    if not ident:
+        return 'Off'
+    return {'screensaver.xbmc.builtin.dim': 'Dim', 'screensaver.xbmc.builtin.black': 'Black screen'}.get(ident) or title(ident) or ident.replace('screensaver.', '')
+
+
+def processor_name():
+    """The processor's name as Windows shows it ('12th Gen Intel(R) Core(TM) i7-1265U'); '' when it cannot be read."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'HARDWARE\DESCRIPTION\System\CentralProcessor\0') as key:
+            return ' '.join(str(winreg.QueryValueEx(key, 'ProcessorNameString')[0]).split())
+    except Exception:
+        return ''
 
 
 def shown_words(shown, total):

@@ -351,8 +351,8 @@ class BetaOneFixes(unittest.TestCase):
     def test_skip_steps_is_a_list_and_does_not_crash_the_player_page(self):
         row = {'kind': 'kodi', 'setting': 'videoplayer.seeksteps', 'label': 'Skip steps'}
         setting = {'type': 'list', 'value': [-60, -10, 10, 60], 'options': [(10, '10 seconds'), (60, '1 minute'), (-10, '-10 seconds'), (-60, '-1 minute')], 'enabled': True}
-        self.assertEqual(set_page.value_words(row, setting), '-1 minute, -10 seconds, 10 seconds, 1 minute')
-        self.assertEqual(set_page.row_state(row, {'videoplayer.seeksteps': setting}, lambda name: False)[2], '-1 minute, -10 seconds, 10 seconds, 1 minute')
+        self.assertEqual(set_page.value_words(row, setting), '10 sec up to 1 min')
+        self.assertEqual(set_page.row_state(row, {'videoplayer.seeksteps': setting}, lambda name: False)[2], '10 sec up to 1 min')
 
     def test_odd_values_never_raise(self):
         row = {'kind': 'kodi', 'setting': 'x', 'label': 'X', 'names': {1: 'One'}}
@@ -1945,40 +1945,55 @@ class StreamFailed(unittest.TestCase):
         self.assertEqual(self.run_watch([], ['boom'], windows=False), (['search'], ['This source could not be opened. Try another version.']))
 
 
-class RefreshRate(unittest.TestCase):
-    """Beta 2: System > Display > Refresh rate read "2880x1920p" and its pick list held every size; board 7 says "144 Hz" and lists rates."""
-    OPTIONS = [('a', '2880x1920 @ 60.00Hz - Full screen'), ('b', '2880x1920 @ 144.00Hz - Full screen'), ('c', '1920x1080 @ 60.00Hz - Full screen'),
-               ('d', '2880x1920 @ 59.94Hz - Full screen')]
+class Resolution(unittest.TestCase):
+    """System > Display > Resolution (Sir, 2026-12-23). The names are the PC's own (tester, beta 2, Settings.GetSettings): sizes only, a "p" and a space after them."""
+    OPTIONS = [(26, '640x480p '), (116, '1600x1200p '), (140, '1920x1080p '), (176, '2560x1600p '), (182, '2560x1920p '), (20, '2880x1920p ')]
 
-    def test_the_row_reads_the_rate(self):
-        self.assertEqual(set_values.refresh_words(self.OPTIONS, 'b'), '144 Hz')
-        self.assertEqual(set_values.refresh_words(self.OPTIONS, 'd'), '59.94 Hz')
-        self.assertEqual(set_values.refresh_words(self.OPTIONS, 'zz'), '')
-        self.assertEqual(set_values.refresh_words([('x', 'Desktop')], 'x'), '')         # no size or rate in the name: the page keeps Kodi's words
+    def test_the_row_reads_size_and_rate_now(self):
+        self.assertEqual(set_values.resolution_words(self.OPTIONS, 20, '2880x1920 @ 60.00 Hz - Full screen'), '2880 \u00d7 1920 \u00b7 60 Hz')
+        self.assertEqual(set_values.resolution_words(self.OPTIONS, 20, '2880x1920 @ 59.94 Hz'), '2880 \u00d7 1920 \u00b7 59.94 Hz')
+        for label in ('', 'Busy', '2880x1920', '1920x1080 @ 60.00 Hz'):                 # no rate, or another size's: never a guess
+            self.assertEqual(set_values.resolution_words(self.OPTIONS, 20, label), '2880 \u00d7 1920')
+        self.assertEqual(set_values.resolution_words([], 16, ''), '')
 
-    def test_the_pick_list_holds_only_this_screen_size(self):
-        rows, current = set_values.rate_choices(self.OPTIONS, 'b')
-        self.assertEqual([w for _, w in rows], ['59.94 Hz', '60 Hz', '144 Hz'])
-        self.assertEqual(rows[current][0], 'b')
-        self.assertIsNone(set_values.rate_choices([('x', 'Desktop')], 'x'))
+    def test_the_list_is_largest_first_and_plain(self):
+        self.assertEqual(set_values.resolution_choices(self.OPTIONS), [
+            (20, '2880 \u00d7 1920'), (182, '2560 \u00d7 1920'), (176, '2560 \u00d7 1600'), (140, '1920 \u00d7 1080'), (116, '1600 \u00d7 1200'), (26, '640 \u00d7 480')])
+        names = [n for _, n in set_values.resolution_choices([(1, '1920x1080p '), (2, '1920x1080p '), (3, '1920x1080i ')])]
+        self.assertEqual(len(set(names)), 3)
 
-    def test_kodis_own_rate_setting_is_used_only_when_kodi_offers_it(self):
-        size = {'videoscreen.resolution': {'options': [(20, '2880x1920p')]}}           # the PC's real names (tester, beta 2): a size, no rate
-        self.assertEqual(set_values.rate_setting(size), 'videoscreen.resolution')
-        self.assertEqual(set_values.refresh_words([(20, '2880x1920p')], 20), '')
-        self.assertIsNone(set_values.rate_choices([(20, '2880x1920p')], 20))
-        self.assertEqual(set_values.rate_setting(dict(size, **{'videoscreen.screenmode': {'options': []}})), 'videoscreen.resolution')
-        rates = [('m144', '144.00'), ('m60', '60.00'), ('m59', '59.94')]
-        self.assertEqual(set_values.rate_setting(dict(size, **{'videoscreen.screenmode': {'options': rates}})), 'videoscreen.screenmode')
-        self.assertEqual(set_values.refresh_words(rates, 'm144'), '144 Hz')
-        self.assertEqual(set_values.rate_choices(rates, 'm60'), ([('m59', '59.94 Hz'), ('m60', '60 Hz'), ('m144', '144 Hz')], 1))
-        self.assertEqual(set_values.rate_choices(rates, 'DESKTOP')[1], -1)
+    def test_the_old_rate_setting_is_gone(self):
+        for name in ('set_page.py', 'set_values.py', 'set_specs.py'):
+            text = (BOOT / name).read_text(encoding='utf-8')
+            self.assertNotIn('screenmode', text)
+            self.assertNotIn('Refresh rate', text)
+        self.assertIn('keep_or_undo(row', (BOOT / 'set_page.py').read_text(encoding='utf-8'))
 
-    def test_the_page_uses_them(self):
-        text = (BOOT / 'set_page.py').read_text(encoding='utf-8')
-        self.assertIn('set_values.rate_setting(self.settings)', text)
-        self.assertIn('set_values.refresh_words(', text)
-        self.assertIn('set_values.rate_choices(', text)
+
+class PlainValues(unittest.TestCase):
+    def test_words_a_person_can_read(self):
+        words = lambda setting, value, options=(): set_values.plain_words(setting, value, list(options))
+        self.assertEqual(words('videoplayer.seeksteps', [-600, -60, -10, 10, 30, 60, 180, 300, 600]), '10 sec up to 10 min')
+        self.assertEqual([words('lookandfeel.skinzoom', v) for v in (0, -4, 10)], ['100%', '96%', '110%'])
+        self.assertEqual([words('network.bandwidth', v) for v in (0, 512)], ['No limit', '512 KB/s'])
+        self.assertEqual([words('powermanagement.displaysoff', v) for v in (0, 5)], ['Never', '5 min'])
+        self.assertEqual(words('locale.timeformat', 'regional', [('regional', 'Regional (h:mm:ss a)')]), '12-hour')
+        self.assertEqual(words('locale.timeformat', 'HH:mm:ss', [('HH:mm:ss', 'HH:mm:ss')]), '24-hour')
+        self.assertEqual(words('locale.country', 'USA (12h)', [('USA (12h)', 'USA (12h)')]), 'USA')
+        self.assertEqual(words('locale.temperatureunit', 'regional', [('regional', 'Regional (\u00b0F)')]), '\u00b0F')
+        self.assertIsNone(words('subtitles.fontname', 'x', [('x', 'Default')]))
+        self.assertEqual([set_values.saver_words(i, lambda ident: 'Flip board') for i in ('', 'screensaver.xbmc.builtin.dim', 'screensaver.flip')], ['Off', 'Dim', 'Flip board'])
+
+    def test_choices_of_one_list_never_read_the_same(self):
+        patterns = ['Regional (h:mm:ss a)', 'H:mm:ss', 'HH:mm:ss', 'h:mm:ss a', 'hh:mm:ss a']
+        names = [set_values.option_name('locale.timeformat', p) for p in patterns]
+        self.assertEqual(names, ['As the region (12-hour, 9:05)', '24-hour, 9:05', '24-hour, 09:05', '12-hour, 9:05', '12-hour, 09:05'])
+
+    def test_hide_details_is_one_switch(self):
+        row = next(r for _, body in specs.PAGES['media']['sections'] if isinstance(body, list) for r in body if r.get('hides'))
+        setting = lambda value: {row['setting']: {'type': 'list', 'value': value, 'options': [(0, 'Movies'), (1, 'TV'), (2, 'Thumbs')]}}
+        self.assertEqual(set_page.row_state(row, setting([0, 1, 2]), None), ('switch', False, '', False))
+        self.assertEqual(set_page.row_state(row, setting([]), None), ('switch', True, '', False))
 
 
 class RoundedCards(unittest.TestCase):
