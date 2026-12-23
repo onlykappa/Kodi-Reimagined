@@ -901,6 +901,13 @@ def run():
   trakt_patch.ensure(folder,lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO))
   return 600
  housekeeping.add('trakt page',600,trakt_page_step,first=0)
+ # Version 1.1: Trakt is paused (its own scrobble / sync switches off, originals saved in watch-history-paused.json) while Simkl is the Watch history service in use, and put back when Trakt is
+ # turned back on or Simkl signs out (watch_history_pause.py). Checked at start (a file left behind by a crash is put back) and every 15 s (the person switching Trakt's scrobbling back on by hand).
+ def watch_history_pause_step():
+  import watch_history_pause
+  watch_history_pause.apply(str(profile/'addon_data/service.kodi.ios.bootstrap'),log=lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO))
+  return 15
+ housekeeping.add('watch history pause',15,watch_history_pause_step,first=0)
  # Roadmap 1C.1: "open timing" log line per video (tap to picture).
  import open_timing
  import cache_tune   # roadmap 1B.3: Kodi's cache read factor follows Wi-Fi / cellular, set as a video is about to open
@@ -1472,13 +1479,6 @@ def drive_uploads(monitor,home,profile):
     retry_at=time.time()+900
     diagnostics.log_exception(xbmc,'simkl',error)
  threading.Thread(target=defer(45,simkl_loops),daemon=True).start()
- # Version 1.1: Trakt is paused (its own scrobble / sync switches off, originals saved in watch-history-paused.json) while Simkl is the Watch history service in use, and put back when Trakt is
- # turned back on or Simkl signs out (watch_history_pause.py). Checked at start (a file left behind by a crash is put back) and every 15 s (the person switching Trakt's scrobbling back on by hand).
- def watch_history_pause_step():
-  import watch_history_pause
-  watch_history_pause.apply(str(profile/'addon_data/service.kodi.ios.bootstrap'),log=lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO))
-  return 15
- housekeeping.add('watch history pause',15,watch_history_pause_step,first=0)
  # PC #119 hot fix 5 (Windows only): posters of new Drive titles were grey until the Library page had been open 15 s or more (the page asks TMDb 6 titles per 15 s, and only while
  # it is open). This fetches them in the background as soon as a title is in the saved Drive lists, so the page opens with its posters. Not while a video plays. The iPhone is unchanged.
  def library_art_prefetch():
