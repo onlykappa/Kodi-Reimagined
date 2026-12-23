@@ -225,11 +225,16 @@ def clean_title(text):
     return text
 
 
+NO_POSTER = ("Couldn't download this", "Couldn't save to this PC")      # a PC download's failure row wears the warning glyph, not the poster
+
+
 def poster_name(item):
     """The film or show a notice is about, for its poster ('' when it names none): a title written as "Name (2026)", or the video its
     text starts with ("Man Of Steel: AllDebrid blocked ...")."""
     item = item or {}
     title = clean_title(item.get('title'))
+    if title in NO_POSTER:
+        return ''
     if re.search(r'\(\d{4}\)$', title):
         return title
     video = _video(item.get('text'))

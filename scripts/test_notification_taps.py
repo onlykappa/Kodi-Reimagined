@@ -68,6 +68,7 @@ class Titles(unittest.TestCase):
         self.assertEqual(notice_help.poster_name({'kind': 'general', 'title': 'THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH (2026)'}), 'The Further Mis-Adventures of Cliff Booth (2026)')
         self.assertEqual(notice_help.poster_name({'kind': 'problem', 'title': "Couldn't download", 'text': 'Man Of Steel: AllDebrid blocked this sign-in'}), 'Man Of Steel')
         self.assertEqual(notice_help.poster_name({'kind': 'general', 'title': 'Elementum', 'text': 'Not Found'}), '')
+        self.assertEqual(notice_help.poster_name({'kind': 'problem', 'title': "Couldn't download this", 'text': 'Breaking Bad \u00b7 S01 E06: Choose another source.'}), '')      # a PC download's failure shows the warning glyph
         self.assertEqual(notice_help.poster_name({'kind': 'update', 'title': 'Build 827 is available'}), '')
 
     def test_the_list_row_gets_its_poster_and_cleaned_title(self):
