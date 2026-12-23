@@ -20,9 +20,9 @@ class Real(object):
 class ConfirmCard(unittest.TestCase):
     def test_xml_has_both_buttons_for_every_size_and_ids_match(self):
         xml=sheet.window()
-        self.assertEqual(xml.count('<control type="button" id="9801"'),9)   # 1, 2 and (board popups-06) 3 pills, at three sizes
-        self.assertEqual(xml.count('<control type="button" id="9802"'),6)
-        self.assertEqual(xml.count('<control type="button" id="9803"'),3)
+        self.assertEqual(xml.count('<control type="button" id="9801"'),3*(1+1+1)+1)   # three sizes each of: one pill, two pills, board popups-06 "Stream failed" (three); and its "No sources found" (two, one size)
+        self.assertEqual(xml.count('<control type="button" id="9802"'),3*(0+1+1)+1)
+        self.assertEqual(xml.count('<control type="button" id="9803"'),3*(0+0+1))
         self.assertEqual((sheet.UPPER,sheet.LOWER),(win_dialogs.UPPER,win_dialogs.LOWER))
         self.assertEqual(win_dialogs.WINDOW,sheet.FILE)
 

@@ -46,6 +46,18 @@ class AddonSettingsCards(unittest.TestCase):
         ids = {c.get('id') for c in self.root.iter('control')}
         self.assertTrue({str(i) for i in (2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 28, 29, 30)} <= ids)
 
+    def test_typed_text_never_sits_in_a_box(self):
+        """Sir, 2026-12-23: "all the grey boxes ensure those are gone forever for all addon pages"."""
+        edit, button = self.by_id(12), self.by_id(7)
+        for tag in ('texturefocus', 'texturenofocus'):
+            self.assertEqual(edit.findtext(tag), button.findtext(tag))            # the same row as every row that opens something
+        self.assertIsNone(edit.find('hinttext'))
+        self.assertEqual([n for n in ui.TEXTURES if 'field' in n], [])
+        self.assertNotIn('field', ui.page())
+        width, high, at = self.tex['as_open.png']
+        middle = [at(x, ui.R + ui.ROW_H // 2)[:3] for x in range(ui.LEAD + ui.R, ui.EDGE_L + 4)]
+        self.assertEqual(set(middle), {ui.RGB_S})                                  # plain card where the words stand
+
     def test_the_ring_is_only_drawn_with_real_focus(self):
         section = self.by_id(10)
         self.assertIn('as_cat_f.png', section.findtext('texturefocus'))

@@ -58,11 +58,10 @@ HEAD_H = 54
 HAIR = 3
 LINE_A = 0.855
 FIRST_Y = 156                           # board .pane: top 44 + .hd margin 8, x 3
-FIELD_W, FIELD_H = 540, 63              # board .fld is 360 wide; wider here so a longer typed value stays inside it
+SPIN, SPIN_X = 44, 16                    # the arrow is a third of its picture: 12 x 20 here, like the chevron of the other rows, and it ends where theirs does
 CAT_LIST_END = 801                      # nine sections fit above Done
-RGB_S, RGB_S2, RGB_FILL, RGB_BLUE, RGB_GREY = (0x1C, 0x1C, 0x1E), (0x2C, 0x2C, 0x2E), (0x24, 0x24, 0x26), (0x0A, 0x84, 0xFF), (0x98, 0x98, 0x9E)
+RGB_S, RGB_FILL, RGB_BLUE, RGB_GREY = (0x1C, 0x1C, 0x1E), (0x24, 0x24, 0x26), (0x0A, 0x84, 0xFF), (0x98, 0x98, 0x9E)
 EDGE_L, EDGE_R = 64, 64                 # the parts of a row's picture that are not stretched
-BOX_R = 33 + FIELD_W + 24               # and the right part of a row with a text box
 
 
 def _over(top, share, under):
@@ -87,9 +86,8 @@ def _chevron(x, y, right, middle):
 
 
 def row_png(high, focused, lead=0, inset=PAD, extra=''):
-    """A row's picture, high + 2R tall; extra: 'open' (a chevron at the right) or 'field' (the box typed text sits in)."""
-    right = BOX_R if extra == 'field' else EDGE_R
-    width = EDGE_L + 4 + right
+    """A row's picture, high + 2R tall; extra: 'open' (a chevron at the right)."""
+    width = EDGE_L + 4 + EDGE_R
     inset = max(inset, R + 1)                                         # the white under the line stays clear of the rounded corners
 
     def pixel(x, y):
@@ -112,9 +110,6 @@ def row_png(high, focused, lead=0, inset=PAD, extra=''):
             out = _over(RGB_FILL, inner, out)
         if extra == 'open':
             out = _over(RGB_GREY, _chevron(x, y, width - 33, high / 2.0), out)
-        elif extra == 'field':
-            out = _over(RGB_S2, p.coverage(x - (width - 33 - FIELD_W), y - (high - FIELD_H) // 2, FIELD_W, FIELD_H, 18)
-                        if x >= width - 33 - FIELD_W and x < width - 33 and (high - FIELD_H) // 2 <= y < (high + FIELD_H) // 2 else 0, out)
         return _px(out)
     return p.png(width, high + 2 * R, pixel)
 
@@ -135,14 +130,13 @@ def cap_png(lead=0, gap=0):
 TEXTURES = {
     'as_row.png': lambda: row_png(ROW_H, False, LEAD), 'as_row_f.png': lambda: row_png(ROW_H, True, LEAD),
     'as_open.png': lambda: row_png(ROW_H, False, LEAD, PAD, 'open'), 'as_open_f.png': lambda: row_png(ROW_H, True, LEAD, PAD, 'open'),
-    'as_field.png': lambda: row_png(ROW_H, False, LEAD, PAD, 'field'), 'as_field_f.png': lambda: row_png(ROW_H, True, LEAD, PAD, 'field'),
     'as_cat.png': lambda: row_png(CAT_H, False, 0, 28), 'as_cat_f.png': lambda: row_png(CAT_H, True, 0, 28),
     'as_gap.png': lambda: cap_png(LEAD, GAP), 'as_cap.png': lambda: cap_png(LEAD), 'as_catcap.png': lambda: cap_png()}
 EDGES = '%d,0,%d,0' % (EDGE_L, EDGE_R)
 
 
 def _row_textures(name='row'):
-    border = '%d,0,%d,0' % (EDGE_L, BOX_R) if name == 'field' else EDGES
+    border = EDGES
     return ('<texturefocus border="%s">%sas_%s_f.png</texturefocus><texturenofocus border="%s">%sas_%s.png</texturenofocus>'
             % (border, p.MEDIA, name, border, p.MEDIA, name))
 
@@ -176,12 +170,14 @@ def templates():
              '<textureradioofffocus>%stoggle_off.png</textureradioofffocus><textureradiooffnofocus>%stoggle_off.png</textureradiooffnofocus>'
              '<textureradioondisabled colordiffuse="66FFFFFF">%stoggle_on.png</textureradioondisabled><textureradiooffdisabled colordiffuse="66FFFFFF">%stoggle_off.png</textureradiooffdisabled>'
              '</control>') % (base, _row_textures(), _text(), LIST_W - 2 * PAD - 128 - 24, wide - PAD - 128, M_, M_, M_, M_, M_, M_) +
-            ('<control type="spincontrolex" id="9">%s%s%s<spinwidth>30</spinwidth><spinheight>30</spinheight><spinposx>%d</spinposx>'
+            ('<control type="spincontrolex" id="9">%s%s%s<spinwidth>%d</spinwidth><spinheight>%d</spinheight><spinposx>%d</spinposx>'
              '<textureup colordiffuse="%s">%s</textureup><textureupfocus colordiffuse="%s">%s</textureupfocus>'
              '<texturedown colordiffuse="%s">%s</texturedown><texturedownfocus colordiffuse="%s">%s</texturedownfocus>'
              '<textureupdisabled colordiffuse="%s">%s</textureupdisabled><texturedowndisabled colordiffuse="%s">%s</texturedowndisabled></control>')
-            % (base, _row_textures(), _text(), PAD, p.GREY, chev[1], p.WHITE, chev[1], p.GREY, chev[0], p.WHITE, chev[0], p.SEP, chev[1], p.SEP, chev[0]) +
-            '<control type="edit" id="12">%s%s%s<hinttext>Not set</hinttext></control>' % (base, _row_textures('field'), _text()) +
+            % (base, _row_textures(), _text(), SPIN, SPIN, SPIN_X, p.GREY, chev[1], p.WHITE, chev[1], p.GREY, chev[0], p.WHITE, chev[0], p.SEP, chev[1], p.SEP, chev[0]) +
+            # Text: a row like the others, the typed words plain at the right (Sir, 2026-12-23: no grey boxes on any add-on page). No hint words: Kodi makes each row from a copy of
+            # this control and the copy leaves the hint behind (GUIEditControl.cpp), so an empty one has only its chevron.
+            '<control type="edit" id="12">%s%s%s</control>' % (base, _row_textures('open'), _text()) +
             ('<control type="sliderex" id="13">%s%s%s<sliderwidth>300</sliderwidth><sliderheight>14</sliderheight><textwidth>%d</textwidth>'
              '<texturesliderbar border="7" colordiffuse="FF48484A">%sdot.png</texturesliderbar>'
              '<textureslidernib colordiffuse="%s">%sknob.png</textureslidernib><textureslidernibfocus colordiffuse="%s">%sknob.png</textureslidernibfocus></control>')
