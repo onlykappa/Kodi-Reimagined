@@ -1,0 +1,6 @@
+Debrid logos for Version 1.1, downloaded 2026-12-22 by the Advisor (owner asked).
+Each from the service's own site or official account, made into 256x256 white tiles (padding only, no redraw).
+alldebrid.png  - github.com/alldebrid avatar (48 px original, upscaled; the site only offers a 16 px favicon)
+torbox.png     - torbox.app/apple-touch-icon.png (180 px)
+realdebrid.png - fcdn.real-debrid.com/0840/favicons/apple-touch-icon-180x180.png (180 px)
+premiumize.png - premiumize.me/apple-touch-icon.png (180 px)

@@ -9,7 +9,7 @@ Per type: pt.on ('on' | 'off'), pt.dim ('true' = the radio buttons step back), p
 import download_route as dr
 
 ROWS = (dr.PC, dr.DRIVE, dr.PREMIUMIZE)           # row n is ROWS[n - 1]
-LOOK = {dr.PC: ('FF8E8E93', 'desktop.png', ''), dr.DRIVE: ('FFFFFFFF', 'cloud.png', 'brand_drive.png'), dr.PREMIUMIZE: ('FFFF375F', 'star.png', '')}
+LOOK = {dr.PC: ('FF8E8E93', 'desktop.png', ''), dr.DRIVE: ('FFFFFFFF', 'cloud.png', 'brand_drive.png'), dr.PREMIUMIZE: ('FFFF375F', 'star.png', 'brand_premiumize.png')}
 FOOT = 'Streams are not affected. Downloads already saved stay where they are.'
 NONE_FOOT = 'Sign in to Google Drive or Premiumize cloud first. Downloads need one of them.'
 JOIN = ' \u00b7 '

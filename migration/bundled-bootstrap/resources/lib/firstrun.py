@@ -50,7 +50,7 @@ RESTORE_ACTION = ''     # the Welcome page's "I already have a backup \u00b7 Res
 NO_SERVICE = 'No service \u00b7 use a P2P VPN'
 # Real logo files for the four services. None of them is in the app (brand_icons.py draws only Google Drive and Trakt), so the picker shows a neutral tile with the service's
 # glyph; set a name here (a file in extras/portrait) and every page uses it. Official logos are never invented or downloaded.
-SERVICE_LOGO = {'alldebrid': None, 'torbox': None, 'realdebrid': None, 'premiumize': None}
+SERVICE_LOGO = {'alldebrid': 'brand_alldebrid.png', 'torbox': 'brand_torbox.png', 'realdebrid': 'brand_realdebrid.png', 'premiumize': 'brand_premiumize.png'}
 SERVICE_GLYPH = dict((key, glyph) for key, (_tint, glyph) in debrid_services.LOOK.items())
 NEUTRAL = 'FF3A3A3C'
 

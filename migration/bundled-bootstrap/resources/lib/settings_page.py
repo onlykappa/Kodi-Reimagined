@@ -698,6 +698,7 @@ def debrid_services_page(p):
           '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(DEBRID_BASE+n,w,h,highlight(p,w,h),right)+
           p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
           p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE)+p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.image(PAD,(h-tile)//2,tile,tile,M+P(n,'logo'),p.WHITE,'<visible>!String.IsEmpty(Window().Property(svc.%d.logo))</visible>'%n)+
           tone_label(p,w-PAD-300,14,300,60,'svc.%d.status'%n)+
           p.label(w-PAD-300,86,300,64,'Sign in','p_foot_b',p.ACCENT,'right','<visible>!%s</visible>'%has)+
           p.image(w-PAD-130,96,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%sw('on'))+
@@ -743,9 +744,10 @@ def download_route_page(p):
   dim='<animation effect="fade" start="100" end="45" time="0" condition="!String.IsEmpty(Window().Property(rt.%d.dim))">Conditional</animation>'%n
   sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n==3 else ''
   return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.image(S,0,w,h,M+tex,p.SURFACE,border=43)+sep+
-          '<control type="group"><left>%d</left>%s'%(S,dim)+button(rid)+route_tile(p,PAD,(h-tile)//2,n,tile,70,28,'tile100.png')+
+          '<control type="group"><left>%d</left>'%S+button(rid)+                # the row and its Sign in stay at full strength; only the tile, the words and the radio step back
+          '<control type="group">%s'%dim+route_tile(p,PAD,(h-tile)//2,n,tile,70,28,'tile100.png')+
           p.label(x,24,w-x-200,64,P(n,'name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+p.label(x,88,w-x-200,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
-          route_radio(p,w-PAD-48,(h-48)//2,n)+
+          route_radio(p,w-PAD-48,(h-48)//2,n)+'</control>'+
           p.label(w-PAD-220,0,220,h,'Sign in','p_foot_b',p.ACCENT,'right','<visible>!String.IsEmpty(Window().Property(rt.%d.dim))</visible><scroll>false</scroll>'%n)+'</control></control>')
  toggle=lambda v:'String.IsEqual(Window().Property(pt.on),%s)'%v
  def per_type():

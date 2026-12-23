@@ -1,6 +1,7 @@
 """Full-colour tiles for Google Drive and Trakt (owner-approved mockup docs/design/streaming-first-run-open-mockups.html, 2026-12-06): a white rounded square with the logo drawn inside it,
 made as PNGs by the same pixel function the other generated textures use (portrait.png). The Drive mark is the six-piece triangle; Trakt is a red disc with a white ring and tick."""
 import math
+import os
 
 SIZE = 192
 SUPER = 3   # samples per side per pixel (soft edges)
@@ -85,5 +86,21 @@ def tile_png(png, sample, size=SIZE):
     return png(size, size, pixel)
 
 
+LOGO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'logos')
+SERVICES = ('alldebrid', 'torbox', 'realdebrid', 'premiumize')      # the services' own logos (resources/logos/brand_<key>.png, rounded 256 px tiles; SOURCES.txt says where each came from)
+
+
+def service_logos():
+    out = {}
+    for key in SERVICES:
+        path = os.path.join(LOGO_DIR, 'brand_%s.png' % key)
+        if os.path.exists(path):
+            with open(path, 'rb') as handle:
+                out['extras/portrait/brand_%s.png' % key] = handle.read()
+    return out
+
+
 def files(png):
-    return {'extras/portrait/brand_drive.png': tile_png(png, sample_drive), 'extras/portrait/brand_trakt.png': tile_png(png, sample_trakt)}
+    out = {'extras/portrait/brand_drive.png': tile_png(png, sample_drive), 'extras/portrait/brand_trakt.png': tile_png(png, sample_trakt)}
+    out.update(service_logos())
+    return out

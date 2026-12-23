@@ -46,6 +46,7 @@ def _row(n, moves):
     xml += ('<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s<onright condition="%s">%d</onright></control>'
             % (sp.DEBRID_BASE + n, W, ROW, sp.highlight(p, W, ROW), sp.nav_xml(p, moves[sp.DEBRID_BASE + n]), has, sp.DEBRID_SWITCH + n))
     xml += (p.surface(PAD, (ROW - TILE) // 2, TILE, TILE, 'tile84.png', _P(n, 'tint'), 18) + p.icon(PAD + 9, (ROW - TILE) // 2 + 9, TILE - 18, sp.icon_path(p, _P(n, 'icon')), p.WHITE) +
+            p.image(PAD, (ROW - TILE) // 2, TILE, TILE, p.MEDIA + _P(n, 'logo'), p.WHITE, '<visible>!String.IsEmpty(Window().Property(svc.%d.logo))</visible>' % n) +
             p.label(x, 12, W - x - 520, 46, _P(n, 'name'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(x, 56, W - x - 520, 36, _P(n, 'sub'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>') + status +
             p.label(W - PAD - 100, 0, 100, ROW, 'Sign in', 'wd_caption', p.ACCENT, 'right', '<aligny>center</aligny><visible>!%s</visible>' % has) +

@@ -98,7 +98,7 @@ def page_props(signed, saved, details=None):
         word, tone = status_of(key, signed, now)
         on = bool(signed.get(key))
         props.update({'svc.%d.name' % n: NAME[key], 'svc.%d.sub' % n: (details.get(key) or 'Signed in') if on else LINE[key], 'svc.%d.status' % n: word, 'svc.%d.tone' % n: tone,
-                      'svc.%d.tint' % n: tint, 'svc.%d.icon' % n: glyph, 'svc.%d.switch' % n: ('on' if key == now else 'off') if on else '', 'svc.%d.signin' % n: '' if on else 'true'})
+                      'svc.%d.tint' % n: tint, 'svc.%d.icon' % n: glyph, 'svc.%d.logo' % n: 'brand_%s.png' % key, 'svc.%d.switch' % n: ('on' if key == now else 'off') if on else '', 'svc.%d.signin' % n: '' if on else 'true'})
     return props
 
 

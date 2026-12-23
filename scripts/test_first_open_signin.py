@@ -96,12 +96,13 @@ class Rules(unittest.TestCase):
         self.assertEqual(firstrun.NO_SERVICE, 'No service \u00b7 use a P2P VPN')
 
     def test_logo_files_are_only_used_when_the_app_has_them(self):
-        self.assertEqual(firstrun.missing_logos(), ['AllDebrid', 'TorBox', 'Real-Debrid', 'Premiumize'])      # the app draws only Google Drive and Trakt (brand_icons.py)
+        self.assertEqual(firstrun.missing_logos(), [])      # the four services' own logos ship in resources/logos (brand_icons.py)
         import brand_icons
         made = brand_icons.files(lambda *a:b'')
         self.assertIn('extras/portrait/' + firstrun.LOGO['drive'], made)
         for key, logo in firstrun.SERVICE_LOGO.items():
             self.assertTrue(logo is None or 'extras/portrait/' + logo in made, key)
+            self.assertTrue(made['extras/portrait/' + logo].startswith(b'\x89PNG'), key)
 
 
 class Layout(unittest.TestCase):
@@ -195,15 +196,15 @@ class Layout(unittest.TestCase):
             self.assertIsNotNone(tree.find(".//control[@id='%d']" % page.PICK_NONE))
             for want in ('AllDebrid', 'TorBox', 'Real-Debrid', 'Premiumize', 'No service \u00b7 use a P2P VPN'):
                 self.assertIn(want, xml)
-            self.assertNotIn('brand_alldebrid', xml)
-            self.assertIn(firstrun.NEUTRAL, xml)      # no logo files: neutral tiles
+            for key in ('alldebrid', 'torbox', 'realdebrid', 'premiumize'):
+                self.assertIn('brand_%s.png' % key, xml)      # each service wears its own logo
         self.assertIn('Also adds your cloud', page.picker(portrait))
         self.assertIn('API key \u00b7 also adds your cloud', wo.picker())
         self.assertIn('Pick your debrid service', wo.picker())
         self.assertIsNotNone(ET.fromstring(wo.pages()[firstrun.PICK]).find(".//control[@id='9001']"))
 
     def test_a_logo_file_replaces_the_neutral_tile(self):
-        with patch.dict(firstrun.SERVICE_LOGO, {'torbox': 'brand_torbox.png'}):
+        with patch.dict(firstrun.SERVICE_LOGO, {'torbox': 'brand_torbox.png', 'realdebrid': None}):
             xml = page.picker(portrait)
         self.assertIn('brand_torbox.png', xml)
         self.assertNotIn('brand_realdebrid', xml)

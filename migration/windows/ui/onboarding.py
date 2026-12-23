@@ -103,31 +103,44 @@ def welcome():
             '<window type="dialog"><defaultcontrol always="true">9200</defaultcontrol><controls>' + body + '</controls></window>')
 
 
-PICK_L, PICK_W, PICK_ROW, PICK_TILE = 360, 1200, 112, 72
+SHEET_W, SHEET_PAD, PICK_ROW, PICK_TILE = 1080, 60, 102, 60           # board screen 3 (first-run-signin-mockups.html) is 640 wide, so every board pixel is 3 units here
+SHEET_L = (1920 - SHEET_W) // 2
+SHEET_T, TITLE_H, SUB_H, CAP_H = 150, 56, 40, 96
+CARD_T = SHEET_T + SHEET_PAD - 12 + TITLE_H + SUB_H + 30
+SHEET_H = (CARD_T - SHEET_T) + PICK_ROW * 4 + 36 + CAP_H + SHEET_PAD - 12
 
 
 def picker():
-    body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG)
-    body += p.nav_button(9001, MARGIN - 18, 40, 'chevron-left.png', [])
+    """A centred sheet over the dimmed Set up Kodi page: the title and the grey line centred, the four services as rows with their real logos, a blue ring on the focused row,
+    and No service as a grey capsule under the list (board screen 3, PICKER)."""
+    body = p.nav_button(9001, MARGIN - 18, 40, 'chevron-left.png', [])
     body += p.label(MARGIN + 100, 40, 600, 108, 'Set up Kodi', 'wd_body', p.ACCENT, 'left', '<aligny>center</aligny>')
-    body += p.label(PICK_L, 190, PICK_W, 80, '[B]Pick your debrid service[/B]', 'wd_page', p.WHITE, 'left')
-    body += p.label(PICK_L, 270, PICK_W, 40, 'One streams and downloads at a time. You can add others later.', 'wd_body', p.GREY, 'left')
-    top = 340
-    body += u.card(p, PICK_L, top, PICK_W, PICK_ROW * 4)
+    body += p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', '9E000000')              # the page behind steps back (the board's 62% black)
+    body += p.surface(SHEET_L, SHEET_T, SHEET_W, SHEET_H, 'round_s.png', p.SURFACE, 48)
+    inner_l, inner_w = SHEET_L + SHEET_PAD, SHEET_W - 2 * SHEET_PAD
+    body += p.label(inner_l, SHEET_T + SHEET_PAD - 12, inner_w, TITLE_H, '[B]Pick your debrid service[/B]', 'wd_heading', p.WHITE, 'center', '<aligny>center</aligny>')
+    body += p.label(inner_l, SHEET_T + SHEET_PAD - 12 + TITLE_H, inner_w, SUB_H, 'One streams and downloads at a time. You can add others later.', 'wd_caption', p.GREY, 'center', '<aligny>center</aligny>')
+    body += u.card(p, inner_l, CARD_T, inner_w, PICK_ROW * 4, p.SURFACE2)
     for n, (key, name, pc_line, _phone, _action) in enumerate(firstrun.PICK_SERVICES):
-        y = top + n * PICK_ROW
+        y = CARD_T + n * PICK_ROW
+        focus = '<visible>Control.HasFocus(%d)</visible>' % (shared.PICK_BASE + n)
+        body += p.surface(inner_l + 3, y + 3, inner_w - 6, PICK_ROW - 6, 'round_s.png', 'FF0A84FF', 26, focus) + p.surface(inner_l + 6, y + 6, inner_w - 12, PICK_ROW - 12, 'round_s.png', 'FF3A3A3C', 23, focus)
         if n:
-            body += p.image(PICK_L + 40, y, PICK_W - 80, 2, p.MEDIA + 'white.png', '1FEBEBF5')
-        body += shared.service_tile(p, key, PICK_L + 32, y + (PICK_ROW - PICK_TILE) // 2, PICK_TILE, 20)
-        text_x = PICK_L + 32 + PICK_TILE + 28
-        body += p.label(text_x, y + 18, 600, 40, '[B]%s[/B]' % name, 'wd_heading', p.WHITE, 'left', '<scroll>false</scroll>')
-        body += p.label(text_x, y + 62, 600, 30, pc_line, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+            body += p.image(inner_l + 28, y, inner_w - 56, 2, p.MEDIA + 'white.png', '1FEBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % (shared.PICK_BASE + n))
+        body += shared.service_tile(p, key, inner_l + 24, y + (PICK_ROW - PICK_TILE) // 2, PICK_TILE, 16)
+        text_x = inner_l + 24 + PICK_TILE + 24
+        body += p.label(text_x, y + 14, 520, 40, '[B]%s[/B]' % name, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
+        body += p.label(text_x, y + 56, 520, 32, pc_line, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
         for color, visible in ((p.ACCENT, '!String.IsEqual(Window.Property(pick.%d.done),true)' % n), (p.GREEN, 'String.IsEqual(Window.Property(pick.%d.done),true)' % n)):
-            body += p.label(PICK_L + PICK_W - 40 - 260, y + (PICK_ROW - 44) // 2, 260, 44, '[B]$INFO[Window.Property(pick.%d.action)][/B]' % n, 'wd_button', color, 'right',
+            body += p.label(inner_l + inner_w - 28 - 260, y + (PICK_ROW - 44) // 2, 260, 44, '[B]$INFO[Window.Property(pick.%d.action)][/B]' % n, 'wd_button', color, 'right',
                             '<scroll>false</scroll><visible>%s</visible>' % visible)
-        body += u.tap(p, shared.PICK_BASE + n, PICK_L, y, PICK_W, PICK_ROW)
-    none_y = top + PICK_ROW * 4 + 30
-    body += p.label(PICK_L, none_y, PICK_W, 70, firstrun.NO_SERVICE, 'wd_body', p.ACCENT, 'center') + u.tap(p, shared.PICK_NONE, PICK_L, none_y, PICK_W, 70)
+        body += u.tap(p, shared.PICK_BASE + n, inner_l, y, inner_w, PICK_ROW)
+    cap_w, cap_h = 660, 96
+    cap_x, cap_y = (1920 - cap_w) // 2, CARD_T + PICK_ROW * 4 + 36
+    body += ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>%s</label><font>wd_button</font><textcolor>FFFFFFFF</textcolor>'
+             '<focusedcolor>FFFFFFFF</focusedcolor><align>center</align><aligny>center</aligny><scroll>false</scroll>'
+             '<texturefocus border="48" colordiffuse="FF0A84FF">%spill_96.png</texturefocus><texturenofocus border="48" colordiffuse="FF3A3A3C">%spill_96.png</texturenofocus></control>'
+             % (shared.PICK_NONE, cap_x, cap_y, cap_w, cap_h, p.e(firstrun.NO_SERVICE), p.MEDIA, p.MEDIA))
     return ('<?xml version="1.0" encoding="UTF-8"?><!-- Kodi-iOS player controls: approved first-run Debrid picker, desktop (first-run-signin board) -->'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><controls>' % shared.PICK_BASE + body + '</controls></window>')
 

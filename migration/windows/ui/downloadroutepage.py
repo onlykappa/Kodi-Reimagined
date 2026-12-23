@@ -74,11 +74,11 @@ def _place(n, rid, tex, moves):
     xml = ('<control type="group"><visible>%s</visible><width>%d</width><height>%d</height>' % (shown, W, ROW) + _shape(tex))
     if n > 1:
         xml += p.image(tx, 0, W - tx, 2, p.MEDIA + 'white.png', p.SEP)
-    xml += '<control type="group">' + dim
-    xml += _button(rid, moves, '<onright>%d</onright>' % CHANGE if change else '')
-    xml += _radio(n) + _tile(n, tx)
+    xml += '<control type="group">'
+    xml += _button(rid, moves, '<onright>%d</onright>' % CHANGE if change else '')      # the row and its Sign in stay at full strength; only the tile, the words and the radio step back
+    xml += '<control type="group">' + dim + _radio(n) + _tile(n, tx)
     xml += (p.label(x, 12, W - x - 360, 46, _P(n, 'name'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
-            p.label(x, 56, W - x - 360, 36, _P(n, 'sub'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>'))
+            p.label(x, 56, W - x - 360, 36, _P(n, 'sub'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')) + '</control>'
     if change:
         xml += ('<control type="button" id="%d"><left>%d</left><top>0</top><width>260</width><height>%d</height><label>Change folder</label><font>wd_caption</font><textcolor>%s</textcolor>'
                 '<focusedcolor>%s</focusedcolor><align>right</align><aligny>center</aligny><textoffsetx>%d</textoffsetx><texturefocus border="44" colordiffuse="1FFFFFFF">%shl.png</texturefocus>'
