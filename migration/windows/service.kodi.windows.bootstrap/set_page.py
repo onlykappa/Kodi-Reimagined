@@ -1,0 +1,406 @@
+"""The Windows settings pages of Version 1.2 Set 2 (boards 1, 2, 5, 6, 7, 8): RunScript(service.kodi.windows.bootstrap,setpage,<player|media|interface|system|games|profiles>).
+
+One window (IOSSetPage.xml, migration/windows/ui/setpage.py) for every page; what each holds is set_specs.py. Kodi's own settings are read and written through
+JSON-RPC (Settings.GetSettings once for their kinds, choices and limits; Settings.SetSettingValue / ResetSettingValue), so Kodi keeps doing what it always did with
+them. Our own switches are the skin settings the Reimagined pages already use. Lists, numbers, text and questions use the shared pop-ups (set_controls.py).
+
+Level (Basic, Standard, Advanced, Expert) is one press each, no pop-up; it is kept in the skin string Reimagined.SettingsLevel. Reset asks first (Cancel focused) and
+resets only the open section. Up and Down skip the grey headings; Up from the first row reaches Back.
+"""
+import json
+
+import set_controls as ui
+import set_specs as specs
+
+BACK, SECTIONS, LEVEL, RESET, SETTINGS, SOON_BACK = 9001, 9100, 9150, 9160, 9200, 9170
+BACK_ACTIONS = (9, 10, 92)
+UP, DOWN = 3, 4
+LEVEL_KEY = 'Reimagined.SettingsLevel'
+OFF_WORDS = {True: 'On', False: 'Off'}
+
+
+def rpc(kodi, method, params=None):
+    raw = kodi.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params or {}}))
+    try:
+        answer = json.loads(raw)
+    except ValueError:
+        return None
+    return None if 'error' in answer else answer.get('result')
+
+
+def kodi_settings(kodi):
+    """Every Kodi setting by id: {type, value, options [(value, label)], minimum, maximum, step, label}."""
+    result = rpc(kodi, 'Settings.GetSettings', {'level': 'expert'}) or {}
+    out = {}
+    for s in result.get('settings', []):
+        options = s.get('options') or []
+        out[s['id']] = {'type': s.get('type'), 'value': s.get('value'), 'label': s.get('label', ''),
+                        'options': [(o.get('value'), o.get('label', '')) for o in options if isinstance(o, dict)],
+                        'minimum': s.get('minimum'), 'maximum': s.get('maximum'), 'step': s.get('step'),
+                        'enabled': s.get('enabled', True)}
+    return out
+
+
+def value_words(row, setting):
+    """What the grey value at the right says for a Kodi setting."""
+    if setting is None:
+        return ''
+    value = setting['value']
+    names = row.get('names') or {}
+    if value in names:
+        return names[value]
+    for v, label in setting['options']:
+        if v == value:
+            return label
+    if isinstance(value, list):
+        labels = dict(setting['options'])
+        return ', '.join(str(labels.get(v, v)) for v in value) or 'None'
+    if value in ('', None):
+        return 'Not set'
+    return '%s%s' % (value, row.get('unit', ''))
+
+
+def row_state(row, settings, has_skin):
+    """(kind for the page, on, grey value, dim) of one row."""
+    kind = row['kind']
+    if kind == 'heading':
+        return 'heading', False, '', False
+    if kind == 'skin':
+        on = has_skin(row['setting']) != row['inverted']
+        return 'switch', on, '', False
+    if kind == 'kodis':
+        on = any(bool((settings.get(s) or {}).get('value')) for s in row['settings'])
+        return 'switch', on, '', False
+    if kind == 'kodi':
+        setting = settings.get(row['setting'])
+        if setting is None:
+            return None
+        dim = not setting.get('enabled', True)
+        if setting['type'] == 'boolean':
+            return 'switch', bool(setting['value']), '', dim
+        return 'value', False, value_words(row, setting), dim
+    if kind == 'action':
+        return ('value' if row['action'] else 'info'), False, row.get('value', ''), False
+    return 'value', False, '', False
+
+
+def show(key):
+    import xbmc
+    import xbmcaddon
+    import xbmcgui
+
+    spec = specs.PAGES.get(key)
+    if spec is None:
+        return
+
+    def has_skin(name):
+        return xbmc.getCondVisibility('Skin.HasSetting(%s)' % name)
+
+    class Page(xbmcgui.WindowXML):
+        def onInit(self):
+            self.section = 0
+            self.rows = []
+            self.setProperty('sp.title', spec['title'])
+            self.level = xbmc.getInfoLabel('Skin.String(%s)' % LEVEL_KEY) or 'standard'
+            if self.level not in specs.LEVELS:
+                self.level = 'standard'
+            self.show_level()
+            control = self.getControl(SECTIONS)
+            control.reset()
+            for name, _ in spec['sections']:
+                control.addItem(xbmcgui.ListItem(name))
+            self.open_section(0)
+            self.first_focus()
+
+        # --- drawing ------------------------------------------------------------------
+        def show_level(self):
+            self.setProperty('sp.level', specs.LEVEL_NAMES[self.level] if spec['level'] else '')
+
+        def open_section(self, n):
+            self.section = n
+            sections = self.getControl(SECTIONS)
+            for i in range(sections.size()):
+                sections.getListItem(i).select(i == n)
+            _, body = spec['sections'][n]
+            if isinstance(body, dict) and 'soon' in body:
+                self.setProperty('sp.soon', 'true')
+                self.setProperty('sp.soon.line', body['soon'])
+                self.rows = []
+                return
+            self.clearProperty('sp.soon')
+            self.fill()
+
+        def fill(self, keep=None):
+            _, body = spec['sections'][self.section]
+            self.settings = kodi_settings(xbmc)
+            rows = []
+            for row in specs.shown(body, self.level if spec['level'] else 'expert'):
+                state = self.state(row)
+                if state is not None:
+                    rows.append((row, state))
+            self.rows = rows
+            control = self.getControl(SETTINGS)
+            control.reset()
+            for row, (kind, on, value, dim) in rows:
+                item = xbmcgui.ListItem(row['label'].upper() if kind == 'heading' else row['label'], value)
+                for k, v in (('kind', kind), ('on', 'true' if on else ''), ('dim', 'true' if dim else ''), ('help', row.get('help', ''))):
+                    item.setProperty(k, v)
+                control.addItem(item)
+            if keep is not None and rows:
+                control.selectItem(min(keep, len(rows) - 1))
+            elif rows:
+                control.selectItem(self.first_row())
+
+        def state(self, row):
+            kind = row['kind']
+            if kind == 'language':
+                current = (self.settings.get('locale.language') or {}).get('value')
+                return 'value', False, next((n for n, ident in specs.LANGUAGES if ident == current), current or ''), False
+            if kind == 'clicks':
+                mode = (self.settings.get('audiooutput.guisoundmode') or {}).get('value')
+                return ('switch', mode not in (0, None), '', False) if mode is not None else None
+            if kind == 'unknown_sources':
+                setting = self.settings.get('addons.unknownsources')
+                return ('switch', bool(setting['value']), '', False) if setting else None
+            return row_state(row, self.settings, has_skin)
+
+        def first_row(self):
+            for n, (_, state) in enumerate(self.rows):
+                if state[0] != 'heading':
+                    return n
+            return 0
+
+        def first_focus(self):
+            if self.getProperty('sp.soon'):
+                self.setFocusId(SOON_BACK)
+            elif self.rows:
+                self.setFocusId(SETTINGS)
+            else:
+                self.setFocusId(SECTIONS)
+
+        # --- moving -------------------------------------------------------------------
+        def onAction(self, action):
+            ident = action.getId()
+            if ident in BACK_ACTIONS:
+                self.close()
+                return
+            focus = self.getFocusId()
+            if focus == SECTIONS and ident in (UP, DOWN):
+                n = self.getControl(SECTIONS).getSelectedPosition()
+                if n != self.section and n >= 0:
+                    self.open_section(n)
+            elif focus == SETTINGS and ident in (UP, DOWN) and self.rows:
+                self.skip_headings(-1 if ident == UP else 1)
+
+        def skip_headings(self, direction):
+            control = self.getControl(SETTINGS)
+            n = control.getSelectedPosition()
+            while 0 <= n < len(self.rows) and self.rows[n][1][0] == 'heading':
+                n += direction
+            if n < 0:
+                control.selectItem(self.first_row())
+                self.setFocusId(BACK)
+            elif n >= len(self.rows):
+                n = len(self.rows) - 1
+                while n > 0 and self.rows[n][1][0] == 'heading':
+                    n -= 1
+                control.selectItem(n)
+            else:
+                control.selectItem(n)
+
+        # --- presses -----------------------------------------------------------------
+        def onClick(self, ident):
+            if ident == BACK:
+                self.close()
+            elif ident == SECTIONS:
+                self.open_section(self.getControl(SECTIONS).getSelectedPosition())
+                self.first_focus()
+            elif ident == LEVEL:
+                self.level = specs.next_level(self.level)
+                xbmc.executebuiltin('Skin.SetString(%s,%s)' % (LEVEL_KEY, self.level))
+                self.show_level()
+                if not self.getProperty('sp.soon'):
+                    self.fill()
+                self.setFocusId(LEVEL)              # focus stays on Level after each press (board 1 screen 5)
+            elif ident == RESET:
+                self.reset_section()
+            elif ident == SETTINGS:
+                position = self.getControl(SETTINGS).getSelectedPosition()
+                if 0 <= position < len(self.rows):
+                    self.press(self.rows[position][0], self.rows[position][1])
+                    self.fill(position)
+
+        def reset_section(self):
+            name, body = spec['sections'][self.section]
+            if not ui.ask('Reset %s settings?' % name, 'The %s section goes back to how it was when new. This cannot be undone.' % name,
+                          'Cancel', 'Reset', risky=True):
+                self.setFocusId(RESET)
+                return
+            if isinstance(body, list):
+                for row in body:
+                    for setting in ([row['setting']] if row['kind'] == 'kodi' else list(row.get('settings', ())) if row['kind'] == 'kodis' else []):
+                        rpc(xbmc, 'Settings.ResetSettingValue', {'setting': setting})
+                    if row['kind'] == 'skin':
+                        xbmc.executebuiltin('Skin.Reset(%s)' % row['setting'])
+                self.fill()
+            self.setFocusId(RESET)
+
+        def set_value(self, setting, value):
+            rpc(xbmc, 'Settings.SetSettingValue', {'setting': setting, 'value': value})
+
+        def press(self, row, state):
+            kind = row['kind']
+            if kind == 'skin':
+                xbmc.executebuiltin('Skin.ToggleSetting(%s)' % row['setting'])
+                xbmc.sleep(50)
+            elif kind == 'kodis':
+                for setting in row['settings']:
+                    self.set_value(setting, not state[1])
+            elif kind == 'kodi':
+                self.press_kodi(row)
+            elif kind == 'action':
+                action = row['action']
+                if action.startswith('py:'):
+                    getattr(self, 'do_' + action[3:])()
+                elif action:
+                    xbmc.executebuiltin(action)
+            elif kind == 'language':
+                self.do_language()
+            elif kind == 'clicks':
+                self.set_value('audiooutput.guisoundmode', 0 if state[1] else 1)
+            elif kind == 'unknown_sources':
+                if state[1]:
+                    self.set_value('addons.unknownsources', False)
+                elif ui.ask('Allow unknown sources?', 'Add-ons from outside the official Kodi store have not been checked by Kodi. '
+                            'Only install ones from people you trust.', 'Cancel', 'Allow', risky=True):
+                    self.set_value('addons.unknownsources', True)
+
+        def press_kodi(self, row):
+            setting = self.settings.get(row['setting'])
+            if setting is None:
+                return
+            kind, value = setting['type'], setting['value']
+            if setting['options']:
+                names = row.get('names') or {}
+                choices = [(names.get(v, label), '') for v, label in setting['options']]
+                values = [v for v, _ in setting['options']]
+                if isinstance(value, list):
+                    ticked = ui.tick(row['label'], choices, {n for n, v in enumerate(values) if v in value}, 'Choose any')
+                    if ticked is not None:
+                        self.set_value(row['setting'], [values[n] for n in sorted(ticked)])
+                    return
+                pick = ui.choose(row['label'], choices, values.index(value) if value in values else -1, 'Choose one')
+                if pick >= 0 and values[pick] != value:
+                    self.set_value(row['setting'], values[pick])
+                    if row['setting'] in ('videoscreen.resolution', 'videoscreen.screen'):
+                        self.keep_or_undo(row['setting'], value)
+                return
+            if kind == 'boolean':
+                self.set_value(row['setting'], not value)
+            elif kind in ('integer', 'number'):
+                low = row['low'] if row.get('low') is not None else setting['minimum'] or 0
+                high = row['high'] if row.get('high') is not None else setting['maximum'] or 100
+                step = row['step'] or setting['step'] or 1
+                new = ui.number(row['label'], value, low, high, step, row.get('unit', ''))
+                if new is not None and new != value:
+                    self.set_value(row['setting'], new)
+            elif kind == 'string':
+                text = ui.type_text(row['label'], value or '')
+                if text is not None:
+                    self.set_value(row['setting'], text)
+
+        def keep_or_undo(self, setting, old):
+            """Board 7 screen 1: "Keep these screen settings?" Going back unless Keep is pressed within 10 seconds."""
+            import threading
+            answered = {'keep': False}
+
+            def undo_later():
+                xbmc.Monitor().waitForAbort(10)
+                if not answered['keep']:
+                    xbmc.executebuiltin('Dialog.Close(all,true)')
+            threading.Thread(target=undo_later, daemon=True).start()
+            answered['keep'] = ui.ask('Keep these screen settings?', 'Going back in 10 seconds.', 'Go back', 'Keep')
+            if not answered['keep']:
+                self.set_value(setting, old)
+
+        # --- the steps rows open ---------------------------------------------------------------
+        def do_language(self):
+            current = (self.settings.get('locale.language') or {}).get('value')
+            ids = [ident for _, ident in specs.LANGUAGES]
+            pick = ui.choose('Language', [(name, '') for name, _ in specs.LANGUAGES], ids.index(current) if current in ids else -1,
+                             'Audio, subtitles, details and Kodi menus')
+            if pick < 0 or ids[pick] == current:
+                return
+            target = ids[pick]
+            if not xbmc.getCondVisibility('System.HasAddon(%s)' % target):
+                xbmc.executebuiltin('InstallAddon(%s)' % target, True)      # Kodi may download a language pack the first time
+            self.set_value('locale.language', target)
+            for setting in ('locale.audiolanguage', 'locale.subtitlelanguage'):
+                self.set_value(setting, 'default')
+
+        def do_accessibility(self):
+            ids = ('accessibility.audiovisual', 'accessibility.audiohearing', 'accessibility.subhearing')
+            names = ('Prefer audio described tracks', 'Prefer audio for the hard of hearing', 'Prefer subtitles for the hard of hearing')
+            ticked = ui.tick('Accessibility', [(n, '') for n in names], {i for i, s in enumerate(ids) if (self.settings.get(s) or {}).get('value')}, 'Choose any')
+            if ticked is not None:
+                for i, s in enumerate(ids):
+                    self.set_value(s, i in ticked)
+
+        def do_folders(self, media):
+            pick = ui.choose('%s folders' % media.title(), [('This PC', 'Folders on this computer'), ('Google Drive', 'Kodi Downloads'),
+                                                            ('Premiumize cloud', 'My Files')], -1, 'Where do you want to look?')
+            if pick == 0:
+                xbmc.executebuiltin('ActivateWindow(%s,sources://%s/,return)' % ('videos' if media == 'video' else 'pictures', media))
+            elif pick == 1:
+                xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,drive_accounts_page)')
+            elif pick == 2:
+                xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,premiumize_cloud_page)')
+
+        def do_folders_video(self):
+            self.do_folders('video')
+
+        def do_folders_pictures(self):
+            self.do_folders('pictures')
+
+        def do_add_controller(self):
+            kinds = ('Xbox controller', 'PS5 controller', 'TV or PC remote', 'My phone', 'Something else')
+            pick = ui.choose('Add a controller or remote', [(k, '') for k in kinds], -1, 'What do you have?')
+            steps = {
+                0: '1. Turn the controller on.[CR]2. Hold the small pair button on top until the Xbox button flashes.[CR]3. On this PC, choose it under Add device.[CR]Or just plug in a cable.',
+                1: '1. Hold the PS and Create buttons until the light flashes.[CR]2. On this PC, choose it under Add device.[CR]Or just plug in a cable.',
+                2: 'A remote that acts like a keyboard, or a USB receiver: the arrows, OK and Back work straight away.',
+                3: 'Turn on Services › Remote control, then open the address it shows in your phone\'s browser.',
+                4: 'Most controllers that Windows sees work. Plug it in or pair it under Bluetooth.',
+            }
+            if pick in (0, 1, 4):
+                if ui.ask(kinds[pick], steps[pick], 'Close', 'Open Windows Bluetooth settings'):
+                    import os
+                    if os.name == 'nt':
+                        os.startfile('ms-settings:bluetooth')
+            elif pick in (2, 3):
+                ui.message(kinds[pick], steps[pick], 'Close')
+
+        def do_proxy(self):
+            use = bool((self.settings.get('network.usehttpproxy') or {}).get('value'))
+            if use and ui.ask('Proxy server', 'A proxy is on. Turn it off?', 'Cancel', 'Turn off'):
+                self.set_value('network.usehttpproxy', False)
+                return
+            server = ui.type_text('Proxy server', (self.settings.get('network.httpproxyserver') or {}).get('value') or '', 'Only if your network needs one.', hint='Address')
+            if not server:
+                return
+            port = ui.type_text('Port', str((self.settings.get('network.httpproxyport') or {}).get('value') or 8080))
+            user = ui.type_text('User name (optional)', (self.settings.get('network.httpproxyusername') or {}).get('value') or '')
+            password = ui.type_text('Password (optional)', '', hidden=True)
+            self.set_value('network.httpproxyserver', server)
+            if port and port.isdigit():
+                self.set_value('network.httpproxyport', int(port))
+            if user is not None:
+                self.set_value('network.httpproxyusername', user)
+            if password:
+                self.set_value('network.httpproxypassword', password)
+            self.set_value('network.usehttpproxy', True)
+
+    path = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
+    page = Page('IOSSetPage.xml', path, 'Default', '1080i')
+    page.doModal()
+    del page

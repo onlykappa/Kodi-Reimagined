@@ -35,17 +35,18 @@ BLUE, GREEN, ORANGE, PURPLE, TEAL, SILVER, RED = 'FF0A84FF', 'FF30D158', 'FFFF9F
 KODI = [
     # First: the master profile and the others (owner: the master profile at the top so services and such can be adjusted). The page is the shared one, drawn wide by profilespage.py.
     ('Accounts', 'Sign in to AllDebrid, Trakt, Google Drive and providers', BOOT % 'accounts_page', 'circle-user.png', GREEN, ''),
-    ('Profiles', 'Master profile, login screen and other profiles', BOOT % 'profiles_page', 'user.png', BLUE, ''),
+    ('Profiles', 'Master profile, login screen and other profiles', 'RunScript(service.kodi.windows.bootstrap,setpage,profiles)', 'user.png', BLUE, ''),
     ('Skin', 'Menus, looks and details', 'ActivateWindow(skinsettings)', 'paintbrush.png', PURPLE, ''),
     ('Customisation', 'Tabs, controls, badges, views', 'RunScript(service.kodi.windows.bootstrap,custom,custom)', 'sliders.png', BLUE, ''),
-    ('Interface', 'Language, regional, screensaver', 'ActivateWindow(interfacesettings)', 'palette.png', BLUE, ''),
-    ('Player', 'Playback, subtitles', 'ActivateWindow(playersettings)', 'circle-play.png', GREEN, ''),
-    ('Media', 'Library and metadata', 'ActivateWindow(mediasettings)', 'film.png', ORANGE, ''),
+    ('Interface', 'Language, regional, screensaver', 'RunScript(service.kodi.windows.bootstrap,setpage,interface)', 'palette.png', BLUE, ''),
+    ('Player', 'Playback, subtitles', 'RunScript(service.kodi.windows.bootstrap,setpage,player)', 'circle-play.png', GREEN, ''),
+    ('Media', 'Library and metadata', 'RunScript(service.kodi.windows.bootstrap,setpage,media)', 'film.png', ORANGE, ''),
 ]
 DEVICE = [
-    ('System', 'Display, audio, internet', 'ActivateWindow(systemsettings)', 'gear.png', SILVER, ''),
+    ('System', 'Display, audio, internet', 'RunScript(service.kodi.windows.bootstrap,setpage,system)', 'gear.png', SILVER, ''),
     ('Services', 'Control, UPnP, weather', 'ActivateWindow(servicesettings)', 'sitemap.png', TEAL, ''),
     ('Add-ons', 'Install, update, manage', 'RunScript(service.kodi.windows.bootstrap,addons)', 'puzzle-piece.png', ORANGE, ''),   # the Add-ons home (Version 1.2 board 1)
+    ('Games', 'Coming soon', 'RunScript(service.kodi.windows.bootstrap,setpage,games)', 'gamepad.png', PURPLE, ''),   # Version 1.2 Set 2 board 5
 ]
 TOOLS_WINDOW = 1130                    # the Reimagined settings window (it was Tools and help; the id and file are kept so an update replaces it in place)
 TOOLS_FILE = 'Custom_1130_Tools.xml'
@@ -132,7 +133,8 @@ RIGHT_X, RIGHT_W = 832, 1016
 TOP = 124
 PAGE_BOTTOM = 1040
 RIGHT_ROW = 82                         # nine rows: 158 + 738 = 896, inside 1080
-RIGHT_ORDER = rs.KODI_PAGES            # Kodi's own pages only (board reimagined-settings-mockups, Option A); ours are on the Reimagined settings page
+RIGHT_ORDER = rs.KODI_PAGES + ('Games',)   # Games: Version 1.2 Set 2 board 5 (ten rows: 158 + 820 = 978, inside 1080)
+# Kodi's own pages only (board reimagined-settings-mockups, Option A); ours are on the Reimagined settings page
 RIGHT_TOP = TOP + 34                   # under the KODI heading
 RIGHT_ID = 9100
 SEARCH_ID, MASTER_ID, TOOLS_ID = 9140, 9141, 9146

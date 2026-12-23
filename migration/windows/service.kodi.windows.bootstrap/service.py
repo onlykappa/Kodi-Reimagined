@@ -960,6 +960,10 @@ def main(argv):
         import addons_list
         addons_list.show('search' if argv[2:3] == ['search'] else 'list')   # My add-ons and add-on search (board 2)
         return
+    if len(argv) > 2 and argv[1] == 'setpage':
+        import set_page
+        set_page.show(argv[2])   # the Version 1.2 Set 2 settings pages
+        return
     if len(argv) > 1 and argv[1] == 'addons_zip':
         import addons_zip
         addons_zip.show()   # Install from zip file (board 6)
