@@ -48,6 +48,7 @@ class PickCard(unittest.TestCase):
     def test_the_flow_is_wired_and_never_falls_to_kodis_list_on_windows(self):
         dl=(ROOT/'migration/bundled-bootstrap/download.py').read_text(encoding='utf-8')
         for word in ('pick_season','pick_episodes'):self.assertIn(word,dl)
+        for word in ('The seasons could not be loaded','The episodes could not be loaded','This could not be shown'):self.assertIn(word,dl)      # the notice card, never the stock input or list, on Windows
         text=(LIB/'season_sources.py').read_text(encoding='utf-8')
         self.assertIn('if windows():',text);self.assertIn('pick_versions',text);self.assertIn('win_dialogs.paused',text)
 

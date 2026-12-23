@@ -57,6 +57,8 @@ def run():
    if os.name=='nt':waiting(False)
   if chosen_season==win_download_flow.CANCEL:return
   if chosen_season:season=chosen_season
+  elif os.name=='nt':
+   dialog.ok('Download','The seasons could not be loaded. Check your internet and try again.');return     # never the stock input box on Windows: the board-4 notice card
   else:
    # ISSUE-162: the iPhone keyboard, not the skin's number pad (and the fallback when the season card cannot be used).
    season=(dialog.input('Download which season?',season or '1',type=xbmcgui.INPUT_ALPHANUM) or '').strip()
@@ -74,6 +76,7 @@ def run():
    pick=choice_sheet.choose({'heading':values.get('title') or 'Download','sub':'Season %s'%season,'rows':[{'label':n.replace('[B]','').replace('[/B]',''),'detail':d} for n,d in rows]},xbmcgui=xbmcgui)
   except Exception as error:
    xbmc.log('Kodi iOS download: season sheet unavailable (%s)'%type(error).__name__,xbmc.LOGWARNING)
+   if os.name=='nt':dialog.ok('Download','This could not be shown. Try again in a moment.');return
    pick=dialog.select(heading,[xbmcgui.ListItem(label=n,label2=d) for n,d in rows])
   if pick<0:return
  engine_missing=False
@@ -169,6 +172,8 @@ def run():
    if card==win_download_flow.CANCEL:return
    if card is not None:
     chosen=card;xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
+   elif os.name=='nt':
+    dialog.ok('Download','The episodes could not be loaded. Check your internet and try again.');return
    else:
     pick=dialog.select('Season %s: which episode?'%season,labels+['Several episodes...'])
     xbmc.log('Kodi iOS download: season %s episode list, picked %s'%(season,pick),xbmc.LOGINFO)
