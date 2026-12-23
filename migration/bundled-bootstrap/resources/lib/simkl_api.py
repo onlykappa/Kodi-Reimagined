@@ -14,7 +14,7 @@ import urllib.request
 import more_token
 
 API = 'https://api.simkl.com'
-SIMKL_CLIENT_ID = ''
+SIMKL_CLIENT_ID = '3a9c0c84b4209d8dc50a7c7dceeb436195928106ff394def96db891575b19446'     # public app id from simkl.com/settings/developer (not a secret; the device flow needs no secret)
 KEY = 'simkl'
 TIMEOUT = 15
 WATCHED_AT = 80                  # Simkl marks an item watched when a scrobble stops at 80% or more
