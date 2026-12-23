@@ -2,6 +2,7 @@
 so every rule is tested without Kodi. The sheet is the app's own choice sheet (no new layout); wording follows the UI policy: plain, short, nothing cut off,
 one recovery step.
 """
+import os
 import threading
 
 import alldebrid
@@ -59,9 +60,14 @@ def subscription(choose, notify, open_link=None, recheck=None):
         return NO_SUBSCRIPTION
 
 
+def device():
+    """'this PC' on Windows, 'this phone' everywhere else (the sign-out sheet and its notice name the device the key is on)."""
+    return 'this PC' if os.name == 'nt' else 'this phone'
+
+
 def signed_in_spec():
-    return {'heading': 'AllDebrid', 'chip': 'Signed in on this phone', 'chip_kind': 'good', 'tile_tint': 'FFE8A317', 'tile_glyph': 'cloud-arrow-down.png',
-            'rows': [{'label': 'Sign out', 'detail': 'Removes the key from this phone.', 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}],
+    return {'heading': 'AllDebrid', 'chip': 'Signed in on ' + device(), 'chip_kind': 'good', 'tile_tint': 'FFE8A317', 'tile_glyph': 'cloud-arrow-down.png',
+            'rows': [{'label': 'Sign out', 'detail': 'Removes the key from ' + device() + '.', 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}],
             'button': 'Done'}
 
 
@@ -72,7 +78,7 @@ def run(choose, close, notify, request=alldebrid.default_request, manage=False, 
     if (debrid_token.own(profile) and not again) or manage:   # `again`: AllDebrid refused the saved key, so signing in again is the point (the setup card's yellow row)
         if choose(signed_in_spec()) == 0:
             debrid_account.sign_out(profile)
-            notify('info', 'AllDebrid signed out', 'This phone no longer holds a key.')
+            notify('info', 'AllDebrid signed out', device()[:1].upper() + device()[1:] + ' no longer holds a key.')
             return 'signed-out'
         return 'canceled'
     stop, shown, result = threading.Event(), threading.Event(), {}

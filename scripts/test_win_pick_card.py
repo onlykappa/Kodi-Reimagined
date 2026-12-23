@@ -80,6 +80,19 @@ class PickCard(unittest.TestCase):
         finally:
             os.name=real;win_pick.season_loading=real_season
 
+    def test_sign_out_sheet_names_the_pc_on_windows_and_the_phone_elsewhere(self):
+        import os
+        import debrid_signin_ui as ui
+        real=os.name
+        try:
+            os.name='nt'
+            spec=ui.signed_in_spec()
+            self.assertEqual((spec['chip'],spec['rows'][0]['detail']),('Signed in on this PC','Removes the key from this PC.'))
+            os.name='posix'
+            spec=ui.signed_in_spec()
+            self.assertEqual((spec['chip'],spec['rows'][0]['detail']),('Signed in on this phone','Removes the key from this phone.'))
+        finally:os.name=real
+
     def test_phone_is_untouched(self):
         import os
         real=os.name
