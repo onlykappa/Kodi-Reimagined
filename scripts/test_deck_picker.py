@@ -429,4 +429,21 @@ class LighterFirst(unittest.TestCase):
   self.assertEqual(up.title_seconds({'duration':1320}),(1320.0,False));self.assertEqual(up.title_seconds({'duration':22}),(1320.0,False));self.assertEqual(up.title_seconds({'runtime':22}),(1320.0,False))   # seconds, or a small number of minutes
   self.assertEqual(up.title_seconds({'tvshowtitle':'New Girl'}),(2700.0,True));self.assertEqual(up.title_seconds({'title':'Heat'}),(6600.0,True)); self.assertEqual(up.title_seconds(None),(6600.0,True))   # no length: a typical one, marked as a guess
 
+class SheetLoadsOnWindows(unittest.TestCase):
+ def test_our_quality_sheet_loads_when_kodi_six_has_no_xbmc_modules(self):
+  """Beta 5 on Windows: `from kodi_six import xbmcaddon` failed, the error was swallowed and Kodi's plain Pick a quality box showed."""
+  boot=str(ROOT/'migration/bundled-bootstrap')
+  stubs={'kodi_six':types.ModuleType('kodi_six')}   # a kodi_six that has no xbmcaddon, as on Windows
+  for name in ('xbmc','xbmcgui','xbmcvfs'):stubs[name]=mock.MagicMock()
+  addon=types.ModuleType('xbmcaddon');addon.Addon=lambda *a,**k:types.SimpleNamespace(getAddonInfo=lambda key:boot)
+  stubs['xbmcaddon']=addon
+  with mock.patch.dict(sys.modules,stubs):
+   sheet=dp._sheet()
+  self.assertIsNotNone(sheet,'the Reimagined choice sheet must load from deck_picker; otherwise Kodi\'s stock select box is shown')
+  self.assertTrue(hasattr(sheet,'choose'))
+
+ def test_no_stock_kodi_import_route_is_left_in_the_picker(self):
+  self.assertNotIn('from kodi_six import',(ROOT/'migration/deck-picker/deck_picker.py').read_text(encoding='utf-8'))
+
+
 if __name__=='__main__':unittest.main()
