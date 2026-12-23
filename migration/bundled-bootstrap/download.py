@@ -222,6 +222,8 @@ def run():
    if numbers:break
   owned={n for n in numbers if check('episode',season,n)}
   question=dl.season_question(season,len(owned),len(numbers)) if numbers else None
+  import own_download
+  if question and own_download.enabled() and len(owned)<len(numbers):question=None      # the app's own route skips the episodes already here and downloads the rest: no "Elementum downloads the whole season" question
   if question and not dialog.yesno(question[0],question[1],nolabel='Cancel',yeslabel='Download'):return
   again=bool(question)      # build 1082 log 9554172b: "Download the season again?" was answered yes, then "already downloaded or queued" ended it with no picker
   import season_sources,xbmcvfs
