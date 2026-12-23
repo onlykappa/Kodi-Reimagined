@@ -60,7 +60,7 @@ WINDOWS_ACTION = {
     'updates': 'RunScript(service.kodi.windows.bootstrap,update)',
     'how': BOOT % 'how_it_works_page',
     'export': BOOT % 'export_logs',
-    'files': 'ActivateWindow(filemanager)',
+    'files': 'RunScript(service.kodi.windows.bootstrap,files)',   # Version 1.2 Set 2 board 9
     'events': 'ActivateWindow(eventlog)',
     'info': 'RunScript(service.kodi.windows.bootstrap,setpage,sysinfo)',   # Version 1.2 Set 2 board 10
 }

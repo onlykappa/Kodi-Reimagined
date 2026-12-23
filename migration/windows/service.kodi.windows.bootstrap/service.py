@@ -969,6 +969,10 @@ def main(argv):
         import set_page
         set_page.show(argv[2])   # the Version 1.2 Set 2 settings pages
         return
+    if len(argv) > 1 and argv[1] == 'files':
+        import file_manager
+        file_manager.show()   # Settings > File manager (Version 1.2 Set 2 board 9)
+        return
     if len(argv) > 1 and argv[1] == 'addons_zip':
         import addons_zip
         addons_zip.show()   # Install from zip file (board 6)

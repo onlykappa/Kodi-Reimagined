@@ -4,7 +4,8 @@ owner 2026-12-22): the approved add-on settings page (Set 1 board 4) joined with
 Back and the page's name on the top line; its sections down the left (list 9100, the open one lighter); Level (9150: Basic, Standard, Advanced, Expert, one press
 each, no pop-up) and Reset to defaults (9160) under them; the open section's settings as rows on the right (list 9200), a grey help line under them for the
 focused row. A section that has nothing yet shows "Coming soon", one grey line and a Back button (9170) that returns to the sections.
-set_page.py (Windows bootstrap) fills everything. Window properties: sp.title, sp.level (empty: no Level button, as on Live TV), sp.soon, sp.soon.line.
+set_page.py (Windows bootstrap) fills everything. Window properties: sp.title, sp.level (empty: no Level button, as on Live TV), sp.soon, sp.soon.line; sp.levelname and sp.resetname rename the two
+buttons (the file manager's Choose several and New folder).
 Rows carry ListItem properties: kind (heading | switch | value | action | info), on (true), dim (true: waits for a switch, drawn faded), help.
 """
 from pathlib import Path
@@ -89,10 +90,12 @@ def page():
                 % (SECTIONS, CAT_X, CAT_Y, CAT_W, LEVEL_Y - CAT_Y - 30, BACK, HAS_LEVEL, LEVEL, RESET, SECTIONS, right,
                    CAT_W, CAT_H, _section(False), CAT_W, CAT_H, _section(True)))
     level = _pill(LEVEL, LEVEL_Y,
-                  p.label(CAT_X + 30, LEVEL_Y, 200, 71, '[B]Level[/B]', 'wd_button', p.WHITE, 'left') +
+                  p.label(CAT_X + 30, LEVEL_Y, 200, 71, '[B]Level[/B]', 'wd_button', p.WHITE, 'left', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.levelname')) +
+                  p.label(CAT_X + 30, LEVEL_Y, CAT_W - 60, 71, '[B]$INFO[%s][/B]' % PROP('sp.levelname'), 'wd_button', p.WHITE, 'left') +
                   p.label(CAT_X + 200, LEVEL_Y, CAT_W - 230, 71, '$INFO[%s]' % PROP('sp.level'), 'wd_body', p.GREY, 'right'),
                   '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (SECTIONS, RESET, LEVEL, right), HAS_LEVEL)
-    reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, 71, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center'),
+    reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, 71, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
+                  p.label(CAT_X, RESET_Y, CAT_W, 71, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), 'wd_button', p.WHITE, 'center'),
                   '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right))
     settings = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
                 '<scrolltime tween="cubic" easing="out">200</scrolltime><onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>!%s</visible>'
