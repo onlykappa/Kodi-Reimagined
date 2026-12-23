@@ -7,7 +7,7 @@ Check now (top right) asks the service to look at Google Drive again; a row open
 service applies on its next pass (prepare_downloads.request)."""
 import os,shutil,sys,threading,time
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib'))
-import page_wait,library_page,library_rows,prepare_downloads,tool_windows,transfer_control,transfer_history
+import page_wait,library_page,library_rows,prepare_downloads,tool_windows,transfer_control,transfer_history,hold_menu
 p_side=54   # portrait.SIDE: the summary card's left edge
 
 BACK=(9,10,92,110)
@@ -473,8 +473,9 @@ def run(args=()):
    return None
   def transfer_menu(self,row):
    # The same choices and words as the transfer cards' long press in Notifications.
-   kind,item,rows=transfer_control.row_menu(row,transfer_control.paused(profile,'up'),len(transfer_control.unfinished_copies(profile)))
-   pick=dialog.contextmenu([label for label,_ in rows])
+   queued=len(transfer_control.unfinished_copies(profile))
+   kind,item,rows=transfer_control.row_menu(row,transfer_control.paused(profile,'up'),queued)
+   pick=hold_menu.pick(item.get('title') or '',hold_menu.line(kind,item,queued),rows)   # Windows: our card (board popups-01); the phone: Kodi's menu
    if not 0<=pick<len(rows):return
    action,title=rows[pick][1],item.get('title') or 'this video'
    if kind=='down':
@@ -498,7 +499,7 @@ def run(args=()):
    if not row:return
    rows=transfer_control.menu('conv',{'id':row.get('id')},conv_paused=transfer_control.paused(profile,'conv'))
    rows=[r for r in rows if r[1]!='speed']
-   pick=dialog.contextmenu([label for label,_ in rows])
+   pick=hold_menu.pick(row['title'],hold_menu.line('conv',dict(row,paused=transfer_control.paused(profile,'conv'))),rows)
    if pick<0:return
    if rows[pick][1]=='toggle':transfer_control.set_paused(profile,'conv',not transfer_control.paused(profile,'conv'))
    elif dialog.yesno('Cancel conversion','Stop converting %s? It stays in your library as it is and plays on this iPhone. '

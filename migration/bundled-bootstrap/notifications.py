@@ -379,7 +379,8 @@ def run():
    if not item or item.get('kind')=='check':return False   # the Drive library check has nothing to pause or cancel
    queued=len(transfer_control.unfinished_copies(profile)) if kind=='up' else 0
    rows=transfer_control.menu(kind,item,transfer_control.paused(profile,'up'),transfer_control.paused(profile,'conv'),queued)
-   pick=xbmcgui.Dialog().contextmenu([label for label,_ in rows])
+   import hold_menu   # Windows: our card (board popups-01); the phone: Kodi's menu
+   pick=hold_menu.pick(item.get('title') or '',hold_menu.line(kind,dict(item,paused=item.get('paused') or (kind=='conv' and transfer_control.paused(profile,'conv'))),queued),rows)
    if 0<=pick<len(rows):self.act(kind,item,rows[pick][1])
    return True
   def act(self,kind,item,action):

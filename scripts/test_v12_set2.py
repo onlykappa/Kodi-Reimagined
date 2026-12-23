@@ -1303,6 +1303,94 @@ class ZipChipOpensBoardSix(unittest.TestCase):
             self.assertNotIn('bootstrap,addon_zip)', path.read_text(encoding='utf-8'), path.name)   # the shared one; addons_zip is the board-6 page
 
 
+class HoldMenu(unittest.TestCase):
+    """1.2 board popups-01 (owner 2026-12-23): a held transfer, conversion or queue row opens our own card on Windows; the phone keeps Kodi's menu."""
+
+    def setUp(self):
+        self.ui = load('v12_holdmenu', 'migration/windows/ui/holdmenu.py')
+        self.root = ET.fromstring(self.ui.page().split('\n', 2)[2])
+        import hold_menu
+        self.hm = hold_menu
+
+    def control(self, ident):
+        return next(c for c in self.root.iter('control') if c.get('id') == str(ident))
+
+    def test_every_card_height_moves_round_and_close_is_reachable(self):
+        ui = self.ui
+        self.assertEqual((ui.ROW0, ui.CLOSE0, ui.MAX), (self.hm.ROW0, self.hm.CLOSE0, self.hm.MAX))
+        for count in range(1, ui.MAX + 1):
+            close = self.control(ui.close_id(count))
+            self.assertEqual((close.findtext('onup'), close.findtext('ondown')), (str(ui.ROW0 + count - 1), str(ui.ROW0)))
+            last = self.control(ui.ROW0 + count - 1)
+            downs = {d.get('condition'): d.text for d in last.findall('ondown')}
+            self.assertEqual(downs[ui.IS_COUNT(count)], str(ui.close_id(count)))          # Down from the last choice reaches Close
+            ups = {u.get('condition'): u.text for u in self.control(ui.ROW0).findall('onup')}
+            self.assertEqual(ups[ui.IS_COUNT(count)], str(ui.close_id(count)))            # Up from the first goes round to Close
+            top = ui.TOP + ui.slide(count)
+            self.assertGreaterEqual(top, 0)
+            self.assertLessEqual(top + ui.card_h(count), 1080)
+            self.assertAlmostEqual(top + ui.card_h(count) / 2, 540, delta=1)               # in the middle of the screen
+        for n in range(ui.MAX - 1):
+            self.assertIn(str(ui.ROW0 + n + 1), [d.text for d in self.control(ui.ROW0 + n).findall('ondown')])
+
+    def test_properties_glyphs_and_red(self):
+        rows = [('Resume download', 'toggle'), ('Show speed', 'speed'), ('Cancel download', 'cancel')]
+        props = self.hm.properties('Show name S1 E3', 'Paused', rows)
+        self.assertEqual(props['hm.count'], '3')
+        self.assertTrue(props['hm.glyph.0'].endswith('/play.png'))
+        self.assertEqual((props['hm.red.0'], props['hm.red.2']), ('', '1'))
+        self.assertEqual((props['hm.label.3'], props['hm.glyph.3']), ('', ''))
+        self.assertEqual(self.hm.line('down', {'progress': 42}), 'Downloading \u00b7 42%')
+        self.assertEqual(self.hm.line('up', {'source': 'debrid'}, 3), 'Copying to Google Drive \u00b7 2 more waiting')
+        self.assertEqual(self.hm.line('conv', {'paused': True}), 'Paused')
+
+    def fake(self, windows, press=None):
+        menus, shown = [], []
+
+        class Window:
+            def __init__(self, *args):
+                self.props, self.focus = {}, None
+                menus.append(self)
+
+            def setProperty(self, key, value):
+                self.props[key] = value
+
+            def setFocusId(self, ident):
+                self.focus = ident
+
+            def close(self):
+                pass
+
+            def doModal(self):
+                self.onInit()
+                press(self)
+        xbmcgui = types.SimpleNamespace(WindowXMLDialog=Window, Dialog=lambda: types.SimpleNamespace(contextmenu=lambda labels: shown.append(labels) or 0))
+        xbmc = types.SimpleNamespace(getCondVisibility=lambda c: windows)
+        xbmcvfs = types.SimpleNamespace(exists=lambda path: path.endswith('IOSHoldMenu.xml'))
+        return dict(xbmcgui=xbmcgui, xbmc=xbmc, xbmcvfs=xbmcvfs, path=''), menus, shown
+
+    def test_the_phone_keeps_kodis_menu_and_its_words(self):
+        kw, menus, shown = self.fake(False)
+        self.assertEqual(self.hm.pick('T', 'S', [('Move to top', 'top'), ('Move up', 'up')], phone=['Move to Top', 'Move Up'], **kw), 0)
+        self.assertEqual((shown, menus), ([['Move to Top', 'Move Up']], []))
+
+    def test_windows_card_returns_the_choice_close_and_back(self):
+        rows = [('Pause download', 'toggle'), ('Cancel download', 'cancel')]
+        for press, want in ((lambda m: m.onClick(self.ui.ROW0 + 1), 1), (lambda m: m.onClick(self.ui.close_id(2)), -1),
+                            (lambda m: m.onAction(types.SimpleNamespace(getId=lambda: 92)), -1)):
+            kw, menus, shown = self.fake(True, press)
+            self.assertEqual(self.hm.pick('Show name S1 E3', 'Downloading', rows, **kw), want)
+            self.assertEqual((shown, menus[0].focus, menus[0].props['hm.count']), ([], self.ui.ROW0, '2'))
+
+    def test_the_hold_menus_use_it(self):
+        lib = ROOT / 'migration/bundled-bootstrap'
+        for rel, uses in (('library_status.py', 2), ('notifications.py', 1), ('resources/lib/tool_windows.py', 2)):
+            text = (lib / rel).read_text(encoding='utf-8')
+            self.assertNotIn('contextmenu(', text, rel)
+            self.assertEqual(text.count('hold_menu.pick('), uses, rel)
+        self.assertIn('holdmenu.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 

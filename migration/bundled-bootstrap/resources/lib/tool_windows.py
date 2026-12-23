@@ -195,14 +195,19 @@ def open_queue(profile=None):
                 self.remove('prep', v['prep'][control - qp.PREP_MINUS])
             elif qp.PREP_MOVE <= control < qp.PREP_MOVE + qp.PREP_SLOTS and control - qp.PREP_MOVE < len(v['prep']):
                 r = v['prep'][control - qp.PREP_MOVE]
-                pick = xbmcgui.Dialog().contextmenu(['Move to Top', 'Move Up', 'Move Down'])
+                import hold_menu   # Windows: our card (board popups-01, screen 4); the phone: Kodi's menu with its own words
+                pick = hold_menu.pick(r.get('title') or '', 'Waiting in line \u00b7 number %d' % (control - qp.PREP_MOVE + 1),
+                                      [('Move to top', 'top'), ('Move up', 'up'), ('Move down', 'down')], phone=['Move to Top', 'Move Up', 'Move Down'])
                 if pick < 0:
                     return
                 prepare_downloads.request(profile, ('next', 'up', 'down')[pick], r['id'])
             elif qp.PREP_ROW <= control < qp.PREP_ROW + qp.PREP_SLOTS and control - qp.PREP_ROW < len(v['prep']):
                 r = v['prep'][control - qp.PREP_ROW]
                 labels = (['Prepare Next'] if r['movable'] else []) + ['Keep as It Is' if not r['moving'] else 'Stop Converting']
-                pick = xbmcgui.Dialog().contextmenu(labels)
+                import hold_menu
+                rows = [(label[0] + label[1:].lower(), {'Prepare Next': 'next', 'Keep as It Is': 'keep'}.get(label, 'stop')) for label in labels]
+                pick = hold_menu.pick(r.get('title') or '', 'Converting' if r['moving'] else 'Waiting in line \u00b7 number %d' % (control - qp.PREP_ROW + 1),
+                                      rows, phone=labels)
                 if pick < 0:
                     return
                 if labels[pick] == 'Prepare Next':
