@@ -75,6 +75,7 @@ def note(table=None):
     return 'Not on Windows: ' + ', '.join(gone[:-1]) + (' and ' if len(gone) > 1 else '') + gone[-1] + '.'
 
 
+BADGE_TINT, BADGE_INK = '330A84FF', 'FF64B5FF'     # the NEW pill: #0A84FF at 20%, light-blue text (board)
 CARD_R = 26                            # the card and focus corner (round_s.png)
 
 
@@ -126,8 +127,8 @@ def page(title, groups, first_id, back=BACK, window=''):
 
 # Two columns (owner 2026-12-18, approved board 40 Design/windows-settings-board/settings-two-column.png): search, the master user and what is left to set up
 # on the left; one card with Kodi's own pages on the right, Profiles first. Tools and help sits in its own card under the left column (approved 2026-12-20).
-LEFT_X, LEFT_W = M, 560
-RIGHT_X, RIGHT_W = 672, 1176
+LEFT_X, LEFT_W = M, 720                # 720: the Debrid services line (AllDebrid, TorBox, Real-Debrid, Premiumize) must fit whole (owner, 2026-12-22)
+RIGHT_X, RIGHT_W = 832, 1016
 TOP = 124
 PAGE_BOTTOM = 1040
 RIGHT_ROW = 82                         # nine rows: 158 + 738 = 896, inside 1080
@@ -213,11 +214,15 @@ def card_row(ident, y, w, h, spec, first, nav, tile=56, x0=32, badge=''):
     tx = x0 + tile + 26
     g = tile * 5 // 8                                     # the glyph fills the tile as on the board
     out += p.surface(x0, ty, tile, tile, 'tile84.png', tint, 21) + p.icon(x0 + (tile - g) // 2, ty + (tile - g) // 2, g, glyph, p.WHITE)
-    out += p.label(tx, y + 8, w - tx - 80, 42, label, 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
+    if badge:      # Version 1.1 board: the title, then a small tinted pill 12 units after it (the title is fixed text, so a fixed spot)
+        bx = tx + 332
+        out += (p.label(tx, y + 8, 332, 42, label, 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
+                + p.surface(bx, y + 12, 70, 32, 'badge6.png', BADGE_TINT, 6)
+                + p.label(bx, y + 12, 70, 32, '[B]%s[/B]' % badge, 'wd_caption', BADGE_INK, 'center', '<aligny>center</aligny><scroll>false</scroll>'))
+    else:
+        out += p.label(tx, y + 8, w - tx - 80, 42, label, 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
     out += p.label(tx, y + 46, w - tx - 36, 32, text, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
     out += p.icon(w - 48, y + (h - 22) // 2, 22, 'chevron-right.png', p.GREY)
-    if badge:
-        out += p.surface(tx + 322, y + 10, 66, 36, 'pill_56.png', BLUE, 18) + p.label(tx + 322, y + 10, 66, 36, '[B]%s[/B]' % badge, 'wd_caption', p.WHITE, 'center', '<aligny>center</aligny><scroll>false</scroll>')
     return out
 
 
@@ -294,8 +299,8 @@ def left_column(ids):
             inner += p.surface(28, ty, t, t, 'tile84.png', P('tint', k), t * 21 // 56, '<visible>!%s</visible>' % brand)
             inner += p.image(28 + (t - g) // 2, ty + (t - g) // 2, g, g, icon, p.WHITE, '<visible>%s</visible>' % path, '>keep')
             inner += p.image(28 + (t - g) // 2, ty + (t - g) // 2, g, g, p.ICONS + icon, p.WHITE, '<visible>!%s + !%s</visible>' % (brand, path), '>keep')
-            inner += p.label(100, y + 6, w - 170, 40, P("name", k), 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
-            inner += p.label(100, y + 44, w - 170, 30, P("sub", k), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+            inner += p.label(100, y + 6, w - 130, 40, P("name", k), 'wd_action', p.WHITE, 'left', '<scroll>false</scroll>')
+            inner += p.label(100, y + 44, w - 120, 30, P("sub", k), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
             inner += p.icon(w - 48, y + (row - 22) // 2, 22, 'chevron-right.png', p.GREY)
         out += group(0, 0, w, h, inner, shown(v))
     # The Reimagined settings card only (it replaced Tools and help); Kodi's own pages are on the right.

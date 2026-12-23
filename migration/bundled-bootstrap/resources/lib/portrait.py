@@ -502,7 +502,7 @@ def textures():
          'hero_fade.png':fade(lambda t:0 if t<0.3 else ((t-0.3)/0.7)**1.25),
          'poster_mask.png':rounded(POSTER[0],POSTER[1],RADIUS),'qc_card.png':rounded(256,256,96),'qc_track.png':loader_ring(132,20),'qc_arc.png':loader_ring(132,20,290),'qc_box.png':rounded(192,192,62),'qc_box_line.png':outline(192,192,62,7),'qc_tag.png':rounded(64,64,31),'qc_btn.png':rounded(200,200,75),   # the quality card (DEC-102): radii of the mockup at 3.42 units per px
          'card_mask.png':rounded(CARD[0],CARD[1],RADIUS),
-         'thumb_mask.png':rounded(400,225,20),'tile_mask.png':rounded(80,80,18),'dot.png':rounded(24,24,12),'scrub_card.png':scrub_card(470,264,26,5),'skip_arrow.png':skip_arrow(160,8),'remote.png':remote_icon(136),'pill_6.png':rounded(6,6,3),'knob.png':rounded(48,48,24),'clear48.png':png(4,48,lambda x,y:(0,0,0,0)),
+         'thumb_mask.png':rounded(400,225,20),'tile_mask.png':rounded(80,80,18),'dot.png':rounded(24,24,12),'scrub_card.png':scrub_card(470,264,26,5),'skip_arrow.png':skip_arrow(160,8),'remote.png':remote_icon(136),'pill_6.png':rounded(6,6,3),'badge6.png':rounded(24,24,6),'knob.png':rounded(48,48,24),'clear48.png':png(4,48,lambda x,y:(0,0,0,0)),
          'white.png':png(4,4,lambda x,y:(255,255,255,255)),'play.png':triangle(64),'airplay.png':player_osd.airplay_png(png),'ring.png':ring(132,7),'circle_line.png':circle_line(132,12),
          # Capsules per height: 9-slice borders of h/2 keep the ends perfectly round at any width.
          **{'pill_%d.png'%h:rounded(h,h,h/2) for h in CAPSULES},
