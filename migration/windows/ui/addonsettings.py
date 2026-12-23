@@ -33,7 +33,6 @@ LIST_X, LIST_Y = 559, 147
 LIST_W = W - M - LIST_X                 # 1295
 ROW_H = 94
 PAD = 32
-SELECTED = 'FF192E44'                   # the chosen section: blue at 17 % over the card (board)
 BACK = 9001
 ID = '$INFO[Window.Property(Addon.ID)]'
 
@@ -72,7 +71,7 @@ def templates():
                '<focusedcolor>%s</focusedcolor><align>left</align><aligny>center</aligny><textoffsetx>%d</textoffsetx>'
                '<texturefocus border="26">%s%s</texturefocus><texturenofocus colordiffuse="%s">%swhite.png</texturenofocus>'
                '<alttexturefocus border="26">%s%s</alttexturefocus><alttexturenofocus colordiffuse="%s">%swhite.png</alttexturenofocus><altlabel></altlabel></control>'
-               % (CAT_W, CAT_H, p.WHITE, p.WHITE, 28, M_, FOCUS_TEXTURE, p.SURFACE, M_, M_, FOCUS_TEXTURE, SELECTED, M_))
+               % (CAT_W, CAT_H, p.WHITE, p.WHITE, 28, M_, FOCUS_TEXTURE, p.SURFACE, M_, M_, FOCUS_TEXTURE, p.SURFACE, M_))   # Sir (beta 1): no blue bar on the current section; only the moving ring
     return (section +
             '<control type="button" id="7">%s%s%s%s</control>' % (base, _row_textures(), _text(), value) +
             ('<control type="radiobutton" id="8">%s%s%s<textwidth>%d</textwidth><radiowidth>128</radiowidth><radioheight>58</radioheight><radioposx>%d</radioposx>'

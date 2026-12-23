@@ -45,10 +45,13 @@ KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
 
 def _section(focused):
     selected = 'ListItem.IsSelected'
+    # Sir (beta 1, System > Display): no blue bar on the current section. Its blue tint is gone, and the ring shows only while the sections have focus
+    # (Kodi draws a list's focused layout on its current item even when the focus is in the rows). The current section keeps its blue words.
     out = p.image(0, 0, CAT_W, CAT_H, p.MEDIA + 'white.png', p.SURFACE)
-    out += p.image(0, 0, CAT_W, CAT_H, p.MEDIA + 'white.png', layout.SELECTED, '<visible>%s</visible>' % selected)
     if focused:
-        out += p.surface(0, 0, CAT_W, CAT_H, 'round_s.png', BLUE, CARD_R) + p.surface(RING, RING, CAT_W - 2 * RING, CAT_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING)
+        here = '<visible>Control.HasFocus(%d)</visible>' % SECTIONS
+        out += (p.surface(0, 0, CAT_W, CAT_H, 'round_s.png', BLUE, CARD_R, here) +
+                p.surface(RING, RING, CAT_W - 2 * RING, CAT_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, here))
     out += p.image(28, 0, CAT_W - 28, 2, p.MEDIA + 'white.png', p.SEP)
     return (out + p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', 'wd_body', p.ACCENT, 'left', '<scroll>false</scroll><visible>%s</visible>' % selected) +
             p.label(28, 0, CAT_W - 56, CAT_H, '$INFO[ListItem.Label]', 'wd_body', p.WHITE, 'left', '<scroll>false</scroll><visible>!%s</visible>' % selected))

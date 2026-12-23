@@ -532,6 +532,29 @@ class PlayOnTvRows(unittest.TestCase):
         self.assertNotIn('executebuiltin', press)
 
 
+class SectionRing(unittest.TestCase):
+    """Sir (beta 1, System > Display): no blue bar parked on the current section while the focus is in the rows. Only the moving focus ring is blue."""
+    BLUES = ('FF0A84FF', 'FF192E44')
+
+    def test_settings_pages_ring_only_with_focus(self):
+        root = ET.fromstring(setpage.page().split('\n', 1)[1])
+        sections = root.find(".//control[@id='%d']" % setpage.SECTIONS)
+        for layout in ('itemlayout', 'focusedlayout'):
+            for control in sections.find(layout).iter('control'):
+                texture = control.find('texture')
+                if texture is None or texture.get('colordiffuse') not in self.BLUES:
+                    continue
+                self.assertEqual(layout, 'focusedlayout', 'a blue bar on an unfocused section')
+                self.assertIn('Control.HasFocus(%d)' % setpage.SECTIONS, control.findtext('visible') or '', 'the ring stays on the current section')
+
+    def test_addon_settings_current_section_is_not_blue_without_focus(self):
+        addonsettings = load('v12_ring_addonsettings', 'migration/windows/ui/addonsettings.py')
+        root = ET.fromstring(addonsettings.page().split('\n', 1)[1])
+        section = root.find(".//control[@id='10']")
+        for tag in ('texturenofocus', 'alttexturenofocus'):
+            self.assertNotIn(section.find(tag).get('colordiffuse'), self.BLUES, tag)
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 
