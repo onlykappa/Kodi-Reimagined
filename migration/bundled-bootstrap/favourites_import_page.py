@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import favourites_import as fi
 import favourites_match as fm
+import text_reader   # Windows: the Duplicates and Not found lists as the text reader (board popups-04)
 
 TMDB = 'https://api.themoviedb.org/3'
 TITLE = 'Import a List'
@@ -144,10 +145,10 @@ def report(xbmc, xbmcgui, profile, parsed, result, added, already, list_name):
             return total_added
         kind = kinds[choice]
         if kind == 'dup':
-            dialog.textviewer('Duplicates', duplicates_text(parsed, already, result['duplicates']))
+            text_reader.show('Duplicates', duplicates_text(parsed, already, result['duplicates']), fallback=lambda: dialog.textviewer('Duplicates', duplicates_text(parsed, already, result['duplicates'])))
         elif kind == 'missing':
             names = '\n'.join('Line %s: %s' % (e['line'], e['title']) for e in missing)
-            dialog.textviewer('Not found', names + '\n\nCheck the spelling in your list and import it again, or search for them by hand.')
+            text_reader.show('Not found', names + '\n\nCheck the spelling in your list and import it again, or search for them by hand.', fallback=lambda: dialog.textviewer('Not found', names + '\n\nCheck the spelling in your list and import it again, or search for them by hand.'))
         elif kind == 'ask':
             total_added += answer_questions(xbmcgui, profile, questions, list_name)
 
@@ -243,7 +244,7 @@ def open_report(xbmc, xbmcgui, profile):
                 self.view = True
                 self.close()
             elif control == rp.DUP:
-                dialog.textviewer('Duplicates', full_duplicates(data))
+                text_reader.show('Duplicates', full_duplicates(data), fallback=lambda: dialog.textviewer('Duplicates', full_duplicates(data)))
             elif control == rp.ASK:
                 data['added'] = int(data.get('added') or 0) + answer_saved(xbmcgui, profile, data)
                 fi.save_report_data(profile, data)

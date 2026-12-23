@@ -36,7 +36,7 @@ TITLE_FONT, ROW_FONT, SUB_FONT, SMALL_FONT = 'wd_v12_title', 'wd_v12_row', 'wd_b
 TITLE_Y, TITLE_H, SUB_Y, SUB_H, ROWS_Y = 40, 56, 96, 40, 164
 TEXTURES = {'pop_card.png': lambda: p.rounded(120, 120, CARD_R), 'pop_edge.png': lambda: p.outline(120, 120, CARD_R, 2),
             'pop_row.png': lambda: p.rounded(64, 64, ROW_R), 'pop_ring.png': lambda: p.outline(72, 72, ROW_R + RING, RING),
-            'pop_close.png': lambda: p.outline(64, 64, ROW_R, 2)}
+            'pop_close.png': lambda: p.outline(64, 64, ROW_R, 2), 'pop_bar.png': lambda: p.rounded(10, 10, 5)}
 PROP = lambda key: '$INFO[Window().Property(%s)]' % key
 COUNT = 'Window().Property(hm.count)'
 IS_COUNT = lambda n: 'String.IsEqual(%s,%d)' % (COUNT, n)

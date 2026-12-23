@@ -263,7 +263,7 @@ def run():
    elif control==notice_page.SHARE:self.chosen='share_log';self.close()
    elif control==notice_page.LOG:
     index=self.getControl(notice_page.LOG).getSelectedPosition()
-    if 0<=index<len(self.rows):xbmcgui.Dialog().textviewer(self.rows[index][1],self.rows[index][0])
+    if 0<=index<len(self.rows):__import__('text_reader').show(self.rows[index][1],self.rows[index][0])   # Windows: the text reader (board popups-04)
    elif control in (notice_page.CLOSE,notice_page.DIM):self.close()
 
  class Page(xbmcgui.WindowXMLDialog):

@@ -1619,6 +1619,77 @@ class LoadingCard(unittest.TestCase):
         self.assertIn('loadingcard.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
+class TextReader(unittest.TestCase):
+    """1.2 board popups-04 (owner 2026-12-23): anything you only need to read is our card on Windows; Close has the focus, a long text scrolls."""
+
+    def setUp(self):
+        self.ui = load('v12_textreader', 'migration/windows/ui/textreader.py')
+        self.root = ET.fromstring(self.ui.page().split('\n', 2)[2])
+        import text_reader
+        self.tr = text_reader
+
+    def control(self, ident):
+        return next(c for c in self.root.iter('control') if c.get('id') == str(ident))
+
+    def test_every_height_is_centred_and_close_reaches_the_bar(self):
+        ui = self.ui
+        self.assertEqual((ui.CLOSE0, ui.BAR, ui.MAX_LINES), (self.tr.CLOSE0, self.tr.BAR, self.tr.MAX_LINES))
+        downs = {d.get('condition'): d.text for d in self.control(ui.BAR).findall('ondown')}
+        for n in range(1, ui.MAX_LINES + 1):
+            top = ui.TOP + ui.slide(n)
+            self.assertAlmostEqual(top + ui.card_h(n) / 2, 540, delta=1)
+            self.assertGreaterEqual(top, 0)
+            close = self.control(ui.close_id(n))
+            self.assertEqual(close.find('onup').get('condition'), ui.LONG)
+            self.assertEqual(downs[ui.IS_LINES(n)], str(ui.close_id(n)))
+        self.assertEqual(self.control(ui.TEXT).findtext('pagecontrol'), str(ui.BAR))
+        self.assertEqual(self.control(ui.TEXT).findtext('font'), 'wd_v12_text')
+        home = load('v12_home_fonts', 'migration/windows/ui/home.py')
+        self.assertEqual(home.LINESPACING['wd_v12_text'], '1.27')                 # the board's 1.55 x 14 px lines
+
+    def test_lines(self):
+        self.assertEqual(self.tr.shape('Build 223\n\nSaved\nkodi-log.log\n\nSend this file.'), ('6', ''))
+        self.assertEqual(self.tr.shape('\n'.join('Line %d: Movie' % n for n in range(20))), ('12', '1'))
+        self.assertEqual(self.tr.count_lines('x' * 170), 3)
+        self.assertEqual(self.tr.count_lines('[B]%s[/B]' % ('x' * 84)), 1)          # markup takes no room
+
+    def test_windows_card_and_phone_viewer(self):
+        made, viewer = [], []
+
+        class Window:
+            def __init__(self, *args):
+                self.props, self.focus, self.closed = {}, None, False
+                made.append(self)
+
+            def setProperty(self, key, value):
+                self.props[key] = value
+
+            def setFocusId(self, ident):
+                self.focus = ident
+
+            def close(self):
+                self.closed = True
+
+            def doModal(self):
+                self.onInit()
+                self.onAction(types.SimpleNamespace(getId=lambda: 10))
+        xbmcgui = types.SimpleNamespace(WindowXMLDialog=Window, Dialog=lambda: types.SimpleNamespace(textviewer=lambda h, t: viewer.append((h, t))))
+        for windows in (True, False):
+            self.tr.show('Not found', 'Line 3: A\nLine 8: B', xbmcgui=xbmcgui, xbmc=types.SimpleNamespace(getCondVisibility=lambda c: windows),
+                         xbmcvfs=types.SimpleNamespace(exists=lambda p: True), path='')
+        w = made[0]
+        self.assertEqual((w.props['tr.text'], w.props['tr.lines'], w.props['tr.long'], w.focus, w.closed), ('Line 3: A[CR]Line 8: B', '2', '', self.ui.close_id(2), True))
+        self.assertEqual(viewer, [('Not found', 'Line 3: A\nLine 8: B')])
+
+    def test_the_windows_paths_use_it(self):
+        boot = ROOT / 'migration/bundled-bootstrap'
+        for rel, uses in (('export_logs.py', 1), ('favourites_import_page.py', 3), ('notifications.py', 1)):
+            text = (boot / rel).read_text(encoding='utf-8')
+            self.assertEqual(text.count('text_reader.show(') + text.count("__import__('text_reader').show("), uses, rel)
+        self.assertEqual((boot / 'favourites_import_page.py').read_text(encoding='utf-8').count('fallback=lambda: dialog.textviewer('), 3)   # Kodi's box off Windows
+        self.assertIn('textreader.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 

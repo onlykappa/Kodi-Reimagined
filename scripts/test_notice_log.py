@@ -98,7 +98,7 @@ class Sheet(unittest.TestCase):
  def test_log_rows_wrap_and_open_the_complete_record(self):
   boxes=[c for c in self.tree.iter('control') if c.get('type')=='textbox']
   self.assertTrue(any(c.findtext('label')=='$INFO[ListItem.Label]' for c in boxes))
-  self.assertIn('Dialog().textviewer(self.rows[index][1],self.rows[index][0])',(BOOT/'notifications.py').read_text())
+  self.assertIn("__import__('text_reader').show(self.rows[index][1],self.rows[index][0])",(BOOT/'notifications.py').read_text())
  def test_closes_with_a_cross_and_fits_the_screen(self):
   self.assertIn('close_cross.png',self.xml);self.assertNotIn('>Done<',self.xml)
   listing=[c for c in self.tree.iter('control') if c.get('id')==str(notice_page.LOG)][0]
