@@ -8,6 +8,7 @@ import debrid_services
 
 TOTAL = 4                       # steps counted in "x of 4 done"
 WELCOME, SETUP, PICK, ALLSET = 'IOSWelcome.xml', 'IOSOnboarding.xml', 'IOSDebridPick.xml', 'IOSAllSet.xml'
+WATCH = 'IOSWatchHistory.xml'      # the PC's Watch history sheet (migration/windows/ui/onboarding.py), built like the debrid picker
 
 # What each step is for. Keys are the saved-state keys (setup_items): 'trakt' is the Watch history step (Trakt or Simkl), 'alldebrid' is Debrid services.
 # The phone lists four steps. The PC lists the same four plus Where downloads go, Home network and Subtitles; its four counted steps are Debrid services, Google Drive,

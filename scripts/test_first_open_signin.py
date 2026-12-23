@@ -111,7 +111,7 @@ class Layout(unittest.TestCase):
             ET.fromstring(draw(portrait))
         for name, xml in wo.pages().items():
             ET.fromstring(xml)
-        self.assertEqual(sorted(wo.pages()), sorted([firstrun.SETUP, firstrun.WELCOME, firstrun.PICK, firstrun.ALLSET]))
+        self.assertEqual(sorted(wo.pages()), sorted([firstrun.SETUP, firstrun.WELCOME, firstrun.PICK, firstrun.ALLSET, firstrun.WATCH]))
 
     def test_phone_files_are_written_for_both_skin_folders_and_owned_by_1080i(self):
         ns = types.SimpleNamespace(**vars(portrait))
@@ -209,6 +209,20 @@ class Layout(unittest.TestCase):
         self.assertIn('brand_torbox.png', xml)
         self.assertNotIn('brand_realdebrid', xml)
 
+    def test_pc_watch_history_sheet_is_drawn_like_the_picker_and_walks_with_the_d_pad(self):
+        xml = wo.pages()[firstrun.WATCH]
+        tree = ET.fromstring(xml)
+        for ident in (9001, 9741, 9742, 9749):
+            self.assertIsNotNone(tree.find(".//control[@id='%d']" % ident), ident)
+        for want in ('Watch history', 'Pick one \u00b7 you can switch later.', 'brand_trakt.png', 'Done', 'Control.HasFocus(9741)'):
+            self.assertIn(want, xml)
+        self.assertNotIn('Pick one or both', xml)
+        down = lambda ident: tree.find(".//control[@id='%d']/ondown" % ident).text
+        self.assertEqual([down(9001), down(9741), down(9742)], ['9741', '9742', '9749'])
+        self.assertEqual(tree.find(".//control[@id='9741']/onup").text, '9001')
+        picker = ET.fromstring(wo.pages()[firstrun.PICK])
+        self.assertEqual(picker.find(".//control[@id='9001']/ondown").text, str(page.PICK_BASE))      # Back sits above the first row
+
     def test_all_set_pages(self):
         for xml in (page.allset(portrait), wo.allset()):
             tree = ET.fromstring(xml)
@@ -226,7 +240,7 @@ class Layout(unittest.TestCase):
     def test_install_writes_the_four_pc_windows_once(self):
         with tempfile.TemporaryDirectory() as skin:
             (Path(skin)/'1080i').mkdir()
-            self.assertEqual(sorted(wo.install(skin)), sorted([firstrun.SETUP, firstrun.WELCOME, firstrun.PICK, firstrun.ALLSET]))
+            self.assertEqual(sorted(wo.install(skin)), sorted([firstrun.SETUP, firstrun.WELCOME, firstrun.PICK, firstrun.ALLSET, firstrun.WATCH]))
             self.assertEqual(wo.install(skin), [])
             self.assertTrue((Path(skin)/'1080i'/firstrun.WELCOME).read_text(encoding='utf-8').startswith('<?xml'))
 

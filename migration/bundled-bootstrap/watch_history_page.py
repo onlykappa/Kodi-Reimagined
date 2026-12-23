@@ -3,6 +3,30 @@ Simkl, each with its own Sign in, Done to leave. Neither is required. Words and 
 import os,sys
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib'))
 
+def _sheet_on_pc(xbmc,xbmcgui,read,names,use,go):
+ """The PC's Watch history sheet (IOSWatchHistory.xml, drawn like the debrid picker): Back top left, a row per service with Sign in \u203a (or Open \u203a once signed in), Done under the list.
+ The d-pad and Enter work on every control. A sign-in runs the same code page Accounts uses and the sheet is filled again when it is done."""
+ import firstrun,tool_windows,watch_history_ui as ui
+ opened=[]
+ class Sheet(xbmcgui.WindowXMLDialog):
+  def onInit(self):self.fill()
+  def fill(self):
+   signed=read();say=names();now=use()
+   for n,(key,name,_t,_g,_s,_m) in enumerate(ui.SERVICES):
+    on=bool(signed.get(key));detail=(say.get(key) or 'Signed in') if on else 'Not signed in'
+    if on and now:detail+=' \u00b7 In use' if now==key else ' \u00b7 Paused'
+    self.setProperty('wh.%d.sub'%n,detail);self.setProperty('wh.%d.action'%n,'Open' if on else 'Sign in');self.setProperty('wh.%d.done'%n,'true' if on else '')
+  def onAction(self,action):
+   if action.getId() in tool_windows.BACK:self.close()
+  def onClick(self,ident):
+   if ident in (9001,9749):self.close();return
+   n=ident-9741
+   if 0<=n<len(ui.SERVICES):
+    key,_a,_b,_c,sign_in,manage=ui.SERVICES[n];opened.append(key)
+    go(manage if read().get(key) else sign_in);self.fill()
+ tool_windows.show(Sheet,firstrun.WATCH)
+ return opened
+
 def run(argv=()):
  import xbmc,xbmcaddon,xbmcgui,xbmcvfs
  import choice_sheet,setup_state,watch_history_ui as ui
@@ -22,7 +46,7 @@ def run(argv=()):
    import watch_history_choice as wc;now=read();return wc.resolve(profile,now['trakt'],now['simkl'])
   except Exception:return ''
  go=lambda action:xbmc.executebuiltin(action,True)      # waits: the menu is shown again when the sign-in is done
- opened=ui.run(choose,go,read,names,use)
+ opened=_sheet_on_pc(xbmc,xbmcgui,read,names,use,go) if os.name=='nt' else ui.run(choose,go,read,names,use)
  xbmc.log('Kodi iOS Watch history menu: %s'%(','.join(opened) or 'nothing opened'),xbmc.LOGINFO)
 
 if __name__=='__main__':run(sys.argv[1:])

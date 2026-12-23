@@ -20,7 +20,7 @@ def spec(signed, names=None, use=''):
         if on and use:
             detail += ' \u00b7 In use' if use == key else ' \u00b7 Paused'
         rows.append({'label': name, 'detail': detail, 'tint': tint, 'glyph': glyph, 'status': 'ok' if on else 'add'})
-    return {'heading': 'Watch history', 'sub': 'Marks what you watch and keeps your place. Pick one or both.', 'rows': rows, 'button': 'Done', 'capsule': True}
+    return {'heading': 'Watch history', 'sub': 'Marks what you watch and keeps your place. Pick one \u00b7 you can switch later.', 'rows': rows, 'button': 'Done', 'capsule': True}
 
 
 def done(signed):

@@ -18,7 +18,7 @@ import firstrun
 import onboarding_page as shared
 
 NAME = firstrun.SETUP
-FILES = (firstrun.SETUP, firstrun.WELCOME, firstrun.PICK, firstrun.ALLSET)
+FILES = (firstrun.SETUP, firstrun.WELCOME, firstrun.PICK, firstrun.ALLSET, firstrun.WATCH)
 KEYS = firstrun.keys(True)                     # alldebrid, drive, download, trakt, home, subtitles, notify
 HOME = KEYS.index('home')
 DOWNLOAD = KEYS.index('download')
@@ -105,19 +105,21 @@ def welcome():
 
 SHEET_W, SHEET_PAD, PICK_ROW, PICK_TILE = 1080, 60, 102, 60           # board screen 3 (first-run-signin-mockups.html) is 640 wide, so every board pixel is 3 units here
 SHEET_L = (1920 - SHEET_W) // 2
-SHEET_T, TITLE_H, SUB_H, CAP_H = 150, 56, 40, 96
-CARD_T = SHEET_T + SHEET_PAD - 12 + TITLE_H + SUB_H + 30
-SHEET_H = (CARD_T - SHEET_T) + PICK_ROW * 4 + 36 + CAP_H + SHEET_PAD - 12
+TITLE_H, SUB_H, CAP_H = 56, 40, 96
+CENTRE = 620                      # the window is taller than the 1080 skin canvas, so the sheets sit centred on 620 (owner 2026-12-22: "a touch lower")
+HEAD = SHEET_PAD - 12 + TITLE_H + SUB_H + 30
+SHEET_H = HEAD + PICK_ROW * 4 + 36 + CAP_H + SHEET_PAD - 12
+SHEET_T = CENTRE - SHEET_H // 2
+CARD_T = SHEET_T + HEAD
 
 
 def picker():
     """A centred sheet over the dimmed Set up Kodi page: the title and the grey line centred, the four services as rows with their real logos, a blue ring on the focused row,
     and No service as a grey capsule under the list (board screen 3, PICKER)."""
-    body = p.nav_button(9001, MARGIN - 18, 40, 'chevron-left.png', [])
-    body += p.label(MARGIN + 100, 40, 600, 108, 'Set up Kodi', 'wd_body', p.ACCENT, 'left', '<aligny>center</aligny>')
-    body += p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', '9E000000')              # the page behind steps back (the board's 62% black)
+    body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', '9E000000')              # the page behind steps back (the board's 62% black)
     body += p.surface(SHEET_L, SHEET_T, SHEET_W, SHEET_H, 'round_s.png', p.SURFACE, 48)
     inner_l, inner_w = SHEET_L + SHEET_PAD, SHEET_W - 2 * SHEET_PAD
+    body += p.nav_button(9001, SHEET_L + 14, SHEET_T + 12, 'chevron-left.png', [])           # a small Back button at the sheet's top left (owner 2026-12-22)
     body += p.label(inner_l, SHEET_T + SHEET_PAD - 12, inner_w, TITLE_H, '[B]Pick your debrid service[/B]', 'wd_heading', p.WHITE, 'center', '<aligny>center</aligny>')
     body += p.label(inner_l, SHEET_T + SHEET_PAD - 12 + TITLE_H, inner_w, SUB_H, 'One streams and downloads at a time. You can add others later.', 'wd_caption', p.GREY, 'center', '<aligny>center</aligny>')
     body += u.card(p, inner_l, CARD_T, inner_w, PICK_ROW * 4, p.SURFACE2)
@@ -143,6 +145,51 @@ def picker():
              % (shared.PICK_NONE, cap_x, cap_y, cap_w, cap_h, p.e(firstrun.NO_SERVICE), p.MEDIA, p.MEDIA))
     return ('<?xml version="1.0" encoding="UTF-8"?><!-- Kodi-iOS player controls: approved first-run Debrid picker, desktop (first-run-signin board) -->'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><controls>' % shared.PICK_BASE + body + '</controls></window>')
+
+
+WATCH_BASE, WATCH_DONE = 9741, 9749           # Watch history rows 9741 + n, Done
+
+
+def watch_history():
+    """The Watch history sheet, drawn like the debrid picker (centred sheet over the dimmed Set up Kodi page, a small Back button at its top left, a blue ring on the focused row, a grey capsule under the list).
+    Properties: wh.n.sub (grey line), wh.n.action (Sign in / Open), wh.n.done ('true' when signed in)."""
+    rows = (('Trakt', 'brand_trakt.png', None), ('Simkl', None, ('FF636366', 'tv.png')))
+    head = SHEET_PAD - 12 + TITLE_H + 2 * SUB_H + 30
+    sheet_h = head + PICK_ROW * 2 + 36 + CAP_H + SHEET_PAD - 12
+    SHEET_T = CENTRE - sheet_h // 2
+    card_t = SHEET_T + head
+    body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', '9E000000')
+    body += p.surface(SHEET_L, SHEET_T, SHEET_W, sheet_h, 'round_s.png', p.SURFACE, 48)
+    inner_l, inner_w = SHEET_L + SHEET_PAD, SHEET_W - 2 * SHEET_PAD
+    body += p.nav_button(9001, SHEET_L + 14, SHEET_T + 12, 'chevron-left.png', [])
+    body += p.label(inner_l, SHEET_T + SHEET_PAD - 12, inner_w, TITLE_H, '[B]Watch history[/B]', 'wd_heading', p.WHITE, 'center', '<aligny>center</aligny>')
+    for i, line in enumerate(('Marks what you watch and keeps your place.', 'Pick one \u00b7 you can switch later.')):
+        body += p.label(inner_l, SHEET_T + SHEET_PAD - 12 + TITLE_H + i * SUB_H, inner_w, SUB_H, line, 'wd_caption', p.GREY, 'center', '<aligny>center</aligny>')
+    body += u.card(p, inner_l, card_t, inner_w, PICK_ROW * 2, p.SURFACE2)
+    for n, (name, logo, glyph) in enumerate(rows):
+        y = card_t + n * PICK_ROW
+        focus = '<visible>Control.HasFocus(%d)</visible>' % (WATCH_BASE + n)
+        body += p.surface(inner_l + 3, y + 3, inner_w - 6, PICK_ROW - 6, 'round_s.png', 'FF0A84FF', 26, focus) + p.surface(inner_l + 6, y + 6, inner_w - 12, PICK_ROW - 12, 'round_s.png', 'FF3A3A3C', 23, focus)
+        if n:
+            body += p.image(inner_l + 28, y, inner_w - 56, 2, p.MEDIA + 'white.png', '1FEBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % (WATCH_BASE + n))
+        tx, ty = inner_l + 24, y + (PICK_ROW - PICK_TILE) // 2
+        if logo:
+            body += p.image(tx, ty, PICK_TILE, PICK_TILE, p.MEDIA + logo)
+        else:
+            body += p.surface(tx, ty, PICK_TILE, PICK_TILE, 'tile84.png', glyph[0], 16) + p.icon(tx + 15, ty + 15, 30, p.ICONS + glyph[1], p.WHITE)
+        text_x = tx + PICK_TILE + 24
+        body += p.label(text_x, y + 14, 520, 40, '[B]%s[/B]' % name, 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
+        body += p.label(text_x, y + 56, 560, 32, '$INFO[Window.Property(wh.%d.sub)]' % n, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+        body += p.label(inner_l + inner_w - 28 - 260, y + (PICK_ROW - 44) // 2, 260, 44, '[B]$INFO[Window.Property(wh.%d.action)] \u203a[/B]' % n, 'wd_button', p.ACCENT, 'right', '<scroll>false</scroll>')
+        body += u.tap(p, WATCH_BASE + n, inner_l, y, inner_w, PICK_ROW)
+    cap_w, cap_h = 660, 96
+    cap_x, cap_y = (1920 - cap_w) // 2, card_t + PICK_ROW * 2 + 36
+    body += ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>Done</label><font>wd_button</font><textcolor>FFFFFFFF</textcolor>'
+             '<focusedcolor>FFFFFFFF</focusedcolor><align>center</align><aligny>center</aligny><scroll>false</scroll>'
+             '<texturefocus border="48" colordiffuse="FF0A84FF">%spill_96.png</texturefocus><texturenofocus border="48" colordiffuse="FF3A3A3C">%spill_96.png</texturenofocus></control>'
+             % (WATCH_DONE, cap_x, cap_y, cap_w, cap_h, p.MEDIA, p.MEDIA))
+    return ('<?xml version="1.0" encoding="UTF-8"?><!-- Kodi-iOS player controls: Watch history sheet, desktop (drawn like the first-run debrid picker) -->'
+            '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><controls>' % WATCH_BASE + body + '</controls></window>')
 
 
 def allset():
@@ -208,7 +255,8 @@ def vertical(xml, ids):
 def pages():
     """{window file: its XML}: the four first-open windows as the PC draws them."""
     return {firstrun.SETUP: navigate(page()), firstrun.WELCOME: welcome(),
-            firstrun.PICK: vertical(picker(), [shared.PICK_BASE + n for n in range(4)] + [shared.PICK_NONE, 9001]), firstrun.ALLSET: allset()}
+            firstrun.PICK: vertical(picker(), [9001] + [shared.PICK_BASE + n for n in range(4)] + [shared.PICK_NONE]), firstrun.ALLSET: allset(),
+            firstrun.WATCH: vertical(watch_history(), [9001, WATCH_BASE, WATCH_BASE + 1, WATCH_DONE])}
 
 
 def install(skin):
