@@ -16,7 +16,7 @@ import stdnumeric as num
 MODES = {'number': '1280', 'number, empty': '', 'date': '27/11/2026', 'time': '20:03', 'seconds': ' 0:05:00', 'address': '192.168.  1.  0', 'hidden': '****'}
 CELL = {'date': {20, 22}, 'time': {20, 22}, 'seconds': {20, 22}, 'address': {22}}
 WORDS = {'number': 'Type the number', 'number, empty': 'Type the number', 'date': 'Day, month, year', 'time': 'Hours and minutes', 'seconds': 'Hours and minutes',
-         'address': 'Four numbers', 'hidden': 'Digits only'}
+         'address': 'Four numbers', 'hidden': 'Type the number'}
 
 
 def true(condition, typed, focus=None):

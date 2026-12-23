@@ -44,7 +44,7 @@ HAS = lambda mark: 'String.Contains(Control.GetLabel(%d),%s)' % (TYPED, mark)
 DATE, TIME, ADDRESS, HIDDEN = HAS('/'), HAS(':'), HAS('.'), HAS('*')
 WHEN = '[%s | %s]' % (DATE, TIME)               # a date or a time
 PARTS = '[%s | %s | %s]' % (DATE, TIME, ADDRESS)
-WORDS = ((DATE, 'Day, month, year'), (TIME, 'Hours and minutes'), (ADDRESS, 'Four numbers'), (HIDDEN, 'Digits only'),
+WORDS = ((DATE, 'Day, month, year'), (TIME, 'Hours and minutes'), (ADDRESS, 'Four numbers'), (HIDDEN, 'Type the number'),
          ('![%s | %s | %s | %s]' % (DATE, TIME, ADDRESS, HIDDEN), 'Type the number'))
 
 

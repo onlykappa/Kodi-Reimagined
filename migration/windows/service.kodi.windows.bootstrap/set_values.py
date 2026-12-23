@@ -242,7 +242,16 @@ def channels(profile, now=None):
     return shown_words(len(on & keys), len(chans))
 
 
-SOURCES = {'library': library, 'where': where, 'channels': channels}
+def subtitles(profile):
+    """Player > Subtitles > Subtitle service (board 1): whose key is saved, never the key."""
+    _ios_lib()
+    import subtitle_sources
+    keys = subtitle_sources.load_keys(profile)
+    have = [name for ident, name in (('subdl', 'SubDL'), ('opensubtitles', 'OpenSubtitles')) if keys.get(ident)]
+    return '%s \u00b7 key saved' % have[0] if len(have) == 1 else 'SubDL and OpenSubtitles' if have else 'No key yet'
+
+
+SOURCES = {'library': library, 'where': where, 'channels': channels, 'subtitles': subtitles}
 
 
 def words(source, profile, log=lambda message: None):
