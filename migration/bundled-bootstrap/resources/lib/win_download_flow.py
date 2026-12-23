@@ -81,7 +81,7 @@ def poster_for(xbmc, tmdb, title=''):
             return value
     try:
         import own_play
-        return str((own_play.page_art({'tmdb': str(tmdb or '')})[0] or {}).get('poster') or '')
+        return str((own_play.page_art({'tmdb': str(tmdb or ''), 'type': 'episode'})[0] or {}).get('poster') or '')      # a show's id: asked as a show (a film with the same number is another picture)
     except Exception:
         return ''
 
