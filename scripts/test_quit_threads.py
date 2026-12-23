@@ -53,6 +53,39 @@ class ServiceThreads(unittest.TestCase):
         for name in ('startup_loader.py', 'sports_measure.py'):
             self.assertIn('quit_guard.next_job(', (BOOT / name).read_text(encoding='utf-8'), name)
 
+    def test_the_engine_watch_ends_when_kodi_closes(self):
+        # 1.1 privacy pick d9684f3a: service.py starts engine_net.run (shared lib) on a thread; its loop must take the abort and never wait unbounded
+        lib = ROOT / 'migration/bundled-bootstrap/resources/lib/engine_net.py'
+        self.assertEqual(waits_without_limit(lib), [])
+        self.assertIn('while not monitor.waitForAbort(EVERY):', lib.read_text(encoding='utf-8'))
+        import engine_net
+
+        class Gone:
+            def waitForAbort(self, seconds):
+                return True
+
+        class Engine:
+            def getSetting(self, key):
+                return ''
+
+            def setSetting(self, key, value):
+                pass
+
+        class Addon:
+            def __init__(self, ident=None):
+                pass
+            getSetting, setSetting = Engine.getSetting, Engine.setSetting
+        import types
+        done = []
+        worker = threading.Thread(target=lambda: done.append(engine_net.run(types.SimpleNamespace(LOGINFO=1, log=lambda *a: None, getCondVisibility=lambda c: False),
+                                                                             types.SimpleNamespace(Addon=Addon), types.SimpleNamespace(Window=lambda ident: types.SimpleNamespace(getProperty=lambda key: '')), Gone(),
+                                                                             lambda text: None)),
+                                  daemon=True)
+        worker.start()
+        worker.join(5)
+        self.assertFalse(worker.is_alive(), 'engine_net.run kept going after Kodi asked to close')
+        self.assertEqual(done, [None], 'engine_net.run failed instead of returning')
+
 
 class QuitGuard(unittest.TestCase):
 
