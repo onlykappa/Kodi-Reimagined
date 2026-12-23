@@ -176,7 +176,7 @@ WATCH_BASE, WATCH_DONE = 9741, 9749           # Watch history rows 9741 + n, Don
 def watch_history():
     """The Watch history sheet, drawn like the debrid picker (centred sheet over the dimmed Set up Kodi page, a small Back button at its top left, a blue ring on the focused row, a grey capsule under the list).
     Properties: wh.n.sub (grey line), wh.n.action (Sign in / Open), wh.n.done ('true' when signed in)."""
-    rows = (('Trakt', 'brand_trakt.png', None), ('Simkl', None, ('FF636366', 'tv.png')))
+    rows = (('Trakt', 'brand_trakt.png', None), ('Simkl', 'brand_simkl.png', None))
     head = SHEET_PAD - 12 + TITLE_H + 2 * SUB_H + 30
     sheet_h = head + PICK_ROW * 2 + 36 + CAP_H + SHEET_PAD - 12
     SHEET_T = CENTRE - sheet_h // 2

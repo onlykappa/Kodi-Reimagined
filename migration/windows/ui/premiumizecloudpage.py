@@ -86,6 +86,10 @@ def page():
     body_xml = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG) + shell + title + arrow
     root = ET.fromstring('<window><defaultcontrol always="true">%d</defaultcontrol><animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>'
                          '<controls>%s</controls></window>' % (ids[0], body_xml))
+    FIRST_ROW = (str(ids[0]),)
+    for node in root.iter('control'):      # Up from the first row goes to Back by its own onup (the list's was not enough on the PC, owner 2026-12-22)
+        if node.get('id') in FIRST_ROW and node.find('onup') is None:
+            ET.SubElement(node, 'onup').text = '9001'
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi-iOS player controls: Premiumize cloud page, desktop -->\n' + ET.tostring(root, encoding='unicode') + '\n'
 
 

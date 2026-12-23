@@ -75,14 +75,14 @@ def _place(n, rid, tex, moves):
     if n > 1:
         xml += p.image(tx, 0, W - tx, 2, p.MEDIA + 'white.png', p.SEP)
     xml += '<control type="group">'
-    xml += _button(rid, moves, '<onright>%d</onright>' % CHANGE if change else '')      # the row and its Sign in stay at full strength; only the tile, the words and the radio step back
+    xml += _button(rid, moves, ('<onright>%d</onright><onup>9001</onup>' % CHANGE) if change else '')      # the first row says Up goes to Back itself; the list's own onup was not enough on the PC (owner 2026-12-22)  # the row and its Sign in stay at full strength; only the tile, the words and the radio step back
     xml += '<control type="group">' + dim + _radio(n) + _tile(n, tx)
     xml += (p.label(x, 12, W - x - 360, 46, _P(n, 'name'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(x, 56, W - x - 360, 36, _P(n, 'sub'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')) + '</control>'
     if change:
         xml += ('<control type="button" id="%d"><left>%d</left><top>0</top><width>260</width><height>%d</height><label>Change folder</label><font>wd_caption</font><textcolor>%s</textcolor>'
                 '<focusedcolor>%s</focusedcolor><align>right</align><aligny>center</aligny><textoffsetx>%d</textoffsetx><texturefocus border="44" colordiffuse="1FFFFFFF">%shl.png</texturefocus>'
-                '<texturenofocus /><onleft>%d</onleft>%s</control>' % (CHANGE, W - 260, ROW, p.ACCENT, p.ACCENT, PAD, p.MEDIA, rid, sp.nav_xml(p, moves[rid])))
+                '<texturenofocus /><onleft>%d</onleft><onup>9001</onup>%s</control>' % (CHANGE, W - 260, ROW, p.ACCENT, p.ACCENT, PAD, p.MEDIA, rid, sp.nav_xml(p, moves[rid])))
     else:
         xml += right
     return xml + '</control></control>'

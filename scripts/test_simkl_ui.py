@@ -166,7 +166,7 @@ class AccountsGroup(unittest.TestCase):
             self.assertIn(str(9600 + n), found)
         self.assertIn('Watch history', text)
         self.assertIn('Trakt and Simkl can both be on', text)
-        self.assertIn('[B]S[/B]', text)
+        self.assertIn('brand_simkl.png', text)
 
     def test_windows_accounts_page_has_watch_history_and_optional_keeps_subtitles(self):
         text = win_accounts.page()
@@ -178,7 +178,7 @@ class AccountsGroup(unittest.TestCase):
         self.assertIn('9631', ids(root))
         self.assertLess(text.index('WATCH HISTORY'), text.index('OPTIONAL'))
         self.assertLess(text.index('OPTIONAL'), text.index('Subtitles'))
-        self.assertIn('[B]S[/B]', text)
+        self.assertIn('brand_simkl.png', text)
 
 
 class SignInSheet(unittest.TestCase):
@@ -433,7 +433,7 @@ class SimklPage(unittest.TestCase):
             self.assertEqual(root.findtext('defaultcontrol'), '9611')
             for prop in props:
                 self.assertIn('Window().Property(%s)' % prop, text, '%s lacks %s' % (name, prop))
-            for word in ('toggle_on.png', 'toggle_off.png', 'FFFF453A', '[B]S[/B]'):
+            for word in ('toggle_on.png', 'toggle_off.png', 'FFFF453A', 'brand_simkl.png'):
                 self.assertIn(word, text, name)
         self.assertIn('portrait/IOSSimkl.xml', settings_page.files(portrait, lambda n: '<window />'.encode() if False else '<window><controls /></window>'))
 

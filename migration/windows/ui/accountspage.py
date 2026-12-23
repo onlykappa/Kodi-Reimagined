@@ -137,7 +137,10 @@ def storage_row(n, y, first, moves):
     if not first:
         out += p.image(96, 0, W - 96 - 24, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % (9600 + n))
     letter = shared_accounts.SERVICES[n - 1].get('letter', '')      # Simkl: a light tile with a black S (board docs/design/simkl-mockups.html)
-    if letter:
+    logo = shared_accounts.SERVICES[n - 1].get('logo', '')      # the service's own logo tile (resources/logos), rounded already
+    if logo:
+        out += p.image(24, (ROW - TILE) // 2, TILE, TILE, p.MEDIA + logo)
+    elif letter:
         out += p.surface(24, (ROW - TILE) // 2, TILE, TILE, 'tile84.png', P('tint'), 21) + p.label(24, (ROW - TILE) // 2, TILE, TILE, '[B]%s[/B]' % letter, 'wd_button', 'FF000000', 'center', '<aligny>center</aligny><scroll>false</scroll>')
     else:
         out += _tile(P('tint'), sp.icon_path(p, P('icon')))

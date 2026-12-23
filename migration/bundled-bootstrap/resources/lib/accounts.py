@@ -26,10 +26,10 @@ SERVICES=[
   'logins':[('Trakt','user','authorization')],'bare':True,
   'sign_in':'RunScript(script.trakt,action=auth_info)','manage':TRAKT_PAGE},
  # Version 1.1 (board docs/design/premiumize-cloud-mockups.html): the Premiumize cloud shares the one Premiumize sign-in with the Debrid services row; signed in it opens the cloud page.
- {'key':'premiumize','name':'Premiumize cloud','addon':'service.kodi.ios.bootstrap','section':STORAGE,'icon':'cloud.png','tint':'FFFF375F',
+ {'key':'premiumize','name':'Premiumize cloud','addon':'service.kodi.ios.bootstrap','section':STORAGE,'icon':'cloud.png','tint':'FFFF375F','logo':'brand_premiumize.png',
   'pm':True,'sign_in':'RunScript(service.kodi.ios.bootstrap,more_signin_page,premiumize)','manage':'RunScript(service.kodi.ios.bootstrap,premiumize_cloud_page)'},
  # Version 1.1 (board docs/design/simkl-mockups.html, screen 1): Simkl sits next to Trakt in Watch history; both can be on at once. The tile is a light grey square with a black S ('letter').
- {'key':'simkl','name':'Simkl','addon':'service.kodi.ios.bootstrap','section':WATCH,'icon':'tv.png','tint':'FFD1D1D6','letter':'S',
+ {'key':'simkl','name':'Simkl','addon':'service.kodi.ios.bootstrap','section':WATCH,'icon':'tv.png','tint':'FFD1D1D6','letter':'S','logo':'brand_simkl.png',
   'simkl':True,'sign_in':SIMKL_SIGN_IN,'manage':SIMKL_PAGE},
 ]
 # Add-ons that have no Accounts row any more but whose Trakt sign-in still counts for the Settings setup card and the Home Trakt rows

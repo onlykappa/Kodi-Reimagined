@@ -87,7 +87,7 @@ def tile_png(png, sample, size=SIZE):
 
 
 LOGO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'logos')
-SERVICES = ('alldebrid', 'torbox', 'realdebrid', 'premiumize')      # the services' own logos (resources/logos/brand_<key>.png, rounded 256 px tiles; SOURCES.txt says where each came from)
+SERVICES = ('alldebrid', 'torbox', 'realdebrid', 'premiumize', 'simkl')      # the services' own logos (resources/logos/brand_<key>.png, rounded 256 px tiles; SOURCES.txt says where each came from)
 
 
 def service_logos():

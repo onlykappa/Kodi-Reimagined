@@ -581,7 +581,8 @@ def account_row(p,n,y,first,moves,w):
  x=PAD+tile+38
  letter=accounts.SERVICES[n-1].get('letter','')
  mark=(p.label(PAD,y+(h-tile)//2,tile,tile,'[B]%s[/B]'%letter,'p_h3','FF000000','center','<scroll>false</scroll>') if letter else p.icon(PAD+15,y+(h-70)//2,70,icon_path(p,P('icon')),p.WHITE))
- xml+=(p.surface(PAD,y+(h-tile)//2,tile,tile,'tile100.png',P('tint'),28)+mark+
+ logo=accounts.SERVICES[n-1].get('logo','')
+ xml+=((p.image(PAD,y+(h-tile)//2,tile,tile,p.MEDIA+logo) if logo else p.surface(PAD,y+(h-tile)//2,tile,tile,'tile100.png',P('tint'),28)+mark)+
        p.label(x,y+24,w-x-300,64,P('name'),'p_body')+
        p.image(x,y+106,22,22,p.MEDIA+'dot.png',GREEN,'<visible>%s</visible>'%signed)+
        p.label(x+34,y+88,w-x-334,56,P('text'),'p_foot',GREEN,'left','<visible>%s</visible>'%signed)+
@@ -836,7 +837,7 @@ def simkl_page(p):
           p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%on('off'))+'</control></control></control>')
  ct=160;cx=PAD+ct+38;C=lambda k:'$INFO[Window().Property(card.%s)]'%k
  card=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,ct+2*PAD)+p.image(S,0,w,ct+2*PAD,M+'white.png',p.SURFACE,border=43)+
-       '<control type="group"><left>%d</left>'%S+p.surface(PAD,PAD,ct,ct,'tile100.png','FFD1D1D6',28)+p.label(PAD,PAD,ct,ct,'[B]S[/B]','p_title','FF000000','center','<scroll>false</scroll>')+
+       '<control type="group"><left>%d</left>'%S+p.image(PAD,PAD,ct,ct,M+'brand_simkl.png')+
        p.label(cx,PAD+30,w-cx-PAD,64,C('name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+
        p.label(cx,PAD+30+64,w-cx-PAD,48,C('line'),'p_foot',GREEN,'left','<scroll>false</scroll>')+'</control></control>')
  body=card+spacer(40)+section(p,'Watch history')+row(1)+spacer(GAP-30)+section(p,'Sync')+''.join(row(n) for n in range(2,6))+spacer(GAP-30)+''.join(row(n) for n in (6,7))+spacer(160)

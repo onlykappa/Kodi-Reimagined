@@ -4,3 +4,4 @@ alldebrid.png  - github.com/alldebrid avatar (48 px original, upscaled; the site
 torbox.png     - torbox.app/apple-touch-icon.png (180 px)
 realdebrid.png - fcdn.real-debrid.com/0840/favicons/apple-touch-icon-180x180.png (180 px)
 premiumize.png - premiumize.me/apple-touch-icon.png (180 px)
+simkl.png      - simkl.com/apple-touch-icon.png (192 px; black tile with cut-out S, shown on white)

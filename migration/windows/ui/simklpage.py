@@ -68,8 +68,7 @@ def _card():
     C = lambda k: '$INFO[Window().Property(card.%s)]' % k
     return ('<control type="group"><width>%d</width><height>%d</height>' % (W, h) +
             p.surface(0, 0, W, h, 'round_s.png', p.SURFACE, 26) +
-            p.surface(PAD, PAD, tile, tile, 'tile84.png', 'FFD1D1D6', 18) +
-            p.label(PAD, PAD, tile, tile, '[B]S[/B]', 'wd_title', 'FF000000', 'center', '<aligny>center</aligny><scroll>false</scroll>') +
+            p.image(PAD, PAD, tile, tile, p.MEDIA + 'brand_simkl.png') +
             p.label(x, PAD + 6, W - x - PAD, 42, C('name'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(x, PAD + 50, W - x - PAD, 30, C('line'), 'wd_caption', GREEN, 'left', '<scroll>false</scroll>') +
             '</control>')
