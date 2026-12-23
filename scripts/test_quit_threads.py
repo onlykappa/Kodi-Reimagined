@@ -131,5 +131,20 @@ class QuitGuard(unittest.TestCase):
             quit_guard.next_job = real_next
 
 
+class WaitPlace(unittest.TestCase):
+    """Beta 2: three threads called Thread-N held up the quit and the log said only selectors.py:314; it now also names the add-on file that started the wait."""
+
+    def test_the_log_names_the_add_on_file_behind_a_standard_library_wait(self):
+        import service
+        code = compile('\n\n\ndef inner(f):\n    return f()\n\ndef outer(f):\n    return inner(f)\n', '/x/addons/service.kodi.windows.bootstrap/drive_proxy.py', 'exec')
+        scope = {}
+        exec(code, scope)
+        found = []
+        scope['outer'](lambda: found.append(service.wait_place(sys._getframe())))
+        self.assertTrue(found[0].startswith('test_quit_threads.py:'))          # the innermost line comes first
+        self.assertIn('drive_proxy.py:5', found[0])                              # inner() in the add-on's file
+        self.assertIn('drive_proxy.py:8', found[0])                              # and outer()
+
+
 if __name__ == '__main__':
     unittest.main()

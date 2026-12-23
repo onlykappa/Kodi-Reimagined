@@ -899,6 +899,21 @@ def guard_command(pid, seconds=EXIT_LIMIT):
     return 'cmd /c ping -n %d 127.0.0.1 >nul & taskkill /F /T /PID %d' % (seconds + 1, pid)
 
 
+def wait_place(frame, own=2):
+    """Where a thread waits, for the exit log: 'selectors.py:314 < drive_proxy.py:1012'. The first is the innermost line (often the standard library); after it come the
+    nearest `own` frames from an add-on folder, which say whose thread it is (beta 2: three threads named Thread-N were waited on at quit and the log could not say which)."""
+    import os
+    mine = []
+    here = frame
+    while here is not None and len(mine) < own:
+        path = here.f_code.co_filename.replace('\\', '/').lower()
+        if '/addons/' in path:
+            mine.append('%s:%d' % (os.path.basename(here.f_code.co_filename), here.f_lineno))
+        here = here.f_back
+    first = '%s:%d' % (os.path.basename(frame.f_code.co_filename), frame.f_lineno)
+    return first + (' < ' + ' < '.join(m for m in mine if m != first) if [m for m in mine if m != first] else '')
+
+
 def exit_guard(xbmc, monitor, popen=None, pid=None):
     """PC logs: Kodi hung once after "Application stopped" and another exit took 15 s (PC build 96), and package #98's own probe saw Kodi still running 45 s after Application.Quit. Every
     loop of ours ends at once when Kodi starts closing (monitor.abortRequested / waitForAbort) and no thread of ours is joined at exit, but other add-ons' scripts are not ours. So when
@@ -929,9 +944,9 @@ def exit_guard(xbmc, monitor, popen=None, pid=None):
                 try:   # #122: 11 threads were alive at 3 s and their names were cut off; say where each one waits (file:line:function, no data)
                     import sys
                     frames = sys._current_frames()
-                    where = sorted('%s@%s:%d' % (t.name, os.path.basename(frames[t.ident].f_code.co_filename), frames[t.ident].f_lineno) for t in _t.enumerate()
+                    where = sorted('%s@%s' % (t.name, wait_place(frames[t.ident])) for t in _t.enumerate()
                                    if t.ident in frames and t is not _t.current_thread() and not t.name.startswith('Dummy'))
-                    xbmc.log('Kodi Windows exit waiting: ' + ' | '.join(where)[:1500], xbmc.LOGINFO)
+                    xbmc.log('Kodi Windows exit waiting: ' + ' | '.join(where)[:2500], xbmc.LOGINFO)
                 except Exception:
                     pass
             for delay in (2, 3):
