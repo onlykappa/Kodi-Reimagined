@@ -43,6 +43,8 @@ CH = R2_OFF + capsule.BT_H + 42                 # .pop padding 14 at the foot
 CY = (H - CH) // 2
 EY, KY = CY + EY_OFF, CY + KY_OFF
 SEARCHING = 'String.Contains(Control.GetLabel(%d),Search)' % HEADING
+FIRST_LETTER = 120                      # q: the keyboard always opens here (beta 1: it opened on Paste one time and on q another)
+SHOWN = 'Control.IsVisible(%d)' % 310   # Kodi hides 310 unless the text is hidden; it stays enabled, so IsEnabled drew an empty oval (beta 1)
 
 
 def key_id(r, c):
@@ -56,15 +58,16 @@ def _ring(ident, x, y, w, h, texture='round_s.png', border=0):
 def _key(r, c):
     ident = key_id(r, c)
     x, y = KEYS_X + c * (KEY_W + GAP), KY + r * (KEY_H + GAP)
-    up = key_id(r - 1, c) if r else EDIT
+    up = key_id(r - 1, c) if r else ident     # the text box takes no focus (beta 1: it glowed blue); Show is above the right-hand keys when shown
     down = key_id(r + 1, c) if r < 3 else (SHIFT if c < 3 else SYMBOLS if c < 7 else SPACE)   # the key above each button
     left = key_id(r, c - 1) if c else ident
     right = key_id(r, c + 1) if c < 9 else ident
     return ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_action</font><textcolor>%s</textcolor>'
             '<focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny>'
             '<texturefocus border="%d">%sfocus_row.png</texturefocus><texturenofocus border="%d" colordiffuse="FF2C2C2E">%sround_s.png</texturenofocus>'
-            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>'
-            % (ident, x, y, KEY_W, KEY_H, p.WHITE, p.WHITE, CARD_R, p.MEDIA, CARD_R, p.MEDIA, up, down, left, right))
+            '%s<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>'
+            % (ident, x, y, KEY_W, KEY_H, p.WHITE, p.WHITE, CARD_R, p.MEDIA, CARD_R, p.MEDIA,
+               '<onup condition="%s">%d</onup>' % (SHOWN, SHOW) if r == 0 and c >= 7 else '', up, down, left, right))
 
 
 def _pill(ident, x, y, w, text, fill, ink, up, down, left, right, kind='button', clicks=()):
@@ -85,14 +88,19 @@ def window():
     sub = p.label(CX + 40, CY + 90, CW - 80, 44, 'Type it, or paste what you copied.', 'wd_body', p.GREY, 'center', '<visible>!%s</visible>' % SEARCHING)
     show_w = 150
     field_w = INNER - show_w - 20
-    edit = (p.surface(KX, EY, INNER, ENTRY_H, 'round_s.png', 'FF2C2C2E', CARD_R) + _ring(EDIT, KX, EY, field_w, ENTRY_H, 'round_s.png', CARD_R) +
+    # The text box shows what is typed and never keeps the focus: Kodi's keyboard hands a PC keyboard's typing and Paste to it whatever has the focus, and
+    # if Kodi puts the focus there it goes straight on to q. No ring (beta 1: the box glowed bright blue).
+    edit = (p.surface(KX, EY, INNER, ENTRY_H, 'round_s.png', 'FF2C2C2E', CARD_R) +
             '<control type="edit" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_action</font><textcolor>%s</textcolor>'
             '<focusedcolor>%s</focusedcolor><textoffsetx>30</textoffsetx><aligny>center</aligny><texturefocus /><texturenofocus />'
-            '<ondown>%d</ondown><onup>%d</onup><onleft>%d</onleft><onright>%d</onright></control>'
-            % (EDIT, KX, EY, field_w, ENTRY_H, p.WHITE, p.WHITE, key_id(0, 0), EDIT, EDIT, SHOW) +
-            # Show, for hidden text: Kodi enables 310 only then
-            '<control type="group"><visible>Control.IsEnabled(%d)</visible>%s</control>' % (SHOW, _pill(SHOW, KX + INNER - show_w, EY, show_w, 'Show', capsule.GREY, p.WHITE,
-                                                                                                           SHOW, key_id(0, 9), EDIT, SHOW)))
+            '<onfocus>SetFocus(%d)</onfocus><ondown>%d</ondown><onup>%d</onup><onleft>%d</onleft><onright>%d</onright></control>'
+            % (EDIT, KX, EY, field_w, ENTRY_H, p.WHITE, p.WHITE, FIRST_LETTER, FIRST_LETTER, FIRST_LETTER, FIRST_LETTER, FIRST_LETTER) +
+            # Show, for hidden text only: its capsule is drawn while Kodi shows 310, and the button itself stays outside any group so Kodi can show it
+            capsule.button(SHOW, KX + INNER - show_w, EY, show_w, capsule.BT_H, capsule.GREY, '<visible>%s</visible>' % SHOWN) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>[B]Show[/B]</label><font>%s</font>'
+            '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny><texturefocus /><texturenofocus />'
+            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>'
+            % (SHOW, KX + INNER - show_w, EY, show_w, capsule.BT_H, capsule.FONT, p.WHITE, p.WHITE, SHOW, key_id(0, 9), SHOW, SHOW))
     keys = ''.join(_key(r, c) for r in range(4) for c in range(10))
     r1, r2 = CY + R1_OFF, CY + R2_OFF
     (a, b, c), w3 = capsule.split(INNER, 3)          # board: Shift, @ _ #, Space in one row of equal buttons
@@ -100,7 +108,7 @@ def window():
     tools = (_pill(SHIFT, KX + a, r1, w3, '⇧ Shift', capsule.GREY, p.WHITE, key_id(3, 1), PASTE, SHIFT, SYMBOLS, 'radiobutton') +
              _pill(SYMBOLS, KX + b, r1, w3, '@ _ #', capsule.GREY, p.WHITE, key_id(3, 5), DELETE, SHIFT, SPACE, 'radiobutton') +
              _pill(SPACE, KX + c, r1, w3, 'Space', capsule.GREY, p.WHITE, key_id(3, 8), DONE, SYMBOLS, SPACE) +
-             _pill(PASTE, KX + d, r2, w4, 'Paste', capsule.GREY, p.WHITE, SHIFT, PASTE, PASTE, DELETE, clicks=('SetFocus(%d)' % EDIT, 'Action(Paste)')) +
+             _pill(PASTE, KX + d, r2, w4, 'Paste', capsule.GREY, p.WHITE, SHIFT, PASTE, PASTE, DELETE, clicks=('Action(Paste)',)) +
              _pill(DELETE, KX + e, r2, w4, 'Delete', capsule.GREY, p.WHITE, SYMBOLS, DELETE, PASTE, DONE) +
              _pill(DONE, KX + f, r2, w4, '', p.WHITE, 'FF000000', SPACE, DONE, DELETE, CLOSE) +
              capsule.words(KX + f, r2, w4, capsule.BT_H, 'Search', 'FF000000', '<visible>%s</visible>' % SEARCHING) +
@@ -110,7 +118,7 @@ def window():
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol>'
             '<animation effect="fade" start="0" end="100" time="140">WindowOpen</animation><animation effect="fade" start="100" end="0" time="100">WindowClose</animation>'
             '<controls>%s<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s%s%s%s%s%s</control></controls></window>\n'
-            % (PASTE, dim, W, H, card, heading, sub, edit, keys, tools))   # the card in the middle of a taller screen (16:10, 3:2)
+            % (FIRST_LETTER, dim, W, H, card, heading, sub, edit, keys, tools))   # the card in the middle of a taller screen (16:10, 3:2)
 
 
 def install(skin):

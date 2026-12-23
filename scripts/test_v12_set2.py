@@ -784,6 +784,79 @@ class StoreSearchField(unittest.TestCase):
         self.assertFalse(shown('addons://outdated/'))
 
 
+class KeyboardBetaOne(unittest.TestCase):
+    """Sir on the 1.2 beta 1 keyboard: it opened on Paste one time and on q another, an empty grey oval sat right of the text, the text box took the focus and
+    glowed blue, and from the Add-ons home it opened over My add-ons."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = load('v12_kb_beta1', 'migration/windows/ui/keyboard12.py')
+        cls.text = cls.ui.window()
+        cls.root = ET.fromstring(cls.text.split('\n', 2)[2])
+
+    def control(self, ident):
+        return next(c for c in self.root.iter('control') if c.get('id') == str(ident))
+
+    def test_it_always_opens_on_the_first_letter(self):
+        default = self.root.find('defaultcontrol')
+        self.assertEqual((default.text, default.get('always')), ('120', 'true'))
+        self.assertEqual(self.control(120).get('type'), 'button')
+
+    def test_the_text_box_never_keeps_the_focus_and_has_no_ring(self):
+        edit = self.control(self.ui.EDIT)
+        self.assertEqual(edit.findtext('onfocus'), 'SetFocus(120)')
+        self.assertNotIn('Control.HasFocus(%d)' % self.ui.EDIT, self.text)
+        for ident in range(100, 110):
+            self.assertNotIn(self.control(ident).findtext('onup'), (str(self.ui.EDIT),))
+        paste = self.control(self.ui.PASTE)
+        self.assertEqual([c.text for c in paste.findall('onclick')], ['Action(Paste)'])     # Kodi's keyboard hands Paste to the text box itself
+
+    def test_show_is_drawn_only_while_kodi_shows_it(self):
+        self.assertNotIn('Control.IsEnabled(310)', self.text)
+        parents = {c: pp for pp in self.root.iter() for c in pp}
+        show = self.control(310)
+        node = show
+        while node in parents:                                                            # in no group with a condition, so Kodi alone decides whether it shows
+            node = parents[node]
+            self.assertIsNone(node.find('visible'))
+        capsules = [c for c in self.root.iter('control') if c.get('type') == 'image' and 'pill_90' in (c.findtext('texture') or '')
+                    and c.findtext('left') == show.findtext('left') and c.findtext('top') == show.findtext('top')]
+        self.assertTrue(capsules)
+        self.assertTrue(all('Control.IsVisible(310)' in (c.findtext('visible') or '') for c in capsules))
+
+    def test_search_from_the_add_ons_home_asks_before_my_add_ons_opens(self):
+        events = []
+
+        class Window(object):
+            def __init__(self, *args):
+                events.append('window')
+
+            def doModal(self):
+                events.append('modal %s %s' % (self.mode, self.query))
+
+        answers = []
+
+        class Dialog(object):
+            def input(self, *args):
+                events.append('keyboard')
+                return answers.pop(0)
+        fake = {'xbmc': types.ModuleType('xbmc'), 'xbmcgui': types.ModuleType('xbmcgui'), 'xbmcaddon': types.ModuleType('xbmcaddon')}
+        fake['xbmcgui'].WindowXML, fake['xbmcgui'].Dialog = Window, Dialog
+        fake['xbmcaddon'].Addon = lambda *a: types.SimpleNamespace(getAddonInfo=lambda key: '')
+        script = load('v12_kb_addons_list', 'migration/windows/service.kodi.windows.bootstrap/addons_list.py')
+        with mock.patch.dict('sys.modules', fake):
+            answers.append('')
+            script.show('search')
+            self.assertEqual(events, ['keyboard'])                                         # Close: back on the Add-ons home, no My add-ons
+            del events[:]
+            answers.append(' tmdb ')
+            script.show('search')
+            self.assertEqual(events, ['keyboard', 'window', 'modal search tmdb'])
+            del events[:]
+            script.show('list')
+            self.assertEqual(events, ['window', 'modal list '])
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 

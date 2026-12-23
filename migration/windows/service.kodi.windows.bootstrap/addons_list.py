@@ -49,7 +49,7 @@ def show(mode='list'):
             if not self.ready:
                 self.ready = True
                 self.reload()
-                if self.mode == 'search' and not self.ask():
+                if self.mode == 'search' and not self.query and not self.ask():
                     self.close()
                     return
                 self.show_mode(first=True)
@@ -186,8 +186,16 @@ def show(mode='list'):
                 target.selectItem(min(position, target.size() - 1))
                 self.setFocusId(control)
 
+    query = ''
+    if mode == 'search':
+        # beta 1: the keyboard opened over My add-ons. From the Add-ons home it is asked here, before this page opens, so it shows over the page it was
+        # called from, and Close leaves you there
+        query = (xbmcgui.Dialog().input('Search add-ons', '') or '').strip()
+        if not query:
+            return
     path = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
     page = Page('IOSAddonsList.xml', path, 'Default', '1080i')
     page.mode = mode
+    page.query = query
     page.doModal()
     del page
