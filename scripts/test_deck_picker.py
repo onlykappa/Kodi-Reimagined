@@ -446,4 +446,36 @@ class SheetLoadsOnWindows(unittest.TestCase):
   self.assertNotIn('from kodi_six import',(ROOT/'migration/deck-picker/deck_picker.py').read_text(encoding='utf-8'))
 
 
+class WindowsQualityCard(unittest.TestCase):
+ def groups(self):
+  parsed=dp.parse_all(ITEMS);keys,groups=dp.group_by_quality([p for p in parsed])
+  return keys,groups
+
+ def test_on_windows_the_quality_step_uses_the_pc_card_never_the_phone_sheet_or_the_select_box(self):
+  keys,groups=self.groups()
+  dp.QUALITY_LIST['keys'],dp.QUALITY_LIST['groups']=keys,groups
+  seen={}
+  def card(k,g,title=u'',total=0):seen['called']=(list(k),title);return 0
+  def boom(*a,**k):raise AssertionError('the phone sheet or the stock select box was used on Windows')
+  fake=types.ModuleType('kodi_six');fake.xbmcgui=types.SimpleNamespace(Dialog=boom,ListItem=boom)
+  with mock.patch.object(dp.os,'name','nt'),mock.patch.object(dp,'choose_quality_windows',card),mock.patch.object(dp,'_sheet',boom),mock.patch.dict(sys.modules,{'kodi_six':fake,'xbmcgui':fake.xbmcgui}):
+   self.assertEqual(dp.choose_quality(['a','b'],'Charade',9),0)
+  self.assertEqual(seen['called'][1],'Charade')
+
+ def test_if_the_card_cannot_open_windows_takes_the_best_quality_not_a_stock_box(self):
+  keys,groups=self.groups()
+  dp.QUALITY_LIST['keys'],dp.QUALITY_LIST['groups']=keys,groups
+  def broken(*a,**k):raise RuntimeError('no window')
+  def boom(*a,**k):raise AssertionError('stock box')
+  with mock.patch.object(dp.os,'name','nt'),mock.patch.object(dp,'choose_quality_windows',broken),mock.patch.object(dp,'_sheet',boom):
+   self.assertEqual(dp.choose_quality(['a'],'t',1),0)
+
+ def test_the_four_boxes_are_fixed_and_the_best_quality_carries_best_fit(self):
+  cards=dp._windows_cards(['1080p','720p','480p'],{'1080p':[{'size':2.5}],'720p':[{'size':1.2}],'480p':[{'size':0.7}]})
+  self.assertEqual([c['key'] for c in cards],['4k','1080p','720p','sd'])
+  self.assertEqual([c['found'] for c in cards],[False,True,True,True])
+  self.assertEqual([c['tag'] for c in cards],['','BEST FIT','',''])
+  self.assertEqual(cards[3]['line'],'Smallest');self.assertEqual(cards[1]['size'],'2.5 GB')
+
+
 if __name__=='__main__':unittest.main()

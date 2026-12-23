@@ -23,6 +23,7 @@ when some were hidden, and a "N hidden (wrong title/year)" row reveals the other
 """
 import os
 import re
+import sys
 
 TOP_N = 5
 DOT = u'  \u2022  '
@@ -585,7 +586,74 @@ def _log_sheet_failure(what):
         pass
 
 
+QUALITY_LIST = {'keys': None, 'groups': None}
+WIN_BUCKET = {'4k': '4k', '1440p': '1080p', '1080p': '1080p', '720p': '720p', '480p': 'sd', 'sd': 'sd'}
+
+
+def _windows_cards(keys, groups):
+    """The four fixed boxes (4K, 1080p, 720p, SD) of the PC quality card from this list's qualities: what is found, the smallest size of the best-seeded copy, BEST FIT on the first quality."""
+    best = {}
+    for number, key in enumerate(keys):
+        bucket = WIN_BUCKET.get(key, 'sd')
+        if bucket not in best:
+            best[bucket] = (number, groups[key])
+    top = min((number for number, _ in best.values()), default=-1)
+    cards, found = [], [b for b in ('4k', '1080p', '720p', 'sd') if b in best]
+    for bucket in ('4k', '1080p', '720p', 'sd'):
+        items = best.get(bucket, (None, []))[1]
+        card = {'key': bucket, 'label': {'4k': '4K', '1080p': '1080p', '720p': '720p', 'sd': 'SD'}[bucket], 'found': bool(items), 'size': '', 'tag': '', 'kind': '',
+                'line': '', 'top': False, 'seeders': '', 'tone': ''}
+        if items:
+            sizes = [float(i.get('size') or 0) for i in items if float(i.get('size') or 0) > 0]
+            card['size'] = (u'%.1f GB' % min(sizes)) if sizes and min(sizes) >= 0.1 else ''
+            if best[bucket][0] == top:
+                card['tag'], card['kind'], card['line'], card['top'] = u'BEST FIT', 'best', u'Good fit', True
+            elif bucket == found[-1] and len(found) > 1:
+                card['line'] = u'Smallest'
+        cards.append(card)
+    return cards
+
+
+def choose_quality_windows(keys, groups, title=u'', total=0):
+    """Windows: the approved PC quality card (IOSStreamQuality.xml, boards G, J, K, DEC-102), the same one Stream uses: poster at the left, four boxes at the right. Never choice_sheet and
+    never Kodi's select box. -> index into `keys`, -1 for Cancel/Back, None when the card cannot be shown (the caller then takes the best quality and says so in the log)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import stream_quality
+    cards = _windows_cards(keys, groups)
+    values = {}
+    try:
+        exp = _CONTEXT.get('exp') or {}
+        values = {'type': 'episode' if exp.get('episode') else 'movie', 'title': title, 'tmdb': exp.get('tmdb') or '', 'year': exp.get('year') or '', 'season': exp.get('season') or '', 'episode': exp.get('episode') or ''}
+    except Exception:
+        pass
+    art, meta = {}, ''
+    try:
+        import own_play
+        art, meta = own_play.page_art(values)
+    except Exception:
+        pass
+    verb = 'play' if MODE[0] == u'stream' else 'download'
+    sheet = stream_quality.Sheet(cards, title, stream_quality.sub_line(values), art, meta=meta, verb=verb, kind=values.get('type', ''))
+    answer = sheet.ask()
+    sheet.close()
+    if answer is None:
+        return -1
+    wanted = next((n for n, key in enumerate(keys) if WIN_BUCKET.get(key, 'sd') == answer), None)
+    return wanted if wanted is not None else -1
+
+
 def choose_quality(labels, title=u'', total=0):
+    keys, groups = QUALITY_LIST.get('keys'), QUALITY_LIST.get('groups')
+    if os.name == 'nt' and keys and groups:
+        try:
+            chosen = choose_quality_windows(keys, groups, title, total)
+            if chosen is not None:
+                return _selection_result(chosen)
+        except Exception:
+            _log_sheet_failure('windows quality card')
+        return _selection_result(0)      # the card could not open: the best quality, never Kodi's select box or the phone sheet
     sheet = _sheet()
     if sheet is not None:
         try:
@@ -1441,6 +1509,7 @@ def run(title, items, top_n=TOP_N, expect=None, mode=u'download', fallback=True,
         if len(keys) == 1:
             qi = 0
         else:
+            QUALITY_LIST['keys'], QUALITY_LIST['groups'] = keys, groups      # the PC card is drawn from these, not from the phone's text rows
             choice = choose_quality(labels + [u'Show all %d links' % len(kept)], title, len(kept))
             if choice is None or choice < 0:
                 return -1
