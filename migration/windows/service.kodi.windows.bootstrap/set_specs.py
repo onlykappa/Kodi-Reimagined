@@ -32,8 +32,9 @@ def SK(setting, label, inverted=False, level='basic', help=''):
     return {'kind': 'skin', 'setting': setting, 'label': label, 'inverted': inverted, 'level': level, 'help': help}
 
 
-def A(label, action, value='', level='basic', help=''):
-    return {'kind': 'action', 'label': label, 'action': action, 'value': value, 'level': level, 'help': help}
+def A(label, action, value='', level='basic', help='', source=''):
+    """source: set_values reads the grey value when the page opens ('library', 'where')."""
+    return {'kind': 'action', 'label': label, 'action': action, 'value': value, 'level': level, 'help': help, 'source': source}
 
 
 def SOON(line):
@@ -118,8 +119,8 @@ MEDIA = {
     'sections': [
         ('Library', [
             H('Our library'),
-            A('Library status', 'RunScript(service.kodi.ios.bootstrap,library_status)', help='Shows what is ready, waiting or paused.'),
-            A('Where downloads go', 'RunScript(service.kodi.ios.bootstrap,download_route_page)', help='Where finished downloads are kept.'),
+            A('Library status', 'RunScript(service.kodi.ios.bootstrap,library_status)', help='Shows what is ready, waiting or paused.', source='library'),
+            A('Where downloads go', 'RunScript(service.kodi.ios.bootstrap,download_route_page)', help='Where finished downloads are kept.', source='where'),
             H('Folders'),
             A('Video folders', 'py:folders_video', help='This PC, Google Drive or Premiumize cloud.'),
             A('Music folders', '', 'Coming soon'),

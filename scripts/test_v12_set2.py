@@ -24,6 +24,7 @@ import live_settings
 import set_controls
 import set_page
 import set_specs as specs
+import set_values
 
 
 def load(name, rel):
@@ -449,6 +450,60 @@ class RowLabels(unittest.TestCase):
 
     def test_a_long_info_line_without_a_value_runs_across(self):
         self.assertEqual(self.shown('info', ''), {'$INFO[ListItem.Label]', '$INFO[ListItem.Label2]'})
+
+
+class RowValues(unittest.TestCase):
+    """Beta 1: Library status, Where downloads go and Choose channels had no value. They read the same places as their pages, never the network."""
+
+    def fake(self, **modules):
+        return mock.patch.dict(sys.modules, {k: types.SimpleNamespace(**v) for k, v in modules.items()})
+
+    def setUp(self):
+        patcher = mock.patch.object(set_values, '_ios_lib', lambda: None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_library_status_says_how_many_are_ready(self):
+        index = {'videos': ['x'] * 3}
+        with self.fake(library_index={'load': lambda profile: index, 'counts': lambda i: {'total': 140, 'ready': 130}}):
+            self.assertEqual(set_values.words('library', 'P'), '130 ready')
+        with self.fake(library_index={'load': lambda profile: {}, 'counts': lambda i: {'total': 0, 'ready': 0}}):
+            self.assertEqual(set_values.words('library', 'P'), 'Not checked yet')
+
+    def test_where_downloads_go_names_the_place(self):
+        route = dict(per_type=lambda profile: False, drive_signed=lambda: True, premiumize_signed=lambda profile: False, pc_available=lambda: True,
+                     current=lambda profile, d, pm, pc: 'drive', LABEL={'drive': 'Google Drive', 'pc': 'This PC'})
+        with self.fake(download_route=route):
+            self.assertEqual(set_values.words('where', 'P'), 'Google Drive')
+        with self.fake(download_route=dict(route, per_type=lambda profile: True)):
+            self.assertEqual(set_values.words('where', 'P'), 'Per type')
+
+    def test_choose_channels_counts_from_the_saved_lists_only(self):
+        asked = []
+
+        def fetch(profile, source, request, now, saved_ok=False):
+            asked.append(saved_ok)
+            if source == 'b':
+                raise OSError('nothing saved')
+            return [{'k': n} for n in range(512)]
+        live_tv = dict(sources=lambda profile: ['a', 'b'], fetch=fetch, default_request=None, load=lambda profile: {}, key_of=lambda c: c['k'])
+        live_view = dict(merge=lambda raw, health, now: raw, chosen=lambda profile, chans, area: set(range(34)) | {9999}, settings=lambda profile: {'area': ''})
+        with self.fake(live_tv=live_tv, live_view=live_view):
+            self.assertEqual(set_values.words('channels', 'P'), '34 of 512 shown')
+        self.assertEqual(asked, [True, True])
+
+    def test_a_value_that_cannot_be_read_is_empty(self):
+        logged = []
+        with self.fake(library_index={}):
+            self.assertEqual(set_values.words('library', 'P', logged.append), '')
+        self.assertEqual(len(logged), 1)
+
+    def test_the_rows_ask_for_them(self):
+        media = dict(specs.PAGES['media']['sections'])
+        rows = [r for body in media.values() if isinstance(body, list) for r in body]
+        self.assertEqual({r['label']: r.get('source') for r in rows if r['label'] in ('Library status', 'Where downloads go')},
+                         {'Library status': 'library', 'Where downloads go': 'where'})
+        self.assertIn("set_values.words('channels'", (BOOT / 'live_settings.py').read_text(encoding='utf-8'))
 
 
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')

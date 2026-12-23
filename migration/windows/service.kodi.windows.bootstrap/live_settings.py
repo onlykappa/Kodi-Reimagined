@@ -63,8 +63,9 @@ def state(row):
     lt, lv = _libs()
     kind, where = row['kind'], profile()
     data = lt.load(where)
-    if kind == 'lv_choose':
-        return 'value', False, '', False
+    if kind == 'lv_choose':                               # "34 of 512 shown" (board 3), from the saved lists
+        import set_values
+        return 'value', False, set_values.words('channels', where), False
     if kind == 'lv_set':
         return 'switch', bool(lv.settings(where).get(row['key'])), '', False
     if kind == 'lv_guide':

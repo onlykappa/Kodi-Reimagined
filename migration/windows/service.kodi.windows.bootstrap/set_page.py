@@ -10,6 +10,7 @@ resets only the open section. Up and Down skip the grey headings; Up from the fi
 import json
 
 import buffer_win
+import set_values
 import playontv_ui
 import set_controls as ui
 import set_specs as specs
@@ -225,6 +226,9 @@ def show(key):
                 return 'value', False, 'Ready', False
             if kind == 'info':
                 return 'info', False, row.get('value', ''), False
+            if kind == 'action' and row.get('source'):         # Library status, Where downloads go: read now, as the Reimagined page does
+                ios = PROFILE.replace('service.kodi.windows.bootstrap', 'service.kodi.ios.bootstrap')
+                return 'value', False, set_values.words(row['source'], ios, lambda m: xbmc.log(m, xbmc.LOGWARNING)), False
             if kind == 'h264':
                 count = playontv_ui.h264_count(PROFILE)
                 return ('value', False, '%d TV%s' % (count, '' if count == 1 else 's'), False) if count else None
