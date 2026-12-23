@@ -314,7 +314,7 @@ def install(skin):
     return touched
 
 
-NO_BACK_OK = {'Home.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml', 'VideoOSD.xml', 'VideoFullScreen.xml'}
+NO_BACK_OK = {'IOSWinConfirm.xml', 'Home.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml', 'VideoOSD.xml', 'VideoFullScreen.xml'}
 # first screens with no earlier page, a loader, read-only banners, the player itself (its own Back is on the overlay) and Home (the top level)
 
 

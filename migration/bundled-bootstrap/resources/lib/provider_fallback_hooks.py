@@ -245,7 +245,7 @@ def direct(selected,request,cancel=None):
     try:card.close()
     except Exception:pass
     show('')
-    xbmcgui.Dialog().ok('Streaming from peers','The download engine went to sleep while the app was in the background. Close the app completely and open it again, then try again.')
+    __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Streaming from peers','The download engine went to sleep while the app was in the background. Close the app completely and open it again, then try again.')
    except Exception as _e:__import__('quiet').note('engine asleep card',_e)
    return False
   if getattr(outcome,'kind','') not in (source_contract.CANCELED,source_contract.REFUSED):
@@ -301,7 +301,7 @@ def dispatch(selected,auto=None,cancel=None):
   except (OSError,RuntimeError):
    try:
     import xbmcgui
-    xbmcgui.Dialog().ok('Download','Could not confirm the torrent download. Check Transfers before trying again.')
+    __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok('Download','Could not confirm the torrent download. Check Transfers before trying again.')
    except Exception as _e:__import__('quiet').note('download confirm dialog',_e)
   return True
  return bool(pf.queue_download(selected['candidate'],url,request,auto=auto,cancel=cancel))

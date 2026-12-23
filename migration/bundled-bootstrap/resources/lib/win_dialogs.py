@@ -1,0 +1,97 @@
+"""Windows: the approved confirm and notice card (IOSWinConfirm.xml, board download-4) in place of Kodi's yes/no and OK boxes on the download path.
+
+`wrap(dialog)` returns a stand-in whose yesno() and ok() draw the card on Windows; on any other system, or when the card cannot open, the real dialog is used. Everything else
+(select, multiselect, input ...) goes to the real dialog unchanged. Plain Python 3.8; xbmcgui is imported when a card opens.
+"""
+import os
+
+WINDOW = 'IOSWinConfirm.xml'
+UPPER, LOWER = 9801, 9802
+BACK_KEYS = (9, 10, 92, 110, 216, 247, 257, 275, 61467, 61448)
+
+
+def size_of(text):
+    """s, m or l: how many lines of body the card must hold (about 46 characters a line)."""
+    n = len(text or '')
+    return 's' if n <= 92 else 'm' if n <= 184 else 'l'
+
+
+def card(heading, body, upper, lower='', start=None):
+    """Show the card. -> 0 for the upper button, 1 for the lower, -1 for Back / Escape. A notice (no lower button) answers 0 for both."""
+    import xbmcgui
+    result = {'value': -1}
+    two = bool(lower)
+    first = UPPER if start == 0 or not two else LOWER      # a question starts on the safe (lower) button, a notice on OK, a retry on its upper button
+
+    class Card(xbmcgui.WindowXMLDialog):
+        def onInit(self):
+            for key, value in (('Confirm.title', heading), ('Confirm.body', body), ('Confirm.b1', upper), ('Confirm.b2', lower), ('Confirm.size', size_of(body))):
+                self.setProperty(key, value or '')
+            try:
+                self.setFocusId(first)
+            except Exception:
+                pass
+
+        def onClick(self, control):
+            if control == UPPER:
+                result['value'] = 0
+                self.close()
+            elif control == LOWER:
+                result['value'] = 1
+                self.close()
+
+        def onAction(self, action):
+            if action.getId() in BACK_KEYS:
+                result['value'] = 1 if two else 0
+                self.close()
+
+    import xbmcaddon
+    home = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
+    Card(WINDOW, home, 'Default', '1080i').doModal()
+    return result['value']
+
+
+class Dialog(object):
+    """Stands in for xbmcgui.Dialog(): yesno() and ok() are the card on Windows."""
+    def __init__(self, real):
+        self._real = real
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def yesno(self, heading, message, nolabel='No', yeslabel='Yes', *args, **kwargs):
+        try:
+            answer = card(heading, message, yeslabel, nolabel)
+        except Exception:
+            _log('yesno')
+            return self._real.yesno(heading, message, nolabel=nolabel, yeslabel=yeslabel)
+        return answer == 0
+
+    def ok(self, heading, message, *args, **kwargs):
+        try:
+            card(heading, message, 'OK')
+        except Exception:
+            _log('ok')
+            return self._real.ok(heading, message)
+        return True
+
+    def retry(self, heading, message, again='Try again', close='Close'):
+        """A problem trying again can help (new): True for Try again."""
+        try:
+            return card(heading, message, again, close, start=0) == 0
+        except Exception:
+            _log('retry')
+            return False
+
+
+def _log(what):
+    try:
+        import traceback
+        import xbmc
+        xbmc.log('Kodi iOS confirm card (%s) failed, Kodi\'s box used: %s' % (what, traceback.format_exc().replace('\n', ' | ')[-600:]), xbmc.LOGWARNING)
+    except Exception:
+        pass
+
+
+def wrap(dialog):
+    return Dialog(dialog) if os.name == 'nt' else dialog

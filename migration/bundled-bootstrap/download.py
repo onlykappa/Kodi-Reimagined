@@ -31,7 +31,8 @@ def run():
   values.setdefault('title',(tag.getTVShowTitle() if kind in ('episode','season','tvshow') else '') or tag.getTitle())
   values.setdefault('year',str(tag.getYear() or ''))
  else:kind=args.get('kind','')
- dialog=xbmcgui.Dialog()
+ import win_dialogs
+ dialog=win_dialogs.wrap(xbmcgui.Dialog())      # Windows: the approved confirm and notice card for yesno() and ok() (board download-4)
  import busy_hold
  def waiting(on):
   """The loading circle stays until the episode list (or the engine) is ready: the watchdog that closes a circle nobody lowers (busy_watchdog.py) leaves it alone while this holds it (owner, 2026-11-30)."""
@@ -282,10 +283,15 @@ def rest_of_season(xbmc,xbmcgui,dialog,home,title,season,numbers,owned,start_epi
 def main():
  # Owner (build-127): after picking episodes nothing happened. Every step is logged and a failure is shown, never
  # a silent stop.
- import traceback,xbmc,xbmcgui
- try:run()
- except Exception as error:
-  xbmc.log('Kodi iOS download failed: %s\n%s'%(error,traceback.format_exc()),xbmc.LOGERROR)
-  xbmcgui.Dialog().ok('Download','Download could not start: %s'%error)
+ import traceback,xbmc,xbmcgui,win_dialogs
+ for attempt in (1,2):
+  try:run();return
+  except Exception as error:
+   xbmc.log('Kodi iOS download failed: %s\n%s'%(error,traceback.format_exc()),xbmc.LOGERROR)
+   dialog=win_dialogs.wrap(xbmcgui.Dialog())
+   if hasattr(dialog,'retry'):      # Windows (board download-4, screen 3): Try again is offered once
+    if attempt==1 and dialog.retry('Download','Download could not start. Check your internet and try again.'):continue
+    return
+   dialog.ok('Download','Download could not start: %s'%error);return
 
 if __name__=='__main__':main()
