@@ -14,6 +14,17 @@ WORKERS = 2        # streams read at once (the page's own check also uses 2)
 FILE = 'sports-source-checks.json'
 
 
+def _quit_guard():
+    """quit_guard.py beside this file (also when this module is loaded by its path, as the host tests do)."""
+    try:
+        import quit_guard
+    except ImportError:
+        import sys
+        sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+        import quit_guard
+    return quit_guard
+
+
 def wanted(sources, saved, clock, probe, check):
     """The checkable sources that have no fresh saved result yet."""
     out = []
@@ -58,12 +69,20 @@ class Measurer:
         import sports_source_check as check
         import sports_source_probe as probe
         path = os.path.join(self.xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap'), FILE)
+        quit_guard = _quit_guard()
         while True:
-            game_id = self.jobs.get()
+            game_id = quit_guard.next_job(self.jobs)     # never a wait without a time limit: Kodi could not close while it hung here (1.2 beta 1)
+            if game_id is None:
+                return
             self.queued.discard(game_id)
             try:
+                stop_now = False
                 while self.busy():            # not while the person uses the screen, a video plays or Sports is closed: wait, then go on
-                    time.sleep(2)
+                    if quit_guard.pause(2):
+                        stop_now = True
+                        break
+                if stop_now:
+                    return
                 game = self.get_provider().game(game_id) or {}
                 sources = game.get('sources') or []
                 if not sources:
@@ -74,7 +93,7 @@ class Measurer:
 
                 def watch():
                     while not done.wait(1):
-                        if self.busy():
+                        if self.busy() or quit_guard.stopping():     # Kodi closing stops the measuring too
                             stop.set()
                             return
                 threading.Thread(target=watch, name='kodi-windows-sports-measure-watch', daemon=True).start()

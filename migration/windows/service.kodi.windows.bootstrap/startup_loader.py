@@ -20,6 +20,17 @@ GRACE = 4                    # seconds the rows get behind the screen before it 
 ROWS_LIMIT, ART_LIMIT = 45, 20     # an offline start must not keep the first-run page waiting for minutes
 
 
+def _quit_guard():
+    """quit_guard.py beside this file (also when this module is loaded by its path, as the host tests do)."""
+    try:
+        import quit_guard
+    except ImportError:
+        import sys
+        sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+        import quit_guard
+    return quit_guard
+
+
 def wait_until(check, monitor, limit, clock=time.monotonic, pause=0.5):
     """True when check() becomes true; False after `limit` seconds or when Kodi is closing. A failing check counts as not yet."""
     end = clock() + limit
@@ -259,8 +270,12 @@ class DaemonPool(object):
             threading.Thread(target=self._work, name='kodi-windows-photo', daemon=True).start()
 
     def _work(self):
+        quit_guard = _quit_guard()
         while True:
-            job, args = self.jobs.get()
+            item = quit_guard.next_job(self.jobs)      # never a wait without a time limit: Kodi could not close while one hung here (1.2 beta 1)
+            if item is None:
+                return
+            job, args = item
             try:job(*args)
             except Exception:pass
 
