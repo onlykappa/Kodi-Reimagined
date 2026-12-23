@@ -52,5 +52,15 @@ class OwnDownloadsDefault(unittest.TestCase):
         shared=(ROOT/'migration/bundled-bootstrap/resources/lib/settings_page.py').read_text(encoding='utf-8')
         self.assertIn('Downloads (testing)',shared)       # the phone keeps its words
 
+    def test_the_streaming_page_the_pc_draws_says_downloads_not_testing(self):
+        sys.path.insert(0,str(ROOT/'migration/windows/service.kodi.windows.bootstrap'))
+        with mock.patch.dict(sys.modules,{'xbmc':mock.MagicMock(),'xbmcgui':mock.MagicMock(),'xbmcvfs':mock.MagicMock(),'xbmcaddon':mock.MagicMock()}):
+            import switch_pages
+            lib=str(ROOT/'migration/bundled-bootstrap/resources/lib')
+            captions=[c for c,_ in switch_pages.groups('streaming',lib)]
+            notes=' '.join(switch_pages.notes('streaming',lib).values())
+        self.assertIn('Downloads',captions);self.assertNotIn('Downloads (testing)',captions)
+        self.assertIn('Where downloads go',notes);self.assertNotIn('as before. On: the app searches and shows',notes)
+
 
 if __name__=='__main__':unittest.main()

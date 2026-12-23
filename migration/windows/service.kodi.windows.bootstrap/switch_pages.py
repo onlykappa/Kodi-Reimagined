@@ -23,6 +23,17 @@ def _builtins(actions):
     return [a for a in str(actions).split('\x00') if a and not a.startswith(('SetProperty(', 'SetFocus('))]
 
 
+# Version 1.1: on the PC "Download with the app itself" is the normal route (it is what makes Where downloads go govern the Download button), so it is no longer "(testing)" and
+# does not promise Drive. The phone's page keeps its words (settings_page.STREAM); only this PC page is reworded.
+WORDS = {'Downloads (testing)': 'Downloads', 'Tap a quality, it goes to Drive': 'Tap a quality, it saves where you chose',
+         'Off: Elementum finds the download as before. On: the app searches and shows the quality card. Peers still use Elementum.':
+         'On: the app searches, shows the quality card and saves to the place chosen in Where downloads go. Off: Elementum finds the download. Peers still use Elementum.'}
+
+
+def _say(text):
+    return WORDS.get(text, text)
+
+
 def groups(kind, lib=None):
     """[(caption, [row dict, ...]), ...] for a page, in the phone's order."""
     if lib and lib not in sys.path:
@@ -46,7 +57,7 @@ def groups(kind, lib=None):
             elif row[0] == 'value' and row[1][5] and '$' not in str(row[1][5]):
                 made.append({'kind': 'fixed', 'text': row[1][1], 'value': row[1][5]})     # the phone's 'Always on' tabs: shown, nothing to click
         if made:
-            out.append((caption, made))
+            out.append((_say(caption), [dict(r, sub=_say(r['sub'])) if r.get('sub') else r for r in made]))
     return out
 
 
@@ -60,7 +71,7 @@ def notes(kind, lib=None):
         sys.path.insert(0, lib)
     import settings_page as sp
     source = {'tabs': sp.tab_page(True), 'streaming': sp.STREAM, 'badges': sp.BADGES, 'info': sp.INFO, 'controls': sp.OSD, 'views': sp.VIEWS}[kind]
-    return {caption: note for caption, _, note in source if note}
+    return {_say(caption): _say(note) for caption, _, note in source if note}
 
 
 def flat(kind, lib=None):
