@@ -361,6 +361,8 @@ class BetaOneFixes(unittest.TestCase):
                 set_page.value_words(row, {'value': value, 'options': options})
         self.assertEqual(set_page.value_words(row, {'value': 1, 'options': []}), 'One')
         self.assertEqual(set_page.value_words(row, {'value': [], 'options': []}), 'None')
+        shots = {'setting': 'debug.screenshotpath'}                # the folder's own name, never the whole path
+        self.assertEqual([set_page.value_words(shots, {'value': v}) for v in ('D:\\Mine\\Pictures\\', 'D:/Mine/Shots', '')], ['Pictures', 'Shots', 'Not set'])
 
     def test_every_player_row_survives_a_list_value(self):
         for _, body in specs.PAGES['player']['sections']:

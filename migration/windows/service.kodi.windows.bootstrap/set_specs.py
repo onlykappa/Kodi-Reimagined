@@ -246,8 +246,12 @@ SYSTEM = {
             T('Needed for add-ons that are not from the official Kodi store.'),
         ]),
         ('Help and logs', [
+            H('When something goes wrong'),
+            K('debug.showloginfo', 'Record extra details for a bug report', help='Kodi shows small numbers at the top of the screen while this is on. Turn it off when you are done.'),
             A('What happened lately', 'RunScript(service.kodi.windows.bootstrap,events_page)', help='The event log in plain words.'),
             A('System information', 'RunScript(service.kodi.windows.bootstrap,setpage,sysinfo)'),
+            H('Screenshots'),
+            K('debug.screenshotpath', 'Save screenshots to', help='The folder for pictures of the app.'),
         ]),
     ],
 }

@@ -47,6 +47,9 @@ def kodi_settings(kodi):
     return out
 
 
+FOLDER_SETTING = 'debug.screenshotpath'
+
+
 def value_words(row, setting):
     """What the grey value at the right says for a Kodi setting."""
     if setting is None:
@@ -91,6 +94,8 @@ def _value_words(row, setting):
         return 'Not set'
     if isinstance(value, dict):
         return ''
+    if row.get('setting') == FOLDER_SETTING:      # board 7: "Pictures", the folder's own name and never the whole path
+        return str(value).replace('\\', '/').rstrip('/').rsplit('/', 1)[-1]
     return '%s%s' % (value, row.get('unit', ''))
 
 
@@ -454,6 +459,11 @@ def show(key):
                 new = ui.number(row['label'], value, low, high, step, row.get('unit', ''))
                 if new is not None and new != value:
                     self.set_value(row['setting'], new)
+            elif row['setting'] == FOLDER_SETTING:     # a folder Kodi can write to; its own folder window, which wears our look (stdfiles.py)
+                import xbmcgui
+                folder = xbmcgui.Dialog().browse(3, row['label'], 'files', '', False, False, value or '')
+                if folder and folder != value:
+                    self.set_value(row['setting'], folder)
             elif kind == 'string':
                 text = ui.type_text(row['label'], value or '')
                 if text is not None:
