@@ -24,7 +24,7 @@ def line(addon, with_category):
 
 def rows(items, with_category):
     """What each list row shows: (label, properties, icon)."""
-    return [(a['name'], {'line': line(a, with_category), 'state': 'on' if a['enabled'] else 'off', 'update': 'true' if a['update'] else '', 'addonid': a['id'],
+    return [(a['name'], {'line': line(a, with_category), 'state': 'new' if a.get('installed') is False else 'on' if a['enabled'] else 'off', 'update': 'true' if a['update'] else '', 'addonid': a['id'],
                          'folder': a.get('folder', '')}, a['icon'])
             for a in items]
 
@@ -41,7 +41,7 @@ def show(mode='list'):
     import xbmc, xbmcgui, xbmcaddon
 
     class Page(xbmcgui.WindowXML):
-        items, key, query = [], 'all', ''
+        items, key, query, catalog = [], 'all', '', None   # catalog: what the repositories offer, read once on the first search
         started = mode                     # search opened straight from the Add-ons home closes on Back; from My add-ons it goes back to the list
         ready = False
 
@@ -93,8 +93,18 @@ def show(mode='list'):
             self.setProperty('al.empty.line', 'Install one from a repository.')
             self.setProperty('al.empty.button', 'Install from repository')
 
+        def offered(self):
+            """Add-ons in the repositories on this PC that are not installed: a search finds them too (board 1 "Find an add-on by name")."""
+            if self.catalog is None:
+                try:
+                    self.catalog = data.available(xbmc, [a['id'] for a in self.items])
+                except Exception as error:
+                    xbmc.log('[kodi-windows] Add-on search: reading the repositories failed: %r' % (error,), xbmc.LOGWARNING)
+                    self.catalog = []
+            return self.catalog
+
         def fill_results(self):
-            found = data.search(self.items, self.query)
+            found = data.search(self.items, self.query) + data.search(self.offered(), self.query)
             self.fill(RESULTS, rows(found, True), CARD_RESULTS)
             self.setProperty('al.results', results_line(len(found)))
             self.setProperty('al.query', self.query)
@@ -180,6 +190,7 @@ def show(mode='list'):
                 while xbmc.getCondVisibility('Window.IsActive(addonbrowser)') and not xbmc.Monitor().abortRequested():
                     xbmc.sleep(250)
             self.reload()                    # it may have been turned off, updated or removed
+            self.catalog = None              # or installed from the repository list
             self.show_mode()
             target = self.getControl(control)
             if target.size():

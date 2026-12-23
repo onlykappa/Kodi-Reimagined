@@ -915,6 +915,10 @@ class AddonSettingsTitle(unittest.TestCase):
         self.assertNotIn('System.AddonTitle(', page)
         service = (BOOT / 'service.py').read_text(encoding='utf-8')
         self.assertIn("argv[1] == 'addon_settings_title':", service)
+        # Beta 2: xbmc was imported in another branch of main(), so here it was a local read before assignment (UnboundLocalError).
+        branch = service.split("argv[1] == 'addon_settings_title':", 1)[1].split('return', 1)[0]
+        self.assertIn('import xbmc, xbmcgui', branch)
+        self.assertLess(branch.index('import xbmc, xbmcgui'), branch.index('addon_settings_title.run('))
 
 
 class StoreListOnScreen(unittest.TestCase):

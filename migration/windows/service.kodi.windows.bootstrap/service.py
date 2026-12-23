@@ -989,6 +989,7 @@ def main(argv):
         return
     if len(argv) > 1 and argv[1] == 'addon_settings_title':
         import addon_settings_title
+        import xbmc, xbmcgui   # not at the top of main: the subtitle branch imports xbmc too, which made it local here and raised UnboundLocalError (beta 2)
         addon_settings_title.run(xbmc, xbmcgui)   # the add-on settings page's title and icon (board 4; beta 1 read a bare "settings")
         return
     if len(argv) > 1 and argv[1] == 'addons_list':

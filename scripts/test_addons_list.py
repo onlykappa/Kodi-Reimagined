@@ -39,6 +39,11 @@ ADDONS = [('plugin.video.dailymotion_com', 'DailyMotion.com', 'xbmc.python.plugi
           ('resource.language.en_gb', 'English', 'kodi.resource.language', None, True),
           ('script.module.requests', 'requests', 'xbmc.python.module', None, True)]
 SYSTEM = [('xbmc.python', 'Python', 'xbmc.python', None, True)]
+# what the repositories on this PC offer (installed: false); the first one is also installed, so a search must not list it twice
+OFFERED = [('plugin.video.themoviedb.helper', 'TMDb Helper', 'xbmc.python.pluginsource', 'video', True),
+           ('plugin.video.youtube', 'YouTube', 'xbmc.python.pluginsource', 'video', True),
+           ('plugin.audio.3cat', '3Cat', 'xbmc.python.pluginsource', 'audio', True),
+           ('script.module.six', 'six', 'xbmc.python.module', None, True)]
 SYSTEM_IDS = {'xbmc.python'}     # what Kodi's system/addon-manifest.xml names (addons_data.system_from_kodi)
 
 
@@ -64,7 +69,7 @@ class FakeKodi:
                 files = []
             return json.dumps({'result': {'files': [{'file': f, 'filetype': 'directory'} for f in files]}})
         if req['method'] == 'Addons.GetAddons':
-            every = ADDONS + SYSTEM
+            every = OFFERED if params.get('installed') is False else ADDONS + SYSTEM
             if 'content' in params:
                 every = [a for a in every if a[3] == {'video': 'video', 'audio': 'audio', 'executable': 'executable'}[params['content']]]
             if 'type' in params:
@@ -117,6 +122,17 @@ class Data(unittest.TestCase):
         self.assertEqual([a['name'] for a in data.search(self.items, 'TMDB tv')], ['TMDb TV Shows'])
         self.assertEqual(data.search(self.items, '  '), [])
         self.assertEqual(data.search(self.items, 'nothing like this'), [])
+
+    def test_search_also_finds_what_the_repositories_offer(self):
+        # Beta 2 (Sir): "Find an add-on by name" found installed add-ons only ("Nothing found for youtube")
+        offered = data.available(self.kodi, [a['id'] for a in self.items])
+        self.assertEqual([a['id'] for a in offered], ['plugin.audio.3cat', 'plugin.video.youtube'])   # not the installed one, not a library
+        self.assertEqual(offered[1]['folder'], 'addons://all/xbmc.addon.video/')
+        self.assertFalse(offered[1]['installed'])
+        self.assertEqual([a['name'] for a in data.search(offered, 'youtube')], ['YouTube'])
+        self.assertTrue(all(a['installed'] for a in self.items))
+        row = script.rows(data.search(offered, '3cat'), True)[0]
+        self.assertEqual((row[1]['state'], row[1]['line']), ('new', 'Music \u00b7 Version 1.0.2'))
 
     def test_kodi_apis_only(self):
         self.assertEqual(set(self.kodi.calls), {'Addons.GetAddons'})        # JSON-RPC refuses addons:// folders, so only Addons.GetAddons

@@ -67,8 +67,10 @@ def _cat_layout(focused):
 
 
 def _addon_layout(width, focused, owner):
-    on = 'String.IsEqual(ListItem.Property(state),on)'
-    off = '!' + on
+    on = '!String.IsEqual(ListItem.Property(state),off)'      # on, or not installed yet (search results from the repositories): full colour
+    off = 'String.IsEqual(ListItem.Property(state),off)'
+    on_pill = 'String.IsEqual(ListItem.Property(state),on)'
+    new_pill = 'String.IsEqual(ListItem.Property(state),new)'
     out = ''
     if focused:
         out += _ring(width, ROW_H, 'Control.HasFocus(%d)' % owner)
@@ -86,7 +88,8 @@ def _addon_layout(width, focused, owner):
     for colour, cond in ((p.WHITE, on), (p.GREY, off)):
         out += p.label(tx, 20, text_w, 46, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, colour, 'left', '<scroll>false</scroll><visible>%s</visible>' % cond)
     out += p.label(tx, 66, text_w, 40, '$INFO[ListItem.Property(line)]', capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll>')
-    out += p.label(right - 30 - 90, 0, 90, ROW_H, '[B]On[/B]', 'wd_button', GREEN, 'right', '<visible>%s</visible>' % on)
+    out += p.label(right - 30 - 90, 0, 90, ROW_H, '[B]On[/B]', 'wd_button', GREEN, 'right', '<visible>%s</visible>' % on_pill)
+    out += p.label(right - 30 - 230, 0, 230, ROW_H, 'Not installed', 'wd_button', p.GREY, 'right', '<visible>%s</visible>' % new_pill)
     out += p.label(right - 30 - 90, 0, 90, ROW_H, '[B]Off[/B]', 'wd_button', p.GREY, 'right', '<visible>%s</visible>' % off)
     out += p.label(right - 30 - 90 - 30 - 230, 0, 230, ROW_H, '[B]Update ready[/B]', 'wd_button', p.ACCENT, 'right',
                    '<visible>String.IsEqual(ListItem.Property(update),true)</visible>')

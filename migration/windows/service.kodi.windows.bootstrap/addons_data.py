@@ -80,7 +80,29 @@ def addons(kodi, system=()):
             continue
         key = category(a.get('type') or '', contents.get(ident))
         out.append({'id': ident, 'folder': 'addons://user/%s/' % FOLDERS.get(key, 'all'), 'name': a.get('name') or ident, 'version': a.get('version') or '', 'icon': a.get('thumbnail') or '',
-                    'enabled': bool(a.get('enabled')), 'category': key, 'update': ident in waiting})
+                    'enabled': bool(a.get('enabled')), 'category': key, 'update': ident in waiting, 'installed': True})
+    return sorted(out, key=lambda a: (a['name'].lower(), a['id']))
+
+
+def available(kodi, have=()):
+    """Add-ons the repositories on this PC offer that are not installed (Addons.GetAddons with installed: false), same shape as addons() with
+    'installed': False and a folder of Kodi's "all repositories" list. Add-ons the user already has, system add-ons' libraries and the like are left out.
+    Read only on a search (a repository list can hold hundreds, so it is not read for My add-ons)."""
+    have = set(have)
+    found = rpc(kodi, 'Addons.GetAddons', {'installed': False, 'enabled': 'all', 'properties': PROPERTIES}).get('addons') or []
+    contents = {}
+    for kodi_content, key in CONTENT:
+        for a in rpc(kodi, 'Addons.GetAddons', {'installed': False, 'enabled': 'all', 'content': kodi_content}).get('addons') or []:
+            contents.setdefault(a.get('addonid'), key)
+    out, seen = [], set()
+    for a in found:
+        ident = a.get('addonid') or ''
+        if not ident or ident in have or ident in seen or a.get('type') in LIBRARY_TYPES:
+            continue
+        seen.add(ident)
+        key = category(a.get('type') or '', contents.get(ident))
+        out.append({'id': ident, 'folder': 'addons://all/%s/' % FOLDERS.get(key, 'all'), 'name': a.get('name') or ident, 'version': a.get('version') or '',
+                    'icon': a.get('thumbnail') or '', 'enabled': True, 'category': key, 'update': False, 'installed': False})
     return sorted(out, key=lambda a: (a['name'].lower(), a['id']))
 
 
