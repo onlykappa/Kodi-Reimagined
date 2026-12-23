@@ -17,7 +17,7 @@ ITEMS = {
     'debrid': ('Debrid service', 'Which service streams and downloads', 'bolt.png', ORANGE, 'both', ''),
     'streaming': ('Streaming', 'Quality, seasons, next episode', 'film.png', TEAL, 'both', ''),
     'providers': ('Providers', 'Where sources come from', 'tower-broadcast.png', TEAL, 'both', ''),
-    'upscale': ('AI Upscale', 'Sharper new downloads', 'wand-magic-sparkles.png', PURPLE, 'both', 'preparation_conversion'),
+    'upscale': ('AI Upscale', 'Sharper new downloads', 'wand-magic-sparkles.png', PURPLE, 'phone', 'preparation_conversion'),   # Windows: gone (1.2 board 12), kept off by upscale_win.py
     'library_status': ('Library status', 'What is ready, waiting or paused', 'file-waveform.png', PURPLE, 'both', ''),
     'where': ('Where downloads go', 'Google Drive or Premiumize cloud', 'download.png', BLUE, 'both', ''),
     'drive': ('Google Drive', 'Kodi Downloads folder', 'cloud.png', BLUE, 'both', ''),
@@ -76,7 +76,15 @@ def rows(platform='phone', supported=lambda cap: True):
     return out
 
 
-def label(key):
+# Windows names (Version 1.2 board 12, owner 2026-12-23): on the PC the Favourites row only imports a list into Kodi's favourites, so it says so. The search
+# finds it by both names (FOUND_AS). The phone keeps ITEMS' names.
+WINDOWS_LABEL = {'favourites': 'Import favourites list'}
+FOUND_AS = {'favourites': ('Favourites',)}
+
+
+def label(key, platform='phone'):
+    if platform == 'win':
+        return WINDOWS_LABEL.get(key, ITEMS[key][0])
     return ITEMS[key][0]
 
 

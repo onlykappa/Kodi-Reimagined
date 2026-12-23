@@ -1102,6 +1102,76 @@ class AllVersion12Pages(unittest.TestCase):
         text = (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8')
         self.assertLess(text.index('keyboard12.py'), text.index('capsule.py'))
         self.assertLess(text.index("dpad.problems"), text.index("capsule.py"))    # last, so it also covers what the d-pad pass draws
+class ReimaginedOnWindows(unittest.TestCase):
+    """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
+
+    def keys(self, table=None):
+        return [key for _, items in settings.reimagined_rows(table) for key, _, _ in items]
+
+    def test_no_ai_upscale_on_the_pc_but_still_on_the_phone(self):
+        import reimagined_settings as rs
+        every = {k: {'status': 'supported'} for k in settings.NAMES}
+        self.assertNotIn('upscale', self.keys(every))
+        self.assertNotIn('upscale', self.keys())
+        self.assertNotIn('AI Upscale', settings.reimagined_xml())
+        self.assertIn('upscale', dict(rs.rows('phone'))['Watching'])
+
+    def test_favourites_stays_as_import_favourites_list(self):
+        self.assertIn('favourites', self.keys())      # its manager has no other way in on the PC (owner 2026-12-23: keep it, renamed)
+        import reimagined_settings as rs
+        names = [spec[0] for _, items in settings.reimagined_rows() for key, spec, _ in items if key == 'favourites']
+        self.assertEqual(names, ['Import favourites list'])
+        self.assertIn('Import favourites list', settings.reimagined_xml())
+        self.assertEqual(rs.label('favourites'), 'Favourites')                            # the phone keeps its name
+
+    def test_search_finds_it_both_ways_on_the_pc(self):
+        import settings_page
+        import settings_find
+        entries = settings_page.reimagined_entries(True)
+        found = {label: action for label, _, action in entries}
+        self.assertEqual(found['Import favourites list'], found['Favourites'])
+        for words in ('favourites', 'import favourites', 'Favourites list'):
+            hits = [label for label, _, _ in settings_find.search(entries, words)]
+            self.assertIn('Import favourites list', hits, words)
+        self.assertIn('Favourites', [label for label, _, _ in settings_find.search(entries, 'favourites')])
+        phone = [label for label, _, _ in settings_page.reimagined_entries(False)]
+        self.assertIn('Favourites', phone)
+        self.assertNotIn('Import favourites list', phone)
+
+    def test_both_columns_fit_the_page(self):
+        for table in (None, {k: {'status': 'supported'} for k in settings.NAMES}):
+            groups = settings.reimagined_rows(table)
+            for half in (groups[:2], groups[2:]):
+                bottom = settings.LIST_Y + sum(34 + settings.RROW * len(items) + settings.GROUP_GAP for _, items in half) - settings.GROUP_GAP
+                self.assertLessEqual(bottom, settings.PAGE_BOTTOM)
+
+    def test_upscale_values_are_put_off_and_the_rest_kept(self):
+        import upscale_win
+        data = {'default': {'upscale': '4K UHD', 'saturation': 10}, 'shows': {'s': {'upscale': '1080p', 'title': 'S'}},
+                'videos': {'v': {'upscale': 'Off'}}, 'downloads': {'prepare': True, 'size': '4K UHD'}}
+        self.assertTrue(upscale_win.plan(data))
+        self.assertEqual((data['default'], data['shows']['s'], data['downloads']),
+                         ({'upscale': 'Off', 'saturation': 10}, {'upscale': 'Off', 'title': 'S'}, {'prepare': False, 'size': '4K UHD'}))
+        self.assertFalse(upscale_win.plan(data))
+
+    def test_apply_writes_the_shared_picture_file_once(self):
+        import json
+        import picture
+        import upscale_win
+        with tempfile.TemporaryDirectory() as profile:
+            self.assertFalse(upscale_win.apply(profile))           # nothing saved yet: already off, nothing written
+            self.assertFalse(os.path.exists(picture.path(profile)))
+            data = picture.load(profile)
+            data['downloads']['prepare'] = True
+            data['default']['upscale'] = '1440p'
+            picture.save(profile, data)
+            self.assertTrue(upscale_win.apply(profile))
+            with open(picture.path(profile), encoding='utf-8') as handle:
+                saved = json.load(handle)
+            self.assertEqual((saved['default']['upscale'], saved['downloads']['prepare']), ('Off', False))
+
+    def test_the_service_keeps_it_off_at_start(self):
+        self.assertIn('upscale_win.apply(', (BOOT / 'service.py').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

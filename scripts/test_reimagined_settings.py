@@ -2,6 +2,7 @@
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import importlib.util
 from pathlib import Path
 
@@ -25,6 +26,8 @@ def load_windows_settings():
 win = load_windows_settings()
 ALL = {k: {'status': 'supported'} for k in win.NAMES}
 SIGNED = {'alldebrid': True, 'torbox': False, 'realdebrid': True, 'premiumize': True}
+WIN_NAME = {rs.ITEMS[k][0]: name for k, name in rs.WINDOWS_LABEL.items()}   # 1.2 board 12: Favourites is 'Import favourites list' on the PC
+PHONE_ONLY = {rs.label(k) for k, item in rs.ITEMS.items() if item[4] == 'phone'}   # e.g. AI Upscale: gone from the PC (1.2 board 12, owner 2026-12-23)
 
 
 class MoveTable(unittest.TestCase):
@@ -42,16 +45,18 @@ class MoveTable(unittest.TestCase):
                 self.assertNotIn(label, windows)
                 self.assertNotIn(label, phone)
                 continue
-            self.assertIn(label, windows, label)
+            if label not in PHONE_ONLY:
+                self.assertIn(WIN_NAME.get(label, label), windows, label)
             self.assertIn(label, phone, label)
 
     def test_a_row_moved_to_reimagined_is_on_the_page_and_off_settings_home(self):
         home_windows = [r[0] for r in win.right_rows(ALL)]
         home_phone = [r[1] for g in settings_page.ROOT for r in g]
         page = [rs.label(k) for _, keys in rs.rows('win') for k in keys]
+        phone_page = [rs.label(k) for _, keys in rs.rows('phone') for k in keys]
         for label, old, new in rs.MOVES:
             if new == 'reimagined':
-                self.assertIn(label, page, label)
+                self.assertIn(label, phone_page if label in PHONE_ONLY else page, label)
                 self.assertNotIn(label, home_windows, label)
                 self.assertNotIn(label, home_phone, label)
             elif new == 'home':
@@ -66,7 +71,9 @@ class MoveTable(unittest.TestCase):
 
     def test_the_four_groups_and_the_debrid_row_first(self):
         self.assertEqual([h for h, _ in rs.rows('phone')], ['Watching', 'Library & storage', 'App', 'Help'])
-        self.assertEqual(rs.rows('win', lambda cap: True)[0][1][:4], ['debrid', 'streaming', 'providers', 'upscale'])
+        self.assertEqual(rs.rows('win', lambda cap: True)[0][1], ['debrid', 'streaming', 'providers'])        # 1.2 board 12: no AI Upscale on the PC
+        self.assertEqual(rs.rows('phone')[0][1], ['debrid', 'streaming', 'providers', 'upscale'])            # the phone is unchanged
+        self.assertIn('favourites', dict(rs.rows('win'))['App'])     # kept: on the PC its manager has no other way in (asked of the owner)
         self.assertEqual(dict(rs.rows('win'))['Help'], ['export', 'files', 'events', 'info'])
         self.assertIn('recovery', dict(rs.rows('phone'))['Help'])
         self.assertNotIn('recovery', dict(rs.rows('win'))['Help'])
@@ -101,8 +108,12 @@ class Search(unittest.TestCase):
 
     def test_the_search_index_has_them(self):
         labels = [e[0] for e in settings_search.page_entries(settings_page)]
-        for label in ('Streaming', 'Providers', 'Library status', 'AI Upscale', 'Where downloads go', 'Premiumize cloud', 'Debrid service', 'Information'):
+        for label in ('Streaming', 'Providers', 'Library status', 'Where downloads go', 'Premiumize cloud', 'Debrid service', 'Information'):
             self.assertIn(label, labels, label)
+        import os
+        with mock.patch.object(os, 'name', 'posix'):
+            self.assertIn('AI Upscale', [e[0] for e in settings_search.page_entries(settings_page)])     # the phone still finds it
+        self.assertNotIn('AI Upscale', [e[0] for e in settings_page.reimagined_entries(True)])             # the PC does not
 
 
 class Values(unittest.TestCase):

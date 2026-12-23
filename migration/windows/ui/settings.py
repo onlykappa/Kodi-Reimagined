@@ -386,6 +386,7 @@ def reimagined_rows(table=None):
         items = []
         for key in keys:
             label, text, glyph, tint, _, _ = rs.ITEMS[key]
+            label = rs.label(key, 'win')          # 1.2 board 12: 'Import favourites list'
             if key == 'where':
                 text = 'This PC, Google Drive or Premiumize'
             items.append((key, (label, text, rs.WINDOWS_ACTION[key], glyph, tint, ''), rs.VALUE_LABEL.get(key, '')))

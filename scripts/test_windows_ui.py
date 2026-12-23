@@ -780,10 +780,13 @@ class DesktopSettings(unittest.TestCase):
     def test_rows_follow_the_capability_table(self):
         names = lambda t: [row[1][0] for _, items in settings.reimagined_rows(t) for row in items]
         table = {k: {'status': 'supported'} for k in settings.NAMES}
-        self.assertIn('AI Upscale', names(table))
+        self.assertIn('Notifications', names(table))
+        self.assertNotIn('AI Upscale', names(table))     # 1.2 board 12 (owner 2026-12-23): never on the PC, even with a converter
         self.assertEqual(settings.note(table), '')
+        table['notifications_when_closed'] = {'status': 'unsupported'}
+        self.assertNotIn('Notifications', names(table))
+        table['notifications_when_closed'] = {'status': 'supported'}
         table['preparation_conversion'] = {'status': 'unsupported'}
-        self.assertNotIn('AI Upscale', names(table))
         self.assertEqual(settings.note(table), 'Not on Windows: AI upscale and the converter.')
 
     def test_real_table_drops_iphone_only_rows_and_ids_are_unique(self):

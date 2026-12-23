@@ -466,7 +466,10 @@ def reimagined_entries(windows=False):
  import reimagined_settings as rs,settings_find
  out=[]
  for heading,keys in rs.rows('win' if windows else 'phone'):
-  for key in keys:out.append((rs.label(key),settings_find.crumb(rs.TITLE,heading),rs.WINDOWS_ACTION[key] if windows else REIMAGINED_ACTION[key]))
+  for key in keys:
+   where,action=settings_find.crumb(rs.TITLE,heading),rs.WINDOWS_ACTION[key] if windows else REIMAGINED_ACTION[key]
+   out.append((rs.label(key,'win' if windows else 'phone'),where,action))
+   if windows:out+=[(name,where,action) for name in rs.FOUND_AS.get(key,())]   # Windows 1.2 board 12: 'Import favourites list' is found as Favourites too
  return out
 
 def library_list(p):

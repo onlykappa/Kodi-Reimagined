@@ -402,6 +402,11 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             buffer_win.apply(xbmc, str(profile / 'addon_data/service.kodi.windows.bootstrap'), log)   # 96 MB at 10x, never over a choice the person made (Version 1.2)
         except Exception as error:
             log('[kodi-windows] buffering not set: %s' % type(error).__name__)
+        try:
+            import upscale_win
+            upscale_win.apply(str(profile), log, str(Path(root) / 'addons/service.kodi.ios.bootstrap/resources/lib'))   # Version 1.2 board 12: no AI Upscale row on the PC, so upscaling is kept off
+        except Exception as error:
+            log('[kodi-windows] upscale not checked: %s' % type(error).__name__)
         import precompile
         threading.Thread(target=precompile.run, args=(os.path.join(str(root), 'addons'), monitor.abortRequested, log), kwargs={'marker': str(profile / 'addon_data/service.kodi.windows.bootstrap/precompile.json')}, name='kodi-windows-precompile', daemon=True).start()
     except Exception as error:
