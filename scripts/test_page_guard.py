@@ -1,10 +1,12 @@
 """One tap opens one page on Windows (page_guard.py, tapcircle.py, default.py, service.py, onboarding.py)."""
+import contextlib
 import importlib.util
 import sys
 import threading
 import time
 import types
 import unittest
+import unittest.mock
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -97,6 +99,18 @@ class Taps(unittest.TestCase):
             self.clock.now += 1
             guard._write()          # what the beat does every second
             self.assertFalse(self.tap())
+
+    def test_late_copies_of_a_slow_start(self):
+        guard = self.tap()                      # five taps; the page needs 6 s, the other scripts get going at 7, 8 and 9 s
+        for _ in range(6):
+            self.clock.now += 1
+            guard._write()
+        guard.shown()
+        for _ in range(3):
+            self.clock.now += 1
+            self.assertFalse(self.tap())
+        self.clock.now += 3.1
+        self.assertTrue(self.tap())             # and after as long as it took, it can be opened from on top of itself
 
     def test_a_page_opened_again_from_on_top_of_itself(self):
         guard = self.tap('accounts_page')
@@ -234,6 +248,55 @@ class Lock(unittest.TestCase):
         self.assertEqual(self.home.values, {})                                                              # nothing half open: it can be pressed again
         self.assertEqual(self.start('notifications', True), (True, [], 0))
         self.assertEqual(self.start('setpage', True, broken=True), (False, [], 1))                          # shut, and it says so
+
+    def test_a_failure_opens_a_page_without_the_tap_guard_but_never_past_the_lock(self):
+        def run(page, locks, **broken):
+            home, said, opened = Home(), [], []
+
+            def cond(name):
+                if 'cond' in broken:
+                    raise RuntimeError
+                return locks and name == 'System.HasLocks'
+
+            def dialog():
+                if 'say' in broken:
+                    raise RuntimeError
+                return types.SimpleNamespace(notification=lambda *a: said.append(a))
+
+            def window(number):
+                if 'window' in broken:
+                    raise RuntimeError
+                return home
+            xbmc = types.SimpleNamespace(getCondVisibility=cond, executebuiltin=lambda *a: None, log=lambda *a: None, LOGWARNING=2, LOGINFO=1)
+            gui = types.SimpleNamespace(Window=window, Dialog=dialog, WindowXMLDialog=object, WindowXML=object)
+            with unittest.mock.patch.object(page_guard.Guard, 'begin', side_effect=RuntimeError) if 'begin' in broken else contextlib.nullcontext():
+                return page_guard.start(xbmc, gui, page, (), page_guard.WINDOWS_PAGES), len(said)
+        for broken in ('window', 'begin'):
+            self.assertEqual(run('setpage', True, **{broken: 1}), (False, 0), broken)        # locked and no PIN given
+            self.assertEqual(run('setpage', False, **{broken: 1}), (None, 0), broken)        # no lock: opens, only without the tap guard
+            self.assertEqual(run('exit', True, **{broken: 1}), (None, 0), broken)            # not a page behind the lock
+            self.assertEqual(run('setpage', True, cond=1, **{broken: 1}), (False, 1), broken)
+        self.assertEqual(run('setpage', True, cond=1, say=1), (False, 0))
+
+    def test_the_entries_keep_the_lock_when_the_guard_cannot_load(self):
+        sys.path.append(str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
+        spec = importlib.util.spec_from_file_location('kw_service', ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py')
+        service = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(service)
+        for locks, master, opens in ((False, False, True), (True, False, False), (True, True, True), (None, None, False)):
+            def cond(name):
+                if locks is None:
+                    raise RuntimeError
+                return locks if name == 'System.HasLocks' else master
+            xbmc = types.SimpleNamespace(getCondVisibility=cond, log=lambda *a: None, LOGWARNING=2, LOGINFO=1)
+            addon = types.SimpleNamespace(Addon=lambda ident: types.SimpleNamespace(getAddonInfo=lambda key: 'nowhere'))
+            ran = []
+            with unittest.mock.patch.dict(sys.modules, {'xbmc': xbmc, 'xbmcgui': types.SimpleNamespace(), 'xbmcaddon': addon, 'page_guard': None}), \
+                    unittest.mock.patch.object(service, 'main', side_effect=ran.append):
+                service.guarded(['service.py', 'setpage'])
+            self.assertEqual(bool(ran), opens, (locks, master))
+        default = (ROOT / 'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8')
+        self.assertLess(default.index('import page_guard'), default.index("System.HasLocks"))
 
     def test_no_name_is_misspelt(self):
         self.assertEqual(page_guard.LOCKED - page_guard.IOS_PAGES - page_guard.WINDOWS_PAGES, frozenset())

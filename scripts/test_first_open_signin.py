@@ -277,7 +277,7 @@ class Flow(unittest.TestCase):
                 w.onInit();script(xml, w)
                 if hasattr(w, 'stop'):w.stop.set()
             xbmc = types.SimpleNamespace(executebuiltin=lambda c, *a:calls.append(c), log=lambda *a:None, LOGWARNING=2, Monitor=Monitor, getCondVisibility=lambda c:False)
-            gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
+            gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home, getCurrentWindowDialogId=lambda:9999)
             mods = {'xbmc': xbmc, 'xbmcgui': gui, 'xbmcaddon': types.SimpleNamespace(), 'xbmcvfs': types.SimpleNamespace(translatePath=lambda _:folder)}
             with patch.dict(sys.modules, mods), patch.object(onboarding, 'on_windows', return_value=windows), \
                  patch.object(setup_state, 'gather', side_effect=gather or (lambda *a:dict(states or {}))), patch.object(tool_windows, 'show', show), \
@@ -362,6 +362,32 @@ class Flow(unittest.TestCase):
              patch('vpn_check.load_home', return_value=('', 0.0)):
             shown, calls, _ = self.run_flow(script, {'drive': 'done'}, windows=True, first=False)
         self.assertEqual(calls, [onboarding.DOWNLOAD_ACTION]);self.assertEqual(calls[0], 'RunScript(service.kodi.ios.bootstrap,download_route_page)')
+
+    def test_a_step_that_fails_lets_the_pc_rows_go(self):
+        import page_guard
+        now = [0.0]
+        gates = []
+        class Gate(page_guard.OneAtATime):
+            def __init__(self, xbmc, gui):
+                super().__init__(xbmc, gui, clock=lambda:now[0]);gates.append(self)
+        def script(xml, w):
+            if xml != firstrun.SETUP:return
+            for key in ('download', 'home', 'subtitles', 'trakt'):
+                now[0] += 1
+                with patch.object(sys.modules['xbmc'], 'executebuiltin', side_effect=RuntimeError('busy')):
+                    try:w.onClick(9100 + firstrun.keys(True).index(key))
+                    except RuntimeError:pass
+                self.assertFalse(gates[-1].busy, key)
+                now[0] += 1
+                self.assertTrue(gates[-1].take(), key);gates[-1].finished()
+            now[0] += 1
+            with patch.object(sys.modules['xbmcgui'], 'getCurrentWindowDialogId', side_effect=RuntimeError('no window')):w.onClick(9100 + firstrun.keys(True).index('download'))
+            self.assertFalse(gates[-1].busy)
+            w.onClick(9201)
+        with patch('download_route.current', return_value='drive'), patch('download_route.pc_available', return_value=True), \
+             patch('vpn_check.load_home', return_value=('', 0.0)), patch.object(page_guard, 'OneAtATime', Gate):
+            self.run_flow(script, windows=True, first=False)
+        self.assertEqual(len(gates), 1)
 
     def test_picker_signs_in_through_the_existing_pages_and_the_first_becomes_in_use(self):
         import debrid_choose_page, debrid_services

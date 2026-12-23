@@ -212,6 +212,11 @@ def run():
             if key is None:return
             if key != 'home' and key != 'download' and self.states.get(key) == 'done':return
             if not take():return
+            try:self.step(key)
+            except Exception:
+                finished();raise                     # whatever fails, the rows can be pressed again
+
+        def step(self, key):
             if key == 'download':
                 shown['clicked'] = True
                 xbmc.executebuiltin(DOWNLOAD_ACTION);started();return

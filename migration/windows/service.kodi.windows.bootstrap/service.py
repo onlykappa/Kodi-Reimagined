@@ -1106,8 +1106,15 @@ def guarded(argv):
             if guard is False:
                 xbmc.log('Kodi Windows page: %s not opened again (already opening) or locked' % argv[1], xbmc.LOGINFO)
                 return
-        except Exception:      # a page must open without the guard too
+        except Exception:      # page_guard.py itself did not load (start() handles its own failures). A page must open without the tap guard too, but never past the lock
             guard = None
+            try:
+                shut = xbmc.getCondVisibility('System.HasLocks') and not xbmc.getCondVisibility('System.IsMaster')
+            except Exception:
+                shut = True
+            if shut:
+                xbmc.log('Kodi Windows page: %s kept shut, the lock could not be checked' % argv[1], xbmc.LOGWARNING)
+                return
     try:
         main(argv)
     finally:

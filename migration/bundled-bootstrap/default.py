@@ -43,8 +43,11 @@ if __name__=='__main__':
   try:
    import page_guard,xbmcgui;guard=page_guard.start(xbmc,xbmcgui,page,sys.argv[1:])
    if guard is False:twice=True
-  except Exception as error:write('Kodi iOS page: tap guard not used (%s)'%type(error).__name__);guard=None
- if twice:write('Kodi iOS page: %s is already opening, extra tap ignored'%page)
+  except Exception as error:   # page_guard.py itself did not load: the page opens without the tap guard, but never past the app lock
+   guard=None;write('Kodi iOS page: tap guard not used (%s)'%type(error).__name__)
+   try:twice=bool(xbmc.getCondVisibility('System.HasLocks') and not xbmc.getCondVisibility('System.IsMaster'))
+   except Exception:twice=True
+ if twice:write('Kodi iOS page: %s not opened again (already opening) or locked'%page)
  else:
   counted=page.startswith('sports') and page not in ('sports_jet_run','sports_remind')   # a Sports page: source searching runs only while one is open (sports_presence)
   if counted:
