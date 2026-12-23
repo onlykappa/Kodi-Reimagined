@@ -56,6 +56,22 @@ def episode_rows(choices, owned):
     return rows
 
 
+def poster_for(xbmc, tmdb):
+    """The show's poster for the pick cards: the page's own picture when it has one, else TMDb's by id (saved as a file; cached after the first time). '' when unknown."""
+    for label in ('ListItem.Art(tvshow.poster)', 'ListItem.Art(poster)', 'Container(50).ListItem.Art(tvshow.poster)'):
+        try:
+            value = xbmc.getInfoLabel(label)
+        except Exception:
+            value = ''
+        if value:
+            return value
+    try:
+        import own_play
+        return str((own_play.page_art({'tmdb': str(tmdb or '')})[0] or {}).get('poster') or '')
+    except Exception:
+        return ''
+
+
 def pick_season(xbmc, title, tmdb, poster, owned_count):
     """Board 1, with its loading and failed screens. -> the season number as a string, CANCEL, or None when the card cannot open (the caller then shows the notice card)."""
     import os

@@ -47,7 +47,7 @@ def run():
  if not tmdb:dialog.ok('Download','This item has no TMDb id, so Elementum cannot look it up.');return
  if kind=='tvshow':
   import win_download_flow
-  poster=xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)') or xbmc.getInfoLabel('Container(50).ListItem.Art(tvshow.poster)')
+  poster=win_download_flow.poster_for(xbmc,tmdb)
   def owned_count(number,total):
    if not total or total>60:return 0
    return sum(1 for n in range(1,total+1) if owned_copy('episode',values.get('title',''),'',str(number),n,cloud='cached'))
@@ -166,7 +166,7 @@ def run():
    # strict check runs below for the episodes actually picked.
    quick=lambda n:False if args.get('replace')=='1' else bool(owned_copy('episode',title,'',season,n,cloud='cached'))
    import win_download_flow
-   card,owned=win_download_flow.pick_episodes_loading(xbmc,values.get('title') or 'Download',season,choices,quick,xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))   # Windows, board download-3: one page for one or many
+   card,owned=win_download_flow.pick_episodes_loading(xbmc,values.get('title') or 'Download',season,choices,quick,win_download_flow.poster_for(xbmc,tmdb))   # Windows, board download-3: one page for one or many
    if card==win_download_flow.CANCEL:return
    if owned is None:owned=[quick(n) for n,label in choices]
    labels=dl.mark_owned([label for n,label in choices],owned)
@@ -229,7 +229,7 @@ def run():
    dialog.ok('Download season','No aired episodes could be verified for this season. Try refreshing the show.');return
   # Owner (2026-11-12): a season is always built from single episodes at the quality picked, never a ready-made pack
   # (season-pack-mockups boards B, C, D; season_sources.build).
-  home.setProperty('IOSSeason.Poster',xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))
+  home.setProperty('IOSSeason.Poster',xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)') or (__import__('win_download_flow').poster_for(xbmc,tmdb) if os.name=='nt' else ''))
   try:
    import own_download
    if own_download.enabled() and own_download.start_season({'type':'episode','title':title,'year':year,'tmdb':tmdb,'season':season},numbers,owned):return

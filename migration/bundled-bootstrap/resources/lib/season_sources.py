@@ -117,7 +117,7 @@ def pick_quality(gui,dialog,title,season,choices,sources,remaining):
   try:
    import win_download_flow,xbmc
    rows=window_rows(choices,sources,remaining)
-   index=win_download_flow.pick_versions(xbmc,title,season,rows,xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))
+   index=win_download_flow.pick_versions(xbmc,title,season,rows,xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)') or xbmc.getInfoLabel('Window(10000).Property(IOSSeason.Poster)'))
    if index==win_download_flow.CANCEL:return -1
    if index is not None:
     keys=[q for q,_ in choices]
