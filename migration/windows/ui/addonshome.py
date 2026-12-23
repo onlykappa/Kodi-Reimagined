@@ -72,38 +72,37 @@ def moves():
     return out
 
 
-def _row(spec, y, first, move):
+def _row(spec, y, edge, move):
+    import addonparts as ap
     ident, name, line, action, glyph, tint = spec
     up, down, left, right = move
-    focus = '<visible>Control.HasFocus(%d)</visible>' % ident
+    focus = 'Control.HasFocus(%d)' % ident
     out = ('<control type="button" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><onclick>%s</onclick></control>'
            % (ident, y, COL_W, ROW_H, up, down, left, right, sx.escape(action)))
-    # the board's focus: a blue ring inside the row and a lighter fill
-    out += (p.surface(0, y, COL_W, ROW_H, 'round_s.png', BLUE, CARD_R, focus) +
-            p.surface(RING, y + RING, COL_W - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, focus))
-    if not first:
-        out += p.image(28, y, COL_W - 56, 2, p.MEDIA + 'white.png', p.SEP, '<visible>!Control.HasFocus(%d)</visible>' % ident)
-    ty = y + (ROW_H - TILE) // 2
-    out += p.surface(PAD, ty, TILE, TILE, 'tile84.png', tint, 21) + p.icon(PAD + 18, ty + 18, TILE - 36, glyph, p.WHITE)
-    right_edge = COL_W - PAD - 30
-    text_w = right_edge - TEXT_X - (90 if ident == 9712 else 20)
-    out += p.label(TEXT_X, y + 22, text_w, 48, '[B]%s[/B]' % name, capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>')
-    out += p.label(TEXT_X, y + 72, text_w, 40, line, capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll>')
+    # the board's focus: a blue ring inside the row, round where the card is, and a lighter fill
+    out += ap.ring(edge, 0, y, COL_W, ROW_H, focus)
+    if edge != 'first':
+        out += ap.line(PAD, y, COL_W - 2 * PAD, '!' + focus)
+    out += ap.tile(PAD, y + (ROW_H - TILE) // 2, glyph, tint)
+    right_edge = COL_W - ap.STATE_RIGHT
+    text_w = right_edge - TEXT_X - (54 + PAD if ident == 9712 else 0)
+    out += p.label(TEXT_X, y + 23, text_w, 48, '[B]%s[/B]' % name, capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>')
+    out += p.label(TEXT_X, y + 74, text_w, 42, line, ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>')
     if ident == 9712:
         has = '<visible>!String.IsEmpty(Window().Property(ah.updates))</visible>'
-        bx = right_edge - 24 - 56
-        out += capsule.pill(bx, y + (ROW_H - 56) // 2, 56, 56, BLUE, has)
-        out += p.label(bx, y + (ROW_H - 56) // 2, 56, 56, '[B]%s[/B]' % prop('updates'), 'wd_button', p.WHITE, 'center', has)
-    out += p.icon(right_edge, y + (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY)
-    return out
+        bx, by = right_edge - 54, y + (ROW_H - 54) // 2           # .badge: 18 px, a circle
+        out += capsule.pill(bx, by, 54, 54, BLUE, has)
+        out += p.label(bx, by, 54, 54, '[B]%s[/B]' % prop('updates'), 'wd_v12_row', p.WHITE, 'center', has)
+    return out + ap.chevron(COL_W, ROW_H, y=y)
 
 
 def _card(x, heading, rows, move):
-    out = p.label(x + PAD, TOP, COL_W - PAD, HEAD_H, heading.upper(), 'wd_button', p.GREY, 'left', '<aligny>center</aligny>')
-    inner = p.surface(0, 0, COL_W, ROW_H * len(rows), 'round_s.png', p.SURFACE, CARD_R)
+    import addonparts as ap
+    out = ap.heading(x, TOP, COL_W, heading.upper())
+    inner = ap.card(0, 0, COL_W, ROW_H * len(rows))
     for i, spec in enumerate(rows):
-        inner += _row(spec, i * ROW_H, i == 0, move[spec[0]])
+        inner += _row(spec, i * ROW_H, 'first' if i == 0 else 'last' if i == len(rows) - 1 else 'mid', move[spec[0]])
     return out + '<control type="group"><left>%d</left><top>%d</top>%s</control>' % (x, TOP + HEAD_H, inner)
 
 
@@ -129,9 +128,10 @@ def title(text):
 
 
 def page():
+    import addonparts as ap                 # here, not above: setpage.py (which it uses) imports this module
     move = moves()
     body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG)
-    body += back() + title('Add-ons')
+    body += ap.back(FIRST, BACK) + ap.title('Add-ons')
     body += _card(M, CARDS[0][0], CARDS[0][1], move) + _card(M + COL_W + COL_GAP, CARDS[1][0], CARDS[1][1], move)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: Add-ons home, desktop (Version 1.2 board 1) -->\n'
             '<window><defaultcontrol always="true">%d</defaultcontrol><animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>'

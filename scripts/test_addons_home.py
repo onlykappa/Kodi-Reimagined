@@ -92,14 +92,14 @@ class Page(unittest.TestCase):
 
 class Counts(unittest.TestCase):
     def test_lines_with_counts(self):
-        self.assertEqual(script.lines(38, 2, 3, 4), {'ah.installed': '38 installed', 'ah.updates': '2', 'ah.updates.line': '2 add-ons can update',
+        self.assertEqual(script.lines(38, 2, 3, 4), {'ah.installed': '38 installed', 'ah.updates': '2', 'ah.updates.line': 'Add-ons and the parts they need',
                                                      'ah.running': '3 working in the background', 'ah.repos': 'Browse add-ons \u00b7 4 repositories'})
 
     def test_lines_nothing_waiting(self):
         got = script.lines(6, 0, 0, 1)
         self.assertEqual((got['ah.updates'], got['ah.updates.line'], got['ah.running'], got['ah.repos']),
                          ('', 'Everything is up to date', 'Nothing is running', 'Browse add-ons \u00b7 1 repository'))
-        self.assertEqual(script.lines(1, 1, 1, 1)['ah.updates.line'], '1 add-on can update')
+        self.assertEqual(script.lines(1, 1, 1, 1)['ah.updates.line'], 'Add-ons and the parts they need')
 
     def test_installed_counts_each_addon_once(self):
         # Installed comes from Addons.GetAddons (JSON-RPC refuses addons:// folders): a, b, c and the service, not the library or Kodi's system add-on.

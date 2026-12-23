@@ -7,7 +7,8 @@ Two ways the page looks (Window property az.mode):
           "Installing"; the property az.pct (0-100, by tens) moves the bar.
 The warning (property az.warn, screen 1) is one box over the page while installing from a file is off: Cancel (9201, focused) and Turn on (9202).
 
-Rows carry ListItem properties: line (the grey line), glyph and tint (the coloured tile), installing (true on the row being installed).
+Rows carry ListItem properties: line (the grey line), glyph and tint (the coloured tile), installing (true on the row being installed),
+pos (its place in its card). The property az.folders is how many of the three folders this PC has.
 Arrows: Up from the first row reaches Back; in places Down from the last folder goes to the drives and Up from the first drive back to the folders. Back goes up
 one folder, from a place's top back to the places, and from the places it closes. Inside the warning, Left and Right move between its two buttons.
 """
@@ -21,15 +22,14 @@ sys.path.insert(0, str(HERE))
 import portrait as p
 import capsule
 import addonshome as home
+import addonparts as ap
 
 NAME = 'IOSAddonsZip.xml'
 W, H, M = home.W, home.H, home.M
-BLUE, FOCUS_FILL, RING, CARD_R = home.BLUE, home.FOCUS_FILL, home.RING, home.CARD_R
+BLUE = home.BLUE
 LIST_W = W - 2 * M
-ROW_H = 126
-TILE = 84
-PAD = 30
-TEXT_X = PAD + TILE + PAD
+ROW_H = 108                             # .fr 36
+TILE, PAD, TEXT_X = ap.TILE, ap.PAD, ap.TEXT_X
 BACK = 9001
 FILES, FOLDERS, DRIVES = 9100, 9110, 9120
 CANCEL, TURN_ON = 9201, 9202
@@ -38,45 +38,36 @@ PLACES = 'String.IsEqual(%s,places)' % PROP('mode')
 IN_FOLDER = 'String.IsEqual(%s,files)' % PROP('mode')
 WARN = '!String.IsEmpty(%s)' % PROP('warn')
 CALM = 'String.IsEmpty(%s)' % PROP('warn')      # written out: '!' + WARN gave Kodi a double "not"
-FOLDERS_SHOWN = 4
-DRIVES_SHOWN = 4
+FOLDERS_SHOWN = 3                       # Downloads, Desktop, Documents; a PC without one of them moves the drives up (az.folders)
+TOP = 198                               # the first card: .wl top 48 and the heading's 18
 
 
-def _row(w, focused):
-    ty = (ROW_H - TILE) // 2
+def _row(w, focused, ident):
     installing = 'String.IsEqual(ListItem.Property(installing),true)'
-    out = ''
-    if focused:
-        out += (p.surface(0, 0, w, ROW_H, 'round_s.png', BLUE, CARD_R) +
-                p.surface(RING, RING, w - 2 * RING, ROW_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING))
-    else:
-        out += p.image(0, 0, w, ROW_H, p.MEDIA + 'white.png', p.SURFACE) + p.image(TEXT_X, 0, w - TEXT_X - 28, 2, p.MEDIA + 'white.png', p.SEP)
-    out += (p.surface(PAD, ty, TILE, TILE, 'tile84.png', '$INFO[ListItem.Property(tint)]', 21) +
-            p.icon(PAD + 18, ty + 18, TILE - 36, p.ICONS + '$INFO[ListItem.Property(glyph)]', p.WHITE) +
-            p.label(TEXT_X, 0, w - TEXT_X - 300, ROW_H, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',
-                    '<scroll>%s</scroll><visible>String.IsEmpty(ListItem.Property(line))</visible>' % ('true' if focused else 'false')) +
-            p.label(TEXT_X, 22, w - TEXT_X - 300, 48, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left',
-                    '<scroll>%s</scroll><visible>!String.IsEmpty(ListItem.Property(line))</visible>' % ('true' if focused else 'false')) +
-            p.label(TEXT_X, 72, w - TEXT_X - 300, 40, '$INFO[ListItem.Property(line)]', capsule.BODY_FONT, p.GREY, 'left', '<scroll>false</scroll>') +
-            p.icon(w - PAD - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY, '<visible>String.IsEqual(ListItem.Property(kind),folder)</visible>'))
-    # board 6 screen 4: a thin bar on the file while it installs
-    bar_w = 360
-    bx = w - PAD - bar_w
+    scroll = '<scroll>%s</scroll>' % ('true' if focused else 'false')
+    named, lined = 'String.IsEmpty(ListItem.Property(line))', '!String.IsEmpty(ListItem.Property(line))'
+    text_w = w - TEXT_X - 620                               # clear of the bar and Installing on the right
+    out = (ap.row(w, ROW_H, focused, ident) + ap.tile(PAD, (ROW_H - TILE) // 2, p.ICONS + '$INFO[ListItem.Property(glyph)]', '$INFO[ListItem.Property(tint)]') +
+           p.label(TEXT_X, 0, text_w, ROW_H, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', scroll + '<visible>%s</visible>' % named) +
+           p.label(TEXT_X, 13, text_w, 46, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', scroll + '<visible>%s</visible>' % lined) +
+           p.label(TEXT_X, 59, text_w, 42, '$INFO[ListItem.Property(line)]', ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>') +
+           ap.chevron(w, ROW_H, 'String.IsEqual(ListItem.Property(kind),folder)'))
+    # board 6 screen 4: a thin bar (.mini 130 x 4) and the grey word after it on the file while it installs
+    bar_w, bar_h, word_w = 390, 12, 160
+    bx, by = w - PAD - word_w - PAD - bar_w, (ROW_H - 12) // 2
     out += ('<control type="group"><visible>%s</visible>' % installing +
-            p.label(bx, 18, bar_w, 44, '[B]Installing[/B]', 'wd_button', p.ACCENT, 'right') +
-            capsule.pill(bx, 78, bar_w, 12, 'FF3A3A3C') +
-            ''.join(capsule.pill(bx, 78, bar_w * k // 10, 12, BLUE,
-                              '<visible>String.IsEqual(%s,%d)</visible>' % (PROP('pct'), k * 10)) for k in range(1, 11)) + '</control>')
+            p.label(w - PAD - word_w, 0, word_w, ROW_H, 'Installing', ap.SUB_FONT, p.GREY, 'right') + capsule.pill(bx, by, bar_w, bar_h, 'FF3A3A3C') +
+            ''.join(capsule.pill(bx, by, bar_w * k // 10, bar_h, BLUE, '<visible>String.IsEqual(%s,%d)</visible>' % (PROP('pct'), k * 10)) for k in range(1, 11)) + '</control>')
     return out
 
 
 def _list(ident, x, y, w, rows, moves, to_foot=False):
-    """to_foot: the list's foot is pinned to the canvas bottom (the same rows on 16:9, more on 16:10 and 3:2; beta 1)."""
-    size = ('<bottom>%d</bottom>' % (H - y - rows * ROW_H)) if to_foot else ('<height>%d</height>' % (rows * ROW_H))
+    """to_foot: the list runs to the foot of the screen, whatever its shape (more rows on 16:10 and 3:2; beta 1)."""
+    size = '<bottom>0</bottom>' if to_foot else ('<height>%d</height>' % (rows * ROW_H))
     return ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width>%s<orientation>vertical</orientation>'
             '<scrolltime tween="cubic" easing="out">200</scrolltime>%s<enable>%s</enable>'
             '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-            % (ident, x, y, w, size, moves, CALM, w, ROW_H, _row(w, False), w, ROW_H, _row(w, True)))
+            % (ident, x, y, w, size, moves, CALM, w, ROW_H, _row(w, False, ident), w, ROW_H, _row(w, True, ident)))
 
 
 def _button(ident, x, y, w, text, fill, ink, moves):
@@ -88,42 +79,45 @@ def _button(ident, x, y, w, text, fill, ink, moves):
 
 def _warning():
     """Screen 1: one calm box instead of Kodi's two pop-ups and a trip to settings. Cancel has the focus; addons_zip.py handles the presses."""
-    bw, bh = 1020, 560                                  # board 6 .pop: 340 px wide, 16 px sides; the two .bt share the row 8 px apart
+    bw, bh = 1020, 480                                  # board 6 .pop: 340 px wide, 16 px sides; the two .bt share the row 8 px apart
     bx, by = (W - bw) // 2, (H - bh) // 2
     (left, right), bwid = capsule.split(bw - 2 * capsule.PAD, 2)
     first = bx + capsule.PAD + left
     gap = right - left - bwid
     # board 6: Cancel is the white one, with the focus; Turn on is grey
     return ('<control type="group"><visible>%s</visible>' % WARN +
-            p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') + p.surface(bx, by, bw, bh, 'round_s.png', 'FF1C1C1E', CARD_R) +
-            capsule.pill((W - 96) // 2, by + 44, 96, 96, 'FFE08A00') + p.icon((W - 52) // 2, by + 66, 52, 'file-zipper.png', p.WHITE) +
-            p.label(bx, by + 160, bw, 60, '[B]Installing from a file is off[/B]', 'wd_action', p.WHITE, 'center') +
-            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>120</height><font>wd_v12_body</font><textcolor>%s</textcolor><align>center</align>'
+            p.image(0, 0, W, H, p.MEDIA + 'white.png', '9E000000') +                                    # .wdim: 62 %
+            '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>' % (W, H) +     # the box stays centred on a taller screen
+            p.surface(bx, by, bw, bh, 'round_l48.png', p.SURFACE, 48) +
+            p.label(bx, by + 42, bw, 57, '[B]Installing from a file is off[/B]', 'wd_v12_title', p.WHITE, 'center') +
+            '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>140</height><font>%s</font><textcolor>%s</textcolor><align>center</align>'
             '<label>Add-ons from a file have not been checked by Kodi. They can use your files and saved sign-ins. Only install ones from people you trust.</label></control>'
-            % (bx + 60, by + 230, bw - 120, p.GREY) +
-            _button(CANCEL, first, by + 370, bwid, 'Cancel', p.WHITE, 'FF000000', '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, CANCEL, CANCEL)) +
-            _button(TURN_ON, first + bwid + gap, by + 370, bwid, 'Turn on', capsule.GREY, p.WHITE, '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, TURN_ON, TURN_ON)) +
-            p.label(bx, by + 480, bw, 44, 'You can turn it off again in System settings, under Add-ons.', 'wd_caption', p.GREY, 'center') + '</control>')
+            % (bx + capsule.PAD, by + 110, bw - 2 * capsule.PAD, ap.SUB_FONT, p.GREY) +
+            _button(CANCEL, first, by + 275, bwid, 'Cancel', p.WHITE, 'FF000000', '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, CANCEL, CANCEL)) +
+            _button(TURN_ON, first + bwid + gap, by + 275, bwid, 'Turn on', capsule.GREY, p.WHITE, '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (CANCEL, TURN_ON, TURN_ON, TURN_ON)) +
+            p.label(bx + 20, by + 392, bw - 40, 46, 'You can turn it off again in System settings, under Add-ons.', ap.SUB_FONT, p.GREY, 'center') + '</control></control>')
 
 
 def page():
-    top = 220
-    back_down = ('<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown>' % (PLACES, FOLDERS, IN_FOLDER, FILES))
-    back = home.back(back_down, BACK, '<enable>%s</enable>' % CALM, M)
-    title = p.label(M + 78 + 30, 36, 1500, 78, '[B]$INFO[%s][/B]' % PROP('title'), 'wd_s_title', p.WHITE, 'left', '<aligny>center</aligny>')
-    crumb = p.label(M + PAD, 128, LIST_W, 44, '$INFO[%s]' % PROP('crumb'), capsule.BODY_FONT, p.GREY, 'left', '<visible>%s</visible>' % IN_FOLDER)
-    folders_y = top
-    drives_y = top + FOLDERS_SHOWN * ROW_H + 100
-    places = ('<control type="group"><visible>%s</visible>' % PLACES +
-              p.label(M + PAD, folders_y - 50, LIST_W, 44, 'FOLDERS', 'wd_button', p.GREY, 'left') +
-              p.label(M + PAD, drives_y - 50, LIST_W, 44, 'DRIVES', 'wd_button', p.GREY, 'left') + '</control>' +
-              _list(FOLDERS, M, folders_y, LIST_W, FOLDERS_SHOWN, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
+    back_down = ''.join('<ondown condition="%s + Integer.IsGreater(Container(%d).NumItems,0)">%d</ondown>' % (cond, i, i)
+                        for cond, i in ((PLACES, FOLDERS), (PLACES, DRIVES), (IN_FOLDER, FILES)))      # an empty folder has nothing to go down to
+    back = ap.back(back_down, BACK, '<enable>%s</enable>' % CALM)
+    title = ap.title('$INFO[%s]' % PROP('title'))
+    crumb = p.label(M + PAD, 144, LIST_W - 2 * PAD, 42, '$INFO[%s]' % PROP('crumb'), ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll><visible>%s</visible>' % IN_FOLDER)
+    drives_y = TOP + FOLDERS_SHOWN * ROW_H + 72             # .hd margin 6 and its 18
+    count = lambda n: 'String.IsEqual(%s,%d)' % (PROP('folders'), n)
+    # Kodi's lists cannot move, so a PC without one of the three folders slides the drives up under the last one
+    rise = ''.join('<animation effect="slide" start="0,0" end="0,-%d" time="0" condition="%s">Conditional</animation>' % (drives_y - TOP if n == 0 else (FOLDERS_SHOWN - n) * ROW_H, count(n))
+                   for n in range(FOLDERS_SHOWN))
+    places = (ap.heading(M, TOP - 54, LIST_W, 'FOLDERS', '%s + !%s' % (PLACES, count(0))) +
+              _list(FOLDERS, M, TOP, LIST_W, FOLDERS_SHOWN, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
                     % (BACK, DRIVES, FOLDERS, FOLDERS, PLACES)) +
-              _list(DRIVES, M, drives_y, LIST_W, DRIVES_SHOWN, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
-                    % (FOLDERS, DRIVES, DRIVES, DRIVES, PLACES)))
-    files = _list(FILES, M, top - 20, LIST_W, (H - top) // ROW_H, '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
+              '<control type="group">%s' % rise + ap.heading(M, drives_y - 54, LIST_W, 'DRIVES', PLACES) +
+              _list(DRIVES, M, drives_y, LIST_W, 0, '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
+                    % (count(0), BACK, FOLDERS, DRIVES, DRIVES, DRIVES, PLACES), to_foot=True) + '</control>')
+    files = _list(FILES, M, 204, LIST_W, 0, '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
                   % (BACK, FILES, FILES, IN_FOLDER), to_foot=True)
-    empty = p.label(M, 420, LIST_W, 60, '[B]No folders or zip files here[/B]', 'wd_action', p.GREY, 'center',
+    empty = p.label(M, 336, LIST_W, 62, '[B]No folders or zip files here[/B]', ap.EMPTY_FONT, p.WHITE, 'center',
                     '<visible>%s + Integer.IsEqual(Container(%d).NumItems,0)</visible>' % (IN_FOLDER, FILES))
     body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + crumb + places + files + empty + _warning()
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: install from zip file, desktop (Version 1.2 board 6) -->\n'
@@ -131,7 +125,15 @@ def page():
             '<controls>%s</controls></window>\n' % (FOLDERS, body))
 
 
+TEXTURES = {'round_l48.png': lambda: p.rounded(100, 100, 48)}      # .pop: 16 px corners
+
+
 def install(skin):
+    media = Path(skin) / 'extras' / 'portrait'
+    for name, draw in TEXTURES.items():
+        if not (media / name).is_file():
+            media.mkdir(parents=True, exist_ok=True)
+            (media / name).write_bytes(draw())
     target = Path(skin) / '1080i' / NAME
     text = page()
     if target.is_file() and target.read_text(encoding='utf-8') == text:

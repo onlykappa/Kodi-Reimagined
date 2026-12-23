@@ -12,11 +12,12 @@ def plural(n, one, many):
 
 
 def lines(installed, updates, running, repos):
-    """The window properties for these counts (board 1 screens 1 and 2: a plain line when nothing waits, and no blue number)."""
+    """The window properties for these counts (board 1 screens 1 and 2: a plain line when nothing waits, and no blue number).
+    Kodi's update number also counts the libraries add-ons need, so the line beside it says that instead of "11 add-ons can update" (owner, beta 3)."""
     return {
         'ah.installed': '%d installed' % installed,
         'ah.updates': str(updates) if updates else '',
-        'ah.updates.line': (plural(updates, 'add-on can update', 'add-ons can update')) if updates else 'Everything is up to date',
+        'ah.updates.line': 'Add-ons and the parts they need' if updates else 'Everything is up to date',
         'ah.running': ('%d working in the background' % running) if running else 'Nothing is running',
         'ah.repos': 'Browse add-ons \u00b7 ' + plural(repos, 'repository', 'repositories'),
     }

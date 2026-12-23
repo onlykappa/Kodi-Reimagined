@@ -22,6 +22,7 @@ sys.path.insert(0, str(HERE))
 import portrait as p
 import capsule
 import addonshome as home
+import addonparts as ap
 
 NAME = 'DialogAddonInfo.xml'
 MARKER = '<!-- Kodi Reimagined: add-on page, desktop (Version 1.2 board 3) -->'
@@ -73,6 +74,7 @@ NO_ORIGIN = 'String.IsEmpty(ListItem.AddonOrigin)'
 FIRST_SHOWN = '[%s] | [%s] | [%s]' % (CAN_OPEN, TURN_ON, CAN_INSTALL)
 ROW_BUTTONS = (('install', CAN_INSTALL), ('open', CAN_OPEN), ('turn_on', TURN_ON), ('configure', '%s + Control.IsEnabled(9)' % INSTALLED),
                ('update', SHOW_UPDATE))
+PAIR = 300                                                                  # the half-wide copy when two buttons share the row: its id + PAIR
 LONE = 200                                                                  # the wide copy of a button alone in the row: its id + LONE
 ANY_BUTTON = '[%s] | [%s + Control.IsEnabled(9)] | [%s]' % (FIRST_SHOWN, INSTALLED, SHOW_UPDATE)
 SHEET = 'Window().Property(ad.sheet)'
@@ -116,10 +118,10 @@ def _press(ident, w, h, click, extra='', x=0, y=0):
             '<enable>%s</enable>%s%s</control>' % (ident, x, y, w, h, NO_SHEET, ''.join('<onclick>%s</onclick>' % c for c in click), extra))
 
 
-def _button(ident, text, fill, ink, visible, clicks, alone=''):
+def _button(ident, text, fill, ink, visible, clicks, alone='', two=''):
     """A pill in the actions row (a horizontal grouplist, so a hidden one closes the gap). Focused: the blue ring around it.
-    Board addons-03: a button alone in the row spans the left column (the cards' width); two or three stay BTN_W. The wide one is its own control
-    (ident + LONE), shown when `alone` holds, since a Kodi control cannot change its width."""
+    Board addons-03: a button alone in the row spans the left column (the cards' width); two share it in halves (screen 2), three are BTN_W. The wide ones are their own controls
+    (ident + LONE, ident + PAIR), shown when `alone` or `two` holds, since a Kodi control cannot change its width."""
     def pill(ident, w, shown):
         return ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (w + BTN_GAP, BTN_H + 2 * EDGE, shown) +
                 _press(ident, w, BTN_H, clicks, x=EDGE, y=EDGE) +
@@ -127,7 +129,9 @@ def _button(ident, text, fill, ink, visible, clicks, alone=''):
                 capsule.words(EDGE, EDGE, w, BTN_H, text, ink) + '</control>')
     if not alone:
         return pill(ident, BTN_W, visible)
-    return pill(ident, BTN_W, '[%s] + ![%s]' % (visible, alone)) + pill(ident + LONE, LEFT_W, alone)
+    if not two:
+        return pill(ident, BTN_W, '[%s] + ![%s]' % (visible, alone)) + pill(ident + LONE, LEFT_W, alone)
+    return (pill(ident, BTN_W, '[%s] + ![%s] + ![%s]' % (visible, alone, two)) + pill(ident + LONE, LEFT_W, alone) + pill(ident + PAIR, (LEFT_W - BTN_GAP) // 2, two))
 
 
 def lone(name):
@@ -136,9 +140,17 @@ def lone(name):
     return '[%s] + ![%s]' % (shown[name], ' | '.join('[%s]' % v for k, v in ROW_BUTTONS if k != name))
 
 
+def pair(name):
+    """The condition that the actions row shows this button and exactly one other."""
+    shown = dict(ROW_BUTTONS)
+    others = [k for k, _ in ROW_BUTTONS if k != name]
+    one = ' | '.join('[%s + ![%s]]' % ('[%s]' % shown[k], ' | '.join('[%s]' % shown[o] for o in others if o != k)) for k in others)
+    return '[%s] + [%s]' % (shown[name], one)
+
+
 def _left_rows(up_to_buttons=''):
     row = lambda visible, inner: '<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>%s</control>' % (LEFT_W, ROW_H, visible, inner)
-    sep = p.image(28, 0, LEFT_W - 56, 2, p.MEDIA + 'white.png', p.SEP)
+    sep = ap.line(32, 0, LEFT_W - 64)
     name = lambda text, colour=p.WHITE: p.label(32, 0, LEFT_W - 260, ROW_H, '[B]%s[/B]' % text, capsule.NAME_FONT, colour, 'left', '<scroll>false</scroll>')
     switch = lambda on: (p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_on.png', p.WHITE, '<visible>%s</visible>' % on) +
                          p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>![%s]</visible>' % on))
@@ -154,7 +166,7 @@ def _left_rows(up_to_buttons=''):
     uninstall = row('%s + Control.IsEnabled(6)' % INSTALLED, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)'], row_moves('uninstall', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + sep + name('Uninstall', RED))
     # board 5 screen 4, not installed: what else comes with it (Kodi's dependencies list) and where it comes from (words only, not a button)
     also = row(NOT_INSTALLED, _press(ALSO, LEFT_W, ROW_H, ['SendClick(10)'], row_moves('also', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, ALSO) + name('Also installs') +
-               p.icon(LEFT_W - 32 - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY))
+               ap.chevron(LEFT_W, ROW_H))
     origin = row('%s + %s' % (NOT_INSTALLED, HAS_ORIGIN), sep + name('From') +
                  p.label(LEFT_W - 32 - 520, 0, 520, ROW_H, '$INFO[ListItem.AddonOrigin]', capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>'))
     return enabled + auto + uninstall + also + origin
@@ -165,10 +177,10 @@ def _fact_row(ident, text, value, visible, clicks, first, first_when=''):
            _press(ident, RIGHT_W, ROW_H, clicks) + _ring(0, 0, RIGHT_W, ROW_H, ident))
     if not first:
         line = '!Control.HasFocus(%d)' % ident + (' + ![%s]' % first_when if first_when else '')
-        out += p.image(28, 0, RIGHT_W - 56, 2, p.MEDIA + 'white.png', p.SEP, '<visible>%s</visible>' % line)
+        out += ap.line(32, 0, RIGHT_W - 64, line)
     return (out + p.label(32, 0, 400, ROW_H, '[B]%s[/B]' % text, capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +
-            p.label(RIGHT_W - 32 - 30 - 16 - 440, 0, 440, ROW_H, value, capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>') +
-            p.icon(RIGHT_W - 32 - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY) + '</control>')
+            p.label(RIGHT_W - ap.STATE_RIGHT + 8 - 440, 0, 440, ROW_H, value, capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>') +
+            ap.chevron(RIGHT_W, ROW_H) + '</control>')
 
 
 def desc_text_h():
@@ -196,13 +208,13 @@ def _grouplist(ident, x, y, w, h, orientation, body, extra=''):
 def _hero():
     no_icon = 'String.IsEmpty(ListItem.Icon)'
     chip = lambda w, fill, text, ink, cond: (capsule.pill(W - M - w, 205, w, 66, fill, '<visible>%s</visible>' % cond) +
-                                            p.label(W - M - w, 205, w, 66, '[B]%s[/B]' % text, 'wd_button', ink, 'center', '<visible>%s</visible>' % cond))
+                                            p.label(W - M - w, 205, w, 66, '[B]%s[/B]' % text, ap.STATE_FONT, ink, 'center', '<visible>%s</visible>' % cond))
     return (p.image(0, -LIFT, W, HERO_H + LIFT, '$INFO[ListItem.Art(fanart)]', 'B3FFFFFF', '', '>scale') +
             p.image(0, -LIFT, W, HERO_H + LIFT, p.MEDIA + 'fade_up.png', 'FF000000') +
             p.image(M, 147, ICON, ICON, '$INFO[ListItem.Icon]', p.WHITE, '<visible>!%s</visible>' % no_icon, '>keep', diffuse=p.MEDIA + 'tile_mask.png') +
             p.surface(M, 147, ICON, ICON, 'tile84.png', 'FF3A3A3C', 21, '<visible>%s</visible>' % no_icon) +
             p.icon(M + 46, 147 + 46, ICON - 92, 'puzzle-piece.png', p.WHITE, '<visible>%s</visible>' % no_icon) +
-            p.label(M + ICON + 36, 160, 1200, 84, '[B]$INFO[ListItem.Label][/B]', 'wd_s_title', p.WHITE, 'left', '<scroll>false</scroll>') +
+            p.label(M + ICON + 36, 160, 1200, 84, '[B]$INFO[ListItem.Label][/B]', 'wd_v12_head', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(M + ICON + 36, 248, 1200, 50, '$INFO[ListItem.AddonCreator]$INFO[ListItem.AddonType, · ,]$INFO[ListItem.AddonVersion, · Version ,]', capsule.BODY_FONT, p.GREY,
                     'left', '<scroll>false</scroll>') +
             chip(240, 'FF2C2C2E', 'Not installed', p.GREY, '![%s]' % INSTALLED) +
@@ -221,7 +233,7 @@ def _log_sheet():
             p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') +
             '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>' % (W, H) +     # the card stays centred on a taller screen
             p.surface(cx, cy, cw, done_y + capsule.BT_H + 42 - cy, 'round_s.png', 'FF1C1C1E', CARD_R) +
-            p.label(cx, cy + 34, cw, 60, '[B]What changed[/B]', 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>') +
+            p.label(cx, cy + 34, cw, 60, '[B]What changed[/B]', ap.EMPTY_FONT, p.WHITE, 'center', '<scroll>false</scroll>') +
             p.label(cx, cy + 92, cw, 44, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.GREY, 'center', '<scroll>false</scroll>') +
             p.surface(cx + 48, box_y, cw - 96, box_h, 'round_s.png', 'FF2C2C2E', CARD_R) +
             '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
@@ -242,11 +254,11 @@ def page():
     up_to_buttons = '<onup condition="%s">%d</onup><onup condition="![%s]">%d</onup>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, BACK)
     shown = dict(ROW_BUTTONS)
     buttons = _grouplist(BUTTONS, M - EDGE, BTN_Y - EDGE, LEFT_W + BTN_GAP + EDGE, BTN_H + 2 * EDGE, 'horizontal',
-                         _button(INSTALL, 'Install', p.WHITE, 'FF000000', shown['install'], ['SendClick(6)'], lone('install')) +
-                         _button(OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', shown['open'], ['SendClick(12)'], lone('open')) +
-                         _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', shown['turn_on'], ['SendClick(7)'], lone('turn_on')) +
-                         _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, shown['configure'], ['SendClick(9)']) +
-                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update')),
+                         _button(INSTALL, 'Install', p.WHITE, 'FF000000', shown['install'], ['SendClick(6)'], lone('install'), pair('install')) +
+                         _button(OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', shown['open'], ['SendClick(12)'], lone('open'), pair('open')) +
+                         _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', shown['turn_on'], ['SendClick(7)'], lone('turn_on'), pair('turn_on')) +
+                         _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, shown['configure'], ['SendClick(9)'], lone('configure'), pair('configure')) +
+                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update'), pair('update')),
                          '<onup>%d</onup>%s<ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, first_row(), LEFT, FACTS, BUTTONS))
     rows_shown = '[%s] + Control.IsEnabled(13) + [%s + Control.IsEnabled(6)]' % (CAN_TOGGLE, INSTALLED)
     left = (p.surface(M, CARD_Y, LEFT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % rows_shown) +
@@ -267,7 +279,7 @@ def page():
                         _fact_row(VERSIONS + 10, 'Versions', '$INFO[ListItem.AddonVersion]', NOT_INSTALLED, ['SendClick(14)'], False),
                         up_to_buttons + '<onleft>%d</onleft><onright>%d</onright>' % (LEFT, FACTS)))
     back_down = '<ondown condition="%s">%d</ondown><ondown condition="![%s]">%d</ondown>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, LEFT)
-    back = home.back(back_down, BACK, '<enable>%s</enable><onclick>Action(Back)</onclick>' % NO_SHEET, M)
+    back = ap.back(back_down, BACK, '<enable>%s</enable><onclick>Action(Back)</onclick>' % NO_SHEET, M - 21)
     page_ = _hero() + back + buttons + left + desc + facts
     # 16:10 and 3:2 (screenshape.py): the page is centred on the taller canvas and the art runs up to the top edge (beta 1: everything sat in the top part)
     body = (''.join(carrier(i) for i in CARRIERS) + p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) +

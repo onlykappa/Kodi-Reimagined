@@ -16,20 +16,25 @@ TITLE = 'Install from zip file'
 FOLDERS, DRIVES, FILES = 9100 + 10, 9100 + 20, 9100
 BACK, CANCEL, TURN_ON = 9001, 9201, 9202
 BACK_ACTIONS = (9, 10, 92)
-ORANGE, BLUE, GREY, GREEN = 'FFE08A00', 'FF0A84FF', 'FF636366', 'FF30A14E'
+ORANGE, BLUE, GREY, TEAL = 'FFE08A00', 'FF0A84FF', 'FF636366', 'FF40A9C8'
 
 
 def places(home=None, drives=None):
     """[(name, path, glyph, tint)] for the folders card, and the same for the drives card (Network location last)."""
     home = Path(home or os.path.expanduser('~'))
     folders = [(name, str(home / name), glyph, tint) for name, glyph, tint in
-               (('Downloads', 'download.png', BLUE), ('Desktop', 'desktop.png', GREY), ('Documents', 'folder.png', ORANGE))
+               (('Downloads', 'download.png', BLUE), ('Desktop', 'desktop.png', BLUE), ('Documents', 'folder.png', BLUE))   # board 6: folders are blue
                if (home / name).is_dir()]
     if drives is None:
         drives = ['%s:\\' % letter for letter in string.ascii_uppercase if os.path.isdir('%s:\\' % letter)]
     disks = [('%s drive' % d[:2], d, 'hard-drive.png', GREY) for d in drives]
-    disks.append(('Network location', '', 'network-wired.png', GREEN))
+    disks.append(('Network location', '', 'network-wired.png', TEAL))
     return folders, disks
+
+
+def place_of(n, count):
+    """A row's place in its card: which corners are round and where the thin line goes (addonzip.py, as on the settings page)."""
+    return 'only' if count == 1 else 'first' if n == 0 else 'last' if n == count - 1 else 'mid'
 
 
 def size_text(size):
@@ -125,16 +130,17 @@ def show():
             self.setProperty('az.title', TITLE)
             self.folder = None
             self.folders, self.drives = places()
+            self.setProperty('az.folders', str(len(self.folders)))
             for ident, rows in ((FOLDERS, self.folders), (DRIVES, self.drives)):
                 control = self.getControl(ident)
                 control.reset()
-                for name, path, glyph, tint in rows:
+                for n, (name, path, glyph, tint) in enumerate(rows):
                     item = xbmcgui.ListItem(name)
-                    for key, value in (('glyph', glyph), ('tint', tint), ('kind', 'folder')):
+                    for key, value in (('glyph', glyph), ('tint', tint), ('kind', 'folder'), ('pos', place_of(n, len(rows)))):
                         item.setProperty(key, value)
                     control.addItem(item)
             if not self.getProperty('az.warn'):
-                self.setFocusId(FOLDERS)
+                self.setFocusId(FOLDERS if self.folders else DRIVES)
 
         def open_folder(self, path, focus_name=None):
             self.folder = path
@@ -149,12 +155,12 @@ def show():
                 item = xbmcgui.ListItem(entry['name'])
                 zipped = entry['kind'] == 'zip'
                 for key, value in (('glyph', 'file-zipper.png' if zipped else 'folder.png'), ('tint', ORANGE if zipped else BLUE),
-                                   ('kind', entry['kind']), ('line', entry.get('line', ''))):
+                                   ('kind', entry['kind']), ('line', entry.get('line', '')), ('pos', place_of(n, len(self.items)))):
                     item.setProperty(key, value)
                 control.addItem(item)
                 if entry['name'] == focus_name:
                     focus = n
-            self.setFocusId(FILES)
+            self.setFocusId(FILES if self.items else BACK)       # an empty folder: Back is the one thing to press
             if self.items:
                 control.selectItem(focus)
 
@@ -181,7 +187,7 @@ def show():
             elif ident == TURN_ON:
                 data.rpc(xbmc, 'Settings.SetSettingValue', {'setting': 'addons.unknownsources', 'value': True})
                 self.clearProperty('az.warn')
-                self.setFocusId(FOLDERS)
+                self.setFocusId(FOLDERS if self.folders else DRIVES)
             elif ident in (FOLDERS, DRIVES):
                 rows = self.folders if ident == FOLDERS else self.drives
                 name, path, _, _ = rows[self.getControl(ident).getSelectedPosition()]
