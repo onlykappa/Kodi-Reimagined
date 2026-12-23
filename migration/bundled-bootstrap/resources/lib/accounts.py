@@ -7,8 +7,10 @@ Sign-ins never leave the phone: this only reads whether they exist.
 """
 
 DRIVE='RunScript(service.kodi.ios.bootstrap,drive_accounts_page)'   # the app's own account list (docs/design/drive-accounts-mockups.html)
-SECTIONS=('Streaming','Your sources','Storage & History')   # owner-approved mockup docs/design/live-tv-mockups.html, boards 1-2 (DEC-082)
-STREAM,STORAGE=0,2            # the services' sections; the middle one (Your sources) holds playlists, not services
+SECTIONS=('Streaming','Your sources','Storage & History','Watch history')   # owner-approved mockup docs/design/live-tv-mockups.html, boards 1-2 (DEC-082); Watch history: docs/design/simkl-mockups.html, screen 1 (approved 2026-12-22)
+STREAM,STORAGE,WATCH=0,2,3    # the services' sections; the middle one (Your sources) holds playlists, not services
+SIMKL_SIGN_IN='RunScript(service.kodi.ios.bootstrap,simkl_signin_page)'
+SIMKL_PAGE='RunScript(service.kodi.ios.bootstrap,simkl_page)'
 
 # logins: (label, user-name setting, token setting); either may be '' when the add-on has no such setting.
 # Elementum, Umbrella and TMDb Helper have no row any more (owner, 2026-12-04: the app uses Umbrella only to resolve streams; its sign-ins are the app's own).
@@ -19,12 +21,15 @@ SERVICES=[
   'own':'torbox','again':'RunScript(service.kodi.ios.bootstrap,torbox_signin_page,again)','sign_in':'RunScript(service.kodi.ios.bootstrap,torbox_signin_page)','manage':'RunScript(service.kodi.ios.bootstrap,torbox_signin_page,manage)'},
  {'key':'drive','name':'Google Drive','addon':'plugin.googledrive','section':STORAGE,'icon':'cloud.png','tint':'FF1A9E5C',
   'drive':True,'sign_in':DRIVE,'manage':DRIVE},
- {'key':'trakt','name':'Trakt','addon':'script.trakt','section':STORAGE,'icon':'circle-check.png','tint':'FFED1C24',
+ {'key':'trakt','name':'Trakt','addon':'script.trakt','section':WATCH,'icon':'circle-check.png','tint':'FFED1C24',
   'logins':[('Trakt','user','authorization')],'bare':True,
   'sign_in':'RunScript(script.trakt,action=auth_info)','manage':'RunScript(service.kodi.ios.bootstrap,addon_settings,script.trakt)'},
  # Version 1.1 (board docs/design/premiumize-cloud-mockups.html): the Premiumize cloud shares the one Premiumize sign-in with the Debrid services row; signed in it opens the cloud page.
  {'key':'premiumize','name':'Premiumize cloud','addon':'service.kodi.ios.bootstrap','section':STORAGE,'icon':'cloud.png','tint':'FFFF375F',
   'pm':True,'sign_in':'RunScript(service.kodi.ios.bootstrap,more_signin_page,premiumize)','manage':'RunScript(service.kodi.ios.bootstrap,premiumize_cloud_page)'},
+ # Version 1.1 (board docs/design/simkl-mockups.html, screen 1): Simkl sits next to Trakt in Watch history; both can be on at once. The tile is a light grey square with a black S ('letter').
+ {'key':'simkl','name':'Simkl','addon':'service.kodi.ios.bootstrap','section':WATCH,'icon':'tv.png','tint':'FFD1D1D6','letter':'S',
+  'simkl':True,'sign_in':SIMKL_SIGN_IN,'manage':SIMKL_PAGE},
 ]
 # Add-ons that have no Accounts row any more but whose Trakt sign-in still counts for the Settings setup card and the Home Trakt rows
 # (ISSUE-612: removing the rows made setup_state raise KeyError: 'elementum' every 3 seconds on the phone).
@@ -54,10 +59,13 @@ def refused(mark,drive_accounts):
  if mark=='1':return bool(drive_accounts)
  return any(token_mark(((a.get('access_tokens') or {}).get('refresh_token'))) == mark for a in drive_accounts)
 
-def status(service,installed,get_setting,drive_accounts=(),own=None,drive_signed_out=False,own_refused=False,pm_line=''):
+def status(service,installed,get_setting,drive_accounts=(),own=None,drive_signed_out=False,own_refused=False,pm_line='',simkl_name=''):
  """{'signed','text','button','action'} for one service. get_setting(id) reads the add-on's setting ('' if unset);
- drive_accounts: Google Drive's saved accounts (dicts with a 'name')."""
+ drive_accounts: Google Drive's saved accounts (dicts with a 'name'); simkl_name: the Simkl account's name ('' when unknown)."""
  prefix=service.get('prefix','')
+ if service.get('simkl'):   # Simkl: the app's own sign-in (simkl_api, kept by more_token); signed in names the account and opens the Simkl page
+  if bool(own and own(service['key'])):return {'signed':True,'text':(str(simkl_name)+' \u00b7 syncing') if simkl_name else 'Signed in','button':'','action':service['manage']}
+  return {'signed':False,'text':'Not signed in','button':'Sign in','action':service['sign_in']}
  if service.get('pm'):   # Premiumize cloud: the one Premiumize sign-in (more_token), the line is the kept account details (premiumize_account.line)
   if bool(own and own(service['key'])):return {'signed':True,'text':pm_line or 'Signed in','button':'','action':service['manage']}
   return {'signed':False,'text':'Not signed in','button':'Sign In','action':service['sign_in']}
@@ -144,7 +152,13 @@ def layout(states,playlists,choice=''):
   props['src.%d.sub'%i]=('{:,} channels'.format(int(pl.get('channels') or 0)) if pl and pl.get('channels') else 'Playlist') if pl else ''
  return props
 
-def properties(states,profile_name,thumb='',playlists=(),choice='',debrid=None):
+def watch_use(states,use):
+ """{key: {'pill','sub'}} for the signed-in Watch history services (watch_history_choice.rows): one at a time, the other is paused."""
+ import watch_history_choice as wc
+ signed={svc['key']:bool(st['signed']) for svc,st in zip(SERVICES,states) if svc['section']==WATCH}
+ return wc.rows(signed,use)
+
+def properties(states,profile_name,thumb='',playlists=(),choice='',debrid=None,use=None):
  """Window properties for portrait/IOSAccounts.xml: acct.<n>.* for service n (1-based, SERVICES order)."""
  # Kodi's stock profile picture (DefaultUser.png) is not a picture of anyone: show the initials instead.
  thumb='' if not thumb or 'DefaultUser' in thumb else thumb
@@ -155,6 +169,15 @@ def properties(states,profile_name,thumb='',playlists=(),choice='',debrid=None):
                 'acct.%d.text'%n:state['text'],'acct.%d.signed'%n:'true' if state['signed'] else '',
                 'acct.%d.button'%n:state['button'],'acct.%d.attention'%n:'true' if state.get('attention') else ''})
  props.update(layout(states,playlists,choice))
+ for n,service in enumerate(SERVICES,1):
+  props['acct.%d.pill'%n]=''
+ if use is not None:      # Watch history is one at a time (owner rule 2026-12-22): a switch and "In use" on each signed-in service, "Paused · Trakt is in use" on the other
+  for n,(service,state) in enumerate(zip(SERVICES,states),1):
+   row=watch_use(states,use).get(service['key']) if service['section']==WATCH else None
+   if row:
+    name=str(state['text']).replace(' \u00b7 syncing','')
+    props['acct.%d.pill'%n]=row['pill']
+    props['acct.%d.text'%n]=row['sub'] if row['pill']!='on' or name in ('','Signed in') else name+' \u00b7 In use'
  for n,service in enumerate(SERVICES,1):
   if service['section']==STREAM:props['acct.%d.signed'%n]='';props['acct.%d.attention'%n]=''   # the Streaming group is one Debrid services row now (layout)
  return props

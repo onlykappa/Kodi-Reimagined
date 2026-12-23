@@ -17,6 +17,17 @@ def page_entries(settings_page):
  out+=[(r[1],settings_find.crumb('Library',title),r[2]) for title,rows,_ in settings_page.LIBRARY for r in rows]
  import os
  out+=settings_page.reimagined_entries(os.name=='nt')   # Streaming, Providers, Where downloads go and the rest, in their new place (Reimagined settings)
+ out+=account_entries(settings_page)
+ return out
+
+def account_entries(settings_page):
+ """[(label, breadcrumb, action)] for the Watch history services on the Accounts page (board docs/design/simkl-mockups.html): Watch history, Trakt, Simkl and the Simkl page's own switches.
+ Simkl's page sends a person who is not signed in to the Simkl sign-in, so one action serves both."""
+ import simkl_page_ui
+ accounts=settings_page.accounts
+ where=settings_find.crumb('Accounts',accounts.SECTIONS[accounts.WATCH])
+ out=[('Watch history','Accounts',settings_page.ACCOUNTS),('Trakt',where,settings_page.ACCOUNTS),('Simkl',where,accounts.SIMKL_PAGE)]
+ out+=[(title,settings_find.crumb('Accounts','Simkl'),accounts.SIMKL_PAGE) for _,title,_,_,_ in simkl_page_ui.SWITCHES]
  return out
 
 def kodi_entries(xml_text,localize):

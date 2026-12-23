@@ -36,6 +36,12 @@ PREMIUMIZE_SIGNIN = {'file': 'IOSSignInPremiumize.xml', 'icon': 'star.png', 'tin
                      'sub': 'Enter the code at premiumize.me/device on any device.', 'foot': 'Open link opens Premiumize in Safari. Come back to Kodi afterwards.',
                      'open': 1004, 'later': 1005, 'cancel': 1003, 'new': 1006, 'hidden': ('label', 1000), 'extra': ()}
 
+# Simkl (owner-approved docs/design/simkl-mockups.html, screen 2, 2026-12-22): the same code sheet as Real-Debrid; the tile is a light grey square with a black S ('letter').
+SIMKL_SIGNIN = {'file': 'IOSSignInSimkl.xml', 'icon': 'tv.png', 'tint': 'FFD1D1D6', 'letter': 'S', 'title': 'Sign in to Simkl', 'simple': True, 'copy': True,
+                'sub': 'Enter the code at simkl.com/pin on any device.', 'sub_pc': 'Enter the code at simkl.com/pin on your phone or computer.',
+                'foot': 'Open link opens Simkl in Safari. Come back to Kodi afterwards.',
+                'open': 1004, 'later': 1005, 'cancel': 1003, 'new': 1006, 'hidden': ('label', 1000), 'extra': ()}
+
 SHEET_H = 1370
 SIDE = 54
 
@@ -54,7 +60,10 @@ def window(p, spec):
     sheet = p.surface(0, top, p.WIDTH, sheet_h + 120, 'group.png', p.SURFACE, 64)
     sheet += p.surface((p.WIDTH - 72) // 2, top + 20, 72, 10, 'pill_56.png', 'FF5A5A5F', 5)
     sheet += p.surface((p.WIDTH - 140) // 2, top + 64, 140, 140, 'tile100.png', spec['tint'], 40)
-    sheet += p.icon((p.WIDTH - 84) // 2, top + 92, 84, spec['icon'], p.WHITE)
+    if spec.get('letter'):
+        sheet += p.label((p.WIDTH - 140) // 2, top + 64, 140, 140, '[B]%s[/B]' % spec['letter'], 'p_title', 'FF000000', 'center', '<aligny>center</aligny><scroll>false</scroll>')
+    else:
+        sheet += p.icon((p.WIDTH - 84) // 2, top + 92, 84, spec['icon'], p.WHITE)
     sheet += p.label(SIDE, top + 224, W, 90, '[B]%s[/B]' % spec['title'], 'p_h3', p.WHITE, 'center')
     sheet += p.label(SIDE + 40, top + 316, W - 80, 110, spec['sub'], 'p_foot', p.GREY, 'center', '<aligny>top</aligny><wrapmultiline>true</wrapmultiline>')
     sheet += p.surface(SIDE, top + 450, W, 270, 'group.png', p.SURFACE2, 50)
@@ -123,4 +132,4 @@ def minutes(seconds):
 
 def files(p):
     """{skin file: bytes}: Kodi finds these in the skin when the window is opened with this add-on's path (the add-ons' own dialogs are pointed at them by a patch)."""
-    return {p.FOLDER + '/' + spec['file']: window(p, spec).encode() for spec in (DRIVE, TRAKT, DEBRID_SIGNIN, TORBOX_SIGNIN, REALDEBRID_SIGNIN, PREMIUMIZE_SIGNIN, dict(TRAKT,file='IOSSignInTMDb.xml',new_action='AlarmClock(tmdb-trakt,RunScript(plugin.video.themoviedb.helper,authenticate_trakt),00:06,silent)',open_action='',cancel_action='',sub='Link Trakt to TMDb Helper for Home rows and recommendations.'))}
+    return {p.FOLDER + '/' + spec['file']: window(p, spec).encode() for spec in (DRIVE, TRAKT, DEBRID_SIGNIN, TORBOX_SIGNIN, REALDEBRID_SIGNIN, PREMIUMIZE_SIGNIN, SIMKL_SIGNIN, dict(TRAKT,file='IOSSignInTMDb.xml',new_action='AlarmClock(tmdb-trakt,RunScript(plugin.video.themoviedb.helper,authenticate_trakt),00:06,silent)',open_action='',cancel_action='',sub='Link Trakt to TMDb Helper for Home rows and recommendations.'))}

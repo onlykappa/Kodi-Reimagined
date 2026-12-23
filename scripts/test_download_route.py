@@ -1,6 +1,7 @@
 """Version 1.1: where new downloads go when Google Drive and Premiumize are both signed in (download_route.py, premiumize_cloud.py, own_download routing, the switch on Premiumize's sheet)."""
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -13,6 +14,9 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.dont_write_bytecode = True
 import debrid_services as ds
 import download_route as dr
+import download_route_ui as ui
+import drive_quota
+import drive_storage
 import more_stream
 import more_token
 import own_download
@@ -68,24 +72,14 @@ class Route(unittest.TestCase):
     def test_the_sheet_of_premiumize_is_only_sign_out_now_the_switch_moved_to_where_downloads_go(self):
         self.assertEqual([r['label'] for r in ds.service_spec('premiumize', {'premiumize': True}, 'premiumize')['rows']], ['Sign out'])
 
-    def test_where_downloads_go_sheet_ticks_the_place_in_use_and_greys_the_one_not_signed_in(self):
-        spec = dr.route_spec(self.p, True, True)
-        self.assertEqual((spec['heading'], spec['check']), ('Where downloads go', True))
-        self.assertEqual([(r['label'], r['current'], r['inert']) for r in spec['rows'][:-1]], [('Google Drive', True, False), ('Premiumize cloud', False, False)])
-        self.assertEqual(spec['rows'][-1]['label'], 'Advanced: per type')
-        only = dr.route_spec(self.p, False, True)
-        self.assertEqual([(r['detail'], r['current'], r['inert']) for r in only['rows'][:-1]], [('Not signed in', False, True), ('New downloads go here', True, False)])
-        none = dr.route_spec(self.p, False, False)
-        self.assertIn('Sign in', none['sub'])
-        self.assertTrue(all(r['inert'] for r in none['rows'][:-1]))
-
     def test_picking_a_place_saves_it_only_when_it_is_signed_in_and_different(self):
-        self.assertEqual(dr.pick(1, self.p, True, True), 'premiumize')
+        self.assertEqual(dr.pick_place('premiumize', self.p, True, True), 'premiumize')
         self.assertEqual(dr.read(self.p), 'premiumize')
-        self.assertIsNone(dr.pick(1, self.p, True, True))          # already in use
-        self.assertIsNone(dr.pick(0, self.p, False, True))         # Google Drive is not signed in
-        self.assertIsNone(dr.pick(-1, self.p, True, True))         # Cancel
-        self.assertEqual(dr.pick(0, self.p, True, True), 'drive')
+        self.assertIsNone(dr.pick_place('premiumize', self.p, True, True))          # already in use
+        self.assertIsNone(dr.pick_place('drive', self.p, False, True))              # Google Drive is not signed in
+        self.assertIsNone(dr.pick_place('pc', self.p, True, True))                  # the phone has no This PC
+        self.assertIsNone(dr.pick_place('nowhere', self.p, True, True))
+        self.assertEqual(dr.pick_place('drive', self.p, True, True), 'drive')
 
     def test_signing_out_of_premiumize_goes_through_the_flow_the_cloud_page_uses(self):
         notes = []
@@ -121,14 +115,10 @@ class PcAndPerType(unittest.TestCase):
         self.assertEqual(dr.current(self.p, True, True, pc=True), 'pc')
         self.assertEqual(dr.current(self.p, True, True), 'drive')                    # the phone has no This PC: the saved word is not available there
 
-    def test_the_sheet_lists_this_pc_first_with_its_folder_and_the_advanced_row_last(self):
-        spec = dr.route_spec(self.p, True, False, pc=True)
-        self.assertEqual([r['label'] for r in spec['rows']], ['This PC', 'Google Drive', 'Premiumize cloud', 'Advanced: per type'])
-        self.assertFalse(spec['rows'][0]['inert'])
-        self.assertTrue(spec['rows'][2]['inert'])
-        self.assertEqual(dr.advanced_row(pc=True), 3)
-        self.assertEqual(dr.advanced_row(), 2)
-        self.assertEqual(dr.pick(0, self.p, True, False, pc=True), 'pc')
+    def test_this_pc_is_picked_without_a_sign_in_and_only_on_windows(self):
+        self.assertEqual(dr.rows_for(pc=True), ('pc', 'drive', 'premiumize'))
+        self.assertEqual(dr.rows_for(), ('drive', 'premiumize'))
+        self.assertEqual(dr.pick_place('pc', self.p, True, False, pc=True), 'pc')
         self.assertEqual(dr.read(self.p), 'pc')
 
     def test_per_type_sends_films_and_shows_to_different_places_and_off_keeps_the_film_choice(self):
@@ -139,8 +129,6 @@ class PcAndPerType(unittest.TestCase):
         self.assertEqual((dr.for_kind(self.p, 'movie', True, True), dr.for_kind(self.p, 'episode', True, True)), ('drive', 'drive'))
         self.assertEqual(dr.pick_kind('movie', 1, self.p, True, True), 'premiumize')       # places listed: Drive, Premiumize
         self.assertEqual((dr.for_kind(self.p, 'movie', True, True), dr.for_kind(self.p, 'episode', True, True)), ('premiumize', 'drive'))
-        spec = dr.per_type_spec(self.p, True, True)
-        self.assertEqual([(r['label'], r['detail']) for r in spec['rows'][:2]], [('Films', 'Goes to Premiumize cloud'), ('Shows', 'Goes to Google Drive')])
         dr.set_per_type(False, self.p, True, True)
         self.assertFalse(dr.per_type(self.p))
         self.assertEqual((dr.for_kind(self.p, 'movie', True, True), dr.for_kind(self.p, 'episode', True, True)), ('premiumize', 'premiumize'))
@@ -165,6 +153,293 @@ class PcAndPerType(unittest.TestCase):
         dr.write('premiumize', self.p)
         self.assertEqual(dr.save_line(self.p, 'movie', True, True), ('premiumize', 'Saves to Premiumize cloud'))
         self.assertEqual(dr.save_line(self.p, 'movie', False, False), ('', ''))
+
+
+SAM = os.path.join('C:' + os.sep, 'Users', 'Sam', 'Videos', 'Kodi Downloads')
+GB = 10 ** 9
+
+
+class Ops(object):
+    """The device, faked: who is signed in, the disk, Drive's figure, the folder picker, the sign-in pages and the notices."""
+    def __init__(self, profile, drive=True, pm=True, pc=True, free=412 * GB, drive_free=None, info=None, picked=''):
+        self.profile, self.drive, self.pm, self.pc = profile, drive, pm, pc
+        self.free, self.drive_left, self.info, self.picked = free, drive_free, info, picked
+        self.notes, self.signins, self.asked, self.sheets = [], [], [], []
+        self.pick_index = -1
+
+    def signed(self):
+        return self.drive, self.pm
+
+    def disk_free(self, folder):
+        self.asked.append(folder)
+        return self.free
+
+    def drive_free(self):
+        return self.drive_left
+
+    def pm_info(self):
+        return self.info or {}
+
+    def browse(self, folder):
+        self.asked.append(folder)
+        return self.picked
+
+    def sign_in(self, word):
+        self.signins.append(word)
+
+    def notify(self, kind, title, text):
+        self.notes.append(title)
+
+    def choose(self, spec):
+        self.sheets.append(spec)
+        return self.pick_index
+
+
+class RoutePage(unittest.TestCase):
+    """The Where downloads go page (download_route_ui.py): its words, its taps and its rules."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.p = tmp.name + '/'
+        dr.set_pc_folder(SAM, self.p)
+
+    def page(self, **kw):
+        ops = Ops(self.p, **kw)
+        return ui.Page(ops), ops
+
+    def test_the_folder_is_shortened_to_its_last_two_names_never_the_full_user_path(self):
+        self.assertEqual(dr.short_path(SAM), 'Videos \u203a Kodi Downloads')
+        self.assertEqual(dr.short_path('D:\\Media\\Films\\'), 'Media \u203a Films')
+        self.assertEqual(dr.short_path('D:\\'), 'D:')
+        self.assertEqual(dr.short_path(''), '')
+        self.assertNotIn('Sam', ui.pc_sub(self.p, 412 * GB))
+
+    def test_free_space_reads_the_disk_of_the_folder_even_before_the_folder_is_made(self):
+        seen = []
+        here = tempfile.mkdtemp()
+        self.addCleanup(__import__('shutil').rmtree, here, True)
+        usage = lambda path: seen.append(path) or type('U', (), {'free': 7 * GB})()
+        self.assertEqual(dr.disk_free(os.path.join(here, 'Not', 'Made', 'Yet'), usage), 7 * GB)
+        self.assertEqual(seen, [here])
+        self.assertIsNone(dr.disk_free(here, lambda path: 1 / 0))
+        self.assertIsNone(dr.disk_free('', usage))
+
+    def test_free_space_text_is_empty_when_it_is_not_known(self):
+        self.assertEqual(ui.free_text(412 * GB), '412 GB free')
+        self.assertEqual(ui.free_text(1.2 * 10 ** 12), '1.2 TB free')
+        self.assertEqual((ui.free_text(None), ui.free_text(-1), ui.free_text('x')), ('', '', ''))
+
+    def test_windows_shows_this_pc_with_its_short_folder_and_free_space_and_change_folder(self):
+        page, ops = self.page(drive_free=int(1.2 * 10 ** 12), info={'used': 2.1 * GB, 'limit': 0.004})
+        props = page.props()
+        self.assertEqual((props['rt.1.name'], props['rt.1.sub']), ('This PC', 'Videos \u203a Kodi Downloads \u00b7 412 GB free'))
+        self.assertEqual((props['rt.1.change'], props['rt.1.right'], props['rt.1.dim']), ('true', '', ''))
+        self.assertEqual(props['rt.2.sub'], 'Your Drive \u203a Kodi Downloads \u00b7 1.2 TB free')
+        self.assertEqual(props['rt.3.sub'], 'My Files \u203a Kodi Downloads \u00b7 2.1 GB used, <1% of fair use')
+        self.assertEqual((props['rt.2.right'], props['rt.2.tone'], props['rt.3.right']), ('Signed in', 'ok', 'Signed in'))
+        self.assertEqual(props['foot'], 'Streams are not affected. Downloads already saved stay where they are.')
+        self.assertEqual(ops.asked, [SAM])
+
+    def test_the_phone_has_no_this_pc_row_and_shorter_lines(self):
+        page, ops = self.page(pc=False, drive_free=int(1.2 * 10 ** 12), info={'used': 2.1 * GB, 'limit': 0.004})
+        props = page.props()
+        self.assertEqual(props['rt.1.name'], '')
+        self.assertEqual(props['rt.2.sub'], 'Kodi Downloads \u00b7 1.2 TB free')
+        self.assertEqual(props['rt.3.sub'], 'My Files \u00b7 2.1 GB used')
+        self.assertEqual(ops.asked, [])         # no disk is read on the phone
+
+    def test_no_free_space_text_when_drive_has_no_figure_and_never_an_error(self):
+        page, ops = self.page(drive_free=None, free=None)
+        props = page.props()
+        self.assertEqual(props['rt.2.sub'], 'Your Drive \u203a Kodi Downloads')
+        self.assertEqual(props['rt.1.sub'], 'Videos \u203a Kodi Downloads')
+        self.assertEqual(props['rt.3.sub'], 'My Files \u203a Kodi Downloads')      # nothing kept about the account yet
+
+    def test_the_radio_follows_the_place_and_a_tap_switches_at_once_with_a_notice(self):
+        page, ops = self.page()
+        self.assertEqual([page.props()['rt.%d.radio' % n] for n in (1, 2, 3)], ['off', 'on', 'off'])
+        self.assertEqual(page.tap_place('premiumize'), 'premiumize')
+        self.assertEqual([page.props()['rt.%d.radio' % n] for n in (1, 2, 3)], ['off', 'off', 'on'])
+        self.assertEqual(ops.notes, ['Downloads go to Premiumize cloud'])
+        self.assertIsNone(page.tap_place('premiumize'))             # already the place: no second notice
+        self.assertEqual(page.tap_place('pc'), 'pc')
+        self.assertEqual(dr.read(self.p), 'pc')
+        self.assertEqual(len(ops.notes), 2)
+
+    def test_a_place_that_is_not_signed_in_is_greyed_cannot_be_chosen_and_offers_sign_in(self):
+        page, ops = self.page(pm=False)
+        props = page.props()
+        self.assertEqual((props['rt.3.dim'], props['rt.3.radio'], props['rt.3.right'], props['rt.3.tone'], props['rt.3.sub']), ('true', '', 'Sign in', 'link', 'Not signed in'))
+        self.assertIsNone(page.tap_place('premiumize'))
+        self.assertEqual((ops.signins, dr.read(self.p), ops.notes), (['premiumize'], '', []))
+        page2, ops2 = self.page(drive=False)
+        self.assertIsNone(page2.tap_place('drive'))
+        self.assertEqual(ops2.signins, ['drive'])
+
+    def test_with_nothing_signed_in_only_this_pc_can_be_chosen_and_the_foot_says_so(self):
+        page, ops = self.page(drive=False, pm=False)
+        props = page.props()
+        self.assertEqual([props['rt.%d.radio' % n] for n in (1, 2, 3)], ['on', '', ''])
+        phone, _ = self.page(drive=False, pm=False, pc=False)
+        self.assertIn('Sign in to Google Drive or Premiumize cloud first', phone.props()['foot'])
+
+    def test_change_folder_keeps_the_picked_folder_where_the_downloader_reads_it(self):
+        import pc_downloads
+        page, ops = self.page(picked='D:\\Media\\Films\\')
+        self.assertEqual(page.change_folder(), 'D:\\Media\\Films')
+        self.assertEqual(dr.pc_folder(self.p), 'D:\\Media\\Films')
+        self.assertEqual(page.props()['rt.1.sub'], 'Media \u203a Films \u00b7 412 GB free')
+        self.assertEqual(ops.notes, ['This PC saves to Media \u203a Films'])
+        orig = dr._path
+        dr._path = lambda profile=None: os.path.join(self.p, dr.NAME)
+        self.addCleanup(setattr, dr, '_path', orig)
+        self.assertEqual(pc_downloads.root(), 'D:\\Media\\Films')                      # one source of truth: the downloader saves there
+        self.assertEqual(pc_downloads.target('movie', 'Heat', ext='.mkv'), os.path.join('D:\\Media\\Films', 'Movies', 'Heat.mkv'))
+        self.assertEqual(pc_downloads.root(r'C:\Users\Sir\Videos'), os.path.join(r'C:\Users\Sir\Videos', 'Kodi Downloads'))
+
+    def test_a_cancelled_folder_picker_changes_nothing_and_the_phone_has_no_change_folder(self):
+        page, ops = self.page(picked='')
+        self.assertEqual(page.change_folder(), '')
+        self.assertEqual(dr.pc_folder(self.p), SAM)
+        phone, ops2 = self.page(pc=False, picked='D:\\X')
+        self.assertEqual(phone.change_folder(), '')
+        self.assertEqual(ops2.asked, [])
+
+    def test_the_default_folder_is_videos_kodi_downloads_until_one_is_chosen(self):
+        fresh = tempfile.mkdtemp() + '/'
+        self.addCleanup(__import__('shutil').rmtree, fresh, True)
+        self.assertEqual(dr.saved_pc_folder(fresh), '')
+        self.assertEqual(dr.short_path(dr.pc_folder(fresh)), 'Videos \u203a Kodi Downloads')
+        self.assertFalse(dr.set_pc_folder('  ', fresh))
+
+    def test_per_type_is_a_switch_and_adds_films_and_tv_shows_with_their_places(self):
+        page, ops = self.page()
+        self.assertEqual((page.props()['pt.on'], page.props()['pt.dim']), ('off', ''))
+        self.assertTrue(page.tap_switch())
+        props = page.props()
+        self.assertEqual((props['pt.on'], props['pt.dim'], props['pt.films'], props['pt.shows']), ('on', 'true', 'Google Drive', 'Google Drive'))
+        self.assertFalse(page.tap_switch())
+        self.assertEqual(page.props()['pt.on'], 'off')
+
+    def test_films_opens_a_short_list_of_the_places_that_can_be_used(self):
+        page, ops = self.page(pm=False)
+        page.tap_switch()
+        ops.pick_index = 1                                           # the list is This PC, Google Drive
+        self.assertEqual(page.tap_kind('movie'), 'drive')
+        self.assertEqual([r['label'] for r in ops.sheets[0]['rows']], ['This PC', 'Google Drive'])
+        self.assertEqual(ops.sheets[0]['heading'], 'Films go to')
+        ops.pick_index = 0
+        self.assertEqual(page.tap_kind('episode'), 'pc')
+        self.assertEqual(ops.sheets[1]['heading'], 'TV shows go to')
+        props = page.props()
+        self.assertEqual((props['pt.films'], props['pt.shows']), ('Google Drive', 'This PC'))
+        ops.pick_index = -1                                          # Cancel
+        self.assertIsNone(page.tap_kind('movie'))
+        self.assertIsNone(page.tap_kind('other'))
+
+    def test_the_old_sheet_code_is_gone(self):
+        for name in ('route_spec', 'pick', 'advanced_row', 'per_type_spec'):
+            self.assertFalse(hasattr(dr, name), name)
+
+
+class DriveFree(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.p = tmp.name + '/'
+
+    def test_free_space_is_the_limit_less_the_usage_from_the_kept_figures(self):
+        self.assertIsNone(drive_quota.free_bytes(self.p))                    # nothing kept yet: no text, no error
+        drive_storage.save(self.p, 'acc', {'usage': 3 * GB, 'limit': 15 * GB})
+        self.assertEqual(drive_quota.free_bytes(self.p), 12 * GB)
+        drive_storage.save(self.p, 'acc', {'usage': 3 * GB, 'limit': 0})     # no fixed limit
+        self.assertIsNone(drive_quota.free_bytes(self.p))
+        drive_storage.save(self.p, 'acc', {'usage': 20 * GB, 'limit': 15 * GB})
+        self.assertEqual(drive_quota.free_bytes(self.p), 0)
+
+    def test_it_asks_google_only_when_the_figures_are_old_and_a_failure_keeps_quiet(self):
+        class Drive(object):
+            def __init__(self, status=200):
+                self.calls, self.status = 0, status
+
+            def call(self, method, url):
+                self.calls += 1
+                return self.status, {}, json.dumps({'storageQuota': {'usage': str(GB), 'limit': str(10 * GB)}})
+        drive = Drive()
+        self.assertTrue(drive_quota.refresh(self.p, lambda: (drive, 'acc', 'Sam'), now=1000))
+        self.assertEqual((drive.calls, drive_quota.free_bytes(self.p)), (1, 9 * GB))
+        self.assertFalse(drive_quota.refresh(self.p, lambda: (drive, 'acc', 'Sam'), now=1100))     # still fresh
+        self.assertEqual(drive.calls, 1)
+        bad = Drive(500)
+        drive_quota.refresh(self.p, lambda: (bad, 'acc', 'Sam'), now=10 ** 6)       # Google answers 500: no figure, no error
+        self.assertEqual(drive_quota.free_bytes(self.p), 9 * GB)             # the old figure stays
+        broken = lambda: 1 / 0
+        self.assertFalse(drive_quota.refresh(self.p, broken, now=10 ** 7))
+
+    def test_the_background_refresh_calls_done_only_when_a_figure_was_kept(self):
+        class Drive(object):
+            def call(self, method, url):
+                return 200, {}, json.dumps({'storageQuota': {'usage': '1', 'limit': str(GB)}})
+        done = []
+        thread = drive_quota.refresh_in_background(self.p, done=lambda: done.append(1), client=lambda: (Drive(), 'acc', ''))
+        thread.join(5)
+        self.assertEqual(done, [1])
+        self.assertIsNone(drive_quota.refresh_in_background(self.p, client=lambda: (Drive(), 'acc', '')))    # fresh now: nothing is asked
+
+
+class Layouts(unittest.TestCase):
+    """The phone and Windows layouts carry the window contract of download_route_page.py."""
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        import portrait
+        import settings_page
+        cls.phone = settings_page.download_route_page(portrait)
+        spec = importlib.util.spec_from_file_location('win_downloadroutepage', ROOT / 'migration/windows/ui/downloadroutepage.py')
+        cls.win_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.win_module)
+        cls.win = cls.win_module.page()
+        cls.keys = set(ui.blank())
+
+    def ids(self, xml):
+        return set(int(i) for i in re.findall(r'<control type="button" id="(\d+)"', xml))
+
+    def test_both_layouts_are_xml_with_the_buttons_the_window_handles(self):
+        import xml.etree.ElementTree as ET
+        ET.fromstring(self.phone.split('\n', 1)[1])
+        ET.fromstring(self.win.split('\n', 1)[1])
+        self.assertEqual(self.ids(self.phone), {9001, 9612, 9613, 9620, 9621, 9622})
+        self.assertEqual(self.ids(self.win), {9001, 9611, 9612, 9613, 9620, 9621, 9622, 9651})
+        self.assertEqual(self.win_module.NAME, 'IOSDownloadRoute.xml')
+
+    def test_every_property_a_layout_reads_is_one_the_page_sets(self):
+        for xml in (self.phone, self.win):
+            read = set(re.findall(r'Window\(\)\.Property\(([\w.]+)\)', xml))
+            self.assertTrue(read)
+            self.assertEqual(read - self.keys, set())
+
+    def test_the_layouts_say_the_approved_words_and_the_phone_has_no_this_pc(self):
+        self.assertIn('NEW DOWNLOADS GO TO', self.phone)
+        self.assertIn('NEW DOWNLOADS GO TO', self.win)
+        for xml in (self.phone, self.win):
+            self.assertIn('Advanced: per type', xml)
+            self.assertIn('TV shows', xml)
+            self.assertIn('Where downloads go', xml)
+        self.assertIn('Change folder', self.win)
+        self.assertNotIn('Change folder', self.phone)
+        self.assertNotIn('rt.1.', self.phone)
+
+    def test_the_phone_layout_is_registered_with_the_portrait_files_and_the_windows_one_is_applied(self):
+        import portrait
+        import settings_page
+        self.assertIn(portrait.FOLDER + '/IOSDownloadRoute.xml', settings_page.files(portrait, lambda name: ''))
+        self.assertIn('downloadroutepage.py', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
+
+    def test_the_window_is_the_one_every_entry_point_opens(self):
+        text = (ROOT / 'migration/bundled-bootstrap/download_route_page.py').read_text(encoding='utf-8')
+        self.assertIn("'IOSDownloadRoute.xml'", text)
+        self.assertNotIn('choice_sheet.choose(dr.route_spec', text)
+        self.assertIn('download_route_page', (ROOT / 'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8'))
 
 
 class Cloud(unittest.TestCase):

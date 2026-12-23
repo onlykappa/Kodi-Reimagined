@@ -1,7 +1,7 @@
 """The first-open checklist page, "Set up Kodi" (owner-approved simple version, 2026-12-03)."""
 WINDOW = 'IOSOnboarding.xml'
 KEYS = ('drive', 'alldebrid', 'trakt', 'notify')
-# Windows (owner-approved mockup 2026-12-13): Trakt, Subtitles and Notifications are OPTIONAL; only the first RECOMMENDED keys decide the button and Done.
+# Windows (owner-approved mockup 2026-12-13): Watch history (Trakt or Simkl), Subtitles and Notifications are OPTIONAL; only the first RECOMMENDED keys decide the button and Done.
 KEYS_WINDOWS = ('drive', 'alldebrid', 'home', 'trakt', 'subtitles', 'notify')   # Notifications on the PC: a Windows notice; the row sends a test one (windows_toast)
 RECOMMENDED = ('drive', 'alldebrid')
 RECOMMENDED_WINDOWS = ('drive', 'alldebrid', 'home')   # the PC also recommends saving the home network (Private streaming, board signin-home-network 2026-12-20)
@@ -18,7 +18,7 @@ def page(p):
     # Owner-approved 2026-12-06 (docs/design/streaming-first-run-open-mockups.html, screen 1): logo tiles, "Streaming" (AllDebrid or TorBox) instead of AllDebrid, smaller grey lines.
     rows = (('Google Drive', 'Your media library', 'Sign in ›'),
             ('Debrid services', 'AllDebrid, TorBox, Real-Debrid, Premiumize', 'Add ›'),
-            ('Trakt', 'History and picks', 'Sign in ›'),
+            ('Watch history', 'Trakt or Simkl, or both', 'Choose ›'),   # Version 1.1 (board docs/design/simkl-mockups.html, screen 4): was Trakt; Choose opens a menu of Trakt and Simkl
             ('Notifications', 'Episodes and games', 'Allow ›'))
     top, row_h, tile = 440, 216, 128
     body += u.card(p, side, top, width, row_h * 4)
@@ -30,7 +30,8 @@ def page(p):
         if n == 0:
             body += p.image(tx, ty, tile, tile, p.MEDIA + 'brand_drive.png')
         elif n == 2:
-            body += p.image(tx, ty, tile, tile, p.MEDIA + 'brand_trakt.png')
+            body += p.surface(tx, ty, tile, tile, 'tile84.png', 'FFFF453A', 30)
+            body += p.icon(tx + 32, ty + 32, 64, p.ICONS + 'circle-check.png', p.WHITE)
         else:
             body += p.surface(tx, ty, tile, tile, 'tile84.png', 'FFFF9F0A' if n == 1 else 'FF30B0C7', 30)
             body += (p.image(tx + 40, ty + 36, 52, 56, p.MEDIA + 'play.png', 'FF000000') if n == 1 else p.icon(tx + 32, ty + 32, 64, p.ICONS + 'bell.png', p.WHITE))

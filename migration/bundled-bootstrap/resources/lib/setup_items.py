@@ -1,7 +1,7 @@
 """Setup items on the Settings page (owner-approved mockup docs/design/setup-items-in-settings-mockups.html, 2026-11-29).
 
 A card under "Master user" lists what the phone still needs: AllDebrid and Google Drive are REQUIRED (red) to stream and keep
-downloads, Trakt and Notifications are OPTIONAL (grey), and a service that was signed in and needs the person again shows
+downloads, Watch history (Trakt or Simkl) and Notifications are OPTIONAL (grey), and a service that was signed in and needs the person again shows
 yellow ("SIGN IN NEEDED"). A finished item turns green with DONE for DONE_SECONDS, then the card drops it, and the rest of
 Settings moves up. With nothing to do there is no card. Plain Python: the services' states are passed in, the clock is passed in.
 """
@@ -13,13 +13,15 @@ WINDOWS_ROWS = 6     # the PC lists every step of its Set up Kodi sheet (owner 2
 TODO, DONE, ATTENTION, SUBSCRIBE, UNKNOWN = 'todo', 'done', 'attention', 'subscribe', 'unknown'
 
 OPEN = 'RunScript(service.kodi.ios.bootstrap,setup_open,%d)'
+WATCH_HISTORY = 'RunScript(service.kodi.ios.bootstrap,watch_history_page)'
 # key, name, what it is for, required?, glyph (icons/), tint, what tapping it opens
 # Owner-approved 2026-12-06 (docs/design/streaming-first-run-open-mockups.html, screen 2): Google Drive first, "Streaming" (AllDebrid or TorBox) with a play tile, the two logos as full-colour tiles
 # (brand_*.png, made by brand_icons.py), one short grey line each.
 ITEMS = [
     ('drive', 'Google Drive', 'Your media library', False, 'brand_drive.png', 'FFFFFFFF', 'RunPlugin(plugin://plugin.googledrive/?action=_add_account&content_type=video)'),
     ('alldebrid', 'Debrid services', 'AllDebrid, TorBox, Real-Debrid, Premiumize', False, 'special://skin/extras/portrait/play.png', 'FFFF9F0A', 'RunScript(service.kodi.ios.bootstrap,debrid_choose_page)'),
-    ('trakt', 'Trakt', 'History and picks', False, 'brand_trakt.png', 'FFFFFFFF', 'RunScript(script.trakt,action=auth_info)'),
+    # Version 1.1 (board docs/design/simkl-mockups.html, screen 4): the Trakt step became Watch history. The key stays 'trakt' (saved state and snoozes use it); Choose opens the menu of both services.
+    ('trakt', 'Watch history', 'Trakt or Simkl, or both', False, 'circle-check.png', 'FFFF453A', WATCH_HISTORY),
     ('notify', 'Notifications', 'Episodes and games', False, 'bell.png', 'FF30B0C7', 'RunScript(service.kodi.ios.bootstrap,notify_test)'),
 ]
 # The PC: the same six steps, in the same order, as its Set up Kodi sheet (onboarding_page.KEYS_WINDOWS); Home network opens the same learn card.
@@ -127,12 +129,13 @@ def properties(rows, slots=MAX_ROWS):
     return props
 
 
-def states_from(alldebrid_signed, drive, trakt_signed, notify_status, installed_trakt=True, alldebrid_refused=False, alldebrid_unpaid=False):
-    """{key: state} from what the service gathered. drive is 'signed', 'refused' or 'none'; notify_status is native_notify's number or None."""
+def states_from(alldebrid_signed, drive, trakt_signed, notify_status, installed_trakt=True, alldebrid_refused=False, alldebrid_unpaid=False, simkl_signed=False, simkl_ready=False):
+    """{key: state} from what the service gathered. drive is 'signed', 'refused' or 'none'; notify_status is native_notify's number or None.
+    The Watch history step (key 'trakt') is done when Trakt or Simkl is signed in; it is never required."""
     import native_notify
     states = {'alldebrid': (ATTENTION if alldebrid_refused else SUBSCRIBE if alldebrid_unpaid else DONE) if alldebrid_signed else TODO,
               'drive': {'signed': DONE, 'refused': ATTENTION}.get(drive, TODO)}
-    states['trakt'] = DONE if trakt_signed else (TODO if installed_trakt else UNKNOWN)
+    states['trakt'] = DONE if (trakt_signed or simkl_signed) else (TODO if (installed_trakt or simkl_ready) else UNKNOWN)
     if notify_status is None:
         states['notify'] = UNKNOWN
     else:

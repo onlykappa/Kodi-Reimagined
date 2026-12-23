@@ -1396,6 +1396,68 @@ def drive_uploads(monitor,home,profile):
    except Exception as error:
     diagnostics.log_exception(xbmc,'pc_downloads',error)
  threading.Thread(target=defer(40,pc_downloads_loop),daemon=True).start()
+ # Version 1.1, "Simkl alongside Trakt" (simkl_sync.py): while Simkl is signed in, a finished title is marked there, playback is scrobbled (resume points) and every 15 minutes, or when Sync now is
+ # pressed, the offline queue is sent and Simkl's resume points and history are brought into Continue Watching / the Library. Trakt's own path is not touched. Nothing happens until a client id is set (simkl_api).
+ def simkl_loops():
+  import simkl_api,simkl_sync,simkl_settings,notices,importlib.util,xbmcaddon
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  cache={}
+  def store():
+   if 'store' not in cache:
+    lib=xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.kodi.ios.watch').getAddonInfo('path'))+'/resources/lib/ios_continue.py'
+    spec=importlib.util.spec_from_file_location('ios_continue',lib);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    def read(location):
+     source=xbmcvfs.File(location)
+     try:return source.read()
+     finally:source.close()
+    def write(location,text):
+     target=xbmcvfs.File(location,'w')
+     try:target.write(text)
+     finally:target.close()
+    cache['store']=simkl_sync.ContinueStore(module,read,write)
+   return cache['store']
+  def rpc(method,params):
+   return json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}))).get('result') or {}
+  notify=lambda head,text:notices.note('info',head,text)
+  def position():
+   player=xbmc.Player()
+   return (player.getTime(),player.getTotalTime()) if player.isPlayingVideo() else None
+  def spawn(work):
+   def guarded():
+    try:work()
+    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
+   threading.Thread(target=guarded,daemon=True).start()
+  runtime=simkl_sync.Runtime(state_dir,simkl_api,None,position,spawn,log,notify)
+  class SimklWatcher(xbmc.Monitor):
+   def onNotification(self,sender,method,data):
+    if not method.startswith('Player.On') or not (runtime.item is not None or simkl_api.signed_in(state_dir)):return
+    try:
+     if runtime.store is None:runtime.store=store()
+     runtime.event(method)      # signed_in() is a file check; the network work is spawned
+    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
+  watcher=SimklWatcher()
+  def player_ticks():
+   while not calm.waitForAbort(5):
+    try:runtime.tick()
+    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
+  threading.Thread(target=player_ticks,daemon=True).start()
+  retry_at=0
+  while not calm.waitForAbort(5):
+   try:
+    asked=simkl_settings.sync_requested(state_dir)
+    if not asked and time.time()<retry_at:continue
+    if not asked and time.time()-simkl_settings.last_sync(state_dir)<900:continue
+    if not simkl_api.signed_in(state_dir):
+     if asked:simkl_settings.clear_request(state_dir)
+     continue
+    answer=simkl_sync.run_cycle(state_dir,simkl_api,store(),simkl_sync.library_marker(rpc),log,notify,playing=lambda:bool(xbmc.Player().isPlayingVideo()))
+    if answer=='busy':continue
+    simkl_settings.clear_request(state_dir)
+    if answer!='done':retry_at=time.time()+900
+   except Exception as error:
+    retry_at=time.time()+900
+    diagnostics.log_exception(xbmc,'simkl',error)
+ threading.Thread(target=defer(45,simkl_loops),daemon=True).start()
  # PC #119 hot fix 5 (Windows only): posters of new Drive titles were grey until the Library page had been open 15 s or more (the page asks TMDb 6 titles per 15 s, and only while
  # it is open). This fetches them in the background as soon as a title is in the saved Drive lists, so the page opens with its posters. Not while a video plays. The iPhone is unchanged.
  def library_art_prefetch():

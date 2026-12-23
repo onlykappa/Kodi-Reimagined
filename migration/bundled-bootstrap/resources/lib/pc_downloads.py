@@ -46,9 +46,22 @@ def _known_folder(folder_id):
         ctypes.windll.ole32.CoTaskMemFree(path)
 
 
-def root(videos=None):
+def default_root(videos=None):
     """Videos\\Kodi Downloads."""
     return os.path.join(videos or videos_folder(), TOP)
+
+
+def root(videos=None):
+    """Where downloads to This PC are saved: the folder chosen on the Where downloads go page (download_route.py keeps it), else Videos\\Kodi Downloads."""
+    if videos is None:
+        try:
+            import download_route
+            chosen = download_route.saved_pc_folder()
+            if chosen:
+                return chosen
+        except Exception:
+            pass
+    return default_root(videos)
 
 
 def clean(name):

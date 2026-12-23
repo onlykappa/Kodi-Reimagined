@@ -1,5 +1,5 @@
 """Where a new download goes when both Google Drive and Premiumize are signed in (Version 1.1, board docs/design/download-routing-mockups.html, approved by the owner 2026-12-22):
-one place at a time, picked on the Where downloads go sheet (Settings › Accounts › Where downloads go, and from the Premiumize cloud page) the way the downloads account is picked among several Google Drive accounts.
+one place at a time, picked on the Where downloads go page (Settings › Accounts › Where downloads go, and from the Premiumize cloud page) the way the downloads account is picked among several Google Drive accounts.
 Signed in to only one of them, that one is where downloads go and nothing is asked. The saved choice is one word in `download_route.json` in the profile folder. Plain Python: whether
 each is signed in is passed in (host tests), `drive_signed()` reads it on the device."""
 import json
@@ -11,7 +11,7 @@ PC, DRIVE, PREMIUMIZE = 'pc', 'drive', 'premiumize'
 WORDS = (DRIVE, PREMIUMIZE, PC)
 LABEL = {PC: 'This PC', DRIVE: 'Google Drive', PREMIUMIZE: 'Premiumize cloud'}
 KINDS = ('movie', 'episode')
-KIND_NAME = {'movie': 'Films', 'episode': 'Shows'}
+KIND_NAME = {'movie': 'Films', 'episode': 'TV shows'}
 FALLBACK = (DRIVE, PREMIUMIZE, PC)      # what is used when nothing (valid) is saved: Google Drive first, as V1 did
 
 
@@ -74,13 +74,61 @@ def pc_available():
     return os.name == 'nt'
 
 
-def pc_folder():
-    """The folder a download to This PC goes to: Videos\\Kodi Downloads (pc_downloads.py)."""
+def saved_pc_folder(profile=None):
+    """The folder the person chose with Change folder ('' = none chosen: Videos\\Kodi Downloads). The one place this is kept; pc_downloads.root() and the page both read it here."""
+    folder = _load(profile).get('pc_folder')
+    return folder if isinstance(folder, str) and folder.strip() else ''
+
+
+def set_pc_folder(folder, profile=None):
+    """Keep the folder downloads to This PC are saved in (a folder picker's answer). Returns False for an empty answer."""
+    folder = str(folder or '').strip()
+    if len(folder) > 3:
+        folder = folder.rstrip('\\/')           # 'D:\\' keeps its slash, 'D:\\Films\\' loses it
+    if not folder:
+        return False
+    data = _load(profile)
+    data['pc_folder'] = folder
+    return _save(data, profile)
+
+
+def pc_folder(profile=None):
+    """The folder a download to This PC goes to: the one chosen on the page, else Videos\\Kodi Downloads (pc_downloads.py)."""
+    chosen = saved_pc_folder(profile)
+    if chosen:
+        return chosen
     try:
         import pc_downloads
-        return pc_downloads.root()
+        return pc_downloads.default_root()
     except Exception:
         return ''
+
+
+def short_path(path):
+    """The last two folders of a path as 'Videos \u203a Kodi Downloads' (never the full user path); a drive root is just 'D:'."""
+    parts = [x for x in str(path or '').replace('/', '\\').split('\\') if x]
+    if not parts:
+        return ''
+    return ' \u203a '.join(parts[-2:]) if len(parts) > 1 else parts[0]
+
+
+def disk_free(path, usage=None):
+    """Free bytes on the disk holding `path` (the nearest folder that exists, as the folder may not be made yet), or None when it cannot be read."""
+    try:
+        if usage is None:
+            import shutil
+            usage = shutil.disk_usage
+        here = str(path or '')
+        for _ in range(32):
+            if here and os.path.isdir(here):
+                return int(usage(here).free)
+            up = os.path.dirname(here.rstrip('\\/'))
+            if not up or up == here:
+                return None
+            here = up
+    except Exception:
+        return None
+    return None
 
 
 def drive_signed():
@@ -180,29 +228,10 @@ def switch(word, on, profile, drive, premiumize, pc=False):
     return current(profile, drive, premiumize, pc)
 
 
-def route_spec(profile, drive, premiumize, pc=False):
-    """The Where downloads go sheet: every place (This PC with its folder on Windows), the one in use ticked, a place that is not signed in greyed ("Not signed in"), and the
-    Advanced: per type row last. Row n is rows_for(pc)[n]; the row after the places is Advanced."""
-    now = current(profile, drive, premiumize, pc)
-    signed = {PC: True, DRIVE: drive, PREMIUMIZE: premiumize}
-    rows = []
-    for word in rows_for(pc):
-        on = signed[word]
-        detail = (pc_folder() if word == PC else 'Signed in') if on else 'Not signed in'
-        if on and word != PC and word == now:
-            detail = 'New downloads go here'
-        rows.append({'label': LABEL[word], 'detail': detail, 'current': word == now and on, 'inert': not on})
-    rows.append({'label': 'Advanced: per type', 'detail': 'Films and shows can go to different places \u00b7 %s' % ('On' if per_type(profile) else 'Off'), 'tint': 'FF636366', 'glyph': 'sliders.png'})
-    sub = 'New downloads are sent to one place. Streams are not affected.' if places(drive, premiumize, pc) else 'Sign in to Google Drive or Premiumize cloud first. Downloads need one of them.'
-    return {'heading': 'Where downloads go', 'sub': sub, 'check': True, 'rows': rows, 'button': 'Done'}
-
-
-def pick(index, profile, drive, premiumize, pc=False):
-    """A place row was picked: returns the place now in use, or None when nothing changed (a greyed row, Cancel, the Advanced row, or the place already in use)."""
-    words = rows_for(pc)
-    if not isinstance(index, int) or not 0 <= index < len(words):
+def pick_place(word, profile, drive, premiumize, pc=False):
+    """A place row was tapped: returns the place now in use, or None when nothing changed (a place that is not signed in, an unknown place, or the one already in use)."""
+    if word not in rows_for(pc):
         return None
-    word = words[index]
     signed = {PC: True, DRIVE: drive, PREMIUMIZE: premiumize}
     if not signed[word] or word == current(profile, drive, premiumize, pc):
         return None
@@ -210,23 +239,11 @@ def pick(index, profile, drive, premiumize, pc=False):
     return word
 
 
-def advanced_row(pc=False):
-    """The index of the Advanced: per type row on the sheet."""
-    return len(rows_for(pc))
-
-
-def per_type_spec(profile, drive, premiumize, pc=False):
-    """The Advanced: per type sheet: Films and Shows each with its place, and Turn off Advanced."""
-    rows = [{'label': KIND_NAME[k], 'detail': 'Goes to %s' % LABEL.get(for_kind(profile, k, drive, premiumize, pc), 'nowhere yet')} for k in KINDS]
-    rows.append({'label': 'Turn off Advanced', 'detail': 'Films and shows go to one place again. The film choice is kept.', 'tint': 'FF4A2523', 'glyph': 'xmark.png', 'danger': True})
-    return {'heading': 'Advanced: per type', 'sub': 'Episodes of one show always go to the same place as the rest of that show.', 'rows': rows, 'button': 'Done'}
-
-
 def kind_spec(kind, profile, drive, premiumize, pc=False):
     """The picker for one kind: only places that can be used (signed in, or This PC), the one in use ticked."""
     have = places(drive, premiumize, pc)
     now = for_kind(profile, kind, drive, premiumize, pc)
-    rows = [{'label': LABEL[w], 'detail': pc_folder() if w == PC else '', 'current': w == now} for w in have]
+    rows = [{'label': LABEL[w], 'detail': short_path(pc_folder(profile)) if w == PC else '', 'current': w == now} for w in have]
     return {'heading': '%s go to' % KIND_NAME[kind], 'sub': 'Pick one. Places you are not signed in to are not listed.', 'check': True, 'rows': rows, 'button': 'Done'}
 
 

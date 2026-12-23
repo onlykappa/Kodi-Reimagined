@@ -1,0 +1,147 @@
+"""What the person sees when signing in to Simkl (Version 1.1, board docs/design/simkl-mockups.html, screen 2): the same code sheet Real-Debrid and Premiumize use
+(signin_sheet.py, window IOSSignInSimkl.xml): "Sign in to Simkl", "Enter the code at simkl.com/pin on any device.", YOUR CODE, Open link (and Copy code on Windows) and Cancel.
+The other states (signed in, code ran out, cannot reach Simkl, Simkl not set up yet) are the app's choice sheet, the same sheet the other sign-ins end on.
+
+Plain Python: the sheet, the closer, the notices, the clock and the Simkl requests are injected, so every rule is tested without Kodi. The access token only ever travels from
+simkl_api.poll_pin to simkl_api.save_token: it is never put in a log, a notice, a sheet or a return value."""
+import os
+import threading
+import time
+
+import simkl_api
+
+PAGE = 'simkl.com/pin'
+URL = 'https://simkl.com/pin'
+WINDOW = 'IOSSignInSimkl.xml'
+MAX_ERRORS = 3          # polls in a row that could not reach Simkl before the sheet says so
+
+
+def minutes_text(seconds):
+    """'Works for 15 minutes' from the seconds the code lasts."""
+    minutes = max(1, int(round(float(seconds or 0) / 60.0)))
+    return 'Works for %d minute%s' % (minutes, '' if minutes == 1 else 's')
+
+
+def pin_spec(code, expires_in=900, can_open=False):
+    """The sheet for a pending sign-in (signin_sheet.choose draws the code sheet from its `signin` block; the rows are the plain choice sheet's fallback)."""
+    where = 'your browser' if os.name == 'nt' else 'Safari'
+    rows = [{'label': ' '.join(str(code)), 'detail': 'Enter it at %s on any device. %s.' % (PAGE, minutes_text(expires_in)), 'inert': True}]
+    if can_open:
+        rows.append({'label': 'Open link', 'detail': 'Opens Simkl in %s. Come back to Kodi afterwards.' % where})
+    return {'heading': 'Sign in to Simkl', 'sub': 'Waiting for you to finish', 'rows': rows, 'button': 'Cancel',
+            'signin': {'window': WINDOW, 'copy': os.name == 'nt', 'code': str(code), 'expires': minutes_text(expires_in), 'can_open': bool(can_open)}}
+
+
+def done_spec(account=''):
+    """Signed in: a hero line and Done (screen 2, B)."""
+    return {'heading': 'Signed in to Simkl', 'sub': ((account + '. ') if account else '') + 'What you watch in Kodi is now marked on Simkl. The first sync runs in the background.',
+            'rows': [], 'button': 'Done', 'capsule': True, 'tile_tint': 'FFD1D1D6', 'tile_letter': 'S'}
+
+
+def expired_spec():
+    """The code ran out (screen 2, C): Get a new code, Cancel."""
+    return {'heading': 'That code ran out', 'sub': 'Get a new one to try again.', 'rows': [{'label': 'Get a new code', 'detail': '', 'primary': True}], 'button': 'Cancel', 'capsule': True,
+            'tile_tint': 'FFD1D1D6', 'tile_letter': 'S'}
+
+
+def network_spec():
+    return {'heading': "Can't reach Simkl", 'sub': 'Check your connection and try again.', 'rows': [{'label': 'Try again', 'detail': '', 'primary': True}], 'button': 'Cancel', 'capsule': True,
+            'tile_tint': 'FFD1D1D6', 'tile_letter': 'S'}
+
+
+def not_set_up_spec():
+    """No Simkl client id in this build (simkl_api.client_id() is empty): nothing is asked of Simkl and nothing changes."""
+    return {'heading': 'Simkl is not set up yet', 'sub': 'This version of the app has no Simkl key yet, so it cannot sign in. Nothing was changed. Trakt works as before.',
+            'rows': [], 'button': 'OK', 'capsule': True, 'tile_tint': 'FFD1D1D6', 'tile_letter': 'S'}
+
+
+def _name(api, profile, request):
+    """The Simkl account's name ('' when Simkl does not say or cannot be asked)."""
+    try:
+        return api.account(profile, request) or ''
+    except Exception:
+        return ''
+
+
+def run(choose, close, notify, request=None, profile=None, sleep=None, clock=None, open_link=None, api=None):
+    """Sign in to Simkl. Returns 'signed-in', 'canceled', 'not-set-up', 'expired' or 'network'.
+    choose(spec) shows a sheet and returns the answer (1 = Open link on the code sheet, 0 = the first row of a choice sheet, -1 = Cancel); close() closes the code sheet
+    from the polling thread; notify(kind, title, text) puts up a notice; `api` is the Simkl module (simkl_api; a fake in tests)."""
+    api = api or simkl_api
+    sleep = sleep or time.sleep
+    clock = clock or time.time
+    if not api.client_id():
+        choose(not_set_up_spec())
+        return 'not-set-up'
+    while True:
+        try:
+            pin = api.start_pin(request)
+        except api.Problem as problem:
+            if problem.kind == 'not_set_up':
+                choose(not_set_up_spec())
+                return 'not-set-up'
+            if choose(network_spec()) == 0:
+                continue
+            return 'network'
+        outcome = _wait(pin, choose, close, request, profile, sleep, clock, open_link, api)
+        if outcome == 'signed-in':
+            notify('info', 'Simkl is signed in', 'What you watch is now marked on Simkl.')
+            choose(done_spec(_name(api, profile, request)))
+            return 'signed-in'
+        if outcome == 'canceled':
+            return 'canceled'
+        again = choose(expired_spec() if outcome == 'expired' else network_spec())
+        if again != 0:
+            return outcome
+
+
+def _wait(pin, choose, close, request, profile, sleep, clock, open_link, api):
+    """Shows the code sheet while a worker polls Simkl. -> 'signed-in', 'canceled', 'expired' or 'network'."""
+    stop, result = threading.Event(), {}
+    url = pin.get('verification_url') if str(pin.get('verification_url') or '').startswith('https://') else URL
+    ends = clock() + int(pin.get('expires_in') or 900)
+    wait = max(2, int(pin.get('interval') or 5))
+
+    def work():
+        errors = 0
+        try:
+            while not stop.is_set():
+                if clock() >= ends:
+                    result['kind'] = 'expired'
+                    return
+                state, token = api.poll_pin(pin['user_code'], request)
+                if state == 'signed_in':
+                    if api.save_token(profile, token):
+                        result['kind'] = 'signed-in'
+                        name = _name(api, profile, request)   # kept for Accounts ("user_a . syncing"); not knowing it never undoes the sign-in
+                        if name:
+                            api.save_token(profile, token, name)
+                    else:
+                        result['kind'] = 'network'
+                    return
+                if state == 'expired':
+                    result['kind'] = 'expired'
+                    return
+                errors = errors + 1 if state == 'error' else 0
+                if errors >= MAX_ERRORS:
+                    result['kind'] = 'network'
+                    return
+                for _ in range(wait):
+                    if stop.is_set():
+                        return
+                    sleep(1)
+        finally:
+            if not stop.is_set():
+                close()      # the sign-in arrived or failed: the sheet goes away by itself
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    while True:
+        picked = choose(pin_spec(pin['user_code'], pin.get('expires_in') or 900, can_open=open_link is not None))
+        if picked == 1 and open_link is not None and worker.is_alive():
+            open_link(url)
+            continue
+        break
+    stop.set()
+    worker.join(10)
+    return result.get('kind') or 'canceled'

@@ -100,12 +100,12 @@ class Screen(unittest.TestCase):
         import portrait
         text = page.page(portrait)
         labels = [c.findtext('label') for c in ET.fromstring(text).iter('control')]
-        for want in ('Set up Kodi', 'Four quick steps. You can do them later.', 'Your media library', 'AllDebrid, TorBox, Real-Debrid, Premiumize', 'History and picks',
+        for want in ('Set up Kodi', 'Four quick steps. You can do them later.', 'Your media library', 'AllDebrid, TorBox, Real-Debrid, Premiumize', 'Trakt or Simkl, or both', '[B]Watch history[/B]', 'Choose ›',
                      'Episodes and games', '[B]Debrid services[/B]', '[B]No streaming service?[/B] A P2P VPN works too. Sources start a little slower.', 'Skip for now', 'Subscribe ›'):
             self.assertIn(want, labels)
         for gone in ('OPTIONAL', 'Optional', 'Skip any', 'Sign in to what you want', '[B]AllDebrid[/B]'):
             self.assertNotIn(gone, text)
-        self.assertIn('brand_drive.png', text); self.assertIn('brand_trakt.png', text)
+        self.assertIn('brand_drive.png', text); self.assertIn('circle-check.png', text)      # Watch history: a red tick tile (was the Trakt logo)
 
     def test_a_signed_in_account_without_a_subscription_moves_the_button_on(self):
         import setup_state, tool_windows
@@ -121,7 +121,7 @@ class Screen(unittest.TestCase):
             def show(cls, xml):
                 w = cls();w.onInit()
                 self.assertEqual(w.props['sub.1'], 'true');self.assertEqual(w.props['done.0'], 'true')
-                self.assertEqual(w.props['primary'], 'Continue with Trakt')
+                self.assertEqual(w.props['primary'], 'Continue with Watch history')
                 w.onClick(9101);w.stop.set()
             xbmc = types.SimpleNamespace(executebuiltin=calls.append, log=lambda *a:None, LOGWARNING=2)
             gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
@@ -184,7 +184,7 @@ class Screen(unittest.TestCase):
     def test_drive_and_alldebrid_rows_use_their_own_existing_flows(self):
         self.assertIn('plugin.googledrive', onboarding.action_for(page.KEYS[0]))
         self.assertIn('debrid_choose_page', onboarding.action_for(page.KEYS[1]))
-        self.assertIn('script.trakt', onboarding.action_for(page.KEYS[2]))
+        self.assertIn('watch_history_page', onboarding.action_for(page.KEYS[2]))      # opens the Trakt / Simkl menu
 
     def test_actions_and_skip_work_without_a_refresh_thread(self):
         import setup_state, tool_windows, native_notify
@@ -212,7 +212,7 @@ class Screen(unittest.TestCase):
                  patch.object(threading.Thread, 'start', side_effect=RuntimeError("can't start new thread")):
                 onboarding.run()
             self.assertIn('plugin.googledrive', calls[0]);self.assertIn('debrid_choose_page', calls[1])
-            self.assertIn('script.trakt', calls[2]);self.assertEqual(calls[3], 'permission')
+            self.assertIn('watch_history_page', calls[2]);self.assertEqual(calls[3], 'permission')
             self.assertFalse(state.pending(folder));self.assertFalse(home.getProperty('KodiIOS.OnboardingOpen'))
 
 

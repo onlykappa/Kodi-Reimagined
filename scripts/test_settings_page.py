@@ -21,7 +21,7 @@ class AccountStatus(unittest.TestCase):
   self.assertEqual((s['signed'],s['button'],s['action']),(False,'Sign In','RunScript(script.trakt,action=auth_info)'))
  def test_elementum_umbrella_and_tmdb_have_no_row_any_more(self):
   for gone in ('elementum','umbrella','tmdb'):self.assertNotIn(gone,SVC)
-  self.assertEqual([x['key'] for x in accounts.SERVICES],['alldebrid','torbox','drive','trakt','premiumize'])
+  self.assertEqual([x['key'] for x in accounts.SERVICES],['alldebrid','torbox','drive','trakt','premiumize','simkl'])
  def test_only_signed_in_streaming_services_are_listed(self):
   def lay(*signed):
    states=[{'signed':k in signed,'text':'','button':'' if k in signed else 'Sign In','action':''} for k in ('alldebrid','torbox','drive','trakt')];return accounts.layout(states,[])
@@ -41,7 +41,7 @@ class AccountStatus(unittest.TestCase):
   self.assertEqual((out['signed'],out['action']),(False,accounts.DRIVE))
  def test_summary_initials_and_properties(self):
   states=[accounts.status(s,s['key']!='trakt' or True,reader({'user':'k','authorization':'t'}),own=lambda k:False) for s in accounts.SERVICES]
-  self.assertEqual(accounts.summary(states),'1 of 4 services signed in')
+  self.assertEqual(accounts.summary(states),'1 of 5 services signed in')
   self.assertEqual(accounts.initials('Master user'),'MU');self.assertEqual(accounts.initials(''),'?')
   props=accounts.properties(states,'Kodi')
   self.assertEqual(props['acct.4.signed'],'true');self.assertEqual(props['acct.1.button'],'Sign In');self.assertEqual(props['initials'],'K')

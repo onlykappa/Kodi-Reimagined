@@ -16,12 +16,12 @@ import portrait as p
 import status_ui as u
 
 NAME = 'IOSOnboarding.xml'
-# Recommended: Google Drive, Streaming. Optional: Trakt, Subtitles, Notifications (on the PC a Windows notice, no permission to ask for: the row sends a test notice) (owner-approved mockup docs/design/windows-accounts-subtitles-mockups.html, board 0, 2026-12-13).
+# Recommended: Google Drive, Streaming. Optional: Watch history (Trakt or Simkl), Subtitles, Notifications (on the PC a Windows notice, no permission to ask for: the row sends a test notice) (owner-approved mockup docs/design/windows-accounts-subtitles-mockups.html, board 0, 2026-12-13).
 # Ids 9100-9105 follow KEYS_WINDOWS in the shared onboarding_page.py: drive, alldebrid, home, trakt, subtitles, notify. Private streaming > Home network: owner-approved board 40 Design/windows-signin-board/signin-home-network.html, 2026-12-20.
 ROWS = (('Google Drive', 'Your media library', 'Sign in ›'),
         ('Debrid services', 'AllDebrid, TorBox, Real-Debrid, Premiumize', 'Add ›'),
         ('Home network', 'Saved on this PC only. Lets the app confirm your VPN.', 'Learn ›'),
-        ('Trakt', 'History and picks', 'Sign in ›'),
+        ('Watch history', 'Trakt or Simkl, or both', 'Choose ›'),
         ('Subtitles', 'A free key, copied once', 'Add key ›'),
         ('Notifications', 'Episodes, games and downloads', 'Try it ›'))
 GROUPS = (('RECOMMENDED', 0, 2), ('PRIVATE STREAMING', 2, 3), ('OPTIONAL', 3, 6))
@@ -36,8 +36,8 @@ BUTTON_H, SKIP_H = 96, 64
 def _tile(n, tx, ty):
     if n == 0:
         return p.image(tx, ty, TILE, TILE, p.MEDIA + 'brand_drive.png')
-    if n == 3:
-        return p.image(tx, ty, TILE, TILE, p.MEDIA + 'brand_trakt.png')
+    if n == 3:   # Watch history (was Trakt): a red tile with a tick; Choose opens the Trakt / Simkl menu (board docs/design/simkl-mockups.html, screen 4)
+        return p.surface(tx, ty, TILE, TILE, 'tile84.png', 'FFFF453A', 22) + p.icon(tx + 18, ty + 18, 40, p.ICONS + 'circle-check.png', p.WHITE)
     if n == HOME:   # blue house, a green tick once the home network is saved
         wait, done = '!String.IsEqual(Window.Property(done.%d),true)' % n, 'String.IsEqual(Window.Property(done.%d),true)' % n
         return (p.surface(tx, ty, TILE, TILE, 'tile84.png', 'FF0A84FF', 22, '<visible>%s</visible>' % wait) + p.icon(tx + 18, ty + 18, 40, p.ICONS + 'house.png', p.WHITE, '<visible>%s</visible>' % wait)

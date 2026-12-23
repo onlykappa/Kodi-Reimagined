@@ -242,8 +242,8 @@ def row_xml(p,r,y,first,moves,w,height=ROW,check=''):
  right=w-PAD-34
  if value:xml+=p.label(right-420+(0 if actions else 34),y,400,height,value,'p_body',p.GREY,'right')
  if isinstance(badge,tuple):      # a word on a coloured pill (the NEW of the Reimagined settings card)
-  xml+=('<control type="group"><left>%d</left><top>%d</top>'%(right-190,y+(height-60)//2)+p.surface(0,0,150,60,'pill_56.png',badge[1],28)+
-        p.label(0,0,150,60,'[B]%s[/B]'%badge[0],'p_foot_b',p.WHITE,'center')+'</control>')
+  xml+=('<control type="group"><left>%d</left><top>%d</top>'%(right-190,y+(height-60)//2)+p.surface(0,0,150,60,'badge6.png','330A84FF',6)+
+        p.label(0,0,150,60,'[B]%s[/B]'%badge[0],'p_foot_b','FF64B5FF','center')+'</control>')
  elif badge:
   xml+=('<control type="group"><left>%d</left><top>%d</top><visible>%s</visible>'%(right-100,y+(height-60)//2,badge)+
         p.surface(0,0,80,60,'pill_56.png',RED,28)+p.label(0,0,80,60,'$INFO[System.AddonUpdateCount]','p_foot_b',p.WHITE,'center')+'</control>')
@@ -573,20 +573,31 @@ def account_row(p,n,y,first,moves,w):
  attention='!String.IsEmpty(Window().Property(acct.%d.attention))'%n   # signed in once, but needs the person again (Google Drive after Google refused the saved sign-in): yellow
  button='!String.IsEmpty(Window().Property(acct.%d.button))'%n
  h=ROW2;tile=100;right=w-PAD
- xml=('<control type="button" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><label></label>%s%s</control>'
-      %(9600+n,y,w,h,highlight(p,w,h),nav_xml(p,moves)))
+ watch=accounts.SERVICES[n-1]['section']==accounts.WATCH      # Watch history is one at a time: a switch on each signed-in service (acct.N.pill 'on' | 'off', '' when not signed in)
+ pill='!String.IsEmpty(Window().Property(acct.%d.pill))'%n;nopill='String.IsEmpty(Window().Property(acct.%d.pill))'%n
+ xml=('<control type="button" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><label></label>%s%s%s</control>'
+      %(9600+n,y,w,h,highlight(p,w,h),nav_xml(p,moves),'<onright condition="%s">%d</onright>'%(pill,PILL_BASE+n) if watch else ''))
  if not first:xml+=p.image(PAD+tile+38,y,w-PAD-tile-38,2,p.MEDIA+'white.png',p.SEP)
  x=PAD+tile+38
- xml+=(p.surface(PAD,y+(h-tile)//2,tile,tile,'tile100.png',P('tint'),28)+p.icon(PAD+15,y+(h-70)//2,70,icon_path(p,P('icon')),p.WHITE)+
+ letter=accounts.SERVICES[n-1].get('letter','')
+ mark=(p.label(PAD,y+(h-tile)//2,tile,tile,'[B]%s[/B]'%letter,'p_h3','FF000000','center','<scroll>false</scroll>') if letter else p.icon(PAD+15,y+(h-70)//2,70,icon_path(p,P('icon')),p.WHITE))
+ xml+=(p.surface(PAD,y+(h-tile)//2,tile,tile,'tile100.png',P('tint'),28)+mark+
        p.label(x,y+24,w-x-300,64,P('name'),'p_body')+
        p.image(x,y+106,22,22,p.MEDIA+'dot.png',GREEN,'<visible>%s</visible>'%signed)+
        p.label(x+34,y+88,w-x-334,56,P('text'),'p_foot',GREEN,'left','<visible>%s</visible>'%signed)+
        p.image(x,y+106,22,22,p.MEDIA+'dot.png',YELLOW,'<visible>%s</visible>'%attention)+
        p.label(x+34,y+88,w-x-334,56,P('text'),'p_foot',YELLOW,'left','<visible>%s</visible>'%attention)+
        p.label(x,y+88,w-x-300,56,P('text'),'p_foot',p.GREY,'left','<visible>![%s | %s]</visible>'%(signed,attention))+
-       p.icon(right-34,y+(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>%s | %s</visible>'%(signed,attention))+
+       p.icon(right-34,y+(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>[%s | %s]%s</visible>'%(signed,attention,' + '+nopill if watch else ''))+
        '<control type="group"><left>%d</left><top>%d</top><visible>%s</visible>'%(right-230,y+(h-72)//2,button)+
        p.surface(0,0,230,72,'pill_72.png',BLUE,36)+p.label(0,0,230,72,P('button'),'p_foot_b',p.WHITE,'center')+'</control>')
+ if watch:
+  is_=lambda v:'String.IsEqual(Window().Property(acct.%d.pill),%s)'%(n,v)
+  xml+=(p.image(right-130,y+(h-58)//2,130,58,p.MEDIA+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%is_('on'))+
+        p.image(right-130,y+(h-58)//2,130,58,p.MEDIA+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%is_('off'))+
+        '<control type="button" id="%d"><left>%d</left><top>%d</top><width>240</width><height>%d</height><label></label><visible>%s</visible>%s'
+        '<texturefocus border="44" colordiffuse="1FFFFFFF">%shl.png</texturefocus><texturenofocus /><onleft>%d</onleft></control>'
+        %(PILL_BASE+n,w-240,y,h,pill,nav_xml(p,moves),p.MEDIA,9600+n))
  return xml
 
 def icon_path(p,prop):return p.ICONS+prop
@@ -704,6 +715,60 @@ def debrid_services_page(p):
          '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
 
 
+ROUTE_PC,ROUTE_DRIVE,ROUTE_PM,ROUTE_SWITCH,ROUTE_FILMS,ROUTE_SHOWS,ROUTE_CHANGE=9611,9612,9613,9620,9621,9622,9651     # the Where downloads go page
+def route_radio(p,x,y,n,size=48):
+ """A radio button for place n (window property rt.n.radio = on | off; nothing when it is empty): a blue disc with a white dot, or a grey ring. They fade back while Advanced: per type is on (pt.dim)."""
+ R=lambda v:'String.IsEqual(Window().Property(rt.%d.radio),%s)'%(n,v);inner=size*38//48;dot=size*18//48
+ dim='<animation effect="fade" start="100" end="35" time="0" condition="!String.IsEmpty(Window().Property(pt.dim))">Conditional</animation>'
+ return ('<control type="group"><left>%d</left><top>%d</top><width>%d</width><height>%d</height>%s'%(x,y,size,size,dim)+
+         '<control type="group"><visible>%s</visible>'%R('on')+p.surface(0,0,size,size,'avatar_s.png',BLUE)+p.surface((size-dot)//2,(size-dot)//2,dot,dot,'avatar_s.png',p.WHITE)+'</control>'+
+         '<control type="group"><visible>%s</visible>'%R('off')+p.surface(0,0,size,size,'avatar_s.png','FF636366')+p.surface((size-inner)//2,(size-inner)//2,inner,inner,'avatar_s.png',p.SURFACE)+'</control></control>')
+
+def route_tile(p,x,y,n,tile,glyph,radius,tex):
+ """The tile of place n: its ready-made logo (rt.n.logo, Google Drive's) when there is one, else a coloured square with a glyph."""
+ logo='!String.IsEmpty(Window().Property(rt.%d.logo))'%n;P=lambda k:'$INFO[Window().Property(rt.%d.%s)]'%(n,k)
+ return (p.surface(x,y,tile,tile,tex,P('tint'),radius,'<visible>!%s</visible>'%logo)+p.icon(x+(tile-glyph)//2,y+(tile-glyph)//2,glyph,icon_path(p,P('icon')),p.WHITE,'<visible>!%s</visible>'%logo)+
+         p.image(x,y,tile,tile,p.MEDIA+P('logo'),p.WHITE,'<visible>%s</visible>'%logo))
+
+def download_route_page(p):
+ """portrait/IOSDownloadRoute.xml for download_route_page.py (owner-approved board docs/design/where-downloads-go-page-mockups.html, 2026-12-22; no This PC row on the phone): a row per place
+ (Google Drive 9612, Premiumize cloud 9613) with a tile, its folder and free space, and a radio button, or Sign in and the row greyed when it is not signed in; MORE: Advanced: per type
+ (switch 9620), and with it on Films 9621 and TV shows 9622, each with its place. Properties: download_route_ui.py. Back is 9001."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(rt.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ more='String.IsEqual(Window().Property(pt.on),on)'
+ ids=[(ROUTE_DRIVE,''),(ROUTE_PM,''),(ROUTE_SWITCH,''),(ROUTE_FILMS,more),(ROUTE_SHOWS,more)];moves=nav(ids)
+ button=lambda rid,left=0,width=w:('<control type="button" id="%d"><left>%d</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'
+                                  %(rid,left,width,h,highlight(p,w,h),nav_xml(p,moves[rid])))
+ def place(n,rid,tex):
+  dim='<animation effect="fade" start="100" end="45" time="0" condition="!String.IsEmpty(Window().Property(rt.%d.dim))">Conditional</animation>'%n
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n==3 else ''
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.image(S,0,w,h,M+tex,p.SURFACE,border=43)+sep+
+          '<control type="group"><left>%d</left>%s'%(S,dim)+button(rid)+route_tile(p,PAD,(h-tile)//2,n,tile,70,28,'tile100.png')+
+          p.label(x,24,w-x-200,64,P(n,'name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+p.label(x,88,w-x-200,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          route_radio(p,w-PAD-48,(h-48)//2,n)+
+          p.label(w-PAD-220,0,220,h,'Sign in','p_foot_b',p.ACCENT,'right','<visible>!String.IsEmpty(Window().Property(rt.%d.dim))</visible><scroll>false</scroll>'%n)+'</control></control>')
+ toggle=lambda v:'String.IsEqual(Window().Property(pt.on),%s)'%v
+ def per_type():
+  shape=(p.image(S,0,w,h,M+'row_first.png',p.SURFACE,'<visible>%s</visible>'%toggle('on'),border=43)+p.image(S,0,w,h,M+'row_only.png',p.SURFACE,'<visible>%s</visible>'%toggle('off'),border=43))
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+shape+'<control type="group"><left>%d</left>'%S+button(ROUTE_SWITCH)+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png','FF636366',28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,'sliders.png'),p.WHITE)+
+          p.label(x,24,w-x-200,64,'Advanced: per type','p_body',p.WHITE,'left','<scroll>false</scroll>')+p.label(x,88,w-x-200,56,'$INFO[Window().Property(pt.sub)]','p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%toggle('on'))+p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%toggle('off'))+'</control></control>')
+ def kind(rid,tex,name,prop):
+  return ('<control type="group"><visible>%s</visible><width>%d</width><height>%d</height>'%(more,p.WIDTH,h)+p.image(S,0,w,h,M+tex,p.SURFACE,border=43)+p.image(S+x,0,w-x,2,M+'white.png',p.SEP)+
+          '<control type="group"><left>%d</left>'%S+button(rid)+p.label(x,0,w-x-420,h,name,'p_body',p.WHITE,'left','<scroll>false</scroll>')+
+          p.label(w-PAD-34-420,0,400,h,'$INFO[Window().Property(%s)]'%prop,'p_body',p.GREY,'right','<scroll>false</scroll>')+p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.DIM)+'</control></control>')
+ foot=('<control type="group"><width>%d</width><height>200</height>'%p.WIDTH+
+       p.label(S+PAD,10,w-2*PAD,180,'$INFO[Window().Property(foot)]','p_foot',p.GREY,'left','<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>')+'</control>')
+ body=(section(p,'NEW DOWNLOADS GO TO')+place(2,ROUTE_DRIVE,'row_first.png')+place(3,ROUTE_PM,'row_last.png')+foot+section(p,'MORE')+per_type()+
+       kind(ROUTE_FILMS,'white.png','Films','pt.films')+kind(ROUTE_SHOWS,'row_last.png','TV shows','pt.shows')+spacer(160))
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Where downloads go','')],down='<ondown>%d</ondown>'%ROUTE_DRIVE)+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ROUTE_DRIVE,page)
+
+
 PREMIUMIZE_BASE=9610     # the Premiumize cloud page: row n is button 9610+n
 def premiumize_cloud_page(p):
  """portrait/IOSPremiumizeCloud.xml for premiumize_cloud_page.py: a storage card (cloud tile, card.name, card.line in green, card.until in grey) over a grouped list of four rows, each one
@@ -741,6 +806,45 @@ def premiumize_cloud_page(p):
          '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
 
 
+SIMKL_BASE=9610     # the Simkl page: row n is button 9610+n (1-4 the switches, 5 Sync now, 6 Sign out)
+SIMKL_ROWS=7
+SIMKL_TEX={1:'row_only.png',2:'row_first.png',5:'row_last.png',6:'row_first.png',7:'row_last.png'}
+def simkl_page(p):
+ """portrait/IOSSimkl.xml for simkl_page.py (owner-approved board docs/design/simkl-mockups.html, screen 3, 2026-12-22): an account card (S tile, card.name, card.line in green), a Watch history group with the
+ Use Simkl switch (one service at a time: Trakt or Simkl), a SYNC group of four switches (dimmed while Simkl is paused) and a group of Sync now and Sign out. Row n is button 9611-9617 (tile, row.n.name / sub, then by row.n.kind: switch = toggle by row.n.on, chevron = a chevron, danger = the name in red). Back is 9001."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(row.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ ids=[SIMKL_BASE+n for n in range(1,SIMKL_ROWS+1)];moves=nav([(i,'') for i in ids])
+ kind=lambda n,v:'String.IsEqual(Window().Property(row.%d.kind),%s)'%(n,v)
+ def row(n):
+  tex=SIMKL_TEX.get(n)
+  back=p.image(S,0,w,h,M+tex,p.SURFACE,border=43) if tex else p.image(S,0,w,h,M+'white.png',p.SURFACE)
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n not in (1,2,6) else ''
+  dim='<animation effect="fade" start="100" end="38" time="0" condition="!String.IsEmpty(Window().Property(row.%d.dim))">Conditional</animation>'%n
+  on=lambda v:'%s + String.IsEqual(Window().Property(row.%d.on),%s)'%(kind(n,'switch'),n,v)
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+back+sep+
+          '<control type="group"><left>%d</left>'%S+
+          '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(SIMKL_BASE+n,w,h,highlight(p,w,h),nav_xml(p,moves[SIMKL_BASE+n]))+
+          '<control type="group">'+dim+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE,'left','<scroll>false</scroll><visible>!%s</visible>'%kind(n,'danger'))+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',RED,'left','<scroll>false</scroll><visible>%s</visible>'%kind(n,'danger'))+
+          p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>%s</visible>'%kind(n,'chevron'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%on('on'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%on('off'))+'</control></control></control>')
+ ct=160;cx=PAD+ct+38;C=lambda k:'$INFO[Window().Property(card.%s)]'%k
+ card=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,ct+2*PAD)+p.image(S,0,w,ct+2*PAD,M+'white.png',p.SURFACE,border=43)+
+       '<control type="group"><left>%d</left>'%S+p.surface(PAD,PAD,ct,ct,'tile100.png','FFD1D1D6',28)+p.label(PAD,PAD,ct,ct,'[B]S[/B]','p_title','FF000000','center','<scroll>false</scroll>')+
+       p.label(cx,PAD+30,w-cx-PAD,64,C('name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+
+       p.label(cx,PAD+30+64,w-cx-PAD,48,C('line'),'p_foot',GREEN,'left','<scroll>false</scroll>')+'</control></control>')
+ body=card+spacer(40)+section(p,'Watch history')+row(1)+spacer(GAP-30)+section(p,'Sync')+''.join(row(n) for n in range(2,6))+spacer(GAP-30)+''.join(row(n) for n in (6,7))+spacer(160)
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Simkl','')],down='<ondown>%d</ondown>'%ids[0])+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
+
+
 def accounts_page(p):
  """portrait/IOSAccounts.xml (owner-approved mockup docs/design/live-tv-mockups.html, boards 1-2): the profile card, then Streaming (only the services signed in, Add a service,
  and the backup line), Your sources (playlists, Add a playlist) and Storage & History (Google Drive, Trakt)."""
@@ -748,10 +852,11 @@ def accounts_page(p):
  services=accounts.SERVICES;links=accounts.LINKS
  stream=[n for n,svc in enumerate(services,1) if svc['section']==accounts.STREAM]
  storage=[n for n,svc in enumerate(services,1) if svc['section']==accounts.STORAGE]
+ watch=[n for n,svc in enumerate(services,1) if svc['section']==accounts.WATCH]      # Trakt and Simkl (board docs/design/simkl-mockups.html, screen 1)
  order=[(9600+n,'[!String.IsEmpty(Window().Property(acct.%d.signed)) | !String.IsEmpty(Window().Property(acct.%d.attention))]'%(n,n)) for n in stream]
  order+=[(ADD_SERVICE_ID,'!String.IsEmpty(Window().Property(stream.add))')]
  order+=[(PLAYLIST_BASE+i,'!String.IsEmpty(Window().Property(src.%d.name))'%i) for i in range(1,accounts.PLAYLISTS+1)]+[(ADD_PLAYLIST_ID,'')]
- order+=[(9600+n,'') for n in storage]+[(9611+i,'') for i in range(len(links))]
+ order+=[(9600+n,'') for n in storage+watch]+[(9611+i,'') for i in range(len(links))]
  moves=nav(order)
  thumb='!String.IsEmpty(Window().Property(thumb))';a=300;ax=(p.WIDTH-a)//2
  ay=70   # clear of the header's fade
@@ -774,6 +879,11 @@ def accounts_page(p):
  inner=''.join(account_row(p,n,i*ROW2,i==0,moves[9600+n],w) for i,n in enumerate(storage))
  body+=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.surface(p.SIDE,0,w,h,'group.png',p.SURFACE,RADIUS)+
         '<control type="group"><left>%d</left>%s</control></control>'%(p.SIDE,inner)+spacer(GAP-30))
+ body+=section(p,accounts.SECTIONS[3])
+ h=ROW2*len(watch)
+ inner=''.join(account_row(p,n,i*ROW2,i==0,moves[9600+n],w) for i,n in enumerate(watch))
+ body+=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.surface(p.SIDE,0,w,h,'group.png',p.SURFACE,RADIUS)+
+        '<control type="group"><left>%d</left>%s</control></control>'%(p.SIDE,inner)+footer(p,'Trakt and Simkl can both be on. What you watch is marked on each one that is signed in.',110)+spacer(GAP-30))
  link_rows=[R(9611+i,t,a_,g,c) for i,(t,g,c,a_) in enumerate(links)]
  # Link rows are handled by accounts_page.py (onClick), so they carry no onclick of their own.
  link_rows=[(r[0],r[1],'',r[3],r[4],'','') for r in link_rows]
@@ -1384,6 +1494,8 @@ def files(p,read):
       p.FOLDER+'/IOSDriveAccounts.xml':drive_accounts_page(p).encode(),
       p.FOLDER+'/IOSDebridServices.xml':debrid_services_page(p).encode(),
       p.FOLDER+'/IOSPremiumizeCloud.xml':premiumize_cloud_page(p).encode(),
+      p.FOLDER+'/IOSDownloadRoute.xml':download_route_page(p).encode(),
+      p.FOLDER+'/IOSSimkl.xml':simkl_page(p).encode(),
       p.FOLDER+'/IOSDriveAccount.xml':drive_account_page(p).encode(),
       p.FOLDER+'/IOSSection.xml':section_page(p).encode(),
       p.FOLDER+'/IOSSkinList.xml':skin_list_page(p).encode(),

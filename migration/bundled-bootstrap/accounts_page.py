@@ -37,8 +37,8 @@ def run():
   except Exception:return []
  def own_signed(key):
   try:
-   if key=='premiumize':
-    import more_token;return more_token.has('premiumize')
+   if key in ('premiumize','simkl'):
+    import more_token;return more_token.has(key,profile_dir())
    if key=='torbox':
     import torbox_token;return torbox_token.has()
    import debrid_token;return debrid_token.has()
@@ -55,12 +55,16 @@ def run():
   out=[]
   sample=xbmcgui.Window(10000).getProperty('KodiIOS.AccountsSample')   # the rig: 'attention' draws the Google Drive row as Google having refused its sign-in
   for s in accounts.SERVICES:
-   ok=True if (s.get('own') or s.get('pm')) else installed(s['addon'])
+   ok=True if (s.get('own') or s.get('pm') or s.get('simkl')) else installed(s['addon'])
    if sample == 'attention' and s.get('drive'):
     out.append(accounts.status(s,True,lambda key:'',[{'name':'Jane Doe'}],drive_signed_out=True));continue
    out.append(accounts.status(s,ok,reader(s['addon']) if ok else (lambda key:''),drive_accounts() if ok and s.get('drive') else (),own=own_signed,
-                              drive_signed_out=signed_out(),own_refused=bool(s.get('own')) and bool(refused(s['key'])),pm_line=pm_line() if s.get('pm') else ''))
+                              drive_signed_out=signed_out(),own_refused=bool(s.get('own')) and bool(refused(s['key'])),pm_line=pm_line() if s.get('pm') else '',simkl_name=simkl_name() if s.get('simkl') else ''))
   return out
+ def simkl_name():
+  try:
+   import more_token;return str(more_token.read('simkl',profile_dir()).get('account') or '')
+  except Exception:return ''
 
  def pm_line():
   try:
@@ -71,6 +75,14 @@ def run():
   try:
    import debrid_services;return any(own_signed(k) if k in ('alldebrid','torbox') else __import__('more_token').has(k) for k in debrid_services.ORDER)
   except Exception:return False
+ def watch_signed(states):
+  return {s['key']:bool(st['signed']) for s,st in zip(accounts.SERVICES,states) if s['section']==accounts.WATCH}
+ def watch_use(states):
+  # Watch history is one at a time: the first service signed in is in use by itself (watch_history_choice)
+  try:
+   import watch_history_choice as wc;signed=watch_signed(states)
+   return wc.resolve(profile_dir(),signed.get('trakt'),signed.get('simkl'))
+  except Exception:return None
  def choice():
   try:
    import debrid_choice;return debrid_choice.read() or ''
@@ -82,7 +94,7 @@ def run():
    threading.Thread(target=self.loop,daemon=True).start()
   def refresh(self):
    self.states=states()
-   props=accounts.properties(self.states,xbmc.getInfoLabel('System.ProfileName'),xbmc.getInfoLabel('System.ProfileThumb'),playlists(),choice(),debrid_signed())
+   props=accounts.properties(self.states,xbmc.getInfoLabel('System.ProfileName'),xbmc.getInfoLabel('System.ProfileThumb'),playlists(),choice(),debrid_signed(),watch_use(self.states))
    for key,value in props.items():self.setProperty(key,value)
   def loop(self):
    # Sign-ins finish in other windows (the add-on's settings, a code on trakt.tv); pick them up when they do.
@@ -106,7 +118,11 @@ def run():
   def flip(self,n):
    # a pill switch: the one that is on goes off (both off: peer-to-peer), an off one goes on, a greyed one does nothing (debrid_choice.after_tap)
    import debrid_choice
-   key=accounts.SERVICES[n-1]['key'];tapped={'alldebrid':debrid_choice.ALLDEBRID,'torbox':debrid_choice.TORBOX}.get(key)
+   key=accounts.SERVICES[n-1]['key']
+   if accounts.SERVICES[n-1]['section']==accounts.WATCH:      # a Watch history switch: turning one on turns the other off
+    import watch_history_choice as wc;signed=watch_signed(self.states)
+    wc.tap(profile_dir(),key,signed.get('trakt'),signed.get('simkl'));self.refresh();return
+   tapped={'alldebrid':debrid_choice.ALLDEBRID,'torbox':debrid_choice.TORBOX}.get(key)
    signed=accounts.stream_names(self.states);now=debrid_choice.read() or debrid_choice.DEFAULT
    new=debrid_choice.after_tap(tapped,signed,now)
    if new!=now:debrid_choice.write(new)

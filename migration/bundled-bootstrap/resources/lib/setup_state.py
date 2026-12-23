@@ -53,6 +53,15 @@ def trakt_state(xbmc, xbmcaddon):
     return trakt, present
 
 
+def simkl_ready():
+    """True when this build can sign in to Simkl (a client id is set), so the Watch history step is worth offering even without the Trakt add-on."""
+    try:
+        import simkl_api
+        return bool(simkl_api.client_id())
+    except Exception:
+        return False
+
+
 def gather(xbmc, xbmcgui, xbmcaddon, xbmcvfs, drive_accounts, own_signed):
     """{key: state} for setup_items.ITEMS. drive_accounts() and own_signed() are the same readers the Accounts page uses."""
     home = xbmcgui.Window(10000)
@@ -64,7 +73,8 @@ def gather(xbmc, xbmcgui, xbmcaddon, xbmcvfs, drive_accounts, own_signed):
     trakt, present = trakt_state(xbmc, xbmcaddon)
     import native_notify
     states = setup_items.states_from(bool(own_signed('alldebrid') or own_signed('torbox') or own_signed('realdebrid') or own_signed('premiumize')), drive, trakt, native_notify.status(), installed_trakt=present,
-                                     alldebrid_refused=bool(alldebrid_refused(xbmcvfs)), alldebrid_unpaid=alldebrid_unpaid(xbmcvfs))
+                                     alldebrid_refused=bool(alldebrid_refused(xbmcvfs)), alldebrid_unpaid=alldebrid_unpaid(xbmcvfs),
+                                     simkl_signed=bool(own_signed('simkl')), simkl_ready=simkl_ready())
     if setup_items.on_windows():   # the PC's two extra steps, read the way its Set up Kodi sheet reads them (onboarding.py)
         profile = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
         states.update(windows_states(profile))
@@ -219,7 +229,7 @@ def own_signed(key):
         if key == 'torbox':
             import torbox_token
             return torbox_token.has()
-        if key in ('realdebrid', 'premiumize'):    # Version 1.1: the app's own sign-in file (more_token)
+        if key in ('realdebrid', 'premiumize', 'simkl'):    # Version 1.1: the app's own sign-in file (more_token)
             import more_token
             return more_token.has(key)
         import debrid_token

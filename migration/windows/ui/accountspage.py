@@ -130,16 +130,28 @@ def storage_row(n, y, first, moves):
     signed = '!String.IsEmpty(Window().Property(acct.%d.signed))' % n
     attention = '!String.IsEmpty(Window().Property(acct.%d.attention))' % n
     button = '!String.IsEmpty(Window().Property(acct.%d.button))' % n
+    watch = shared_accounts.SERVICES[n - 1]['section'] == shared_accounts.WATCH      # Watch history is one at a time: a switch on each signed-in service (acct.N.pill 'on' | 'off')
+    pill = '!String.IsEmpty(Window().Property(acct.%d.pill))' % n
     out = '<control type="group"><left>0</left><top>%d</top><width>%d</width><height>%d</height>' % (y, W, ROW)
-    out += _button(9600 + n, moves)
+    out += _button(9600 + n, moves, '<onright condition="%s">%d</onright>' % (pill, sp.PILL_BASE + n) if watch else '')
     if not first:
         out += p.image(96, 0, W - 96 - 24, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % (9600 + n))
-    out += _tile(P('tint'), sp.icon_path(p, P('icon')))
+    letter = shared_accounts.SERVICES[n - 1].get('letter', '')      # Simkl: a light tile with a black S (board docs/design/simkl-mockups.html)
+    if letter:
+        out += p.surface(24, (ROW - TILE) // 2, TILE, TILE, 'tile84.png', P('tint'), 21) + p.label(24, (ROW - TILE) // 2, TILE, TILE, '[B]%s[/B]' % letter, 'wd_button', 'FF000000', 'center', '<aligny>center</aligny><scroll>false</scroll>')
+    else:
+        out += _tile(P('tint'), sp.icon_path(p, P('icon')))
     out += p.label(96, 7, 800, 32, '[B]%s[/B]' % P('name'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
     out += p.label(96, 36, 1000, 26, P('text'), 'wd_caption', GREEN, 'left', '<scroll>false</scroll><visible>%s</visible>' % signed)
     out += p.label(96, 36, 1000, 26, P('text'), 'wd_caption', YELLOW, 'left', '<scroll>false</scroll><visible>%s</visible>' % attention)
     out += p.label(96, 36, 1000, 26, P('text'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll><visible>![%s | %s]</visible>' % (signed, attention))
-    out += p.icon(W - 52, (ROW - 22) // 2, 22, 'chevron-right.png', p.GREY, '<visible>%s | %s</visible>' % (signed, attention))
+    out += p.icon(W - 52, (ROW - 22) // 2, 22, 'chevron-right.png', p.GREY, '<visible>[%s | %s]%s</visible>' % (signed, attention, ' + String.IsEmpty(Window().Property(acct.%d.pill))' % n if watch else ''))
+    if watch:
+        is_ = lambda v: 'String.IsEqual(Window().Property(acct.%d.pill),%s)' % (n, v)
+        out += (p.image(W - 24 - 80, (ROW - 36) // 2, 80, 36, p.MEDIA + 'toggle_on.png', p.WHITE, '<visible>%s</visible>' % is_('on')) +
+                p.image(W - 24 - 80, (ROW - 36) // 2, 80, 36, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>%s</visible>' % is_('off')) +
+                '<control type="button" id="%d"><left>%d</left><top>0</top><width>140</width><height>%d</height><label></label><visible>%s</visible>%s<texturefocus /><texturenofocus />'
+                '<onleft>%d</onleft></control>' % (sp.PILL_BASE + n, W - 140, ROW, pill, sp.nav_xml(p, moves), 9600 + n))
     out += ('<control type="group"><left>%d</left><top>%d</top><visible>%s</visible>' % (W - 24 - 150, (ROW - 40) // 2, button) +
             p.surface(0, 0, 150, 40, 'round_s.png', 'FFFFFFFF', 20) + p.label(0, 0, 150, 40, P('button'), 'wd_caption', 'FF000000', 'center', '<aligny>center</aligny>') + '</control>')
     return out + '</control>'
@@ -171,12 +183,12 @@ def page():
     P = lambda k: '$INFO[Window().Property(%s)]' % k
     services, links = shared_accounts.SERVICES, shared_accounts.LINKS
     stream = [n for n, svc in enumerate(services, 1) if svc['section'] == shared_accounts.STREAM]
-    storage = [n for n, svc in enumerate(services, 1) if svc['section'] == shared_accounts.STORAGE and svc['key'] != 'trakt']
-    optional = [n for n, svc in enumerate(services, 1) if svc['key'] == 'trakt']      # Trakt moves under OPTIONAL with Subtitles (owner, 2026-12-13)
+    storage = [n for n, svc in enumerate(services, 1) if svc['section'] == shared_accounts.STORAGE]
+    watch = [n for n, svc in enumerate(services, 1) if svc['section'] == shared_accounts.WATCH]      # Trakt (moved out of Optional) and Simkl: board docs/design/simkl-mockups.html, screen 1
     order = [(9600 + n, '[!String.IsEmpty(Window().Property(acct.%d.signed)) | !String.IsEmpty(Window().Property(acct.%d.attention))]' % (n, n)) for n in stream]
     order += [(sp.ADD_SERVICE_ID, '!String.IsEmpty(Window().Property(stream.add))')]
     order += [(sp.PLAYLIST_BASE + i, '!String.IsEmpty(Window().Property(src.%d.name))' % i) for i in range(1, shared_accounts.PLAYLISTS + 1)] + [(sp.ADD_PLAYLIST_ID, '')]
-    order += [(9600 + n, '') for n in storage + optional] + [(SUBTITLES_ID, '')] + [(9611 + i, '') for i in range(len(links))]
+    order += [(9600 + n, '') for n in storage + watch] + [(SUBTITLES_ID, '')] + [(9611 + i, '') for i in range(len(links))]
     moves = sp.nav(order)
     note = lambda prop, color: ('<control type="group"><width>%d</width><height>56</height><visible>!String.IsEmpty(Window().Property(%s))</visible>' % (W, prop) +
                                 p.label(24, 4, W - 48, 48, P(prop), 'wd_caption', color, 'left', '<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>') + '</control>')
@@ -191,9 +203,13 @@ def page():
     h = ROW * len(storage)
     inner = ''.join(storage_row(n, i * ROW, i == 0, moves[9600 + n]) for i, n in enumerate(storage))
     body += ('<control type="group"><width>%d</width><height>%d</height>' % (W, h) + p.surface(0, 0, W, h, 'round_s.png', p.SURFACE, CARD_R) + inner + '</control>' + _gap(GAP))
+    body += _heading(shared_accounts.SECTIONS[3])
+    h = ROW * len(watch)
+    inner = ''.join(storage_row(n, i * ROW, i == 0, moves[9600 + n]) for i, n in enumerate(watch))
+    body += ('<control type="group"><width>%d</width><height>%d</height>' % (W, h) + p.surface(0, 0, W, h, 'round_s.png', p.SURFACE, CARD_R) + inner + '</control>' + _gap(GAP))
     body += _heading('Optional')
-    h = ROW * (len(optional) + 1)
-    inner = ''.join(storage_row(n, i * ROW, i == 0, moves[9600 + n]) for i, n in enumerate(optional)) + subtitles_row(ROW * len(optional), moves[SUBTITLES_ID])
+    h = ROW
+    inner = subtitles_row(0, moves[SUBTITLES_ID])
     body += ('<control type="group"><width>%d</width><height>%d</height>' % (W, h) + p.surface(0, 0, W, h, 'round_s.png', p.SURFACE, CARD_R) + inner + '</control>' + _gap(GAP))
     link_rows = ''.join(
         '<control type="group"><width>%d</width><height>%d</height>' % (W, ROW) + p.surface(0, 0, W, ROW, 'round_s.png', p.SURFACE, CARD_R) + _button(9611 + i, moves[9611 + i]) +

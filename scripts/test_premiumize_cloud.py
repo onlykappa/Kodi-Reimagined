@@ -39,8 +39,8 @@ class Row(unittest.TestCase):
     def test_it_sits_in_storage_and_history_after_google_drive(self):
         self.assertEqual(SVC['premiumize']['section'], accounts.STORAGE)
         keys = [s['key'] for s in accounts.SERVICES if s['section'] == accounts.STORAGE]
-        self.assertEqual(keys[:2], ['drive', 'trakt'])
-        self.assertIn('premiumize', keys)
+        self.assertEqual(keys, ['drive', 'premiumize'])      # Trakt moved to Watch history with Simkl (board docs/design/simkl-mockups.html, screen 1)
+        self.assertEqual([s['key'] for s in accounts.SERVICES if s['section'] == accounts.WATCH], ['trakt', 'simkl'])
 
     def test_properties_carry_the_row(self):
         props = accounts.properties(states(premiumize=True), 'Kodi', debrid=True)
@@ -50,15 +50,15 @@ class Row(unittest.TestCase):
 
 class Count(unittest.TestCase):
     def test_four_services_with_debrid_services_as_one(self):
-        self.assertEqual(accounts.summary(states(), debrid=False), '0 of 4 services signed in')
-        self.assertEqual(accounts.summary(states(alldebrid=True, torbox=True, drive=True)), '2 of 4 services signed in')      # two debrid rows are one service
+        self.assertEqual(accounts.summary(states(), debrid=False), '0 of 5 services signed in')
+        self.assertEqual(accounts.summary(states(alldebrid=True, torbox=True, drive=True)), '2 of 5 services signed in')      # two debrid rows are one service
 
     def test_real_debrid_alone_counts_as_debrid_services(self):
-        self.assertEqual(accounts.summary(states(drive=True), debrid=True), '2 of 4 services signed in')
+        self.assertEqual(accounts.summary(states(drive=True), debrid=True), '2 of 5 services signed in')
 
     def test_premiumize_counts_twice_once_as_debrid_and_once_as_cloud(self):
-        self.assertEqual(accounts.summary(states(premiumize=True), debrid=True), '2 of 4 services signed in')
-        self.assertEqual(accounts.summary(states(premiumize=True, drive=True, trakt=True), debrid=True), '4 of 4 services signed in')
+        self.assertEqual(accounts.summary(states(premiumize=True), debrid=True), '2 of 5 services signed in')
+        self.assertEqual(accounts.summary(states(premiumize=True, drive=True, trakt=True), debrid=True), '4 of 5 services signed in')
 
 
 class Account(unittest.TestCase):
