@@ -84,6 +84,15 @@ class Dialog(object):
             return False
 
 
+def paused(dialog):
+    """Board download-4, 'Uploads paused': -> 0 (download now and resume uploads) or 1 (keep it queued, uploads stay paused); Back is the lower one. A card that cannot open: 1."""
+    try:
+        return card('Uploads paused', 'Choose what happens to this download.', 'Download now and resume uploads', 'Keep it queued, uploads stay paused')
+    except Exception:
+        _log('paused')
+        return 1
+
+
 def _log(what):
     try:
         import traceback

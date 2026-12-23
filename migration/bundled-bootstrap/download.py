@@ -46,8 +46,20 @@ def run():
  if not tmdb:xbmc.log('Kodi iOS download: no TMDb id (kind %s, listitem %s, path %r, arguments %s)'%(kind,item is not None,path[:120],sorted(args)),xbmc.LOGWARNING)
  if not tmdb:dialog.ok('Download','This item has no TMDb id, so Elementum cannot look it up.');return
  if kind=='tvshow':
-  # ISSUE-162: the iPhone keyboard, not the skin's number pad.
-  season=(dialog.input('Download which season?',season or '1',type=xbmcgui.INPUT_ALPHANUM) or '').strip()
+  import win_download_flow
+  poster=xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)') or xbmc.getInfoLabel('Container(50).ListItem.Art(tvshow.poster)')
+  def owned_count(number,total):
+   if not total or total>60:return 0
+   return sum(1 for n in range(1,total+1) if owned_copy('episode',values.get('title',''),'',str(number),n,cloud='cached'))
+  if os.name=='nt':waiting(True)
+  try:chosen_season=win_download_flow.pick_season(xbmc,values.get('title') or 'Download',tmdb,poster,owned_count)     # Windows, board download-1
+  finally:
+   if os.name=='nt':waiting(False)
+  if chosen_season==win_download_flow.CANCEL:return
+  if chosen_season:season=chosen_season
+  else:
+   # ISSUE-162: the iPhone keyboard, not the skin's number pad (and the fallback when the season card cannot be used).
+   season=(dialog.input('Download which season?',season or '1',type=xbmcgui.INPUT_ALPHANUM) or '').strip()
   if not season or not season.isdigit():return
   kind='season'
  if kind in ('season','episode') and not season:dialog.ok('Download','Could not tell which season this is.');return
@@ -152,14 +164,20 @@ def run():
    quick=lambda n:False if args.get('replace')=='1' else bool(owned_copy('episode',title,'',season,n,cloud='cached'))
    owned=[quick(n) for n,label in choices]
    labels=dl.mark_owned([label for n,label in choices],owned)
-   pick=dialog.select('Season %s: which episode?'%season,labels+['Several episodes...'])
-   xbmc.log('Kodi iOS download: season %s episode list, picked %s'%(season,pick),xbmc.LOGINFO)
-   if pick<0:return
-   if pick<len(choices):chosen=[pick]
+   import win_download_flow
+   card=win_download_flow.pick_episodes(xbmc,values.get('title') or 'Download',season,choices,owned,xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))   # Windows, board download-3: one page for one or many
+   if card==win_download_flow.CANCEL:return
+   if card is not None:
+    chosen=card;xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
    else:
-    chosen=dialog.multiselect('Season %s: tick the episodes'%season,labels) or []
-    xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
-    if not chosen:dialog.ok('Download','No episode was ticked. Tap an episode to tick it, then OK.');return
+    pick=dialog.select('Season %s: which episode?'%season,labels+['Several episodes...'])
+    xbmc.log('Kodi iOS download: season %s episode list, picked %s'%(season,pick),xbmc.LOGINFO)
+    if pick<0:return
+    if pick<len(choices):chosen=[pick]
+    else:
+     chosen=dialog.multiselect('Season %s: tick the episodes'%season,labels) or []
+     xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
+     if not chosen:dialog.ok('Download','No episode was ticked. Tap an episode to tick it, then OK.');return
    for i in chosen:
     if not owned[i] and check('episode',season,choices[i][0]):owned[i]=True   # the strict check, for the picked episodes only
    again_chosen=[i for i in chosen if owned[i]]

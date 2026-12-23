@@ -71,6 +71,7 @@ class Rows(unittest.TestCase):
 
 class Batch(unittest.TestCase):
  def setUp(self):
+  was=season.windows;season.windows=lambda:False;self.addCleanup(setattr,season,'windows',was)      # these tests drive the list-box path; the Windows card has its own tests (test_win_pick_card)
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
   self.notes=[];self.labels=[];self.pick=0;self.calls=[];self.cancel=False
   owner=self

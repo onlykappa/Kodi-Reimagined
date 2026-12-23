@@ -3,7 +3,7 @@
 Requests use the existing Elementum picker and cloud redirect interception. Scans never select/download media.
 Only a queue receipt counts as success. No credentials or source URLs are persisted.
 """
-import datetime,json,time,uuid,urllib.parse,urllib.request
+import datetime,json,os,time,uuid,urllib.parse,urllib.request
 import episode_watch as watch
 import elementum_download as dl
 
@@ -91,7 +91,43 @@ def sheet_spec(title,season,choices,sources,remaining):
  return {'heading':'%s \u00b7 Season %s'%(title,season),'sub':'No full-season pack found. These get each episode separately.',
          'rows':rows,'foot':FOOT}
 
+def windows():
+ return os.name=='nt'
+
+WINDOW_ORDER=('4k','1080p','720p','sd')
+
+def window_rows(choices,sources,remaining):
+ """Board download-5 (Windows): 4K, 1080p, 720p and SD always listed; green ALL n when a quality has every episode, orange k OF n with what is ready now and what waits,
+ a quality with nothing dimmed and skipped. Each row carries `q` (its quality key) so the pick maps back to `choices`."""
+ counts=dict(choices);order=[q for q in WINDOW_ORDER]+[q for q,_ in choices if q not in WINDOW_ORDER]
+ rows=[]
+ for q in order:
+  name=QUALITY_NAMES.get(q,q);count=counts.get(q,0)
+  if not count:
+   if q in WINDOW_ORDER:rows.append({'q':q,'label':name,'lead':'','detail':'None found','kind':'dim','ok':False})
+   continue
+  have=[n for n in remaining if q in sources.get(n,[])];wait=[n for n in remaining if n not in have]
+  if count>=len(remaining):rows.append({'q':q,'label':name,'lead':'ALL %d'%count,'detail':'%d of %d episodes'%(count,count),'kind':'ok','ok':True})
+  else:rows.append({'q':q,'label':name,'lead':'%d OF %d'%(count,len(remaining)),'detail':'Episodes %s now \u00b7 %d wait'%(spans(have),len(wait)),'kind':'warn','ok':True})
+ return rows
+
 def pick_quality(gui,dialog,title,season,choices,sources,remaining):
+ if windows():
+  # Windows (board download-5): the wide card; never Kodi's plain list. A card that cannot open takes the best quality, and says so in the log.
+  try:
+   import win_download_flow,xbmc
+   rows=window_rows(choices,sources,remaining)
+   index=win_download_flow.pick_versions(xbmc,title,season,rows,xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))
+   if index==win_download_flow.CANCEL:return -1
+   if index is not None:
+    keys=[q for q,_ in choices]
+    return keys.index(rows[index]['q']) if rows[index]['q'] in keys else -1
+   xbmc.log('Kodi iOS download: season versions card unavailable, taking the best quality',xbmc.LOGWARNING)
+   return 0
+  except Exception as error:
+   try:__import__('xbmc').log('Kodi iOS download: season versions card failed (%s), taking the best quality'%error,2)
+   except Exception:pass
+   return 0
  try:
   import choice_sheet
   if hasattr(gui,'WindowXMLDialog'):return choice_sheet.choose(sheet_spec(title,season,choices,sources,remaining),xbmcgui=gui)
@@ -251,7 +287,8 @@ def _run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search=Non
  quality=choices[index][0]
  import transfer_control
  if transfer_control.paused(profile,'up'):
-  action=dialog.select('Uploads paused',['Download now · resume uploads','Keep queued · uploads stay paused'])
+  import win_dialogs
+  action=win_dialogs.paused(dialog) if windows() else dialog.select('Uploads paused',['Download now · resume uploads','Keep queued · uploads stay paused'])
   if action<0:return []
   if action==0:transfer_control.set_paused(profile,'up',False)
  watch.plan_season(profile,tmdb,title,season,remaining,quality)
