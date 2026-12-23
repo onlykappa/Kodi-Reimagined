@@ -6,9 +6,7 @@
   IOSNumber.xml   minus and plus for every number, no sliders: 9401 minus, 9402 plus, 9403 Done, 9404 Close; sn.title, sn.sub, sn.value.
   IOSAsk.xml      a question, a risky question, a message or a problem: sa.title, sa.text, two buttons 9501 and 9502 (labels sa.b1, sa.b2; 9502 hidden while sa.b2 is empty;
                   sa.danger = true draws 9502 red).
-  IOSKeys.xml     the only keyboard in the app: the text (edit 9601, so a real keyboard types straight in and Ctrl+V pastes), the keys (panel 9610, ten across, four rows),
-                  then Shift 9621, symbols 9622, Space 9623, Paste 9624, Delete 9625, Done 9626, Close 9627 and Show 9628 (passwords only). sk.title, sk.sub, sk.shift,
-                  sk.symbols, sk.password, sk.shown.
+  The keyboard is Kodi's own dialog drawn as the board's (keyboard12.py), so it is the same one everywhere.
 set_controls.py (Windows bootstrap) opens them and handles the presses.
 """
 from pathlib import Path
@@ -28,10 +26,8 @@ CARD = 'FF1C1C1E'
 LIST, CLOSE, SAVE, CANCEL = 9300, 9310, 9311, 9312
 MINUS, PLUS, DONE_N, CLOSE_N = 9401, 9402, 9403, 9404
 B1, B2 = 9501, 9502
-EDIT, KEYS = 9601, 9610
-SHIFT, SYMBOLS, SPACE, PASTE, DELETE, DONE_K, CLOSE_K, SHOW = 9621, 9622, 9623, 9624, 9625, 9626, 9627, 9628
 PROP = lambda key: 'Window().Property(%s)' % key
-FILES = ('IOSChoice.xml', 'IOSNumber.xml', 'IOSAsk.xml', 'IOSKeys.xml')
+FILES = ('IOSChoice.xml', 'IOSNumber.xml', 'IOSAsk.xml')
 
 
 def ring(x, y, w, h, ident, texture='pill_96.png', border=0):
@@ -134,52 +130,9 @@ def ask():
     return window(body, B1)
 
 
-KEY_W, KEY_H, KEY_GAP = 112, 84, 12
-
-
-def keys():
-    cw = 10 * KEY_W + 9 * KEY_GAP + 120     # 1348
-    ch = 860
-    cx, cy = (W - cw) // 2, (H - ch) // 2
-    kx = cx + 60
-    ey = cy + 150
-    ky = ey + 130
-    password = 'String.IsEqual(%s,true)' % PROP('sk.password')
-
-    def key(focused):
-        out = (p.surface(0, 0, KEY_W, KEY_H, 'round_s.png', BLUE, CARD_R) +
-               p.surface(RING, RING, KEY_W - 2 * RING, KEY_H - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING)) if focused else \
-            p.surface(0, 0, KEY_W, KEY_H, 'round_s.png', 'FF3A3A3C', CARD_R)
-        return out + p.label(0, 0, KEY_W, KEY_H, '[B]$INFO[ListItem.Label][/B]', 'wd_action', p.WHITE, 'center', '<scroll>false</scroll>')
-    panel = ('<control type="panel" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
-             '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>'
-             '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-             % (KEYS, kx, ky, 10 * (KEY_W + KEY_GAP), 4 * (KEY_H + KEY_GAP), EDIT, SHIFT, KEYS, KEYS,
-                KEY_W + KEY_GAP, KEY_H + KEY_GAP, key(False), KEY_W + KEY_GAP, KEY_H + KEY_GAP, key(True)))
-    edit = (p.surface(kx, ey, cw - 120, 100, 'round_s.png', 'FF2C2C2E', CARD_R) + ring(kx, ey, cw - 120, 100, EDIT, 'round_s.png', CARD_R) +
-            '<control type="edit" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>100</height><font>wd_action</font><textcolor>%s</textcolor>'
-            '<focusedcolor>%s</focusedcolor><textoffsetx>30</textoffsetx><aligny>center</aligny><texturefocus /><texturenofocus /><hinttext>$INFO[%s]</hinttext>'
-            '<ondown>%d</ondown><onup>%d</onup><onleft>%d</onleft><onright condition="%s">%d</onright><onright>%d</onright></control>'
-            % (EDIT, kx, ey, cw - 120 - 190, p.WHITE, p.WHITE, PROP('sk.hint'), KEYS, EDIT, EDIT, password, SHOW, EDIT) +
-            '<control type="group"><visible>%s</visible>%s</control>' % (password, button(SHOW, kx + cw - 120 - 170, ey + 15, 150, 70,
-                                                                                          '$INFO[%s]' % PROP('sk.showlabel'), 'FF3A3A3C', p.WHITE, moves(SHOW, KEYS, EDIT, SHOW))))
-    row1_y = ky + 4 * (KEY_H + KEY_GAP) + 10
-    row2_y = row1_y + 96
-    small = lambda ident, i, text, mv: button(ident, kx + i * 255, row1_y, 235, 78, text, 'FF3A3A3C', p.WHITE, mv)
-    tools = (small(SHIFT, 0, '$INFO[%s]' % PROP('sk.shiftlabel'), moves(KEYS, PASTE, SHIFT, SYMBOLS)) +
-             small(SYMBOLS, 1, '$INFO[%s]' % PROP('sk.symbolslabel'), moves(KEYS, DELETE, SHIFT, SPACE)) +
-             button(SPACE, kx + 2 * 255, row1_y, cw - 120 - 2 * 255, 78, 'Space', 'FF3A3A3C', p.WHITE, moves(KEYS, DONE_K, SYMBOLS, SPACE)) +
-             button(PASTE, kx, row2_y, 300, 78, 'Paste', 'FF3A3A3C', p.WHITE, moves(SHIFT, PASTE, PASTE, DELETE)) +
-             button(DELETE, kx + 320, row2_y, 260, 78, 'Delete', 'FF3A3A3C', p.WHITE, moves(SYMBOLS, DELETE, PASTE, DONE_K)) +
-             button(DONE_K, kx + cw - 120 - 580, row2_y, 280, 78, 'Done', p.WHITE, 'FF000000', moves(SPACE, DONE_K, DELETE, CLOSE_K)) +
-             button(CLOSE_K, kx + cw - 120 - 280, row2_y, 280, 78, 'Close', 'FF2C2C2E', p.WHITE, moves(SPACE, CLOSE_K, DONE_K, CLOSE_K)))
-    body = card(cx, cy, cw, ch, 'sk.title', 'sk.sub') + edit + panel + tools
-    return window(body, PASTE)
-
-
 def install(skin):
     done = []
-    for name, text in zip(FILES, (choice(), number(), ask(), keys())):
+    for name, text in zip(FILES, (choice(), number(), ask())):
         target = Path(skin) / '1080i' / name
         if not (target.is_file() and target.read_text(encoding='utf-8') == text):
             target.write_text(text, encoding='utf-8')

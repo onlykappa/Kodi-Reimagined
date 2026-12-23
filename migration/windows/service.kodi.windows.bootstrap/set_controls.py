@@ -6,18 +6,12 @@ number(title, value, low, high, step, unit, sub)   minus and plus: the new value
 ask(title, text, first, second, risky) a question: True for the second button (Turn on, Reset...), False for the first (Cancel) or Back.
                                        risky draws the second button red; focus starts on the first button, so a double press changes nothing.
 message(title, text, button)           one button, OK.
-type_text(title, text, sub, hidden)    the only keyboard: the typed text after Done, or None for Close / Back.
+type_text(title, text, sub, hidden)    the one keyboard (Kodi's, drawn as board 11): the typed text after Done, or None for Close / Back.
 """
-import os
-
 BACK_ACTIONS = (9, 10, 92)
 LIST, CLOSE, SAVE, CANCEL = 9300, 9310, 9311, 9312
 MINUS, PLUS, DONE_N, CLOSE_N = 9401, 9402, 9403, 9404
 B1, B2 = 9501, 9502
-EDIT, KEYS = 9601, 9610
-SHIFT, SYMBOLS, SPACE, PASTE, DELETE, DONE_K, CLOSE_K, SHOW = 9621, 9622, 9623, 9624, 9625, 9626, 9627, 9628
-LETTERS = '1234567890qwertyuiopasdfghjkl:zxcvbnm./-'
-SYMBOL_KEYS = '1234567890@_!?#$%&*+=()[]{};\'"<>,^~|\\./-'
 
 
 def _path():
@@ -25,41 +19,8 @@ def _path():
     return xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
 
 
-def keys_for(shift, symbols):
-    """The forty keys shown: letters (capitals with Shift) or symbols."""
-    if symbols:
-        return list(SYMBOL_KEYS)
-    return [k.upper() if shift else k for k in LETTERS]
-
-
 def step_value(value, step, low, high, direction):
     return max(low, min(high, value + direction * step))
-
-
-def clipboard_text():
-    """The text on the Windows clipboard ('' when there is none). Windows only."""
-    if os.name != 'nt':
-        return ''
-    import ctypes
-    from ctypes import wintypes
-    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
-    user32.GetClipboardData.restype = wintypes.HANDLE
-    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
-    kernel32.GlobalLock.restype = wintypes.LPVOID
-    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
-    if not user32.OpenClipboard(None):
-        return ''
-    try:
-        handle = user32.GetClipboardData(13)          # CF_UNICODETEXT
-        if not handle:
-            return ''
-        pointer = kernel32.GlobalLock(handle)
-        try:
-            return ctypes.wstring_at(pointer) if pointer else ''
-        finally:
-            kernel32.GlobalUnlock(handle)
-    finally:
-        user32.CloseClipboard()
 
 
 def _dialog(name, cls):
@@ -183,77 +144,9 @@ def message(title, text, button='OK'):
     ask(title, text, button, '')
 
 
-def type_text(title, text='', sub='Type it, or paste what you copied.', hidden=False, hint=''):
+def type_text(title, text='', sub='', hidden=False, hint=''):
+    """The one keyboard (Kodi's keyboard dialog, drawn as board 11 by keyboard12.py): the typed text after Done, or None for Close / Back."""
     import xbmcgui
-
-    class Keys(xbmcgui.WindowXMLDialog):
-        result = None
-
-        def onInit(self):
-            self.shift = False
-            self.symbols = False
-            self.shown = False
-            for key, value in (('sk.title', title), ('sk.sub', sub), ('sk.hint', hint), ('sk.password', 'true' if hidden else ''),
-                               ('sk.symbolslabel', '@ _ #'), ('sk.shiftlabel', '⇧ Shift'), ('sk.showlabel', 'Show')):
-                self.setProperty(key, value)
-            self.edit = self.getControl(EDIT)
-            if hidden:
-                self.edit.setType(xbmcgui.INPUT_TYPE_PASSWORD, title)
-            self.edit.setText(text)
-            self.fill_keys()
-            self.setFocusId(PASTE if not text else EDIT)
-
-        def fill_keys(self):
-            control = self.getControl(KEYS)
-            position = control.getSelectedPosition() if control.size() else 0
-            control.reset()
-            for k in keys_for(self.shift, self.symbols):
-                control.addItem(xbmcgui.ListItem(k))
-            control.selectItem(max(0, position))
-            self.setProperty('sk.symbolslabel', 'abc' if self.symbols else '@ _ #')
-
-        def add(self, chunk):
-            self.edit.setText(self.edit.getText() + chunk)
-
-        def onClick(self, ident):
-            if ident == KEYS:
-                item = self.getControl(KEYS).getSelectedItem()
-                if item:
-                    self.add(item.getLabel())
-                    if self.shift:              # one capital, as a phone keyboard does
-                        self.shift = False
-                        self.fill_keys()
-            elif ident == SHIFT:
-                self.shift = not self.shift
-                self.symbols = False
-                self.fill_keys()
-            elif ident == SYMBOLS:
-                self.symbols = not self.symbols
-                self.shift = False
-                self.fill_keys()
-            elif ident == SPACE:
-                self.add(' ')
-            elif ident == PASTE:
-                self.add(clipboard_text().strip())
-            elif ident == DELETE:
-                self.edit.setText(self.edit.getText()[:-1])
-            elif ident == SHOW:
-                self.shown = not self.shown
-                self.edit.setType(xbmcgui.INPUT_TYPE_TEXT if self.shown else xbmcgui.INPUT_TYPE_PASSWORD, title)
-                self.setProperty('sk.showlabel', 'Hide' if self.shown else 'Show')
-            elif ident == DONE_K:
-                self.result = self.edit.getText()
-                self.close()
-            elif ident == CLOSE_K:
-                self.close()
-
-        def onAction(self, action):
-            if action.getId() in BACK_ACTIONS and self.getFocusId() != EDIT:
-                self.close()
-            elif action.getId() == 10:          # Esc in the text box still closes
-                self.close()
-    dialog = _dialog('IOSKeys.xml', Keys)
-    dialog.doModal()
-    result = dialog.result
-    del dialog
-    return result
+    option = xbmcgui.ALPHANUM_HIDE_INPUT if hidden else 0
+    typed = xbmcgui.Dialog().input(title, text, xbmcgui.INPUT_ALPHANUM, option)
+    return typed or None          # Kodi gives '' for Close; an empty answer cannot be told apart, so it counts as Close
