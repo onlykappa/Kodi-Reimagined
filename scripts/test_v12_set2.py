@@ -1263,6 +1263,34 @@ class UpdatesPage(unittest.TestCase):
         self.assertIn('return show_page(', source.split('\ndef run(', 1)[1])
 
 
+class EveryUpdateEntryOpensTheWindowsPage(unittest.TestCase):
+    """Advisor ruling 5 (settings-13): on Windows every Check for updates (settings.xml check_now, the Settings and navigation rows, the bell notice,
+    all of which run check_updates.py) opens the Windows page; the phone updater never runs there."""
+
+    def run_script(self, windows, argv):
+        import runpy
+        done, ran = [], []
+        xbmc = types.SimpleNamespace(getCondVisibility=lambda c: windows and c == 'System.Platform.Windows', executebuiltin=done.append)
+        updates = types.SimpleNamespace(run=lambda check_only=False: ran.append(check_only))
+        with mock.patch.dict(sys.modules, {'xbmc': xbmc, 'updates': updates}), mock.patch.object(sys, 'argv', argv):
+            runpy.run_path(str(ROOT / 'migration/bundled-bootstrap/check_updates.py'))
+        return done, ran
+
+    def test_windows_opens_the_page_and_never_the_phone_updater(self):
+        self.assertEqual(self.run_script(True, ['check_updates.py']), (['RunScript(service.kodi.windows.bootstrap,update)'], []))
+        self.assertEqual(self.run_script(True, ['check_updates.py', '--check']), ([], []))        # the Windows service does its own quiet check
+
+    def test_the_phone_is_unchanged(self):
+        self.assertEqual(self.run_script(False, ['check_updates.py']), ([], [False]))
+        self.assertEqual(self.run_script(False, ['check_updates.py', '--check']), ([], [True]))
+
+    def test_every_entry_runs_that_script(self):
+        lib = ROOT / 'migration/bundled-bootstrap'
+        self.assertIn('check_updates.py', (lib / 'resources/settings.xml').read_text(encoding='utf-8'))
+        for name in ('portrait.py', 'navigation.py', 'updates.py', 'settings_page.py'):
+            self.assertIn('check_updates', (lib / 'resources/lib' / name).read_text(encoding='utf-8'), name)
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 
