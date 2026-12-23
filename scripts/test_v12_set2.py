@@ -1416,6 +1416,19 @@ class PickList(unittest.TestCase):
     def control(self, ident):
         return next(c for c in self.root.iter('control') if c.get('id') == str(ident))
 
+    def test_one_blue_ring_only_while_the_list_has_the_focus(self):
+        # Beta 2: a list draws its focused layout on its current row even while Close has the focus, so the card showed two blue rings at once
+        for lines in (0, 1):
+            ident = self.ui.LIST2 if lines else self.ui.LIST
+            box = self.control(ident)
+            layout = box.find('focusedlayout')
+            for image in layout.iter('control'):
+                texture = image.findtext('texture') or ''
+                if 'pop_ring' in texture or ('pop_row' in texture and image.get('type') == 'image' and 'FF0A84FF' in (image.find('texture').get('colordiffuse') or '').upper()):
+                    self.assertIn('Control.HasFocus(%d)' % ident, image.findtext('visible') or '', texture)
+            plain = box.find('itemlayout')
+            self.assertFalse([i for i in plain.iter('control') if 'pop_ring' in (i.findtext('texture') or '')])
+
     def test_every_shape_reaches_close_and_back_and_stays_in_the_middle(self):
         ui = self.ui
         self.assertEqual((ui.LIST, ui.LIST2, ui.CLOSE0, ui.MAX_ROWS), (self.pl.LIST, self.pl.LIST2, self.pl.CLOSE0, self.pl.MAX_ROWS))

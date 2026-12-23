@@ -54,15 +54,30 @@ def close_id(lines, n):
 
 
 def _layout(lines, focused):
+    """A list draws its focused layout on its current row even while Close has the focus (beta 2: two blue rings at once), so the blue and the ring show only
+    while the list itself has the focus; otherwise the row is the plain grey one and the tick is blue."""
     h = ROW_H[lines]
-    out = hm.row_fill(0, 0, RW, h, focused)
+    ident = LIST2 if lines else LIST
+    here, away = V('Control.HasFocus(%d)' % ident), V('!Control.HasFocus(%d)' % ident)
+    if focused:
+        out = hm.row_fill(0, 0, RW, h, True, here) + hm.row_fill(0, 0, RW, h, False, away)
+    else:
+        out = hm.row_fill(0, 0, RW, h, False)
     words = '<aligny>center</aligny><scroll>false</scroll>'
     if lines:
         out += p.label(32, 16, RW - 120, 46, '[B]$INFO[ListItem.Label][/B]', hm.ROW_FONT, p.WHITE, 'left', words)
-        out += p.label(32, 62, RW - 120, 40, '$INFO[ListItem.Label2]', hm.SMALL_FONT, p.WHITE if focused else hm.SUB, 'left', words)
+        if focused:
+            out += (p.label(32, 62, RW - 120, 40, '$INFO[ListItem.Label2]', hm.SMALL_FONT, p.WHITE, 'left', words + here) +
+                    p.label(32, 62, RW - 120, 40, '$INFO[ListItem.Label2]', hm.SMALL_FONT, hm.SUB, 'left', words + away))
+        else:
+            out += p.label(32, 62, RW - 120, 40, '$INFO[ListItem.Label2]', hm.SMALL_FONT, hm.SUB, 'left', words)
     else:
         out += p.label(32, 0, RW - 120, h, '[B]$INFO[ListItem.Label][/B]', hm.ROW_FONT, p.WHITE, 'left', words)
-    out += p.icon(RW - 50 - hm.TICK // 2, (h - hm.TICK) // 2, hm.TICK, 'check.png', p.WHITE if focused else hm.BLUE, V(TICKED))   # 16 px in on the board
+    tick = lambda colour, shown: p.icon(RW - 50 - hm.TICK // 2, (h - hm.TICK) // 2, hm.TICK, 'check.png', colour, shown)   # 16 px in on the board
+    if focused:
+        out += tick(p.WHITE, V(TICKED + ' + Control.HasFocus(%d)' % ident)) + tick(hm.BLUE, V(TICKED + ' + !Control.HasFocus(%d)' % ident))
+    else:
+        out += tick(hm.BLUE, V(TICKED))
     tag = 'focusedlayout' if focused else 'itemlayout'
     return '<%s width="%d" height="%d"><control type="group">%s</control></%s>' % (tag, RW, PITCH[lines], out, tag)
 
