@@ -38,6 +38,8 @@ SOON = '!String.IsEmpty(%s)' % PROP('sp.soon')
 PAGE = '!String.IsEmpty(%s)' % PROP('sp.page')      # the whole page is Coming soon (Games, Profiles)
 NOT_PAGE = 'String.IsEmpty(%s)' % PROP('sp.page')
 NO_LEVEL = 'String.IsEmpty(%s)' % PROP('sp.level')
+NO_RESET = '!String.IsEmpty(%s)' % PROP('sp.noreset')    # System information (board 10) has no Reset to defaults
+HAS_RESET = 'String.IsEmpty(%s)' % PROP('sp.noreset')
 NOT_SOON = 'String.IsEmpty(%s)' % PROP('sp.soon')   # written out: '!' + SOON gave Kodi a double "not"
 PILL_H = capsule.BT_H                               # the white Back pill, board 5 .wbtn: 30 px (capsule.py keeps it a true capsule)
 KIND = lambda k: 'String.IsEqual(ListItem.Property(kind),%s)' % k
@@ -100,7 +102,7 @@ def _lr_card():
     """The card behind Level and Reset: both rows with a line between them, or Reset alone on a page without Level (Live TV, the file manager)."""
     both = p.surface(CAT_X, LEVEL_Y, CAT_W, RESET_Y + LR_H - LEVEL_Y, 'round_s.png', p.SURFACE, CARD_R) + p.image(CAT_X + 28, RESET_Y, CAT_W - 28, 2, p.MEDIA + 'white.png', p.SEP)
     return ('<control type="group"><visible>%s + %s</visible>%s</control>' % (HAS_LEVEL, NOT_PAGE, both) +
-            '<control type="group"><visible>%s + %s</visible>%s</control>' % (NO_LEVEL, NOT_PAGE, p.surface(CAT_X, RESET_Y, CAT_W, LR_H, 'round_s.png', p.SURFACE, CARD_R)))
+            '<control type="group"><visible>%s + %s + %s</visible>%s</control>' % (NO_LEVEL, NOT_PAGE, HAS_RESET, p.surface(CAT_X, RESET_Y, CAT_W, LR_H, 'round_s.png', p.SURFACE, CARD_R)))
 
 
 def white_pill(ident, x, y, w, moves):
@@ -117,9 +119,9 @@ def page():
     back = home.back(back_down, '<onright condition="%s">%d</onright><onright condition="%s">%d</onright><onright>%d</onright>' % (PAGE, PAGE_BACK, SOON, SOON_BACK, SETTINGS), '', M)
     right = '<onright condition="%s">%d</onright><onright>%d</onright>' % (SOON, SOON_BACK, SETTINGS)
     sections = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation>'
-                '<onup>%d</onup><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft>%d</onleft>%s<visible>%s</visible>'
+                '<onup>%d</onup><ondown condition="%s + %s">%d</ondown><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft>%d</onleft>%s<visible>%s</visible>'
                 '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-                % (SECTIONS, CAT_X, CAT_Y, CAT_W, H - (LEVEL_Y - 30), BACK, HAS_LEVEL, LEVEL, RESET, SECTIONS, right, NOT_PAGE,
+                % (SECTIONS, CAT_X, CAT_Y, CAT_W, H - (LEVEL_Y - 30), BACK, NO_RESET, NO_LEVEL, SECTIONS, HAS_LEVEL, LEVEL, RESET, SECTIONS, right, NOT_PAGE,
                    CAT_W, CAT_H, _section(False), CAT_W, CAT_H, _section(True)))
     level = _pill(LEVEL, LEVEL_Y,
                   p.label(CAT_X + 30, LEVEL_Y, 200, LR_H, '[B]Level[/B]', capsule.NAME_FONT, p.WHITE, 'left', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.levelname')) +
@@ -128,7 +130,7 @@ def page():
                   '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (SECTIONS, RESET, LEVEL, right), '%s + %s' % (HAS_LEVEL, NOT_PAGE))
     reset = _pill(RESET, RESET_Y, p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]Reset to defaults[/B]', 'wd_button', p.WHITE, 'center', '<visible>String.IsEmpty(%s)</visible>' % PROP('sp.resetname')) +
                   p.label(CAT_X, RESET_Y, CAT_W, LR_H, '[B]$INFO[%s][/B]' % PROP('sp.resetname'), 'wd_button', p.WHITE, 'center'),
-                  '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right), NOT_PAGE)
+                  '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s' % (HAS_LEVEL, LEVEL, SECTIONS, RESET, RESET, right), '%s + %s' % (NOT_PAGE, HAS_RESET))
     settings = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation>'
                 '<scrolltime tween="cubic" easing="out">200</scrolltime><onup>%d</onup><onleft>%d</onleft><onright>%d</onright><visible>%s + %s</visible>'
                 '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'

@@ -23,6 +23,7 @@ import windows_mfra_patch
 from windows_initialize import ROOT, stage
 
 NAME = 'Kodi-Reimagined-Windows-x64-TEST'
+APP_VERSION = '1.2'   # the app's own version, shown in Settings > System information (set_values.version_words); change it with each version
 ENGINE_NAME = 'Kodi Reimagined (peer engine)'   # what the Windows Firewall pop-up calls the peer engine
 FORBIDDEN_SUFFIX = ('.log', '.pyc', '.dylib')            # anywhere
 PROFILE_FORBIDDEN_SUFFIX = ('.db', '.sqlite')            # in the profile (portable_data): a database there is the owner's; add-ons ship public seed databases
@@ -115,7 +116,7 @@ def build(install, payload, output):
         if number:   # CI only: the zip names its own build (tester, #102: every log said build "unknown", commit "unknown" because only the installer copy had this file)
             folder = work / 'addons' / 'service.kodi.windows.bootstrap'
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / 'build.json').write_text(json.dumps({'build': number, 'channel': 'windows', 'commit': os.environ.get('GITHUB_SHA') or 'unknown',
+            (folder / 'build.json').write_text(json.dumps({'build': number, 'version': APP_VERSION, 'channel': 'windows', 'commit': os.environ.get('GITHUB_SHA') or 'unknown',
                                                            'workflow_run': os.environ.get('GITHUB_RUN_ID') or ''}), encoding='utf-8')
         (work / 'README-TEST.txt').write_text(README, encoding='utf-8', newline='\r\n')
         problems = audit(work)

@@ -20,6 +20,50 @@ def ready_words(counts):
     return '%d ready' % counts.get('ready', 0)
 
 
+def version_words(info):
+    """The app's version for System information: 'Version 1.2 \u00b7 build 224' from the package's build.json; '' when it has none (Kodi's add-on
+    version, 1.0.0, is not the app's and is never shown)."""
+    info = info if isinstance(info, dict) else {}
+    version, build = str(info.get('version') or '').strip(), info.get('build')
+    parts = []
+    if version:
+        parts.append('Version ' + version)
+    if build:
+        parts.append('build %s' % build)
+    return ' \u00b7 '.join(parts)
+
+
+def uptime_words(seconds):
+    """How long the app has run: 'Just started', '12 min', '2 h 5 min', '1 day 3 h'."""
+    minutes = int((seconds or 0) // 60)
+    if minutes < 1:
+        return 'Just started'
+    if minutes < 60:
+        return '%d min' % minutes
+    hours, minutes = divmod(minutes, 60)
+    if hours < 24:
+        return '%d h %d min' % (hours, minutes) if minutes else '%d h' % hours
+    days, hours = divmod(hours, 24)
+    return '%d day%s %d h' % (days, '' if days == 1 else 's', hours) if hours else '%d day%s' % (days, '' if days == 1 else 's')
+
+
+def process_seconds():
+    """Seconds since this process (Kodi) started, from Windows' own process clock; 0 when it cannot be read."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        made, gone, kern, user = (wintypes.FILETIME() for _ in range(4))
+        if not kernel.GetProcessTimes(kernel.GetCurrentProcess(), ctypes.byref(made), ctypes.byref(gone), ctypes.byref(kern), ctypes.byref(user)):
+            return 0
+        started = ((made.dwHighDateTime << 32) | made.dwLowDateTime) / 1e7 - 11644473600     # FILETIME (1601, 100 ns) to Unix seconds
+        import time
+        return max(0, time.time() - started)
+    except Exception:
+        return 0
+
+
 RATE_SETTING = 'videoscreen.resolution'
 
 

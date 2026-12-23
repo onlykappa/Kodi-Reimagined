@@ -1918,6 +1918,31 @@ class RefreshRate(unittest.TestCase):
         self.assertIn('set_values.rate_choices(', text)
 
 
+class SystemInformation(unittest.TestCase):
+    """Beta 2: Running for read "Busy", Version read 1.0.0 (the add-on's, not the app's) and the page had a Reset button the board lacks."""
+
+    def test_version_is_the_apps_not_the_add_ons(self):
+        self.assertEqual(set_values.version_words({'build': 224, 'version': '1.2'}), 'Version 1.2 \u00b7 build 224')
+        self.assertEqual(set_values.version_words({'build': 224}), 'build 224')
+        self.assertEqual(set_values.version_words({}), '')
+        self.assertEqual(set_values.version_words(None), '')
+
+    def test_running_for_is_worked_out_here(self):
+        words = set_values.uptime_words
+        self.assertEqual([words(s) for s in (0, 59, 60, 725, 3600, 7500, 90000, 172800)],
+                         ['Just started', 'Just started', '1 min', '12 min', '1 h', '2 h 5 min', '1 day 1 h', '2 days'])
+        specs = load('v12_specs_info', 'migration/windows/service.kodi.windows.bootstrap/set_specs.py')
+        rows = [r for _, rows in specs.SYSINFO['sections'] for r in rows if r.get('label') == 'Running for']
+        self.assertEqual([r.get('source') for r in rows], ['py:uptime'])
+
+    def test_no_reset_button_on_this_page_only(self):
+        specs = load('v12_specs_info2', 'migration/windows/service.kodi.windows.bootstrap/set_specs.py')
+        self.assertIs(specs.SYSINFO.get('reset'), False)
+        self.assertNotIn('reset', specs.SYSTEM)
+        window = load('v12_setpage_reset', 'migration/windows/ui/setpage.py').page()
+        self.assertIn('sp.noreset', window)
+
+
 class YesNoSweep(unittest.TestCase):
     """1.2 pop-up sweep (Advisor 2026-12-23): no plain yes/no or OK box is left on a Windows path; each is the approved card (board download-4).
     KEEP by ruling: the conversion prompts (library_manager 'Can't be prepared yet' / Prepare Again, copy_problems' Find Another Version),

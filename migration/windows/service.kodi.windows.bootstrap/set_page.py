@@ -8,6 +8,7 @@ Level (Basic, Standard, Advanced, Expert) is one press each, no pop-up; it is ke
 resets only the open section. Up and Down skip the grey headings; Up from the first row reaches Back.
 """
 import json
+import os
 
 import buffer_win
 import set_values
@@ -157,6 +158,8 @@ def show(key):
             self.section = 0
             self.rows = []
             self.setProperty('sp.title', spec['title'])
+            if spec.get('reset') is False:
+                self.setProperty('sp.noreset', 'true')       # System information: nothing to reset (board 10)
             soon = specs.soon_page(spec)
             if soon:                     # Games, Profiles (boards 5 and 8): the whole page says Coming soon, focus on its Back pill
                 self.visible, self.rows = [], []
@@ -501,7 +504,9 @@ def show(key):
             name = source[3:]
             try:
                 if name == 'version':
-                    return xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('version')
+                    return set_values.version_words(self.build_info())
+                if name == 'uptime':
+                    return set_values.uptime_words(set_values.process_seconds())
                 if name == 'windows':
                     build = int((platform.version() or '0').split('.')[-1] or 0)
                     return 'Windows 11' if platform.release() == '10' and build >= 22000 else 'Windows ' + platform.release()
@@ -537,6 +542,15 @@ def show(key):
             except Exception:
                 return ''
             return ''
+
+        def build_info(self):
+            """build.json beside this add-on ({'build': N, 'version': '1.2'}), written into the package by the build; {} for a copy without one."""
+            try:
+                path = xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.windows.bootstrap').getAddonInfo('path'))
+                with open(os.path.join(path, 'build.json'), encoding='utf-8') as handle:
+                    return json.load(handle)
+            except Exception:
+                return {}
 
         def do_bug_report(self):
             import bug_report

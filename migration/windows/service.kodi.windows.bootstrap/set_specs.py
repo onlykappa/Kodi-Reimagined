@@ -275,12 +275,12 @@ LIVETV = {
 }
 
 SYSINFO = {
-    'title': 'System information', 'level': False,
+    'title': 'System information', 'level': False, 'reset': False,
     'sections': [
         ('Summary', [
             H('This app'),
             LIVE('Version', 'py:version'),
-            LIVE('Running for', 'System.Uptime'),
+            LIVE('Running for', 'py:uptime'),
             H('This PC'),
             LIVE('Windows', 'py:windows'),
             LIVE('Screen', 'py:screen'),
