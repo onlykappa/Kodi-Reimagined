@@ -6,6 +6,7 @@ Needs adb and a running emulator (or a test phone); .github/workflows/android-ri
   android_rig.py fetch ABI                 the pinned official APK, SHA-256 checked -> ANDROID_RIG_HOME
   android_rig.py portrait ABI              a test copy that may turn upright, signed with a throwaway key (needs zipalign, apksigner)
   android_rig.py run ABI [--portrait] --source DIR   install, start, probe, screenshot -> ANDROID_RIG_HOME/evidence
+                                           (copying the probe needs adb root: an emulator image without Play Store)
 
 It installs over nothing: run it only on a device without Kodi. DIR is a checkout of the base commit in foundation.json.
 """
@@ -28,6 +29,7 @@ SPEC = json.loads((ROOT / 'migration/android/foundation.json').read_text())
 HOME = Path(os.environ.get('ANDROID_RIG_HOME', Path.home() / '.cache/android-rig')).expanduser()
 PACKAGE = SPEC['kodi']['package']
 DATA = '/sdcard/Android/data/%s/files/.kodi' % PACKAGE
+LOWER = '/data/media/0/Android/data/%s/files/.kodi' % PACKAGE    # the same folder below the storage layer (root only)
 SCREEN_ORIENTATION = 0x0101001e        # android:screenOrientation
 SENSOR_LANDSCAPE, SENSOR_PORTRAIT = 6, 7
 
@@ -147,6 +149,32 @@ def shot(folder, name):
     return list(struct.unpack('>II', data[16:24]))
 
 
+def as_root():
+    """Android 11+ keeps Android/data/<app> from the adb shell (run 51465350351: push "Permission denied" on API 30 and 34).
+    google_apis emulator images let adbd run as root; a phone with a user build does not, and the rig says so."""
+    adb('root', check=False)
+    adb('wait-for-device', timeout=60)
+    def root():
+        if adb('shell', 'id', '-u').decode().strip() != '0':
+            raise RuntimeError('adbd is not root')
+    wait(root, 60, 'adb root (needs an emulator image without Play Store, or a rooted test phone)')
+
+
+def install_addons(staged):
+    """Copy add-on folders into Kodi's home on the real storage (/data/media), owned like the folder Kodi made itself."""
+    as_root()
+    lower, temp = LOWER + '/addons', '/data/local/tmp/rig-addons'
+    adb('shell', 'rm -rf %s && mkdir -p %s' % (temp, temp))
+    for addon in sorted(staged.iterdir()):
+        adb('push', addon, temp + '/')
+    adb('shell', 'mkdir -p {d} && cp -r {t}/. {d}/ && chown -R $(stat -c %u:%g {d}) {d} && chmod -R u+rwX,g+rwX {d} '
+                 '&& (restorecon -R {d} || true) && rm -rf {t}'.format(d=lower, t=temp))
+    listed = adb('shell', 'ls', lower).decode().split()
+    missing = [a.name for a in staged.iterdir() if a.name not in listed]
+    if missing:
+        raise RuntimeError('add-ons not in Kodi home after copy: %s' % ', '.join(missing))
+
+
 def run(abi, upright_copy, source):
     folder = HOME / 'evidence'
     folder.mkdir(parents=True, exist_ok=True)
@@ -169,15 +197,14 @@ def run(abi, upright_copy, source):
         shutil.copytree(ROOT / 'migration/android/probe', staged / 'script.kodi.android.probe')
         shutil.copytree(Path(source) / 'migration/bundled-bootstrap', staged / 'service.kodi.ios.bootstrap',
                         ignore=shutil.ignore_patterns('__pycache__'))
-        for addon in sorted(staged.iterdir()):
-            adb('push', addon, DATA + '/addons/')
+        install_addons(staged)
         began = time.monotonic()
         start()
         result['second_start_seconds'] = round(time.monotonic() - began, 1)
         for addon in ('service.kodi.ios.bootstrap', 'script.kodi.android.probe'):
             wait(lambda: rpc('Addons.SetAddonEnabled', {'addonid': addon, 'enabled': True}), 30, 'enable ' + addon)
         rpc('Addons.ExecuteAddon', {'addonid': 'script.kodi.android.probe'})
-        result['probe'] = wait(lambda: json.loads(adb('shell', 'cat', DATA + '/temp/android-probe.json')), 120, 'probe')
+        result['probe'] = wait(lambda: json.loads(adb('shell', 'cat', LOWER + '/temp/android-probe.json')), 120, 'probe')
         shot(folder, 'after-probe.png')
         rpc('JSONRPC.Ping')                      # Kodi survived importing everything
         result['passed'] = True
@@ -187,7 +214,7 @@ def run(abi, upright_copy, source):
             shot(folder, 'failure.png')
         except Exception:
             pass
-    (folder / 'kodi.log').write_bytes(adb('shell', 'cat', DATA + '/temp/kodi.log', check=False))
+    (folder / 'kodi.log').write_bytes(adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False) or adb('shell', 'cat', DATA + '/temp/kodi.log', check=False))
     (folder / 'logcat.txt').write_bytes(adb('logcat', '-d', '-t', '3000', check=False))
     (folder / 'result.json').write_text(json.dumps(result, indent=1))
     print(json.dumps(result, indent=1))

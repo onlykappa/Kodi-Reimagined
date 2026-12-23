@@ -34,6 +34,10 @@ class Foundation(unittest.TestCase):
             self.assertRegex(apk['sha256'], r'^[0-9a-f]{64}$')
             self.assertIn('kodi-21.3-', apk['path'])
 
+    def test_root_copy_targets_the_same_kodi_home(self):
+        self.assertEqual(rig.LOWER.split('/Android/')[1], rig.DATA.split('/Android/')[1])
+        self.assertTrue(rig.LOWER.startswith('/data/media/0/'))
+
     def test_workflow_checks_out_the_pinned_base(self):
         text = (rig.ROOT / '.github/workflows/android-rig.yml').read_text()
         self.assertIn(rig.SPEC['base']['commit'], text)
