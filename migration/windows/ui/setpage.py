@@ -58,8 +58,10 @@ def _row(focused):
     switch = KIND('switch')
     on = 'String.IsEqual(ListItem.Property(on),true)'
     chevron = '[%s | %s]' % (KIND('value'), KIND('action'))
+    wide = '%s + String.IsEmpty(ListItem.Label2)' % KIND('info')     # the remote's steps: one line across the row
     body += (p.label(PAD, 0, LIST_W - 2 * PAD - 520, ROW_H, '$INFO[ListItem.Label]', 'wd_button', p.WHITE, 'left',
-                     '<scroll>%s</scroll>' % ('true' if focused else 'false')) +
+                     '<scroll>%s</scroll><visible>!%s</visible>' % ('true' if focused else 'false', wide)) +
+             p.label(PAD, 0, LIST_W - 2 * PAD, ROW_H, '$INFO[ListItem.Label]', 'wd_body', p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % wide) +
              p.label(LIST_W - PAD - 30 - 20 - 500, 0, 500, ROW_H, '$INFO[ListItem.Label2]', 'wd_body', p.GREY, 'right',
                      '<scroll>false</scroll><visible>!%s</visible>' % switch) +
              p.icon(LIST_W - PAD - 30, (ROW_H - 30) // 2, 30, 'chevron-right.png', p.GREY, '<visible>%s</visible>' % chevron) +

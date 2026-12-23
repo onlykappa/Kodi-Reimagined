@@ -44,7 +44,7 @@ KODI = [
 ]
 DEVICE = [
     ('System', 'Display, audio, internet', 'RunScript(service.kodi.windows.bootstrap,setpage,system)', 'gear.png', SILVER, ''),
-    ('Services', 'Control, UPnP, weather', 'ActivateWindow(servicesettings)', 'sitemap.png', TEAL, ''),
+    ('Services', 'Control, UPnP, weather', 'RunScript(service.kodi.windows.bootstrap,setpage,services)', 'sitemap.png', TEAL, ''),
     ('Add-ons', 'Install, update, manage', 'RunScript(service.kodi.windows.bootstrap,addons)', 'puzzle-piece.png', ORANGE, ''),   # the Add-ons home (Version 1.2 board 1)
     ('Games', 'Coming soon', 'RunScript(service.kodi.windows.bootstrap,setpage,games)', 'gamepad.png', PURPLE, ''),   # Version 1.2 Set 2 board 5
 ]

@@ -223,6 +223,59 @@ def remember_h264(profile, device_id, log=None):
             log('this TV did not play the copied picture: next time it gets H.264')
 
 
+NAMES_FILE = 'airplay_names.json'     # the names of the TVs with a saved pairing, for Settings > Services (this PC only, never in Git)
+
+
+def saved_tvs(profile):
+    """[(id, name)] of the TVs this PC has a pairing for."""
+    def load(name):
+        try:
+            with open(os.path.join(profile, name), encoding='utf-8') as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return {}
+    names = load(NAMES_FILE)
+    return [(ident, names.get(ident) or 'TV') for ident in load('airplay_keys.json')]
+
+
+def remember_name(profile, ident, name):
+    path = os.path.join(profile, NAMES_FILE)
+    try:
+        with open(path, encoding='utf-8') as handle:
+            names = json.load(handle)
+    except (OSError, ValueError):
+        names = {}
+    names[ident] = name
+    os.makedirs(profile, exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as handle:
+        json.dump(names, handle)
+
+
+def forget_tv(profile, ident):
+    """Forget a TV's pairing (its PIN is asked again next time) and its name."""
+    for name in ('airplay_keys.json', NAMES_FILE):
+        path = os.path.join(profile, name)
+        try:
+            with open(path, encoding='utf-8') as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        data.pop(ident, None)
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(data, handle)
+
+
+def h264_count(profile):
+    return len(_h264_ids(profile))
+
+
+def clear_h264(profile):
+    try:
+        os.remove(os.path.join(profile, H264_FILE))
+    except OSError:
+        pass
+
+
 def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', length=0, stats=None, kind='', pressed=None, game=None):
     """Open the card and walk the flow for one video address. Returns when the person is done (the video keeps playing on the TV only while the Now page is open)."""
     import xbmc
@@ -321,6 +374,7 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
         done = helper.call({'cmd': 'pair_pin', 'pin': digits})
         if done.get('paired'):
             save_key(device['id'], done.get('credentials'))
+            remember_name(profile, device['id'], device.get('name', ''))   # Settings > Services > Play on TV lists the saved TVs by name (Version 1.2)
             log('pairing worked')
             return True
         log('pairing did not work: %s' % done.get('error'))

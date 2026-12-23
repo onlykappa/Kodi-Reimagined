@@ -9,6 +9,8 @@ resets only the open section. Up and Down skip the grey headings; Up from the fi
 """
 import json
 
+import buffer_win
+import playontv_ui
 import set_controls as ui
 import set_specs as specs
 
@@ -17,6 +19,7 @@ BACK_ACTIONS = (9, 10, 92)
 UP, DOWN = 3, 4
 LEVEL_KEY = 'Reimagined.SettingsLevel'
 OFF_WORDS = {True: 'On', False: 'Off'}
+PROFILE = ''
 
 
 def rpc(kodi, method, params=None):
@@ -88,6 +91,9 @@ def show(key):
     import xbmc
     import xbmcaddon
     import xbmcgui
+    import xbmcvfs
+    global PROFILE
+    PROFILE = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/')
 
     spec = specs.PAGES.get(key)
     if spec is None:
@@ -105,12 +111,18 @@ def show(key):
             if self.level not in specs.LEVELS:
                 self.level = 'standard'
             self.show_level()
-            control = self.getControl(SECTIONS)
-            control.reset()
-            for name, _ in spec['sections']:
-                control.addItem(xbmcgui.ListItem(name))
+            self.fill_sections()
             self.open_section(0)
             self.first_focus()
+
+        def fill_sections(self, keep=''):
+            self.visible = specs.sections(spec, self.level)
+            control = self.getControl(SECTIONS)
+            control.reset()
+            for name, _ in self.visible:
+                control.addItem(xbmcgui.ListItem(name))
+            names = [name for name, _ in self.visible]
+            return names.index(keep) if keep in names else 0
 
         # --- drawing ------------------------------------------------------------------
         def show_level(self):
@@ -121,7 +133,7 @@ def show(key):
             sections = self.getControl(SECTIONS)
             for i in range(sections.size()):
                 sections.getListItem(i).select(i == n)
-            _, body = spec['sections'][n]
+            _, body = self.visible[n]
             if isinstance(body, dict) and 'soon' in body:
                 self.setProperty('sp.soon', 'true')
                 self.setProperty('sp.soon.line', body['soon'])
@@ -131,10 +143,10 @@ def show(key):
             self.fill()
 
         def fill(self, keep=None):
-            _, body = spec['sections'][self.section]
+            _, body = self.visible[self.section]
             self.settings = kodi_settings(xbmc)
             rows = []
-            for row in specs.shown(body, self.level if spec['level'] else 'expert'):
+            for row in self.expand(specs.shown(body, self.level if spec['level'] else 'expert')):
                 state = self.state(row)
                 if state is not None:
                     rows.append((row, state))
@@ -159,6 +171,23 @@ def show(key):
             if kind == 'clicks':
                 mode = (self.settings.get('audiooutput.guisoundmode') or {}).get('value')
                 return ('switch', mode not in (0, None), '', False) if mode is not None else None
+            if kind == 'tv':
+                return 'value', False, 'Ready', False
+            if kind == 'info':
+                return 'info', False, row.get('value', ''), False
+            if kind == 'h264':
+                count = playontv_ui.h264_count(PROFILE)
+                return ('value', False, '%d TV%s' % (count, '' if count == 1 else 's'), False) if count else None
+            if kind == 'webremote':
+                return 'switch', bool((self.settings.get('services.webserver') or {}).get('value')), '', False
+            if kind == 'speedtest':
+                return 'value', False, self.speed_words(), False
+            if kind == 'memory':
+                value = (self.settings.get(buffer_win.MEMORY) or {}).get('value')
+                return 'value', False, '%s MB%s' % (value, ' · Recommended' if value == buffer_win.OURS[buffer_win.MEMORY] else ''), False
+            if kind == 'factor':
+                value = (self.settings.get(buffer_win.FACTOR) or {}).get('value') or 0
+                return 'value', False, '%s%s' % (buffer_win.factor_words(value), ' · Recommended' if value == buffer_win.OURS[buffer_win.FACTOR] else ''), False
             if kind == 'unknown_sources':
                 setting = self.settings.get('addons.unknownsources')
                 return ('switch', bool(setting['value']), '', False) if setting else None
@@ -219,8 +248,7 @@ def show(key):
                 self.level = specs.next_level(self.level)
                 xbmc.executebuiltin('Skin.SetString(%s,%s)' % (LEVEL_KEY, self.level))
                 self.show_level()
-                if not self.getProperty('sp.soon'):
-                    self.fill()
+                self.open_section(self.fill_sections(self.visible[self.section][0]))
                 self.setFocusId(LEVEL)              # focus stays on Level after each press (board 1 screen 5)
             elif ident == RESET:
                 self.reset_section()
@@ -231,7 +259,7 @@ def show(key):
                     self.fill(position)
 
         def reset_section(self):
-            name, body = spec['sections'][self.section]
+            name, body = self.visible[self.section]
             if not ui.ask('Reset %s settings?' % name, 'The %s section goes back to how it was when new. This cannot be undone.' % name,
                           'Cancel', 'Reset', risky=True):
                 self.setFocusId(RESET)
@@ -242,6 +270,10 @@ def show(key):
                         rpc(xbmc, 'Settings.ResetSettingValue', {'setting': setting})
                     if row['kind'] == 'skin':
                         xbmc.executebuiltin('Skin.Reset(%s)' % row['setting'])
+                    if row['kind'] in ('memory', 'factor'):              # Reset brings back 96 MB and 10x
+                        buffer_win.forget_choices(PROFILE)
+                        for setting, value in buffer_win.OURS.items():
+                            self.set_value(setting, value)
                 self.fill()
             self.setFocusId(RESET)
 
@@ -268,6 +300,20 @@ def show(key):
                 self.do_language()
             elif kind == 'clicks':
                 self.set_value('audiooutput.guisoundmode', 0 if state[1] else 1)
+            elif kind == 'tv':
+                if ui.ask(row['label'], "Saved on this PC. Forgetting it means typing the TV's PIN again next time.", 'Close', 'Forget this TV', risky=True):
+                    playontv_ui.forget_tv(PROFILE, row['ident'])
+            elif kind == 'h264':
+                if ui.ask(row['label'], 'These TVs get a picture they can play. Forget the list, so each TV is tried with the best picture again?', 'Close', 'Forget the list'):
+                    playontv_ui.clear_h264(PROFILE)
+            elif kind == 'webremote':
+                self.do_webremote(state[1])
+            elif kind == 'speedtest':
+                self.do_speedtest()
+            elif kind == 'memory':
+                self.pick_buffer(buffer_win.MEMORY, 'Memory for buffering', 'How much video to load ahead', buffer_win.MEMORY_CHOICES, lambda v: '%d MB' % v)
+            elif kind == 'factor':
+                self.pick_buffer(buffer_win.FACTOR, 'How fast to fill it', 'How quickly it loads ahead', buffer_win.FACTOR_CHOICES, buffer_win.factor_words)
             elif kind == 'unknown_sources':
                 if state[1]:
                     self.set_value('addons.unknownsources', False)
@@ -322,6 +368,81 @@ def show(key):
             answered['keep'] = ui.ask('Keep these screen settings?', 'Going back in 10 seconds.', 'Go back', 'Keep')
             if not answered['keep']:
                 self.set_value(setting, old)
+
+        def expand(self, rows):
+            """Rows that stand for a list: the saved TVs (board 4 screen 1) and the remote's steps while it is on (screen 3)."""
+            out = []
+            for row in rows:
+                if row['kind'] == 'tvs':
+                    out += [{'kind': 'tv', 'ident': ident, 'label': name, 'level': 'basic', 'help': row['help']} for ident, name in playontv_ui.saved_tvs(PROFILE)]
+                elif row['kind'] == 'remote_steps':
+                    if (self.settings.get('services.webserver') or {}).get('value'):
+                        out += self.remote_steps()
+                else:
+                    out.append(row)
+            return out
+
+        def remote_steps(self):
+            port = (self.settings.get('services.webserverport') or {}).get('value') or 8080
+            user = (self.settings.get('services.webserverusername') or {}).get('value') or 'kodi'
+            address = xbmc.getInfoLabel('Network.IPAddress') or 'this PC'
+            info = lambda label, value='': {'kind': 'info', 'label': label, 'value': value, 'level': 'basic', 'help': ''}
+            return [info('User name', user), info('Password', '••••••••'),
+                    info('1. Put your phone on the same Wi-Fi as this PC.'),
+                    info('2. On your phone, open the web browser and go to http://%s:%s' % (address, port)),
+                    info('3. Sign in with the user name %s and your password.' % user),
+                    info('If Windows asks to let Kodi use your network, press Allow. Kodi must stay open.')]
+
+        def do_webremote(self, on):
+            """Board 4 screen 3: turning it on asks for a password first; Close leaves the remote off."""
+            if on:
+                self.set_value('services.webserver', False)
+                return
+            password = ui.type_text('Set a password first', '', 'Anyone on your Wi-Fi could control this PC without one.', hidden=True)
+            if not password:
+                return
+            self.set_value('services.webserverusername', (self.settings.get('services.webserverusername') or {}).get('value') or 'kodi')
+            self.set_value('services.webserverpassword', password)
+            self.set_value('services.webserverauthentication', True)
+            self.set_value('services.webserver', True)
+
+        def speed_words(self):
+            done = buffer_win.read_marker(PROFILE).get('speed')
+            return '%s Mbit/s' % done if done else 'Not tested'
+
+        def do_speedtest(self):
+            """Board 4 screen 4A: time a few MB, then suggest the two values; nothing changes until Use these."""
+            import sys
+            import urllib.request
+            sys.path.insert(0, xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path') + '/resources/lib')
+            import connection_speed
+            if not ui.ask('How fast is your connection?', 'Downloads a few MB and times it. Takes a few seconds. Stop any big downloads first.', 'Close', 'Start test'):
+                return
+            progress = xbmcgui.DialogProgressBG()
+            progress.create('Speed test', 'Testing…')
+            try:
+                mbit = connection_speed.probe(lambda url: urllib.request.urlopen(url, timeout=10))
+            finally:
+                progress.close()
+            if not mbit:
+                ui.message('That didn\'t work', 'The test could not reach the internet. Try again in a moment.')
+                return
+            marker = buffer_win.read_marker(PROFILE)
+            marker['speed'] = int(round(mbit))
+            buffer_win.write_marker(PROFILE, marker)
+            memory, factor, good = buffer_win.suggestion(mbit)
+            if ui.ask('%d Mbit/s' % round(mbit), 'Good for %s. Suggested: %d MB and %s.' % (good, memory, buffer_win.factor_words(factor)), 'Close', 'Use these'):
+                for setting, value in ((buffer_win.MEMORY, memory), (buffer_win.FACTOR, factor)):
+                    self.set_value(setting, value)
+                    buffer_win.chosen(PROFILE, setting, value)
+
+        def pick_buffer(self, setting, title, sub, choices, words):
+            current = (self.settings.get(setting) or {}).get('value')
+            values = [v for v, _ in choices]
+            pick = ui.choose(title, [(words(v), line) for v, line in choices], values.index(current) if current in values else -1, sub)
+            if pick >= 0:
+                self.set_value(setting, values[pick])
+                buffer_win.chosen(PROFILE, setting, values[pick])     # never overwritten by the automatic values
 
         # --- the steps rows open ---------------------------------------------------------------
         def do_language(self):

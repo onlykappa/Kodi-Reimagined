@@ -235,10 +235,43 @@ SYSTEM = {
     ],
 }
 
+SERVICES = {
+    'title': 'Services', 'level': True,
+    'sections': [
+        ('Play on TV', [
+            H('Your TVs'),
+            special('tvs', 'Your TVs', help='Press a TV to forget it.'),
+            H('When sending'),
+            special('h264', 'TVs that need a different picture', help='TVs that could not play the first picture they were sent get one they can play.'),
+        ]),
+        ('Sharing', [
+            H('This PC on your Wi-Fi'),
+            K('services.devicename', 'Name', help='The name TVs and phones see.'),
+            K('services.zeroconf', 'Let other devices find it'),
+            H('Share my library'),
+            K('services.upnpserver', 'Show my films and shows to TVs'),
+            K('services.upnprenderer', 'Let other apps control what plays'),
+        ]),
+        ('Remote control', [
+            H('Phone or browser remote'),
+            special('webremote', 'Control this PC from your phone', help='Turn this on to use your phone as a remote. The steps and the address appear here.'),
+            special('remote_steps', ''),
+            H('Apps on this PC'),
+            K('services.esenabled', 'Let apps on this PC control Kodi', help="Uses Kodi's built-in web remote."),
+        ]),
+        ('Buffering', [
+            special('speedtest', 'Test my speed', help='Downloads a few MB and times it. Stop any big downloads first.'),
+            H('Buffering streams'),
+            special('memory', 'Memory for buffering', help='Loads streams ahead of where you are. The PC uses about three times this much memory.'),
+            special('factor', 'How fast to fill it', help='How quickly it loads ahead. Changes start with the next video you open.'),
+        ], 'advanced'),
+    ],
+}
+
 GAMES = {'title': 'Games', 'level': False, 'sections': [('Games', SOON('Games will arrive in a later update.'))]}
 PROFILES = {'title': 'Profiles', 'level': False, 'sections': [('Profiles', SOON('Profiles will arrive in a later update.'))]}
 
-PAGES = {'player': PLAYER, 'media': MEDIA, 'interface': INTERFACE, 'system': SYSTEM, 'games': GAMES, 'profiles': PROFILES}
+PAGES = {'services': SERVICES, 'player': PLAYER, 'media': MEDIA, 'interface': INTERFACE, 'system': SYSTEM, 'games': GAMES, 'profiles': PROFILES}
 
 
 def shown(rows, level):
@@ -251,6 +284,12 @@ def shown(rows, level):
             continue
         out.append(row)
     return out
+
+
+def sections(spec, level):
+    """The sections a Level shows: (name, body) for those without a level or with one at or under it (Buffering is Advanced, board 4 screen 4)."""
+    limit = LEVELS.index(level) if spec.get('level') else len(LEVELS) - 1
+    return [(entry[0], entry[1]) for entry in spec['sections'] if len(entry) < 3 or LEVELS.index(entry[2]) <= limit]
 
 
 def next_level(level):

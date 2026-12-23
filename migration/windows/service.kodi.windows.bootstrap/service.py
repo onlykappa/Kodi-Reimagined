@@ -381,6 +381,11 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         threading.Thread(target=windows_alerts.run, args=(xbmc, xbmcvfs, monitor, root, log), name='kodi-windows-alerts', daemon=True).start()
         import queued_box
         threading.Thread(target=queued_box.run, args=(xbmc, xbmcgui, monitor, log), name='kodi-windows-queued-box', daemon=True).start()
+        try:
+            import buffer_win
+            buffer_win.apply(xbmc, str(profile / 'addon_data/service.kodi.windows.bootstrap'), log)   # 96 MB at 10x, never over a choice the person made (Version 1.2)
+        except Exception as error:
+            log('[kodi-windows] buffering not set: %s' % type(error).__name__)
         import precompile
         threading.Thread(target=precompile.run, args=(os.path.join(str(root), 'addons'), monitor.abortRequested, log), kwargs={'marker': str(profile / 'addon_data/service.kodi.windows.bootstrap/precompile.json')}, name='kodi-windows-precompile', daemon=True).start()
     except Exception as error:
