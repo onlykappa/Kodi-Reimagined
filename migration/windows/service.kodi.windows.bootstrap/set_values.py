@@ -20,6 +20,49 @@ def ready_words(counts):
     return '%d ready' % counts.get('ready', 0)
 
 
+RATE_SETTING = 'videoscreen.resolution'
+
+
+def _mode(label):
+    """(size, hertz) from one of Kodi's screen-mode names ('1920x1080 @ 144.00Hz - Full screen'), or None when the name has no size and rate."""
+    import re
+    size = re.search(r'(\d{3,5})\s*[x\u00d7]\s*(\d{3,5})', label or '')
+    rate = re.search(r'(\d+(?:[.,]\d+)?)\s*hz', label or '', re.I)
+    if not size or not rate:
+        return None
+    return '%sx%s' % size.groups(), float(rate.group(1).replace(',', '.'))
+
+
+def rate_words(hertz):
+    """144.0 -> '144 Hz', 59.94 -> '59.94 Hz'."""
+    if abs(hertz - round(hertz)) < 0.005:
+        return '%d Hz' % round(hertz)
+    return ('%.2f' % hertz).rstrip('0').rstrip('.') + ' Hz'
+
+
+def rate_choices(options, value):
+    """Board 7, Refresh rate: Kodi's screen setting lists every size and rate together; the page asks only about the rate for the size in use.
+    Returns (value, [(setting value, 'N Hz')], current index) or None when the names cannot be read (the page then keeps Kodi's list)."""
+    modes = [(v, _mode(label)) for v, label in options]
+    mine = next((m for v, m in modes if v == value and m), None)
+    if mine is None:
+        return None
+    same = sorted(((m[1], v) for v, m in modes if m and m[0] == mine[0]))
+    seen, rows = set(), []
+    for hertz, v in same:
+        words = rate_words(hertz)
+        if words not in seen:
+            seen.add(words)
+            rows.append((v, words))
+    return rows, [v for v, _ in rows].index(value) if value in [v for v, _ in rows] else -1
+
+
+def refresh_words(options, value):
+    """The grey value of the Refresh rate row: '144 Hz'; '' when Kodi's name for the mode has no rate."""
+    mode = next((_mode(label) for v, label in options if v == value), None)
+    return rate_words(mode[1]) if mode else ''
+
+
 def shown_words(shown, total):
     if not total:
         return 'No channels yet'

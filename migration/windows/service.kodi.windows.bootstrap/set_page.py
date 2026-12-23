@@ -78,6 +78,10 @@ def _value_words(row, setting):
             return names[value]
     except TypeError:
         pass
+    if row.get('setting') == set_values.RATE_SETTING:
+        words = set_values.refresh_words(options, value)       # board 7: "144 Hz", not Kodi's "2880x1920p at 144.00 Hz"
+        if words:
+            return words
     for v, label in options:
         if v == value:
             return label
@@ -406,6 +410,10 @@ def show(key):
                 names = row.get('names') or {}
                 choices = [(names.get(v, label), '') for v, label in setting['options']]
                 values = [v for v, _ in setting['options']]
+                if row['setting'] == set_values.RATE_SETTING and not isinstance(value, list):
+                    rates = set_values.rate_choices(setting['options'], value)    # only the rates this screen size has
+                    if rates and rates[0]:
+                        choices, values = [(words, '') for _, words in rates[0]], [v for v, _ in rates[0]]
                 if isinstance(value, list):
                     ticked = ui.tick(row['label'], choices, {n for n, v in enumerate(values) if v in value}, 'Choose any')
                     if ticked is not None:

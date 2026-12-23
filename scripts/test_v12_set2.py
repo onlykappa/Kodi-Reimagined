@@ -1895,6 +1895,29 @@ class StreamFailed(unittest.TestCase):
         self.assertEqual(self.run_watch([], ['boom'], windows=False), (['search'], ['This source could not be opened. Try another version.']))
 
 
+class RefreshRate(unittest.TestCase):
+    """Beta 2: System > Display > Refresh rate read "2880x1920p" and its pick list held every size; board 7 says "144 Hz" and lists rates."""
+    OPTIONS = [('a', '2880x1920 @ 60.00Hz - Full screen'), ('b', '2880x1920 @ 144.00Hz - Full screen'), ('c', '1920x1080 @ 60.00Hz - Full screen'),
+               ('d', '2880x1920 @ 59.94Hz - Full screen')]
+
+    def test_the_row_reads_the_rate(self):
+        self.assertEqual(set_values.refresh_words(self.OPTIONS, 'b'), '144 Hz')
+        self.assertEqual(set_values.refresh_words(self.OPTIONS, 'd'), '59.94 Hz')
+        self.assertEqual(set_values.refresh_words(self.OPTIONS, 'zz'), '')
+        self.assertEqual(set_values.refresh_words([('x', 'Desktop')], 'x'), '')         # no size or rate in the name: the page keeps Kodi's words
+
+    def test_the_pick_list_holds_only_this_screen_size(self):
+        rows, current = set_values.rate_choices(self.OPTIONS, 'b')
+        self.assertEqual([w for _, w in rows], ['59.94 Hz', '60 Hz', '144 Hz'])
+        self.assertEqual(rows[current][0], 'b')
+        self.assertIsNone(set_values.rate_choices([('x', 'Desktop')], 'x'))
+
+    def test_the_page_uses_them(self):
+        text = (BOOT / 'set_page.py').read_text(encoding='utf-8')
+        self.assertIn('set_values.refresh_words(', text)
+        self.assertIn('set_values.rate_choices(', text)
+
+
 class YesNoSweep(unittest.TestCase):
     """1.2 pop-up sweep (Advisor 2026-12-23): no plain yes/no or OK box is left on a Windows path; each is the approved card (board download-4).
     KEEP by ruling: the conversion prompts (library_manager 'Can't be prepared yet' / Prepare Again, copy_problems' Find Another Version),
