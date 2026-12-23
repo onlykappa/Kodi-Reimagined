@@ -917,6 +917,42 @@ class AddonSettingsTitle(unittest.TestCase):
         self.assertIn("argv[1] == 'addon_settings_title':", service)
 
 
+class StoreListOnScreen(unittest.TestCase):
+    """Advisor after 0f7aa89a: where the list starts under a search field or heading its last row must not run off the screen. View 52 is that list,
+    its foot on the screen's; skin timers pick 52 or 50 as Kodi moves between folders."""
+
+    def setUp(self):
+        self.store = load('v12_store_view52', 'migration/windows/ui/addonstore.py')
+        text = self.store.page()
+        self.root = ET.fromstring(text.split('\n', 2)[2])
+
+    def test_view_52_starts_under_the_headings_and_ends_where_50_ends(self):
+        lists = {c.get('id'): c for c in self.root.iter('control') if c.get('type') == 'list'}
+        self.assertEqual(self.root.findtext('views'), '50,51,52')
+        fifty, under = lists['50'], lists['52']
+        self.assertEqual(int(under.findtext('top')), self.store.list_top())
+        foot = lambda c: int(c.findtext('top')) + int(c.findtext('height'))
+        self.assertEqual(foot(under), foot(fifty))
+        self.assertEqual(under.findall('animation'), [])
+        loads = [(o.get('condition'), o.text) for o in self.root.findall('onload')]
+        self.assertIn((self.store.UNDER_HEADINGS, 'Container.SetViewMode(52)'), loads)
+
+    def test_the_timers_switch_views_and_merge_once(self):
+        fresh = self.store.merge_timers('')
+        ET.fromstring(fresh.split('\n', 1)[1])
+        self.assertEqual(self.store.merge_timers(fresh), fresh)                    # a second install changes nothing
+        other = '<?xml version="1.0" encoding="UTF-8"?>\n<timers><timer><name>skin_own</name></timer></timers>\n'
+        merged = self.store.merge_timers(other)
+        self.assertIn('skin_own', merged)
+        self.assertEqual(self.store.merge_timers(merged), merged)
+        timers = ET.fromstring(merged.split('\n', 1)[1]).findall('timer')
+        actions = sorted(t.findtext('onstart') for t in timers if t.findtext('onstart'))
+        self.assertEqual(actions, ['Container.SetViewMode(50)', 'Container.SetViewMode(52)'])
+        for timer in timers:
+            if timer.findtext('onstart'):
+                self.assertEqual(timer.findtext('stop'), '![%s]' % timer.findtext('start'))
+
+
 class DescriptionEllipsis(unittest.TestCase):
     """Advisor (e): a description cut at 4 lines ends with "…", never mid-sentence with no mark."""
 

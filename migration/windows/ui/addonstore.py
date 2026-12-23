@@ -61,6 +61,9 @@ EMPTY = 'Integer.IsEqual(Container.NumItems,0)'
 IN_KIND = 'String.Contains(%s,/xbmc.) | String.Contains(%s,/kodi.)' % (PATH, PATH)
 HAS_SEARCH = '%s + ![%s]' % (IN_REPOS, IN_KIND)       # board 5 screens 1 and 2 only
 ABOVE = '[%s] | %s | %s | %s' % (HAS_SEARCH, REPOS, RUNNING, OUTDATED)    # something between the title and the list
+UNDER_HEADINGS = '[%s] | %s | %s' % (HAS_SEARCH, REPOS, RUNNING)   # the screens that show view 52 (the Updates page has its own, 51)
+ABOVE_VIEW = 52                                  # list 50 again, starting under the search field or heading
+TIMERS = 'Timers.xml'
 LIST_TOP = 144                                   # board 5 screen 4: the list right under the title
 HEADER_BUTTON = '[%s] | [%s]' % (HAS_SEARCH, OUTDATED)
 
@@ -189,9 +192,11 @@ def page():
     up50 = '<onup condition="%s">%d</onup><onup condition="!%s">%d</onup>' % (HAS_SEARCH, SEARCH, HAS_SEARCH, BACK)
     # Sir after beta 1, "its still not filling the page for video addons": an add-on list starts right under the title, as on board 5 screen 4 (.wl top 48 px).
     # Only a screen with something between the title and the list (Search repositories, a heading) moves it down, by a conditional slide (Kodi lists
-    # cannot change their top); there its foot runs past the screen's, on lists that are a few rows long (repositories, categories, running).
+    # cannot change their top): there the window shows view 52, the same list starting at `top` with its foot on the screen's. The window picks the view
+    # when it opens, and the skin timers (timers()) switch it as Kodi moves between folders. If a timer does not run, 50 slides down to `top` instead.
     drop = '<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (top - LIST_TOP, ABOVE)
     lst = (_list(50, LIST_TOP, H - LIST_TOP - 40, up50, '', drop) +
+           _list(ABOVE_VIEW, top, H - top - 40, up50, '') +
            _list(UPDATES_VIEW, top, updates_h, '<onup>%d</onup>' % CHECK, '<ondown>%d</ondown>' % AUTO))
     # board 7: Automatic updates and Recently updated under the updates
     ay = top + updates_h + 30
@@ -230,17 +235,50 @@ def page():
     back = home.back(down, BACK, '<onclick>Action(Back)</onclick>', M)
     body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + lst + updates_more + up_to_date + empties + footer +
             p.image(0, 0, W, top - 56, p.MEDIA + 'white.png', p.BG, '<visible>%s</visible>' % ABOVE) + headings + search + check + back + title)
-    root = ET.fromstring('<window><defaultcontrol always="true">50</defaultcontrol><views>50,%d</views>'
-                         '<onload condition="%s">Container.SetViewMode(%d)</onload><onload condition="![%s]">Container.SetViewMode(50)</onload>'
+    root = ET.fromstring('<window><defaultcontrol always="true">50</defaultcontrol><views>50,%d,%d</views>'
+                         '<onload condition="%s">Container.SetViewMode(%d)</onload><onload condition="%s">Container.SetViewMode(%d)</onload>'
+                         '<onload condition="![%s] + ![%s]">Container.SetViewMode(50)</onload>'
                          '<onload condition="%s">RunScript(service.kodi.windows.bootstrap,addons_auto,label)</onload>'
-                         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation><controls>%s</controls></window>' % (UPDATES_VIEW, OUTDATED, UPDATES_VIEW, OUTDATED, OUTDATED, body))
+                         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation><controls>%s</controls></window>'
+                         % (UPDATES_VIEW, ABOVE_VIEW, OUTDATED, UPDATES_VIEW, UNDER_HEADINGS, ABOVE_VIEW, OUTDATED, UNDER_HEADINGS, OUTDATED, body))
     return '<?xml version="1.0" encoding="UTF-8"?>\n%s\n' % MARKER + ET.tostring(root, encoding='unicode') + '\n'
 
 
+def timers():
+    """Skin timers (Kodi 20+, the skin's Timers.xml) that keep the store on the right view as Kodi moves between folders without reopening the
+    window: 52 under a search field or heading, 50 everywhere else. Each fires once when its view is wrong and stops when it is right."""
+    store = 'Window.IsActive(addonbrowser) + !%s' % OUTDATED
+    pairs = (('kr_store_list_under_headings', '%s + [%s] + Control.IsVisible(50)' % (store, UNDER_HEADINGS), ABOVE_VIEW),
+             ('kr_store_list_under_title', '%s + ![%s] + Control.IsVisible(%d)' % (store, UNDER_HEADINGS, ABOVE_VIEW), 50))
+    return ''.join('<timer><name>%s</name><description>Kodi Reimagined store: list view</description><start reset="true">%s</start>'
+                   '<stop>!%s</stop><onstart>Container.SetViewMode(%d)</onstart></timer>' % (name, cond, cond.join(('[', ']')), view)
+                   for name, cond, view in pairs)
+
+
+def merge_timers(existing):
+    """The skin's Timers.xml text with this module's timers in it (replacing an earlier copy of them); other timers are kept as written."""
+    begin, end = '<!-- kr store timers -->', '<!-- /kr store timers -->'
+    ours = timers()
+    if not existing or '<timers' not in existing:
+        return '<?xml version="1.0" encoding="UTF-8"?>\n<timers>%s%s%s</timers>\n' % (begin, ours, end)
+    if begin in existing and end in existing:
+        head, rest = existing.split(begin, 1)
+        existing = head + rest.split(end, 1)[1]
+    at = existing.rindex('</timers>')
+    return existing[:at] + begin + ours + end + existing[at:]
+
+
 def install(skin):
+    changed = []
     target = Path(skin) / '1080i' / NAME
     text = page()
-    if target.is_file() and target.read_text(encoding='utf-8') == text:
-        return []
-    target.write_text(text, encoding='utf-8')
-    return [NAME]
+    if not (target.is_file() and target.read_text(encoding='utf-8') == text):
+        target.write_text(text, encoding='utf-8')
+        changed.append(NAME)
+    clock = Path(skin) / '1080i' / TIMERS
+    old = clock.read_text(encoding='utf-8') if clock.is_file() else ''
+    new = merge_timers(old)
+    if new != old:
+        clock.write_text(new, encoding='utf-8')
+        changed.append(TIMERS)
+    return changed
