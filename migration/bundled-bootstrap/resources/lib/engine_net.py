@@ -9,10 +9,17 @@ lock()            at the start of the app's service, before Elementum starts its
 open_after_gate() after the person said yes and the check passed: DHT on. With a confirmed VPN the engine is already tied to its adapter (vpn_flow.reading); with no VPN (the person
                   chose to be seen) the engine goes back to the system's own route. LSD, UPnP and NAT-PMP stay off for good (a PC behind a VPN has no use for them).
 `get(id)` and `put(id, value)` read and write one Elementum setting (xbmcaddon). Python 3.8, no Kodi needed."""
+import time
+
+OPENED = 'KodiIOS.EngineOpened'      # Home window property: when a pass of the torrent question last opened the engine (time.time())
+GRACE = 120                         # seconds after an opening in which the engine is not shut again (the first torrent is added a few seconds after the question)
+EVERY = 20                          # seconds between looks at the engine's torrents
+IDLE = ('paused', 'finished', 'seeding')      # a torrent in one of these states is not carrying a stream or a download
 LOOPBACK = '127.0.0.1'
 LOCKED_BINDING = '%s %s' % (LOOPBACK, LOOPBACK)      # what vpn_check.engine_binding reads back while locked
 LOCK = (('disable_dht', 'true'), ('disable_lsd', 'true'), ('disable_upnp', 'true'), ('disable_natpmp', 'true'), ('autoload_torrents', 'false'),
-        ('listen_autodetect_ip', 'false'), ('listen_interfaces', LOOPBACK), ('outgoing_interfaces', LOOPBACK))
+        ('listen_autodetect_ip', 'false'), ('listen_interfaces', LOOPBACK), ('outgoing_interfaces', LOOPBACK),
+        ('remote_host', 'localhost'))      # Elementum's HTTP control port: only when this is not '127.0.0.1' does the app pass -localHost, so it listened on every address (PC 2026-12-23: 'localhost' = 127.0.0.1 only)
 
 
 def _is(get, key, want):
@@ -27,6 +34,51 @@ def lock(get, put):
             put(key, want)
             changed.append(key)
     return changed
+
+
+def idle(rows):
+    """True when no torrent of the engine's list (peer_download.Engine.torrents) is doing anything: none, or all paused / finished / seeding."""
+    return all(str(row.get('status') or '').lower() in IDLE for row in rows)
+
+
+class Watch:
+    """Shuts the engine again once the last peer stream or download is over (Advisor, 2026-12-23): the next use always goes through the gate. poll() -> True when it shut it.
+    `torrents()` -> the engine's rows (raises when it does not answer: nothing is running then, so it is shut too); `opened_at()` -> when the gate last opened it."""
+    def __init__(self, get, put, torrents, opened_at, clock=time.time, grace=GRACE, log=lambda text: None):
+        self.get, self.put, self.torrents, self.opened_at, self.clock, self.grace, self.log = get, put, torrents, opened_at, clock, grace, log
+
+    def poll(self):
+        if locked(self.get) or self.clock() - self.opened_at() < self.grace:
+            return False
+        try:
+            rows = self.torrents()
+        except Exception:
+            rows = []
+        if not idle(rows):
+            return False
+        changed = lock(self.get, self.put)
+        self.log('engine: shut again, no stream or download is running (%s)' % ', '.join(changed))
+        return bool(changed)
+
+
+def run(xbmc, xbmcaddon, xbmcgui, monitor, log):
+    """The service's thread: a look every EVERY seconds."""
+    import peer_download
+    engine = xbmcaddon.Addon('plugin.video.elementum')
+    rows = peer_download.Engine('http://127.0.0.1:18220')
+    home = xbmcgui.Window(10000)
+
+    def opened_at():
+        try:
+            return float(home.getProperty(OPENED) or 0)
+        except ValueError:
+            return 0.0
+    watch = Watch(engine.getSetting, engine.setSetting, rows.torrents, opened_at, log=log)
+    while not monitor.waitForAbort(EVERY):
+        try:
+            watch.poll()
+        except Exception as error:
+            log('engine: watch: %s' % type(error).__name__)
 
 
 def locked(get):

@@ -92,6 +92,8 @@ def _open_engine():
   import xbmc,xbmcaddon,engine_net,peer_permit
   engine=xbmcaddon.Addon('plugin.video.elementum')
   changed=engine_net.open_after_gate(engine.getSetting,engine.setSetting,bool(peer_permit.look().get('tunnel')))
+  import time,xbmcgui
+  xbmcgui.Window(10000).setProperty(engine_net.OPENED,'%.3f'%time.time())      # the service's watch shuts the engine again when nothing is running (engine_net.Watch)
   if changed:
    xbmc.log('Kodi iOS engine: opened after the question (%s)'%', '.join(changed),xbmc.LOGINFO)
    xbmc.Monitor().waitForAbort(2)      # Elementum reloads its settings and re-binds on a change; give it a moment before the first swarm is added

@@ -787,6 +787,9 @@ def run():
             engine = xbmcaddon.Addon('plugin.video.elementum')
             shut = engine_net.lock(engine.getSetting, engine.setSetting)
             xbmc.log('Kodi Windows Elementum: engine kept shut until the question (%s)' % (', '.join(shut) or 'already'), xbmc.LOGINFO)
+            import threading
+            threading.Thread(target=engine_net.run, args=(xbmc, xbmcaddon, xbmcgui, monitor, lambda text: xbmc.log('Kodi Windows ' + text, xbmc.LOGINFO)),
+                             name='kodi-windows-engine-watch', daemon=True).start()      # shut again when the last stream or download is over
     except Exception as error:
         xbmc.log('Kodi Windows Elementum: engine not locked: ' + type(error).__name__, xbmc.LOGWARNING)
     try:   # the home-network card (board vpn-home-network.png, owner 2026-12-19): once Home has been quiet for a while, only while no home network is saved (vpn_flow.due)

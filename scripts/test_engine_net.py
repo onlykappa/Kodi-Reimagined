@@ -13,7 +13,7 @@ import vpn_check as vc  # noqa: E402
 import vpn_flow as vf  # noqa: E402
 
 DEFAULTS = {'disable_dht': 'false', 'disable_lsd': 'false', 'disable_upnp': 'false', 'disable_natpmp': 'false', 'autoload_torrents': 'true', 'listen_autodetect_ip': 'true',
-            'listen_interfaces': '', 'outgoing_interfaces': ''}      # Elementum's own defaults, as in the measured settings.xml
+            'listen_interfaces': '', 'outgoing_interfaces': '', 'remote_host': '127.0.0.1'}      # Elementum's own defaults, as in the measured settings.xml
 
 
 class Store:
@@ -33,7 +33,8 @@ class Lock(unittest.TestCase):
     def test_the_engine_starts_with_no_discovery_and_nothing_but_loopback(self):
         s = Store()
         changed = en.lock(s.get, s.put)
-        self.assertEqual(len(changed), 8)
+        self.assertEqual(len(changed), 9)
+        self.assertEqual(s.v['remote_host'], 'localhost')      # the control port on 127.0.0.1 only: with the default '127.0.0.1' Elementum passes no -localHost and the port listens everywhere
         for key in ('disable_dht', 'disable_lsd', 'disable_upnp', 'disable_natpmp'):
             self.assertEqual(s.v[key], 'true')
         self.assertEqual((s.v['listen_autodetect_ip'], s.v['listen_interfaces'], s.v['outgoing_interfaces'], s.v['autoload_torrents']), ('false', '127.0.0.1', '127.0.0.1', 'false'))
@@ -78,6 +79,73 @@ class Open(unittest.TestCase):
         self.assertEqual(s.v['listen_interfaces'], 'Ethernet')
 
 
+class Relock(unittest.TestCase):
+    """Shut again when the last stream or download is over; a download that is still running keeps it open."""
+    def setUp(self):
+        self.s = Store()
+        en.lock(self.s.get, self.s.put)
+        en.open_after_gate(self.s.get, self.s.put, False)      # the person said yes, no VPN
+        self.rows = []
+        self.t = [1000.0]
+        self.logs = []
+        self.opened = [1000.0]
+        self.w = en.Watch(self.s.get, self.s.put, lambda: self.rows, lambda: self.opened[0], clock=lambda: self.t[0], log=self.logs.append)
+
+    def test_a_stream_that_ended_leaves_the_engine_shut(self):
+        self.rows = [{'id': 'a', 'status': 'Buffering'}]
+        self.t[0] += 300
+        self.assertFalse(self.w.poll())      # the stream is running
+        self.assertFalse(en.locked(self.s.get))
+        self.rows = []                        # the picture closed, its torrent was removed
+        self.assertTrue(self.w.poll())
+        self.assertTrue(en.locked(self.s.get))
+        self.assertEqual(self.s.v['disable_dht'], 'true')
+        self.assertEqual(self.s.v['listen_interfaces'], '127.0.0.1')
+
+    def test_a_download_that_is_still_running_stays_open(self):
+        self.rows = [{'id': 'a', 'status': 'Finished'}, {'id': 'b', 'status': 'Downloading'}]
+        self.t[0] += 600
+        self.assertFalse(self.w.poll())
+        self.assertFalse(en.locked(self.s.get))
+        self.rows[1]['status'] = 'Finished'      # the download completed
+        self.assertTrue(self.w.poll())
+        self.assertTrue(en.locked(self.s.get))
+
+    def test_a_paused_or_seeding_engine_counts_as_nothing_running(self):
+        for state in ('Paused', 'Seeding'):
+            en.open_after_gate(self.s.get, self.s.put, False)
+            self.rows = [{'id': 'a', 'status': state}]
+            self.t[0] += 300
+            self.assertTrue(self.w.poll(), state)
+
+    def test_it_is_not_shut_in_the_moments_after_the_question_before_the_first_torrent_is_added(self):
+        self.t[0] += 30
+        self.assertFalse(self.w.poll())
+        self.assertFalse(en.locked(self.s.get))
+        self.t[0] += en.GRACE
+        self.assertTrue(self.w.poll())
+
+    def test_an_engine_that_does_not_answer_is_shut(self):
+        def broken():
+            raise OSError('down')
+        self.w.torrents = broken
+        self.t[0] += 300
+        self.assertTrue(self.w.poll())
+
+    def test_a_locked_engine_costs_no_look_at_the_torrents(self):
+        en.lock(self.s.get, self.s.put)
+        self.w.torrents = lambda: (_ for _ in ()).throw(AssertionError('asked'))
+        self.t[0] += 300
+        self.assertFalse(self.w.poll())
+
+    def test_the_next_use_goes_through_the_gate_again(self):
+        self.t[0] += 300
+        self.w.poll()
+        self.assertTrue(en.locked(self.s.get))
+        en.open_after_gate(self.s.get, self.s.put, False)      # the next question passed
+        self.assertFalse(en.locked(self.s.get))
+
+
 class WithTheVpnFlow(unittest.TestCase):
     def test_a_locked_engine_is_tied_to_the_vpn_adapter_when_a_vpn_is_confirmed(self):
         folder = tempfile.TemporaryDirectory()
@@ -111,6 +179,7 @@ class OrderInTheCode(unittest.TestCase):
         text = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
         self.assertIn('engine_net.lock(engine.getSetting, engine.setSetting)', text)
         self.assertLess(text.index('engine_net.lock('), text.index('exit_guard(xbmc, monitor)'))
+        self.assertIn('target=engine_net.run', text)      # and the thread that shuts it again
 
 
 if __name__ == '__main__':
