@@ -1291,6 +1291,18 @@ class EveryUpdateEntryOpensTheWindowsPage(unittest.TestCase):
             self.assertIn('check_updates', (lib / 'resources/lib' / name).read_text(encoding='utf-8'), name)
 
 
+class ZipChipOpensBoardSix(unittest.TestCase):
+    """Advisor ruling 3: AddonBrowser's "Install from zip file" chip opens the approved board-6 page, so addon_zip.py's plain boxes are never reached on Windows."""
+
+    def test_the_chip_and_every_windows_zip_entry_use_the_page(self):
+        ui = ROOT / 'migration/windows/ui'
+        browser = load('v12_addonbrowser', 'migration/windows/ui/addonbrowser.py')
+        chip = dict((c[0], c[1]) for c in browser.CHIPS)['Install from zip file']
+        self.assertEqual(chip, 'RunScript(service.kodi.windows.bootstrap,addons_zip)')
+        for path in ui.glob('*.py'):
+            self.assertNotIn('bootstrap,addon_zip)', path.read_text(encoding='utf-8'), path.name)   # the shared one; addons_zip is the board-6 page
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 

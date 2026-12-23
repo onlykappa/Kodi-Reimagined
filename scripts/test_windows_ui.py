@@ -1811,7 +1811,7 @@ class AddonBrowserWide(unittest.TestCase):
         for ident in ('50', '9001', '9041', '9042', '9043', '9044'):
             self.assertIn(ident, ids)
         self.assertNotRegex(text, r'<font>p_')
-        self.assertIn('addon_zip', text)
+        self.assertIn('bootstrap,addons_zip)', text)   # the board-6 page (Advisor 2026-12-23)
         self.assertIn('addon_search', text)
 
 

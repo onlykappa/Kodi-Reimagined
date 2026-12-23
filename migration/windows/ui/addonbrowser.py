@@ -25,7 +25,7 @@ HIDDEN = '![String.IsEqual(ListItem.FolderPath,addons://search/)] + ![String.IsE
 LISTING = ' + '.join('![String.StartsWith(Container.FolderPath,addons://%s)]' % f for f in ('user', 'outdated', 'recently_updated', 'downloading'))
 CHIPS = (('My add-ons', 'Container.Update(addons://user/,replace)', 'String.StartsWith(Container.FolderPath,addons://user)', 330),
          ('Install from repository', 'Container.Update(addons://repos/,replace)', 'String.StartsWith(Container.FolderPath,addons://repos)', 440),
-         ('Install from zip file', 'RunScript(service.kodi.ios.bootstrap,addon_zip)', '', 400),
+         ('Install from zip file', 'RunScript(service.kodi.windows.bootstrap,addons_zip)', '', 400),   # the approved board-6 page (Advisor 2026-12-23), not the shared plain boxes
          ('Search', 'RunScript(service.kodi.ios.bootstrap,addon_search)', SEARCH_PAGE, 220))
 
 
