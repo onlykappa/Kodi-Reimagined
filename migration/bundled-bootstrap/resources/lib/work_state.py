@@ -701,28 +701,9 @@ def pending_cancels(debrid, leaving, now):
 
 
 def local_downloads(profile):
-    """The downloads that live in the add-on's own job files and need no network: saving to This PC (pc_downloads) and Premiumize cloud transfers (premiumize_transfers), in the
-    shape notices.downloads() gives torrents. Transfers and the other pages that call current() without the engine's rows still show them (owner, 2026-12-22: a This PC download
-    showed in the Notification centre but Transfers said "Nothing is moving right now")."""
-    import os
-    try:
-        import own_download
-        folder = own_download.state_dir(profile)
-    except Exception:
-        folder = str(profile)
-    out = []
-    if os.name == 'nt':
-        try:
-            import pc_downloads
-            out.extend(dict(r, step='Saving to This PC') for r in pc_downloads.active_rows(folder))
-        except Exception:
-            pass
-    try:
-        import premiumize_transfers
-        out.extend(dict(r, step='Sending to Premiumize cloud') for r in premiumize_transfers.active_rows(folder))
-    except Exception:
-        pass
-    return out
+    """This PC and Premiumize cloud downloads: the same list notices.downloads() uses (download_jobs.py), so Transfers and the bell cannot disagree."""
+    import download_jobs
+    return download_jobs.local_rows(profile)
 
 
 def current(profile, now=None, torrents=None):

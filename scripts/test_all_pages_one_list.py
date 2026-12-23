@@ -9,6 +9,11 @@ import work_state as ws
 import library_index as _li
 _li._pc = lambda: True
 import pc_downloads, premiumize_transfers
+import types
+if 'xbmcvfs' not in sys.modules:
+    _x = types.ModuleType('xbmcvfs'); _x.translatePath = lambda p: _x.root; _x.root = ''
+    sys.modules['xbmcvfs'] = _x
+import notices
 
 
 def profile_with(pc=(), pm=()):
@@ -62,6 +67,23 @@ class OneList(unittest.TestCase):
         inner = os.path.join(profile, 'addon_data', 'service.kodi.ios.bootstrap')
         bell = pc_downloads.active_rows(inner) + premiumize_transfers.active_rows(inner)
         self.assertEqual(sorted(r['progress'] for r in bell), sorted(j['pct'] for j in self.jobs(profile)))
+
+    def test_the_bell_notification_centre_and_library_status_read_the_same_list_as_transfers(self):
+        # notices.downloads() feeds the bell, the Notification centre and Library status; work_state.current() feeds Transfers: both come from download_jobs.local_rows()
+        profile = profile_with(pc=[PC], pm=[PM])
+        sys.modules['xbmcvfs'].root = profile
+        old = notices.torrent_list
+        notices.torrent_list = lambda get=None, **k: (_ for _ in ()).throw(OSError('no engine'))
+        try:
+            rows = [r for r in notices.downloads() if str(r.get('id', '')).startswith(('pc:', 'pm:'))]
+        finally:
+            notices.torrent_list = old
+        self.assertEqual(sorted((r['title'], r['progress']) for r in rows), sorted((j['title'], j['pct']) for j in self.jobs(profile)))
+
+    def test_one_function_feeds_both(self):
+        import download_jobs, inspect
+        self.assertIn('download_jobs', inspect.getsource(notices.downloads))
+        self.assertIn('download_jobs', inspect.getsource(ws.local_downloads))
 
 
 if __name__ == '__main__':

@@ -320,15 +320,10 @@ def downloads(get=None):
    import peer_download
    out.extend(peer_download.for_library())
   except Exception as error:_quiet('notices:peer_download',error)
-  try:      # downloads Premiumize is fetching into its cloud (premiumize_transfers.py): saved rows, no network here
-   import premiumize_transfers,xbmcvfs
-   out.extend(premiumize_transfers.active_rows(os.path.join(xbmcvfs.translatePath('special://profile/'),'addon_data','service.kodi.ios.bootstrap')))
-  except Exception as error:_quiet('notices:premiumize_transfers',error)
-  if os.name=='nt':      # downloads being saved to This PC (pc_downloads.py): the same rows, so the bell, Notification centre and Library status show percent and speed
-   try:
-    import pc_downloads,xbmcvfs
-    out.extend(pc_downloads.active_rows(os.path.join(xbmcvfs.translatePath('special://profile/'),'addon_data','service.kodi.ios.bootstrap')))
-   except Exception as error:_quiet('notices:pc_downloads',error)
+  try:      # This PC and Premiumize cloud downloads: the one list Transfers reads too (download_jobs.py)
+   import download_jobs,xbmcvfs
+   out.extend(download_jobs.local_rows(xbmcvfs.translatePath('special://profile/')))
+  except Exception as error:_quiet('notices:download_jobs',error)
  if torrents is None:return out
  for t in torrents or []:
   progress=float(t.get('progress') or 0);status=str(t.get('status') or '')
