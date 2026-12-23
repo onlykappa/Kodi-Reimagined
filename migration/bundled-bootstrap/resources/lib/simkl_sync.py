@@ -137,11 +137,37 @@ def flush_queue(profile, api, log=lambda text: None, notify=None, now=None):
     return sent, len(keep)
 
 
+# ---- only while Simkl is the service in use ---------------------------------------------------------------------
+
+def _kodi_trakt_signed():
+    """True when Trakt is signed in (asked of Kodi); False when that cannot be asked (host tests)."""
+    try:
+        import xbmc
+        import xbmcaddon
+        import setup_state
+        return bool(setup_state.trakt_state(xbmc, xbmcaddon)[0])
+    except Exception:
+        return False
+
+
+trakt_signed = _kodi_trakt_signed      # tests and the service may replace it
+
+
+def active(profile, api):
+    """Watch history is one service at a time (watch_history_choice): Simkl marks, scrobbles and syncs only while it is the one in use. While Trakt is in use (or both are off) nothing
+    here sends or pulls anything; what was queued stays queued. If the choice cannot be read, Simkl keeps working as before."""
+    try:
+        import watch_history_choice as wc
+        return wc.resolve(profile, trakt_signed(), bool(api.signed_in(profile))) in (wc.SIMKL, '')      # '' = nothing signed in: the api itself says so, as before
+    except Exception:
+        return True
+
+
 # ---- marking and scrobbling ---------------------------------------------------------------------------------
 
 def on_finished(profile, item, api, progress=None, log=lambda text: None, notify=None, now=None):
     """Playback ended: mark the film or episode watched when it got to 80% (and 'mark' is on). -> 'marked' | 'queued' | 'skipped' | 'dropped'."""
-    if not simkl_settings.get(profile, 'mark') or progress_of(item, progress) < WATCHED_AT or not ids_of(item):
+    if not simkl_settings.get(profile, 'mark') or progress_of(item, progress) < WATCHED_AT or not ids_of(item) or not active(profile, api):
         return 'skipped'
     now = time.time() if now is None else now
     try:
@@ -163,7 +189,7 @@ def scrobble(profile, action, item, progress, api, log=lambda text: None):
     """start | pause | stop around a playing item. 'mark' lets start/stop through; resume points (pause, and a stop below 80%) need 'resume'. -> 'ok' | 'skipped' | 'retry' | 'dropped'."""
     mark, resume = simkl_settings.get(profile, 'mark'), simkl_settings.get(profile, 'resume')
     percent = progress_of(item, progress)
-    if not ids_of(item):
+    if not ids_of(item) or not active(profile, api):
         return 'skipped'
     if action == 'start':
         allowed = mark or resume
@@ -287,11 +313,13 @@ def import_history(profile, api, store, library=None, log=lambda text: None, now
 
 
 def run_cycle(profile, api, store, library=None, log=lambda text: None, notify=None, now=None, playing=lambda: False):
-    """One slow-loop turn: send the queue, pull resume points and history, then remember when. -> 'done' | 'busy' | 'signed_out' | 'not_set_up' | 'retry' | 'sign_in_again'."""
+    """One slow-loop turn: send the queue, pull resume points and history, then remember when. -> 'done' | 'busy' | 'signed_out' | 'paused' | 'not_set_up' | 'retry' | 'sign_in_again'."""
     if playing():
         return 'busy'
     if not api.signed_in(profile):
         return 'signed_out'
+    if not active(profile, api):      # Trakt is the service in use: nothing is sent or pulled, the queue waits
+        return 'paused'
     began = time.time() if now is None else now
     try:
         flush_queue(profile, api, log, notify, began)
@@ -364,7 +392,7 @@ class Runtime(object):
     def event(self, method):
         if method in ('Player.OnAVStart', 'Player.OnResume', 'Player.OnPlay'):
             if method == 'Player.OnAVStart' or self.item is None:
-                if not self.api.signed_in(self.profile):
+                if not self.api.signed_in(self.profile) or not active(self.profile, self.api):
                     return
                 if method == 'Player.OnAVStart':
                     self.item = self.store.current_item()

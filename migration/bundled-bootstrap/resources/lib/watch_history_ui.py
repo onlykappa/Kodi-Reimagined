@@ -2,7 +2,7 @@
 menu with both services, each with its own Sign in. It is the app's choice sheet (the same grouped rows with a green tick or a white capsule that the Add a service sheet uses). Neither is
 required: Done is always there, and a service that is already signed in opens its own page instead of signing in again. Plain Python: the sheet and the openers are injected."""
 TRAKT_SIGN_IN = 'RunScript(script.trakt,action=auth_info)'
-TRAKT_MANAGE = 'RunScript(service.kodi.ios.bootstrap,addon_settings,script.trakt)'
+TRAKT_MANAGE = 'RunScript(service.kodi.ios.bootstrap,trakt_page)'
 SIMKL_SIGN_IN = 'RunScript(service.kodi.ios.bootstrap,simkl_signin_page)'
 SIMKL_MANAGE = 'RunScript(service.kodi.ios.bootstrap,simkl_page)'
 SERVICES = (('trakt', 'Trakt', 'FFED1C24', 'circle-check.png', TRAKT_SIGN_IN, TRAKT_MANAGE),

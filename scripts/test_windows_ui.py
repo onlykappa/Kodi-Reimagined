@@ -1621,38 +1621,34 @@ class FirstRunDesktop(unittest.TestCase):
         return {c.get('id') for c in root.iter('control') if c.get('id')}
 
     def test_checklist_keeps_its_ids_and_fills_the_window_in_two_panes(self):
-        self.assertTrue({'9100', '9101', '9102', '9103', '9104', '9105', '9200', '9201'} <= self.ids(self.root))
+        self.assertTrue({'9100', '9101', '9102', '9103', '9104', '9105', '9106', '9200', '9201'} <= self.ids(self.root))
         self.assertLess(onboarding.MARGIN + onboarding.LEFT_W, onboarding.CARD_L)
         self.assertLessEqual(onboarding.CARD_L + onboarding.CARD_W, 1920 - onboarding.MARGIN)
-        # RECOMMENDED (2 rows), PRIVATE STREAMING (1 row) and OPTIONAL (3 rows), each with a heading, fit the 1080 window
-        total = onboarding.TOP + 3 * (onboarding.HEAD_H + 6) + 6 * onboarding.ROW_H + 2 * onboarding.GROUP_GAP
+        # STREAMING (1 row), LIBRARY & DOWNLOADS (2), WATCH HISTORY (1) and MORE (3), each with a heading, fit the 1080 window (first-run-signin board, 2026-12-22)
+        total = onboarding.TOP + 4 * (onboarding.HEAD_H + 4) + 7 * onboarding.ROW_H + 3 * onboarding.GROUP_GAP
         self.assertLessEqual(total, 1080 - 40)
 
-    def test_private_streaming_section_sits_between_recommended_and_optional_with_the_home_network_row(self):
+    def test_groups_follow_the_first_run_signin_board_with_the_home_network_row_under_more(self):
         text = self.check
-        self.assertLess(text.index('RECOMMENDED'), text.index('PRIVATE STREAMING'))
-        self.assertLess(text.index('PRIVATE STREAMING'), text.index('OPTIONAL'))
-        self.assertIn('(Required for P2P streams)', text)     # owner 2026-12-20: instead of a NEW tag
-        self.assertNotIn('[B]NEW[/B]', text)
-        self.assertIn('Home network', text)
-        self.assertIn('Learn \u203a', text)
-        self.assertIn('Saved \u2713', text)                 # shown once the home address is saved
-        self.assertIn('Window.Property(homesub)', text)     # "Saved on this PC · 19 Dec. Peers see your VPN, not home."
-        self.assertEqual(onboarding.GROUPS[1], ('PRIVATE STREAMING', 2, 3))
-        self.assertEqual(onboarding.ROWS[onboarding.HOME][0], 'Home network')
+        for earlier, later in (('STREAMING', 'LIBRARY &amp; DOWNLOADS'), ('LIBRARY &amp; DOWNLOADS', 'WATCH HISTORY'), ('WATCH HISTORY', 'MORE')):
+            self.assertLess(text.index(earlier), text.index(later))
+        for gone in ('RECOMMENDED', 'PRIVATE STREAMING', '[B]NEW[/B]', '(Required for P2P streams)'):
+            self.assertNotIn(gone, text)
+        for want in ('Home network', 'Set up \u203a', 'Lets the app confirm your VPN', 'Where downloads go', 'Picked for you; change any time', 'Window.Property(act.2)',
+                     'AllDebrid, TorBox, Real-Debrid, Premiumize', 'Window.Property(name.4)', 'Window.Property(progress)', 'Window.Property(later)'):
+            self.assertIn(want, text)
 
-    def test_left_text_says_three_things_and_explains_the_home_network_step(self):
-        self.assertIn('Three things are recommended: a place for your library, a streaming account and your home network.', self.check)
-        self.assertNotIn('Two things are recommended', self.check)
-        self.assertIn('The home network step lets the app check that your VPN is on before it streams from peers.', self.check)
+    def test_left_text_says_what_the_page_is_for(self):
+        self.assertIn('Sign in to what you use. Everything here can be changed later in Settings \u203a Accounts.', self.check)
+        self.assertIn('No debrid service? A P2P VPN works too', self.check)
 
     def test_checklist_keys_match_the_rows(self):
         sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
         import onboarding_page
-        self.assertEqual(len(onboarding_page.KEYS_WINDOWS), len(onboarding.ROWS))
+        self.assertEqual(len(onboarding_page.KEYS_WINDOWS), 7)
         self.assertEqual(onboarding_page.KEYS_WINDOWS[onboarding.HOME], 'home')
-        self.assertEqual(onboarding_page.RECOMMENDED_WINDOWS, ('drive', 'alldebrid', 'home'))
-        self.assertEqual(onboarding_page.KEYS, ('drive', 'alldebrid', 'trakt', 'notify'))   # the phone's page is unchanged
+        self.assertEqual(onboarding_page.KEYS_WINDOWS[onboarding.DOWNLOAD], 'download')
+        self.assertEqual(onboarding_page.KEYS, ('alldebrid', 'drive', 'trakt', 'notify'))
 
     def test_checklist_keyboard_walks_steps_and_buttons(self):
         nav = {n.get('id'): {t: n.findtext(t) for t in ('onup', 'ondown', 'onleft', 'onright')} for n in self.root.iter('control') if n.get('id') in ('9100', '9101', '9103', '9200', '9201')}

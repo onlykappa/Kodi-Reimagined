@@ -505,7 +505,7 @@ def build(inp, now):
              'tint': BLUE, 'folder': u.get('folder', ''),
              **{k: u.get(k) for k in ('sent','total','measured_at','piece_bytes','piece_seconds')}}, held=bool(paused.get('up')))
     for d in inp.get('torrents') or ():
-        add({'kind': 'down', 'title': d.get('title', ''), 'name': d.get('title', ''), 'step': STEP['down'],
+        add({'kind': 'down', 'title': d.get('title', ''), 'name': d.get('title', ''), 'step': d.get('step') or STEP['down'],
              'pct': int(d.get('progress') or 0), 'indeterminate': False, 'rate': float(d.get('rate') or 0),
              'eta_s': float(d.get('eta_s') or 0), 'tint': BLUE, 'id': d.get('id', ''),
              **{k: d[k] for k in ('peer', 'peer_line', 'up_rate', 'peers', 'peers_total', 'seeders', 'seeders_total', 'added', 'got', 'sent', 'total') if k in d}},
@@ -700,6 +700,31 @@ def pending_cancels(debrid, leaving, now):
     return out
 
 
+def local_downloads(profile):
+    """The downloads that live in the add-on's own job files and need no network: saving to This PC (pc_downloads) and Premiumize cloud transfers (premiumize_transfers), in the
+    shape notices.downloads() gives torrents. Transfers and the other pages that call current() without the engine's rows still show them (owner, 2026-12-22: a This PC download
+    showed in the Notification centre but Transfers said "Nothing is moving right now")."""
+    import os
+    try:
+        import own_download
+        folder = own_download.state_dir(profile)
+    except Exception:
+        folder = str(profile)
+    out = []
+    if os.name == 'nt':
+        try:
+            import pc_downloads
+            out.extend(dict(r, step='Saving to This PC') for r in pc_downloads.active_rows(folder))
+        except Exception:
+            pass
+    try:
+        import premiumize_transfers
+        out.extend(dict(r, step='Sending to Premiumize cloud') for r in premiumize_transfers.active_rows(folder))
+    except Exception:
+        pass
+    return out
+
+
 def current(profile, now=None, torrents=None):
     """Refresh durable Drive transfers immediately; retain the service's other jobs and their freshness.
 
@@ -710,6 +735,8 @@ def current(profile, now=None, torrents=None):
     import debrid_drive,transfer_control
     now=time.time() if now is None else now
     state=load(profile,now) or build({},now)
+    if torrents is None:
+        torrents=local_downloads(profile) or None
     if torrents is not None:
         down=[j for j in build({'torrents':torrents},now)['jobs'] if j.get('kind')=='down']
         state=dict(state,jobs=[j for j in state.get('jobs',[]) if j.get('kind')!='down']+down)

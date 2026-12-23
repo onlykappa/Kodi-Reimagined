@@ -440,17 +440,19 @@ class WatchHistoryStep(unittest.TestCase):
 
     def test_it_never_blocks_continue(self):
         import onboarding_page as page
-        for keys in (page.KEYS, page.KEYS_WINDOWS):
+        import firstrun
+        for keys, windows in ((page.KEYS, False), (page.KEYS_WINDOWS, True)):
             self.assertIn('trakt', keys)
-            self.assertNotIn('trakt', page.RECOMMENDED + page.RECOMMENDED_WINDOWS)
+            self.assertEqual(firstrun.primary({'drive': 'done'}, windows), 'Continue')      # first-run-signin board: any one step done lets the white button say Continue
         card = setup_items.Tracker(windows=False).update({'trakt': setup_items.TODO, 'drive': setup_items.DONE, 'alldebrid': setup_items.DONE, 'notify': setup_items.DONE}, 0)
         self.assertEqual(card['KodiIOS.Setup.1.tag'], 'OPTIONAL')
 
     def test_first_run_pages_say_watch_history(self):
         import onboarding_page as page
         for text in (page.page(portrait), win_onboarding.page()):
-            self.assertIn('[B]Watch history[/B]', text)
-            self.assertIn('Trakt or Simkl, or both', text)
+            self.assertIn('WATCH HISTORY', text)                  # the group (first-run-signin board, 2026-12-22); its row is "Trakt or Simkl"
+            self.assertIn('[B]Trakt or Simkl[/B]', text)
+            self.assertIn('Marks what you watch', text)
             self.assertIn('Choose ›', text)
             self.assertNotIn('History and picks', text)
         parse(win_onboarding.navigate(win_onboarding.page()))

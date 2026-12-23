@@ -266,14 +266,14 @@ class SubtitleKeyFlow(unittest.TestCase):
         self.assertIn('subtitlekey', text)
         self.assertLess(text.index('STORAGE'), text.index('OPTIONAL'))
 
-    def test_first_run_has_five_steps_in_two_groups(self):
+    def test_first_run_has_seven_steps_in_four_groups(self):      # first-run-signin board, 2026-12-22 (was five steps in two groups)
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows'))
         from ui import onboarding
         text = onboarding.navigate(onboarding.page())
-        for ident in range(9100, 9105):
+        for ident in range(9100, 9107):
             self.assertIn('id="%d"' % ident, text)
-        self.assertIn('RECOMMENDED', text)
-        self.assertIn('OPTIONAL', text)
+        for group in ('STREAMING', 'LIBRARY', 'WATCH HISTORY', 'MORE'):
+            self.assertIn(group, text)
         self.assertIn('Subtitles', text)
         self.assertIn('Notifications', text)
 

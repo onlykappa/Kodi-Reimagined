@@ -146,6 +146,11 @@ def sign_out(profile, notify, api=None):
     if not api.sign_out(profile):
         notify('problem', "Couldn't sign out of Simkl", 'Try again in a moment.')
         return False
+    try:      # Trakt was paused while Simkl was in use: its own switches come back as they were (watch_history_pause)
+        import watch_history_pause
+        watch_history_pause.apply(profile)
+    except Exception:
+        pass
     notify('info', 'Signed out of Simkl', 'Trakt is untouched.')
     return True
 

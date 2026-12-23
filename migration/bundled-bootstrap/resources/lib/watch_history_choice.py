@@ -3,7 +3,7 @@ signed in but is PAUSED until the person turns it on, which turns the first one 
 except the profile folder lookup (host tests pass a folder).
 
 The sync side asks `active(profile, trakt_signed, simkl_signed)` ('trakt', 'simkl' or '' for none) before it marks, resumes or imports, and `set_active(profile, key)` changes it.
-This module never touches script.trakt's or TMDb Helper's settings: pausing a service only stops this app's own Simkl work (and what the app does for Trakt)."""
+This module itself never touches script.trakt's or TMDb Helper's settings: pausing Simkl only stops the app's own Simkl work, and pausing Trakt is watch_history_pause.py (called by set_active and tap)."""
 import json
 import os
 import tempfile
@@ -82,8 +82,20 @@ def active(profile, trakt_signed, simkl_signed):
 
 
 def set_active(profile, key):
-    """Make `key` the one in use (the other is paused). 'off' pauses both. True when saved."""
-    return write(profile, key)
+    """Make `key` the one in use (the other is paused). 'off' pauses both. True when saved. Trakt's own switches follow (watch_history_pause: paused while Simkl is in use, put back after)."""
+    done = write(profile, key)
+    if done:
+        _follow(profile)
+    return done
+
+
+def _follow(profile):
+    """Pause or restore Trakt's flags for the service now in use. Quiet when Kodi or Trakt is not there (host tests)."""
+    try:
+        import watch_history_pause
+        watch_history_pause.apply(profile)
+    except Exception:
+        pass
 
 
 def after_tap(tapped, signed, use):
@@ -101,6 +113,7 @@ def tap(profile, tapped, trakt_signed, simkl_signed):
     new = after_tap(tapped, signed, use)
     if new != use:
         write(profile, new)
+        _follow(profile)
     return '' if new == OFF else new
 
 

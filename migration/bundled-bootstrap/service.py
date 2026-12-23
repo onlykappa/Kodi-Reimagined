@@ -1452,12 +1452,20 @@ def drive_uploads(monitor,home,profile):
      continue
     answer=simkl_sync.run_cycle(state_dir,simkl_api,store(),simkl_sync.library_marker(rpc),log,notify,playing=lambda:bool(xbmc.Player().isPlayingVideo()))
     if answer=='busy':continue
+    if answer=='paused':simkl_settings.clear_request(state_dir);continue      # Trakt is the service in use (watch_history_choice): Simkl waits
     simkl_settings.clear_request(state_dir)
     if answer!='done':retry_at=time.time()+900
    except Exception as error:
     retry_at=time.time()+900
     diagnostics.log_exception(xbmc,'simkl',error)
  threading.Thread(target=defer(45,simkl_loops),daemon=True).start()
+ # Version 1.1: Trakt is paused (its own scrobble / sync switches off, originals saved in watch-history-paused.json) while Simkl is the Watch history service in use, and put back when Trakt is
+ # turned back on or Simkl signs out (watch_history_pause.py). Checked at start (a file left behind by a crash is put back) and every 15 s (the person switching Trakt's scrobbling back on by hand).
+ def watch_history_pause_step():
+  import watch_history_pause
+  watch_history_pause.apply(str(profile/'addon_data/service.kodi.ios.bootstrap'),log=lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO))
+  return 15
+ housekeeping.add('watch history pause',15,watch_history_pause_step,first=0)
  # PC #119 hot fix 5 (Windows only): posters of new Drive titles were grey until the Library page had been open 15 s or more (the page asks TMDb 6 titles per 15 s, and only while
  # it is open). This fetches them in the background as soon as a title is in the saved Drive lists, so the page opens with its posters. Not while a video plays. The iPhone is unchanged.
  def library_art_prefetch():

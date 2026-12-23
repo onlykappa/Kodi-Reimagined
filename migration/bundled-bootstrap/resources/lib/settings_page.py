@@ -92,7 +92,7 @@ BADGES_PAGE,OSD_PAGE,TABS_PAGE,INFO_PAGE,VIEWS_PAGE,STREAM_PAGE=(subpage(n) for 
 # The phone's action of each Reimagined settings row (key: reimagined_settings.ITEMS), and the id of its row on the page.
 BOOT='RunScript(service.kodi.ios.bootstrap,%s)'
 REIMAGINED_ACTION={
- 'debrid':BOOT%'debrid_quick_switch','streaming':STREAM_PAGE, 'providers':BOOT%'providers_page','upscale':BOOT%'upscale_settings','library_status':LIBRARY_STATUS,
+ 'debrid':BOOT%'debrid_choose_page','streaming':STREAM_PAGE, 'providers':BOOT%'providers_page','upscale':BOOT%'upscale_settings','library_status':LIBRARY_STATUS,
  'where':BOOT%'download_route_page','drive':BOOT%'drive_accounts_page','premiumize':BOOT%'reimagined_values,premiumize','library':LIBRARY_PAGE,
  'favourites':BOOT%'favourites_manager','notifications':BOOT%'notify_test','updates':BOOT%'check_updates','how':BOOT%'how_it_works_page',
  'export':BOOT%'export_logs','files':'ActivateWindow(filemanager)','events':'ActivateWindow(eventlog)','info':'ActivateWindow(systeminfo)',
@@ -845,6 +845,49 @@ def simkl_page(p):
          '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
 
 
+TRAKT_BASE=9610     # the Trakt page: row n is button 9610+n (1 Use Trakt, only while paused; 2-5 the switches, 6 Sync now, 7 Sign out)
+TRAKT_SHOW='!String.IsEmpty(Window().Property(row.1.show))'      # Use Trakt is there only while Trakt is paused (board docs/design/trakt-page-mockups.html, B)
+def trakt_page(p):
+ """portrait/IOSTrakt.xml for trakt_page.py (owner-approved board docs/design/trakt-page-mockups.html, 2026-12-22), built like simkl_page: an account card (the app's Trakt logo tile brand_trakt.png, card.name,
+ card.line: green when in use, grey when paused), the Use Trakt switch (row 1, only while paused), a SYNC group of four switches (sync.head says "Sync" or "Sync . when in use") and a group of Sync now and Sign out. Row n is button 9611-9617
+ (tile, row.n.name / sub, then by row.n.kind: switch = toggle by row.n.on, chevron = a chevron, danger = the name in red). Back is 9001."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(row.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ ids=[TRAKT_BASE+n for n in range(1,SIMKL_ROWS+1)];moves=nav([(i,TRAKT_SHOW if i==ids[0] else '') for i in ids])
+ moves[ids[1]]=(moves[ids[1]][0]+[('![%s]'%TRAKT_SHOW,9001)],moves[ids[1]][1])      # with Use Trakt hidden, up from the first switch is the back button
+ kind=lambda n,v:'String.IsEqual(Window().Property(row.%d.kind),%s)'%(n,v)
+ def row(n,vis=''):
+  tex=SIMKL_TEX.get(n)
+  back=p.image(S,0,w,h,M+tex,p.SURFACE,border=43) if tex else p.image(S,0,w,h,M+'white.png',p.SURFACE)
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n not in (1,2,6) else ''
+  dim='<animation effect="fade" start="100" end="38" time="0" condition="!String.IsEmpty(Window().Property(row.%d.dim))">Conditional</animation>'%n
+  on=lambda v:'%s + String.IsEqual(Window().Property(row.%d.on),%s)'%(kind(n,'switch'),n,v)
+  return ('<control type="group"><width>%d</width><height>%d</height>%s'%(p.WIDTH,h,'<visible>%s</visible>'%vis if vis else '')+back+sep+
+          '<control type="group"><left>%d</left>'%S+
+          '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(TRAKT_BASE+n,w,h,highlight(p,w,h),nav_xml(p,moves[TRAKT_BASE+n]))+
+          '<control type="group">'+dim+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE,'left','<scroll>false</scroll><visible>!%s</visible>'%kind(n,'danger'))+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',RED,'left','<scroll>false</scroll><visible>%s</visible>'%kind(n,'danger'))+
+          p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>%s</visible>'%kind(n,'chevron'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%on('on'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%on('off'))+'</control></control></control>')
+ ct=160;cx=PAD+ct+38;C=lambda k:'$INFO[Window().Property(card.%s)]'%k;paused='String.IsEqual(Window().Property(card.state),paused)'
+ card=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,ct+2*PAD)+p.image(S,0,w,ct+2*PAD,M+'white.png',p.SURFACE,border=43)+
+       '<control type="group"><left>%d</left>'%S+p.image(PAD,PAD,ct,ct,M+'brand_trakt.png','FFFFFFFF')+      # the app's Trakt tile (brand_icons.py)
+       p.label(cx,PAD+30,w-cx-PAD,64,C('name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+
+       p.label(cx,PAD+30+64,w-cx-PAD,48,C('line'),'p_foot',GREEN,'left','<scroll>false</scroll><visible>!%s</visible>'%paused)+
+       p.label(cx,PAD+30+64,w-cx-PAD,48,C('line'),'p_foot',p.GREY,'left','<scroll>false</scroll><visible>%s</visible>'%paused)+'</control></control>')
+ head=('<control type="group"><width>%d</width><height>80</height>'%p.WIDTH+p.label(p.SIDE+PAD,0,p.WIDTH-2*(p.SIDE+PAD),70,'$INFO[Window().Property(sync.head)]','p_h3',p.GREY)+'</control>')
+ body=(card+spacer(40,TRAKT_SHOW)+row(1,TRAKT_SHOW)+spacer(GAP-30,TRAKT_SHOW)+head+''.join(row(n) for n in range(2,6))+spacer(GAP-30)+''.join(row(n) for n in (6,7))+spacer(160))
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ down='<ondown condition="%s">%d</ondown><ondown>%d</ondown>'%(p.e(TRAKT_SHOW),ids[0],ids[1])
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Trakt','')],down=down)+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[1],page)
+
+
 def accounts_page(p):
  """portrait/IOSAccounts.xml (owner-approved mockup docs/design/live-tv-mockups.html, boards 1-2): the profile card, then Streaming (only the services signed in, Add a service,
  and the backup line), Your sources (playlists, Add a playlist) and Storage & History (Google Drive, Trakt)."""
@@ -1496,6 +1539,7 @@ def files(p,read):
       p.FOLDER+'/IOSPremiumizeCloud.xml':premiumize_cloud_page(p).encode(),
       p.FOLDER+'/IOSDownloadRoute.xml':download_route_page(p).encode(),
       p.FOLDER+'/IOSSimkl.xml':simkl_page(p).encode(),
+      p.FOLDER+'/IOSTrakt.xml':trakt_page(p).encode(),
       p.FOLDER+'/IOSDriveAccount.xml':drive_account_page(p).encode(),
       p.FOLDER+'/IOSSection.xml':section_page(p).encode(),
       p.FOLDER+'/IOSSkinList.xml':skin_list_page(p).encode(),

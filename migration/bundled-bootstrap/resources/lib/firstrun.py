@@ -1,0 +1,192 @@
+"""The first-open sign-in flow's words and rules (Version 1.1, owner-approved board docs/design/first-run-signin-mockups.html, 2026-12-22).
+
+Four screens: Welcome, Set up Kodi (one page grouped STREAMING / LIBRARY / WATCH HISTORY / MORE, with an "x of 4 done" bar), the Debrid picker and You're all set. The windows
+are drawn by onboarding_page.py (phone) and migration/windows/ui/onboarding.py (PC) and driven by onboarding.py; this module holds what both share, as plain Python
+(no Kodi): the rows, the progress count, the account name on a finished row, the picker's four services and the summary. Python 3.8 compatible.
+"""
+import debrid_services
+
+TOTAL = 4                       # steps counted in "x of 4 done"
+WELCOME, SETUP, PICK, ALLSET = 'IOSWelcome.xml', 'IOSOnboarding.xml', 'IOSDebridPick.xml', 'IOSAllSet.xml'
+
+# What each step is for. Keys are the saved-state keys (setup_items): 'trakt' is the Watch history step (Trakt or Simkl), 'alldebrid' is Debrid services.
+# The phone lists four steps. The PC lists the same four plus Where downloads go, Home network and Subtitles; its four counted steps are Debrid services, Google Drive,
+# Watch history and Home network (Notifications and Subtitles are optional there, Where downloads go always has a place picked for the person).
+PHONE_GROUPS = (('STREAMING', ('alldebrid',)), ('LIBRARY', ('drive',)), ('WATCH HISTORY', ('trakt',)), ('MORE', ('notify',)))
+WINDOWS_GROUPS = (('STREAMING', ('alldebrid',)), ('LIBRARY & DOWNLOADS', ('drive', 'download')), ('WATCH HISTORY', ('trakt',)), ('MORE', ('home', 'subtitles', 'notify')))
+COUNTED_PHONE = ('alldebrid', 'drive', 'trakt', 'notify')
+COUNTED_WINDOWS = ('alldebrid', 'drive', 'trakt', 'home')
+
+DEBRID_LINE = 'AllDebrid, TorBox, Real-Debrid, Premiumize'     # the PC's Debrid services line, whole (the phone's board says "Pick one of four")
+# key: (name, phone line, PC line, phone action, PC action)
+ROWS = {
+    'alldebrid': ('Debrid services', 'Pick one of four', DEBRID_LINE, 'Choose \u203a', 'Choose \u203a'),
+    'drive': ('Google Drive', 'Library and downloads', 'Your library and downloads', 'Sign in \u203a', 'Sign in \u203a'),
+    'download': ('Where downloads go', '', 'Picked for you; change any time', '', 'Choose \u203a'),
+    'trakt': ('Trakt or Simkl', 'Marks what you watch', 'Marks what you watch, keeps your place', 'Choose \u203a', 'Choose \u203a'),
+    'home': ('Home network', '', 'Lets the app confirm your VPN', '', 'Set up \u203a'),
+    'subtitles': ('Subtitles', '', 'A free key, copied once', '', 'Optional \u203a'),
+    'notify': ('Notifications', 'Episodes and games', 'Episodes, games and downloads', 'Allow \u203a', 'Try it \u203a'),
+}
+# What a finished row says beside its green tick when the name is not known.
+DONE_NAME = {'alldebrid': 'Signed in', 'drive': 'Your Drive', 'trakt': 'Signed in', 'notify': 'Allowed', 'home': 'Saved', 'subtitles': 'Key saved'}
+PLACE_NAME = {'pc': 'This PC', 'drive': 'Google Drive', 'premiumize': 'Premiumize cloud'}
+
+# The tile each step wears on the Set up Kodi page and in the summary: (tint, glyph in extras/icons). Google Drive uses its real logo (brand_drive.png); the others are plain glyph tiles.
+# 'play' is the orange Debrid tile the first-run page has always had (a black play triangle, drawn as an image, so no icon file).
+TILES = {'alldebrid': ('FFFF9F0A', 'play'), 'drive': ('FFFFFFFF', 'cloud.png'), 'download': ('FF8E8E93', 'download.png'), 'trakt': ('FFFF453A', 'circle-check.png'),
+         'simkl': ('FFD1D1D6', 'tv.png'), 'home': ('FF0A84FF', 'house.png'), 'subtitles': ('FF5E5CE6', 'closed-captioning.png'), 'notify': ('FF30B0C7', 'bell.png')}
+LOGO = {'drive': 'brand_drive.png'}
+
+# The Debrid picker: key, name, PC line, phone line, action word. A tap signs in through the service's own existing page (debrid_choose_page.Ops.sign_in: debrid_signin_page,
+# torbox_signin_page, more_signin_page); the first service signed in becomes the one in use (debrid_services.after_sign_in).
+PICK_SERVICES = (
+    ('alldebrid', 'AllDebrid', 'Code sign-in', '', 'Sign in'),
+    ('torbox', 'TorBox', 'Code sign-in', '', 'Sign in'),
+    ('realdebrid', 'Real-Debrid', 'Code sign-in', '', 'Sign in'),
+    ('premiumize', 'Premiumize', 'API key \u00b7 also adds your cloud', 'Also adds your cloud', 'Add key'),
+)
+RESTORE_ACTION = ''     # the Welcome page's "I already have a backup \u00b7 Restore" line; empty while the app has no restore-from-backup flow, so the line is not drawn
+NO_SERVICE = 'No service \u00b7 use a P2P VPN'
+# Real logo files for the four services. None of them is in the app (brand_icons.py draws only Google Drive and Trakt), so the picker shows a neutral tile with the service's
+# glyph; set a name here (a file in extras/portrait) and every page uses it. Official logos are never invented or downloaded.
+SERVICE_LOGO = {'alldebrid': None, 'torbox': None, 'realdebrid': None, 'premiumize': None}
+SERVICE_GLYPH = dict((key, glyph) for key, (_tint, glyph) in debrid_services.LOOK.items())
+NEUTRAL = 'FF3A3A3C'
+
+
+def missing_logos():
+    """The services that have no logo file, in picker order."""
+    return [name for key, name, _a, _b, _c in PICK_SERVICES if not SERVICE_LOGO.get(key)]
+
+
+def groups(windows):
+    return WINDOWS_GROUPS if windows else PHONE_GROUPS
+
+
+def keys(windows):
+    """The step keys in on-screen order; button 9100 + n is keys(windows)[n]."""
+    return tuple(key for _title, group in groups(windows) for key in group)
+
+
+def counted(windows):
+    return COUNTED_WINDOWS if windows else COUNTED_PHONE
+
+
+def row_text(key, windows):
+    """(name, grey line, action word) of a step on this device."""
+    name, phone_line, pc_line, phone_action, pc_action = ROWS[key]
+    return (name, pc_line, pc_action) if windows else (name, phone_line, phone_action)
+
+
+def progress(states, windows):
+    """(done, total) of the counted steps."""
+    steps = counted(windows)
+    return sum(1 for key in steps if states.get(key) == 'done'), len(steps)
+
+
+def progress_line(states, windows):
+    done, total = progress(states, windows)
+    return '%d of %d done' % (done, total)
+
+
+def primary(states, windows):
+    """The white button: Skip for now until something is set, then Continue."""
+    done, _ = progress(states, windows)
+    return 'Continue' if done else 'Skip for now'
+
+
+def later(states, windows):
+    """The PC's small link under the white button: I'll do this later (nothing set) or Skip the rest (some set)."""
+    done, _ = progress(states, windows)
+    return 'Skip the rest' if done else "I'll do this later"
+
+
+def debrid_key(signed, saved):
+    """The debrid service in use (its key), else the first signed in, else ''. `signed` is {key: bool}; `saved` is debrid_choice's saved word."""
+    key = debrid_services.active(signed, saved)
+    if key is None:
+        key = next(iter(debrid_services.signed_keys(signed)), None)
+    return key or ''
+
+
+def debrid_name(signed, saved):
+    """The same service by its real name ('Real-Debrid'), or ''."""
+    key = debrid_key(signed, saved)
+    return debrid_services.NAME[key] if key else ''
+
+
+def watch_name(trakt, simkl):
+    return 'Trakt and Simkl' if trakt and simkl else 'Trakt' if trakt else 'Simkl' if simkl else ''
+
+
+def place_name(word):
+    return PLACE_NAME.get(word, '')
+
+
+def names(states, windows, debrid='', watch=''):
+    """{key: what a finished row says}: the account or service, else a short plain word."""
+    out = {}
+    for key in keys(windows):
+        if states.get(key) == 'done':
+            out[key] = (debrid if key == 'alldebrid' else watch if key == 'trakt' else '') or DONE_NAME.get(key, 'Done')
+            if key == 'alldebrid' and debrid and not windows:
+                out[key] = debrid + ' in use'      # the phone's grey line under Debrid services ("Real-Debrid in use"); the PC shows the bare name beside the tick
+    return out
+
+
+def summary_rows(states, windows, debrid_key='', debrid='', watch_key='', watch='', place=''):
+    """The You're all set rows: what is set up, in step order, each as a dict (key = tile key, name, sub, status). Skipped steps are left out; they stay in
+    Settings > Finish setting up. `debrid_key` is the service's own key (its tile), `watch_key` 'trakt' or 'simkl'."""
+    rows = []
+    if states.get('alldebrid') == 'done':
+        rows.append({'key': debrid_key or 'alldebrid', 'name': debrid or 'Debrid service', 'sub': 'Streams and downloads', 'status': 'In use'})
+    if states.get('drive') == 'done':
+        rows.append({'key': 'drive', 'name': 'Google Drive', 'sub': 'Downloads go here' if place == 'drive' else 'Library and downloads', 'status': 'Signed in'})
+    if windows_has(place, windows) and place != 'drive':
+        rows.append({'key': 'download', 'name': PLACE_NAME[place], 'sub': 'Downloads go here', 'status': ''})
+    if states.get('trakt') == 'done':
+        rows.append({'key': watch_key or 'trakt', 'name': watch or 'Watch history', 'sub': 'Watch history', 'status': 'Signed in'})
+    if states.get('home') == 'done':
+        rows.append({'key': 'home', 'name': 'Home network', 'sub': 'Lets the app confirm your VPN', 'status': 'Saved'})
+    if states.get('subtitles') == 'done':
+        rows.append({'key': 'subtitles', 'name': 'Subtitles', 'sub': 'A free key, copied once', 'status': 'Key saved'})
+    if states.get('notify') == 'done':
+        rows.append({'key': 'notify', 'name': 'Notifications', 'sub': 'Episodes and games', 'status': 'Allowed'})
+    return rows
+
+
+def windows_has(place, windows):
+    """The PC lists where downloads go when it is not Google Drive (a place picked for the person, not a sign-in)."""
+    return bool(windows and place in PLACE_NAME)
+
+
+SLOTS = 7     # the most rows the summary can list
+
+
+def summary_properties(rows):
+    """Window properties of the summary: sum.N.key / name / sub / status / tint / icon / logo for each row, '' for the empty slots, and `count`."""
+    props = {'count': str(len(rows))}
+    for n in range(1, SLOTS + 1):
+        row = rows[n - 1] if n <= len(rows) else None
+        tile_key = row['key'] if row else ''
+        service = tile_key in SERVICE_GLYPH
+        tint, glyph = (NEUTRAL, SERVICE_GLYPH[tile_key]) if service else TILES.get(tile_key, ('', ''))
+        logo = (SERVICE_LOGO.get(tile_key) if service else LOGO.get(tile_key)) or ''
+        if glyph == 'play':
+            glyph = 'circle-play.png'
+        props.update({'sum.%d.name' % n: row['name'] if row else '', 'sum.%d.sub' % n: row['sub'] if row else '',
+                      'sum.%d.status' % n: row['status'] if row else '', 'sum.%d.tint' % n: tint, 'sum.%d.icon' % n: glyph, 'sum.%d.logo' % n: logo})
+    return props
+
+
+def picker_rows(signed, windows, saved=''):
+    """The picker's four rows: dicts with key, name, sub, action (the word on the right) and done (True once signed in)."""
+    now = debrid_services.active(signed, saved)
+    rows = []
+    for key, name, pc_line, phone_line, action in PICK_SERVICES:
+        if signed.get(key):
+            rows.append({'key': key, 'name': name, 'sub': pc_line if windows else phone_line, 'action': 'In use \u2713' if key == now else 'Signed in \u2713', 'done': True})
+        else:
+            rows.append({'key': key, 'name': name, 'sub': pc_line if windows else phone_line, 'action': action, 'done': False})
+    return rows

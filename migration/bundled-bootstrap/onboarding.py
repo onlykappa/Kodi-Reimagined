@@ -1,4 +1,5 @@
-"""First-launch checklist. Sign-in stays owned by each existing account flow."""
+"""First-open sign-in flow: Welcome, "Set up Kodi", the Debrid picker and "You're all set" (owner-approved board docs/design/first-run-signin-mockups.html, 2026-12-22).
+Sign-in stays owned by each existing account flow; the rows, counts and words are firstrun.py and the windows are drawn by onboarding_page.py (phone) and windows/ui/onboarding.py."""
 import os
 import sys
 import threading
@@ -7,6 +8,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'resources', 'lib'))
 
 
 REOPEN_LIMIT = 8     # sign-ins started from the page that may close it and bring it back, in one visit
+DOWNLOAD_ACTION = 'RunScript(service.kodi.ios.bootstrap,download_route_page)'
+
+
+def on_windows():
+    return os.name == 'nt'
 
 
 def action_for(key):
@@ -18,14 +24,76 @@ def run():
     import xbmc, xbmcgui, xbmcaddon, xbmcvfs
     import onboarding_state as state
     import onboarding_page as page
+    import firstrun, debrid_services
     import setup_state, tool_windows, page_wait
     folder = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
     home = xbmcgui.Window(10000)
-    KEYS = page.KEYS_WINDOWS if os.name == 'nt' else page.KEYS
+    windows = on_windows()
+    KEYS = firstrun.keys(windows)
     if home.getProperty('KodiIOS.OnboardingOpen'):return
     if 'auto' in sys.argv and not state.pending(folder):return
+    first = state.pending(folder)    # the Welcome page is for the very first open only; Settings can open the checklist again later without it
     home.setProperty('KodiIOS.OnboardingOpen', 'true')
-    shown = {'chosen': False, 'clicked': False}    # chosen: the person left the page (Skip, Back, Start watching); clicked: a sign-in was started from it
+    shown = {'chosen': False, 'clicked': False, 'outcome': '', 'summary': None}    # chosen: the person left the page (Skip, Back, Continue); clicked: a sign-in was started from it
+
+    def debrid_state():
+        """({service: signed in}, the saved choice): what the Debrid services page reads."""
+        import debrid_choice
+        return dict((key, bool(setup_state.own_signed(key))) for key in debrid_services.ORDER), debrid_choice.read(folder) or debrid_choice.DEFAULT
+
+    class Welcome(xbmcgui.WindowXMLDialog):
+        def onInit(self):
+            state.record(folder, 'shown')
+
+        def onAction(self, action):
+            if action.getId() in tool_windows.BACK:self.close()
+
+        def onClick(self, ident):
+            if ident == 9200:shown['go'] = True;self.close()
+            elif ident == 9201 and firstrun.RESTORE_ACTION:xbmc.executebuiltin(firstrun.RESTORE_ACTION)
+
+    class Pick(xbmcgui.WindowXMLDialog):
+        """Pick your debrid service: each row opens that service's own sign-in; the first one signed in becomes the one in use."""
+        def onInit(self):
+            from debrid_choose_page import Ops
+            self.ops = Ops(xbmc, folder)
+            self.fill()
+
+        def fill(self):
+            signed, saved = debrid_state()
+            for n, row in enumerate(firstrun.picker_rows(signed, windows, saved)):
+                self.setProperty('pick.%d.action' % n, row['action'])
+                self.setProperty('pick.%d.done' % n, 'true' if row['done'] else '')
+
+        def onAction(self, action):
+            if action.getId() in tool_windows.BACK:self.close()
+
+        def onClick(self, ident):
+            if ident in (9001, page.PICK_NONE):self.close();return    # "No service": nothing is changed, Kodi streams from peers
+            n = ident - page.PICK_BASE
+            if not 0 <= n < len(firstrun.PICK_SERVICES):return
+            key = firstrun.PICK_SERVICES[n][0]
+            before = self.ops.signed()
+            if before.get(key):return                                  # already signed in: the Debrid services page in Accounts manages it
+            shown['clicked'] = True
+            self.ops.sign_in(key)                                       # waits until the service's code sheet is done
+            after = self.ops.signed()
+            if after.get(key):
+                debrid_services.after_sign_in(key, before, folder)
+                self.close()
+            else:
+                try:self.fill()
+                except Exception as error:xbmc.log('Kodi iOS Debrid picker: %s' % type(error).__name__, xbmc.LOGWARNING)
+
+    class AllSet(xbmcgui.WindowXMLDialog):
+        def onInit(self):
+            for key, value in firstrun.summary_properties(shown['summary'] or []).items():self.setProperty(key, value)
+
+        def onAction(self, action):
+            if action.getId() in tool_windows.BACK:self.close()
+
+        def onClick(self, ident):
+            if ident == 9200:self.close()
 
     class Page(xbmcgui.WindowXMLDialog):
         def onInit(self):
@@ -36,23 +104,47 @@ def run():
             try:threading.Thread(target=self.watch, daemon=True).start()
             except RuntimeError:xbmc.log('Kodi iOS welcome: refresh worker unavailable', xbmc.LOGWARNING)
 
+        def who(self):
+            """What a finished row says and the summary lists: the debrid service in use, the watch history service, where downloads go."""
+            out = {'debrid_key': '', 'debrid': '', 'watch_key': '', 'watch': '', 'place': ''}
+            try:
+                signed, saved = debrid_state()
+                out['debrid_key'], out['debrid'] = firstrun.debrid_key(signed, saved), firstrun.debrid_name(signed, saved)
+            except Exception:pass
+            try:
+                trakt = setup_state.trakt_state(xbmc, xbmcaddon)[0]
+                simkl = bool(setup_state.own_signed('simkl'))
+                out['watch'] = firstrun.watch_name(trakt, simkl)
+                out['watch_key'] = 'trakt' if trakt else 'simkl' if simkl else ''
+            except Exception:pass
+            try:
+                import download_route
+                out['place'] = download_route.current(folder, self.states.get('drive') == 'done', bool(setup_state.own_signed('premiumize')), pc=windows and download_route.pc_available())
+            except Exception:pass
+            return out
+
         def refresh(self):
             if self.stop.is_set():return
             self.states = setup_state.gather(xbmc, xbmcgui, xbmcaddon, xbmcvfs,
                 lambda:setup_state.drive_accounts(xbmcaddon, xbmcvfs), setup_state.own_signed)
             if self.stop.is_set():return
-            if os.name == 'nt':
+            saved = ''
+            if windows:
                 self.states['subtitles'] = 'done' if self.subtitle_key() else 'todo'
                 saved = self.home_saved()
                 self.states['home'] = 'done' if saved else 'todo'
-                self.setProperty('homesub', 'Saved on this PC \u00b7 %s. Peers see your VPN, not home.' % saved if saved else '')
+            self.who_now = who = self.who()
+            names = firstrun.names(self.states, windows, who['debrid'], who['watch'])
+            if saved:names['home'] = 'Saved %s' % saved if saved != 'earlier' else 'Saved'
             for n, key in enumerate(KEYS):
                 self.setProperty('done.%d' % n, 'true' if self.states.get(key) == 'done' else '')
                 self.setProperty('sub.%d' % n, 'true' if self.states.get(key) == 'subscribe' else '')   # signed in but AllDebrid has no subscription: the row says so and the button moves on
-            self.next_key = next((key for key in (page.RECOMMENDED_WINDOWS if os.name == 'nt' else page.KEYS) if self.states.get(key) not in ('done', 'subscribe')), None)
-            name = {'drive':'Google Drive', 'alldebrid':'Streaming', 'trakt':'Watch history', 'notify':'Notifications', 'subtitles':'Subtitles', 'home':'Home network'}
-            self.setProperty('primary', 'Start with Google Drive' if self.next_key == 'drive' else
-                             'Continue with ' + name[self.next_key] if self.next_key else ('Done' if os.name == 'nt' else 'Start watching'))
+                self.setProperty('name.%d' % n, names.get(key, ''))
+                if key == 'download':self.setProperty('act.%d' % n, (firstrun.place_name(who['place']) or 'Choose') + ' \u203a')
+            self.setProperty('progress', firstrun.progress_line(self.states, windows))
+            self.setProperty('count', str(firstrun.progress(self.states, windows)[0]))
+            self.setProperty('primary', firstrun.primary(self.states, windows))
+            self.setProperty('later', firstrun.later(self.states, windows))
 
         def home_saved(self):
             """The date the home network was saved ('19 Dec'), or '' when it is not saved."""
@@ -86,21 +178,28 @@ def run():
                 try:self.refresh()
                 except Exception as error:xbmc.log('Kodi iOS welcome: %s' % type(error).__name__, xbmc.LOGWARNING)
 
-        def finish(self):
+        def finish(self, outcome):
+            """outcome: 'continue' (the white button once something is set: the summary follows) or 'skip' (Skip for now, the small link, Back: straight to Home)."""
             shown['chosen'] = True
-            state.record(folder, 'complete' if self.next_key is None else 'deferred')
+            shown['outcome'] = outcome
+            who = getattr(self, 'who_now', None) or {}
+            shown['summary'] = firstrun.summary_rows(self.states, windows, who.get('debrid_key', ''), who.get('debrid', ''), who.get('watch_key', ''), who.get('watch', ''), who.get('place', ''))
+            done, total = firstrun.progress(self.states, windows)
+            state.record(folder, 'complete' if done == total else 'deferred')
             self.stop.set()
             self.close()
 
         def onAction(self, action):
-            if action.getId() in tool_windows.BACK:self.finish()
+            if action.getId() in tool_windows.BACK:self.finish('skip')
 
         def onClick(self, ident):
-            if ident == 9201:self.finish();return
-            key = self.next_key if ident == 9200 else KEYS[ident - 9100] if 9100 <= ident < 9100 + len(KEYS) else None
-            if key is None:
-                if ident == 9200:self.finish()
-                return
+            if ident == 9200:self.finish('continue' if firstrun.progress(self.states, windows)[0] else 'skip');return
+            if ident == 9201:self.finish('skip');return
+            key = KEYS[ident - 9100] if 9100 <= ident < 9100 + len(KEYS) else None
+            if key is None:return
+            if key == 'download':
+                shown['clicked'] = True
+                xbmc.executebuiltin(DOWNLOAD_ACTION);return
             if key == 'home':
                 threading.Thread(target=self.open_home, args=(self.states.get(key) == 'done',), daemon=True).start();return
             if self.states.get(key) == 'done':return
@@ -109,7 +208,11 @@ def run():
                 shown['clicked'] = True
                 xbmc.executebuiltin(setup_items.SUBSCRIBE_ACTION);return
             shown['clicked'] = True
-            if key == 'subtitles':
+            if key == 'alldebrid':
+                tool_windows.show(Pick, page.PICK_WINDOW)
+                try:self.refresh()
+                except Exception as error:xbmc.log('Kodi iOS welcome: %s' % type(error).__name__, xbmc.LOGWARNING)
+            elif key == 'subtitles':
                 xbmc.executebuiltin('RunScript(service.kodi.windows.bootstrap,subtitlekey)')
             elif key == 'notify':
                 import native_notify
@@ -131,11 +234,19 @@ def run():
         except Exception:return False
 
     try:
+        if first:
+            shown['go'] = False
+            tool_windows.show(Welcome, page.WELCOME_WINDOW)
+            if not shown['go']:    # Back on the Welcome page: Home now, the skipped steps wait in Settings > Finish setting up
+                state.record(folder, 'deferred')
+                return
         for _ in range(REOPEN_LIMIT + 1):
             shown['chosen'] = shown['clicked'] = False
             tool_windows.show(Page, page.WINDOW)
-            # Back on this page after a sign-in until everything is done or the person says later (Skip, Back, Start watching).
+            # Back on this page after a sign-in until everything is done or the person says later (Skip for now, Back, Continue).
             if shown['chosen'] or not shown['clicked'] or not settle():break
+        if shown['outcome'] == 'continue' and shown['chosen']:
+            tool_windows.show(AllSet, page.ALLSET_WINDOW)
     finally:home.clearProperty('KodiIOS.OnboardingOpen')
 
 

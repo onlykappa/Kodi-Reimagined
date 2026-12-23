@@ -2,7 +2,7 @@
 
 Settings home keeps Accounts, Finish setting up and one Reimagined settings card (where Tools and help was); Kodi's own pages sit under "Kodi". The card opens a page with four groups:
 Watching, Library & storage, App and Help. This module holds what both apps share: the rows and their order, where every old row went (MOVES), the live values on the right, the
-card's grey line and the quick switch sheet of the Debrid service row. Plain Python: Kodi, the sheets and the lookups are injected, so every rule is tested without Kodi."""
+card's grey line ; the Debrid service row opens the full Debrid services page (debrid_choose_page). Plain Python: Kodi, the sheets and the lookups are injected, so every rule is tested without Kodi."""
 import debrid_services as ds
 
 TITLE = 'Reimagined settings'
@@ -47,7 +47,7 @@ VALUE_LABEL['upscale'] = '$INFO[Window(Home).Property(KodiIOS.UpscaleSummary)]'
 VALUE_LABEL['notifications'] = '$INFO[Window(Home).Property(KodiIOS.NotifyStatus)]'
 
 WINDOWS_ACTION = {
-    'debrid': BOOT % 'debrid_quick_switch',
+    'debrid': BOOT % 'debrid_choose_page',
     'streaming': 'RunScript(service.kodi.windows.bootstrap,custom,streaming)',
     'providers': BOOT % 'providers_page',
     'upscale': BOOT % 'upscale_settings',
@@ -124,45 +124,3 @@ def values(signed, saved, where_text, drive_count, premiumize_signed, premiumize
     """{property name: text} for Home: KodiIOS.Rv.debrid / where / drive / premiumize / card."""
     return {'KodiIOS.Rv.debrid': debrid_value(signed, saved), 'KodiIOS.Rv.where': where_text, 'KodiIOS.Rv.drive': drive_value(drive_count),
             'KodiIOS.Rv.premiumize': premiumize_value(premiumize_signed, premiumize_used), 'KodiIOS.Rv.card': card_line(signed, saved, short)}
-
-
-# --- the quick switch ------------------------------------------------------------------------------------------------------------------------------------------
-
-def order(signed):
-    """Service keys as the sheet lists them: the signed-in ones first (menu order), then those not signed in."""
-    return ds.signed_keys(signed) + [k for k in ds.ORDER if not signed.get(k)]
-
-
-def switch_spec(signed, saved, details=None):
-    """The small sheet of the Debrid service row. Each signed-in service shows its premium date and a tap makes it the one in use (the others turn off, DEC-103); a service not signed in
-    says Sign in. 'Manage in Accounts' is the link, Done the button. Returns (spec, keys): keys[i] is the service of row i."""
-    details = details or {}
-    now = ds.active(signed, saved)
-    keys = order(signed)
-    out = []
-    for key in keys:
-        tint, glyph = ds.LOOK[key]
-        row = {'label': ds.NAME[key], 'tint': tint, 'glyph': glyph}      # the tile is the service's own glyph, as on the Debrid services page
-        if not signed.get(key):
-            row.update({'detail': 'Not signed in', 'tag': 'Sign in'})
-        else:
-            text = details.get(key) or 'Signed in'
-            row['detail'] = text[:1].upper() + text[1:]
-            if key == now:
-                row.update({'tag': 'In use', 'tag_kind': 'best', 'current': True})
-            else:
-                row['tag'] = 'Use this'
-        out.append(row)
-    return {'heading': 'Debrid service', 'sub': 'One service streams and downloads at a time.', 'rows': out, 'link': 'Manage in Accounts \u203a', 'button': 'Done'}, keys
-
-
-def make_current(key, signed, saved, profile=None, notify=None):
-    """One tap on a signed-in service: it becomes the one in use and the others turn off, with the toast "<service> is now in use". No confirm step. Returns True when the choice changed.
-    The word saved is the Debrid services page's own (debrid_services.toggle): this reuses its rule instead of repeating it."""
-    import debrid_choice as dc
-    if not signed.get(key) or ds.active(signed, saved) == key:
-        return False
-    dc.write(ds.toggle(key, signed, saved), profile)
-    if notify:
-        notify('info', '%s is now in use' % ds.NAME[key], 'Streams and downloads use it now.')
-    return True

@@ -11,6 +11,7 @@ SECTIONS=('Streaming','Your sources','Storage & History','Watch history')   # ow
 STREAM,STORAGE,WATCH=0,2,3    # the services' sections; the middle one (Your sources) holds playlists, not services
 SIMKL_SIGN_IN='RunScript(service.kodi.ios.bootstrap,simkl_signin_page)'
 SIMKL_PAGE='RunScript(service.kodi.ios.bootstrap,simkl_page)'
+TRAKT_PAGE='RunScript(service.kodi.ios.bootstrap,trakt_page)'      # the signed-in Trakt row opens the Trakt page (board docs/design/trakt-page-mockups.html)
 
 # logins: (label, user-name setting, token setting); either may be '' when the add-on has no such setting.
 # Elementum, Umbrella and TMDb Helper have no row any more (owner, 2026-12-04: the app uses Umbrella only to resolve streams; its sign-ins are the app's own).
@@ -23,7 +24,7 @@ SERVICES=[
   'drive':True,'sign_in':DRIVE,'manage':DRIVE},
  {'key':'trakt','name':'Trakt','addon':'script.trakt','section':WATCH,'icon':'circle-check.png','tint':'FFED1C24',
   'logins':[('Trakt','user','authorization')],'bare':True,
-  'sign_in':'RunScript(script.trakt,action=auth_info)','manage':'RunScript(service.kodi.ios.bootstrap,addon_settings,script.trakt)'},
+  'sign_in':'RunScript(script.trakt,action=auth_info)','manage':TRAKT_PAGE},
  # Version 1.1 (board docs/design/premiumize-cloud-mockups.html): the Premiumize cloud shares the one Premiumize sign-in with the Debrid services row; signed in it opens the cloud page.
  {'key':'premiumize','name':'Premiumize cloud','addon':'service.kodi.ios.bootstrap','section':STORAGE,'icon':'cloud.png','tint':'FFFF375F',
   'pm':True,'sign_in':'RunScript(service.kodi.ios.bootstrap,more_signin_page,premiumize)','manage':'RunScript(service.kodi.ios.bootstrap,premiumize_cloud_page)'},

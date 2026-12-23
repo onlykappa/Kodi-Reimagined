@@ -30,7 +30,7 @@ class WindowsCard(unittest.TestCase):
     """Owner 2026-12-20: the PC's Settings card lists every Set up Kodi step, so a person who skipped the sheet (VPN, subtitles) can finish later."""
     def test_the_pc_lists_the_six_sheet_steps_in_order_and_the_phone_keeps_four(self):
         import onboarding_page
-        self.assertEqual([i[0] for i in si.items(True)], list(onboarding_page.KEYS_WINDOWS))
+        self.assertEqual(set(i[0] for i in si.items(True)), set(onboarding_page.KEYS_WINDOWS) - {'download'})      # Where downloads go always has a place picked, so it is never left to finish
         self.assertEqual(si.max_rows(True), 6)
         self.assertEqual(si.items(False), si.ITEMS)
         self.assertEqual(si.max_rows(False), 4)

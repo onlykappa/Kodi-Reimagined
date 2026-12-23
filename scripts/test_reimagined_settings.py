@@ -118,42 +118,5 @@ class Values(unittest.TestCase):
         got = rs.values(SIGNED, debrid_choice.REALDEBRID, 'Google Drive', 1, True, '0 MB')
         self.assertEqual(sorted(got), ['KodiIOS.Rv.card', 'KodiIOS.Rv.debrid', 'KodiIOS.Rv.drive', 'KodiIOS.Rv.premiumize', 'KodiIOS.Rv.where'])
 
-
-class QuickSwitch(unittest.TestCase):
-    def test_signed_in_services_first_each_with_its_premium_date_and_the_one_in_use_marked(self):
-        spec, keys = rs.switch_spec(SIGNED, debrid_choice.REALDEBRID, {'realdebrid': 'premium until 6 Jan 2027', 'alldebrid': 'premium until 29 Dec 2026'})
-        self.assertEqual(keys, ['alldebrid', 'realdebrid', 'premiumize', 'torbox'])
-        by = {k: r for k, r in zip(keys, spec['rows'])}
-        self.assertEqual((by['realdebrid']['tag'], by['realdebrid']['detail']), ('In use', 'Premium until 6 Jan 2027'))
-        self.assertEqual(by['alldebrid']['tag'], 'Use this')
-        self.assertEqual((by['torbox']['tag'], by['torbox']['detail']), ('Sign in', 'Not signed in'))
-        self.assertEqual((spec['link'], spec['button']), ('Manage in Accounts \u203a', 'Done'))
-
-    def test_a_tap_makes_that_service_the_one_in_use_and_turns_the_others_off(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            profile = tmp + '/'
-            debrid_choice.write(debrid_choice.REALDEBRID, profile)
-            told = []
-            self.assertTrue(rs.make_current('alldebrid', SIGNED, debrid_choice.REALDEBRID, profile, lambda *a: told.append(a)))
-            self.assertEqual(debrid_choice.read(profile), debrid_choice.ALLDEBRID)
-            self.assertEqual(ds.active(SIGNED, debrid_choice.read(profile)), 'alldebrid')      # one at a time (DEC-103)
-            self.assertEqual(told[0][:2], ('info', 'AllDebrid is now in use'))
-
-    def test_the_rule_is_the_debrid_services_pages_not_a_copy(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            profile = tmp + '/'
-            for key in ('alldebrid', 'realdebrid', 'premiumize'):
-                debrid_choice.write(debrid_choice.REALDEBRID, profile)
-                quick = rs.make_current(key, SIGNED, debrid_choice.REALDEBRID, profile)
-                page_word = ds.toggle(key, SIGNED, debrid_choice.REALDEBRID)
-                if key == 'realdebrid':
-                    self.assertFalse(quick)          # already in use: nothing changes (the page's switch would turn it off, the quick switch never does)
-                else:
-                    self.assertEqual(debrid_choice.read(profile), page_word)
-
-    def test_a_service_not_signed_in_is_not_made_current(self):
-        self.assertFalse(rs.make_current('torbox', SIGNED, debrid_choice.REALDEBRID))
-
-
 if __name__ == '__main__':
     unittest.main()

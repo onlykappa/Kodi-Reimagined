@@ -36,14 +36,50 @@ def apply(rows, signed):
     return out, changed
 
 
-def sync(profile, signed):
-    """Hide or restore the rows in every tab's list; the lists that changed (empty when nothing did)."""
+LIST_INFOS = ('info=trakt_watchlist', 'info=trakt_calendar', 'info=trakt_becauseyouwatched', 'info=trakt_recommendations')   # "Trakt lists on Home": Watchlist, Up next, Recommended
+LISTS_MARK = 'lists_hidden'
+
+
+def is_list(row):
+    path = str(row.get('path') or '')
+    return any(n in path for n in LIST_INFOS)
+
+
+def apply_lists(rows, show):
+    """(rows, changed) for the Trakt page's "Trakt lists on Home" switch (the app's own flag, trakt_settings.home_lists; TMDb Helper's settings are never changed). Off hides the Trakt list
+    rows with the same "disabled" flag, marked "lists_hidden"; on puts back only the rows this switch hid, so a row the person turned off themselves stays off."""
+    out, changed = [], False
+    for row in rows:
+        if is_list(row):
+            hidden = str(row.get('disabled') or '').lower() in ('true', '1')
+            if not show and not hidden:
+                row = dict(row, disabled='true')
+                row[LISTS_MARK] = 'trakt'
+                changed = True
+            elif show and LISTS_MARK in row:
+                row = {k: v for k, v in row.items() if k not in ('disabled', LISTS_MARK)}
+                changed = True
+        out.append(row)
+    return out, changed
+
+
+def sync(profile, signed, lists=None):
+    """Hide or restore the rows in every tab's list; the lists that changed (empty when nothing did). `lists` is the Trakt page's Home switch (read from trakt_settings when None)."""
+    if lists is None:
+        try:
+            import trakt_settings
+            lists = trakt_settings.get(profile, 'home_lists')
+        except Exception:
+            lists = True
     changed = []
     for lst in LISTS:
         rows = rows_editor.load(profile, lst)
         if not rows:
             continue
-        new, did = apply(rows, signed)
+        new, first = apply(rows, signed)
+        new, second = apply_lists(new, lists)
+        new, third = apply(new, signed)      # a row the switch just put back is hidden again at once when Trakt is signed out
+        did = first or second or third
         if did:
             rows_editor._write(rows_editor.path_of(profile, lst), new)
             changed.append(lst)

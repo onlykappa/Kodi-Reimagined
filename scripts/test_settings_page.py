@@ -15,7 +15,7 @@ class AccountStatus(unittest.TestCase):
   self.assertEqual((s['signed'],s['button'],s['action']),(False,'Install','InstallAddon(script.trakt)'))
  def test_single_login_shows_user(self):
   s=accounts.status(SVC['trakt'],True,reader({'user':'kappa','authorization':'{"token":1}'}))
-  self.assertTrue(s['signed']);self.assertEqual(s['text'],'kappa');self.assertEqual(s['action'],'RunScript(service.kodi.ios.bootstrap,addon_settings,script.trakt)')   # just who is signed in (owner, 2026-12-04)
+  self.assertTrue(s['signed']);self.assertEqual(s['text'],'kappa');self.assertEqual(s['action'],'RunScript(service.kodi.ios.bootstrap,trakt_page)')   # just who is signed in (owner, 2026-12-04)
  def test_signed_out_starts_the_addon_sign_in(self):
   s=accounts.status(SVC['trakt'],True,reader({}))
   self.assertEqual((s['signed'],s['button'],s['action']),(False,'Sign In','RunScript(script.trakt,action=auth_info)'))
