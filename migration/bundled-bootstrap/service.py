@@ -1389,7 +1389,8 @@ def drive_uploads(monitor,home,profile):
     import integrated_stream,debrid_token,notices,own_download
     def resolve(item,request):
      pool=own_download._services({})
-     return integrated_stream.resolve(item,request,debrid_token.get(),pool=pool,timeout=600)
+     def fetching(label,fraction):pc_downloads.update(state_dir,job['id'],fetch=int(max(0,min(1,fraction))*100),fetch_service=label)
+     return integrated_stream.resolve(item,request,debrid_token.get(),pool=pool,timeout=600,progress=fetching,stall=120)
     log('PC download: %s'%pc_downloads.label(job))
     result=pc_downloads.run_one(state_dir,job,resolve,notify=lambda head,text:notices.note('download',head,text),cancel=monitor.abortRequested)
     log('PC download %s: %s'%(result,pc_downloads.label(job)))

@@ -278,7 +278,7 @@ class Wiring(unittest.TestCase):
   self.assertNotIn('Phone space',library_page.page(portrait));self.assertFalse(hasattr(library_page,'SPACE_TAP'))
   self.assertNotIn('open_space',(LIB/'tool_windows.py').read_text())
   tp=load('transfers_page_tools',LIB/'transfers_page.py');self.assertIn('id="%d"'%tp.HISTORY,tp.page(portrait))
-  self.assertIn('tool_windows.open_history(profile)',(BOOT/'transfers.py').read_text())
+  self.assertIn('transfer_rows.history(profile,now)',(BOOT/'transfers.py').read_text())   # History is a tab of Transfers (Version 1.1)
   self.assertIn('tool_windows.open_airplay(profile)',(BOOT/'notifications.py').read_text())
   for page in ('tool_pages.py',):self.assertNotRegex((BOOT/page).read_text(),r'xbmcaddon\.Addon\(\)')
 
@@ -330,12 +330,12 @@ class TapEveryButton(unittest.TestCase):
   th.failed(self.profile,'conv','Inception.2010.mkv','a damaged subtitle',now-30)
   seen=[]
   import transfers_page as tp
-  kodi=ls.FakeKodi(self.profile,[(tp.WINDOW,ls.tap(tp.HISTORY)),(ltp.HISTORY,lambda w:seen.append((w.getProperty('h.1.title'),w.getProperty('h.2.result')))),
-                                 (ltp.HISTORY,ls.tap(ltp.DAY+2)),(ltp.HISTORY,lambda w:seen.append((w.getProperty('day'),w.getProperty('empty')))),
-                                 (ltp.HISTORY,ls.tap(ltp.BACK)),(tp.WINDOW,ls.tap(tp.BACK))])
+  # Version 1.1: History is a tab of the Transfers page (board docs/design/transfers-page-mockups.html), newest first.
+  kodi=ls.FakeKodi(self.profile,[(tp.WINDOW,ls.tap(tp.HISTORY)),(tp.WINDOW,lambda w:seen.append((w.getProperty('tab'),w.getProperty('hist.1.title'),w.getProperty('hist.2.title'),w.getProperty('hist.2.status')))),
+                                 (tp.WINDOW,ls.tap(tp.BACK))])
   kodi.modules['xbmcvfs'].listdir=lambda p:([],[])
   with patch.dict(sys.modules,kodi.modules):load('transfers_tools',BOOT/'transfers.py').run(['up'])
-  self.assertEqual(seen[0],('Inception (2010)','On Google Drive · 1.0 GB in 9 min'));self.assertEqual(seen[1],('yesterday','Nothing finished yesterday.'))
+  self.assertEqual(seen[0][:3],('history','Inception (2010)','Fall 2'));self.assertEqual(seen[0][3],'Done')
   self.assertTrue(all(w.closed for w in kodi.windows))
  def test_airplay_check_from_a_notification(self):
   import notices

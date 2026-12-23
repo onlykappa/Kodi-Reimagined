@@ -45,13 +45,13 @@ def label(job):
     return '%s%s' % (job.get('title') or 'Download', ' \u00b7 S%02d E%02d' % (int(s), int(e)) if str(s).isdigit() and str(e).isdigit() else '')
 
 
-def add(profile, transfer, kind, title, season='', episode='', now=None):
-    """Remember one sent transfer so its progress can be shown. A transfer without an id is not tracked (nothing to ask about)."""
+def add(profile, transfer, kind, title, season='', episode='', now=None, digest='', service='Premiumize'):
+    """Remember one sent transfer so its progress can be shown. A transfer without an id is not tracked (nothing to ask about). `digest` (the torrent's info hash) lets History send it again."""
     if not transfer:
         return None
     data = load(profile)
     job = {'id': str(transfer), 'kind': kind, 'title': title, 'season': str(season or ''), 'episode': str(episode or ''), 'status': 'running', 'percent': 0,
-           'at': time.time() if now is None else now}
+           'at': time.time() if now is None else now, 'digest': str(digest or ''), 'service': service}
     data['jobs'] = [j for j in data['jobs'] if j.get('id') != job['id']] + [job]
     data['jobs'] = data['jobs'][-KEEP:]
     _save(profile, data)
@@ -86,13 +86,44 @@ def poll(profile, call):
         job['percent'] = max(0, min(100, percent))
         job['note'] = str(t.get('message') or '')
         if status in DONE:
-            job.update(status='done', percent=100)
+            job.update(status='done', percent=100, ended=time.time())
             ended.append((job, 'done'))
         elif status in FAILED:
-            job.update(status='failed')
+            job.update(status='failed', ended=time.time())
             ended.append((job, 'failed'))
     _save(profile, data)
     return ended
+
+
+def cancel(profile, transfer_id, call, now=None):
+    """Stop a transfer for good: Premiumize is asked to delete it (`call('POST', '/api/transfer/delete', {'id': ...})`), then the job is marked gone (and cancelled, so History can offer Retry).
+    Returns True when it is no longer ours to show; False (the job stays) when Premiumize could not be reached or refused."""
+    data = load(profile)
+    job = next((j for j in data['jobs'] if j.get('id') == str(transfer_id) and j.get('status') == 'running'), None)
+    if job is None:
+        return False
+    try:
+        answer = call('POST', '/api/transfer/delete', {'id': job['id']})
+    except Exception:
+        return False
+    if isinstance(answer, dict) and str(answer.get('status') or 'success').lower() == 'error':
+        return False
+    job.update(status='gone', cancelled=True, ended=time.time() if now is None else now)
+    _save(profile, data)
+    return True
+
+
+def retry(profile, transfer_id, send):
+    """Send a cancelled or failed transfer again. `send(digest, kind, title)` -> {'transfer': id} (premiumize_cloud.send). Returns the new job or None."""
+    data = load(profile)
+    job = next((j for j in data['jobs'] if j.get('id') == str(transfer_id) and (j.get('status') == 'failed' or j.get('cancelled'))), None)
+    if job is None or not job.get('digest'):
+        return None
+    try:
+        sent = send(job['digest'], job.get('kind', 'movie'), job.get('title', ''))
+    except Exception:
+        return None
+    return add(profile, sent.get('transfer'), job.get('kind', 'movie'), job.get('title', ''), job.get('season', ''), job.get('episode', ''), digest=job['digest'], service=job.get('service', 'Premiumize'))
 
 
 def active_rows(profile):
@@ -102,5 +133,6 @@ def active_rows(profile):
         percent = int(job.get('percent') or 0)
         line = 'Sending to Premiumize cloud \u00b7 %d%%' % percent if percent else 'Sending to Premiumize cloud'
         out.append({'id': 'pm:' + job['id'], 'title': label(job), 'progress': percent, 'paused': False, 'sent': 0, 'total': 0, 'rate': 0, 'eta_s': 0,
-                    'line': line, 'speed': 'Premiumize is fetching it', 'peer_line': line})
+                    'line': line, 'speed': 'Premiumize is fetching it', 'peer_line': line,
+                    'dest': 'premiumize', 'service': job.get('service') or 'Premiumize', 'cloud': True, 'can_pause': False})
     return out

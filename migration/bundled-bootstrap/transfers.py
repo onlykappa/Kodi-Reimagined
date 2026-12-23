@@ -3,7 +3,7 @@ want the graph to show in notifications if i tap on it"). One job at a time (own
 card that was tapped; when that job ends it moves on to the next one still running. Refreshes every 2 s."""
 import os,sys,threading,time
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib'))
-import page_wait,transfer_history as th,transfers_page as tp
+import page_wait,transfer_history as th,transfer_rows,transfers_page as tp
 
 BACK=(9,10,92,110)
 GB=1024**3
@@ -38,6 +38,7 @@ def page_state(history,now,wanted,queued,model=None,first_seen=None):
  """(window properties, bar percent, shown kind, the other running kinds) for one refresh (pure: tested without Kodi).
  model: the status model (work_state.load); it decides what runs, its words and the empty state's words."""
  history=live(history,model)
+ waiting=set()
  if model is not None:
   import work_state
   entries=model_entries(model)
@@ -52,15 +53,22 @@ def page_state(history,now,wanted,queued,model=None,first_seen=None):
    identity=work_state.job_key(j)
    start=first_seen.setdefault(identity,old.get('start',now))
    start=min(start,old.get('start',start));first_seen[identity]=start
-   if j.get('speed_history'):
-    points=j['speed_history']
-    old=dict(old,points=points,peak=max(p[1] for p in points),sum=sum(p[1] for p in points),n=len(points))
+   if len(j.get('speed_history') or [])>1 or (j.get('speed_history') and not old.get('points')):   # a single fresh sample must not replace a saved history
+    points=transfer_rows.window(j['speed_history'])   # about the last two minutes (board: "2 min ago" to "now")
+    old=dict(old,points=points,peak=max([float(j.get('peak') or 0)]+[p[1] for p in points]),sum=sum(p[1] for p in points),n=len(points))
    jobs[k]=dict(old,kind=k,title=j['title'],start=start,last=now,
                 pct=j.get('pct'),done=j.get('sent') or 0,total=j.get('total') or 0)
   history=dict(history,jobs=jobs)
- kind=(wanted if wanted in history.get('jobs',{}) else next(iter(history.get('jobs',{})),None)) if model is not None else th.pick(history,wanted,now)
+ if model is not None:
+  # A waiting job is in the Queued section, not the top card; the top card is the one tapped, else the fastest.
+  waiting={k for k,j in model_entries(model) if j.get('state')==work_state.QUEUED}
+  live_keys=[k for k in history.get('jobs',{}) if k not in waiting]
+  rate_of=lambda k:float((model_job(model,k) or {}).get('rate') or 0)
+  kind=wanted if wanted in live_keys else (max(live_keys,key=rate_of) if live_keys else None)
+ else:kind=th.pick(history,wanted,now)
  base=(kind or '').split('.')[0]
- props={k:'' for k in ('kind','tint','title','now','peak','avg','started','from','line','graph','number','units','step','axis0','axis1','axis2','wait')}
+ props={k:'' for k in ('kind','tint','title','now','peak','avg','started','from','line','graph','number','units','step','axis0','axis1','axis2','wait','dest.line','size.chip','pct.text','done.text','left.text','can.pause','can.cancel','pause.label')}
+ props['pause.label']='Pause'
  pct=0.0;others=[]
  if kind:
   job=history['jobs'][kind]
@@ -94,13 +102,24 @@ def page_state(history,now,wanted,queued,model=None,first_seen=None):
   if m and m.get('eta_s'):
    import prepare_downloads
    props['units']='MB/s · '+prepare_downloads.eta_text(m['eta_s']).replace('about ','')
-  props.update({k:v for k,v in th.graph_labels(pts,job['start'],now).items() if isinstance(v,str)})
+  props.update({k:v for k,v in th.graph_labels(pts,max(job['start'],(pts[0][0] if pts else job['start'])),now).items() if isinstance(v,str)})
   props['peak']=th.mb(job.get('peak'))
   import library_rows
   props['started']=library_rows.clock12(job['start'])
   props['wait']='' if len(pts)>1 and any(pt[1]>0 for pt in pts) else ((m or {}).get('step') or 'Measuring…')
-  others=list(history.get('jobs') or {})
- props['headline']=(model or {}).get('headline','')
+  if m is not None:
+   d=transfer_rows.describe(m,now)
+   props.update({'dest.line':d['where'],'size.chip':d['size_text'],'pct.text':d['pct_text'] or '–','done.text':d['done_text'],'left.text':d['left_text'] or '–',
+                 'can.pause':'true' if d['can_pause'] else '','can.cancel':'true' if d['can_cancel'] else '','pause.label':d['pause_label']})
+   if m.get('state')==work_state.RUNNING:props['tint']=d['tint']
+   if d['peak']>0:props['peak']=d['peak_text']
+   if d['cloud']:
+    # Premiumize only says a percent: no speed, no graph, no MB (it is fetching the file on its own servers).
+    props.update(number=d['pct_text'] or '–',units='Premiumize is fetching it',peak='–',wait='Premiumize is fetching it · no speed graph for the cloud',graph='')
+    props['left.text']='';props['done.text']=''
+  others=[k for k in history.get('jobs') or {} if k not in waiting and k!=kind] if model is not None else list(history.get('jobs') or {})
+ props.setdefault('headline',(model or {}).get('headline',''))
+ startable=[transfer_rows.can_start_now(r) for r in transfer_rows.queued_rows(model)] if model is not None else []
  for n in range(1,tp.OTHERS+1):
   k=others[n-1] if n<=len(others) else ''
   j=(history.get('jobs') or {}).get(k,{})
@@ -108,9 +127,19 @@ def page_state(history,now,wanted,queued,model=None,first_seen=None):
   props['other.%d.tint'%n]=(model_job(model,k) or {}).get('tint_now') or th.TINTS.get(k,'')
   props['other.%d.rate'%n]=''
   props['other.%d.on'%n]='true' if k and k==kind else ''
+  for suffix in ('title','sub','pct','value'):props['other.%d.%s'%(n,suffix)]=''
+  shown=min(len(others),tp.OTHERS)
+  props['other.%d.pos'%n]='' if n>shown else 'only' if shown==1 else 'first' if n==1 else 'last' if n==shown else 'mid'
+  row=model_job(model,k) if k else None
+  if row is not None:
+   r=transfer_rows.describe(row,now)
+   props['other.%d.tint'%n]=r['row_tint'];props['other.%d.rate'%n]=r['row_rate']
+   props.update({'other.%d.title'%n:r['title'],'other.%d.sub'%n:r['sub'],'other.%d.pct'%n:r['pct_text'],'other.%d.value'%n:'%d'%r['pct']})
  if model is not None:
-  queued=[(j['title'],j.get('line') or '%s · %.1f GB'%(j.get('what','prepare'),float(j.get('size') or 0)/GB))
-          for j in (model.get('drive_next') or []) + (model.get('next') or [])]
+  queued=[(r['title'],r['line']) for r in transfer_rows.queued_rows(model)]
+  props['headline']=model.get('headline','')
+  moving=sum(float(j.get('rate') or 0) for _,j in entries if j.get('state') in ('running','slowed'))
+  if moving>0:props['headline']=' · '.join(x for x in (props['headline'],'%s total'%th.mb(moving)) if x)
  # Owner (build 176): "it says finished? but its clearly not finished": stopped attempts stay in History only.
  finished=[f for f in history.get('finished') or [] if now-f.get('end',0)<24*3600 and th.outcome(f)=='done']
  for n in range(1,tp.DONE+1):
@@ -124,6 +153,7 @@ def page_state(history,now,wanted,queued,model=None,first_seen=None):
  for n in range(1,tp.NEXT+1):
   r=queued[n-1] if n<=len(queued) else ('','')
   props['next.%d.title'%n],props['next.%d.line'%n]=r
+  props['next.%d.start'%n]='true' if model is not None and n<=len(startable) and startable[n-1] else ''
   shown=min(len(queued),tp.NEXT)
   props['next.%d.pos'%n]='' if n>shown else 'only' if shown==1 else 'first' if n==1 else 'last' if n==shown else 'mid'
  # "Nothing is moving" only when nothing runs, waits or needs you (owner, build 192: it said so while converting).
@@ -133,6 +163,19 @@ def page_state(history,now,wanted,queued,model=None,first_seen=None):
  props['empty.text']=('Downloads, Drive copies and conversions show here while they run.' if mode==work_state.IDLE else
                       (((model or {}).get('needs') or [{}])[0].get('text') or (model or {}).get('wait') or 'The next one starts on its own.'))
  return props,pct,kind,others
+
+def history_properties(rows):
+ """The History tab's window properties from transfer_rows.history(): hist.N.title / sub / status / tone / act ('Play' | 'Retry' | '') / head (the day's name on its first row) / tint / pos, hist.empty."""
+ rows=rows[:tp.HISTS]
+ props={'hist.empty':'' if rows else 'Nothing has finished yet.'}
+ for n in range(1,tp.HISTS+1):
+  r=rows[n-1] if n<=len(rows) else None
+  props.update({'hist.%d.%s'%(n,k):(r[v] if r else '') for k,v in (('title','title'),('sub','sub'),('status','status'),('tone','tone'),('act','action'),('head','head'),('tint','tint'))})
+  if r:
+   mine=[x for x in rows if x['day']==r['day']];first=mine[0] is r;last=mine[-1] is r
+   props['hist.%d.pos'%n]='only' if first and last else 'first' if first else 'last' if last else 'mid'
+  else:props['hist.%d.pos'%n]=''
+ return props
 
 def film_text(done,total):
  """'46 of 148 min of film' ('' before the film's length is known)."""
@@ -176,7 +219,7 @@ def run(args=()):
   def onInit(self):
    import live_window
    self.guard=live_window.Guard(self)   # ISSUE-123: controls only while this page is open
-   self.wanted=wanted;self.others=[];self.first_seen={};self.graphs=th.GraphCache('transfers');self.stop=threading.Event();self.lock=threading.Lock()
+   self.tab='running';self.shown=None;self.queued=[];self.hist=[];self.wanted=wanted;self.others=[];self.first_seen={};self.graphs=th.GraphCache('transfers');self.stop=threading.Event();self.lock=threading.Lock()
    self.refresh();threading.Thread(target=self.loop,daemon=True).start()
   def loop(self):
    monitor=xbmc.Monitor()
@@ -191,24 +234,41 @@ def run(args=()):
     import work_state
     model=work_state.current(profile,now) or {'mode':'stale','headline':'Updating…','jobs':[],'next':[]}
     props,pct,kind,self.others=page_state(history,now,self.wanted,nexts,model,self.first_seen)
+    self.shown=model_job(model,kind) if kind else None
+    self.queued=transfer_rows.queued_rows(model)[:tp.NEXT]
+    props['tab']=self.tab
+    self.hist=transfer_rows.history(profile,now) if self.tab=='history' else []
+    props.update(history_properties(self.hist))
     if kind:
      job=(history.get('jobs') or {}).get(kind) or (history.get('jobs') or {}).get(kind.split('.')[0]) or {}
      if job.get('title')!=props['title']:job={}
-     pts=(model_job(model,kind) or {}).get('speed_history') or job.get('points') or []
+     fresh=(model_job(model,kind) or {}).get('speed_history') or []
+     pts=transfer_rows.window(fresh if len(fresh)>1 or not job.get('points') else job['points'])
      # Build 194: no flat zero graph while nothing is measured yet; the card says what it is doing instead (props['wait']).
      props['graph']=self.graphs.image(work_state.job_key(model_job(model,kind)),pts,
-      props['tint'],folder,'special://skin/extras/portrait/graph',width=tp.PLOT[2],height=tp.PLOT[3],scale=th.device_scale(),
-      start=job.get('start'),now=(pts or [[now]])[-1][0]) if not props.get('wait') else ''
+      props['tint'],folder,'special://skin/extras/portrait/graph',width=(tp.WIN_PLOT if os.name=='nt' else tp.PLOT)[2],height=(tp.WIN_PLOT if os.name=='nt' else tp.PLOT)[3],scale=th.device_scale(),
+      start=max(job.get('start') or 0,pts[0][0] if pts else 0),now=(pts or [[now]])[-1][0]) if not props.get('wait') else ''
     for k,v in props.items():self.setProperty(k,v)
     self.guard.percent(tp.BAR,pct or 0)
+    for n in range(1,tp.OTHERS+1):self.guard.percent(tp.OTHER_BAR+n,float(props.get('other.%d.value'%n) or 0))
   def onAction(self,action):
    if action.getId() in BACK:self.finish()
   def onClick(self,control):
    if control==tp.BACK:self.finish()
-   elif control==tp.HISTORY:
-    import tool_windows;tool_windows.open_history(profile)
+   elif control in (tp.TAB_RUN,tp.TAB_HIST):
+    self.tab='history' if control==tp.TAB_HIST else 'running';self.refresh()
+   elif control==tp.PAUSE and self.shown:
+    transfer_rows.pause(profile,self.shown);self.refresh()
+   elif control==tp.CANCEL and self.shown:
+    transfer_rows.cancel(profile,self.shown);self.refresh()
    elif tp.OTHER<control<=tp.OTHER+tp.OTHERS and control-tp.OTHER<=len(self.others):
     self.wanted=self.others[control-tp.OTHER-1];self.refresh()
+   elif tp.START<control<=tp.START+tp.NEXT and control-tp.START<=len(self.queued):
+    transfer_rows.start_now(profile,self.queued[control-tp.START-1]);self.refresh()
+   elif tp.HACT<control<=tp.HACT+tp.HISTS and control-tp.HACT<=len(self.hist):
+    ref=self.hist[control-tp.HACT-1].get('ref')
+    if transfer_rows.act_on_history(profile,ref,play=lambda path:xbmc.executebuiltin('PlayMedia("%s")'%path)) and ref and ref[0]=='play':self.finish()
+    else:self.refresh()
   def finish(self):
    self.stop.set();self.guard.close()
  skin=xbmcvfs.translatePath('special://skin/')

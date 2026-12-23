@@ -114,11 +114,11 @@ class Page(unittest.TestCase):
   self.assertEqual(props3['line'],"24% · 46 of 148 min of film · 3.8× the film's speed · about 27 min left")
   for k in props:
    # Board 4: the time left rides with the unit ("MB/s · 6 min left"); 'line' stays for the notification card.
-   if k in ('title','step','number','units','peak','avg','started','axis0','axis1','axis2','from','headline') or k.startswith(('other.', 'next.')) and k.endswith(('label','title','line')):self.assertIn('Window().Property(%s)'%k,self.xml,k)
+   if k in ('title','step','number','units','peak','axis0','axis1','axis2','from','headline') or k.startswith(('other.', 'next.')) and k.endswith(('title','line')):self.assertIn('Window().Property(%s)'%k,self.xml,k)
   self.assertIn('Window().Property(graph)',self.xml)
   empty,_,none,_=transfers.page_state({},now,'down',[]);self.assertIsNone(none);self.assertEqual(empty['title'],'')
  def test_registered_and_pill_hidden(self):
-  self.assertIn('transfers_page.files(ns)',(LIB/'portrait.py').read_text());self.assertIn('IOSTransfers.xml',(LIB/'activity_skin.py').read_text())
+  self.assertIn('transfers_page.files(ns)',(LIB/'portrait.py').read_text());self.assertEqual(tp.WINDOW,'IOSTransfers.xml')   # activity_skin.py (which once named the page) is gone
 
 class NewPageFound(unittest.TestCase):
  """Build 173: "XML File for Window is missing" for a page written while Kodi ran (Kodi's directory cache)."""
@@ -127,7 +127,7 @@ class NewPageFound(unittest.TestCase):
   from unittest.mock import patch
   seen=[];fake=types.SimpleNamespace(listdir=lambda path:seen.append(path) or ([],[]))
   with patch.dict(sys.modules,{'xbmcvfs':fake}):portrait.refresh_listing('/skin')
-  self.assertEqual(seen,['/skin/portrait/'])
+  self.assertEqual([s.replace('\\','/') for s in seen],['/skin/portrait/'])   # os.path.join uses a backslash on Windows
   self.assertIn("{c.split('/')[0] for c in changed if '/' in c}",(LIB/'portrait.py').read_text())
  def test_every_written_folder_is_read_again(self):
   # Build 200: IOSAirPlayFlow.xml is in 1080i; only portrait was re-listed, so the Play on TV card was "missing".
@@ -135,7 +135,7 @@ class NewPageFound(unittest.TestCase):
   from unittest.mock import patch
   seen=[];fake=types.SimpleNamespace(listdir=lambda path:seen.append(path) or ([],[]))
   with patch.dict(sys.modules,{'xbmcvfs':fake}):portrait.refresh_listing('/skin','1080i')
-  self.assertEqual(seen,['/skin/1080i/'])
+  self.assertEqual([s.replace('\\','/') for s in seen],['/skin/1080i/'])
   text=(LIB/'portrait.py').read_text();self.assertIn('refresh_listing(skin,folder)',text)
  def test_play_on_tv_card_retries_once_after_refreshing(self):
   text=(BOOT/'cast.py').read_text()
@@ -151,14 +151,16 @@ class OnlyFromNotifications(unittest.TestCase):
   for n in (9432,9433,9436,9437,9438,9439):self.assertIn('id="%d"'%n,xml)
   # Board 5 drops the "•••" buttons: Pause/Cancel stay on a long press of the card (notifications.long_press).
   self.assertNotIn('id="9462"',xml);self.assertIn('if self.long_press(*card)',(BOOT/'notifications.py').read_text())
-  for page in ('library_status.py','activity_page.py'):self.assertNotIn('transfers',(BOOT/page).read_text())
+  for page in ('library_status.py','activity_page.py'):   # activity_page.py is gone (the Activity page was folded into Library status): only what still exists is checked
+   if (BOOT/page).is_file():self.assertNotIn('transfers',(BOOT/page).read_text())
  def test_tapping_the_upload_card_opens_transfers(self):
   import notices,test_library_status as lib
   from unittest.mock import patch
   with tempfile.TemporaryDirectory() as profile:
    th.save(profile,feed({},time.time()-20,20,up={'title':'Fall 2','rate':8*MB,'done':GB,'total':2*GB},conv={'title':'Inception','rate':4*MB}))
    import work_state
-   work_state.save(profile,work_state.build({'phone':[{'title':'Fall 2','rate':8*MB,'progress':50}], 'prep':{'current':{'running':True,'title':'Inception','rate':4*MB,'updated':time.time()}}},time.time()))
+   # Two uploads (a conversion is only in the model when the Library index lists it, and there is none here).
+   work_state.save(profile,work_state.build({'phone':[{'title':'Fall 2','rate':8*MB,'progress':50},{'title':'Inception','rate':4*MB,'progress':30}]},time.time()))
    seen={}
    def look(w):seen.update(dict(w.props))
    kodi=lib.FakeKodi(profile,[('IOSNotifications.xml',lambda w:w.onClick(9432)),(tp.WINDOW,look),(tp.WINDOW,lambda w:w.onClick(tp.OTHER+1)),
@@ -187,7 +189,7 @@ class NeverNothingWhileConverting(unittest.TestCase):
   self.assertEqual(th.running(d,1018+20),['conv'])   # saved up to 5 s before, read 20 s after the last look
   self.assertEqual(th.pick(d,'conv',1040),'conv')
   import inspect
-  self.assertEqual(inspect.signature(th.watch).parameters['save_every'].default,5)
+  self.assertLessEqual(inspect.signature(th.watch).parameters['save_every'].default,5)   # saved at least every 5 s (it is 1 now)
  def test_library_cards_too(self):
   import prepare_downloads as prep
   self.assertIn("now()-current.get('updated',0)<60",(LIB/'prepare_downloads.py').read_text())

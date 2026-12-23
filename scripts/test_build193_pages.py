@@ -184,9 +184,9 @@ class StateAndActions(unittest.TestCase):
         j=dict(m['jobs'][0],kind='upload',title='Copy A')
         m['jobs']=[j,dict(j,title='Copy B')]
         props,_,kind,keys=transfers.page_state({},1000,'up.2',[],m)
-        self.assertEqual(keys,['up','up.2'])
+        self.assertEqual(keys,['up'])   # Version 1.1: the rows under the top card are the other jobs; the one shown is the top card
         self.assertEqual(kind,'up.2');self.assertEqual(props['title'],'Copy B')
-        self.assertTrue(props['other.1.label']);self.assertTrue(props['other.2.label'])
+        self.assertTrue(props['other.1.label']);self.assertFalse(props['other.2.label']);self.assertEqual(props['other.1.title'],'Copy A')
 
     def test_queued_faster_start_is_counted_once_and_keeps_play(self):
         row={'id':'r','title':'Ready','state':'ready','sub':'4K','size':MB}

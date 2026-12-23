@@ -63,7 +63,9 @@ def probe(candidate,request,token,pool=None):
 
 
 def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time.monotonic,
-            sleep=time.sleep, timeout=90, pool=None, log=lambda text:None):
+            sleep=time.sleep, timeout=90, pool=None, log=lambda text:None, progress=None, stall=None):
+    """`progress(label, fraction)` is told how far the service's own fetch has got (Transfers and the bell show "Real-Debrid is fetching it \u00b7 37%"); `stall` is how many seconds
+    the fetch may go without moving before the source is given up (the same "Choose another source" message as a failed one); a fetch that keeps moving is waited for."""
     import provider_fallback
     if not provider_fallback.verified([candidate],request,candidate.get('provider')):
         raise ValueError('Source does not match this title')
@@ -80,10 +82,18 @@ def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time
         note=lambda text:_note(log,'fetch %s [%s]: %s (+%.1fs)'%(label,who,text,clock()-began))
         note('added, %s'%('stored already' if ready else 'not stored, the service has to fetch it'))
         shown,last=None,began
+        best=[-1.0,began]
         try:
             while not ready:
                 check(label)
                 code,fraction,words=api.status(ident)
+                if progress:
+                    try:progress(label,fraction)
+                    except Exception:pass
+                if fraction>best[0]+0.005:best[:]=[fraction,clock()]
+                elif stall and code<alldebrid.READY and clock()-best[1]>=stall:
+                    _discard(api,ident,note)
+                    raise RuntimeError('%s could not fetch this version. Choose another source.'%label)
                 mark=(code,words,int(fraction*100)//5)
                 if mark!=shown or clock()-last>=5:     # every change, and at least every 5 s: a stall shows as the same line repeating
                     shown,last=mark,clock()

@@ -119,15 +119,19 @@ def _same(job, kind, title, season, episode):
     return (job.get('kind'), str(job.get('title')).lower(), str(job.get('season') or ''), str(job.get('episode') or '')) == (kind, str(title).lower(), str(season or ''), str(episode or ''))
 
 
-def add(profile, item, request, kind, title, season='', episode='', now=None):
-    """Queue one download to This PC. The same title (or episode) already queued, working or done is not queued twice. Returns the job."""
+def add(profile, item, request, kind, title, season='', episode='', now=None, service=''):
+    """Queue one download to This PC. The same title (or episode) already queued, working, paused or done is not queued twice. `service` is the debrid service the link comes from
+    (its name, e.g. 'Real-Debrid'), kept for the Transfers page. Returns the job."""
     data = load(profile)
     for job in data['jobs']:
-        if _same(job, kind, title, season, episode) and job.get('status') in ('queued', 'working', 'done'):
+        if _same(job, kind, title, season, episode) and job.get('status') in ('queued', 'working', 'paused', 'done'):
+            if job.get('status') == 'done' and not (job.get('path') and os.path.isfile(job['path'])):
+                job['status'] = 'gone'             # the saved file was moved or deleted: asking for it again downloads it again, it is not "already here"
+                continue
             return dict(job, duplicate=True)
     now = time.time() if now is None else now
     job = {'id': '%d-%d' % (now * 1000, len(data['jobs'])), 'status': 'queued', 'kind': kind, 'title': title, 'season': str(season or ''), 'episode': str(episode or ''),
-           'item': item, 'request': request, 'at': now, 'percent': 0, 'destination': 'pc'}
+           'item': item, 'request': request, 'at': now, 'percent': 0, 'destination': 'pc', 'service': str(service or '')}
     data['jobs'].append(job)
     data['jobs'] = data['jobs'][-60:]          # finished jobs are only kept for the duplicate check
     _save(profile, data)
@@ -147,6 +151,80 @@ def next_job(profile):
         if job.get('status') == 'queued':
             return job
     return None
+
+
+def get(profile, job_id):
+    for job in load(profile)['jobs']:
+        if job.get('id') == job_id:
+            return job
+    return None
+
+
+def status_of(profile, job_id):
+    """The job's status in the file ('cancelled' when it is not there any more)."""
+    job = get(profile, job_id)
+    return job.get('status') if job else 'cancelled'
+
+
+def _drop_part(job):
+    part = job.get('part')
+    if part:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+
+
+def pause(profile, job_id):
+    """Stop a queued or running download and keep its `.part` file (the downloader resumes from it). The loop in the service sees the status change within a second."""
+    job = get(profile, job_id)
+    if not job or job.get('status') not in ('queued', 'working'):
+        return False
+    update(profile, job_id, status='paused', rate=0)
+    return True
+
+
+def resume(profile, job_id):
+    """A paused download goes back in the line (and carries on from its `.part` file)."""
+    job = get(profile, job_id)
+    if not job or job.get('status') != 'paused':
+        return False
+    update(profile, job_id, status='queued')
+    return True
+
+
+def cancel(profile, job_id, now=None):
+    """Stop for good: the `.part` file is deleted. A job that is not finished (queued, paused or running) becomes 'cancelled' (History offers Retry)."""
+    job = get(profile, job_id)
+    if not job or job.get('status') not in ('queued', 'working', 'paused'):
+        return False
+    update(profile, job_id, status='cancelled', rate=0, ended=time.time() if now is None else now)
+    _drop_part(job)          # a running download stops on its next block and removes the file again (run_one)
+    return True
+
+
+def retry(profile, job_id):
+    """A failed or cancelled download is queued again."""
+    job = get(profile, job_id)
+    if not job or job.get('status') not in ('failed', 'cancelled'):
+        return False
+    update(profile, job_id, status='queued', percent=0, sent=0, rate=0, error='')
+    return True
+
+
+def start_now(profile, job_id):
+    """A waiting (queued or paused) download goes first; one that is running steps aside to the line (its `.part` file is kept) and carries on after it."""
+    data = load(profile)
+    target = next((j for j in data['jobs'] if j.get('id') == job_id and j.get('status') in ('queued', 'paused')), None)
+    if target is None:
+        return False
+    for job in data['jobs']:
+        if job.get('status') == 'working':
+            job['status'] = 'queued'
+    target['status'] = 'queued'
+    data['jobs'].remove(target)
+    data['jobs'].insert(0, target)
+    return _save(profile, data)
 
 
 def recover(profile):
@@ -220,14 +298,25 @@ def label(job):
 def run_one(profile, job, resolve, open_url=_open, notify=None, base=None, cancel=None):
     """Do one queued job: ask the service for the direct link (`resolve(item, request)`), save it, say so. Returns the status it ended with ('done' or 'failed')."""
     notify = notify or (lambda head, text: None)
-    update(profile, job['id'], status='working', percent=0)
+    update(profile, job['id'], status='working', percent=0, started=time.time())
+    checked = [0.0, False]
+
+    def stop():
+        """The app is closing, or the page paused / cancelled / moved this one back in the line (checked about once a second)."""
+        if cancel and cancel():
+            return True
+        now = time.time()
+        if now - checked[0] >= 1.0:
+            checked[0] = now
+            checked[1] = status_of(profile, job['id']) != 'working'
+        return checked[1]
     try:
         link = resolve(job['item'], job['request'])
         if not link:
             raise ValueError('The service did not give a link.')
         path = target(job['kind'], job['title'], job.get('season'), job.get('episode'), ext_of(link), base)
         if os.path.isfile(path) and os.path.getsize(path) > 0:
-            update(profile, job['id'], status='done', percent=100, path=path)
+            update(profile, job['id'], status='done', percent=100, path=path, ended=time.time(), size=os.path.getsize(path))
             notify('Already on this PC', label(job))
             return 'done'
         mark = [time.time(), 0, 0.0]               # when, bytes then, bytes per second (smoothed)
@@ -241,15 +330,26 @@ def run_one(profile, job, resolve, open_url=_open, notify=None, base=None, cance
                 mark[2] = rate if not mark[2] else mark[2] * 0.6 + rate * 0.4
                 mark[0], mark[1] = now, done
                 update(profile, job['id'], percent=int(done * 100 // total) if total else 0, sent=done, total=total, rate=int(mark[2]))
-        save(link, path, open_url, progress, cancel)
+        update(profile, job['id'], part=path + '.part')
+        save(link, path, open_url, progress, stop)
     except Canceled:
-        update(profile, job['id'], status='queued')
-        return 'queued'
+        now_status = status_of(profile, job['id'])
+        if now_status == 'working':
+            update(profile, job['id'], status='queued')            # the app closed: it carries on from the .part file
+            return 'queued'
+        if now_status == 'cancelled':
+            _drop_part(get(profile, job['id']) or {})
+        update(profile, job['id'], rate=0)
+        return now_status                                           # 'paused', 'cancelled' or 'queued' (moved back by Start now)
     except Exception as error:
-        update(profile, job['id'], status='failed', error=type(error).__name__)
+        update(profile, job['id'], status='failed', error=type(error).__name__, ended=time.time())
         notify("Couldn't save to this PC", '%s: %s' % (label(job), str(error) or type(error).__name__))
         return 'failed'
-    update(profile, job['id'], status='done', percent=100, path=path)
+    started = float((get(profile, job['id']) or {}).get('started') or time.time())
+    ended = time.time()
+    size = os.path.getsize(path) if os.path.isfile(path) else 0
+    update(profile, job['id'], status='done', percent=100, path=path, ended=ended, size=size, rate=0,
+           avg=int(size / max(1.0, ended - started)) if size else 0)
     notify('Saved to this PC', '%s \u00b7 in Library' % label(job))
     return 'done'
 
@@ -263,21 +363,28 @@ def active_rows(profile):
     """Queued and working jobs in the shape notices.downloads() gives torrents, so Library status, the bell and the Notification centre draw them with percent, size and speed."""
     out = []
     for job in load(profile)['jobs']:
-        if job.get('status') not in ('queued', 'working'):
+        if job.get('status') not in ('queued', 'working', 'paused'):
             continue
         working = job.get('status') == 'working'
+        paused = job.get('status') == 'paused'
         sent, total, rate = float(job.get('sent') or 0), float(job.get('total') or 0), float(job.get('rate') or 0)
         percent = int(job.get('percent') or 0)
         eta = (total - sent) / rate if rate > 0 and total > sent else 0
-        if not working:
+        if paused:
+            line, speed = 'Paused \u00b7 %s of %s' % (_mb(sent), _mb(total)) if total else 'Paused', ''
+            rate, eta = 0.0, 0
+        elif not working:
             line, speed = 'Waiting to save to This PC', ''
         elif total:
             line = '%d%%  \u00b7  %s of %s' % (percent, _mb(sent), _mb(total))
             speed = '%.1f MB/s%s' % (rate / 1024 ** 2, '  \u00b7  %d min left' % max(1, int(eta // 60)) if eta >= 60 else '  \u00b7  under a minute left' if eta > 0 else '') if rate > 0 else 'Starting\u2026'
         else:
-            line, speed = 'Finding the file\u2026', ''
-        out.append({'id': 'pc:' + str(job.get('id')), 'title': label(job), 'progress': percent, 'paused': False, 'sent': sent, 'total': total, 'rate': rate, 'eta_s': eta,
-                    'line': line, 'speed': speed, 'peer_line': ' \u00b7 '.join(x for x in (line, speed) if x)})
+            line, speed = ('%s is fetching it \u00b7 %d%%' % (job.get('fetch_service') or 'The service', int(job['fetch'])) if job.get('fetch') is not None else 'Finding the file\u2026'), ''
+            if job.get('fetch') is not None:
+                percent = int(job['fetch'])
+        out.append({'id': 'pc:' + str(job.get('id')), 'title': label(job), 'progress': percent, 'paused': paused, 'sent': sent, 'total': total, 'rate': rate, 'eta_s': eta,
+                    'line': line, 'speed': speed, 'peer_line': ' \u00b7 '.join(x for x in (line, speed) if x),
+                    'dest': 'pc', 'service': str(job.get('service') or ''), 'queued': not working and not paused, 'can_pause': True})
     return out
 
 
@@ -286,10 +393,10 @@ def status_rows(profile):
     downloading, ready = [], []
     for job in load(profile)['jobs']:
         name = label(job)
-        if job.get('status') in ('queued', 'working'):
+        if job.get('status') in ('queued', 'working', 'paused'):
             percent = int(job.get('percent') or 0)
             downloading.append({'id': 'pc:' + str(job.get('id')), 'title': name, 'progress': percent,
-                                'line': 'Saving to This PC' if job.get('status') == 'working' else 'Waiting to save to This PC', 'speed': ''})
+                                'line': 'Saving to This PC' if job.get('status') == 'working' else 'Paused' if job.get('status') == 'paused' else 'Waiting to save to This PC', 'speed': ''})
         elif job.get('status') == 'done' and job.get('path'):
             try:
                 size = os.path.getsize(job['path'])

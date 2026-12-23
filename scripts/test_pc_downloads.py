@@ -143,6 +143,32 @@ class Routing(Tmp):
         self.assertEqual(pc.next_job(self.p)['title'], 'Dune')
         self.assertEqual(calls, ['Saving to This PC'])
 
+    def test_asking_again_is_never_silent(self):
+        # Night of the Living Dead said "queued" and nothing happened: the same title was already done on this PC. The card now says so.
+        calls = []
+        fn = self.queue_for(lambda kind: 'pc', calls)
+        job = fn(self.ITEM, {'media_type': 'movie', 'title': 'Dune'}, '1080p')
+        fn(self.ITEM, {'media_type': 'movie', 'title': 'Dune'}, '1080p')
+        self.assertEqual(calls, ['Saving to This PC', 'Already in the list'])
+        path = os.path.join(self.p, 'Dune.mkv')
+        open(path, 'wb').write(b'x')
+        pc.update(self.p, job['id'], status='done', path=path)
+        fn(self.ITEM, {'media_type': 'movie', 'title': 'Dune'}, '1080p')
+        self.assertEqual(calls[-1], 'Already on this PC')
+
+    def test_a_row_says_who_is_fetching_it_and_how_far(self):
+        job = pc.add(self.p, {}, {}, 'movie', 'Dune')
+        pc.update(self.p, job['id'], status='working', fetch=37, fetch_service='Real-Debrid')
+        row = pc.active_rows(self.p)[0]
+        self.assertEqual((row['line'], row['progress']), ('Real-Debrid is fetching it \u00b7 37%', 37))
+
+    def test_a_finished_download_whose_file_is_gone_is_downloaded_again(self):
+        job = pc.add(self.p, {}, {}, 'movie', 'Dune')
+        pc.update(self.p, job['id'], status='done', path=os.path.join(self.p, 'missing.mkv'))
+        again = pc.add(self.p, {}, {}, 'movie', 'Dune')
+        self.assertFalse(again.get('duplicate'))
+        self.assertEqual(again['status'], 'queued')
+
     def test_with_per_type_a_film_and_an_episode_can_go_different_ways(self):
         calls = []
         routes = {'movie': 'pc', 'episode': 'drive'}

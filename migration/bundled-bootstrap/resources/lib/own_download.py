@@ -252,9 +252,9 @@ def make_queue(profile, notice=None, queue=None, paused=None, route=None):
         torrent = {'id': _hash(item), 'name': str(item.get('name') or title)}
         where = _destination(state_dir(profile), queue, route, kind)
         if where == 'premiumize':
-            return _to_premiumize(state_dir(profile), torrent, kind, title, season, episode, notice, deps_request)
+            return _to_premiumize(state_dir(profile), torrent, kind, title, season, episode, notice, deps_request, service='Premiumize')
         if where == 'pc':
-            return _to_pc(state_dir(profile), item, request, kind, title, season, episode, notice)
+            return _to_pc(state_dir(profile), item, request, kind, title, season, episode, notice, service=service_name(item, state_dir(profile)))
         # The service that said "cached" fetches it (instant there), and the magnet this job adds is removed once the file is on Drive (DEC-103).
         prefer = {'debrid': 'debrid', 'alldebrid': 'debrid', 'torbox': 'torbox', 'realdebrid': 'realdebrid', 'premiumize': 'premiumize'}.get(item.get('cache_service') or '', '') if item.get('cache') == 'cached' else ''
         job = (queue or debrid_drive.queue)(profile, torrent, kind, title, season, episode, watch=False,
@@ -288,17 +288,34 @@ def _destination(profile, queue, route, kind='movie'):
         return 'drive'
 
 
-def _to_pc(profile, item, request, kind, title, season, episode, notice):
+def service_name(item, profile=None):
+    """The debrid service a release comes from, for the Transfers page ('Real-Debrid'): the one that said it is cached, else the one in use when it was queued ('' for none)."""
+    word = str((item or {}).get('cache_service') or '').lower()
+    if not word:
+        try:
+            import debrid_choice
+            word = debrid_choice.read(profile)
+        except Exception:
+            word = ''
+    return {'debrid': 'AllDebrid', 'alldebrid': 'AllDebrid', 'torbox': 'TorBox', 'realdebrid': 'Real-Debrid', 'premiumize': 'Premiumize'}.get(word, '')
+
+
+def _to_pc(profile, item, request, kind, title, season, episode, notice, service=''):
     """The job for a download to This PC (Windows): kept in pc-downloads.json; the service fetches the direct link and saves it into Videos\\Kodi Downloads (pc_downloads.py)."""
     import pc_downloads
-    job = pc_downloads.add(profile, item, request, kind, title, season, episode)
-    if notice and not job.get('duplicate'):
+    job = pc_downloads.add(profile, item, request, kind, title, season, episode, service=service)
+    if notice:
         label = '%s%s' % (title, ' \u00b7 S%02d E%02d' % (int(season), int(episode)) if str(season).isdigit() and str(episode).isdigit() else '')
-        notice('Saving to This PC', '%s \u00b7 It is in Library when it finishes' % label)
+        if not job.get('duplicate'):
+            notice('Saving to This PC', '%s \u00b7 It is in Library when it finishes' % label)
+        elif job.get('status') == 'done':       # never a silent "queued": the card said yes, so say that it is already here
+            notice('Already on this PC', '%s \u00b7 It is in Library' % label)
+        else:
+            notice('Already in the list', '%s \u00b7 It is %s' % (label, 'saving now' if job.get('status') == 'working' else 'waiting its turn'))
     return dict(job, status=job.get('status', 'queued'))
 
 
-def _to_premiumize(profile, torrent, kind, title, season, episode, notice, request=None):
+def _to_premiumize(profile, torrent, kind, title, season, episode, notice, request=None, service='Premiumize'):
     """The job for a download sent to Premiumize cloud: Premiumize fetches it itself. A failure is said in plain words and ends this download (it is never quietly done another way)."""
     import premiumize_cloud
     label = '%s%s' % (title, ' \u00b7 S%02d E%02d' % (int(season), int(episode)) if str(season).isdigit() and str(episode).isdigit() else '')
@@ -311,7 +328,7 @@ def _to_premiumize(profile, torrent, kind, title, season, episode, notice, reque
         return {'status': 'failed', 'destination': 'premiumize', 'error': type(error).__name__}
     try:      # remember it so its progress shows in the download list (premiumize_transfers.py)
         import premiumize_transfers
-        premiumize_transfers.add(profile, job.get('transfer'), kind, title, season, episode)
+        premiumize_transfers.add(profile, job.get('transfer'), kind, title, season, episode, digest=torrent.get('id', ''), service=service)
     except Exception:
         pass
     if notice:
