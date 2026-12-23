@@ -30,14 +30,21 @@ def native(kind):
         shutil.copyfile('/system/bin/toybox', target)
         os.chmod(target, 0o700)
         return subprocess.run([target, 'true'], timeout=10).returncode
-    libs = xbmcvfs.translatePath('special://xbmcbin/')
-    source = os.path.join(libs, 'libc++_shared.so')
-    if not os.path.exists(source):
-        source = next(os.path.join(r, 'libc++_shared.so') for r, _, f in os.walk('/data/app') if 'libc++_shared.so' in f)
+    # Run 51466376635: there was no libc++_shared.so to copy, so the load was never tried. Copy a library this Kodi already loaded
+    # from disk instead: a Python extension module, else any .so in /proc/self/maps below /data.
+    maps = [line.split()[-1] for line in open('/proc/self/maps').read().splitlines() if line.strip().endswith('.so')]
+    on_disk = sorted({path for path in maps if path.startswith('/data/')})
+    extensions = []
+    for name in ('_sqlite3', '_ssl', '_json', '_ctypes', '_decimal'):
+        try:
+            extensions.append(importlib.import_module(name).__file__)
+        except Exception:
+            pass
+    source = next(path for path in extensions + on_disk if path and os.path.isfile(path))
     target = os.path.join(folder, 'libprobe.so')
     shutil.copyfile(source, target)
     ctypes.CDLL(target)
-    return 'loaded'
+    return {'loaded': True, 'copied_from': source, 'loaded_libraries_below_data': on_disk[:12]}
 
 
 def modules():
@@ -62,6 +69,7 @@ check('sqlite', lambda: __import__('sqlite3').sqlite_version)
 check('fcntl', lambda: bool(__import__('fcntl').flock))
 check('home', lambda: xbmcvfs.translatePath('special://home/'))
 check('https', lambda: __import__('urllib.request').request.urlopen('https://api.github.com/zen', timeout=15).status)
+check('exec_system_file', lambda: subprocess.run(['/system/bin/toybox', 'true'], timeout=10).returncode)
 check('exec_own_file', lambda: native('exec'))
 check('load_own_library', lambda: native('load'))
 check('shared_modules', modules)

@@ -185,6 +185,7 @@ def run(abi, upright_copy, source):
         if PACKAGE in adb('shell', 'pm', 'list', 'packages', PACKAGE).decode():
             raise RuntimeError('Kodi is already installed: use a clean emulator')
         adb('install', '-g', portrait(abi) if upright_copy else fetch(abi), timeout=300)
+        adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed', check=False)   # Android 14 covered Kodi with 'Viewing full screen'
         adb('shell', 'appops', 'set', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow', check=False)
         began = time.monotonic()
         result['application'] = start()
