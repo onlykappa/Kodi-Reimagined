@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE.parents[1] / 'bundled-bootstrap/resources/lib'))
 FOCUSABLE = {'button', 'radiobutton', 'togglebutton', 'edit', 'slider', 'spincontrol', 'list', 'panel', 'fixedlist', 'wraplist'}
 LISTS = {'list', 'panel', 'fixedlist', 'wraplist'}
 DIRS = ('onup', 'ondown', 'onleft', 'onright')
-SKIP = {'Home.xml', 'VideoOSD.xml', 'VideoFullScreen.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSSearching.xml',
+SKIP = {'IOSWinConfirm.xml', 'Home.xml', 'VideoOSD.xml', 'VideoFullScreen.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSSearching.xml',
         'DialogBusy.xml', 'DialogVolumeBar.xml', 'DialogSeekBar.xml', 'PlayerControls.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml'}
 BACK = '9001'
 SCRIMS = {'9098', '9099'}      # click-outside-closes layers, never a d-pad stop
