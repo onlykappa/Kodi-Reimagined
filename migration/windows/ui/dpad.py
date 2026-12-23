@@ -54,7 +54,8 @@ def graph(window_xml):
             if kind in ('group', 'grouplist'):
                 vertical = kind == 'grouplist' and (child.findtext('orientation') or 'vertical').strip() == 'vertical'
                 walk_members = []
-                walk(child, merged, walk_members)
+                passed = {d: v for d, v in merged.items() if not (kind == 'grouplist' and d in (('onup', 'ondown') if vertical else ('onleft', 'onright')))}      # live: a list's own up / down does not move its rows off the ends on the PC
+                walk(child, passed, walk_members)
                 if ident and ident.isdigit() and walk_members:
                     alias[ident] = walk_members[0]
                 if kind == 'grouplist':
@@ -213,7 +214,11 @@ def fix(window_xml, name=''):
     stuck = [i for i in ids if close and not any(c in reach(i, edges) for c in close)]
     node_by_id = {n.get('id'): n for n in root.iter('control') if n.get('id') in ids}
     blind = unseen_focus(root, node_by_id)
-    if set(ids) <= seen and close and not stuck and not blind:
+    rects0, _ = geometry(root)
+    above = [i for i in ids if i in rects0 and i not in close and i in seen]
+    top = min(above, key=lambda i: (rects0[i][1], rects0[i][0])) if above else None
+    no_way_up = bool(close and top and not edges.get(top, {}).get('onup'))      # live check 2026-12-22 (Simkl, signed in): Up from the first row did nothing though a conditional path to Back existed
+    if set(ids) <= seen and close and not stuck and not blind and not no_way_up:
         after = ET.tostring(root, encoding='unicode')
         return after if after != before else None
     for ident, node in node_by_id.items():          # "stay put" (a control that points at itself) would trap the arrows: let the nearest control answer instead

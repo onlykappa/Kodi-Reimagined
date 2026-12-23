@@ -190,7 +190,7 @@ def page():
     watch = [n for n, svc in enumerate(services, 1) if svc['section'] == shared_accounts.WATCH]      # Trakt (moved out of Optional) and Simkl: board docs/design/simkl-mockups.html, screen 1
     order = [(9600 + n, '[!String.IsEmpty(Window().Property(acct.%d.signed)) | !String.IsEmpty(Window().Property(acct.%d.attention))]' % (n, n)) for n in stream]
     order += [(sp.ADD_SERVICE_ID, '!String.IsEmpty(Window().Property(stream.add))')]
-    order += [(sp.PLAYLIST_BASE + i, '!String.IsEmpty(Window().Property(src.%d.name))' % i) for i in range(1, shared_accounts.PLAYLISTS + 1)] + [(sp.ADD_PLAYLIST_ID, '')]
+                                                                           # Your sources (playlists) is not on the PC page: it moves to Settings in 1.2 (owner 2026-12-22)
     order += [(9600 + n, '') for n in storage + watch] + [(SUBTITLES_ID, '')] + [(9611 + i, '') for i in range(len(links))]
     moves = sp.nav(order)
     note = lambda prop, color: ('<control type="group"><width>%d</width><height>56</height><visible>!String.IsEmpty(Window().Property(%s))</visible>' % (W, prop) +
@@ -199,9 +199,6 @@ def page():
     body += ''.join(stream_row(n, moves[9600 + n]) for n in stream)
     body += debrid_row(sp.ADD_SERVICE_ID, moves[sp.ADD_SERVICE_ID], '!String.IsEmpty(Window().Property(stream.add))')
     body += note('stream.note.ok', GREEN) + note('stream.note', p.GREY) + _gap(GAP)
-    body += _heading(shared_accounts.SECTIONS[1])
-    body += ''.join(playlist_row(i, moves[sp.PLAYLIST_BASE + i]) for i in range(1, shared_accounts.PLAYLISTS + 1))
-    body += action_row(sp.ADD_PLAYLIST_ID, 'srcadd', 'Add a playlist', moves[sp.ADD_PLAYLIST_ID], 'true') + _gap(GAP)
     body += _heading(shared_accounts.SECTIONS[2])
     h = ROW * len(storage)
     inner = ''.join(storage_row(n, i * ROW, i == 0, moves[9600 + n]) for i, n in enumerate(storage))
@@ -223,7 +220,7 @@ def page():
     title = p.label(M + 90, 32, 900, 76, 'Accounts', 'wd_page', p.WHITE, 'left')
     lead = p.label(M + 24, 108, 1400, 34, P('summary'), 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
     page_body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG) + _list(9300, body) + title + lead + arrow
-    root = ET.fromstring('<window><defaultcontrol always="true">9601</defaultcontrol><onload>RunScript(service.kodi.windows.bootstrap,subtitlekeystate)</onload><animation effect="fade" start="0" end="100" time="180">WindowOpen</animation><controls>%s</controls></window>' % page_body)
+    root = ET.fromstring('<window><defaultcontrol always="true" condition="!String.IsEmpty(Window.Property(stream.add))">%d</defaultcontrol><defaultcontrol always="true">9601</defaultcontrol><onload>RunScript(service.kodi.windows.bootstrap,subtitlekeystate)</onload><animation effect="fade" start="0" end="100" time="180">WindowOpen</animation><controls>%s</controls></window>' % (sp.ADD_SERVICE_ID, page_body))
     # The first row of the list has no Up of its own: Up goes to the back arrow (last, so the rows' own conditional Ups win).
     for node in root.iter('control'):
         ident = node.get('id') or ''

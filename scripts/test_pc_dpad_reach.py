@@ -30,7 +30,8 @@ def graph(window_xml):
                 members = []
                 vertical = kind == 'grouplist' and (child.findtext('orientation') or 'vertical').strip() == 'vertical'
                 walk_members = []
-                walk(child, merged, walk_members)
+                passed = {d: v for d, v in merged.items() if not (kind == 'grouplist' and d in (('onup', 'ondown') if vertical else ('onleft', 'onright')))}      # live: a list's own up / down does not move its rows off the ends on the PC
+                walk(child, passed, walk_members)
                 if ident and ident.isdigit() and walk_members:alias[ident] = walk_members[0]      # moving onto a group lands on its first control
                 if kind == 'grouplist':
                     pair = ('ondown', 'onup') if vertical else ('onright', 'onleft')
@@ -61,6 +62,8 @@ def reach(start, edges):
 
 class PcDpad(unittest.TestCase):
     def check(self, name, window_xml):
+        import dpad
+        window_xml = dpad.fix(window_xml, name) or window_xml        # the page as shipped: dpad.py runs last in the build and fills in what a page leaves out
         default, ids, edges = graph(window_xml)
         self.assertTrue(ids, name + ': no focusable control')
         start = default if default in ids else ids[0]

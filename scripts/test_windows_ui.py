@@ -1689,7 +1689,10 @@ class AccountsWide(unittest.TestCase):
         return {c.get('id') for c in root.iter('control') if c.get('id')}
 
     def test_every_row_and_button_of_the_shared_page_is_kept(self):
-        self.assertEqual(self.ids(self.shared) - self.ids(self.root), set())
+        sources = {str(accountspage.sp.PLAYLIST_BASE + i) for i in range(1, accountspage.shared_accounts.PLAYLISTS + 1)} | {str(accountspage.sp.ADD_PLAYLIST_ID)}      # Your sources leaves the PC page (owner 2026-12-22, back in Settings in 1.2)
+        self.assertEqual(self.ids(self.shared) - self.ids(self.root) - sources, set())
+        self.assertNotIn('Add a playlist', self.text)
+        self.assertNotIn('YOUR SOURCES', self.text.upper())
 
     def test_one_centred_list(self):
         lists = [c for c in self.root.iter('control') if c.get('type') == 'grouplist']
