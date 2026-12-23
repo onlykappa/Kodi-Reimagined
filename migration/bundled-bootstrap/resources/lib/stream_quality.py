@@ -78,13 +78,32 @@ PACK = re.compile(r'(?<![A-Za-z0-9])(?:S\d{1,2}(?![\s._-]*(?:E|x)\d)|seasons?[\s
 SINGLE = re.compile(r'(?<![A-Za-z0-9])(?:S\d{1,2}[\s._-]*E\d{1,3}|\d{1,2}x\d{2,3})', re.I)
 
 
+# A film's source that is really several films (Collection, Trilogy, Anthology, a year range, two release years), or a single file no film weighs that much at its quality.
+MOVIE_PACK = re.compile(r'(?<![A-Za-z0-9])(?:collection|trilogy|quadrilogy|tetralogy|pentalogy|duology|anthology|saga|box[\s._-]*set|(?:films?|movies)[\s._-]*pack|\d+[\s._-]*(?:films?|movies)|(?:19|20)\d\d[\s._-]*(?:-|to)[\s._-]*(?:19|20)?\d\d)(?![A-Za-z0-9])', re.I)
+YEAR = re.compile(r'(?<![A-Za-z0-9])((?:19|20)\d\d)(?![A-Za-z0-9])')
+CAP_GB = {'sd': 6.0, '720p': 15.0, '1080p': 40.0}      # no single film file is heavier than this at that quality; 4K has no ceiling
+
+
 def is_pack(item, episode=False):
-    """True for a source whose size is more than one episode's: a season pack (S01, Season 1, Complete Series) that names no single episode. For an episode's card, a name that
-    does not name an episode at all (no S01E02 or 1x02) counts too: its size is the whole torrent's, not this episode's."""
+    """True for a source whose size is more than the one thing asked for. For an episode: a season pack (S01, Season 1, Complete Series) that names no single episode, and, on an
+    episode's card, a name that names no episode at all (no S01E02 or 1x02), whose size is the whole torrent's. For a film: a collection (Collection, Trilogy, a year range, two
+    release years) or a file heavier than any one film is at that quality (Night of the Living Dead's 62 GB SD)."""
     name = str((item or {}).get('name') or '')
     if SINGLE.search(name):
         return False
-    return bool(PACK.search(name)) or bool(episode and name)
+    if PACK.search(name):
+        return True
+    if episode:
+        return bool(name)
+    if MOVIE_PACK.search(name) or len(set(YEAR.findall(name))) > 1:
+        return True
+    cap = CAP_GB.get(own_pipeline.bucket_of((item or {}).get('quality')))
+    return bool(cap and own_pipeline.size_gb(item or {}) > cap)
+
+
+def pack_word(item, episode=False):
+    """'Season pack' for a season's weight, 'Collection' for several films'."""
+    return 'Season pack' if episode or PACK.search(str((item or {}).get('name') or '')) else 'Collection'
 
 
 def model(ranked, fit=None, episode=False):
@@ -106,7 +125,7 @@ def model(ranked, fit=None, episode=False):
         if item is not None:
             card['size'] = gb_text(own_pipeline.size_gb(item))
             if card['size'] and is_pack(item, episode):
-                card['size'] = 'Season pack \u00b7 ' + card['size']     # a whole season's weight is never shown as one episode's
+                card['size'] = pack_word(item, episode) + ' \u00b7 ' + card['size']     # a whole season's or collection's weight is never shown as one episode's or film's
             card['seeders'], card['tone'] = seeders_text(item)
             if key == top:        # no MAY BUFFER pill (owner, DEC-102: not in the mockup); the ranking already keeps a too-heavy quality from leading
                 card['tag'], card['kind'], card['line'] = 'BEST FIT', 'best', 'Good fit'

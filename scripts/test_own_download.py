@@ -46,6 +46,14 @@ class PickMatchesTheCard(unittest.TestCase):
         self.assertIs(d.pick_for(film, '1080p', False)[0], film[0])      # a film keeps the ranking
         self.assertIs(d.pick_for([pack], '1080p', True)[0], pack)      # a pack alone is still downloaded
 
+    def test_a_film_downloads_its_own_file_not_the_collection_ranked_first(self):
+        collection = dict(row('a', 'sd', 62.4), name='Night.of.the.Living.Dead.Collection.480p')
+        heavy = dict(row('c', 'sd', 55.2), name='Moon.2009.480p')
+        film = dict(row('b', 'sd', 1.3), name='Night.of.the.Living.Dead.1968.480p')
+        self.assertIs(d.pick_for([collection, film], 'sd', False)[0], film)
+        self.assertIs(d.pick_for([heavy, film], 'sd', False)[0], film)
+        self.assertIs(d.pick_for([collection], 'sd', False)[0], collection)      # only a collection: still what there is
+
 
 class SeasonCardSizes(unittest.TestCase):
     def test_a_season_card_adds_up_single_episodes_not_packs_ranked_first(self):

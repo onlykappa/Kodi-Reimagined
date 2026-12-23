@@ -41,12 +41,26 @@ class Cards(unittest.TestCase):
         self.assertTrue(q.is_pack({'name': 'Show.Season.1.Complete'}) and not q.is_pack({'name': 'Show.S01E02.720p'}))
         self.assertFalse(q.is_pack({'name': 'Charade 1963 1080p BluRay'}))
 
+    def test_a_films_card_never_shows_a_collection_as_one_film(self):
+        card = lambda cards, key: next(c for c in cards if c['key'] == key)
+        night = dict(row('a', 'sd', 62.4), name='Night.of.the.Living.Dead.Collection.1968-1990.480p')
+        moon = dict(row('b', 'sd', 55.2), name='Moon.2009.480p')                   # no marker in the name: too heavy for an SD film
+        both = dict(row('c', 'sd', 14), name='Moon.2009.Duncan.Jones.Trilogy.2009.2011.2016.480p')
+        single = dict(row('d', 'sd', 1.3), name='Moon.2009.480p.DVDRip')
+        self.assertEqual(card(q.model(ranked([night])), 'sd')['size'], 'Collection \u00b7 62.4 GB')
+        self.assertEqual(card(q.model(ranked([moon])), 'sd')['size'], 'Collection \u00b7 55.2 GB')
+        self.assertEqual(card(q.model(ranked([moon, single])), 'sd')['size'], '1.3 GB')      # one film's file always beats it
+        self.assertEqual(card(q.model(ranked([both, single])), 'sd')['size'], '1.3 GB')
+        self.assertTrue(q.is_pack({'name': 'Alien.1979.2003.Directors.Cut', 'quality': '1080p'}) and q.is_pack(night) and q.is_pack(both))
+        self.assertFalse(q.is_pack(dict(row('e', '4k', 70), name='Dune.2021.2160p.UHD.Remux')))      # 4K has no ceiling
+        self.assertFalse(q.is_pack(dict(row('f', '1080p', 30), name='Charade.1963.1080p.Remux')))
+
     def test_an_episode_card_never_shows_a_torrent_that_names_no_episode_as_one_file(self):
-        loose = dict(row('a', 'sd', 11), name='Breaking Bad 480p DVDRip')
+        loose = dict(row('a', 'sd', 5), name='Breaking Bad 480p DVDRip')
         single = dict(row('b', '1080p', 1.1), name='Breaking.Bad.S01E01.1080p')
         card = lambda cards, key: next(c for c in cards if c['key'] == key)
-        self.assertEqual(card(q.model(ranked([loose]), None, True), 'sd')['size'], 'Season pack \u00b7 11.0 GB')
-        self.assertEqual(card(q.model(ranked([loose]), None, False), 'sd')['size'], '11.0 GB')      # a film or an unnamed source stays as it was
+        self.assertEqual(card(q.model(ranked([loose]), None, True), 'sd')['size'], 'Season pack \u00b7 5.0 GB')
+        self.assertEqual(card(q.model(ranked([loose]), None, False), 'sd')['size'], '5.0 GB')      # a film or an unnamed source stays as it was
         self.assertEqual(card(q.model(ranked([single]), None, True), '1080p')['size'], '1.1 GB')
 
     def test_there_is_no_may_buffer_pill(self):
