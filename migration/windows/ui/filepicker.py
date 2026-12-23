@@ -9,7 +9,7 @@ IOSFilePicker.xml, filled by file_picker.browse (shared bootstrap lib):
   list items           Label, Label2 (the grey line), Property(sep) (a line above it), Property(edge) top / bottom / both (the card's round
                        corners on the focused row), Property(dim) (a file of the wrong kind: grey, cannot be picked), Property(more) (a chevron)
 Focus starts on the first row (or the first button); Up from the list reaches Back, Down reaches the buttons.
-Sizes are the board's CSS x 2: 30 px in from the sides, the title 28 px, the path 13 px, rows 46 px + 9 px in, the card corner 14 px, the buttons
+Sizes are the board's CSS x 2: 30 px in from the sides, the title 28 px, the path 13 px, rows 65 px, the card corner 14 px, the buttons
 12 px in with 12 px between.
 """
 from pathlib import Path
@@ -27,16 +27,21 @@ W, H = hm.W, hm.H
 BACK, LIST = 9840, 9841
 ONE, FOLDER, EMPTY = (9861,), (9871, 9872, 9873), (9881, 9882)
 FEET = {'one': (ONE, ('Close',)), 'folder': (FOLDER, ('Use this folder', 'New folder', 'Close')), 'empty': (EMPTY, ('Go back a folder', 'Close'))}
-SIDE, TITLE_Y, TITLE_H, PATH_Y, PATH_H, LIST_Y = 60, 58, 56, 134, 32, 196
+SIDE, TITLE_Y, TITLE_H, PATH_Y, PATH_H, LIST_Y = 60, 58, 56, 136, 32, 196
 ROW, MAX_ROWS, CARD_R, PAD = 130, 5, 28, 36
 FOOT_Y, FOOT_H, FOOT_GAP = 944, 92, 24
 LW = W - 2 * SIDE
+BACK_X, BACK_Y, TITLE_X = 44, 58, 112
 CARD, SEP, CHEVRON = 'FF1C1C1E', 'FF2C2C2E', 'FF48484A'
 TITLE_FONT = 'wd_v12_page'
 FOOT = 'Window().Property(pk.foot)'
 IS_FOOT = lambda shape: 'String.IsEqual(%s,%s)' % (FOOT, shape)
 ROWS = 'Window().Property(pk.rows)'
-HAS_ROWS = '!String.IsEqual(%s,0)' % ROWS
+HAS_ROWS = '[!String.IsEqual(%s,0)]' % ROWS          # bracketed: '!' + this is used below, and Kodi misreads a double "not"
+# Where the focused row sits in the visible card: a long folder scrolls, so the place on screen counts, not the item's own edge.
+AT_TOP = 'Integer.IsEqual(Container(%d).Position,0)' % LIST
+AT_FOOT = '[%s]' % ' | '.join('String.IsEqual(%s,%d) + Integer.IsEqual(Container(%d).Position,%d)' % (ROWS, n, LIST, n - 1) for n in range(1, MAX_ROWS + 1))
+PLACES = {'top': '%s + !%s' % (AT_TOP, AT_FOOT), 'bottom': '!%s + %s' % (AT_TOP, AT_FOOT), 'both': '%s + %s' % (AT_TOP, AT_FOOT), 'mid': '!%s + !%s' % (AT_TOP, AT_FOOT)}
 V = hm.V
 
 
@@ -68,23 +73,27 @@ for _edge, (_t, _b) in {'top': (True, False), 'bottom': (False, True), 'both': (
 
 
 def _layout(focused):
-    out = ''
-    if not focused:
-        out += p.image(PAD, 0, LW - 2 * PAD, 2, p.MEDIA + 'white.png', SEP, V('String.IsEqual(ListItem.Property(sep),1)'))
-    else:
+    """Kodi draws a list's focused layout on its current row even while a button or Back has the focus: the blue shows only while the list itself has it."""
+    here = 'Control.HasFocus(%d)' % LIST
+    out = p.image(PAD, 0, LW - 2 * PAD, 2, p.MEDIA + 'white.png', SEP, V('String.IsEqual(ListItem.Property(sep),1)' + (' + !' + here if focused else '')))
+    if focused:
         for edge in ('top', 'bottom', 'both', 'mid'):
-            cond = 'String.IsEqual(ListItem.Property(edge),%s)' % edge if edge != 'mid' else 'String.IsEmpty(ListItem.Property(edge))'
+            cond = PLACES[edge] + ' + ' + here
             out += (hm.tex('pk_%s.png' % edge, 0, 0, LW, ROW, hm.BLUE, CARD_R, V(cond)) +
                     hm.tex('pk_%s_ring.png' % edge, 0, 0, LW, ROW, 'FFFFFFFF', CARD_R, V(cond)))
     dim = 'String.IsEqual(ListItem.Property(dim),1)'
-    name, grey = ('FFFFFFFF', 'FFFFFFFF') if focused else ('FFFFFFFF', hm.SUB)
-    for shown, n_col, g_col in (('!' + dim, name, grey), (dim, '59FFFFFF', '598E8E93')):
+    looks = [('!' + dim, 'FFFFFFFF', hm.SUB), (dim, '59FFFFFF', '598E8E93')]
+    if focused:
+        looks = [('!' + dim + ' + ' + here, 'FFFFFFFF', 'FFFFFFFF'), ('!' + dim + ' + !' + here, 'FFFFFFFF', hm.SUB), (dim, '59FFFFFF', '598E8E93')]
+    for shown, n_col, g_col in looks:
         two = shown + ' + !String.IsEmpty(ListItem.Label2)'
         one = shown + ' + String.IsEmpty(ListItem.Label2)'
         out += (p.label(PAD, 28, LW - 2 * PAD - 60, 40, '[B]$INFO[ListItem.Label][/B]', hm.ROW_FONT, n_col, 'left', '<scroll>false</scroll>' + V(two)) +
                 p.label(PAD, 70, LW - 2 * PAD - 60, 32, '$INFO[ListItem.Label2]', hm.SMALL_FONT, g_col, 'left', '<scroll>false</scroll>' + V(two)) +
                 p.label(PAD, 0, LW - 2 * PAD - 60, ROW, '[B]$INFO[ListItem.Label][/B]', hm.ROW_FONT, n_col, 'left', '<scroll>false</scroll>' + V(one)))
-    out += p.icon(LW - PAD - 36, (ROW - 48) // 2, 48, 'chevron-right.png', 'FFFFFFFF' if focused else CHEVRON, V('String.IsEqual(ListItem.Property(more),1)'))
+    more = 'String.IsEqual(ListItem.Property(more),1)'
+    for ink, cond in ((('FFFFFFFF', more + ' + ' + here), (CHEVRON, more + ' + !' + here)) if focused else ((CHEVRON, more),)):     # the board's bold ›, 18 px in
+        out += p.label(LW - PAD - 60, 0, 60, ROW, '[B]\u203a[/B]', hm.ROW_FONT, ink, 'right', '<scroll>false</scroll>' + V(cond))
     return out
 
 
@@ -108,16 +117,18 @@ def _foot(shape):
 
 def page():
     first = ''.join('<ondown condition="%s + %s">%d</ondown>' % ('!' + HAS_ROWS, IS_FOOT(s), FEET[s][0][0]) for s in FEET)
-    back = (hm.tex('pop_ring.png', 52 - hm.RING, 58 - hm.RING, 56 + 2 * hm.RING, 56 + 2 * hm.RING, 'FFFFFFFF', hm.ROW_R + hm.RING, V('Control.HasFocus(%d)' % BACK)) +
-            hm.tex('pop_row.png', 52, 58, 56, 56, hm.BLUE, hm.ROW_R, V('Control.HasFocus(%d)' % BACK)) +
-            p.icon(60, 66, 40, 'chevron-left.png', hm.BLUE, V('!Control.HasFocus(%d)' % BACK)) +
-            p.icon(60, 66, 40, 'chevron-left.png', 'FFFFFFFF', V('Control.HasFocus(%d)' % BACK)) +
-            '<control type="button" id="%d"><left>52</left><top>58</top><width>56</width><height>56</height><label></label><texturefocus /><texturenofocus />'
-            '<ondown condition="%s">%d</ondown>%s<onright>%d</onright></control>' % (BACK, HAS_ROWS, LIST, first, BACK))
-    title = (p.label(124, TITLE_Y - 6, LW - 64, TITLE_H + 12, '[B]$INFO[Window().Property(pk.title)][/B]', TITLE_FONT, 'FFFFFFFF', 'left', '<scroll>false</scroll>') +
+    # The board's Back is a bold blue chevron with its middle 72 px in, the title 112 px in; the focused box around it is ours.
+    bx, by = BACK_X, BACK_Y
+    back = (hm.tex('pop_ring.png', bx - hm.RING, by - hm.RING, 56 + 2 * hm.RING, 56 + 2 * hm.RING, 'FFFFFFFF', hm.ROW_R + hm.RING, V('Control.HasFocus(%d)' % BACK)) +
+            hm.tex('pop_row.png', bx, by, 56, 56, hm.BLUE, hm.ROW_R, V('Control.HasFocus(%d)' % BACK)) +
+            p.label(bx, TITLE_Y - 6, 56, TITLE_H + 12, '[B]\u2039[/B]', TITLE_FONT, hm.BLUE, 'center', '<scroll>false</scroll>' + V('!Control.HasFocus(%d)' % BACK)) +
+            p.label(bx, TITLE_Y - 6, 56, TITLE_H + 12, '[B]\u2039[/B]', TITLE_FONT, 'FFFFFFFF', 'center', '<scroll>false</scroll>' + V('Control.HasFocus(%d)' % BACK)) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>56</width><height>56</height><label></label><texturefocus /><texturenofocus />'
+            '<ondown condition="%s">%d</ondown>%s<onright>%d</onright></control>' % (BACK, bx, by, HAS_ROWS, LIST, first, BACK))
+    title = (p.label(TITLE_X, TITLE_Y - 6, LW - 52, TITLE_H + 12, '[B]$INFO[Window().Property(pk.title)][/B]', TITLE_FONT, 'FFFFFFFF', 'left', '<scroll>false</scroll>') +
              p.label(SIDE, PATH_Y, LW, PATH_H, '$INFO[Window().Property(pk.path)]', 'wd_body', hm.SUB, 'left', '<scroll>false</scroll>'))
     cards = ''.join(hm.tex('pk_card.png', SIDE, LIST_Y, LW, n * ROW, CARD, CARD_R, V('String.IsEqual(%s,%d)' % (ROWS, n))) for n in range(1, MAX_ROWS + 1))
-    empty = p.label(SIDE, LIST_Y + 134, LW, 48, '$INFO[Window().Property(pk.empty)]', 'wd_v12_text', hm.SUB, 'center', '<scroll>false</scroll>' + V('!' + HAS_ROWS))
+    empty = p.label(SIDE, LIST_Y + 138, LW, 48, '$INFO[Window().Property(pk.empty)]', 'wd_v12_tip', hm.SUB, 'center', '<scroll>false</scroll>' + V('!' + HAS_ROWS))
     downs = ''.join('<ondown condition="%s">%d</ondown>' % (IS_FOOT(s), FEET[s][0][0]) for s in FEET)
     listing = ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
                '<scrolltime>120</scrolltime><onup>%d</onup>%s<itemlayout height="%d" width="%d">%s</itemlayout><focusedlayout height="%d" width="%d">%s</focusedlayout>%s</control>'

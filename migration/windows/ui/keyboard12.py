@@ -22,7 +22,7 @@ import capsule
 
 FILE = 'DialogKeyboard.xml'
 W, H = home.W, home.H
-BLUE, FOCUS_FILL, RING, CARD_R = home.BLUE, home.FOCUS_FILL, home.RING, home.CARD_R
+BLUE, FOCUS_FILL, RING = home.BLUE, home.FOCUS_FILL, home.RING
 HEADING, EDIT, DONE, CLOSE, SHIFT, SYMBOLS, SPACE, DELETE, SHOW = 311, 312, 300, 301, 302, 304, 32, 8, 310
 PASTE = 9624
 ROWS = (100, 120, 140, 160)
@@ -35,24 +35,36 @@ ENTRY_H = capsule.BT_H
 CX = (W - CW) // 2
 KX = CX + capsule.PAD
 KEYS_X = KX + (INNER - (10 * KEY_W + 9 * GAP)) // 2
-EY_OFF = 150
+EY_OFF = 178                                    # .pop: 14 + the title 17 + 3 + the grey line 15 + 10
 KY_OFF = EY_OFF + ENTRY_H + capsule.STACK
 R1_OFF = KY_OFF + 4 * KEY_H + 3 * GAP + capsule.STACK
 R2_OFF = R1_OFF + capsule.BT_H + capsule.STACK
 CH = R2_OFF + capsule.BT_H + 42                 # .pop padding 14 at the foot
 CY = (H - CH) // 2
+POP_R, KEY_R, ENTRY_R = 48, 18, 24              # .pop 16, .keys i 6, .entry 8 (1 px #48484a edge)
+EDGE = 'FF48484A'
 EY, KY = CY + EY_OFF, CY + KY_OFF
 SEARCHING = 'String.Contains(Control.GetLabel(%d),Search)' % HEADING
 FIRST_LETTER = 120                      # q: the keyboard always opens here (beta 1: it opened on Paste one time and on q another)
 SHOWN = 'Control.IsVisible(%d)' % 310   # Kodi hides 310 unless the text is hidden; it stays enabled, so IsEnabled drew an empty oval (beta 1)
 
 
+def _key_on():
+    """A focused key: the boards' inset 2 px blue ring and its lighter fill, in one picture (a button has one focus texture)."""
+    blue, fill = [tuple(int(c[i:i + 2], 16) for i in (2, 4, 6)) for c in (BLUE, FOCUS_FILL)]
+
+    def pixel(x, y):
+        inside = p.coverage(x, y, 48, 48, KEY_R, RING)
+        return tuple(int(f * inside + b * (1 - inside)) for f, b in zip(fill, blue)) + (int(255 * p.coverage(x, y, 48, 48, KEY_R)),)
+    return p.png(48, 48, pixel)
+
+
+TEXTURES = {'kb_pop.png': lambda: p.rounded(112, 112, POP_R), 'kb_key.png': lambda: p.rounded(48, 48, KEY_R), 'kb_key_on.png': _key_on,
+            'kb_entry.png': lambda: p.rounded(64, 64, ENTRY_R), 'kb_entry_edge.png': lambda: p.outline(64, 64, ENTRY_R, 3)}
+
+
 def key_id(r, c):
     return ROWS[r] + c
-
-
-def _ring(ident, x, y, w, h, texture='round_s.png', border=0):
-    return p.surface(x - RING, y - RING, w + 2 * RING, h + 2 * RING, texture, BLUE, border, '<visible>Control.HasFocus(%d)</visible>' % ident)
 
 
 def _key(r, c):
@@ -62,36 +74,41 @@ def _key(r, c):
     down = key_id(r + 1, c) if r < 3 else (SHIFT if c < 3 else SYMBOLS if c < 7 else SPACE)   # the key above each button
     left = key_id(r, c - 1) if c else ident
     right = key_id(r, c + 1) if c < 9 else ident
-    return ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_action</font><textcolor>%s</textcolor>'
+    return ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
             '<focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny>'
-            '<texturefocus border="%d">%sfocus_row.png</texturefocus><texturenofocus border="%d" colordiffuse="FF2C2C2E">%sround_s.png</texturenofocus>'
+            '<texturefocus border="%d">%skb_key_on.png</texturefocus><texturenofocus border="%d" colordiffuse="FF2C2C2E">%skb_key.png</texturenofocus>'
             '%s<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>'
-            % (ident, x, y, KEY_W, KEY_H, p.WHITE, p.WHITE, CARD_R, p.MEDIA, CARD_R, p.MEDIA,
+            % (ident, x, y, KEY_W, KEY_H, p.WHITE, p.WHITE, KEY_R, p.MEDIA, KEY_R, p.MEDIA,
                '<onup condition="%s">%d</onup>' % (SHOWN, SHOW) if r == 0 and c >= 7 else '', up, down, left, right))
 
 
 def _pill(ident, x, y, w, text, fill, ink, up, down, left, right, kind='button', clicks=()):
+    # Shift and the symbols key stay blue while they are on (board 11, screens CAPITALS and SYMBOLS): Kodi marks them on, so the "on" picture is the whole button.
+    lit = ('<radioposx>0</radioposx><radioposy>0</radioposy><radiowidth>%d</radiowidth><radioheight>%d</radioheight>' % (w, capsule.BT_H) +
+           ''.join('<textureradio%s border="%d" colordiffuse="%s">%s%s</textureradio%s>' % (s, capsule.BT_H // 2, BLUE, p.MEDIA, capsule.texture(capsule.BT_H), s) for s in ('onfocus', 'onnofocus')) +
+           '<textureradioofffocus /><textureradiooffnofocus />')
     return (capsule.button(ident, x, y, w, capsule.BT_H, fill) +      # a true capsule, black gap and blue ring on focus (board 11 .wbtn)
             '<control type="%s" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>%s</label><font>%s</font>'
             '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny><texturefocus /><texturenofocus />%s'
             '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>%s</control>'
             % (kind, ident, x, y, w, capsule.BT_H, '[B]%s[/B]' % text if text else '', capsule.FONT, ink, ink,
-               '<textureradioonfocus /><textureradioonnofocus /><textureradioofffocus /><textureradiooffnofocus />' if kind == 'radiobutton' else '',
-               up, down, left, right, ''.join('<onclick>%s</onclick>' % c for c in clicks)))
+               lit if kind == 'radiobutton' else '',
+               up, down, left, right, ''.join('<onclick>%s</onclick>' % c for c in clicks)) +
+            (capsule.words(x, y, w, capsule.BT_H, text, ink) if kind == 'radiobutton' else ''))      # over the lit blue, which Kodi draws on top of the button's own words
 
 
 def window():
-    dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000')
-    card = p.surface(CX, CY, CW, CH, 'round_s.png', 'FF1C1C1E', CARD_R)
-    heading = ('<control type="label" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>60</height><font>wd_action</font><textcolor>%s</textcolor>'
-               '<align>center</align><aligny>center</aligny><label></label></control>' % (HEADING, CX, CY + 30, CW, p.WHITE))
-    sub = p.label(CX + 40, CY + 90, CW - 80, 44, 'Type it, or paste what you copied.', capsule.BODY_FONT, p.GREY, 'center', '<visible>!%s</visible>' % SEARCHING)
+    dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', '9E000000')     # .wdim: 62 %
+    card = p.surface(CX, CY, CW, CH, 'kb_pop.png', 'FF1C1C1E', POP_R)
+    heading = ('<control type="label" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>51</height><font>wd_v12_title</font><textcolor>%s</textcolor>'
+               '<align>center</align><aligny>center</aligny><label></label></control>' % (HEADING, CX, CY + 42, CW, p.WHITE))
+    sub = p.label(CX + 40, CY + 102, CW - 80, 46, 'Type it, or paste what you copied.', 'wd_v12_tip', p.GREY, 'center', '<visible>!%s</visible>' % SEARCHING)
     show_w = 150
     field_w = INNER - show_w - 20
     # The text box shows what is typed and never keeps the focus: Kodi's keyboard hands a PC keyboard's typing and Paste to it whatever has the focus, and
     # if Kodi puts the focus there it goes straight on to q. No ring (beta 1: the box glowed bright blue).
-    edit = (p.surface(KX, EY, INNER, ENTRY_H, 'round_s.png', 'FF2C2C2E', CARD_R) +
-            '<control type="edit" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_action</font><textcolor>%s</textcolor>'
+    edit = (p.surface(KX, EY, INNER, ENTRY_H, 'kb_entry.png', 'FF2C2C2E', ENTRY_R) + p.surface(KX, EY, INNER, ENTRY_H, 'kb_entry_edge.png', EDGE, ENTRY_R) +
+            '<control type="edit" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
             '<focusedcolor>%s</focusedcolor><textoffsetx>30</textoffsetx><aligny>center</aligny><texturefocus /><texturenofocus />'
             '<onfocus>SetFocus(%d)</onfocus><ondown>%d</ondown><onup>%d</onup><onleft>%d</onleft><onright>%d</onright></control>'
             % (EDIT, KX, EY, field_w, ENTRY_H, p.WHITE, p.WHITE, FIRST_LETTER, FIRST_LETTER, FIRST_LETTER, FIRST_LETTER, FIRST_LETTER) +
@@ -122,6 +139,11 @@ def window():
 
 
 def install(skin):
+    media = Path(skin) / 'extras' / 'portrait'
+    for name, draw in TEXTURES.items():
+        if not (media / name).is_file():
+            media.mkdir(parents=True, exist_ok=True)
+            (media / name).write_bytes(draw())
     target = Path(skin) / '1080i' / FILE
     text = window()
     if target.is_file() and target.read_text(encoding='utf-8') == text:

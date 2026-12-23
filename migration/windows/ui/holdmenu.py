@@ -9,7 +9,8 @@ Choices are 9711-9715, top to bottom; Close is 9720 + count (one Close per card 
 Focus order: the choices top to bottom, then Close, then round again. Back closes, like Close.
 
 Sizes are the board's CSS x 2 (its frame is 960 px for 1920): the card 480 wide, corner 22, a 1 px edge, 20 in; rows 44 tall, corner 12, 8 apart,
-glyphs 22 wide in blue, words 15 px; the focused row blue with a 2 px white ring; Close an outline, 6 px further down. The pick list (picklist.py)
+glyphs 22 wide in blue, words 15 px; the focused row blue with a 2 px white ring; Close an outline, 46 tall with its edge and the same 8 px down (the
+board's 8 and 6 px margins collapse into one). The pick list (picklist.py)
 uses the same parts. The corners are their own textures (TEXTURES), so no corner is stretched.
 """
 from pathlib import Path
@@ -27,13 +28,15 @@ W, H = home.W, home.H
 MAX = 5
 ROW0, CLOSE0 = 9711, 9720
 CARD, GREY, BLUE, RED, LINE, EDGE, SUB = 'FF1C1C1E', 'FF2C2C2E', 'FF0A84FF', 'FFFF453A', 'FF3A3A3C', 'FF2C2C2E', 'FF8E8E93'
-CW, PAD, ROW_H, GAP, CLOSE_GAP = 964, 40, 88, 16, 12
+CW, PAD, ROW_H, GAP, CLOSE_GAP = 964, 42, 88, 16, 0     # PAD: 20 px in and the 1 px edge
+CLOSE_H = 92                          # Close: the row and its own 1 px edge
 CX = (W - CW) // 2
 RW = CW - 2 * PAD
 CARD_R, ROW_R, RING = 44, 24, 4
 GLYPH, TICK = 72, 88                  # icon boxes: the glyph ~28 px and the tick ~36 px tall (the board's 15 and 18 px)
 TITLE_FONT, ROW_FONT, SUB_FONT, SMALL_FONT = 'wd_v12_title', 'wd_v12_row', 'wd_body', 'wd_v12_small'
-TITLE_Y, TITLE_H, SUB_Y, SUB_H, ROWS_Y = 40, 56, 96, 40, 164
+TITLE_Y, TITLE_H, SUB_Y, SUB_H, ROWS_Y = 42, 56, 101, 38, 166
+DIM = 'C7000000'                      # the boards draw the page behind a card at 22 %
 TEXTURES = {'pop_card.png': lambda: p.rounded(120, 120, CARD_R), 'pop_edge.png': lambda: p.outline(120, 120, CARD_R, 2),
             'pop_row.png': lambda: p.rounded(64, 64, ROW_R), 'pop_ring.png': lambda: p.outline(72, 72, ROW_R + RING, RING),
             'pop_close.png': lambda: p.outline(64, 64, ROW_R, 2), 'pop_bar.png': lambda: p.rounded(10, 10, 5)}
@@ -62,15 +65,15 @@ def row_fill(x, y, w, h, focused, extra=''):
 
 def close_button(ident, x, y, w, moves, shown):
     focus = 'Control.HasFocus(%d)' % ident
-    return (row_fill(x, y, w, ROW_H, True, V(shown + ' + ' + focus)) +
-            tex('pop_close.png', x, y, w, ROW_H, LINE, ROW_R, V(shown + ' + !' + focus)) +
+    return (row_fill(x, y, w, CLOSE_H, True, V(shown + ' + ' + focus)) +
+            tex('pop_close.png', x, y, w, CLOSE_H, LINE, ROW_R, V(shown + ' + !' + focus)) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
-            '%s%s</control>' % (ident, x, y, w, ROW_H, moves, V(shown)) +
-            p.label(x, y, w, ROW_H, '[B]Close[/B]', ROW_FONT, 'FFFFFFFF', 'center', '<aligny>center</aligny><scroll>false</scroll>' + V(shown)))
+            '%s%s</control>' % (ident, x, y, w, CLOSE_H, moves, V(shown)) +
+            p.label(x, y, w, CLOSE_H, '[B]Close[/B]', ROW_FONT, 'FFFFFFFF', 'center', '<aligny>center</aligny><scroll>false</scroll>' + V(shown)))
 
 
 def card_h(count):
-    return ROWS_Y + count * (ROW_H + GAP) + CLOSE_GAP + ROW_H + PAD
+    return ROWS_Y + count * (ROW_H + GAP) + CLOSE_GAP + CLOSE_H + PAD
 
 
 TOP = (H - card_h(MAX)) // 2            # the tallest card's top; a shorter card slides down to stay in the middle
@@ -122,7 +125,7 @@ def page():
     body = cards + head + ''.join(_row(n) for n in range(MAX)) + ''.join(_close(c) for c in range(1, MAX + 1))
     moves = ''.join('<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>' % (slide(c), slide(c), IS_COUNT(c))
                     for c in range(1, MAX) if slide(c))
-    dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000')
+    dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', DIM)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows hold menu (Version 1.2 board popups-01) -->\n'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><zorder>3</zorder>'
             '<animation effect="fade" start="0" end="100" time="120">WindowOpen</animation><controls>%s<control type="group">%s%s</control></controls></window>\n'

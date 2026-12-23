@@ -92,14 +92,26 @@ class Card(object):
 
 
 class Note(object):
-    """Kodi's DialogProgressBG, marked as ours while it runs so the skin draws the corner note."""
+    """Kodi's DialogProgressBG with our mark on its heading, so the skin draws the corner note for this box and no other.
+
+    The mark is a no-break space at the end of the heading (it draws nothing), and the Home property holds the same heading: the skin shows the note only
+    while the box on screen has that very heading. A script that dies takes its box with it (Kodi closes it); the property may stay, but no other add-on's
+    heading equals it."""
+    MARK = '\u00a0'
 
     def __init__(self, real, xbmcgui):
         self._real, self._home = real, xbmcgui.Window(10000)
 
+    def _ours(self, heading):
+        heading = str(heading or '') + self.MARK
+        self._home.setProperty(NOTE, heading)
+        return heading
+
     def create(self, heading, message=''):
-        self._home.setProperty(NOTE, '1')
-        return self._real.create(heading, message)
+        return self._real.create(self._ours(heading), message)
+
+    def update(self, percent=0, heading='', message=''):
+        return self._real.update(percent, self._ours(heading) if heading else '', message)    # Kodi keeps the old heading for an empty one
 
     def close(self):
         self._home.clearProperty(NOTE)

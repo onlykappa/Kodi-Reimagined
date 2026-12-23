@@ -23,6 +23,38 @@ def step_value(value, step, low, high, direction):
     return max(low, min(high, value + direction * step))
 
 
+def text_width(text, size):
+    """About how wide the app's font draws this, in skin pixels. A little too much rather than too little: a card one line too tall is fine, a cut line is not."""
+    return size * sum(0.32 if c in " ilj.,'|!:;ftrI()" else 0.88 if c in 'mwMW@%\u2026' else 0.70 if c.isupper() else 0.60 for c in text)
+
+
+def text_lines(text, width, size):
+    """How many lines the text takes in a box this wide, broken between words as Kodi does."""
+    lines = 0
+    for part in text.replace('[CR]', '\n').split('\n'):
+        used = 0
+        lines += 1
+        for word in part.split():
+            wide = text_width(word, size)
+            if used and used + 0.32 * size + wide > width:
+                lines += 1
+                used = 0
+            used += wide + (0.32 * size if used else 0)
+    return lines
+
+
+CARD_TEXT, NAME_SIZE, LINE_SIZE = 804, 36, 30         # setcontrols.py: the words' width in a question's 900 card, a row's name and its grey line
+ROW_TEXT, SIDE_TEXT = 516, 260                        # a row's words after the tick; the most the grey line gets at the right
+
+
+def choice_look(rows):
+    """(window, side): the grey lines stand at the right of their rows when every one fits there; lines too long for a card 750 wide get the wider one."""
+    lined = [(label, line) for label, line in rows if line]
+    side = bool(lined) and all(text_width(line, LINE_SIZE) <= SIDE_TEXT and text_width(label, NAME_SIZE) * 1.05 <= ROW_TEXT - SIDE_TEXT - 14 for label, line in lined)
+    wide = not side and any(text_width(line, 24) > ROW_TEXT for _, line in lined)
+    return ('IOSChoiceWide.xml' if wide else 'IOSChoice.xml'), side
+
+
 def _dialog(name, cls):
     return cls(name, _path(), 'Default', '1080i')
 
@@ -30,12 +62,15 @@ def _dialog(name, cls):
 def choose(title, rows, current=-1, sub='', several=False, ticked=()):
     import xbmcgui
 
+    window, side = choice_look(rows)
+
     class Choice(xbmcgui.WindowXMLDialog):
         result = None
 
         def onInit(self):
             self.setProperty('sc.title', title)
             self.setProperty('sc.sub', sub)
+            self.setProperty('sc.side', '1' if side else '')
             self.setProperty('sc.mode', 'several' if several else 'one')
             self.marks = set(ticked) if several else ({current} if current >= 0 else set())
             control = self.getControl(LIST)
@@ -66,7 +101,7 @@ def choose(title, rows, current=-1, sub='', several=False, ticked=()):
         def onAction(self, action):
             if action.getId() in BACK_ACTIONS:
                 self.close()
-    dialog = _dialog('IOSChoice.xml', Choice)
+    dialog = _dialog(window, Choice)
     dialog.doModal()
     result = dialog.result
     del dialog
@@ -122,7 +157,7 @@ def ask(title, text, first='Cancel', second='', risky=False):
         result = False
 
         def onInit(self):
-            for key, value in (('sa.title', title), ('sa.text', text), ('sa.b1', first), ('sa.b2', second), ('sa.danger', 'true' if risky else '')):
+            for key, value in (('sa.title', title), ('sa.text', text), ('sa.lines', str(min(max(text_lines(text, CARD_TEXT, LINE_SIZE), 1), 7))), ('sa.b1', first), ('sa.b2', second), ('sa.danger', 'true' if risky else '')):
                 self.setProperty(key, value)
             self.setFocusId(B1 + 10 if second else B1)      # the first (safe) button has the focus
 

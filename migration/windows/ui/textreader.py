@@ -24,8 +24,8 @@ NAME = 'IOSTextReader.xml'
 W, H = hm.W, hm.H
 TEXT, BAR, CLOSE0 = 9781, 9782, 9790
 MAX_LINES, LINE = 12, 43
-CW, PAD_X, PAD_Y = 1396, 56, 48
-CX, RW = (W - CW) // 2, CW - 2 * 56
+CW, PAD_X, PAD_Y = 1396, 58, 50     # 28 and 24 px in, and the 1 px edge
+CX, RW = (W - CW) // 2, CW - 2 * PAD_X
 TEXT_Y = PAD_Y + hm.TITLE_H + 24
 INK = 'FFC7C7CC'
 LINES = 'Window().Property(tr.lines)'
@@ -35,7 +35,7 @@ V = hm.V
 
 
 def card_h(n):
-    return TEXT_Y + n * LINE + 32 + hm.ROW_H + PAD_Y
+    return TEXT_Y + n * LINE + 32 + hm.CLOSE_H + PAD_Y
 
 
 TALLEST = card_h(MAX_LINES)
@@ -54,11 +54,11 @@ def _close(n):
     ident, y = close_id(n), TOP + TEXT_Y + n * LINE + 32
     x = CX + PAD_X
     up = '<onup condition="%s">%d</onup>' % (LONG, BAR)
-    return (hm.row_fill(x, y, RW, hm.ROW_H, True, V(IS_LINES(n) + ' + Control.HasFocus(%d)' % ident)) +
-            hm.row_fill(x, y, RW, hm.ROW_H, False, V(IS_LINES(n) + ' + !Control.HasFocus(%d)' % ident)) +
+    return (hm.row_fill(x, y, RW, hm.CLOSE_H, True, V(IS_LINES(n) + ' + Control.HasFocus(%d)' % ident)) +
+            hm.row_fill(x, y, RW, hm.CLOSE_H, False, V(IS_LINES(n) + ' + !Control.HasFocus(%d)' % ident)) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
-            '%s%s</control>' % (ident, x, y, RW, hm.ROW_H, up, V(IS_LINES(n))) +
-            p.label(x, y, RW, hm.ROW_H, '[B]Close[/B]', hm.ROW_FONT, p.WHITE, 'center', '<aligny>center</aligny><scroll>false</scroll>' + V(IS_LINES(n))))
+            '%s%s</control>' % (ident, x, y, RW, hm.CLOSE_H, up, V(IS_LINES(n))) +
+            p.label(x, y, RW, hm.CLOSE_H, '[B]Close[/B]', hm.ROW_FONT, p.WHITE, 'center', '<aligny>center</aligny><scroll>false</scroll>' + V(IS_LINES(n))))
 
 
 def page():
@@ -79,7 +79,7 @@ def page():
     body = cards + title + text + bar + ''.join(_close(n) for n in shapes)
     moves = ''.join('<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>' % (slide(n), slide(n), IS_LINES(n))
                     for n in shapes if slide(n))
-    dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000')
+    dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', hm.DIM)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows text reader (Version 1.2 board popups-04) -->\n'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><zorder>3</zorder>'
             '<animation effect="fade" start="0" end="100" time="120">WindowOpen</animation><controls>%s<control type="group">%s%s</control></controls></window>\n'

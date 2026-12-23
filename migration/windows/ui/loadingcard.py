@@ -6,7 +6,7 @@ loading.Card (shared bootstrap lib), which stands in for Kodi's DialogProgress: 
 Cancel (9822) has the focus; it and Back set the flag the caller polls (iscanceled).
 
 DialogExtendedProgressBar.xml, screen 4: the small corner note with the same ring ("Preparing · Getting this ready"). Our own background waits keep
-Kodi's background box (it never takes focus) and set Window(home).Property(KodiIOS.Note) while they run (loading.Note); only then is the note drawn,
+Kodi's background box (it never takes focus) and set Window(home).Property(KodiIOS.Note) to its heading (loading.Note); the note is drawn only while the two are the same,
 from the box's own heading (30) and text (31). Every other add-on's background box stays hidden as before (skin_textures.hidden_box). The note
 also stays hidden while an approved loader or sheet is on screen (Advisor ruling 1: never two loaders).
 
@@ -34,7 +34,8 @@ QUIET = ('!String.IsEmpty(Window(home).Property(KodiIOS.SheetHolds))',
          '[!String.IsEmpty(Window(home).Property(KodiIOS.WatchHold)) + !String.IsEmpty(Window(home).Property(KodiIOS.BusyHold))]',
          '!String.IsEmpty(Window(home).Property(IOSOpen.Title))',
          '!String.IsEmpty(Window(home).Property(Addon.Install.Name))')   # the add-on page's own install bar reads the same box (install_progress.py)
-NOTE_SHOWN = '!String.IsEmpty(%s) + ![%s]' % (NOTE, ' | '.join(QUIET))
+# Ours only: the box on screen must carry the very heading loading.Note put in the property. A property left by a script that died matches no other add-on's box.
+NOTE_SHOWN = '!String.IsEmpty(%s) + String.IsEqual(Control.GetLabel(30),%s) + ![%s]' % (NOTE, NOTE, ' | '.join(QUIET))
 MARK = '<!-- Kodi Reimagined Windows: loading note (board popups-03) -->'
 
 # Screen 3: .sheet 520 wide, corner 24, padding 30 20 22; ring 38 (3 px); title 18 px; grey 13 px; bar 260 x 4; Cancel 3 px #8e8e93 edge.
