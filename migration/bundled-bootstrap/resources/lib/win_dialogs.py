@@ -6,7 +6,7 @@
 import os
 
 WINDOW = 'IOSWinConfirm.xml'
-UPPER, LOWER = 9801, 9802
+UPPER, LOWER, THIRD = 9801, 9802, 9803
 BACK_KEYS = (9, 10, 92, 110, 216, 247, 257, 275, 61467, 61448)
 
 
@@ -16,8 +16,9 @@ def size_of(text):
     return 's' if n <= 92 else 'm' if n <= 184 else 'l'
 
 
-def card(heading, body, upper, lower='', start=None):
-    """Show the card. -> 0 for the upper button, 1 for the lower, -1 for Back / Escape. A notice (no lower button) answers 0 for both."""
+def card(heading, body, upper, lower='', start=None, third=''):
+    """Show the card. -> 0 for the upper button, 1 for the lower, 2 for the third, -1 for Back / Escape. A notice (no lower button) answers 0
+    for both; with a third button Back is the third (its Close)."""
     import xbmcgui
     result = {'value': -1}
     two = bool(lower)
@@ -25,7 +26,7 @@ def card(heading, body, upper, lower='', start=None):
 
     class Card(xbmcgui.WindowXMLDialog):
         def onInit(self):
-            for key, value in (('Confirm.title', heading), ('Confirm.body', body), ('Confirm.b1', upper), ('Confirm.b2', lower), ('Confirm.size', size_of(body))):
+            for key, value in (('Confirm.title', heading), ('Confirm.body', body), ('Confirm.b1', upper), ('Confirm.b2', lower), ('Confirm.b3', third), ('Confirm.size', size_of(body))):
                 self.setProperty(key, value or '')
             try:
                 self.setFocusId(first)
@@ -39,10 +40,13 @@ def card(heading, body, upper, lower='', start=None):
             elif control == LOWER:
                 result['value'] = 1
                 self.close()
+            elif control == THIRD:
+                result['value'] = 2
+                self.close()
 
         def onAction(self, action):
             if action.getId() in BACK_KEYS:
-                result['value'] = 1 if two else 0
+                result['value'] = 2 if third else (1 if two else 0)
                 self.close()
 
     import xbmcaddon
@@ -82,6 +86,15 @@ class Dialog(object):
         except Exception:
             _log('retry')
             return False
+
+
+def stream_failed(no_sources):
+    """Board popups-06 (owner 2026-12-23): -> 'another' (Try another version), 'again' (Try again) or '' (Close, Back). Raises when the card
+    cannot open, so the caller shows Kodi's box."""
+    if no_sources:
+        return {0: 'again'}.get(card('No sources found', 'Nothing matched this title right now. Try again later.', 'Try again', 'Close', start=0), '')
+    return {0: 'another', 1: 'again'}.get(card('Stream failed', 'This version could not be opened. Try another one.', 'Try another version', 'Try again',
+                                               start=0, third='Close'), '')
 
 
 def paused(dialog):

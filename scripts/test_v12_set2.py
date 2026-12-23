@@ -1804,6 +1804,93 @@ class FilePicker(unittest.TestCase):
         self.assertIn('filepicker.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
+class StreamFailed(unittest.TestCase):
+    """1.2 board popups-06 (owner 2026-12-23): the two stream messages are the approved card, with Try another version / Try again / Close."""
+
+    def setUp(self):
+        self.sheet = load('v12_confirmsheet', 'migration/windows/ui/confirmsheet.py')
+        import win_dialogs
+        self.wd = win_dialogs
+
+    def test_the_card_has_a_third_pill_in_the_same_style(self):
+        root = ET.fromstring(self.sheet.window().split('\n', 2)[2])
+        three = [g for g in root.iter('control') if g.get('type') == 'group' and '!String.IsEmpty(Window.Property(Confirm.b3))' in (g.findtext('visible') or '')]
+        self.assertEqual(len(three), 3)                                     # s, m, l
+        for group in three:
+            pills = {c.get('id'): (c.findtext('onup'), c.findtext('ondown')) for c in group.iter('control') if c.get('type') == 'button'}
+            self.assertEqual(pills, {'9801': ('9803', '9802'), '9802': ('9801', '9803'), '9803': ('9802', '9801')})
+        two = [g for g in root.iter('control') if g.get('type') == 'group' and '!String.IsEmpty(Window.Property(Confirm.b2))' in (g.findtext('visible') or '')
+               and ' + String.IsEmpty(Window.Property(Confirm.b3))' in g.findtext('visible')]
+        self.assertEqual(len(two), 3)                                       # the yes/no cards never show with a third pill
+
+    def test_the_words_and_answers(self):
+        seen = []
+        real = self.wd.card
+        try:
+            for picked, no_sources, want in ((0, False, 'another'), (1, False, 'again'), (2, False, ''), (-1, False, ''), (0, True, 'again'), (1, True, '')):
+                self.wd.card = lambda *a, **k: (seen.append((a, k)), picked)[1]
+                self.assertEqual(self.wd.stream_failed(no_sources), want)
+        finally:
+            self.wd.card = real
+        self.assertEqual(seen[0], (('Stream failed', 'This version could not be opened. Try another one.', 'Try another version', 'Try again'), {'start': 0, 'third': 'Close'}))
+        self.assertEqual(seen[-1], (('No sources found', 'Nothing matched this title right now. Try again later.', 'Try again', 'Close'), {'start': 0}))
+
+    def run_watch(self, answers, outcomes, windows=True):
+        """outcomes: what each search gives ('pick' / None / 'boom'); dispatch fails while 'bad' is listed for it."""
+        import base64
+        import json
+        calls, oks = [], []
+
+        class Canceled(Exception):
+            pass
+        searches = list(outcomes)
+
+        def resolved(*a):
+            calls.append('search')
+            got = searches.pop(0)
+            if got == 'boom':
+                raise RuntimeError('x')
+            return {'n': len(calls)} if got else None
+
+        def dispatch(selected):
+            calls.append('play')
+            if calls.count('play') == 1 and 'bad' in outcomes:
+                raise RuntimeError('y')
+        hooks = types.SimpleNamespace(_resolved=resolved, dispatch=dispatch, broker=lambda: types.SimpleNamespace(Canceled=Canceled))
+        mods = {'xbmc': types.SimpleNamespace(log=lambda *a: None, LOGWARNING=2), 'xbmcgui': types.SimpleNamespace(Dialog=lambda: types.SimpleNamespace(ok=lambda h, m: oks.append(m))),
+                'source_match': types.SimpleNamespace(expected=lambda *a, **k: {}), 'umbrella_picker': types.SimpleNamespace(load=lambda: None),
+                'provider_fallback_hooks': hooks, 'win_dialogs': types.SimpleNamespace(stream_failed=lambda no: answers.pop(0))}
+        saved = {k: sys.modules.get(k) for k in mods}
+        sys.modules.update(mods)
+        try:
+            watch = load('v12_source_watch', 'migration/bundled-bootstrap/source_watch.py')
+            watch.os = types.SimpleNamespace(name='nt' if windows else 'posix')
+            argv = sys.argv
+            sys.argv = ['x', base64.urlsafe_b64encode(json.dumps({'kind': 'movie', 'title': 'Movie name', 'tmdb': 1}).encode()).decode()]
+            try:
+                watch.run()
+            finally:
+                sys.argv = argv
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+        return calls, oks
+
+    def test_try_again_and_another_version(self):
+        self.assertEqual(self.run_watch(['again'], ['pick', 'bad'])[0], ['search', 'play', 'play'])                 # the same version once more
+        self.assertEqual(self.run_watch(['another'], ['pick', 'pick', 'bad'])[0], ['search', 'play', 'search', 'play'])   # the versions again
+        self.assertEqual(self.run_watch([''], ['pick', 'bad'])[0], ['search', 'play'])                               # Close
+        self.assertEqual(self.run_watch(['again', ''], [None, None])[0], ['search', 'search'])                      # nothing to play: Try again, then Close
+        self.assertEqual(self.run_watch(['again'], ['boom', 'pick'])[0], ['search', 'search', 'play'])              # no version yet: search again
+
+    def test_the_phone_keeps_kodis_box(self):
+        self.assertEqual(self.run_watch([], [None], windows=False), (['search'], ['No matching sources were found. Try again later.']))
+        self.assertEqual(self.run_watch([], ['boom'], windows=False), (['search'], ['This source could not be opened. Try another version.']))
+
+
 class ReimaginedOnWindows(unittest.TestCase):
     """1.2 board 12 (owner 2026-12-23): no AI Upscale row on the PC, upscaling kept off; the phone is unchanged."""
 
