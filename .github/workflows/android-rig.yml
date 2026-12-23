@@ -29,6 +29,7 @@ jobs:
     name: ${{ matrix.name }}
     env:
       ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd      # avdmanager and the emulator otherwise look in different folders on this runner
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -47,11 +48,21 @@ jobs:
           image="system-images;android-${{ matrix.api }};google_apis;${{ matrix.image }}"
           (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
           "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n rig -k "$image" -d pixel_5 --force
           nohup "$ANDROID_HOME/emulator/emulator" -avd rig -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.txt 2>&1 &
-          timeout 420 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          emulator=$!
+          for i in $(seq 1 150); do
+            [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            kill -0 $emulator || break
+            sleep 2
+          done
+          echo "The emulator did not boot:"; tail -40 emulator.txt; exit 1
       - name: Kodi
         run: python3 -B scripts/android_rig.py run ${{ matrix.abi }} ${{ matrix.flags }} --source base
+      - name: Kodi log (errors, and what it says about the screen)
+        if: always()
+        run: grep -aE "resolution|error|CAndroidUtils" rig/evidence/kodi.log | head -60 || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
