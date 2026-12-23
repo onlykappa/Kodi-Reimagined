@@ -34,7 +34,7 @@ ACTION_W = 300
 def _ring(ident, x, y, w, h, radius=24, inner='FF1C1C1E', rim='FFFFFFFF'):
     """The d-pad focus of a row or link: a white outline with the card colour inside, drawn only while control `ident` has focus (it sits under the row's own words)."""
     focus = '<visible>Control.HasFocus(%d)</visible>' % ident
-    return p.surface(x + 2, y + 2, w - 4, h - 4, 'round_s.png', rim, radius, focus) + p.surface(x + 6, y + 6, w - 12, h - 12, 'round_s.png', inner, max(radius - 4, 4), focus)
+    return p.surface(x + 2, y + 2, w - 4, h - 4, 'round_s.png', rim, 26, focus) + p.surface(x + 5, y + 5, w - 10, h - 10, 'round_s.png', inner, 26, focus)
 
 
 def _halo(ident, x, y, w, h):
@@ -149,7 +149,7 @@ def picker():
     for n, (key, name, pc_line, _phone, _action) in enumerate(firstrun.PICK_SERVICES):
         y = CARD_T + n * PICK_ROW
         focus = '<visible>Control.HasFocus(%d)</visible>' % (shared.PICK_BASE + n)
-        body += p.surface(inner_l + 3, y + 3, inner_w - 6, PICK_ROW - 6, 'round_s.png', 'FF0A84FF', 26, focus) + p.surface(inner_l + 6, y + 6, inner_w - 12, PICK_ROW - 12, 'round_s.png', 'FF3A3A3C', 23, focus)
+        body += p.surface(inner_l + 3, y + 3, inner_w - 6, PICK_ROW - 6, 'round_s.png', 'FF0A84FF', 26, focus) + p.surface(inner_l + 6, y + 6, inner_w - 12, PICK_ROW - 12, 'round_s.png', 'FF3A3A3C', 26, focus)
         if n:
             body += p.image(inner_l + 28, y, inner_w - 56, 2, p.MEDIA + 'white.png', '1FEBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % (shared.PICK_BASE + n))
         body += shared.service_tile(p, key, inner_l + 24, y + (PICK_ROW - PICK_TILE) // 2, PICK_TILE, 16)
@@ -192,7 +192,7 @@ def watch_history():
     for n, (name, logo, glyph) in enumerate(rows):
         y = card_t + n * PICK_ROW
         focus = '<visible>Control.HasFocus(%d)</visible>' % (WATCH_BASE + n)
-        body += p.surface(inner_l + 3, y + 3, inner_w - 6, PICK_ROW - 6, 'round_s.png', 'FF0A84FF', 26, focus) + p.surface(inner_l + 6, y + 6, inner_w - 12, PICK_ROW - 12, 'round_s.png', 'FF3A3A3C', 23, focus)
+        body += p.surface(inner_l + 3, y + 3, inner_w - 6, PICK_ROW - 6, 'round_s.png', 'FF0A84FF', 26, focus) + p.surface(inner_l + 6, y + 6, inner_w - 12, PICK_ROW - 12, 'round_s.png', 'FF3A3A3C', 26, focus)
         if n:
             body += p.image(inner_l + 28, y, inner_w - 56, 2, p.MEDIA + 'white.png', '1FEBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % (WATCH_BASE + n))
         tx, ty = inner_l + 24, y + (PICK_ROW - PICK_TILE) // 2

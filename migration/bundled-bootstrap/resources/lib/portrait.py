@@ -604,7 +604,8 @@ def nav_button(id,x,y,glyph,actions,extra='',visible='',glyph_size=NAV_GLYPH):
  return ('<control type="group"><left>%s</left><top>%s</top><width>108</width><height>108</height>%s'%(x,y,'<visible>%s</visible>'%visible if visible else '')+
   '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height>'
   '<texturefocus /><texturenofocus />%s%s</control>'%(id,c-NAV_TOUCH//2,c-NAV_TOUCH//2,NAV_TOUCH,NAV_TOUCH,clicks,extra)+
-  icon(c-glyph_size//2,c-glyph_size//2,glyph_size,glyph,WHITE,dim)+'</control>')
+  icon(c-glyph_size//2,c-glyph_size//2,glyph_size,glyph,WHITE,'<visible>!Control.HasFocus(%d)</visible>'%id)+
+  icon(c-glyph_size//2,c-glyph_size//2,glyph_size,glyph,'FF0A84FF','<visible>Control.HasFocus(%d)</visible>'%id)+'</control>')      # focused (d-pad or tap): the glyph turns blue (owner 2026-12-22)
 
 NOTICES='RunScript(service.kodi.ios.bootstrap,notifications)'
 SETTINGS='ActivateWindow(settings)'
