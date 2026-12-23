@@ -12,7 +12,8 @@ repository flow (zip with the unknown-sources card, repository, categories, depe
 
 The dummy add-ons:
   plugin.video.fake.dialogs  a video add-on whose list items open select, multiselect, yes/no (three buttons too), OK, progress (cancellable), text viewer, file browser,
-                             numeric entry, a toast and a context menu; it also has a second page with its own window (a WindowXML with Back).
+                             numeric entry, a toast and a context menu; its own window (Back closes it); and Films and shows: a film with every fact, a show with
+                             a season and four episodes, and an item with only a title (they play a plain blue clip made here).
   plugin.video.fake.legacy   its settings in the legacy format (resources/settings.xml with <setting id= type=>).
   plugin.video.fake.v2       its settings in the v2 format (version="1": sections, categories, groups).
   script.module.fake.lib     a library the first one depends on (from this same repository).
@@ -53,10 +54,54 @@ def menu():
                           ('Enter text', 'text_in'), ('A toast', 'toast'), ('Its own window', 'window')):
         link(label, action)
     link('A sub list', 'sub', True)
+    link('Films and shows', 'films', True)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
+ART = 'special://home/addons/plugin.video.fake.dialogs/icon.png'
+CLIP = 'special://home/addons/plugin.video.fake.dialogs/resources/clip.avi'
+
+
+def title(label, action, kind='', folder=False, **facts):
+    """An item the way a real add-on gives one. Without kind: a label and nothing else."""
+    item = xbmcgui.ListItem(label)
+    if kind:
+        tag = item.getVideoInfoTag()
+        tag.setMediaType(kind)
+        for name, value in facts.items():
+            getattr(tag, 'set' + name)(value)
+        item.setArt({'poster': ART, 'thumb': ART, 'fanart': ART})
+    if not folder:
+        item.setProperty('IsPlayable', 'true')
+    xbmcplugin.addDirectoryItem(HANDLE, '%s?action=%s' % (BASE, action), item, folder)
+
+
+def films():
+    title('Fake film', 'play', 'movie', Title='Fake film', Year=2024, Plot='A made-up film for testing the page about a title.', Genres=['Drama', 'Test'], Rating=7.4,
+          Duration=5400, Mpaa='PG', Directors=['Test Director'], Cast=[xbmc.Actor('Test Actor', 'The lead', 1, ''), xbmc.Actor('Second Actor', 'A friend', 2, '')])
+    title('Fake show', 'show', 'tvshow', True, Title='Fake show', TvShowTitle='Fake show', Year=2023, Plot='A made-up show with one season.', Genres=['Comedy'])
+    title('Only a title', 'play')
+    xbmcplugin.setContent(HANDLE, 'videos')
+
+
+def show(action):
+    if action == 'show':
+        title('Season 1', 'season', 'season', True, Title='Season 1', TvShowTitle='Fake show', Season=1)
+        xbmcplugin.setContent(HANDLE, 'seasons')
+    else:
+        for n in range(1, 5):
+            title('Episode %d' % n, 'play', 'episode', Title='Episode %d' % n, TvShowTitle='Fake show', Season=1, Episode=n, Plot='What happens in episode %d.' % n)
+        xbmcplugin.setContent(HANDLE, 'episodes')
+
+
 def run(action):
+    if action == 'play':
+        xbmcplugin.setResolvedUrl(HANDLE, True, xbmcgui.ListItem(path=CLIP))
+        return
+    if action in ('films', 'show', 'season'):
+        films() if action == 'films' else show(action)
+        xbmcplugin.endOfDirectory(HANDLE)
+        return
     if action == 'select':
         DIALOG.select('Pick a colour', ['Red', 'Green', 'Blue', 'A very long choice that does not fit on one line of the list at all, to see how it is cut'])
     elif action == 'multi':
@@ -173,10 +218,25 @@ LIB = '''"""A library for the dummy add-ons."""
 VALUE = 1
 '''
 
+def clip() -> bytes:
+    """Ten seconds of plain blue as an uncompressed AVI, made here, so Play has something of its own to play."""
+    import struct
+    wide, high, rate, count = 64, 36, 5, 50
+    frame = bytes((160, 60, 20)) * (wide * high)
+    chunk = lambda tag, data: tag + struct.pack('<I', len(data)) + data + b'\0' * (len(data) % 2)
+    head = struct.pack('<14I', 1000000 // rate, len(frame) * rate, 0, 0x10, count, 0, 1, len(frame), wide, high, 0, 0, 0, 0)
+    stream = b'vids' + b'\0' * 4 + struct.pack('<IHHIIIIIIII4H', 0, 0, 0, 0, 1, rate, 0, count, len(frame), 0xFFFFFFFF, 0, 0, 0, wide, high)
+    look = struct.pack('<IiiHHIIiiII', 40, wide, high, 1, 24, 0, len(frame), 0, 0, 0, 0)
+    frames = chunk(b'00db', frame) * count
+    index = b''.join(b'00db' + struct.pack('<III', 0x10, 4 + n * (len(frame) + 8), len(frame)) for n in range(count))
+    lists = chunk(b'LIST', b'hdrl' + chunk(b'avih', head) + chunk(b'LIST', b'strl' + chunk(b'strh', stream) + chunk(b'strf', look))) + chunk(b'LIST', b'movi' + frames) + chunk(b'idx1', index)
+    return chunk(b'RIFF', b'AVI ' + lists)
+
+
 SPECS = (
     # id, name, kind, requires, files
     ('script.module.fake.lib', 'Fake library', 'xbmc.python.module', (), {'lib/fakelib.py': LIB}, 'A library the dummy add-ons use.'),
-    ('plugin.video.fake.dialogs', 'Fake dialogs', 'xbmc.python.pluginsource', ('script.module.fake.lib',), {'default.py': DIALOGS},
+    ('plugin.video.fake.dialogs', 'Fake dialogs', 'xbmc.python.pluginsource', ('script.module.fake.lib',), {'default.py': DIALOGS, 'resources/clip.avi': clip()},
      'Opens every standard Kodi dialog, to see how they look.'),
     ('plugin.video.fake.legacy', 'Fake legacy settings', 'xbmc.python.pluginsource', (), {'default.py': DIALOGS, 'resources/settings.xml': LEGACY_SETTINGS,
                                                                                     'clear.py': 'import xbmcgui\nxbmcgui.Dialog().ok("Clear", "Cleared.")\n'},

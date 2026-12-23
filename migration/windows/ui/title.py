@@ -4,8 +4,13 @@ Replaces Fuse's stock Video info dialog in this skin copy only. Keeps the shared
 Episodes (shows) 9010, Close 9001, and the Info Page rows are the lists 5101+ filled from the shared
 Portrait_Info_* variables (copied into a Windows include, because landscape does not read the portrait includes).
 Reuses portrait.py tokens and helpers and home.py's desktop fonts. No new colour, radius or button style.
+
+An item of an OUTSIDE add-on (Version 1.2: not the library, not an add-on the app ships) gets the same page with its own controls, shown on $EXP[Windows_Outside]:
+only what works for it. Its ids: Play 8201, Episodes 8202, Open 8203, Favourite 8204, cast 50 (Kodi fills that list from the item itself). None of them is 8: Kodi's own
+code also acts on a press of 8. Every other control on the page is hidden for it, and all of these are hidden for our own titles.
 """
 from pathlib import Path
+import importlib.util
 import sys
 import xml.etree.ElementTree as ET
 
@@ -34,6 +39,32 @@ FAVOURITE = ('RunScript(service.kodi.windows.bootstrap,favourite,kind=media,titl
              'path=$ESCINFO[ListItem.FileNameAndPath],thumb=$ESCINFO[ListItem.Art(poster)])')
 PERSON = 210         # the movie page's round cast and crew portraits
 MOVIE_VIDEO = (344, 194)
+# ---- outside add-ons
+_spec = importlib.util.spec_from_file_location('windows_addon_browse', str(HERE.parent / 'service.kodi.windows.bootstrap/addon_browse.py'))
+_browse = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_browse)
+OWN = _browse.OWN                       # every add-on the app ships that can list folders: one list for the browsing pages and this page
+EXPRESSION = 'Windows_Outside'
+OUT = '$EXP[%s]' % EXPRESSION
+PLAY_OUT, EPISODES_OUT, OPEN_OUT, STAR_OUT, CAST_OUT = 8201, 8202, 8203, 8204, 50
+OUT_BUTTONS = (PLAY_OUT, EPISODES_OUT, OPEN_OUT, STAR_OUT)
+SEASONED = '[String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,season)]'
+# The add-on said this entry is not a video but something it runs itself (its own source list, a message): Kodi runs such an entry on a click, so Play does too.
+RUNS = ('!ListItem.IsFolder + String.StartsWith(ListItem.FileNameAndPath,plugin://) + [String.IsEmpty(ListItem.Property(IsPlayable)) | '
+        'String.IsEqual(ListItem.Property(IsPlayable),false) | String.IsEqual(ListItem.Property(IsPlayable),0)]')
+CLOSE_PAGE = 'Dialog.Close(movieinformation)'
+SHOWN = {PLAY_OUT: '!ListItem.IsFolder', EPISODES_OUT: 'ListItem.IsFolder + ' + SEASONED, OPEN_OUT: 'ListItem.IsFolder + !' + SEASONED, STAR_OUT: '[ListItem.IsFolder | ![%s]]' % RUNS}
+
+
+def outside_expression():
+    """True for an item of an add-on the app does not ship. The item's own address decides, wherever it is shown; an add-on that lists plain web addresses is known by the
+    folder the page was opened from. A library title (it has a database id) is always ours, whatever file it points at."""
+    ours = ' | '.join('String.StartsWith(ListItem.FolderPath,plugin://%s/)' % name for name in OWN)
+    listed = ' | '.join('String.IsEqual(Container.PluginName,%s)' % name for name in OWN)
+    plugin = 'String.StartsWith(ListItem.FolderPath,plugin://)'
+    return ('String.IsEmpty(ListItem.DBID) + [[%s + ![%s]] | [!%s + !String.IsEmpty(ListItem.FolderPath) + !String.IsEmpty(Container.PluginName) + ![%s]]]' % (plugin, ours, plugin, listed))
+
+
 SHOW_PAGE = 'ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)'
 DOWNLOAD = ('RunScript(service.kodi.ios.bootstrap,download,kind=movie,tmdb=$INFO[ListItem.UniqueID(tmdb)],'
             'title=$ESCINFO[ListItem.Title],year=$INFO[ListItem.Year],path=$ESCINFO[ListItem.FolderPath])')   # the right-click menu's Download row (bundled download.py)
@@ -42,6 +73,81 @@ DOWNLOAD = ('RunScript(service.kodi.ios.bootstrap,download,kind=movie,tmdb=$INFO
 def meta():
     green = '[COLOR %s]$INFO[ListItem.Rating,★ ,  ][/COLOR]' % p.GREEN
     return green + '$INFO[ListItem.Year]$INFO[ListItem.Genre,  ·  ]$INFO[ListItem.Duration(mins),  ·  ,m]$INFO[ListItem.MPAA,  ·  ]'
+
+
+def outside_play():
+    """The add-on's own entry, exactly as Kodi would start it: played, or run when the add-on said it is not a video. The page closes behind it, as Kodi's own Play does."""
+    return [('![%s]' % RUNS, 'PlayMedia($ESCINFO[ListItem.FileNameAndPath])'), (RUNS, 'RunPlugin($ESCINFO[ListItem.FileNameAndPath])'), ('', CLOSE_PAGE)]
+
+
+def outside_open():
+    """The add-on's own list. Inside the Videos window Container.Update keeps the list we came from in the history, so Back returns to the same row (ActivateWindow on the
+    window that is already open would drop it); from any other window (a favourite on Home) the Videos window opens on it and Back leaves it again."""
+    videos = 'Window.IsActive(videos)'
+    return [(videos, 'Container.Update($ESCINFO[ListItem.FolderPath])'), ('!' + videos, SHOW_PAGE), ('', CLOSE_PAGE)]
+
+
+def outside_star():
+    """Kodi's favourite of the entry: a folder opens, a video plays. An entry the add-on runs itself cannot be a favourite that plays, so it has no star (SHOWN)."""
+    call = 'RunScript(service.kodi.windows.bootstrap,favourite,%stitle=$ESCVAR[Windows_Outside_Title],path=$ESCINFO[%s],thumb=$ESCVAR[Windows_Outside_Thumb])'
+    return [('ListItem.IsFolder', call % ('', 'ListItem.FolderPath')), ('!ListItem.IsFolder', call % ('kind=media,', 'ListItem.FileNameAndPath'))]
+
+
+def clicks(xml, ident, actions):
+    """The shared button helpers take one action: give the button its conditional ones."""
+    one = '<onclick>%d</onclick>' % ident
+    if xml.count(one) != 1:
+        raise ValueError('button %d' % ident)
+    return xml.replace(one, ''.join('<onclick%s>%s</onclick>' % (' condition="%s"' % p.e(c) if c else '', p.e(a)) for c, a in actions))
+
+
+def outside_first():
+    """From the cast or Close back to the one main button this item has."""
+    return ''.join('<onup condition="%s + %s">%d</onup>' % (OUT, SHOWN[i], i) for i in (PLAY_OUT, EPISODES_OUT, OPEN_OUT))
+
+
+def outside_actions():
+    extra = lambda ident: '<onup>9001</onup><ondown condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</ondown><visible>%s</visible>' % (CAST_OUT, CAST_OUT, SHOWN[ident])
+    buttons = clicks(home.button(PLAY_OUT, 0, 0, 240, 'Play', str(PLAY_OUT), True, extra(PLAY_OUT), glyph=p.MEDIA + 'play.png'), PLAY_OUT, outside_play())
+    buttons += clicks(home.button(EPISODES_OUT, 0, 0, 300, 'Episodes', str(EPISODES_OUT), True, extra(EPISODES_OUT), glyph='tv.png'), EPISODES_OUT, outside_open())
+    buttons += clicks(home.button(OPEN_OUT, 0, 0, 240, 'Open', str(OPEN_OUT), True, extra(OPEN_OUT), glyph='folder.png'), OPEN_OUT, outside_open())
+    buttons += clicks(p.circle_button(STAR_OUT, 0, 0, 72, 'star.png', str(STAR_OUT), extra(STAR_OUT)).replace('p_btn', 'wd_button'), STAR_OUT, outside_star())
+    return ('<control type="grouplist"><left>%d</left><width>900</width><height>72</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
+            '<visible>%s</visible>%s</control>' % (LEFT, OUT, buttons))
+
+
+def outside_text():
+    """The lines that name the item: its label when the add-on gave no title, the show an episode belongs to, and the facts there are (nothing for a missing one)."""
+    show = 'String.IsEmpty(ListItem.TVShowTitle)'
+    return ('<control type="textbox"><left>%d</left><width>%d</width><height max="330">auto</height><font>wd_title</font><textcolor>%s</textcolor><label>$INFO[ListItem.Label]</label>'
+            '<visible>%s + String.IsEmpty(ListItem.Title) + String.IsEmpty(ListItem.Art(clearlogo))</visible></control>' % (LEFT, COLUMN, p.WHITE, OUT) +
+            home.label(LEFT, 0, COLUMN, 40, '$INFO[ListItem.TVShowTitle]$INFO[ListItem.Season,  ·  S]$INFO[ListItem.Episode, E]', 'wd_body', p.WHITE,
+                       '<visible>%s + !%s + [String.IsEqual(ListItem.DBType,season) | String.IsEqual(ListItem.DBType,episode)]</visible>' % (OUT, show)) +
+            home.label(LEFT, 0, COLUMN, 40, ''.join('$VAR[Windows_Outside_%s]' % name for name, _, _, _ in FACTS), 'wd_body', p.GREY,
+                       '<visible>%s + [%s]</visible>' % (OUT, ' | '.join('!String.IsEmpty(%s)' % info for _, info, _, _ in FACTS))))
+
+
+FACTS = (('Rating', 'ListItem.Rating', '[COLOR %s]★ ' % p.GREEN, '[/COLOR]'), ('Year', 'ListItem.Year', '', ''), ('Genre', 'ListItem.Genre', '', ''),
+         ('Length', 'ListItem.Duration(mins)', '', 'm'), ('Mpaa', 'ListItem.MPAA', '', ''))
+
+
+def outside_art():
+    """Poster at the right for every kind of item; the entry's own picture when it has no poster; nothing at all (no empty box) when it has neither. The page darkens for the cast."""
+    focus = 'Control.HasFocus(%d)' % CAST_OUT
+    fade = '<animation effect="fade" start="100" end="0" time="200" condition="%s">Conditional</animation>' % focus
+    poster = p.image(1380, 150, 392, 588, '$INFO[ListItem.Art(poster)]', p.WHITE, '<visible>%s + !String.IsEmpty(ListItem.Art(poster))</visible>%s' % (OUT, fade),
+                     '>scale', p.MEDIA + 'poster_mask.png', background=True)
+    thumb = 'ListItem.Art(thumb)'
+    poster += p.image(1132, 150, 640, 360, '$INFO[%s]' % thumb, p.WHITE,
+                      '<visible>%s + String.IsEmpty(ListItem.Art(poster)) + !String.IsEmpty(%s) + !String.StartsWith(%s,Default)</visible>%s' % (OUT, thumb, thumb, fade),
+                      ' align="right" aligny="top">keep', background=True)
+    return poster + p.image(0, 0, W, H, p.MEDIA + 'white.png', 'D9000000', '<visible>%s + %s</visible>' % (OUT, focus))
+
+
+def outside_cast():
+    """The cast the add-on itself gave (Kodi fills list 50), drawn like the movie page's Starring row; no row when it gave none. Nothing is looked up anywhere."""
+    xml = row(0, 'cast', 'Starring', False, outside_first(), '', movie=True, ident=CAST_OUT, where=OUT)
+    return xml.replace('<content target="videos">$VAR[Portrait_Info_cast]</content>', '')
 
 
 def row(n, key, title, landscape, up='', down='', movie=False, ident=None, source=None, where=None):
@@ -118,12 +224,15 @@ def chips():
     return '<control type="group"><height>44</height><visible>%s</visible>%s%s</control>' % (shown, resolution, hdr)
 
 
-def info_xml(original=''):
+def info_xml(original='', outside=True):
+    """The page. outside=False leaves out everything for outside add-ons: the page as our own titles have it (the tests compare the two)."""
+    own = (lambda cond: '%s + !%s' % (cond, OUT)) if outside else (lambda cond: cond)
+    only_own = '<visible>!%s</visible>' % OUT if outside else ''
     # The column is a vertical grouplist, which does not walk down to a row list by itself (rig, review 2026-12-10: Down from Play did nothing, the
     # cast row could not be reached from the keyboard), so every row names the row above and below it, and Play / Episodes name the first row.
     ids = [p.INFO_ID + n for n in range(len(p.INFO_ROWS))]
     back = '<onup condition="String.IsEqual(ListItem.DBType,tvshow)">9010</onup><onup>8</onup>'   # a show has Episodes where a movie has Play
-    rows = ''.join(row(n, key, title, land, _toward('onup', ids[:n][::-1], back), _toward('ondown', ids[n + 1:], 0))
+    rows = ''.join(row(n, key, title, land, _toward('onup', ids[:n][::-1], back), _toward('ondown', ids[n + 1:], 0), where=own(NOT_MOVIE))
                    for n, (key, title, _, _, _, land) in enumerate(p.INFO_ROWS))
     first = _toward('ondown', ids, 0)
     # The movie page (approved board 2 and 3, 2026-12-11): its own rows, the same Info Page content. A movie goes Up from a row to the one above it, or to Play.
@@ -131,7 +240,7 @@ def info_xml(original=''):
     movie_ids = [MOVIE_ID + n for n, _ in movie_rows]
     rows += ''.join(row(n, key, title, land,
                         ''.join('<onup condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</onup>' % (i, i) for i in movie_ids[:k][::-1]) + '<onup>8</onup>',
-                        ''.join('<ondown condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</ondown>' % (i, i) for i in movie_ids[k + 1:]), movie=True)
+                        ''.join('<ondown condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</ondown>' % (i, i) for i in movie_ids[k + 1:]), movie=True, where=own(MOVIE))
                     for k, (n, (key, title, _, _, _, land)) in enumerate(movie_rows))
     movie_first = _first(movie_ids)
     art = p.image(0, 0, W, H, '$INFO[ListItem.Art(fanart)]', p.WHITE, '', '>scale', background=True)
@@ -142,13 +251,13 @@ def info_xml(original=''):
     # The poster and the bright art belong to the top of the page: once the focus is in a row below, the art darkens and the poster leaves (board 3 has neither).
     top = '[Control.HasFocus(8) | Control.HasFocus(9001) | Control.HasFocus(8101) | Control.HasFocus(8102) | Control.HasFocus(8103) | Control.HasFocus(8104)]'
     fade_out = '<animation effect="fade" start="100" end="0" time="200" condition="!%s">Conditional</animation>' % top
-    poster = p.image(1380, 150, 392, 588, '$INFO[ListItem.Art(poster)]', p.WHITE, '<visible>%s</visible>%s' % (MOVIE, fade_out),
+    poster = p.image(1380, 150, 392, 588, '$INFO[ListItem.Art(poster)]', p.WHITE, '<visible>%s</visible>%s' % (own(MOVIE), fade_out),
                      '>scale', p.MEDIA + 'poster_mask.png', background=True)
     below = ' | '.join('Control.HasFocus(%d)' % i for i in movie_ids)
     dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', 'D9000000',
                   '<visible>%s + [%s]</visible>' % (MOVIE, below))
-    poster += dim
-    close = p.circle_button(9001, LEFT, 26, 72, 'xmark.png', 'Close', '<ondown>8</ondown>').replace('p_btn', 'wd_button')
+    poster += dim + (outside_art() if outside else '')
+    close = p.circle_button(9001, LEFT, 26, 72, 'xmark.png', 'Close', (outside_first().replace('onup', 'ondown') if outside else '') + '<ondown>8</ondown>').replace('p_btn', 'wd_button')
     # One vertical list: a long title or plot pushes the controls below it down instead of overlapping them, and the
     # whole column scrolls with the wheel. Kodi sizes a textbox with <height>auto</height>.
     auto = lambda ident, font, colour, text, visible='', maximum='': (
@@ -157,8 +266,8 @@ def info_xml(original=''):
     logo = ('<control type="image"><left>%d</left><width>760</width><height>200</height>'
             '<aspectratio aligny="bottom" align="left">keep</aspectratio><texture>$INFO[ListItem.Art(clearlogo)]</texture>'
             '<visible>!String.IsEmpty(ListItem.Art(clearlogo))</visible></control>' % LEFT)
-    title = auto('', 'wd_title', p.WHITE, '$INFO[ListItem.Title]', '<visible>String.IsEmpty(ListItem.Art(clearlogo))</visible>', ' max="330"')
-    meta_line = home.label(LEFT, 0, COLUMN, 40, meta(), 'wd_body', p.GREY)
+    title = auto('', 'wd_title', p.WHITE, '$INFO[ListItem.Title]', '<visible>String.IsEmpty(ListItem.Art(clearlogo))%s</visible>' % (' + ![%s + String.IsEmpty(ListItem.Title)]' % OUT if outside else ''), ' max="330"')
+    meta_line = home.label(LEFT, 0, COLUMN, 40, meta(), 'wd_body', p.GREY, only_own) + (outside_text() if outside else '')
     # Home's capsule, same sizes: one primary action per view.
     up = '<onup>9001</onup>'
     play = home.button(8, 0, 0, 240, 'Play', 'PlayMedia($ESCINFO[ListItem.FileNameAndPath])', True, up + first + movie_first, glyph=p.MEDIA + 'play.png')
@@ -176,11 +285,15 @@ def info_xml(original=''):
     # onload cannot do it: the item is not set yet then). Focus lands on Episodes, so its focus is the hand-off.
     episodes = home.button(9010, LEFT, 0, 300, 'Episodes', SHOW_PAGE, True, up + first + '<onfocus>%s</onfocus>' % SHOW_PAGE, glyph='tv.png')
     actions = ('<control type="grouplist"><left>%d</left><width>%d</width><height>72</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
-               '<visible>!String.IsEqual(ListItem.DBType,tvshow)</visible>%s%s%s%s%s</control>'
-               '<control type="group"><height>72</height><visible>String.IsEqual(ListItem.DBType,tvshow)</visible>%s</control>') % (
-                   LEFT, 900, play, download, watched, favourite, more, episodes)
-    plot = auto(' id="4"', 'wd_body', p.GREY, '$INFO[ListItem.Plot]')
-    director = home.label(LEFT, 0, COLUMN, 40, '$INFO[ListItem.Director,Director: ]', 'wd_caption', p.GREY, '<visible>%s</visible>' % NOT_MOVIE)
+               '<visible>%s</visible>%s%s%s%s%s</control>'
+               '<control type="group"><height>72</height><visible>%s</visible>%s</control>') % (
+                   LEFT, 900, own('!String.IsEqual(ListItem.DBType,tvshow)'), play, download, watched, favourite, more, own('String.IsEqual(ListItem.DBType,tvshow)'), episodes)
+    if outside:
+        actions += outside_actions()
+    plot = auto(' id="4"', 'wd_body', p.GREY, '$INFO[ListItem.Plot]', '<visible>![%s + String.IsEmpty(ListItem.Plot)]</visible>' % OUT if outside else '')
+    director = home.label(LEFT, 0, COLUMN, 40, '$INFO[ListItem.Director,Director: ]', 'wd_caption', p.GREY, '<visible>%s%s</visible>' % (NOT_MOVIE, ' + ![%s + String.IsEmpty(ListItem.Director)]' % OUT if outside else ''))
+    if outside:
+        rows = outside_cast() + rows
     column = ('<control type="grouplist" id="5100"><left>0</left><top>%d</top><width>%d</width><bottom>0</bottom>'
               '<orientation>vertical</orientation><itemgap>18</itemgap><usecontrolcoords>true</usecontrolcoords>'
               '<scrolltime tween="cubic" easing="out">250</scrolltime><control type="image"><height>%d</height><texture /></control>%s%s%s%s%s%s%s%s%s<control type="image"><height>120</height><texture /></control></control>') % (
@@ -199,7 +312,18 @@ def variables_include():
                   '<value condition="String.IsEqual(ListItem.VideoResolution,1080)">1080p</value><value condition="String.IsEqual(ListItem.VideoResolution,720)">720p</value>'
                   '<value condition="String.IsEqual(ListItem.VideoResolution,480) | String.IsEqual(ListItem.VideoResolution,540) | String.IsEqual(ListItem.VideoResolution,576)">SD</value>'
                   '<value></value></variable>')
-    return '<?xml version="1.0" encoding="UTF-8"?>\n<includes>%s%s</includes>\n' % (p.info_variables(), resolution)
+    out = '<expression name="%s">%s</expression>' % (EXPRESSION, outside_expression())
+    before = []
+    for name, info, prefix, suffix in FACTS:       # "  ·  " only between two facts that are there; the rating stands apart by its colour, as on our own page
+        text = '%s$INFO[%s]%s' % (prefix, info, suffix)
+        earlier = ' | '.join('!String.IsEmpty(%s)' % i for i in before)
+        out += ('<variable name="Windows_Outside_%s">' % name +
+                ('<value condition="!String.IsEmpty(%s) + [%s]">  ·  %s</value>' % (info, earlier, text) if before else '') +
+                '<value condition="!String.IsEmpty(%s)">%s</value><value></value></variable>' % (info, text))
+        before.append(info)
+    out += ('<variable name="Windows_Outside_Title"><value condition="!String.IsEmpty(ListItem.Title)">$INFO[ListItem.Title]</value><value>$INFO[ListItem.Label]</value></variable>'
+            '<variable name="Windows_Outside_Thumb"><value condition="!String.IsEmpty(ListItem.Art(poster))">$INFO[ListItem.Art(poster)]</value><value>$INFO[ListItem.Art(thumb)]</value></variable>')
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<includes>%s%s%s</includes>\n' % (p.info_variables(), resolution, out)
 
 
 def install(skin):
