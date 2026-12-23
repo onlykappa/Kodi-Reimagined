@@ -359,8 +359,9 @@ def download_follow(url,exp,follow,cancel=None,timeout=60):
   if reached and urllib.parse.urlsplit(reached).path.rstrip('/') in ('/play','/download'):return reached
   if exp:
    import umbrella_picker
-   deck=umbrella_picker.load()
-   handled=deck_fallback(deck,exp,(exp.get('titles') or [''])[0],cancel=cancel,timeout=timeout)
+   try:deck=umbrella_picker.load()
+   except (ImportError,OSError):deck=None      # the picker could not be loaded: the download goes on without the fallback instead of dying here
+   handled=deck_fallback(deck,exp,(exp.get('titles') or [''])[0],cancel=cancel,timeout=timeout) if deck is not None else False
    if handled:return reached
   if error:raise error
   return reached

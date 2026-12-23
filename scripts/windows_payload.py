@@ -194,6 +194,12 @@ def build(output):
     shutil.copy2(ROOT/'migration/windows/native_open.py',boot/'resources/lib/native_open.py')
     shutil.copy2(ROOT/'migration/windows/app_state.py',boot/'resources/lib/app_state.py')   # DEC-WIN-003: no UIKit state on Windows
     shutil.copy2(ROOT/'migration/windows/file_pick.py',boot/'resources/lib/file_pick.py')   # answers Elementum's Files: list (patch_file_pick)
+    # The source fallback (provider_fallback_hooks.download_follow) loads the Deck picker from the bootstrap's own lib, as on the phone (build_customized_ipa.add_deck_picker). Without it every
+    # Windows download died with "[Errno 2] No such file or directory ... deck_picker.py" (found live on beta 5, 2026-12-22).
+    from build_customized_ipa import deck_page_files
+    shutil.copy2(ROOT/'migration/deck-picker/deck_picker.py',boot/'resources/lib/deck_picker.py')
+    for rel,data in deck_page_files().items():
+        dest=boot/'resources/skins/Default'/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data)
     # The complete upstream Windows client owns its callback and native daemon.
     spec=json.loads((ROOT / 'migration/windows/elementum.json').read_text())
     data=review.fetch(spec['url'])
