@@ -63,7 +63,7 @@ def main(argv):
             time.sleep(float(key[4:] or 1))
             continue
         rpc.call(KEYS[key])
-        time.sleep(0.35)
+        time.sleep(0.7)
         print('%-7s -> %s | control %s | %s' % ((key,) + rpc.where()))
 
 
