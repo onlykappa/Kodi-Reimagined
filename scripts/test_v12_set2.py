@@ -609,7 +609,8 @@ class AddonDetailStates(unittest.TestCase):
     def test_not_installed_shows_install_only(self):
         ui = self.ui
         shown = self.shown_ids(False, enabled=(6, 8, 9, 10, 13, 14))     # as beta 1 showed: Kodi enables 8 and 13 before an add-on is installed
-        self.assertIn(ui.INSTALL, shown)
+        self.assertIn(ui.INSTALL + ui.LONE, shown)                       # alone in the row: the full-width Install (board addons-03)
+        self.assertNotIn(ui.INSTALL, shown)
         self.assertIn(ui.ALSO, shown)
         self.assertIn(ui.LOG, shown)
         self.assertIn(ui.VERSIONS + 10, shown)
@@ -621,8 +622,21 @@ class AddonDetailStates(unittest.TestCase):
         shown = self.shown_ids(True, enabled=(6, 7, 8, 9, 10, 12, 13, 14))
         for there in (ui.OPEN, ui.CONFIGURE, ui.UPDATE, ui.AUTO, ui.ENABLED, ui.UNINSTALL, ui.DEPS, ui.VERSIONS, ui.LOG):
             self.assertIn(there, shown, there)
-        for gone in (ui.INSTALL, ui.ALSO, ui.VERSIONS + 10):
+        for gone in (ui.INSTALL, ui.ALSO, ui.VERSIONS + 10) + tuple(i + ui.LONE for i in (ui.OPEN, ui.UPDATE, ui.INSTALL, ui.TURN_ON_ID)):
             self.assertNotIn(gone, shown, gone)
+
+    def test_a_lone_button_spans_the_left_column(self):
+        ui = self.ui
+        width = lambda i: int(next(c for c in self.root.iter('control') if c.get('id') == str(i)).findtext('width'))
+        for ident in (ui.INSTALL, ui.OPEN, ui.TURN_ON_ID, ui.UPDATE):
+            self.assertEqual(width(ident), ui.BTN_W)
+            self.assertEqual(width(ident + ui.LONE), ui.LEFT_W)                 # the cards' width
+        shown = self.shown_ids(True, enabled=(6, 9, 10, 12, 13, 14))            # installed, Open and Configure: two, both narrow
+        self.assertTrue({ui.OPEN, ui.CONFIGURE} <= shown)
+        self.assertNotIn(ui.OPEN + ui.LONE, shown)
+        shown = self.shown_ids(True, enabled=(6, 10, 12, 13, 14))               # Open alone
+        self.assertIn(ui.OPEN + ui.LONE, shown)
+        self.assertNotIn(ui.OPEN, shown)
 
     def test_no_bare_needs_and_no_installed_before_install(self):
         text = self.ui.page()

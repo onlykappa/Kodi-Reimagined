@@ -69,6 +69,9 @@ SHOW_UPDATE = '%s + %s' % (INSTALLED, HAS_UPDATE)                        # beta 
 HAS_ORIGIN = '!String.IsEmpty(ListItem.AddonOrigin)'
 NO_ORIGIN = 'String.IsEmpty(ListItem.AddonOrigin)'
 FIRST_SHOWN = '[%s] | [%s] | [%s]' % (CAN_OPEN, TURN_ON, CAN_INSTALL)
+ROW_BUTTONS = (('install', CAN_INSTALL), ('open', CAN_OPEN), ('turn_on', TURN_ON), ('configure', '%s + Control.IsEnabled(9)' % INSTALLED),
+               ('update', SHOW_UPDATE))
+LONE = 200                                                                  # the wide copy of a button alone in the row: its id + LONE
 ANY_BUTTON = '[%s] | [%s + Control.IsEnabled(9)] | [%s]' % (FIRST_SHOWN, INSTALLED, SHOW_UPDATE)
 SHEET = 'Window().Property(ad.sheet)'
 NO_SHEET = 'String.IsEmpty(%s)' % SHEET
@@ -92,12 +95,24 @@ def _press(ident, w, h, click, extra='', x=0, y=0):
             '<enable>%s</enable>%s%s</control>' % (ident, x, y, w, h, NO_SHEET, ''.join('<onclick>%s</onclick>' % c for c in click), extra))
 
 
-def _button(ident, text, fill, ink, visible, clicks):
-    """A pill in the actions row (a horizontal grouplist, so a hidden one closes the gap). Focused: the blue ring around it."""
-    return ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (BTN_W + BTN_GAP, BTN_H + 2 * EDGE, visible) +
-            _press(ident, BTN_W, BTN_H, clicks, x=EDGE, y=EDGE) +
-            capsule.button(ident, EDGE, EDGE, BTN_W, BTN_H, fill) +      # board 3 .bt.f: a black gap, then the blue ring
-            capsule.words(EDGE, EDGE, BTN_W, BTN_H, text, ink) + '</control>')
+def _button(ident, text, fill, ink, visible, clicks, alone=''):
+    """A pill in the actions row (a horizontal grouplist, so a hidden one closes the gap). Focused: the blue ring around it.
+    Board addons-03: a button alone in the row spans the left column (the cards' width); two or three stay BTN_W. The wide one is its own control
+    (ident + LONE), shown when `alone` holds, since a Kodi control cannot change its width."""
+    def pill(ident, w, shown):
+        return ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (w + BTN_GAP, BTN_H + 2 * EDGE, shown) +
+                _press(ident, w, BTN_H, clicks, x=EDGE, y=EDGE) +
+                capsule.button(ident, EDGE, EDGE, w, BTN_H, fill) +      # board 3 .bt.f: a black gap, then the blue ring
+                capsule.words(EDGE, EDGE, w, BTN_H, text, ink) + '</control>')
+    if not alone:
+        return pill(ident, BTN_W, visible)
+    return pill(ident, BTN_W, '[%s] + ![%s]' % (visible, alone)) + pill(ident + LONE, LEFT_W, alone)
+
+
+def lone(name):
+    """The condition that the actions row shows this button and no other."""
+    shown = dict(ROW_BUTTONS)
+    return '[%s] + ![%s]' % (shown[name], ' | '.join('[%s]' % v for k, v in ROW_BUTTONS if k != name))
 
 
 def _left_rows():
@@ -191,12 +206,13 @@ def _log_sheet():
 
 def page():
     up_to_buttons = '<onup condition="%s">%d</onup><onup condition="![%s]">%d</onup>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, BACK)
-    buttons = _grouplist(BUTTONS, M - EDGE, BTN_Y - EDGE, 3 * (BTN_W + BTN_GAP) + EDGE, BTN_H + 2 * EDGE, 'horizontal',
-                         _button(INSTALL, 'Install', p.WHITE, 'FF000000', CAN_INSTALL, ['SendClick(6)']) +
-                         _button(OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', CAN_OPEN, ['SendClick(12)']) +
-                         _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', TURN_ON, ['SendClick(7)']) +
-                         _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, '%s + Control.IsEnabled(9)' % INSTALLED, ['SendClick(9)']) +
-                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, SHOW_UPDATE, ['SendClick(8)']),
+    shown = dict(ROW_BUTTONS)
+    buttons = _grouplist(BUTTONS, M - EDGE, BTN_Y - EDGE, LEFT_W + BTN_GAP + EDGE, BTN_H + 2 * EDGE, 'horizontal',
+                         _button(INSTALL, 'Install', p.WHITE, 'FF000000', shown['install'], ['SendClick(6)'], lone('install')) +
+                         _button(OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', shown['open'], ['SendClick(12)'], lone('open')) +
+                         _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', shown['turn_on'], ['SendClick(7)'], lone('turn_on')) +
+                         _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, shown['configure'], ['SendClick(9)']) +
+                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update')),
                          '<onup>%d</onup><ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, LEFT, FACTS, BUTTONS))
     rows_shown = '[%s] + Control.IsEnabled(13) + [%s + Control.IsEnabled(6)]' % (CAN_TOGGLE, INSTALLED)
     left = (p.surface(M, CARD_Y, LEFT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % rows_shown) +

@@ -52,8 +52,9 @@ class Page(unittest.TestCase):
 
     def test_update_and_rows_follow_kodi(self):
         group = lambda i: next(g for g in self.root.iter('control') if g.get('type') == 'group' and any(c.get('id') == str(i) for c in g.findall('control')))
-        self.assertEqual(group(ui.UPDATE).findtext('visible'), '%s + Control.IsEnabled(8)' % ui.INSTALLED)   # only when there is one, and never before it is installed (beta 1)
-        self.assertEqual(group(ui.OPEN).findtext('visible'), 'Control.IsEnabled(12)')
+        self.assertTrue(group(ui.UPDATE).findtext('visible').startswith('[%s + Control.IsEnabled(8)] + ' % ui.INSTALLED))   # only when there is one, and never before it is installed (beta 1)
+        self.assertTrue(group(ui.OPEN).findtext('visible').startswith('[Control.IsEnabled(12)] + '))           # the rest: not when it is alone (then ident + LONE, full width)
+        self.assertEqual(group(ui.UPDATE + ui.LONE).findtext('visible'), ui.lone('update'))
         self.assertIn('Control.IsEnabled(7)', group(ui.TURN_ON_ID).findtext('visible'))
         self.assertEqual(group(ui.ENABLED).findtext('visible'), 'Control.IsEnabled(7)')      # none for add-ons the app cannot work without
         self.assertIn('Control.IsEnabled(6)', group(ui.UNINSTALL).findtext('visible'))
