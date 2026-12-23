@@ -37,6 +37,16 @@ class CardLine(unittest.TestCase):
         self.assertIn('Season 1 \u00b7 Searching 2 of 2', subs)
 
 
+class PickMatchesTheCard(unittest.TestCase):
+    def test_an_episode_downloads_the_single_file_its_card_showed_not_the_pack_ranked_first(self):
+        pack = dict(row('a', '1080p', 9.2), name='Breaking.Bad.Season.1.1080p.BluRay')
+        single = dict(row('b', '1080p', 1.1), name='Breaking.Bad.S01E03.1080p')
+        self.assertIs(d.pick_for([pack, single], '1080p', True)[0], single)
+        film = [dict(row('a', '1080p', 9.2), name='Charade.1963.Remux'), dict(row('b', '1080p', 1.1), name='Charade.1963.x265')]
+        self.assertIs(d.pick_for(film, '1080p', False)[0], film[0])      # a film keeps the ranking
+        self.assertIs(d.pick_for([pack], '1080p', True)[0], pack)      # a pack alone is still downloaded
+
+
 class SurveyOrder(unittest.TestCase):
     def test_episodes_are_searched_together_and_read_back_in_order(self):
         import threading
