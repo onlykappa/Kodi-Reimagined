@@ -4,6 +4,7 @@ services is a separate piece of work (mockup first, owner 2026-12-04). Wording f
 """
 import threading
 
+import device_words
 import source_contract
 import torbox
 import torbox_account
@@ -57,8 +58,8 @@ def subscription(choose, notify, open_link=None, recheck=None):
 
 
 def signed_in_spec():
-    return {'heading': 'TorBox', 'chip': 'Signed in on this phone', 'chip_kind': 'good', 'tile_tint': 'FF3FB950', 'tile_glyph': 'box.png',
-            'rows': [{'label': 'Sign out', 'detail': 'Removes the key from this phone.', 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}],
+    return {'heading': 'TorBox', 'chip': 'Signed in on ' + device_words.this_device('phone'), 'chip_kind': 'good', 'tile_tint': 'FF3FB950', 'tile_glyph': 'box.png',
+            'rows': [{'label': 'Sign out', 'detail': 'Removes the key from %s.' % device_words.this_device('phone'), 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}],
             'button': 'Done'}
 
 
