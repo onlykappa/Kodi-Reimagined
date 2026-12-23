@@ -98,7 +98,12 @@ def run():
   try:return owned_copy(k,title,year if k=='movie' else '',s,e)
   finally:xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
  def again(name,copy):
-  return dialog.yesno('Already downloaded','%s is already downloaded %s. Download it again?'%(name,dl.where(copy)),nolabel='Cancel',yeslabel='Download again')
+  # A copy on Google Drive does not stop a download to This PC (the approved sheet): when the saved place is This PC the button says so.
+  try:
+   import download_route
+   to_pc=download_route.read()=='pc' and (copy or {}).get('source')!='local'
+  except Exception:to_pc=False
+  return dialog.yesno('Already downloaded','%s is already downloaded %s. %s'%(name,dl.where(copy),'Download it to This PC as well?' if to_pc else 'Download it again?'),nolabel='Cancel',yeslabel='Download to This PC' if to_pc else 'Download again')
  if kind=='movie':
   copy=check('movie')
   if copy and not again('%s%s'%(title,' (%s)'%year if year else ''),copy):return
