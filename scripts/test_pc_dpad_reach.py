@@ -40,9 +40,15 @@ def graph(window_xml):
                 chain.extend(walk_members)
                 continue
             if kind in FOCUSABLE and ident and ident.isdigit():
+                if (child.findtext('width'), child.findtext('height')) == ('1', '1'):
+                    continue        # a 1x1 carrier Kodi writes its state into (a drawn control presses it with SendClick); never focused
                 ids.append(ident);chain.append(ident)
                 for d in DIRS:
                     edges.setdefault(ident, {}).setdefault(d, []).extend(merged[d])
+                for click in child.findall('onclick'):      # a press that moves the focus itself (Changelog opens its card on Done)
+                    text = (click.text or '').strip()
+                    if text.startswith('SetFocus(') and text[9:-1].isdigit():
+                        edges[ident].setdefault('onclick', []).append(text[9:-1])
     walk(root.find('controls'), {}, [])
     for sides in edges.values():
         for d, targets in sides.items():
@@ -78,6 +84,12 @@ class PcDpad(unittest.TestCase):
                  'simkl': simklpage.page(), 'trakt': traktpage.page(), 'transfers': transferspage.page(), 'accounts': accountspage.page(), 'drive accounts': driveaccountspage.page(), 'premiumize key': premiumizekey.window()}
         for name, xml in onboarding.pages().items():
             pages['first open ' + name] = xml
+        import addonshome   # Version 1.2 Set 1, the Add-ons pages
+        pages['add-ons home'] = addonshome.page()
+        import addonslist
+        pages['my add-ons'] = addonslist.page()
+        import addondetail
+        pages['add-on page'] = addondetail.page()
         for name, xml in pages.items():
             with self.subTest(name):
                 self.check(name, xml)

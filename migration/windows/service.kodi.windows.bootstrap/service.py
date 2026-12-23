@@ -952,6 +952,22 @@ def main(argv):
         import exit_page
         exit_page.show()
         return
+    if len(argv) > 1 and argv[1] == 'addons':
+        import addons_home
+        addons_home.show()   # Settings > Add-ons (Version 1.2 board 1)
+        return
+    if len(argv) > 1 and argv[1] == 'addons_list':
+        import addons_list
+        addons_list.show('search' if argv[2:3] == ['search'] else 'list')   # My add-ons and add-on search (board 2)
+        return
+    if len(argv) > 1 and argv[1] == 'addons_zip':
+        import addons_zip
+        addons_zip.show()   # Install from zip file (board 6)
+        return
+    if len(argv) > 1 and argv[1] in ('addons_repo_search', 'addons_auto'):
+        import addons_store
+        addons_store.repo_search() if argv[1] == 'addons_repo_search' else addons_store.auto(argv[2:])   # Add-ons browser steps (boards 5 and 7)
+        return
     if len(argv) > 1 and argv[1] == 'videosettings':
         import video_page
         video_page.show()

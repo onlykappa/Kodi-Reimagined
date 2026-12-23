@@ -1,0 +1,122 @@
+"""What the Windows add-on pages (Version 1.2 Set 1) show, read only through Kodi's own APIs. Compatible with Kodi's embedded Python 3.8.
+
+Kodi's JSON-RPC refuses addons:// folders (Files.GetDirectory answers "Invalid params", seen on the test copy 2026-12-22), so "my add-ons" are every installed add-on
+from Addons.GetAddons except Kodi's own system add-ons (named in its system/addon-manifest.xml, read as a plain file) and libraries. Name, version, icon, on/off and type
+come from Addons.GetAddons too. Kodi gives no per-add-on update flag this way, so "Update ready" is not set yet; the update count is System.AddonUpdateCount.
+Nothing here reads or writes Kodi's add-on database.
+Pure helpers take an object with executeJSONRPC (xbmc itself, or a test fake).
+"""
+import json
+
+LIBRARY_TYPES = ('xbmc.python.module',)                        # libraries other add-ons need: not listed as add-ons of their own
+# The categories of board 2, top to bottom (key, name). All comes first.
+CATEGORIES = (('all', 'All'), ('video', 'Video'), ('music', 'Music'), ('programs', 'Programs'), ('services', 'Services'), ('skins', 'Skins'),
+              ('subtitles', 'Subtitles'), ('info', 'Film and show info'), ('repos', 'Repositories'), ('other', 'Other'))
+NAMES = dict(CATEGORIES)
+CONTENT = (('video', 'video'), ('audio', 'music'), ('executable', 'programs'))   # Kodi's "content" of a plugin or script, first match wins
+PROPERTIES = ['name', 'version', 'thumbnail', 'enabled']
+
+
+def rpc(kodi, method, params):
+    raw = kodi.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}))
+    try:
+        return json.loads(raw).get('result') or {}
+    except ValueError:
+        return {}
+
+
+FOLDERS = {'video': 'xbmc.addon.video', 'music': 'xbmc.addon.audio', 'programs': 'xbmc.addon.executable', 'services': 'xbmc.service', 'skins': 'xbmc.gui.skin',
+           'subtitles': 'xbmc.subtitle.module', 'info': 'category.infoproviders', 'repos': 'xbmc.addon.repository', 'other': 'all'}
+
+
+def system_ids(text):
+    """Kodi's own system add-ons, from its addon-manifest.xml (special://xbmc/system/): they are not listed under My add-ons."""
+    import re
+    return set(re.findall(r'<addon[^>]*>\s*([^<\s]+)\s*</addon>', text or ''))
+
+
+def installed_ids(kodi, system=()):
+    """Every installed add-on that is not one of Kodi's system add-ons (JSON-RPC refuses addons:// folders, live check 2026-12-22)."""
+    found = rpc(kodi, 'Addons.GetAddons', {'installed': True, 'enabled': 'all'}).get('addons') or []
+    return {a.get('addonid') for a in found if a.get('addonid') and a.get('addonid') not in set(system)}
+
+
+def outdated_ids(kodi):
+    """Kodi gives no per-add-on update flag over JSON-RPC and refuses addons://outdated/; the count is System.AddonUpdateCount (addons_home.py).
+    Empty until a way to tell which add-on has the update is found."""
+    return set()
+
+
+def category(kind, content):
+    """Board 2's category for an add-on's main type (and, for plugins and scripts, Kodi's content)."""
+    if kind == 'xbmc.gui.skin':
+        return 'skins'
+    if kind == 'xbmc.service':
+        return 'services'
+    if kind == 'xbmc.subtitle.module':
+        return 'subtitles'
+    if kind.startswith('xbmc.metadata.scraper'):
+        return 'info'
+    if kind == 'xbmc.addon.repository':
+        return 'repos'
+    if kind in ('xbmc.python.pluginsource', 'xbmc.python.script'):
+        return content or 'other'
+    return 'other'
+
+
+def addons(kodi, system=()):
+    """My add-ons, sorted by name: [{id, name, version, icon, enabled, category, update}]."""
+    mine = installed_ids(kodi, system)
+    found = rpc(kodi, 'Addons.GetAddons', {'installed': True, 'enabled': 'all', 'properties': PROPERTIES}).get('addons') or []
+    contents = {}
+    for kodi_content, key in CONTENT:
+        for a in rpc(kodi, 'Addons.GetAddons', {'installed': True, 'enabled': 'all', 'content': kodi_content}).get('addons') or []:
+            contents.setdefault(a.get('addonid'), key)
+    waiting = outdated_ids(kodi)
+    out = []
+    for a in found:
+        ident = a.get('addonid') or ''
+        if ident not in mine or a.get('type') in LIBRARY_TYPES:
+            continue
+        key = category(a.get('type') or '', contents.get(ident))
+        out.append({'id': ident, 'folder': 'addons://user/%s/' % FOLDERS.get(key, 'all'), 'name': a.get('name') or ident, 'version': a.get('version') or '', 'icon': a.get('thumbnail') or '',
+                    'enabled': bool(a.get('enabled')), 'category': key, 'update': ident in waiting})
+    return sorted(out, key=lambda a: (a['name'].lower(), a['id']))
+
+
+def counts(items):
+    out = {key: 0 for key, _ in CATEGORIES}
+    for a in items:
+        out[a['category']] = out.get(a['category'], 0) + 1
+    out['all'] = len(items)
+    return out
+
+
+def in_category(items, key):
+    return list(items) if key == 'all' else [a for a in items if a['category'] == key]
+
+
+def search(items, text):
+    """Add-ons whose name or id holds every word typed (any case)."""
+    words = (text or '').lower().split()
+    if not words:
+        return []
+    return [a for a in items if all(w in (a['name'] + ' ' + a['id']).lower() for w in words)]
+
+
+def running(items):
+    """Services that are on: they work in the background (Kodi's Running list is an addons:// folder JSON-RPC refuses)."""
+    return [a for a in items if a['category'] == 'services' and a['enabled']]
+
+
+def system_from_kodi():
+    import xbmcvfs
+    try:
+        with open(xbmcvfs.translatePath('special://xbmc/system/addon-manifest.xml'), encoding='utf-8') as handle:
+            return system_ids(handle.read())
+    except (OSError, ValueError):
+        return set()
+
+
+def repositories(kodi):
+    return rpc(kodi, 'Addons.GetAddons', {'type': 'xbmc.addon.repository', 'enabled': True}).get('addons') or []

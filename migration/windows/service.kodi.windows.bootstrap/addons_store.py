@@ -1,0 +1,76 @@
+"""Version 1.2 Set 1, the small steps of the Add-ons browser (AddonBrowser.xml, migration/windows/ui/addonstore.py).
+
+repo_search(): board 5 screen 2B, Search repositories. The keyboard opens; repositories already on this PC whose name or id holds the words are offered,
+and the one picked opens in the browser (addons://repos/<id>/). With one match it opens straight away.
+
+auto(): board 7 screen 3, Automatic updates: Kodi's own setting general.addonupdates (0 install them, 1 notify, 2 never) in plain words, read and written
+through JSON-RPC. auto('label') only writes the current choice to the Home property kw.addons.auto for the row's grey value.
+"""
+import addons_data as data
+
+CHOICES = (  # Kodi's value, name, grey line (board 7)
+    (0, 'Install them for me', 'New versions go in on their own'),
+    (1, 'Just tell me', 'You choose when to update'),
+    (2, 'Never check', 'No checking and no messages'),
+)
+SETTING = 'general.addonupdates'
+PROPERTY = 'kw.addons.auto'
+
+
+def name_of(value):
+    for v, name, _ in CHOICES:
+        if v == value:
+            return name
+    return ''
+
+
+def matching(repos, text):
+    words = (text or '').lower().split()
+    return [r for r in repos if words and all(w in ((r.get('name') or '') + ' ' + r.get('addonid', '')).lower() for w in words)]
+
+
+def repo_search():
+    import xbmc
+    import xbmcgui
+    text = xbmcgui.Dialog().input('Search repositories')
+    if not text:
+        return
+    listed = data.rpc(xbmc, 'Addons.GetAddons', {'type': 'xbmc.addon.repository', 'enabled': True, 'properties': ['name']}).get('addons') or []
+    repos = sorted(listed, key=lambda r: (r.get('name') or r.get('addonid', '')).lower())
+    found = matching(repos, text)
+    if not found:
+        xbmcgui.Dialog().notification('Search repositories', 'Nothing found for "%s"' % text, xbmcgui.NOTIFICATION_INFO, 3000)
+        return
+    if len(found) > 1:
+        pick = xbmcgui.Dialog().select('%d repositories found' % len(found), [r.get('name') or r['addonid'] for r in found])
+        if pick < 0:
+            return
+        found = [found[pick]]
+    xbmc.executebuiltin('Container.Update(addons://repos/%s/)' % found[0]['addonid'])
+
+
+def current(kodi):
+    try:
+        return int(data.rpc(kodi, 'Settings.GetSettingValue', {'setting': SETTING}).get('value'))
+    except (TypeError, ValueError):
+        return None
+
+
+def auto(argv=()):
+    import xbmc
+    import xbmcgui
+    home = xbmcgui.Window(10000)
+    value = current(xbmc)
+    if list(argv[:1]) == ['label']:
+        home.setProperty(PROPERTY, name_of(value))
+        return
+    rows = []
+    for v, name, line in CHOICES:
+        item = xbmcgui.ListItem(name, line)
+        rows.append(item)
+    preselect = [v for v, _, _ in CHOICES].index(value) if value in [v for v, _, _ in CHOICES] else -1
+    pick = xbmcgui.Dialog().select('Automatic updates', rows, preselect=preselect, useDetails=True)
+    if pick < 0:
+        return
+    data.rpc(xbmc, 'Settings.SetSettingValue', {'setting': SETTING, 'value': CHOICES[pick][0]})
+    home.setProperty(PROPERTY, CHOICES[pick][1])

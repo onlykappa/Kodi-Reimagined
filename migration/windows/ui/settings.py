@@ -45,7 +45,7 @@ KODI = [
 DEVICE = [
     ('System', 'Display, audio, internet', 'ActivateWindow(systemsettings)', 'gear.png', SILVER, ''),
     ('Services', 'Control, UPnP, weather', 'ActivateWindow(servicesettings)', 'sitemap.png', TEAL, ''),
-    ('Add-ons', 'Install, update, manage', 'ActivateWindow(addonbrowser)', 'puzzle-piece.png', ORANGE, ''),
+    ('Add-ons', 'Install, update, manage', 'RunScript(service.kodi.windows.bootstrap,addons)', 'puzzle-piece.png', ORANGE, ''),   # the Add-ons home (Version 1.2 board 1)
 ]
 TOOLS_WINDOW = 1130                    # the Reimagined settings window (it was Tools and help; the id and file are kept so an update replaces it in place)
 TOOLS_FILE = 'Custom_1130_Tools.xml'

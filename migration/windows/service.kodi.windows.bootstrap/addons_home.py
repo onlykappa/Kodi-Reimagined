@@ -1,0 +1,64 @@
+"""The Add-ons home (IOSAddonsHome.xml, drawn by migration/windows/ui/addonshome.py), Version 1.2 Set 1 board 1. Compatible with Kodi's embedded Python 3.8.
+
+Opened from Settings > Add-ons. It only reads: every count comes from Kodi's own add-on folders and JSON-RPC (Files.GetDirectory on addons://, Addons.GetAddons),
+never from Kodi's add-on database. The rows themselves (in the window XML) open Kodi's add-on browser at the right folder or the shared zip / search scripts;
+Back (9001) and the remote's back key close the page. The counts are read again each time the page comes back into view, so an update or install shows.
+"""
+BACK = 9001
+
+
+def plural(n, one, many):
+    return '%d %s' % (n, one if n == 1 else many)
+
+
+def lines(installed, updates, running, repos):
+    """The window properties for these counts (board 1 screens 1 and 2: a plain line when nothing waits, and no blue number)."""
+    return {
+        'ah.installed': '%d installed' % installed,
+        'ah.updates': str(updates) if updates else '',
+        'ah.updates.line': (plural(updates, 'add-on can update', 'add-ons can update')) if updates else 'Everything is up to date',
+        'ah.running': ('%d working in the background' % running) if running else 'Nothing is running',
+        'ah.repos': 'Browse add-ons \u00b7 ' + plural(repos, 'repository', 'repositories'),
+    }
+
+
+def counts(kodi, system=(), updates=0):
+    """(installed, updates, running, repositories). Installed is the same list as My add-ons' All, so the two numbers always agree."""
+    import addons_data as data
+    items = data.addons(kodi, system)
+    return (len(items), updates, len(data.running(items)), len(data.repositories(kodi)))
+
+
+def show():
+    import xbmc, xbmcgui, xbmcaddon
+
+    class Page(xbmcgui.WindowXML):
+        def onInit(self):
+            self.fill()
+
+        def fill(self):
+            try:
+                import addons_data
+                try:
+                    waiting = int(xbmc.getInfoLabel('System.AddonUpdateCount') or 0)
+                except ValueError:
+                    waiting = 0
+                values = lines(*counts(xbmc, addons_data.system_from_kodi(), waiting))
+            except Exception as error:   # a count that fails leaves its line empty, never the page
+                xbmc.log('[kodi-windows] add-ons home: counts failed: %r' % (error,), xbmc.LOGWARNING)
+                return
+            for key, value in values.items():
+                self.setProperty(key, value)
+
+        def onClick(self, control):
+            if control == BACK:
+                self.close()
+
+        def onAction(self, action):
+            if action.getId() in (9, 10, 92):   # back / previous menu
+                self.close()
+
+    path = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
+    page = Page('IOSAddonsHome.xml', path, 'Default', '1080i')
+    page.doModal()
+    del page
