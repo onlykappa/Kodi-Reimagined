@@ -81,6 +81,22 @@ def _torrent_gate(stream=False):
   declined=torrent_prompt.STREAM_DECLINED if stream else torrent_prompt.DECLINED
   xbmcgui.Dialog().notification(declined[0],declined[1],xbmcgui.NOTIFICATION_INFO,4000)
   raise Canceled(declined[1])
+ _open_engine()
+
+def _open_engine():
+ """Windows: the engine is kept shut (engine_net.lock, at the service start) until this point, where the question has passed: DHT goes on, and with no VPN the engine returns to
+ the system route (the person said yes to being seen). Never raises: a failure leaves the engine shut."""
+ import os
+ if os.name!='nt':return
+ try:
+  import xbmc,xbmcaddon,engine_net,peer_permit
+  engine=xbmcaddon.Addon('plugin.video.elementum')
+  changed=engine_net.open_after_gate(engine.getSetting,engine.setSetting,bool(peer_permit.look().get('tunnel')))
+  if changed:
+   xbmc.log('Kodi iOS engine: opened after the question (%s)'%', '.join(changed),xbmc.LOGINFO)
+   xbmc.Monitor().waitForAbort(2)      # Elementum reloads its settings and re-binds on a change; give it a moment before the first swarm is added
+ except Exception as error:
+  __import__('quiet').note('engine open',error)
 
 def background_gate():
  """The gate for work nobody asked for at that moment (the follow-shows job): if AllDebrid does not take it, nothing starts and nothing is asked. Owner, 2026-11-23,

@@ -777,6 +777,18 @@ def run():
                 xbmc.log('Kodi Windows Elementum: downloads from peers are saved to ' + folder, xbmc.LOGINFO)
     except Exception as error:
         xbmc.log('Kodi Windows Elementum: download folder not set: ' + type(error).__name__, xbmc.LOGWARNING)
+    try:   # also before its daemon starts: the engine is shut (no DHT, LSD, UPnP, NAT-PMP, nothing but 127.0.0.1, no torrent resumed) until the torrent question has passed (Sir, 2026-12-23)
+        if xbmc.getCondVisibility('System.HasAddon(plugin.video.elementum)'):
+            import sys, xbmcaddon
+            lib = str(root / 'addons/service.kodi.ios.bootstrap/resources/lib')
+            if lib not in sys.path:
+                sys.path.insert(0, lib)
+            import engine_net
+            engine = xbmcaddon.Addon('plugin.video.elementum')
+            shut = engine_net.lock(engine.getSetting, engine.setSetting)
+            xbmc.log('Kodi Windows Elementum: engine kept shut until the question (%s)' % (', '.join(shut) or 'already'), xbmc.LOGINFO)
+    except Exception as error:
+        xbmc.log('Kodi Windows Elementum: engine not locked: ' + type(error).__name__, xbmc.LOGWARNING)
     try:   # the home-network card (board vpn-home-network.png, owner 2026-12-19): once Home has been quiet for a while, only while no home network is saved (vpn_flow.due)
         import threading
         pass   # the card no longer pops up over Home: it is the Private streaming row of Set up Kodi (board signin-home-network, 2026-12-20)

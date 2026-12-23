@@ -79,17 +79,8 @@ def run():
    if os.name=='nt':dialog.ok('Download','This could not be shown. Try again in a moment.');return
    pick=dialog.select(heading,[xbmcgui.ListItem(label=n,label2=d) for n,d in rows])
   if pick<0:return
- engine_missing=False
- if not elementum_engine.running():
-  # Not started at launch (performance 1E.1): start it now, with the busy ring while it loads.
-  waiting(True)
-  try:started=elementum_engine.ensure_here()
-  except (OSError,RuntimeError,TimeoutError):started=False
-  finally:waiting(False)
-  engine_missing=not started
-  if engine_missing and elementum_engine.DIED[0]:
-   dialog.ok('Download','The download engine could not start because its network port is busy. Close Kodi completely and open it again, then try the download again.')
-   return
+ # The engine is no longer started here, before anything was asked (Sir, 2026-12-23: what others will see is checked BEFORE anything is sent): elementum_download.follow starts it
+ # after the torrent question has passed, and not at all when AllDebrid takes the download. If it cannot start, primary() below says why.
  wait=lambda:xbmc.Monitor().waitForAbort(1)
  def check(k,s='',e=''):
   # Library status › "Find a version without converting" (replace=1): the copy we have is the one being replaced.
@@ -151,8 +142,10 @@ def run():
   exp=source_match.expected('movie' if k=='movie' else 'episode',[title],year=year if k=='movie' else None,
                            tmdb=tmdb,season=season if k!='movie' else None,episode=e if k=='episode' else None)
   def primary(url):
-   if engine_missing:raise OSError('Primary source engine unavailable')
-   return dl.follow(url)
+   try:return dl.follow(url)
+   except OSError:
+    if elementum_engine.DIED[0]:dialog.ok('Download','The download engine could not start because its network port is busy. Close Kodi completely and open it again, then try the download again.')
+    raise
   provider_fallback_hooks.download_follow(url,exp,primary,cancel=xbmc.Monitor().abortRequested)
  if kind=='season':
   if pick==1:

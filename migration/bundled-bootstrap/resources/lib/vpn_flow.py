@@ -7,6 +7,7 @@ addresses() cards G and H: the saved home address next to what peers would see n
 """
 import time
 
+import engine_net
 import vpn_check as vc
 
 TONE = {True: 'ok', False: 'bad', None: 'unk'}
@@ -50,7 +51,7 @@ def reading(profile, table_fn=None, address_fn=None, binding_fn=None, write_fn=N
     found = vc.assess(home, address, table, binding)
     # A VPN adapter carries the traffic but the home network is not saved yet (or the address check failed): the engine is still tied to the VPN, so a stream the person starts anyway
     # does not leave on another adapter (PC 2026-12-19: that stream ran with the engine listening on 0.0.0.0).
-    if found['state'] in (vc.UNBOUND, vc.UNSAVED, vc.CANNOT) and found.get('vpn') and found['adapter'] and (not binding.strip() or binding.strip() == vc.bound_by_app(profile)):
+    if found['state'] in (vc.UNBOUND, vc.UNSAVED, vc.CANNOT) and found.get('vpn') and found['adapter'] and (not binding.strip() or binding.strip() in (vc.bound_by_app(profile), engine_net.LOCKED_BINDING)):
         try:
             if vc.bind_engine(write_fn or _write_engine, found['adapter']):
                 vc.note_bound(profile, found['adapter'])
