@@ -335,6 +335,38 @@ class ComingSoonPages(unittest.TestCase):
 
 
 
+class BetaOneFixes(unittest.TestCase):
+    """Bugs the tester found live on 1.2 beta 1 (8bf7de51)."""
+
+    def test_skip_steps_is_a_list_and_does_not_crash_the_player_page(self):
+        row = {'kind': 'kodi', 'setting': 'videoplayer.seeksteps', 'label': 'Skip steps'}
+        setting = {'type': 'list', 'value': [-60, -10, 10, 60], 'options': [(10, '10 seconds'), (60, '1 minute'), (-10, '-10 seconds'), (-60, '-1 minute')], 'enabled': True}
+        self.assertEqual(set_page.value_words(row, setting), '-1 minute, -10 seconds, 10 seconds, 1 minute')
+        self.assertEqual(set_page.row_state(row, {'videoplayer.seeksteps': setting}, lambda name: False)[2], '-1 minute, -10 seconds, 10 seconds, 1 minute')
+
+    def test_odd_values_never_raise(self):
+        row = {'kind': 'kodi', 'setting': 'x', 'label': 'X', 'names': {1: 'One'}}
+        for value in ([], [[1, 2]], {'a': 1}, None, '', 1, 2.5, ([1], 2)):
+            for options in ([], [([1], 'odd')], None, [('a',)]):
+                set_page.value_words(row, {'value': value, 'options': options})
+        self.assertEqual(set_page.value_words(row, {'value': 1, 'options': []}), 'One')
+        self.assertEqual(set_page.value_words(row, {'value': [], 'options': []}), 'None')
+
+    def test_every_player_row_survives_a_list_value(self):
+        for _, body in specs.PAGES['player']['sections']:
+            if not isinstance(body, list):
+                continue
+            for row in body:
+                if row.get('kind') == 'kodi':
+                    setting = {'type': 'list', 'value': [1, 2], 'options': [(1, 'a')], 'enabled': True}
+                    set_page.row_state(row, {row['setting']: setting}, lambda name: False)
+
+    def test_one_bad_row_is_left_out_not_the_page(self):
+        text = (BOOT / 'set_page.py').read_text(encoding='utf-8')
+        fill = text[text.index('        def fill('):text.index('        def state(')]
+        self.assertIn('except Exception', fill)
+
+
 V12_PAGES = ('keyboard12', 'setcontrols', 'setpage', 'addonshome', 'addonslist', 'addondetail', 'addonsettings', 'addonstore', 'addonzip')
 
 

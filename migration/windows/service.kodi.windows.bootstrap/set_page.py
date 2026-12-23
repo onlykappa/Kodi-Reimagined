@@ -48,18 +48,42 @@ def value_words(row, setting):
     """What the grey value at the right says for a Kodi setting."""
     if setting is None:
         return ''
-    value = setting['value']
+    try:
+        return _value_words(row, setting)
+    except Exception:            # beta 1: one odd value (a list) killed the whole Player page; a row never may
+        return ''
+
+
+def _value_words(row, setting):
+    value = setting.get('value')
     names = row.get('names') or {}
-    if value in names:
-        return names[value]
-    for v, label in setting['options']:
+    options = [o for o in setting.get('options') or [] if isinstance(o, (list, tuple)) and len(o) == 2]
+    if isinstance(value, (list, tuple)):         # first: a list is unhashable (Skip steps, videoplayer.seeksteps)
+        labels = {}
+        for v, label in options:
+            try:
+                labels[v] = label
+            except TypeError:
+                pass
+        words = []
+        for v in value:
+            try:
+                words.append(str(names.get(v, labels.get(v, v))))
+            except TypeError:
+                words.append(str(v))
+        return ', '.join(words) or 'None'
+    try:
+        if value in names:
+            return names[value]
+    except TypeError:
+        pass
+    for v, label in options:
         if v == value:
             return label
-    if isinstance(value, list):
-        labels = dict(setting['options'])
-        return ', '.join(str(labels.get(v, v)) for v in value) or 'None'
     if value in ('', None):
         return 'Not set'
+    if isinstance(value, dict):
+        return ''
     return '%s%s' % (value, row.get('unit', ''))
 
 
@@ -164,7 +188,11 @@ def show(key):
             self.settings = kodi_settings(xbmc)
             rows = []
             for row in self.expand(specs.shown(body, self.level if spec['level'] else 'expert')):
-                state = self.state(row)
+                try:
+                    state = self.state(row)
+                except Exception as error:   # one row that cannot be read is left out; the page still opens and takes focus
+                    xbmc.log('[kodi-windows] settings row skipped (%s): %s' % (row.get('label', '?'), type(error).__name__), xbmc.LOGWARNING)
+                    state = None
                 if state is not None:
                     rows.append((row, state))
             self.rows = rows
