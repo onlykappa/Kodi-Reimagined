@@ -35,5 +35,16 @@ class Entry(unittest.TestCase):
             self.assertEqual(log.call_count, 1)
 
 
+class OutsideRings(unittest.TestCase):
+    def test_each_button_holds_only_its_own_ring(self):
+        import xml.etree.ElementTree as ET
+        sys.path.insert(0, str(BOOT.parent / 'ui'))
+        import title
+        for group in ET.fromstring(title.outside_actions()).findall('control'):
+            button = next(c.get('id') for c in group.iter('control') if c.get('type') == 'button')
+            rings = [v.text for v in group.iter('visible') if 'HasFocus' in (v.text or '')]
+            self.assertEqual(rings, ['Control.HasFocus(%s)' % button])
+
+
 if __name__ == '__main__':
     unittest.main()

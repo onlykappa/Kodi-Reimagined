@@ -147,13 +147,14 @@ def outside_first():
 
 def outside_actions():
     extra = lambda ident: '<onup>9001</onup><ondown condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</ondown><visible>%s</visible>' % (CAST_OUT, CAST_OUT, SHOWN[ident])
-    buttons = clicks(home.button(PLAY_OUT, 0, 0, 240, 'Play', str(PLAY_OUT), True, extra(PLAY_OUT), glyph=p.MEDIA + 'play.png'), PLAY_OUT, outside_play())
-    buttons += clicks(home.button(EPISODES_OUT, 0, 0, 300, 'Episodes', str(EPISODES_OUT), True, extra(EPISODES_OUT), glyph='tv.png'), EPISODES_OUT, outside_open())
-    buttons += clicks(home.button(OPEN_OUT, 0, 0, 240, 'Open', str(OPEN_OUT), True, extra(OPEN_OUT), glyph='folder.png'), OPEN_OUT, outside_open())
-    buttons += clicks(p.circle_button(STAR_OUT, 0, 0, 72, 'star.png', str(STAR_OUT), extra(STAR_OUT)).replace('p_btn', 'wd_button'), STAR_OUT, outside_star())
-    for main in (PLAY_OUT, EPISODES_OUT, OPEN_OUT):
-        buttons = keys(buttons, main, right=[('', STAR_OUT)])
-    buttons = keys(buttons, STAR_OUT, left=[(SHOWN[i], i) for i in (PLAY_OUT, EPISODES_OUT, OPEN_OUT)])
+    # keys() puts the ring at the end of what it is given, so each button goes through it alone: given all four, every ring landed in the star's group and
+    # the star sat in a long empty pill (2026-12-24).
+    buttons = ''.join(keys(button, ident, right=[('', STAR_OUT)]) for ident, button in (
+        (PLAY_OUT, clicks(home.button(PLAY_OUT, 0, 0, 240, 'Play', str(PLAY_OUT), True, extra(PLAY_OUT), glyph=p.MEDIA + 'play.png'), PLAY_OUT, outside_play())),
+        (EPISODES_OUT, clicks(home.button(EPISODES_OUT, 0, 0, 300, 'Episodes', str(EPISODES_OUT), True, extra(EPISODES_OUT), glyph='tv.png'), EPISODES_OUT, outside_open())),
+        (OPEN_OUT, clicks(home.button(OPEN_OUT, 0, 0, 240, 'Open', str(OPEN_OUT), True, extra(OPEN_OUT), glyph='folder.png'), OPEN_OUT, outside_open()))))
+    star = clicks(p.circle_button(STAR_OUT, 0, 0, 72, 'star.png', str(STAR_OUT), extra(STAR_OUT)).replace('p_btn', 'wd_button'), STAR_OUT, outside_star())
+    buttons += keys(star, STAR_OUT, left=[(SHOWN[i], i) for i in (PLAY_OUT, EPISODES_OUT, OPEN_OUT)])
     return ('<control type="grouplist"><left>%d</left><width>900</width><height>72</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
             '<visible>%s</visible>%s</control>' % (LEFT, OUT, buttons))
 
