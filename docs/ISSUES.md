@@ -44,7 +44,12 @@ Add new issues at the bottom: what happened, the build, how to reproduce it, the
 | BOTH-3 | Host tests: 68 known failing files, including `test_windows_airplay` (3 tests), `test_own_cache_route` and `test_own_sources` (timing). `check_project` reports 54 known issues. | Clean up: iPhone tests, then Windows, then shared files. |
 | BOTH-4 | `main` doesn't have the Version 1 code yet: Windows is on `feature/windows-feel`, iPhone on `claude/airplay-sports-1219`. | iPhone review of shared files, then merge both, with the owner's yes. |
 | BOTH-5 | Tapping a channel at the moment the Live page redraws its list (new logos, a new guide) can crash Kodi. Seen once, on the Android 14 rig (run 51508788945). Cause: Kodi's `getSelectedItem` returns the card without holding on to it while `reset` on another thread deletes it; reproduced in stock desktop Kodi 20.5 in under a second. The Version 1.1 `live.py` that iPhone and Windows use has the same code; no crash report from either is linked to it. | Android: a lock in `scripts/android_payload.py` (`CHANNEL`); did not come back in rig run 51511979648. iPhone and Windows: the same lock in `live.py`, with the owner's yes. |
-| AND-1 | On Android 14, Play on TV did not open: "[Errno 38] Function not implemented" (rig run 51515274318; 11 and 16 passed). Cause: Android 14's shared storage, where Kodi keeps the profile, refuses `flock`. The same lock guards Drive saves, watched episodes and the sports collection. Fix: Android's lock files go to the app's internal storage (`android_lock.py`), and the Android copy refuses to build with a lock left on shared storage. Host test passes; **not retested on Android 14 yet**. The iPhone is not affected. | |
+
+### Android
+
+| ID | Issue | Next step |
+| --- | --- | --- |
+| AND-1 | On Android 14, Play on TV did not open: "[Errno 38] Function not implemented" (rig run 51515274318; 11 and 16 passed). Cause: Android 14's shared storage, where Kodi keeps the profile, refuses `flock`. The same lock guards Drive saves, watched episodes and the sports collection. Fix: Android's lock files go to the app's internal storage (`android_lock.py`), and the Android copy refuses to build with a lock left on shared storage. Host test passes. The iPhone is not affected. | Retest in the next rig run on Android 14. |
 
 ## Fixed since Version 1
 
