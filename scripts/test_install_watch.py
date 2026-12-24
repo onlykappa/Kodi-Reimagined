@@ -64,6 +64,14 @@ class Env:
     def playing(self):
         return False
 
+    newer = False
+
+    def replaced(self):
+        return self.newer
+
+    def close_kodis_box(self, name):
+        self.boxes = getattr(self, 'boxes', 0) + 1
+
     def free_bytes(self):
         return 10 ** 10
 
@@ -116,6 +124,12 @@ class Watch(unittest.TestCase):
         self.assertEqual(found['reason'], 'other')
         self.assertIsNone(watcher.failure(line('something new went wrong'), 'plugin.video.a', now - 10, found['at']))
         self.assertIsNone(watcher.failure(line('starting', level='info'), 'plugin.video.a', now - 10))
+
+    def test_a_newer_press_ends_the_older_watcher(self):
+        env = Env()
+        env.newer, start = True, env.now
+        self.assertIsNone(self.go(env))
+        self.assertLess(env.now - start, 5)
 
     def test_it_watches_for_a_quarter_of_an_hour(self):
         env = Env()

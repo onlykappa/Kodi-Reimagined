@@ -77,7 +77,7 @@ def watch(env, log, ident, before, since=0, shown=''):
     """Wait while Kodi installs. before: the version there now ('' when not installed). The failure, IN (it went in), or UNKNOWN (Kodi closed, or nothing happened)."""
     began = env.clock()
     while env.clock() - began < LIMIT:
-        if env.wait(1 if env.clock() - began < 60 else 2):
+        if env.wait(1 if env.clock() - began < 60 else 2) or env.replaced():          # a newer press has its own watcher
             return UNKNOWN
         found = failure(log.new(), ident, since, shown)
         if found:
@@ -108,6 +108,7 @@ def card_for(env, name, found, update):
 def present(env, ident, name, found, update):
     """The card and what its first button does. True when Kodi should try the install again (the caller watches it). A log made before the new try is `env.new_log()`."""
     spec = card_for(env, name, found, update)
+    env.close_kodis_box(name)          # after InstallAddon Kodi puts up its own "failed" box: one card, not two
     if env.ask(spec) != 0 or update or found['reason'] == why.OTHER_KODI:
         return False
     if found['reason'] == why.PART and found['part']:
@@ -241,6 +242,16 @@ def environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon):
             found = shared.zip_install.inspect(path) if install_fetch.reasonable(path) else {}
             return found.get('id') if found.get('ok') else ''
 
+        token = ''
+
+        def replaced(self):
+            return bool(self.token) and xbmcgui.Window(10000).getProperty(self.busy) != self.token
+
+        def close_kodis_box(self, name):
+            words = xbmc.getInfoLabel('Control.GetLabel(1)') + xbmc.getInfoLabel('Control.GetLabel(9)')
+            if xbmc.getCondVisibility('Window.IsActive(okdialog)') and name and name in words:
+                xbmc.executebuiltin('Dialog.Close(okdialog,true)')
+
         def playing(self):
             return xbmc.getCondVisibility('Player.HasVideo')
 
@@ -266,11 +277,11 @@ def main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, words):
         return
     Env = environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon)
     home, busy = xbmcgui.Window(10000), 'kr.installwatch.%s' % ident          # one property per add-on
-    if home.getProperty(busy):          # pressed twice: one watcher, one card
-        if what == 'card':          # still installing: the line shows the add-on's page
-            Env().open_page(ident)
+    if what == 'card' and home.getProperty(busy):          # still installing: the line shows the add-on's page
+        Env().open_page(ident)
         return
-    home.setProperty(busy, 'yes')
+    token = '%f' % time.time()          # the newest press watches; an older watcher sees this and ends
+    home.setProperty(busy, token)
     env, held = None, [True]
 
     def release():
@@ -278,6 +289,8 @@ def main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, words):
         home.clearProperty(busy)
     try:
         env = Env()
+        env.busy, env.token = busy, token
+        xbmc.log('Kodi Windows install watch: %s %s' % (what, ident), xbmc.LOGINFO)
         if what == 'card':
             reopen(env, ident, release)
         else:
@@ -285,7 +298,8 @@ def main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, words):
     except Exception as error:      # never a silent failure
         xbmc.log('Kodi Windows install watch: %s' % type(error).__name__, xbmc.LOGWARNING)
     finally:
-        if held[0]:          # once let go, the property belongs to whoever holds it now
+        xbmc.log('Kodi Windows install watch: %s %s done' % (what, ident), xbmc.LOGINFO)
+        if held[0] and home.getProperty(busy) == token:          # once let go, or replaced, the property belongs to another
             home.clearProperty(busy)
         if env:
             env.close()
