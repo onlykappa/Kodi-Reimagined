@@ -547,6 +547,85 @@ void CDVDDemuxFFmpeg::ParsePacket(AVPacket* pkt)
     # app (AND-8, rig run 51620462900). It is the only such message in Kodi's code for Android.
     ('xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp', '"CDVDVideoCodecAndroidMediaCodec::{}: queueInputBuffer failed");',
      '"CDVDVideoCodecAndroidMediaCodec::{}: queueInputBuffer failed",\n                  __func__);'),
+    # The video has a window of its own, and Android lays it out anew when the phone turns: for a moment with height 0. Kodi gave it its size only with a
+    # new picture, and remembered what it had asked for, not what the window got. A decoder that cannot hand on its pictures brings no new one: black for
+    # good (AND-9, rig run 51626327344). Now each drawing of the screen compares the two, and a window wrong for a quarter of a second is put right.
+    ('xbmc/platform/android/activity/JNIXBMCVideoView.h', '  void setSurfaceRect(const CRect& rect);\n',
+     '''  void setSurfaceRect(const CRect& rect);
+  bool hasSize(const CRect& rect) const
+  {
+    return m_width == int(rect.x2) - int(rect.x1) && m_height == int(rect.y2) - int(rect.y1);
+  }
+  int width() const { return m_width; }
+  int height() const { return m_height; }
+'''),
+    ('xbmc/platform/android/activity/JNIXBMCVideoView.h', '  CRect m_surfaceRect;\n', '  CRect m_surfaceRect;\n  std::atomic<int> m_width{0};\n  std::atomic<int> m_height{0};\n'),
+    ('xbmc/platform/android/activity/JNIXBMCVideoView.h', 'namespace jni\n{\n\nclass CJNIXBMCVideoView', '#include <atomic>\n\nnamespace jni\n{\n\nclass CJNIXBMCVideoView'),
+    ('xbmc/platform/android/activity/JNIXBMCVideoView.cpp', '''int width, int height)
+{
+  if (m_callback)
+''', '''int width, int height)
+{
+  m_width = width;
+  m_height = height;
+  if (m_callback)
+'''),
+    ('xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.h', '  void RenderUpdate(const CRect& DestRect, int64_t displayTime);\n',
+     '  void RenderUpdate(const CRect& DestRect, int64_t displayTime);\n  std::shared_ptr<jni::CJNIXBMCVideoView> GetVideoView() const { return m_videoview; }\n'),
+    ('xbmc/cores/VideoPlayer/VideoRenderers/HwDecRender/RendererMediaCodecSurface.h', '  void ReleaseVideoBuffer(int idx, bool render);\n',
+     '  void ReleaseVideoBuffer(int idx, bool render);\n  void PutWindowRight();\n'),
+    ('xbmc/cores/VideoPlayer/VideoRenderers/HwDecRender/RendererMediaCodecSurface.h', '  int m_lastIndex = -1;\n',
+     '''  int m_lastIndex = -1;
+  std::shared_ptr<jni::CJNIXBMCVideoView> m_videoView;
+  std::chrono::steady_clock::time_point m_windowWrongSince{};
+  int m_windowTries = 0;
+'''),
+    ('xbmc/cores/VideoPlayer/VideoRenderers/HwDecRender/RendererMediaCodecSurface.h', 'class CRendererMediaCodecSurface : public CBaseRenderer\n',
+     '#include <chrono>\n#include <memory>\n\nnamespace jni\n{\nclass CJNIXBMCVideoView;\n}\n\nclass CRendererMediaCodecSurface : public CBaseRenderer\n'),
+    ('xbmc/cores/VideoPlayer/VideoRenderers/HwDecRender/RendererMediaCodecSurface.cpp', '#include "platform/android/activity/XBMCApp.h"\n',
+     '#include "platform/android/activity/JNIXBMCVideoView.h"\n#include "platform/android/activity/XBMCApp.h"\n'),
+    ('xbmc/cores/VideoPlayer/VideoRenderers/HwDecRender/RendererMediaCodecSurface.cpp', '''      if (render && m_bConfigured)
+        mcvb->RenderUpdate(m_surfDestRect, CXBMCApp::Get().GetNextFrameTime());
+''', '''      if (render && m_bConfigured)
+      {
+        m_videoView = mcvb->GetVideoView();
+        mcvb->RenderUpdate(m_surfDestRect, CXBMCApp::Get().GetNextFrameTime());
+      }
+'''),
+    ('xbmc/cores/VideoPlayer/VideoRenderers/HwDecRender/RendererMediaCodecSurface.cpp', '''    ReleaseVideoBuffer(index, true);
+    m_lastIndex = index;
+  }
+}
+''', '''    ReleaseVideoBuffer(index, true);
+    m_lastIndex = index;
+  }
+  PutWindowRight();
+}
+
+void CRendererMediaCodecSurface::PutWindowRight()
+{
+  if (!m_videoView || m_surfDestRect.IsEmpty())
+    return;
+
+  const CRect rect = CXBMCApp::Get().MapRenderToDroid(m_surfDestRect);
+  const auto now = std::chrono::steady_clock::now();
+  if (rect == m_videoView->getSurfaceRect() && m_videoView->hasSize(rect))
+  {
+    m_windowWrongSince = {};
+    m_windowTries = 0;
+  }
+  else if (m_windowWrongSince == std::chrono::steady_clock::time_point{})
+    m_windowWrongSince = now; // Android changes the window a moment after it is asked
+  else if (now - m_windowWrongSince > std::chrono::milliseconds(250) && m_windowTries < 20)
+  {
+    m_windowWrongSince = now;
+    ++m_windowTries;
+    CLog::Log(LOGINFO, "Video window put right: {} x {}, was {} x {}", int(rect.Width()),
+              int(rect.Height()), m_videoView->width(), m_videoView->height());
+    m_videoView->setSurfaceRect(rect);
+  }
+}
+'''),
 )
 
 
