@@ -823,6 +823,12 @@ def run():
         threading.Thread(target=show_watch.open_top, args=(xbmc, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-windows-show-open-top', daemon=True).start()
     except Exception as error:
         xbmc.log('Kodi Windows show page watcher unavailable: ' + type(error).__name__, xbmc.LOGWARNING)
+    try:   # controller or PC keyboard: decides whether a text box opens with the on-screen keys
+        import threading
+        import last_input
+        threading.Thread(target=last_input.run, args=(xbmc, xbmcgui, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-windows-last-input', daemon=True).start()
+    except Exception as error:
+        xbmc.log('Kodi Windows last input watcher unavailable: ' + type(error).__name__, xbmc.LOGWARNING)
     retried = False
     while not monitor.abortRequested():
         screen = None

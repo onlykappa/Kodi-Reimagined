@@ -98,6 +98,90 @@ class OneKeyboard(unittest.TestCase):
             self.assertIsNone(set_controls.type_text('Name'))
 
 
+class PlainTextBox(unittest.TestCase):
+    """Sir, 2026-12-23: the on-screen keys only when a remote or controller is used; with a PC keyboard or mouse a plain box, type and press Enter."""
+
+    def setUp(self):
+        self.root = ET.fromstring(keyboard12.window())
+        self.controls = {int(c.get('id')): c for c in self.root.iter('control') if c.get('id')}
+
+    def test_it_opens_plain_with_the_cursor_in_the_box(self):
+        self.assertEqual(self.root.findtext('defaultcontrol'), '312')
+        focus = self.controls[312].find('onfocus')
+        self.assertEqual((focus.get('condition'), focus.text), (keyboard12.KEYS, 'SetFocus(120)'))        # only with the keys on does it go to q
+        for load in self.root.findall('onload'):
+            self.assertEqual(load.get('condition'), '!String.IsEmpty(Window(home).Property(KodiWindows.Controller))')
+        self.assertEqual([load.text for load in self.root.findall('onload')], ['SetProperty(KodiWindows.KeysShown,1,home)', 'SetFocus(120)'])
+        self.assertEqual(self.root.findtext('onunload'), 'ClearProperty(KodiWindows.KeysShown,home)')
+
+    def test_every_key_and_button_belongs_to_one_face(self):
+        plain = {keyboard12.PLAIN_PASTE, keyboard12.PLAIN_KEYS, keyboard12.PLAIN_DONE, keyboard12.PLAIN_CLOSE}
+        for ident, control in self.controls.items():
+            if control.get('type') in ('button', 'radiobutton') and ident != 310:        # Kodi itself shows 310 for hidden text
+                self.assertEqual(control.findtext('visible'), keyboard12.PLAIN if ident in plain else keyboard12.KEYS, ident)
+        self.assertEqual(self.controls[120].find('visible').get('allowhiddenfocus'), 'true')
+
+    def test_up_and_down_bring_the_keys(self):
+        bring = ['SetProperty(KodiWindows.KeysShown,1,home)', 'SetFocus(120)']
+        for tag in ('onup', 'ondown'):
+            self.assertEqual([t.text for t in self.controls[312].findall(tag)], bring)
+        for ident in (9625, 9626, 9627, 9628):
+            self.assertEqual([t.text for t in self.controls[ident].findall('ondown')], bring)
+        self.assertEqual([t.text for t in self.controls[9626].findall('onclick')], bring)
+        self.assertEqual([self.controls[i].findtext('onclick') for i in (9625, 9627, 9628)], ['Action(Paste)', 'Action(Enter)', 'Action(Back)'])
+
+
+class LastInput(unittest.TestCase):
+    def setUp(self):
+        self.module = load('v12_last_input', 'migration/windows/service.kodi.windows.bootstrap/last_input.py')
+        self.pads, self.tick = {}, 1
+        self.last = self.module.Last(lambda: dict(self.pads), lambda: self.tick)
+
+    def test_the_last_one_used_counts(self):
+        self.assertFalse(self.last.look())
+        self.pads = {'x': None}
+        self.assertFalse(self.last.look())                  # only connected
+        self.pads = {'x': (1,)}
+        self.assertTrue(self.last.look())
+        self.pads = {'x': None}
+        self.assertTrue(self.last.look())
+        self.tick = 2
+        self.assertFalse(self.last.look())
+        self.pads = {'x': (2,)}
+        self.assertTrue(self.last.look())
+        self.pads = {}
+        self.assertTrue(self.last.look())
+
+    def test_a_device_that_always_says_the_same_is_no_controller(self):
+        self.pads = {'joy': (0, 1, 2)}                      # seen on a laptop without a controller
+        self.assertFalse(any(self.last.look() for _ in range(5)))
+
+    def test_what_counts_as_pressed(self):
+        m = self.module
+        self.assertIsNone(m.x_pressed(m.XState(7, 0, 0, 0, 4000, -6000, 0, 0)))           # a worn stick
+        self.assertTrue(m.x_pressed(m.XState(7, 0x1000, 0, 0, 0, 0, 0, 0)))
+        self.assertEqual([m.stick(*v) for v in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))], [0, 1, 2, 3, 4])
+        self.assertIsNone(m.joy_pressed(m.JoyInfo(52, 255, 32767, 32767, 0, 0, 0, 0, 0, 0, 65535)))
+        self.assertTrue(m.joy_pressed(m.JoyInfo(52, 255, 32767, 32767, 0, 0, 0, 0, 0, 0, 18000)))
+        self.assertEqual((__import__('ctypes').sizeof(m.XState), __import__('ctypes').sizeof(m.JoyInfo)), (16, 52))
+
+    def test_the_watcher_sets_the_property_and_logs_no_keys(self):
+        states = [({}, 1), ({'x': None}, 1), ({'x': (0x1000,)}, 1), ({'x': None}, 1), ({'x': None}, 5)]
+        seen, log, props = [], [], {}
+        windows = types.SimpleNamespace(here={'x': 0}, search=lambda: None, pads=lambda: states[0][0], pc=lambda: states[0][1])
+        home = types.SimpleNamespace(setProperty=props.__setitem__, clearProperty=lambda k: props.pop(k, None))
+
+        def wait(seconds):
+            seen.append(self.module.PROPERTY in props)
+            states.pop(0)
+            return not states
+        monitor = types.SimpleNamespace(abortRequested=lambda: False, waitForAbort=wait)
+        self.module.run(None, types.SimpleNamespace(Window=lambda n: home), monitor, log.append, windows)
+        self.assertEqual(seen, [False, False, True, True, False])
+        self.assertEqual(log, ['[kodi-windows] now used: a controller', '[kodi-windows] now used: the PC keyboard or mouse'])
+        self.assertEqual(self.module.PROPERTY, keyboard12.LIVE)
+
+
 class Buffer(unittest.TestCase):
     """Windows buffer 96 MB / 10x, never over a person's choice."""
 
@@ -847,14 +931,16 @@ class KeyboardBetaOne(unittest.TestCase):
         return next(c for c in self.root.iter('control') if c.get('id') == str(ident))
 
     def test_it_always_opens_on_the_first_letter(self):
-        default = self.root.find('defaultcontrol')
-        self.assertEqual((default.text, default.get('always')), ('120', 'true'))
+        default = self.root.find('defaultcontrol')                                         # the box, which hands the focus to q when the keys show
+        self.assertEqual((default.text, default.get('always')), ('312', 'true'))
+        self.assertEqual(self.control(312).findtext('onfocus'), 'SetFocus(120)')
         self.assertEqual(self.control(120).get('type'), 'button')
 
-    def test_the_text_box_never_keeps_the_focus_and_has_no_ring(self):
+    def test_with_the_keys_the_text_box_never_keeps_the_focus_and_has_no_ring(self):
         edit = self.control(self.ui.EDIT)
         self.assertEqual(edit.findtext('onfocus'), 'SetFocus(120)')
-        self.assertNotIn('Control.HasFocus(%d)' % self.ui.EDIT, self.text)
+        rings = [c.findtext('visible') for c in self.root.iter('control') if 'Control.HasFocus(%d)' % self.ui.EDIT in (c.findtext('visible') or '')]
+        self.assertEqual(rings, ['%s + Control.HasFocus(%d)' % (self.ui.PLAIN, self.ui.EDIT)])      # only the plain box (Sir, 2026-12-23)
         for ident in range(100, 110):
             self.assertNotIn(self.control(ident).findtext('onup'), (str(self.ui.EDIT),))
         paste = self.control(self.ui.PASTE)
@@ -882,6 +968,9 @@ class KeyboardBetaOne(unittest.TestCase):
 
             def doModal(self):
                 events.append('modal %s %s' % (self.mode, self.query))
+
+            def clearProperty(self, key):
+                pass
 
         answers = []
 
