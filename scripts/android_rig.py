@@ -30,6 +30,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -444,6 +445,63 @@ class Clips(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Roku(http.server.BaseHTTPRequestHandler):
+    """A pretend Roku with the free Media Assistant channel: says its name, and keeps what it is asked to play. The emulator sees this computer
+    as 10.0.2.2, an address on its own Wi-Fi, so Play on TV's search finds it. It shows that Kodi finds and asks a TV, not that a real one plays."""
+    asked = []
+
+    def do_GET(self):
+        body = b'<device-info><user-device-name>Rig TV</user-device-name></device-info>' if self.path == '/query/device-info' else b''
+        self.send_response(200 if body else 404)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        self.asked.append(self.path)
+        self.send_response(200)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
+    def log_message(self, *_):
+        pass
+
+
+def play_on_tv(folder, size, port):
+    """Play on TV with a finger: the sheet lists the pretend Roku, a tap on it hands over the video's address, and the phone stops playing."""
+    tv = http.server.ThreadingHTTPServer(('127.0.0.1', 8060), Roku)
+    threading.Thread(target=tv.serve_forever, daemon=True).start()
+    link = 'http://10.0.2.2:%d/h264.mp4' % port
+    try:
+        builtins('PlayMedia(%s)' % link)
+
+        def running():
+            if seconds_in(video()) < 3:
+                raise RuntimeError('not yet')
+        wait(running, 60, 'the video for the TV')
+        time.sleep(8)                      # the turn
+        shot(folder, 'tv-controls-before.png')
+        builtins('RunScript(%s,cast)' % BOOT)
+        time.sleep(2)
+        shot(folder, 'tv-searching.png')
+        time.sleep(13)
+        shot(folder, 'tv-sheet.png')
+        tap(size[::-1], .5, .582)          # the second row, below This phone
+        ended = time.monotonic() + 20
+        while time.monotonic() < ended and not (Roku.asked and video() is None):
+            time.sleep(1)
+        shot(folder, 'tv-sent.png')
+        out = {'asked': list(Roku.asked), 'phone_stopped': video() is None}
+        if not any(urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get('u') == [link] for path in Roku.asked):
+            raise RuntimeError('the TV was not given the video: %s' % out)
+        if not out['phone_stopped']:
+            raise RuntimeError('the phone plays on beside the TV: %s' % out)
+        return out
+    finally:
+        tv.shutdown()
+        tv.server_close()
+
+
 def seconds_in(player):
     at = rpc('Player.GetProperties', {'playerid': player, 'properties': ['time']})['time']
     return at['hours'] * 3600 + at['minutes'] * 60 + at['seconds'] + at['milliseconds'] / 1000
@@ -568,6 +626,14 @@ def playback(folder, result, size, clips):
             shot(folder, 'play-back.png')
             result['back_in_video'] = {'window': rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow'], 'still_playing': video() is not None}
         stop()
+    try:
+        result['tv'] = play_on_tv(folder, size, server.server_port)
+    except Exception as error:
+        result['tv'] = 'failed: %s' % error
+        shot(folder, 'tv-failed.png')
+        if not alive():
+            raise Died('Kodi died in Play on TV')
+    stop()
     for name, (reach, seconds, cards) in CHANNELS.items():
         for number, card in enumerate(cards, 1):
             if name == 'sports':
@@ -590,6 +656,8 @@ def playback(folder, result, size, clips):
                 break
     result['failed'] = [n for n, value in done.items() if isinstance(value, str) and not n.startswith(('live', 'sports'))] + \
         [n for n in CHANNELS if not any(isinstance(value, dict) for key, value in done.items() if key.startswith(n))]
+    if isinstance(result['tv'], str):
+        result['failed'].append('Play on TV')
     if result.get('back_in_video', {}).get('still_playing'):
         result['failed'].append('Back does not stop the video')
     if result['kodi_library'] != 'official':       # only our own Kodi turns the screen (DEC-AND-005)

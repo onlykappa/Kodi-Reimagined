@@ -140,6 +140,8 @@ class Payload(unittest.TestCase):
             for name in {name for name, _, _ in payload.ARROWS} - {'portrait.py'}:
                 (library / name).write_text(''.join(old for n, old, _ in payload.ARROWS if n == name))
             (service.parent / 'live.py').write_text(''.join(old for old, _ in payload.CHANNEL))
+            for name in {name for name, _, _ in payload.TV}:
+                (service.parent / name).write_text(''.join(old for n, old, _ in payload.TV if n == name))
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.ARROWS if n == 'portrait.py']))
@@ -156,10 +158,21 @@ class Payload(unittest.TestCase):
                              "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
             self.assertEqual((copied.parents[1] / 'live.py').read_text(), ''.join(new for _, new in payload.CHANNEL))
+            for name, _, new in payload.TV:
+                self.assertIn(new, (copied.parents[1] / name).read_text())
             for name, _, new in payload.ARROWS:
                 self.assertIn(new, (copied / name).read_text())
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_a_tv_gets_an_address_it_can_open(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_tv
+        copy, own = 'http://127.0.0.1:5000/a.m3u8', 'https://tv.example/live.m3u8'
+        self.assertEqual(android_tv.address(copy, 'http://192.168.1.5:5000/a.m3u8', True, copy + '\n' + own), (own, False))
+        self.assertEqual(android_tv.address('http://127.0.0.1:6000/drive', 'x', True, copy + '\n' + own), ('x', True))       # not the channel: the phone's own
+        self.assertEqual(android_tv.address('https://debrid.example/film.mkv', 'https://debrid.example/film.mkv', False, ''), ('https://debrid.example/film.mkv', False))
+        self.assertIn(android_tv.CHANNEL, ''.join(new for _, new in payload.CHANNEL))
 
     def test_a_channel_is_served_to_this_phone_only_and_not_for_ever(self):
         import urllib.error

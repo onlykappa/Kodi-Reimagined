@@ -253,9 +253,12 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 
 ### A6. Matching the iPhone app, and release
 
-- Everything the iPhone has that Android can have: Play on TV and AirPlay are wanted (DEC-AND-008).
-  - **Play on TV first:** 1.1's `cast.py` already finds and plays on Roku, Chromecast / Google TV and DLNA smart TVs in plain Python. Not tried on Android; the emulator has no TV on its network, so the proof is the owner's phone.
-  - **AirPlay after it:** the iPhone's uses Apple's own player and cannot come over. The Windows version is separate and experimental (`migration/windows/service.kodi.windows.bootstrap/airplay_client.py`, on pyatv); its compiled parts would have to be built for Android. Converting a film the TV cannot play is done by an Apple framework on the iPhone; Android has nothing for that yet.
+- Everything the iPhone has that Android can have: Play on TV instead of AirPlay, in beta 1 (DEC-AND-008).
+  - 1.1's `cast.py` can find and play on Roku, Chromecast / Google TV and DLNA smart TVs in plain Python, but the search is switched off there (all through AirPlay). The Android copy switches it on (`TV` in `scripts/android_payload.py`): the approved sheet lists the TVs, with a TV icon in place of Apple's.
+  - The TV opens the video's own address, so debrid links and free channels can go (`android_tv.py`). A video that only the phone can read (Google Drive) cannot yet; the app says so. Subtitles do not go with it.
+  - Rig: the `play` jobs use a pretend Roku (found, tapped, given the address). First run pending. A real TV is the owner's test; Chromecast and smart TVs have host tests only.
+  - The TV must be able to play the file itself: the iPhone converts with an Apple framework, and Android has nothing for that.
+  - AirPlay (Apple TV) is dropped for now. If it returns: the Windows version is separate and experimental (`migration/windows/service.kodi.windows.bootstrap/airplay_client.py`, on pyatv), and its compiled parts would have to be built for Android.
 - Performance on a low-end phone.
 - Store questions: sideload only, or a store.
 - Release only with the owner's explicit approval.
