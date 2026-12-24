@@ -1,0 +1,175 @@
+import io
+import os
+import sqlite3
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
+sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+import install_help as helper
+import zip_install
+
+
+def make(folder, ident, requires=(), source=''):
+    path = os.path.join(folder, ident + '.zip')
+    needs = ''.join('<import addon="%s" version="%s"/>' % (i, v) for i, v in requires)
+    meta = '<extension point="xbmc.addon.metadata"><source>%s</source></extension>' % source if source else ''
+    with zipfile.ZipFile(path, 'w') as z:
+        z.writestr('%s/addon.xml' % ident, '<addon id="%s" name="%s" version="1.0"><requires>%s</requires>%s</addon>' % (ident, ident, needs, meta))
+    return path
+
+
+class Env:
+    """A stand-in for Kodi. answers: the button pressed on each card in turn."""
+
+    def __init__(self, folder, answers=(), offered=(), urls=None, results=()):
+        self.folder, self.answers, self.shown, self.done = folder, list(answers), [], []
+        self.have, self.repo = set(), {i: 'repository.mine' for i in offered}
+        self.urls, self.results, self.picked = urls or {}, list(results), None
+
+    def ask(self, spec):
+        self.shown.append(spec['title'])
+        return self.answers.pop(0) if self.answers else None
+
+    def progress(self, spec):
+        self.shown.append(spec['step'])
+
+    def installed(self):
+        return set(self.have)
+
+    def offered(self, ids):
+        return {i: r for i, r in self.repo.items() if i in ids}
+
+    def name_of(self, ident):
+        return ident
+
+    def python_version(self):
+        return '3.0.1'
+
+    def locate(self, address, part, minimum):
+        return self.urls.get(part)
+
+    def download(self, url, part, minimum):
+        return make(self.folder, part)
+
+    def pick_zip(self):
+        return self.picked
+
+    def install(self, path, info):
+        ok = self.results.pop(0) if self.results else True
+        if ok:
+            self.done.append(info['id'])
+            self.have.add(info['id'])
+        return ok, ''
+
+    def free_bytes(self):
+        return 10 ** 10
+
+    def reachable(self):
+        return True
+
+    def drive(self):
+        return 'C:'
+
+    def can_open(self, info):
+        return True
+
+    def open(self, ident):
+        self.done.append('open ' + ident)
+
+    def installed_note(self, info):
+        self.done.append('note')
+
+
+SITE = 'https://github.com/Kodi-vStream/venom'
+
+
+class Flow(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.zip = make(self.tmp, 'plugin.video.v', [('xbmc.python', '3.0.0'), ('repository.v', '')], SITE)
+
+    def go(self, env):
+        return helper.flow(env, self.zip, zip_install.inspect)
+
+    def test_a_part_from_a_new_place_is_asked_first(self):
+        env = Env(self.tmp, answers=[1], urls={'repository.v': 'https://x'})
+        self.assertEqual((self.go(env), env.done), (helper.CLOSED, []))
+        self.assertEqual(env.shown, ['plugin.video.v needs one more add-on'])
+
+    def test_install_both(self):
+        env = Env(self.tmp, answers=[0, 1], urls={'repository.v': 'https://x'})
+        self.assertEqual(self.go(env), helper.INSTALLED)
+        self.assertEqual(env.done, ['repository.v', 'plugin.video.v'])
+        self.assertEqual(env.shown[-3:], ['STEP 1 OF 2', 'STEP 2 OF 2', 'plugin.video.v is ready'])
+
+    def test_a_part_that_cannot_be_found_is_chosen_by_hand_and_the_first_carries_on(self):
+        env = Env(self.tmp, answers=[0])
+        env.picked = make(self.tmp, 'repository.v')
+        self.assertEqual(self.go(env), helper.INSTALLED)
+        self.assertEqual(env.done, ['repository.v', 'plugin.video.v', 'note'])
+
+    def test_the_wrong_file(self):
+        env = Env(self.tmp, answers=[0, 0])
+        env.picked = make(self.tmp, 'repository.other')
+        self.assertEqual((self.go(env), env.done), (helper.ANOTHER, []))
+
+    def test_parts_from_your_own_repositories_are_not_asked_about(self):
+        env = Env(self.tmp, answers=[1], offered=['repository.v'])
+        self.assertEqual(self.go(env), helper.INSTALLED)
+        self.assertEqual(env.shown, ['STEP 1 OF 1', 'plugin.video.v is ready'])
+
+    def test_one_retry_by_itself_then_the_card(self):
+        env = Env(self.tmp, offered=['repository.v'], results=[False, False])
+        self.assertEqual(self.go(env), helper.CLOSED)
+        self.assertEqual(env.shown[-1], 'plugin.video.v did not install')
+        env = Env(self.tmp, answers=[1], offered=['repository.v'], results=[False, True])
+        self.assertEqual(self.go(env), helper.INSTALLED)
+
+    def test_stopped(self):
+        env = Env(self.tmp, offered=['repository.v'], results=[None])
+        self.assertEqual(self.go(env), helper.STOPPED)
+        self.assertEqual(env.shown[-1], 'Installation stopped')
+
+    def test_made_for_a_newer_kodi_installs_nothing(self):
+        self.zip = make(self.tmp, 'plugin.video.n', [('xbmc.python', '3.9.0')])
+        env = Env(self.tmp)
+        self.assertEqual((self.go(env), env.done), (helper.CLOSED, []))
+
+    def test_a_damaged_file(self):
+        Path(self.zip).write_bytes(b'no')
+        self.assertEqual(self.go(Env(self.tmp, answers=[0])), helper.ANOTHER)
+
+
+class Repositories(unittest.TestCase):
+    def test_reads_kodis_database(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = sqlite3.connect(os.path.join(folder, 'Addons33.db'))
+            base.executescript('create table addons(id integer, addonID text); create table repo(id integer, addonID text); create table addonlinkrepo(idRepo integer, idAddon integer);'
+                               "insert into addons values(1,'script.a'); insert into repo values(7,'repository.r'); insert into addonlinkrepo values(7,1);")
+            base.commit()
+            base.close()
+            self.assertEqual(helper.from_repositories(folder, ['script.a', 'script.b']), {'script.a': 'repository.r'})
+            self.assertEqual(helper.from_repositories(folder, []), {})
+
+
+class SharedRoute(unittest.TestCase):
+    def test_found_beside_kodi_on_a_fresh_install(self):
+        import types
+        import addons_zip
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, 'xbmc', 'service.kodi.ios.bootstrap'))
+            Path(folder, 'xbmc', 'service.kodi.ios.bootstrap', 'addon_zip.py').write_text('x')
+            where = {'special://home/addons/': os.path.join(folder, 'home'), 'special://xbmc/addons/': os.path.join(folder, 'xbmc')}
+            vfs = types.SimpleNamespace(translatePath=lambda s: os.path.join(where[s.split('service')[0]], 'service.kodi.ios.bootstrap', ''))
+            self.assertTrue(addons_zip.shared_zip_path(vfs).startswith(where['special://xbmc/addons/']))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -80,36 +80,28 @@ def unknown_sources_on(kodi):
     return value is None or bool(value)
 
 
+def shared_zip_path(xbmcvfs):
+    """addon_zip.py of the shared add-on: it ships beside Kodi (special://xbmc/addons), and only a newer copy of it would be in the person's own add-ons folder.
+    Looking only there, a fresh install found nothing and a press on a zip did nothing (2026-12-24)."""
+    for base in ('special://home/addons/', 'special://xbmc/addons/'):
+        path = os.path.join(xbmcvfs.translatePath(base + 'service.kodi.ios.bootstrap/'), 'addon_zip.py')
+        if os.path.isfile(path):
+            return path
+    raise FileNotFoundError('the shared zip route is missing')
+
+
 def shared_zip_module(xbmcvfs):
     import importlib.util
-    path = os.path.join(xbmcvfs.translatePath('special://home/addons/service.kodi.ios.bootstrap/'), 'addon_zip.py')
+    path = shared_zip_path(xbmcvfs)
     spec = importlib.util.spec_from_file_location('shared_addon_zip', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-class RowProgress(object):
-    """Stands in for xbmcgui.DialogProgress in the shared zip route: the percentage goes to the page (az.pct, rounded to tens) instead of a pop-up."""
-
-    def __init__(self, window):
-        self.window = window
-
-    def create(self, *args):
-        self.update(5)
-
-    def update(self, percent, *args):
-        self.window.setProperty('az.pct', str(min(100, max(10, int(round(percent / 10.0)) * 10))))
-
-    def iscanceled(self):
-        return False
-
-    def close(self):
-        self.window.clearProperty('az.pct')
-
-
 def show():
     import xbmc
+    import xbmcaddon
     import xbmcgui
     import xbmcvfs
 
@@ -213,32 +205,18 @@ def show():
 
         # --- installing ---------------------------------------------------------------
         def install(self, path, position):
+            """install_help.py: the shared zip route, with a card for anything it needs or cannot do (board addon-windows-07)."""
+            import install_help
             shared = shared_zip_module(xbmcvfs)
-            zip_install = shared.zip_install
-            while True:
-                info = zip_install.inspect(path)
-                if not info['ok']:
-                    __import__('shared').dialog().ok('This file is not an add-on', info['reason'])
-                    return
-                row = self.getControl(FILES).getListItem(position) if position is not None else None
+            row = self.getControl(FILES).getListItem(position) if position is not None else None
+            if row is not None:
+                row.setProperty('installing', 'true')
+            try:
+                install_help.run(xbmc, xbmcgui, xbmcvfs, xbmcaddon, shared, path)
+            finally:
                 if row is not None:
-                    row.setProperty('installing', 'true')
-                gui = type('RowGui', (), {'DialogProgress': lambda _self=None: RowProgress(self)})
-                try:
-                    ok, reason = shared.install(xbmc, gui, xbmcvfs, path, info)
-                finally:
-                    if row is not None:
-                        row.setProperty('installing', '')
-                if ok is None:
-                    return
-                if ok:
-                    icon = os.path.join(xbmcvfs.translatePath('special://home/addons/'), info['folder'], 'icon.png')
-                    xbmcgui.Dialog().notification(info['name'], 'Installed and turned on', icon if os.path.isfile(icon) else xbmcgui.NOTIFICATION_INFO, 4000)
-                    return
-                if not __import__('shared').dialog().yesno('%s did not install' % info['name'], reason, nolabel='Close', yeslabel='Try again'):
-                    return
+                    row.setProperty('installing', '')
 
-    import xbmcaddon
     shared = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
     page = Page('IOSAddonsZip.xml', shared, 'Default', '1080i')
     page.doModal()
