@@ -871,8 +871,10 @@ def pinching(folder, stop):
     def pinch(what, fingers, wanted):
         adb('shell', pinch_script(screen, *fingers))
         time.sleep(4)
-        found = mode()
+        found, window = mode(), rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']
         out[what] = found == wanted or 'STILL ' + found
+        if window['id'] not in (12005, 12901):      # the video, or its controls on top: a touch taken for something else opens another page
+            out[what] = 'STILL not the video in front: %(label)s %(id)s' % window
     try:
         builtins('PlayMedia(http://127.0.0.1:8099/more/bars.mp4)')
         played(folder, 'pinch', 60)

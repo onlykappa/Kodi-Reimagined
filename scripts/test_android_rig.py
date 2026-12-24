@@ -555,6 +555,8 @@ class Foundation(unittest.TestCase):
         self.assertIn('WINDOW_DIALOG_VIDEO_OSD', new('InputManager.cpp'))
         self.assertIn('return pinched;', new('InputManager.cpp'))          # a pinch is never taken for a two-finger swipe, which means Back
         self.assertIn('vs.m_ViewMode = all.m_ViewMode;', new('ApplicationPlayerCallback.cpp'))
+        self.assertIn('OnTouchUpdate', new('GenericTouchPinchDetector.h'))                  # the second finger counts too
+        self.assertIn('pointer = 1;', new('GenericTouchInputHandler.cpp'))                  # also while the first one rests
 
     def test_workflow_checks_out_the_pinned_base(self):
         text = (rig.ROOT / '.github/workflows/android-rig.yml').read_text()
