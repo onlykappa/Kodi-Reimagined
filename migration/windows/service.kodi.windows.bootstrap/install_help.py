@@ -266,37 +266,71 @@ def picture(path, folder, into):
     return ''
 
 
-def tidy(addons):
-    """Folders a quit or a power cut left beside the add-ons folder. An add-on whose only copy is in one is moved back first; a folder that cannot be dealt with
-    is left alone."""
-    home = os.path.dirname(os.path.normpath(addons))
-    for left in glob.glob(os.path.join(home, 'kr-install-*')) + glob.glob(os.path.join(home, 'kr-old-*')):
-        inside = os.path.join(left, 'old') if os.path.basename(left).startswith('kr-install-') else left
+def _beside(addons, prefix):
+    return tempfile.mkdtemp(prefix=prefix, dir=os.path.dirname(os.path.normpath(addons)))
+
+
+def _discard(spare):
+    """A spare copy that is no longer needed. Marked and renamed before it is removed, so a removal cut short is never read as a copy to bring back."""
+    gone = spare.replace('kr-old-', 'kr-gone-')
+    try:
+        open(os.path.join(spare, 'done'), 'w').close()
+        os.rename(spare, gone)
+    except OSError:
+        gone = spare
+    shutil.rmtree(gone, ignore_errors=True)
+
+
+def tidy(addons, rename=os.rename):
+    """At the service's start, before any install can begin: what a quit or a power cut left beside the add-ons folder. A spare copy not marked done comes back in
+    place of whatever is there (that install never finished). Folders move by renaming only, so an add-on is whole or not there. Returns the ids brought back."""
+    home, back = os.path.dirname(os.path.normpath(addons)), []
+    try:
+        names = os.listdir(home)
+    except OSError:
+        return back
+    for name in names:
+        left = os.path.join(home, name)
         try:
-            if inside == left:
-                for folder in os.listdir(left):      # the spare copy: needed only when the add-on itself is gone
-                    if not os.path.isdir(os.path.join(addons, folder)):
-                        os.rename(os.path.join(left, folder), os.path.join(addons, folder))
-            elif os.path.isdir(inside):
-                ident = why.parsed(open(os.path.join(inside, 'addon.xml'), 'rb').read(why.XML_LIMIT)).get('id')
-                if ident and not os.path.isdir(os.path.join(addons, ident)):
-                    os.rename(inside, os.path.join(addons, ident))
+            if name.startswith('kr-old-') and not os.path.exists(os.path.join(left, 'done')):
+                bad = os.path.join(left, 'bad')
+                for folder in os.listdir(left):
+                    if folder in ('copying', 'bad'):      # a copy that was never finished: the add-on was not touched yet
+                        continue
+                    target = os.path.join(addons, folder)
+                    if os.path.isdir(target):
+                        shutil.rmtree(bad, ignore_errors=True)
+                        rename(target, bad)
+                    rename(os.path.join(left, folder), target)
+                    back.append(folder)
+            elif name.startswith('kr-install-'):
+                old = os.path.join(left, 'old')
+                if os.path.isdir(old):
+                    with open(os.path.join(old, 'addon.xml'), 'rb') as file:
+                        ident = why.parsed(file.read(why.XML_LIMIT)).get('id')
+                    if ident and not os.path.isdir(os.path.join(addons, ident)):
+                        rename(old, os.path.join(addons, ident))
+                        back.append(ident)
+            elif not name.startswith(('kr-old-', 'kr-gone-')):
+                continue
         except (OSError, AttributeError):
-            continue
+            continue          # left as it is: it may hold the only copy
         shutil.rmtree(left, ignore_errors=True)
+    return back
 
 
-def keeping_the_old(addons, folder, install, log, rmtree=shutil.rmtree, copytree=shutil.copytree):
+def keeping_the_old(addons, folder, install, log, rename=os.rename, copytree=shutil.copytree):
     """Run install() for a zip, so that a failure or Stop leaves the add-ons folder as it was: a new add-on's folder goes, an installed one is put back from a copy
-    made first. When it cannot be put back the copy stays on disk, its path is logged and the answer is (KEPT, '')."""
+    made first. Both by renaming, never by copying over. When it cannot be put back the copy stays on disk, its path is logged and the answer is (KEPT, '')."""
     target = os.path.join(addons, folder)
     had = os.path.isdir(target)
     spare = old = None
     if had:
-        spare = tempfile.mkdtemp(prefix='kr-old-', dir=os.path.dirname(os.path.normpath(addons)))
+        spare = _beside(addons, 'kr-old-')
         old = os.path.join(spare, folder)
         try:
-            copytree(target, old)
+            copytree(target, os.path.join(spare, 'copying'))
+            os.rename(os.path.join(spare, 'copying'), old)      # from here on the copy is whole
         except OSError as error:          # shutil.Error too: the disk is full, or a file is held
             log('no spare copy of %s could be made: %s' % (folder, type(error).__name__))
             shutil.rmtree(spare, ignore_errors=True)
@@ -309,16 +343,17 @@ def keeping_the_old(addons, folder, install, log, rmtree=shutil.rmtree, copytree
     if not result[0]:
         try:
             if os.path.isdir(target):
-                rmtree(target)
+                spare = spare or _beside(addons, 'kr-old-')
+                rename(target, os.path.join(spare, 'bad'))
             if had:
-                copytree(old, target)
+                rename(old, target)
         except OSError:
             if had:
                 log('the old copy of %s could not be put back; it is kept in %s' % (folder, old))
                 return KEPT, ''
             log('the unfinished folder of %s could not be removed' % folder)
     if spare:
-        shutil.rmtree(spare, ignore_errors=True)
+        _discard(spare)
     return result
 
 
@@ -467,7 +502,6 @@ class Kodi:
 
 
 def run(xbmc, xbmcgui, xbmcvfs, xbmcaddon, shared, path):
-    tidy(xbmcvfs.translatePath('special://home/addons/'))
     env = Kodi(xbmc, xbmcgui, xbmcvfs, xbmcaddon, shared)
     try:
         return flow(env, path, shared.zip_install.inspect)

@@ -874,6 +874,14 @@ def run():
         threading.Thread(target=cast_space.sweep, args=(quitter.Windows().running, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-windows-cast-sweep', daemon=True).start()
     except Exception as error:
         xbmc.log('Kodi Windows play on TV: old film folders not checked: ' + type(error).__name__, xbmc.LOGWARNING)
+    try:   # before any install can begin: what a quit or a power cut left mid-install is put right (install_help.tidy, one directory listing)
+        import install_help
+        brought = install_help.tidy(xbmcvfs.translatePath('special://home/addons/'))
+        if brought:
+            xbmc.log('Kodi Windows add-ons: put back after an unfinished install: ' + ', '.join(brought), xbmc.LOGINFO)
+            xbmc.executebuiltin('UpdateLocalAddons')
+    except Exception as error:
+        xbmc.log('Kodi Windows add-ons: unfinished installs not checked: ' + type(error).__name__, xbmc.LOGWARNING)
     try:   # after the lock, never before it: our own add-ons stay ours and on (kept_addons.py)
         import sys
         lib = str(root / 'addons/service.kodi.ios.bootstrap/resources/lib')

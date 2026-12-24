@@ -282,10 +282,16 @@ class Leftovers(unittest.TestCase):
             os.makedirs(os.path.join(root, 'kr-install-b', 'old'))
             Path(root, 'kr-install-b', 'old', 'addon.xml').write_text('<addon id="lost.one"/>')
             os.makedirs(os.path.join(root, 'kr-old-c', 'gone.one'))
-            os.makedirs(os.path.join(root, 'kr-old-d', 'kept.one'))
-            helper.tidy(addons)
+            self.assertEqual(sorted(helper.tidy(addons)), ['gone.one', 'lost.one'])
             self.assertEqual(sorted(os.listdir(addons)), ['gone.one', 'kept.one', 'lost.one'])
             self.assertEqual(os.listdir(root), ['addons'])
+
+    def test_a_running_install_is_not_touched(self):      # tidy runs only at the service's start, never from a press
+        import inspect
+        self.assertNotIn('tidy', inspect.getsource(helper.run))
+        service = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
+        self.assertEqual(service.count('install_help.tidy('), 1)
+        self.assertLess(service.index('shut_engine(xbmc, xbmcgui, root, monitor)\n'), service.index('install_help.tidy('))
 
 
 class Picture(unittest.TestCase):
@@ -343,20 +349,45 @@ class OldAddon(unittest.TestCase):
         self.assertEqual(os.listdir(self.folder), ['old.txt'])
         self.assertEqual(os.listdir(self.root), ['addons'])
 
-    def test_the_copy_stays_when_it_cannot_be_put_back(self):
-        import shutil
-        calls = []
+    def held(self, a, b):
+        raise OSError('held')
 
-        def copy(a, b):
-            calls.append(a)
-            if len(calls) > 1:
-                raise OSError('held')
-            shutil.copytree(a, b)
+    def kept(self):
+        return next(n for n in os.listdir(self.root) if n.startswith('kr-old-'))
 
-        self.assertEqual(helper.keeping_the_old(self.addons, 'a.b', self.broken, self.log.append, copytree=copy), (helper.KEPT, ''))
-        kept = next(n for n in os.listdir(self.root) if n.startswith('kr-old-'))
-        self.assertEqual(os.listdir(os.path.join(self.root, kept, 'a.b')), ['old.txt'])
-        self.assertIn(kept, self.log[0])
+    def half(self):      # an install that leaves a partial folder behind
+        Path(self.folder, 'old.txt').unlink()
+        Path(self.folder, 'half.txt').write_text('h')
+        return False, ''
+
+    def test_the_copy_stays_while_the_folder_is_not_whole(self):
+        self.assertEqual(helper.keeping_the_old(self.addons, 'a.b', self.half, self.log.append, rename=self.held), (helper.KEPT, ''))
+        self.assertEqual(os.listdir(os.path.join(self.root, self.kept(), 'a.b')), ['old.txt'])
+        self.assertIn(self.kept(), self.log[0])
+        self.assertEqual(helper.tidy(self.addons, rename=self.held), [])      # still held at the next start: the copy stays
+        self.assertEqual(os.listdir(os.path.join(self.root, self.kept(), 'a.b')), ['old.txt'])
+        self.assertEqual(helper.tidy(self.addons), ['a.b'])
+        self.assertEqual((os.listdir(self.folder), os.listdir(self.root)), (['old.txt'], ['addons']))
+
+    def test_quit_in_the_middle_of_putting_back(self):
+        def cut(a, b):
+            os.rename(a, b)
+            raise KeyboardInterrupt      # Kodi ends the script between the two renames
+
+        with self.assertRaises(KeyboardInterrupt):
+            helper.keeping_the_old(self.addons, 'a.b', self.half, self.log.append, rename=cut)
+        self.assertFalse(os.path.exists(self.folder))
+        self.assertEqual(helper.tidy(self.addons), ['a.b'])
+        self.assertEqual(os.listdir(self.folder), ['old.txt'])
+
+    def test_a_finished_or_unstarted_copy_changes_nothing(self):
+        os.makedirs(os.path.join(self.root, 'kr-old-x', 'a.b'))
+        Path(self.root, 'kr-old-x', 'done').write_text('')
+        os.makedirs(os.path.join(self.root, 'kr-old-y', 'copying'))
+        os.makedirs(os.path.join(self.root, 'kr-gone-z', 'a.b'))
+        self.assertEqual(helper.tidy(self.addons), [])
+        self.assertEqual((os.listdir(self.folder), os.listdir(self.root)), (['old.txt'], ['addons']))
+
 
 
 if __name__ == '__main__':
