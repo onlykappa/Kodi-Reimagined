@@ -151,6 +151,12 @@ Not compared yet: the approved boards side by side, and the quality picker (boar
 - **Notifications.** Use Kodi's own notifications instead of iOS native ones.
 - **Storage.** Downloads and caches stay inside Kodi's app folder. Nothing asks for broad file access.
 
+**Back arrows removed (DEC-AND-003), run 51486743403, Android 11 and 14:** Back left all 31 pages. The run says "failed" for one, the channel chooser behind Live > Edit: there Back goes to the Live page first, as its arrow did, and the rig did not expect that. Seen in the pictures:
+
+- The titles of Skin Settings, Player and System were scrolled off. Cause: the arrow was hidden, most pages start with it selected, and the first list took the selection instead. Fix: the arrow is kept beside the screen, not hidden. Retest: next `pages` run.
+- An empty strip is left at the top of pages where only the arrow stood. Open: leave it or move the page up (owner).
+- Premiumize cloud says "Signed in" with no account, and two texts overlap in its "Where downloads go" row. Shared 1.1 page, so probably the iPhone too; not checked.
+
 ### A3. First installable test APK
 
 **Evidence: rig, then one test phone.**

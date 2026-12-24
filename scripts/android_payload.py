@@ -45,12 +45,13 @@ CHANNEL = (
     ('        return path\n    except Exception as err:', '        import android_channel\n        return android_channel.serve(path)\n    except Exception as err:'),
 )
 # Android has its own Back, so the pages draw no back arrow (owner, DEC-AND-003). In 1.1 every page answers the Back key with what its arrow does.
-# The button stays in the page, hidden and out of reach of a finger, because the pages' scripts and lists name it. The player keeps its arrow.
+# The button itself stays, beside the screen: most pages start with it selected. Hidden instead, the first list took the selection and scrolled the
+# page's title away (Skin Settings, Player and System in run 51486743403). The player keeps its arrow.
 ARROWS = (
     ('portrait.py', " actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>",
-     " if glyph=='chevron-left.png':visible='false'\n actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>"),
+     " if glyph=='chevron-left.png':x=int(x)-3000\n actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>"),
     ('library_show_page.py', "_round(p, u, BACK, S, 'chevron-left.png')",
-     "'<control type=\"group\"><visible>false</visible>' + _round(p, u, BACK, S, 'chevron-left.png') + '</control>'"),
+     "'<control type=\"group\"><left>-3000</left>' + _round(p, u, BACK, S, 'chevron-left.png') + '</control>'"),
     # Back while a video fills the screen ends it, as the player's arrow does. Kodi's own rule only leaves the picture, and the video played on behind Home.
     ('navigation.py', "</touch></global><window11106>",
      "</touch></global><fullscreenvideo><keyboard><backspace>PlayerControl(Stop)</backspace></keyboard></fullscreenvideo><window11106>"),

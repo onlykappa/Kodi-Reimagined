@@ -380,6 +380,10 @@ def tour(folder, result, size):
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         time.sleep(4)
         behind[page] = 'left with Back' if on_home() else 'STILL OPEN after Back'
+        if page == 'live_edit' and not on_home():       # its arrow goes to the Live page, and so does Back
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            time.sleep(4)
+            behind[page] = 'left with Back, by way of Live' if on_home() else 'STILL OPEN after two Backs'
         if not alive():
             raise Died('Kodi died on ' + page)
     builtins('Dialog.Close(all,true)', 'RunScript(%s,open_url,url=https://example.com/)' % BOOT)     # a sign-in link opens the browser
