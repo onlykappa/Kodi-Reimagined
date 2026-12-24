@@ -222,7 +222,11 @@ In this order:
 - All three kinds of ad, Play on TV, Live, sports and the pretend debrid played on Android 11, 12, 14 and 16.
 - Android 12 stopped turning the screen for the last two videos (AND-6).
 - Android 12 and 16 kept sideways fonts and a second menu after a video (AND-5). Found by eye, not by the rig.
-- Both are fixed in `patch_source.py` and the rig now provokes both. Not retested.
+- Both are fixed in `patch_source.py` and the rig now provokes both.
+
+**Run 51550916295 (2026-12-24, the Kodi with every fix so far): all ten jobs passed on Android 11, 12, 14 and 16, and the pictures were looked at.**
+
+- The same tests on the Kodi before it (control run 51550913190) failed on Android 11, 12 and 14 with AND-5 and AND-6. On 16 the rig stopped too early: it took one empty answer for a dead Kodi (`alive()` now asks three times).
 
 **P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
 

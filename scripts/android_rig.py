@@ -211,7 +211,7 @@ def start(result, name, seconds=150):
     adb('forward', 'tcp:9090', 'tcp:9090')
 
     def ready():
-        if not adb('shell', 'pidof', PACKAGE, check=False).strip():
+        if not alive():
             raise Died('Kodi started and then died')
         return rpc('Application.GetProperties', {'properties': ['version']})
     for crashes in range(3):
@@ -346,8 +346,14 @@ def on_home():
     return rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id'] == 10000
 
 
-def alive():
-    return bool(adb('shell', 'pidof', PACKAGE, check=False).strip())
+def alive(tries=3):
+    """One empty answer is no death: in run 51550913190 Android 16 gave one while Kodi's start screen stood there and its log went on."""
+    for left in reversed(range(tries)):
+        if adb('shell', 'pidof', PACKAGE, check=False).strip():
+            return True
+        if left:
+            time.sleep(1)
+    return False
 
 
 def front(dump):
