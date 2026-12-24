@@ -112,7 +112,7 @@ def _stage(install, source):
     if application_runtime:
         descriptor=addons/ID/'addon.xml';tree=ET.parse(descriptor)
         required_node=tree.getroot().find('requires')
-        for name in ('service.kodi.ios.bootstrap','plugin.googledrive','script.module.clouddrive.common','plugin.video.kodi.ios.watch'):
+        for name in ('service.kodi.ios.bootstrap','plugin.googledrive','script.module.clouddrive.common','plugin.video.kodi.ios.watch','plugin.video.youtube'):
             ET.SubElement(required_node,'import',addon=name)
         tree.write(descriptor,encoding='utf-8',xml_declaration=True)
         # Shared transfer functions use Addon() for these existing preferences. drive_upload_delete is read every upload pass (service.py); without it getSettingBool raised TypeError 'Invalid setting type' every 20 s on the PC (2026-12-20). True (owner 2026-12-20): with Drive signed in the PC deletes its copy of a download after the upload is verified, like the phone; only the shared upload pass does it and it checks the upload first.

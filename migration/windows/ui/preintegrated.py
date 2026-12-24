@@ -1,8 +1,8 @@
 """Windows-only page of the add-ons that come with the app (IOSAddonsKept.xml), 40 Design/Boards/v1.2/addon-windows-06-pre-integrated-mockups.html screen 2, approved by the
 owner 2026-12-23. Board numbers times three.
 
-preintegrated.py (Windows bootstrap) fills lists 9200 and 9250, five add-ons each: label = name, property line = "Version x", art icon. The board drew the first five in one column;
-Sir added POV, Prism, Otaku, Jacktook and Magneto the same day (real add-ons only, nothing else on this page).
+preintegrated.py (Windows bootstrap) fills lists 9200 and 9250, six add-ons in the first and the rest in the second: label = name, property line = "Version x", art icon. The board drew the first five in one column;
+Sir added POV, Prism, Otaku, Jacktook and Magneto the same day (real add-ons only, nothing else on this page), and YouTube for the trailers.
 """
 from pathlib import Path
 import sys
@@ -19,7 +19,7 @@ import addonparts as ap
 NAME = 'IOSAddonsKept.xml'
 W, H, M = home.W, home.H, home.M
 BACK, LIST, MORE = 9001, 9200, 9250
-ROW_H, ROWS, COL_W = 126, 5, home.COL_W
+ROW_H, ROWS, COL_W = 126, 6, home.COL_W
 WHY_Y, LIST_Y = 138, 216                          # .why 46, .pl 72; the cards are as wide as on the Add-ons page
 NOTE_Y = LIST_Y + ROWS * ROW_H + 24               # .pnote
 

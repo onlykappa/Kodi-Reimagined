@@ -322,7 +322,9 @@ class Visit(unittest.TestCase):
 
     def test_the_page_is_the_real_add_ons_in_two_columns_of_five(self):
         """Sir, 2026-12-23: only the actual add-ons that are built in and set up; no services, no sources group, and not the two that were cut."""
-        self.assertEqual(len(data.INTEGRATED), 2 * preintegrated.ROWS)
+        self.assertLessEqual(len(data.INTEGRATED), 2 * preintegrated.ROWS)
+        self.assertIn('plugin.video.youtube', data.INTEGRATED)
+        self.assertNotIn('plugin.video.youtube', data.kept())      # it must stay updatable
         self.assertEqual(set(data.INTEGRATED), set(data.INTEGRATED_NAMES))
         self.assertFalse([i for i in data.INTEGRATED if 'crew' in i or 'loop' in i])
         text = (ROOT / 'migration/windows/ui/preintegrated.py').read_text(encoding='utf-8')

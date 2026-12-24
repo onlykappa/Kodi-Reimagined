@@ -132,7 +132,7 @@ class Startup(unittest.TestCase):
         data = win.addons_data()
         self.source.parent.joinpath('payload-provenance.json').write_text(json.dumps({'changed': ['script.changed']}))
         self.addCleanup(self.source.parent.joinpath('payload-provenance.json').unlink)
-        for name in ('script.changed', 'script.plain') + tuple(k for k in data.KEPT if k != win.SKIN):
+        for name in ('script.changed', 'script.plain') + tuple(k for k in data.KEPT if k != win.SKIN) + data.UPDATABLE:
             folder = self.source / name;folder.mkdir(parents=True, exist_ok=True)
             (folder / 'addon.xml').write_text('<addon id="%s" version="1.2.3" name="x"/>' % name)
         win.stage(self.install, self.source)

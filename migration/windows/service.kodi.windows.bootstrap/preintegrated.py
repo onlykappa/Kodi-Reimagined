@@ -7,7 +7,7 @@ import addons_data as data
 import store_top
 
 BACK, LIST, MORE = 9001, 9200, 9250             # two columns of ROWS
-ROWS = 5
+ROWS = 6
 FOLDER = 'addons://user/all/'
 OPEN = 'kw.kept.open'
 UPDATES, UPDATES_VIEW = 'addons://outdated/', 51

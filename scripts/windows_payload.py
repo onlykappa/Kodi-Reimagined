@@ -44,6 +44,18 @@ def provider_adapter(module):
     return module
 
 
+def add_youtube(addons,receipts,published):
+    """YouTube for the trailers, and the player part it needs (Sir, 2026-12-23: "trailers need to work and youtube must be bundled"). Kodi's own archives, sha256
+    checked and unaltered, so no "1:" version: YouTube changes often and Kodi must be able to update it. Windows only: the phone has no YouTube."""
+    import windows_kept
+    for spec in json.loads((ROOT/'migration/windows/youtube.json').read_text()):
+        data=review.fetch(spec['url'])
+        if hashlib.sha256(data).hexdigest()!=spec['sha256']:raise ValueError(spec['id']+' checksum mismatch')
+        extract(data,addons)
+        published[spec['id']]=windows_kept.mark(addons/spec['id'])
+        receipts.append(dict(spec))
+
+
 def add_burst(addons,receipts):
     """The pinned Burst zip (sha256 checked, plain Python only), with the app's own source-check patches."""
     spec=json.loads((ROOT/'migration/elementum-ios/source-lock.json').read_text())['burst']
@@ -335,6 +347,7 @@ def build(output):
     # Burst (Elementum's search providers), the same pinned version the phone ships. Without it Elementum asks Kodi to install it from a local repository at
     # every start, Kodi shows a confirm window and the first start sat at "Checking the app files" for three minutes (owner's log, 2026-12-10).
     add_burst(addons,receipts)
+    add_youtube(addons,receipts,published)
     # Upstream's Windows archive also contains platform-detection test libraries
     # for Android/Linux/macOS. Keep only the Windows x64 detector in this copy.
     detectors=addons/'plugin.video.elementum/resources/site-packages/platform_detect/libraries'
