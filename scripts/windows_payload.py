@@ -410,6 +410,8 @@ def build(output):
     # Every desktop screen (Home, pages, sheets, player, tab bar), the same steps the rig uses.
     import windows_apply_ui
     windows_apply_ui.apply(skin)
+    for folder in (seed, boot / 'seed'):          # the same menu travels in the settings seed
+        windows_apply_ui.drop_videos_entry(folder / 'addon_data/script.skinvariables/nodes' / SKIN)
     tree=ET.parse(skin / 'addon.xml')
     extension=tree.getroot().find("extension[@point='xbmc.gui.skin']")
     desktop_resolutions(extension)

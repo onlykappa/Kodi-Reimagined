@@ -517,9 +517,16 @@ def place(page_xml):
     column.insert(list(column).index(back_group), ET.fromstring(empty_show()))
     controls.append(ET.Comment(MARK))
     controls.append(ET.fromstring(body()))
+    controls.append(ET.fromstring(root_cover()))
     for tag in ('onload', 'onunload'):
         ET.SubElement(root, tag).text = 'ClearProperty(AB.Panel,videos)'
     return ET.tostring(root, encoding='unicode')
+
+
+def root_cover():
+    """Kodi's own root of the Videos window (Files, Playlists, Video add-ons) is never seen (Sir, 2026-12-24): black over it until back_guard has gone Home."""
+    return ('<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="FF000000">special://skin/extras/portrait/white.png</texture>'
+            '<visible>Window.IsActive(videos) + [String.IsEmpty(Container.FolderPath) | String.IsEqual(Container.FolderPath,library://video/) | String.IsEqual(Container.FolderPath,library://video)]</visible></control>')
 
 
 def _write(path, text):

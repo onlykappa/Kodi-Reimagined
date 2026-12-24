@@ -1,6 +1,7 @@
 """Stage Windows Home into an isolated Kodi skin copy; iOS sources stay read-only."""
 import argparse
 import importlib.util
+import json
 from pathlib import Path
 import shutil
 import xml.etree.ElementTree as ET
@@ -27,8 +28,22 @@ def ship_generated_include(skin):
         target.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<includes>\n</includes>\n', encoding='utf-8')
 
 
+def drop_videos_entry(shortcuts):
+    """The skin's Home submenu opens the Videos window without a path: Kodi's root page, which the app never shows (Sir, 2026-12-24). Takes that entry out."""
+    path = Path(shortcuts) / 'skinvariables-shortcut-homesubmenu.json'
+    if not path.is_file():
+        return False
+    entries = json.loads(path.read_text(encoding='utf-8'))
+    kept = [e for e in entries if str(e.get('path', '')).lower() != 'activatewindow(videos)']
+    if len(kept) == len(entries):
+        return False
+    path.write_text(json.dumps(kept, indent=4), encoding='utf-8')
+    return True
+
+
 def apply(skin, fixture=None):
     """Every Windows desktop screen, in order. Also used by the payload build so the package has the same pages as the rig."""
+    drop_videos_entry(Path(skin) / 'shortcuts')
     args = type('Args', (), {'fixture': fixture})
     spec = importlib.util.spec_from_file_location('windows_home', ROOT / 'migration/windows/ui/home.py')
     module = importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
