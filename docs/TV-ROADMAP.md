@@ -74,6 +74,21 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 
 From 30 September 2026 Android also asks for verified developers, so far only in four countries and in take-part stores; worldwide in 2027. TVs are not mentioned. Watch it, since it could affect sideloading.
 
+## Apple TV: the file and its limits
+
+`python3 -B scripts/tv_apple.py --deb KODI.deb --source BASE --output NEW_FOLDER` makes `Kodi-Reimagined-AppleTV-unsigned.ipa` (about 550 MB) from the official Kodi 21.3 for tvOS. It needs no
+Mac, holds no account, and is private like every test app (DEC-AND-009): not in Git, not published.
+
+| | |
+| --- | --- |
+| Same as on Android TV | Every page, the advert relay for live channels, no "Next page", Home as chosen |
+| Different | The skin's two generated files are ready-made, because an app may not change its own folder there; the Siri remote gets the keys of the other remotes; the exit page has no "Close"; no picture row on the Apple TV's own Home (that part needs a second signature) |
+| Tested | Only an imitation on the desktop: the same files in a folder that cannot be written to, with an empty profile. First start, a second start, Quit and nine pages by remote pass |
+| **Never tested** | A real Apple TV: whether it starts, the Siri remote, video, sound, HDR, memory |
+| Installing | A signing tool on a computer (Sideloadly, for example) signs it with an Apple ID and sends it over the network. Sideloadly says it has tested Apple TV only from a Mac |
+| How long it runs | 7 days with a free Apple ID, then sign again; a year with a paid developer account |
+| Known risk | tvOS keeps Kodi's data in a cache folder and may empty it when storage is low: sign-ins and settings would be gone |
+
 ## Roku, a later option
 
 The owner cares about Roku devices, so this is the honest picture. **Kodi and our pages cannot run on a Roku.**
@@ -186,6 +201,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 
 ## Sources
 
+- Apple TV signing: <https://sideloadly.io/changelog> (tested on a Mac only), <https://kodi.wiki/view/HOW-TO:Install_Kodi_on_Apple_TV_4_and_5_(HD_and_4K)> (free account: every 7 days)
 - Fire TV devices, memory and systems: <https://developer.amazon.com/docs/device-specs/device-specifications-fire-tv-streaming-media-player.html>
 - 64-bit rule: <https://android-developers.googleblog.com/2025/08/64-bit-app-compatibility-for-google-tv-android-tv.html>
 - Developer verification: <https://developer.android.com/developer-verification>
