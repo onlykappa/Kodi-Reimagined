@@ -84,6 +84,13 @@ void ApplyTurnedScreen(void*)
   if (winSystem)
     winSystem->ScreenTurned(s_viewWidth, s_viewHeight);
 }
+
+void ApplyDisplayModes(void*)
+{
+  auto* winSystem = dynamic_cast<CWinSystemAndroid*>(CServiceBroker::GetWinSystem());
+  if (winSystem)
+    winSystem->UpdateDisplayModes();
+}
 } // namespace
 
 std::shared_ptr<CNativeWindow>'''),
@@ -117,6 +124,24 @@ std::shared_ptr<CNativeWindow>'''),
   static KODI::MESSAGING::ThreadMessageCallback callback = {ApplyTurnedScreen, nullptr};
   messenger->PostMsg(TMSG_CALLBACK, -1, -1, static_cast<void*>(&callback));
 '''),
+    # A turn also reaches Kodi as "the display changed", on Android's main thread, which then rebuilt the list of screen sizes while the application
+    # thread did the same for the turn: Android 12 crashed on a double free as a video opened (run 51523374699). On a phone both now run on the
+    # application thread. A TV keeps Kodi's own way: there that thread waits for this one while the picture mode changes.
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''  if (winSystemAndroid)
+    winSystemAndroid->UpdateDisplayModes();
+''', '''  const auto messenger = CServiceBroker::GetAppMessenger();
+  if (winSystemAndroid && (CAndroidUtils::HasModes() || !messenger))
+    winSystemAndroid->UpdateDisplayModes();
+  else if (winSystemAndroid)
+  {
+    static KODI::MESSAGING::ThreadMessageCallback callback = {ApplyDisplayModes, nullptr};
+    messenger->PostMsg(TMSG_CALLBACK, -1, -1, static_cast<void*>(&callback));
+  }
+'''),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '#include "windowing/android/WinSystemAndroid.h"\n', '#include "windowing/android/AndroidUtils.h"\n#include "windowing/android/WinSystemAndroid.h"\n'),
+    ('xbmc/windowing/android/WinSystemAndroid.cpp', '  // re-fetch display modes\n', '  if (!m_android)\n    return;\n\n  // re-fetch display modes\n'),
+    ('xbmc/windowing/android/AndroidUtils.h', '  bool SetNativeResolution(const RESOLUTION_INFO& res);\n', '  bool SetNativeResolution(const RESOLUTION_INFO& res);\n  /*! \\brief Does the screen have its own list of picture modes (a TV)? A phone does not. */\n  static bool HasModes();\n'),
+    ('xbmc/windowing/android/AndroidUtils.cpp', 'bool CAndroidUtils::SetNativeResolution(const RESOLUTION_INFO& res)\n', 'bool CAndroidUtils::HasModes()\n{\n  return s_hasModeApi;\n}\n\nbool CAndroidUtils::SetNativeResolution(const RESOLUTION_INFO& res)\n'),
     # Android 11: the first touch brought the phone's own buttons out, over the tab bar, and was lost to the app (runs 51497732150 and 51502330512).
     # Kodi asks for "only by a swipe" in the way that came with Android 11, and there the older flag for the same thing decides (Android 12 dropped
     # "by a touch"). Both are said, each time the app has come to the front; this runs after Kodi's own Java.
@@ -176,6 +201,8 @@ void CXBMCApp::onGainFocus()
   CDisplaySettings::GetInstance().GetResolutionInfo(RES_DESKTOP) = res;
   GetGfxContext().SetVideoResolution(RES_DESKTOP, true);
   CLog::Log(LOGINFO, "Screen turned: {} x {}", GetGfxContext().GetWidth(), GetGfxContext().GetHeight());
+  if (width < height && ADDON::CSkinInfo::TakeWaitingReload())
+    CServiceBroker::GetAppMessenger()->PostMsg(TMSG_EXECUTE_BUILT_IN, -1, -1, nullptr, "ReloadSkin");
 }
 
 bool CWinSystemAndroid::Minimize()
@@ -199,6 +226,7 @@ bool CAndroidUtils::UpdateDisplayModes()
     # what belongs to a video (the player's own windows and every dialog) follows the screen as before.
     ('xbmc/windowing/android/WinSystemAndroid.cpp', '#include "ServiceBroker.h"\n#include "WinEventsAndroid.h"\n',
      '#include "ServiceBroker.h"\n#include "WinEventsAndroid.h"\n#include "addons/Skin.h"\n'),
+    ('xbmc/windowing/android/WinSystemAndroid.cpp', '#include "guilib/DispResource.h"\n', '#include "guilib/DispResource.h"\n#include "messaging/ApplicationMessenger.h"\n'),
     ('xbmc/addons/Skin.h', '''                          RESOLUTION_INFO* res = nullptr,
                           const std::string& baseDir = "") const;
 ''', '''                          RESOLUTION_INFO* res = nullptr,
@@ -207,17 +235,37 @@ bool CAndroidUtils::UpdateDisplayModes()
 
   /*! \\brief The phone was turned sideways for a video, or stands upright again: pages keep their upright layout. */
   static void SetPhoneSideways(bool sideways);
+
+  /*! \\brief Whether the phone is sideways now. If it is, the skin's reload is kept until it stands upright. */
+  static bool ReloadWhenUpright();
+
+  /*! \\brief Whether a reload was kept. Answers true once. */
+  static bool TakeWaitingReload();
 '''),
     ('xbmc/addons/Skin.cpp', '''std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *res, const std::string& strBaseDir /* = "" */) const
 {
 ''', '''namespace
 {
 std::atomic<bool> s_phoneSideways{false};
+std::atomic<bool> s_reloadWaits{false};
 }
 
 void CSkinInfo::SetPhoneSideways(bool sideways)
 {
   s_phoneSideways = sideways;
+}
+
+bool CSkinInfo::ReloadWhenUpright()
+{
+  if (!s_phoneSideways)
+    return false;
+  s_reloadWaits = true;
+  return true;
+}
+
+bool CSkinInfo::TakeWaitingReload()
+{
+  return s_reloadWaits.exchange(false);
 }
 
 std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *res, const std::string& strBaseDir /* = "" */, bool page /* = false */) const
@@ -232,6 +280,63 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
   *res = '''),
     ('xbmc/addons/Skin.cpp', 'CSpecialProtocol::TranslatePathConvertCase(GetSkinPath("Includes.xml"));',
      'CSpecialProtocol::TranslatePathConvertCase(GetSkinPath("Includes.xml", nullptr, "", true));'),
+    # A skin loaded while a video plays sideways took the sideways fonts and top menu, and kept them: every page then had small text, and a second
+    # menu lay over Home (5 of 15 rig runs, AND-5). The app reloads the skin itself when its menus are built. That now waits for the upright phone.
+    ('xbmc/application/ApplicationSkinHandling.cpp', '''    return; // Don't allow reload before skin is loaded by system
+''', '''    return; // Don't allow reload before skin is loaded by system
+
+  if (ADDON::CSkinInfo::ReloadWhenUpright())
+  {
+    CLog::Log(LOGINFO, "The skin's reload waits until the phone is upright");
+    return;
+  }
+'''),
+    # Kodi's own fault: its remote-control server deletes a closed connection while the announcement thread may still be sending to it. That thread
+    # then stops for good, and with it everything that follows a video's start and stop, the turn included (AND-6), or Kodi crashes.
+    ('xbmc/network/TCPServer.h', '    std::vector<CTCPClient*> m_connections;\n', '''    // Only the server's own thread changes the list, so it reads it without the lock. Announce() runs on another thread.
+    CCriticalSection m_connectionsSection;
+    std::vector<CTCPClient*> m_connections;
+'''),
+    ('xbmc/network/TCPServer.cpp', '''                delete m_connections[i];
+                m_connections.erase(m_connections.begin() + i);
+                m_connections.insert(''', '''                std::unique_lock<CCriticalSection> lock(m_connectionsSection);
+                delete m_connections[i];
+                m_connections.erase(m_connections.begin() + i);
+                m_connections.insert('''),
+    ('xbmc/network/TCPServer.cpp', '''            m_connections[i]->Disconnect();
+            delete m_connections[i];
+''', '''            std::unique_lock<CCriticalSection> lock(m_connectionsSection);
+            m_connections[i]->Disconnect();
+            delete m_connections[i];
+'''),
+    ('xbmc/network/TCPServer.cpp', '''            m_connections.push_back(newconnection);
+''', '''            std::unique_lock<CCriticalSection> lock(m_connectionsSection);
+            m_connections.push_back(newconnection);
+'''),
+    ('xbmc/network/TCPServer.cpp', '''  if (m_connections.empty())
+    return;
+''', '''  std::unique_lock<CCriticalSection> connections(m_connectionsSection);
+  if (m_connections.empty())
+    return;
+'''),
+    ('xbmc/network/TCPServer.cpp', '''  for (unsigned int i = 0; i < m_connections.size(); i++)
+  {
+    m_connections[i]->Disconnect();
+    delete m_connections[i];
+  }
+
+  m_connections.clear();
+''', '''  {
+    std::unique_lock<CCriticalSection> lock(m_connectionsSection);
+    for (unsigned int i = 0; i < m_connections.size(); i++)
+    {
+      m_connections[i]->Disconnect();
+      delete m_connections[i];
+    }
+
+    m_connections.clear();
+  }
+'''),
     ('xbmc/addons/Skin.cpp', '#include "Skin.h"\n', '#include "Skin.h"\n\n#include <atomic>\n#include <utility>\n'),
     ('xbmc/guilib/GUIWindow.cpp', '#include "ServiceBroker.h"\n#include "addons/Skin.h"\n', '#include "ServiceBroker.h"\n#include "WindowIDs.h"\n#include "addons/Skin.h"\n'),
     ('xbmc/guilib/GUIWindow.cpp', '''    strLowerPath =  g_SkinInfo->GetSkinPath(strFileNameLower, &m_coordsRes);
@@ -271,6 +376,94 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
       }
 '''),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  bool m_streaminfo;', '  int m_sizeTries = 0;\n  bool m_streaminfo;'),
+    # A live channel's ad break can come as new tracks (other PIDs). Kodi then opened its old tracks again, which get nothing any more: the channel
+    # froze until the ads were over (rig run 51519026460; shown in stock desktop Kodi with a self-made channel). A new track of the same kind now
+    # goes on as the track that is playing, as it does when the ads keep the same PIDs. Ads can bring their sound twice (in the picture's playlist
+    # too, or as a second track): only one may play on, or the sound falls behind (AWSN, run 51530226562: 3 s after 20 s).
+    # Others bring only a new picture and a track of notes (timed ID3), seen on AWSN on 2026-12-24.
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  void CreateStreams(unsigned int program = UINT_MAX);\n', '  void CreateStreams(unsigned int program = UINT_MAX);\n  bool ContinueTracks(AVPacket* pkt);\n  unsigned int TracksInProgram(unsigned int program) const;\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  std::map<int, std::unique_ptr<CDemuxParserFFmpeg>> m_parsers;\n', '  std::map<int, std::unique_ptr<CDemuxParserFFmpeg>> m_parsers;\n  std::map<int, int> m_continues; // a live track that came later -> the playing track it goes on with, -1: not used\n  std::map<int, int> m_sameSound; // tracks that came together for one playing track -> the first of them\n  std::map<int, int> m_feeds; // the first of them -> the one that is used\n  unsigned int m_knownTracks = 0;\n  int m_playingVideo = -1;\n  int m_playingAudio = -1;\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '      else\n      {\n        ParsePacket(&m_pkt.pkt);\n', '      else if (!ContinueTracks(&m_pkt.pkt))\n      {\n        bReturnEmpty = true;\n        m_pkt.result = -1;\n        av_packet_unref(&m_pkt.pkt);\n      }\n      else\n      {\n        ParsePacket(&m_pkt.pkt);\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '      m_streamsInProgram = m_pFormatContext->programs[program]->nb_stream_indexes;\n', '      m_streamsInProgram = TracksInProgram(program);\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '  if (m_pFormatContext->programs[m_program]->nb_stream_indexes != m_streamsInProgram)\n', '  if (TracksInProgram(m_program) != m_streamsInProgram)\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '        m_pFormatContext->streams[streamIdx]->discard = AVDISCARD_NONE;\n        AddStream(streamIdx);\n', '        m_pFormatContext->streams[streamIdx]->discard = AVDISCARD_NONE;\n        if (m_continues.count(streamIdx) == 0)\n          AddStream(streamIdx);\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '        if (GetStream(i) == nullptr)\n          m_pFormatContext->streams[i]->discard = AVDISCARD_ALL;\n', '        if (GetStream(i) == nullptr && m_continues.count(i) == 0)\n          m_pFormatContext->streams[i]->discard = AVDISCARD_ALL;\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '    int idx = m_pFormatContext->programs[m_program]->stream_index[i];\n    if (m_pFormatContext->streams[idx]->discard >= AVDISCARD_ALL)\n', '    int idx = m_pFormatContext->programs[m_program]->stream_index[i];\n    if (m_continues.count(idx) != 0 || m_pFormatContext->streams[idx]->discard >= AVDISCARD_ALL)\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '  m_speed = DVD_PLAYSPEED_NORMAL;\n\n  DisposeStreams();\n', '  m_speed = DVD_PLAYSPEED_NORMAL;\n  m_continues.clear();\n  m_sameSound.clear();\n  m_feeds.clear();\n  m_knownTracks = 0;\n  m_playingVideo = m_playingAudio = -1;\n\n  DisposeStreams();\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'void CDVDDemuxFFmpeg::ParsePacket(AVPacket* pkt)\n', '''unsigned int CDVDDemuxFFmpeg::TracksInProgram(unsigned int program) const
+{
+  const AVProgram* chosen = m_pFormatContext->programs[program];
+  unsigned int tracks = 0;
+  for (unsigned int i = 0; i < chosen->nb_stream_indexes; i++)
+  {
+    if (m_continues.count(chosen->stream_index[i]) == 0)
+      ++tracks;
+  }
+  return tracks;
+}
+
+bool CDVDDemuxFFmpeg::ContinueTracks(AVPacket* pkt)
+{
+  if (!m_pFormatContext->iformat || strcmp(m_pFormatContext->iformat->name, "hls") != 0)
+    return true;
+
+  if (m_knownTracks == 0)
+    m_knownTracks = m_pFormatContext->nb_streams;
+
+  std::map<int, int> together;
+  for (; m_knownTracks < m_pFormatContext->nb_streams; ++m_knownTracks)
+  {
+    const int track = static_cast<int>(m_knownTracks);
+    const AVStream* added = m_pFormatContext->streams[track];
+    const AVMediaType type = added->codecpar->codec_type;
+    if (type == AVMEDIA_TYPE_DATA && m_playingVideo >= 0)
+    {
+      m_continues[track] = -1; // an ad's notes for the broadcaster's own player: no reason to open the channel anew
+      continue;
+    }
+    const int playing = type == AVMEDIA_TYPE_VIDEO   ? m_playingVideo
+                        : type == AVMEDIA_TYPE_AUDIO ? m_playingAudio
+                                                     : -1;
+    if (playing < 0)
+      continue;
+
+    // FFmpeg gives every track the number of its playlist
+    const AVStream* before = m_pFormatContext->streams[playing];
+    if (before->id != added->id)
+    {
+      m_continues[track] = -1;
+      CLog::Log(LOGINFO, "Live: new track {} is not used (track {} has its own playlist)", track, playing);
+      continue;
+    }
+    if (before->codecpar->codec_id != added->codecpar->codec_id ||
+        av_cmp_q(before->time_base, added->time_base) != 0)
+      continue;
+
+    m_continues[track] = playing;
+    m_sameSound[track] = together.emplace(playing, track).first->second;
+    CLog::Log(LOGINFO, "Live: new track {} goes on as track {}", track, playing);
+  }
+
+  const auto same = m_continues.find(pkt->stream_index);
+  if (same != m_continues.end())
+  {
+    // of several that came together, the first one that brings something
+    if (same->second < 0 ||
+        m_feeds.emplace(m_sameSound[same->first], same->first).first->second != same->first)
+      return false;
+    pkt->stream_index = same->second;
+  }
+
+  const AVMediaType type = m_pFormatContext->streams[pkt->stream_index]->codecpar->codec_type;
+  if (type == AVMEDIA_TYPE_VIDEO)
+    m_playingVideo = pkt->stream_index;
+  else if (type == AVMEDIA_TYPE_AUDIO)
+    m_playingAudio = pkt->stream_index;
+  return true;
+}
+
+void CDVDDemuxFFmpeg::ParsePacket(AVPacket* pkt)
+'''),
     # Android can restart Kodi's unpacking screen (Splash) half way through the first start. The new one sees the unfinished folder, takes it for
     # done and opens Kodi, which then dies without its settings files (Android 11, run 51502330512). Splash gives the folder the app file's own
     # date as its last step, so Kodi waits for that. The screen opens Kodi a second time when it is done: that call came before Kodi had a log.
@@ -350,6 +543,10 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
     }
 '''),
     ('xbmc/interfaces/legacy/Window.cpp', 'new ProxyExistingWindowInterceptor(pWindow)', 'new ProxyExistingWindowInterceptor(pWindow, existingWindowId)'),
+    # When Android's video decoder stops working, Kodi notes it as the video closes. This message asks for a value it was not given, and that ended the
+    # app (AND-8, rig run 51620462900). It is the only such message in Kodi's code for Android.
+    ('xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp', '"CDVDVideoCodecAndroidMediaCodec::{}: queueInputBuffer failed");',
+     '"CDVDVideoCodecAndroidMediaCodec::{}: queueInputBuffer failed",\n                  __func__);'),
 )
 
 

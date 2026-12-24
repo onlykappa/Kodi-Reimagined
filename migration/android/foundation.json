@@ -12,11 +12,11 @@
     "mirrors": ["https://mirrors.kodi.tv/releases/android", "https://mirrors.dotsrc.org/kodi/releases/android"],
     "library": {
       "note": "Our own libkodi.so (DEC-AND-004, DEC-AND-005): artifact of an android-kodi.yml run, kept 90 days. Tests only.",
-      "run": 51506503696,
-      "source": "e05a573",
+      "run": 51622824407,
+      "source": "336bef5",
       "sha256": {
-        "arm64-v8a": "24c161c608dd1a9591123216e887e45981a070ab94b31f64b06d9c76665fb538",
-        "x86": "cda5d6fffb782bee91d20062776cd9fd14250c858d91117c7cc134e7e32d3617"
+        "arm64-v8a": "97015d00ccc34b816d0db20879efe7d8510ebf31c14084ecdfd708fa1bd06024",
+        "x86": "87ca008624bbe9bf259c11ec342830adeb60cfba324b1db2854f25294af55d4f"
       }
     },
     "apks": {

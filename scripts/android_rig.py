@@ -211,7 +211,7 @@ def start(result, name, seconds=150):
     adb('forward', 'tcp:9090', 'tcp:9090')
 
     def ready():
-        if not adb('shell', 'pidof', PACKAGE, check=False).strip():
+        if not alive():
             raise Died('Kodi started and then died')
         return rpc('Application.GetProperties', {'properties': ['version']})
     for crashes in range(3):
@@ -346,8 +346,14 @@ def on_home():
     return rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id'] == 10000
 
 
-def alive():
-    return bool(adb('shell', 'pidof', PACKAGE, check=False).strip())
+def alive(tries=3):
+    """One empty answer is no death: in run 51550913190 Android 16 gave one while Kodi's start screen stood there and its log went on."""
+    for left in reversed(range(tries)):
+        if adb('shell', 'pidof', PACKAGE, check=False).strip():
+            return True
+        if left:
+            time.sleep(1)
+    return False
 
 
 def front(dump):
@@ -365,6 +371,20 @@ def problems(log):
             text = re.sub(r'0x[0-9a-f]+|\d{3,}', 'N', match[2])[:220]
             found[text] = found.get(text, 0) + 1
     return sorted(found.items(), key=lambda item: -item[1])[:80]
+
+
+def premiumize(signed):
+    """A made-up Premiumize sign-in, only to see its page: the account line is kept text, and with the Library switch off nothing asks for its files."""
+    place = '%s/userdata/addon_data/%s' % (LOWER, BOOT)
+    made = {'premiumize.token': {'access': 'rig'}, 'premiumize-options.json': {'library': False},
+            'premiumize-account.json': {'account': '482112345', 'used': 124e8, 'limit': .12, 'until': time.time() + 9e6, 'at': time.time() + 7200}}
+    for name, record in made.items():
+        if not signed:
+            adb('shell', 'rm -f %s/%s' % (place, name), check=False)
+            continue
+        (HOME / name).write_text(json.dumps(record))
+        adb('push', HOME / name, '%s/%s' % (place, name))
+        adb('shell', 'chown $(stat -c %u:%g {0}) {0}/{1}'.format(place, name))
 
 
 def tour(folder, result, size):
@@ -388,6 +408,7 @@ def tour(folder, result, size):
             if not alive():
                 raise Died('Kodi died on page %s' % name)
     behind = result['behind'] = {}
+    premiumize(True)
     for page in BEHIND:
         builtins('Dialog.Close(all,true)', 'ActivateWindow(home)', 'RunScript(%s,%s)' % (BOOT, page))
         time.sleep(12)
@@ -404,6 +425,15 @@ def tour(folder, result, size):
             behind[page] = 'left with Back, by way of Live' if on_home() else 'STILL OPEN after two Backs'
         if not alive():
             raise Died('Kodi died on ' + page)
+    premiumize(False)
+    builtins('Dialog.Close(all,true)', 'RunScript(%s,export_logs)' % BOOT)      # the log a tester sends must lie where a person can find it
+    time.sleep(12)
+    shot(folder, 'log-saved.png')
+    behind['export_logs'] = 'saved in Download' if b'.log' in adb('shell', "ls '/sdcard/Download/Kodi Logs'", check=False) else 'STILL no log in Download'
+    for page in ('check_updates', 'premiumize_cloud_page'):       # says where new versions come from; signed out, the cloud page is the sign-in
+        builtins('Dialog.Close(all,true)', 'ActivateWindow(home)', 'RunScript(%s,%s)' % (BOOT, page))
+        time.sleep(12)
+        shot(folder, 'also-%s.png' % page)
     builtins('Dialog.Close(all,true)', 'RunScript(%s,open_url,url=https://example.com/)' % BOOT)     # a sign-in link opens the browser
     time.sleep(12)
     shot(folder, 'link.png')
@@ -419,6 +449,9 @@ class Clips(http.server.SimpleHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
     def do_GET(self):
+        live = re.fullmatch(r'/live/(\w+)-(\d+)-(\d+)(?:\.m3u8|/(\d+)\.ts)', self.path)
+        if live:
+            return self.live(live[1], int(live[2]), int(live[3]), live[4])
         path = Path(self.translate_path(self.path))
         if not path.is_file():
             return self.send_error(404)
@@ -442,10 +475,38 @@ class Clips(http.server.SimpleHTTPRequestHandler):
                     return
                 left -= len(part)
 
+    def live(self, name, after, hold, number):
+        """A live channel of two-second pieces whose data stands still once: from the piece `after` on, for `hold` seconds. Its list goes on meanwhile."""
+        state = LIVE.setdefault(name, {'began': time.monotonic(), 'first': None, 'until': None})
+        if number is None:
+            newest = 6 + int((time.monotonic() - state['began']) / 2)
+            text = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:%d\n' % (newest - 5)
+            data = (text + ''.join('#EXTINF:2.0,\n%s-%d-%d/%d.ts\n' % (name, after, hold, n) for n in range(newest - 5, newest + 1))).encode()
+        else:
+            number = int(number)
+            if state['first'] is None:
+                state['first'] = number
+            if number >= state['first'] + after:
+                state['until'] = state['until'] or time.monotonic() + hold
+                time.sleep(max(0, state['until'] - time.monotonic()))
+            path = Path(self.directory) / 'ad' / ('feed%03d.ts' % number)
+            if not path.is_file():
+                return self.send_error(404)
+            data = path.read_bytes()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/vnd.apple.mpegurl' if number is None else 'video/mp2t')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except OSError:
+            self.close_connection = True
+
     def log_message(self, *_):
         pass
 
 
+LIVE = {}
 FILM = {'action': 'own_play', 'type': 'movie', 'title': 'Big Buck Bunny', 'year': '2008', 'tmdb': '10378', 'imdb': 'tt1254207'}      # a free, open film
 FOUND = {'provider': 'local', 'site': 'fixture', 'torrent_hash': 'b' * 40, 'magnet': 'magnet:?xt=urn:btih:' + 'b' * 40, 'quality': '1080p', 'size': 1 << 30,
          'seeders': 30, 'name': 'Big.Buck.Bunny.2008.1080p.WEB-DL.mkv', '_id': 'rig'}
@@ -568,10 +629,19 @@ def play_on_tv(folder, size, port):
         wait(running, 60, 'the video for the TV')
         time.sleep(8)                      # the turn
         shot(folder, 'tv-controls-before.png')
+        opened = said(b'Kodi iOS Play on TV: opened')
         builtins('RunScript(%s,cast)' % BOOT)
-        time.sleep(2)
+        ended = time.monotonic() + 40
+        while said(b'Kodi iOS Play on TV: opened') == opened and time.monotonic() < ended:     # 7 s on Android 12, run 51519026460
+            time.sleep(1)
+        time.sleep(1)
         shot(folder, 'tv-searching.png')
-        time.sleep(13)
+        ended = time.monotonic() + 45
+        while not said(b'Kodi iOS Play on TV: search 2') and time.monotonic() < ended:       # it looks twice, and stops as soon as it has found one
+            if said(b'Kodi iOS Play on TV: search 1') > said(b'Kodi iOS Play on TV: search 1 found 0'):
+                break
+            time.sleep(1)
+        time.sleep(2)
         shot(folder, 'tv-sheet.png')
         tap(size[::-1], .5, .582)          # the second row, below This phone
         ended = time.monotonic() + 20
@@ -587,6 +657,15 @@ def play_on_tv(folder, size, port):
     finally:
         tv.shutdown()
         tv.server_close()
+
+
+def look():
+    """The middle of the screen's lower half, as it is: (its bytes, whether it is black). The clock ran on while ABC News Live was black (AND-9)."""
+    raw = adb('exec-out', 'screencap')
+    width, height = struct.unpack('<II', raw[:8])
+    pixels = raw[len(raw) - width * height * 4:]
+    part = b''.join(pixels[(y * width + width // 4) * 4:(y * width + width * 3 // 4) * 4] for y in range(height // 2, height * 3 // 4, 8))
+    return part, max(max(part[colour::4]) for colour in (0, 1, 2)) < 24
 
 
 def seconds_in(player):
@@ -624,6 +703,7 @@ def played(folder, name, seconds, seek=None, began=None):
     out['sideways'] = width > height
     if out['sideways']:
         out['sideways_seconds'] = round(time.monotonic() - began, 1)
+    before = look()
     first, asked = seconds_in(player), time.monotonic()
     time.sleep(10)
     out['speed'] = round((seconds_in(player) - first) / (time.monotonic() - asked), 2)      # 1 = plays in real time
@@ -633,6 +713,10 @@ def played(folder, name, seconds, seek=None, began=None):
         raise RuntimeError('opened, but does not play on: %s' % out)
     if out.get('Player.Process(videowidth)', '0') == '0':       # sound alone moves the clock: ABC News Live passed with a black screen (run 51502330512)
         raise RuntimeError('plays sound without a picture: %s' % out)
+    after = look()
+    if before[1] and after[1]:
+        raise RuntimeError('the clock runs, the screen is black: %s' % out)
+    out['picture_moves'] = before[0] != after[0]
     if seek:
         rpc('Player.Seek', {'playerid': player, 'value': {'time': {'hours': 0, 'minutes': seek // 60, 'seconds': seek % 60, 'milliseconds': 0}}})
         time.sleep(8)
@@ -653,6 +737,7 @@ def said(words):
 
 
 BUILT, HEARD = b'Kodi iOS live: page built', b': playlist read in'
+APART = b'large audio sync error'
 
 
 def tap_channel(size, card, taps):
@@ -674,9 +759,144 @@ def tap_channel(size, card, taps):
 # Free channels the app offers without any account, opened by a finger's tap: how to reach the list, seconds for its logos once it is built, where its
 # first two channels are.
 CHANNELS = {
-    'live': (lambda size: builtins('RunScript(%s,live)' % BOOT), 12, [(.25, .61), (.70, .61)]),
+    'live': (lambda size: builtins('RunScript(%s,live)' % BOOT), 12, [(.25, .61), (.70, .90)]),      # once a channel was watched, Continue watching stands above the list
     'sports': (lambda size: tap(size, .30, .459), 12, [(.26, .33), (.71, .33)]),        # from the Sports page: its Live channels row
 }
+
+
+def heard(words, seconds=10):
+    """Does an announcement still reach a client that listens? Kodi has one thread for them, and a video's turn hangs on it too."""
+    with socket.create_connection(('127.0.0.1', 9090), timeout=5) as link:
+        link.settimeout(1)
+        time.sleep(.5)
+        rpc('JSONRPC.NotifyAll', {'sender': 'rig', 'message': words})
+        text, end = b'', time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                part = link.recv(65536)
+            except TimeoutError:
+                continue
+            if not part:
+                break
+            text += part
+            if ('Other.' + words).encode() in text:
+                return True
+    return False
+
+
+def knocks(seconds=10):
+    """Connections that open and close at once, while announcements go out: the rig's own quick questions did this and stopped Kodi's announcement
+    thread (run 51542281064, AND-6). A desktop Kodi 20.5 crashed within 35 of them. Not faster than this: at 500 a second they pile up in the emulator,
+    and Kodi dies of having more than 1024 open, which is not what this looks for (run 51547072118)."""
+    end, made = time.monotonic() + seconds, []
+
+    def knock():
+        while time.monotonic() < end:
+            try:
+                socket.create_connection(('127.0.0.1', 9090), timeout=5).close()
+                made.append(1)
+            except OSError:
+                pass
+            time.sleep(.05)
+
+    def shout():
+        while time.monotonic() < end:
+            try:
+                rpc('JSONRPC.NotifyAll', {'sender': 'rig', 'message': 'knock'})
+            except (OSError, RuntimeError):
+                pass
+            time.sleep(.05)
+    threads = [threading.Thread(target=work) for work in (knock, knock, shout, shout)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    time.sleep(2)
+    if not alive():
+        raise Died('Kodi died under %d quick connections' % len(made))
+    return {'connections': len(made), 'still_announces': heard('knocked')}
+
+
+KEPT, LOADED, SIDEWAYS_FONTS = b"The skin's reload waits", b'load skin from', b"1080i/Font.xml'"
+
+
+DECODER = b'AndroidMediaCodec::GetPicture dequeue'       # its lines when the decoder does not answer
+
+
+def reload_in_video(stop):
+    """The app builds its menus and then reloads the skin. During a video that took the sideways fonts and top menu for good (AND-5)."""
+    kept, loaded = said(KEPT), said(LOADED)
+    builtins('ReloadSkin()')
+    time.sleep(6)
+    out = {'kept': said(KEPT) > kept, 'video_left_alone': said(LOADED) == loaded and video() is not None}
+    stop()
+    end = time.monotonic() + 20
+    while said(LOADED) == loaded and time.monotonic() < end:
+        time.sleep(2)
+    out['reloaded_after'] = said(LOADED) > loaded
+    return out
+
+
+def live_hiccup(folder, stop):
+    """A live channel whose data stands still for some seconds, as over a weak connection: the picture must come back (AND-9). Early, while the screen
+    turns, and later. The answer is the seconds from the data's return to a moving picture."""
+    out = {}
+    rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': True})      # its writing is at the top; look() reads the lower half
+    try:
+        for name, after, hold in (('early', 3, 8), ('early2', 2, 6), ('later', 6, 10), ('long', 5, 16)):
+            LIVE.pop(name, None)
+            builtins('PlayMedia(http://127.0.0.1:8099/live/%s-%d-%d.m3u8)' % (name, after, hold))
+            end = time.monotonic() + 60
+            while time.monotonic() < end and not LIVE.get(name, {}).get('until'):
+                time.sleep(.5)
+            until = LIVE.get(name, {}).get('until')
+            if not until:
+                out[name] = 'the data never stood still: nothing tested'
+                stop()
+                continue
+            time.sleep(max(0, until - time.monotonic()))
+            last, out[name] = look(), 'no picture'
+            while time.monotonic() < until + 40:
+                time.sleep(1.5)
+                now = look()
+                if not now[1] and now[0] != last[0] and video() is not None:
+                    out[name] = round(time.monotonic() - until, 1)
+                    break
+                last = now
+            shot(folder, 'hiccup-%s.png' % name)
+            time.sleep(3)
+            stop()
+            if not alive():
+                raise Died('Kodi died after a live channel stood still')
+    finally:
+        rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': False})
+    return out
+
+
+def decoder_dies(open_it, stop):
+    """Android's own video decoder is a program beside Kodi, and it crashed in run 51620462900. Kodi closed with it (AND-8): it must stay, and play again."""
+    decoders = lambda: adb('shell', "pgrep -f 'media[.]c2'; pgrep -f 'media[.]omx'", check=False).split()      # [.] so that it does not find itself
+
+    def running():
+        if seconds_in(video()) < 3:
+            raise RuntimeError('not yet')
+    open_it()
+    wait(running, 60, 'the video before the decoder dies')
+    time.sleep(8)
+    found, noted = decoders(), said(DECODER)
+    adb('shell', 'kill -9 ' + ' '.join(n.decode() for n in found), check=False)
+    time.sleep(4)
+    out = {'decoder_was_killed': bool(found) and not set(found) & set(decoders()), 'kodi_noticed': said(DECODER) > noted}
+    stop()
+    out['kodi_lives'] = alive()
+    if out['kodi_lives']:
+        open_it()
+        wait(running, 60, 'a video after the decoder died')
+        first = seconds_in(video())
+        time.sleep(4)
+        out['plays_again'] = seconds_in(video()) > first
+        stop()
+    return out
 
 
 def playback(folder, result, size, clips):
@@ -685,10 +905,15 @@ def playback(folder, result, size, clips):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     adb('reverse', 'tcp:8099', 'tcp:%d' % server.server_port)
     done = result['playback'] = {}
+    result['knocks'] = knocks()
 
     def attempt(name, open_it, seconds, seek=None):
         try:
+            apart = said(APART)
             done[name] = played(folder, name, seconds, seek, open_it())
+            done[name]['sound_apart'] = said(APART) - apart
+            if done[name]['sound_apart'] > 20:          # a jump at the start gives four lines; AWSN's ads, with their sound twice, gave 234
+                raise RuntimeError('sound and picture drift apart: %s' % done[name])
         except Exception as error:
             done[name] = 'failed: %s' % error
             shot(folder, 'play-%s-failed.png' % name)
@@ -705,14 +930,40 @@ def playback(folder, result, size, clips):
         width, height = shot(folder, 'after-video.png')
         if width > height:
             result['stayed_sideways'] = True
-    for path in sorted(Path(clips).iterdir()):
-        attempt(path.stem, lambda: builtins('PlayMedia(http://127.0.0.1:8099/%s)' % path.name), 60, 40)
+    for path in sorted(p for p in Path(clips).iterdir() if p.is_file()):
+        plays = attempt(path.stem, lambda: builtins('PlayMedia(http://127.0.0.1:8099/%s)' % path.name), 60, 40)
+        if path.stem == 'hevc10' and plays and result['kodi_library'] != 'official':
+            result['reload_in_video'] = reload_in_video(stop)
+            continue
         if path.stem == 'h264' and video() is not None:        # Back during a video: what a person sees
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             time.sleep(4)
             shot(folder, 'play-back.png')
             result['back_in_video'] = {'window': rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow'], 'still_playing': video() is not None}
         stop()
+    for name, playlist in (('ad-break', 'channel'), ('ad-two-sounds', 'two'), ('ad-notes', 'notes')):       # ten seconds of show, then an ad as new tracks: it must play on
+        if not (Path(clips) / 'ad' / (playlist + '.m3u8')).is_file():
+            continue
+        new, anew = said(b'Live: new track'), said(b'stream change')
+        attempt(name, lambda: builtins('PlayMedia(http://127.0.0.1:8099/ad/%s.m3u8)' % playlist), 60)
+        if isinstance(done[name], dict) and said(b'Live: new track') == new:
+            done[name] = 'failed: the ad did not come as new tracks, so nothing was tested'
+        elif isinstance(done[name], dict) and said(b'stream change') > anew:
+            done[name] = 'failed: Kodi opened the channel anew at the ad: %s' % done[name]
+        stop()
+    if result['kodi_library'] != 'official' and isinstance(done.get('h264'), dict):
+        try:
+            result['decoder_dies'] = decoder_dies(lambda: builtins('PlayMedia(http://127.0.0.1:8099/h264.mp4)'), stop)
+        except Exception as error:
+            result['decoder_dies'] = {'the test: %s' % error: False}
+        if not alive():
+            raise Died('Kodi died with the video decoder')
+    try:
+        result['live_hiccup'] = live_hiccup(folder, stop)
+    except Exception as error:
+        result['live_hiccup'] = {'the test': str(error)}
+        if not alive():
+            raise Died('Kodi died after a live channel stood still')
     try:
         result['tv'] = play_on_tv(folder, size, server.server_port)
     except Exception as error:
@@ -761,6 +1012,15 @@ def playback(folder, result, size, clips):
         result['failed'].append('Back does not stop the video')
     if result['kodi_library'] != 'official':       # only our own Kodi turns the screen (DEC-AND-005)
         result['failed'] += ['upright: ' + n for n, value in done.items() if isinstance(value, dict) and not value['sideways']]
+        if not result['debrid'].get('play', {}).get('sideways', True):
+            result['failed'].append('upright: debrid')
+        result['failed'] += ['the video decoder dies: not ' + n for n, value in result.get('decoder_dies', {}).items() if not value]
+        result['failed'] += ['live hiccup, %s: %s' % (n, value) for n, value in result['live_hiccup'].items() if not isinstance(value, float)]
+        result['failed'] += ['skin reload in a video: not ' + n for n, value in result.get('reload_in_video', {}).items() if not value]
+        if said(SIDEWAYS_FONTS):
+            result['failed'].append('the pages took the sideways fonts')
+        if not result['knocks']['still_announces'] or not heard('done'):
+            result['failed'].append('Kodi stopped announcing')
         if result.get('stayed_sideways'):
             result['failed'].append('the pages stayed sideways after a video')
 

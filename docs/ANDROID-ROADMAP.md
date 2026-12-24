@@ -192,6 +192,44 @@ In this order:
 
 **Play on TV on the rig (run 51515274318, 2026-12-24).** Android 11 and 16: the sheet listed the pretend Roku, one tap gave it the video's address, and the phone stopped playing. Android 14: the sheet never opened (AND-1 in ISSUES.md, fixed, not retested). Live TV and sports played on all three.
 
+**Run 51519026460 (2026-12-24, first with Android 12): all page and start jobs passed, all four play jobs failed.**
+
+- Android 14: Play on TV works after the lock fix (AND-1).
+- Debrid was not tested: the rig's helper waited for the plugin while holding Python, so all add-ons stood still. Helper fixed.
+- Android 12: the Play on TV sheet took 7 s to open and the rig tapped too early. The rig now waits for the sheet.
+- Live channels froze at ad breaks (BOTH-6). Fixed in our Kodi, not retested.
+
+**Run 51523374699 (2026-12-24, still the Kodi without the ad-break fix).**
+
+- Debrid with a pretend service passed on Android 11, 14 and 16: asks for the sign-in, signs in with a code, plays the film.
+- The new ad-break test failed on all three, as it should with that Kodi: it shows BOTH-6.
+- Play on TV passed on 14 and 16, found no TV on 11 (AND-3).
+- Android 12 crashed as the first video turned the screen (AND-2), so nothing else was tested there.
+
+**Run 51526814575 (2026-12-24, with the ad-break fix).**
+
+- Android 12, 14 and 16: every playback test passed (test videos, ad break, Play on TV, Live, sports, pretend debrid).
+- Android 11: the same, except Play on TV, which found no TV (AND-3).
+- `android11-portrait` failed: that job runs the official Kodi, which still opens before its files are unpacked. Our own Kodi waits for them (since run 51502330512).
+
+**Run 51530226562 (2026-12-24, with the crash fix and the lighter TV search): all ten jobs passed on Android 11, 12, 14 and 16.**
+
+- The logs still showed a fault the rig did not test for: after real ads on AWSN the sound fell behind the picture (AND-4). Fixed in `patch_source.py`, retested in run 51542281064.
+- Its Android 14 pictures also show AND-5 (small text and a second menu over Home after a video). The rig did not look for it.
+
+**Run 51542281064 (2026-12-24, the Kodi with every ad fix): nine of ten jobs passed, but not clean.**
+
+- All three kinds of ad, Play on TV, Live, sports and the pretend debrid played on Android 11, 12, 14 and 16.
+- Android 12 stopped turning the screen for the last two videos (AND-6).
+- Android 12 and 16 kept sideways fonts and a second menu after a video (AND-5). Found by eye, not by the rig.
+- Both are fixed in `patch_source.py` and the rig now provokes both.
+
+**Run 51550916295 (2026-12-24, the Kodi with every fix so far): all ten jobs passed on Android 11, 12, 14 and 16, and the pictures were looked at.**
+
+- The same tests on the Kodi before it (control run 51550913190) failed on Android 11, 12 and 14 with AND-5 and AND-6. On 16 the rig stopped too early: it took one empty answer for a dead Kodi (`alive()` now asks three times).
+
+**Run 51555068538 (2026-12-24, the same Kodi again): all ten jobs passed again, 72 more turns without a crash.** ABC News Live took 30 s to open on Android 16 (about 10 s elsewhere).
+
 **P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
 
 **Debrid on the rig.** The `play` jobs ask for Big Buck Bunny (an open film), first signed out, then with a pretend AllDebrid whose film is the rig's test video. The search result and the service's address are the rig's; the quality card, unlock and player are the app's. Not run on Android yet. It signs in with a code, as a person does. TorBox, Real-Debrid, Premiumize and a real account are not covered.
@@ -265,6 +303,13 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - **Crash 4 did not come back on 14.** One run; it needs a tap and a redraw at the same moment.
 - **First start and ABC News Live on 11 worked a second time.**
 - **To watch:** AWSN ran at 0.55 of its speed on 11 (1.0 the run before, 0.94 and 0.99 on 16 and 14). The limit for a pass is 0.5.
+
+**Runs 51620462900, 51626327344 and 51626325006 (2026-12-24, the three faults the owner wanted fixed first, then the decoder crash).**
+
+- **AND-7 fixed:** the Debrid services icon, the Premiumize cloud page and the words that said iOS are right on Android 11, 12, 14 and 16.
+- **AND-8 found and fixed:** Kodi closed when Android's video decoder stopped. The rig now kills the decoder during a video. The old Kodi closed on all four Androids, the new one (build 51622824407) stayed and played again on all four.
+- All eight jobs with our own Kodi passed in run 51626327344. `android11-portrait` failed: it runs the official Kodi, which can open before its files are unpacked.
+- **AND-9 found, open:** one live channel stayed black on Android 16 after its data stood still, and the rig had passed it. It looks at the screen now.
 
 ### A6. Matching the iPhone app, and release
 

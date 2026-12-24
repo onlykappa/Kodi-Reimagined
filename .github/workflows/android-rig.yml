@@ -12,11 +12,15 @@ on:
       - 'scripts/android_payload.py'
       - 'scripts/test_android_rig.py'
   workflow_dispatch:
+    inputs:
+      library_from:
+        description: "Control round: a commit whose foundation.json names an older Kodi. Runs beside the normal round."
+        default: ''
 permissions:
   contents: read
   actions: read      # our own Kodi library is another run's artifact
 concurrency:
-  group: android-rig-${{ github.ref }}
+  group: android-rig-${{ github.ref }}-${{ inputs.library_from }}
   cancel-in-progress: true
 jobs:
   emulator:
@@ -61,10 +65,18 @@ jobs:
       - name: Our own Kodi library, when foundation.json names a build (DEC-AND-004)
         if: matrix.command != 'run'
         id: own
+        env:
+          LIBRARY_FROM: ${{ inputs.library_from }}
         run: |
+          if [ -n "$LIBRARY_FROM" ]; then
+            git fetch -q --depth 1 origin "$LIBRARY_FROM"
+            git show FETCH_HEAD:migration/android/foundation.json > "$RUNNER_TEMP/foundation.json"
+          else
+            cp migration/android/foundation.json "$RUNNER_TEMP/foundation.json"
+          fi
           python3 - "${{ matrix.abi }}" >> "$GITHUB_OUTPUT" <<'EOF'
-          import json, sys
-          own = json.load(open('migration/android/foundation.json'))['kodi'].get('library') or {}
+          import json, os, sys
+          own = json.load(open(os.environ['RUNNER_TEMP'] + '/foundation.json'))['kodi'].get('library') or {}
           print('sha=' + own.get('sha256', {}).get(sys.argv[1], ''))
           print('run=%s' % own.get('run', ''))
           EOF
@@ -79,13 +91,42 @@ jobs:
         run: echo "${{ steps.own.outputs.sha }}  own/libkodi.so" | sha256sum -c -
       - name: Test videos (made here, nobody's film)
         if: matrix.command == 'play'
+        timeout-minutes: 10             # stood still for 22 minutes once (run 51534720593)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          for try in 1 2 3; do sudo timeout -k 10 120 sh -c 'apt-get update -qq && apt-get install -y -qq ffmpeg > /dev/null' && break; done
+          ffmpeg -version | head -1
           mkdir clips
           make() { ffmpeg -v error -f lavfi -i testsrc2=size=1920x1080:rate=24:duration=90 -f lavfi -i sine=frequency=440:duration=90 "$@"; }
           make -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart clips/h264.mp4
           make -c:v libx265 -x265-params log-level=error -preset ultrafast -pix_fmt yuv420p10le -c:a ac3 clips/hevc10.mkv
-          ls -l clips
+          mkdir clips/ad
+          part() { ffmpeg -v error -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=$2,$3" -f lavfi -i "sine=frequency=$4:duration=$2" ${8:-} -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -keyint_min 60 -sc_threshold 0 -c:a aac -ar 48000 -ac 2 -output_ts_offset $5 -f segment -segment_time 2 -segment_format mpegts -segment_format_options "mpegts_start_pid=$6:mpegts_pmt_start_pid=$7" "clips/ad/$1%02d.ts"; }
+          part show 10 null 440 100 256 4096
+          part ad 60 negate 880 5000 512 4200
+          # one live channel, for the test in which its data stands still (live_hiccup)
+          ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=30:duration=180 -f lavfi -i sine=frequency=440:duration=180 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 60 -keyint_min 60 -sc_threshold 0 -c:a aac -ar 48000 -ac 2 -f segment -segment_time 2 -segment_format mpegts clips/ad/feed%03d.ts
+          # the sound in a playlist of its own, and an ad that has it in both (as AWSN's ads do)
+          part picture 10 null 440 100 256 4096 '-map 0:v'
+          part sound 10 null 440 100 256 4096 '-map 1:a'
+          # an ad with a new picture and a track of notes; its sound stays on the old track (AWSN, 2026-12-24)
+          head -c 60 /dev/zero | tr '\0' x > note.bin
+          part notes 60 negate 880 5000 512 4200 '-f data -i note.bin -map 0:v -map 2 -c:d copy'
+          part tone 60 null 880 5000 256 4096 '-map 1:a'
+          python3 - <<'EOF'
+          from pathlib import Path
+          lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:3', '#EXT-X-MEDIA-SEQUENCE:0']
+          for playlist, show, ad in (('channel', 'show', 'ad'), ('picture', 'picture', 'ad'), ('sound', 'sound', 'ad'), ('picture2', 'picture', 'notes'), ('sound2', 'sound', 'tone')):
+              out = list(lines)
+              for name in (show, ad):
+                  for path in sorted(Path('clips/ad').glob(name + '[0-9]*.ts')):
+                      out += ['#EXTINF:2.0,', path.name]
+                  out += ['#EXT-X-DISCONTINUITY'] if name == show else ['#EXT-X-ENDLIST', '']
+              Path('clips/ad/%s.m3u8' % playlist).write_text('\n'.join(out))
+          for name, end in (('two', ''), ('notes', '2')):
+              Path('clips/ad/%s.m3u8' % name).write_text('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Sound",DEFAULT=YES,URI="sound%s.m3u8"\n'
+                                                         '#EXT-X-STREAM-INF:BANDWIDTH=4000000,AUDIO="sound"\npicture%s.m3u8\n' % (end, end))
+          EOF
+          ls -l clips clips/ad | head -20
       - name: Emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

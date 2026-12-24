@@ -149,13 +149,19 @@ class Payload(unittest.TestCase):
             for name in {name for name, _, _ in payload.ARROWS} - {'portrait.py'}:
                 (library / name).write_text(''.join(old for n, old, _ in payload.ARROWS if n == name))
             (service.parent / 'live.py').write_text(''.join(old for old, _ in payload.CHANNEL))
-            for name in {name for name, _, _ in payload.TV + payload.P2P + payload.LOCKS}:
-                (service.parent / name).write_text(''.join(old for n, old, _ in payload.TV + payload.P2P + payload.LOCKS if n == name))
+            changes = payload.TV + payload.P2P + payload.LOCKS + payload.FIXES
+            for name in {name for name, _, _ in changes}:
+                (service.parent / name).write_text(''.join(old for n, old, _ in changes if n == name))
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.ARROWS if n == 'portrait.py']))
             service.write_text("if not System.Platform.IOS: '!System.Platform.IOS'")
-            changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
+            brand = Path(home) / 'base/scripts/build_customized_ipa.py'
+            brand.parent.mkdir()
+            brand.write_text("root.set('name','Kodi iOS Reimagined')")
+            with mock.patch.object(payload, 'leftovers', return_value=[]):         # these are pieces of code, not files Python can read
+                changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
+            self.assertIn("'Kodi Reimagined'", (Path(home) / 'copy/scripts/build_customized_ipa.py').read_text())
             self.assertEqual(changed, {'migration/bundled-bootstrap/service.py': 2})
             self.assertIn('System.Platform.IOS', service.read_text())
             self.assertEqual((Path(home) / 'copy/migration/bundled-bootstrap/service.py').read_text(),
@@ -167,12 +173,33 @@ class Payload(unittest.TestCase):
                              "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
             self.assertEqual((copied.parents[1] / 'live.py').read_text(), ''.join(new for _, new in payload.CHANNEL))
-            for name, _, new in payload.TV + payload.P2P + payload.LOCKS:
+            for name, _, new in changes:
                 self.assertIn(new, (copied.parents[1] / name).read_text())
             for name, _, new in payload.ARROWS:
                 self.assertIn(new, (copied / name).read_text())
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_a_sentence_that_names_an_iphone_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home) / payload.SHARED[0]
+            folder.mkdir(parents=True)
+            (folder / 'page.py').write_text('"""Notes may say iPhone."""\nlog = "Kodi iOS live: page built"\nagent = "Mozilla/5.0 (iPhone)"\n')
+            self.assertEqual(payload.leftovers(home), [])
+            (folder / 'page.py').write_text('title = "Kodi iOS"\nask = "Restart Kodi iOS to finish"\n')
+            (folder / 'settings.xml').write_text('<label>Scan iPhone files</label>')
+            self.assertEqual(len(payload.leftovers(home)), 3)
+
+    def test_the_log_is_saved_where_a_person_finds_it(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_files
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(android_files, 'DOWNLOADS', home):
+            folder = android_files.shared('Kodi Logs')
+            self.assertEqual((folder, list(folder.iterdir())), (Path(home) / 'Kodi Logs', []))
+            self.assertEqual(android_files.where(folder / 'a.log'), 'It is in your Download folder, under Kodi Logs.')
+            (Path(home) / 'file').write_text('')
+            self.assertIsNone(android_files.shared('file'))          # no way to write there: the app keeps its own folder
+        self.assertIn('/own/Kodi Logs', android_files.where('/own/Kodi Logs/a.log'))
 
     def test_no_debrid_asks_for_a_sign_in_and_never_p2p(self):
         sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
@@ -208,6 +235,33 @@ class Payload(unittest.TestCase):
         self.assertEqual(android_tv.address('https://debrid.example/film.mkv', 'https://debrid.example/film.mkv', False, ''), ('https://debrid.example/film.mkv', False))
         self.assertIn(android_tv.CHANNEL, ''.join(new for _, new in payload.CHANNEL))
 
+    def test_play_on_tv_talks_only_to_addresses_that_answer(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_tv
+        import http.server
+        import threading
+        import types
+        tv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), rig.Roku)
+        threading.Thread(target=tv.serve_forever, daemon=True).start()
+        self.addCleanup(tv.server_close)
+        self.addCleanup(tv.shutdown)
+        self.assertEqual(android_tv.answering([('127.0.0.1', tv.server_port), ('127.0.0.2', tv.server_port)], 3), {('127.0.0.1', tv.server_port)})
+        asked, said, answers = [], [], iter([[], [{'name': 'TV'}]])
+        there = iter([set(), {('10.0.0.2', 8060)}])
+
+        def find_tvs(phone, get, workers, locations):
+            for host in ('10.0.0.2', '10.0.0.3'):
+                try:
+                    get('http://%s:8060/query/device-info' % host, 2)
+                except OSError:
+                    pass
+            return next(answers)
+        cast = types.SimpleNamespace(network_hosts=lambda phone: ['10.0.0.2', '10.0.0.3'], http_get=lambda url, timeout: asked.append(url), find_tvs=find_tvs,
+                                     ssdp_locations=lambda hosts, wait: {})
+        with mock.patch.object(android_tv, 'answering', lambda *_: next(there)):
+            self.assertEqual(android_tv.find(cast, '10.0.0.9', said.append), [{'name': 'TV'}])
+        self.assertEqual((asked, len(said)), (['http://10.0.0.2:8060/query/device-info'], 2))
+
     def test_a_channel_is_served_to_this_phone_only_and_not_for_ever(self):
         import urllib.error
         import urllib.request
@@ -234,7 +288,7 @@ class Payload(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             (Path(home) / 'a.mp4').write_bytes(bytes(range(200)))
             server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(rig.Clips, directory=home))
-            threading.Thread(target=server.serve_forever, daemon=True).start()
+            rig.threading.Thread(target=server.serve_forever, daemon=True).start()
             url = 'http://127.0.0.1:%d/a.mp4' % server.server_port
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             with opener.open(url) as whole, opener.open(urllib.request.Request(url, headers={'Range': 'bytes=190-'})) as part:
@@ -244,16 +298,44 @@ class Payload(unittest.TestCase):
             server.server_close()
 
     def test_a_frozen_picture_is_not_playback(self):
-        for places, width, plays in (([1, 2, 12, 12], '1,280', True), ([1, 2, 2, 2], '1,280', False), ([1, 2, 12, 12], '0', False)):       # the last: sound only
+        for places, width, plays, black in (([1, 2, 12, 12], '1,280', True, False), ([1, 2, 2, 2], '1,280', False, False), ([1, 2, 12, 12], '0', False, False),
+                                            ([1, 2, 12, 12], '1,280', False, True)):       # the third: sound only; the last: the clock runs, the screen is black
+            looks = iter([(b'a', black), (b'b', black)])
             clock, left = iter(range(0, 1000, 10)), iter(places)
             with mock.patch.object(rig, 'alive', lambda: True), mock.patch.object(rig, 'video', lambda: 1), mock.patch.object(rig, 'shot', lambda *a: [2340, 1080]), \
                     mock.patch.object(rig, 'seconds_in', lambda player: next(left)), mock.patch.object(rig, 'rpc', lambda *a: {'Player.Process(videowidth)': width}), \
-                    mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
+                    mock.patch.object(rig, 'look', lambda: next(looks)), mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
                 if plays:
                     self.assertEqual(rig.played(Path('x'), 'x', 60)['speed'], 1)
                 else:
                     with self.assertRaises(RuntimeError):
                         rig.played(Path('x'), 'x', 60)
+
+    def test_look_reads_the_lower_half_and_knows_black(self):
+        for colour, black in ((b'\0\0\0\xff', True), (b'\x10\x80\0\xff', False)):
+            raw = struct.pack('<IIII', 40, 80, 1, 0) + b'\xff' * 40 * 40 * 4 + colour * 40 * 40      # the upper half is white: Kodi's debug lines stand there
+            with mock.patch.object(rig, 'adb', lambda *a, **_: raw):
+                self.assertEqual(rig.look()[1], black)
+
+    def test_the_live_channel_stands_still_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'ad').mkdir()
+            for number in range(20):
+                (Path(folder) / 'ad' / ('feed%03d.ts' % number)).write_bytes(b'%d' % number)
+            server = rig.http.server.ThreadingHTTPServer(("127.0.0.1", 0), rig.functools.partial(rig.Clips, directory=folder))
+            rig.threading.Thread(target=server.serve_forever, daemon=True).start()
+            get = lambda path: rig.urllib.request.urlopen('http://127.0.0.1:%d/live/%s' % (server.server_port, path), timeout=20).read()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            rig.LIVE.clear()
+            pieces = [line for line in get('t-2-1.m3u8').decode().splitlines() if line.endswith('.ts')]
+            self.assertEqual([p.split('/')[1] for p in pieces], ['%d.ts' % n for n in range(1, 7)])
+            took = []
+            for piece in pieces[-4:]:
+                began = time.monotonic()
+                self.assertEqual(get(piece), piece.split('/')[1][:-3].encode())
+                took.append(time.monotonic() - began > .8)
+            self.assertEqual(took, [False, False, True, False])
 
     def test_pages_move_up_into_the_arrows_place(self):
         sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
