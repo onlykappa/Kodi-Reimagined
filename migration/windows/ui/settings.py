@@ -490,8 +490,6 @@ def install(skin):
     original.write_text(xml(), encoding='utf-8')
     media = Path(skin) / 'extras/portrait'
     media.mkdir(parents=True, exist_ok=True)
-    if not (media / TAG).is_file():
-        (media / TAG).write_bytes(p.rounded(32, 32, 10))
     (landscape / TOOLS_FILE).write_text(reimagined_xml(), encoding='utf-8')
     (landscape / SEARCH_FILE).write_text(search_xml(), encoding='utf-8')
     return [WINDOW_FILE, TOOLS_FILE, SEARCH_FILE]
