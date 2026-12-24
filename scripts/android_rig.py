@@ -373,6 +373,20 @@ def problems(log):
     return sorted(found.items(), key=lambda item: -item[1])[:80]
 
 
+def premiumize(signed):
+    """A made-up Premiumize sign-in, only to see its page: the account line is kept text, and with the Library switch off nothing asks for its files."""
+    place = '%s/userdata/addon_data/%s' % (LOWER, BOOT)
+    made = {'premiumize.token': {'access': 'rig'}, 'premiumize-options.json': {'library': False},
+            'premiumize-account.json': {'account': '482112345', 'used': 124e8, 'limit': .12, 'until': time.time() + 9e6, 'at': time.time() + 7200}}
+    for name, record in made.items():
+        if not signed:
+            adb('shell', 'rm -f %s/%s' % (place, name), check=False)
+            continue
+        (HOME / name).write_text(json.dumps(record))
+        adb('push', HOME / name, '%s/%s' % (place, name))
+        adb('shell', 'chown $(stat -c %u:%g {0}) {0}/{1}'.format(place, name))
+
+
 def tour(folder, result, size):
     """Every page in PAGES: a picture, its drags, Android's Back; then a sign-in link."""
     for name, commands, seconds in PAGES:
@@ -394,6 +408,7 @@ def tour(folder, result, size):
             if not alive():
                 raise Died('Kodi died on page %s' % name)
     behind = result['behind'] = {}
+    premiumize(True)
     for page in BEHIND:
         builtins('Dialog.Close(all,true)', 'ActivateWindow(home)', 'RunScript(%s,%s)' % (BOOT, page))
         time.sleep(12)
@@ -410,6 +425,15 @@ def tour(folder, result, size):
             behind[page] = 'left with Back, by way of Live' if on_home() else 'STILL OPEN after two Backs'
         if not alive():
             raise Died('Kodi died on ' + page)
+    premiumize(False)
+    builtins('Dialog.Close(all,true)', 'RunScript(%s,export_logs)' % BOOT)      # the log a tester sends must lie where a person can find it
+    time.sleep(12)
+    shot(folder, 'log-saved.png')
+    behind['export_logs'] = 'saved in Download' if b'.log' in adb('shell', "ls '/sdcard/Download/Kodi Logs'", check=False) else 'STILL no log in Download'
+    for page in ('check_updates', 'premiumize_cloud_page'):       # says where new versions come from; signed out, the cloud page is the sign-in
+        builtins('Dialog.Close(all,true)', 'ActivateWindow(home)', 'RunScript(%s,%s)' % (BOOT, page))
+        time.sleep(12)
+        shot(folder, 'also-%s.png' % page)
     builtins('Dialog.Close(all,true)', 'RunScript(%s,open_url,url=https://example.com/)' % BOOT)     # a sign-in link opens the browser
     time.sleep(12)
     shot(folder, 'link.png')

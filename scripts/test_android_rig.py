@@ -149,13 +149,19 @@ class Payload(unittest.TestCase):
             for name in {name for name, _, _ in payload.ARROWS} - {'portrait.py'}:
                 (library / name).write_text(''.join(old for n, old, _ in payload.ARROWS if n == name))
             (service.parent / 'live.py').write_text(''.join(old for old, _ in payload.CHANNEL))
-            for name in {name for name, _, _ in payload.TV + payload.P2P + payload.LOCKS}:
-                (service.parent / name).write_text(''.join(old for n, old, _ in payload.TV + payload.P2P + payload.LOCKS if n == name))
+            changes = payload.TV + payload.P2P + payload.LOCKS + payload.FIXES
+            for name in {name for name, _, _ in changes}:
+                (service.parent / name).write_text(''.join(old for n, old, _ in changes if n == name))
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.ARROWS if n == 'portrait.py']))
             service.write_text("if not System.Platform.IOS: '!System.Platform.IOS'")
-            changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
+            brand = Path(home) / 'base/scripts/build_customized_ipa.py'
+            brand.parent.mkdir()
+            brand.write_text("root.set('name','Kodi iOS Reimagined')")
+            with mock.patch.object(payload, 'leftovers', return_value=[]):         # these are pieces of code, not files Python can read
+                changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
+            self.assertIn("'Kodi Reimagined'", (Path(home) / 'copy/scripts/build_customized_ipa.py').read_text())
             self.assertEqual(changed, {'migration/bundled-bootstrap/service.py': 2})
             self.assertIn('System.Platform.IOS', service.read_text())
             self.assertEqual((Path(home) / 'copy/migration/bundled-bootstrap/service.py').read_text(),
@@ -167,12 +173,33 @@ class Payload(unittest.TestCase):
                              "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
             self.assertEqual((copied.parents[1] / 'live.py').read_text(), ''.join(new for _, new in payload.CHANNEL))
-            for name, _, new in payload.TV + payload.P2P + payload.LOCKS:
+            for name, _, new in changes:
                 self.assertIn(new, (copied.parents[1] / name).read_text())
             for name, _, new in payload.ARROWS:
                 self.assertIn(new, (copied / name).read_text())
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_a_sentence_that_names_an_iphone_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home) / payload.SHARED[0]
+            folder.mkdir(parents=True)
+            (folder / 'page.py').write_text('"""Notes may say iPhone."""\nlog = "Kodi iOS live: page built"\nagent = "Mozilla/5.0 (iPhone)"\n')
+            self.assertEqual(payload.leftovers(home), [])
+            (folder / 'page.py').write_text('title = "Kodi iOS"\nask = "Restart Kodi iOS to finish"\n')
+            (folder / 'settings.xml').write_text('<label>Scan iPhone files</label>')
+            self.assertEqual(len(payload.leftovers(home)), 3)
+
+    def test_the_log_is_saved_where_a_person_finds_it(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_files
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(android_files, 'DOWNLOADS', home):
+            folder = android_files.shared('Kodi Logs')
+            self.assertEqual((folder, list(folder.iterdir())), (Path(home) / 'Kodi Logs', []))
+            self.assertEqual(android_files.where(folder / 'a.log'), 'It is in your Download folder, under Kodi Logs.')
+            (Path(home) / 'file').write_text('')
+            self.assertIsNone(android_files.shared('file'))          # no way to write there: the app keeps its own folder
+        self.assertIn('/own/Kodi Logs', android_files.where('/own/Kodi Logs/a.log'))
 
     def test_no_debrid_asks_for_a_sign_in_and_never_p2p(self):
         sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))

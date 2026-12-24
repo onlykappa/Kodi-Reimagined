@@ -8,8 +8,10 @@ and one corrected file of Kodi's Python.
 android_rig.py puts them in a test APK. No accounts, no personal profile, no iOS native files. Guide: docs/ANDROID-RIG.md.
 """
 import argparse
+import ast
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 import xml.etree.ElementTree as ET
@@ -25,11 +27,39 @@ SCREEN = (
     ("RES=[('1080:2090',WIDTH,HEIGHT),", "RES=[('1080:%d'%HEIGHT,WIDTH,HEIGHT),"),
     (" skin=Path(skin);h=hashlib.sha256(REVISION.encode())\n", " skin=Path(skin);h=hashlib.sha256((REVISION+str(HEIGHT)).encode())\n"),
 )
-# What the pages say. Only these phrases: 'iPhone' also stands in the addresses' browser names and in the code's own notes.
+# What the pages say. Only these phrases: 'iPhone' also stands in the addresses' browser names, and 'Kodi iOS' starts the app's log lines.
+# Longer phrases first. leftovers() stops the build when a new sentence names iOS or an iPhone.
 WORDS = (
+    ('iPhone notifications are off for Kodi. Turn them on in iPhone Settings > Notifications > Kodi, then try again.',
+     'Phone notifications are off for Kodi. Turn them on in the phone settings, then try again.'),
+    ('This build has no iPhone notifications yet. They need the newer Kodi framework (r8). In-app messages still work.',
+     'Kodi cannot send phone notifications on Android yet. Messages inside Kodi still work.'),
+    ('The first time iOS asks to allow notifications.', 'Not on Android yet.'), ('iPhone alerts work', 'phone alerts work'), ('in iPhone Settings', 'in phone settings'),
+    ('that the TV and iPhone are', 'that the TV and the phone are'), ('Check Settings › Privacy & Security › Local Network › Kodi, and that', 'Check that'),
     ('this iPhone', 'this phone'), ('This iPhone', 'This phone'), ('THIS IPHONE', 'THIS PHONE'), ('your iPhone', 'your phone'), ("phone='iPhone'", "phone='phone'"),
+    ("'iPhone); Library status", "'phone); Library status"), ('iPhone navigation / recovery', 'Phone navigation / recovery'), ('Scan iPhone files', 'Scan phone files'),
+    ('Ready on iPhone and Apple TV', 'Ready on this phone and your TV'), ('Plays on iPhone already', 'Plays on this phone already'),
+    ('Converting for Apple TV', 'Converting for your TV'), ('Converted for Apple TV', 'Converted for your TV'),
+    ('iPhone and Google Drive', 'Phone and Google Drive'), ("problems.append('iPhone')", "problems.append('this phone')"),
+    ('not available on iPhone yet', 'not available on Android yet'), ('(built-in iPhone engine)', '(P2P, not on Android yet)'), ('its built-in iPhone engine', 'its built-in engine'),
     ('in Safari', 'in your browser'), ('opens Safari', 'opens your browser'), ("else 'Safari'", "else 'your browser'"),
+    ('A .txt file from the Files app', 'A .txt file on this phone'), ('Download it to the Files app', 'Download it'),
+    ('Send one to Kodi with Share or AirDrop, or copy it into the Kodi folder with the Files app.', 'Save one in your Download folder, then open this page again.'),
+    ('Zips sent with Share or AirDrop and ones copied into the Kodi folder are', 'Zips in your Download folder and in the Kodi folder are'),
+    ('Sent with Share or AirDrop', 'Files sent to Kodi'), ('Saved to Files › On My iPhone › Kodi › Kodi Updates › ', 'Saved: '),
+    ('Kodi iOS Reimagined', 'Kodi Reimagined'), ('Kodi iOS Automatic Setup', 'Kodi Reimagined Automatic Setup'), ('Kodi iOS Watch Options', 'Kodi Reimagined Watch Options'),
+    ('Kodi iOS First Run', 'Kodi Reimagined First Run'), ("r'^Kodi iOS\\s+'", "r'^Kodi (?:iOS|Reimagined)\\s+'"), ("APP = 'Kodi iOS'", "APP = 'Kodi Reimagined'"),
+    ("'Kodi iOS'", "'Kodi'"), ('Notification(Kodi iOS,', 'Notification(Kodi,'), ('Restart Kodi iOS to', 'Restart Kodi to'), ('the Kodi iOS skin', 'the Kodi Reimagined skin'),
+    ('=== Kodi iOS support log ===', '=== Kodi Reimagined for Android support log ==='), ('Arctic Fuse iOS — Navigation', 'Navigation'), ('Kodi-iOS migration project', 'Kodi Reimagined'),
+    ('iOS took the audio from Kodi (a call or another app), so', 'A call or another app took the audio from Kodi, so'), ('Calls or iOS resource limits can', 'A call or the phone can'),
+    ("Apple's AI super resolution needs iOS 26. Videos", 'Not on Android yet. Videos'), ("Apple's AI super resolution · iOS 26", 'AI super resolution'), ("with Apple's AI super", 'with AI super'),
+    ("Apple's AI model", 'the AI model'), ("'label': \"the AI model is", "'label': \"The AI model is"), ('A one-time download from Apple', 'A one-time download'),
+    ('AI Upscale needs iOS 26 (not available on this device)', 'AI Upscale is not available on this device'), ('memory than iOS gives an app', 'memory than an app gets'),
+    ('Automatic iOS setup', 'Automatic setup'), ('the reviewed iOS migration', 'Kodi Reimagined'), ('migration add-ons on iOS', 'migration add-ons'), ('Explicit iOS-only action', 'Explicit action'),
+    ("'iOS only'", "'Android only'"), ('or other non-iOS Kodi', 'or other Kodi'),
 )
+# Strings that name iOS or an iPhone and are not shown: log lines, the browser names sites expect, page markers, and one word two files compare.
+UNSEEN = re.compile(r'^\s*(Kodi iOS[ :]|\[?Kodi-iOS|<\?xml|<!--)|Mozilla/|Kodi/21|needs iOS 26$|\^Kodi \(\?:iOS|"IOSSignInTrakt|\s+if force:')
 CHECK = '<setting id="check_on_start" type="boolean" label="32012"><level>0</level><default>true</default>'     # it looks for iPhone builds
 # Kodi's own version check starts an outside program when Python says 'linux', which Android's does. Kodi froze while stopping it (rig run
 # 51474661336, Android 14). First-run set-up switches it off anyway, and Kodi lists it as optional.
@@ -111,6 +141,37 @@ LOCKS = (
 )
 
 
+# Three faults of 1.1 fixed for Android only (docs/ISSUES.md AND-7), and three places that named a folder or a file an Android phone does not have.
+FIXES = (
+    # The card puts the icons folder in front, so a full address gave no picture: a blank orange tile. The same play sign lies in that folder.
+    ('resources/lib/setup_items.py', "'special://skin/extras/portrait/play.png'", "'play.png'"),
+    # A plain row has only its arrow on the right, so its grey line may run up to it; the others keep room for the word there.
+    ('resources/lib/settings_page.py', "  rows+=p.label(x,y+84,w-x-340,50,P('sub',k),'p_cap',p.GREY,'left')\n",
+     "  plain='String.IsEqual(Window(Home).Property(KodiIOS.Setup.%d.kind),grey)'%k\n"
+     "  rows+=''.join(p.label(x,y+84,w-x-room,50,P('sub',k),'p_cap',p.GREY,'left','<visible>%s</visible>'%c) for room,c in ((110,plain),(340,'!'+plain)))\n"),
+    # Premiumize cloud: the place downloads go stands under its name instead of running into it, and every grey line fits.
+    ('resources/lib/settings_page.py', "          p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+\n          p.label(w-PAD-34-20-300,0,300,h,P(n,'value'),",
+     "          p.label(x,88,w-x-(203 if n==1 else 90),56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+\n          p.label(w-PAD-34-20-300,0,300,h,P(n,'value'),"),
+    ('resources/lib/premiumize_cloud_ui.py', "'Your cloud videos appear in Movies and TV shows.' if shown else 'Your cloud videos are hidden from Movies and TV shows.'",
+     "'In Movies and TV shows' if shown else 'Hidden from Movies and TV shows'"),
+    ('resources/lib/premiumize_cloud_ui.py', "'Every folder and video in your Premiumize cloud.'", "'All your folders and videos'"),
+    ('resources/lib/premiumize_cloud_ui.py', "'New downloads are sent to one place.', download_route.LABEL.get(place, ''), 'chevron'", "download_route.LABEL.get(place, ''), '', 'chevron'"),
+    ('resources/lib/premiumize_cloud_ui.py', "'Signs Premiumize out everywhere. Your files stay in your account.'", "'Your files stay in your account'"),
+    ('resources/lib/premiumize_account.py', "    return ('Account %s \\u00b7 %s' % (info['account'], used)) if info.get('account') else used\n", "    return used   # an account number is up to nine digits and pushed the rest off the line\n"),
+    # The page says "Signed in" while nothing is known yet, so it opens only for someone who is: anybody else gets the sign-in, as reimagined_values.py does.
+    ('premiumize_cloud_page.py', " logic=debrid_services.Page(choose,Ops(xbmc,profile),profile)\n",
+     " logic=debrid_services.Page(choose,Ops(xbmc,profile),profile)\n if not download_route.premiumize_signed(profile):\n"
+     "  xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,more_signin_page,premiumize)');return\n"),
+    ('resources/lib/updates.py', "def run(check_only=False):\n import urllib.parse,xbmc,xbmcaddon,xbmcgui,xbmcvfs\n",
+     "def run(check_only=False):\n import urllib.parse,xbmc,xbmcaddon,xbmcgui,xbmcvfs\n"
+     " if not check_only:xbmcgui.Dialog().ok('Check for updates','New Android versions are not announced here yet. You get them the same way as this one.')\n"
+     " return None   # the builds listed there are for iPhones\n"),
+    ('export_logs.py', ".with_name('Kodi Logs')\n", ".with_name('Kodi Logs')\n import android_files;destination=android_files.shared('Kodi Logs') or destination\n"),
+    ('export_logs.py', "'\\nFiles → On My iPhone → Kodi → Kodi Logs. Share this .log when reporting a problem.'", "'\\n'+android_files.where(dest)+' Share this .log when reporting a problem.'"),
+    ('addon_zip.py', " return [(str(docs/'Inbox'),'Shared with Kodi'),", " import android_files\n return [(android_files.DOWNLOADS,'Download folder'),"),
+)
+
+
 def android_copy(source, target):
     """The base checkout with every iPhone-only condition asking for Android instead. Returns {file: count}."""
     shutil.copytree(source, target, ignore=shutil.ignore_patterns('.git', '__pycache__'))
@@ -136,7 +197,7 @@ def android_copy(source, target):
     if text.count(CHECK) != 1:
         raise ValueError('The update check setting changed: check the Android copy')
     settings.write_text(text.replace(CHECK, CHECK.replace('>true<', '>false<')), encoding='utf-8')
-    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_tv.py', 'android_debrid.py', 'android_lock.py', 'android_top.py', 'native_open.py'):
+    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_tv.py', 'android_debrid.py', 'android_lock.py', 'android_top.py', 'android_files.py', 'native_open.py'):
         shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
     live = target / 'migration/bundled-bootstrap/live.py'
     text = live.read_text(encoding='utf-8')
@@ -145,11 +206,11 @@ def android_copy(source, target):
             raise ValueError('live.py changed: check how Android opens a channel')
         text = text.replace(old, new)
     live.write_text(text, encoding='utf-8')
-    for name, old, new in TV + P2P + LOCKS:
+    for name, old, new in TV + P2P + LOCKS + FIXES:
         path = target / 'migration/bundled-bootstrap' / name
         text = path.read_text(encoding='utf-8')
         if text.count(old) != 1:
-            raise ValueError('%s changed: check Play on TV, P2P and locks on Android (%s)' % (name, old[:60]))
+            raise ValueError('%s changed: check what Android changes there (%s)' % (name, old[:60]))
         path.write_text(text.replace(old, new), encoding='utf-8')
     text = (library / 'portrait.py').read_text(encoding='utf-8')
     for old, new in SCREEN:
@@ -169,7 +230,32 @@ def android_copy(source, target):
     loose = [p.name for p in (target / 'migration').rglob('*.py') if '.flock(' in p.read_text(encoding='utf-8', errors='replace') and 'android_lock.place(' not in p.read_text(encoding='utf-8', errors='replace')]
     if loose:
         raise ValueError('A lock on shared storage, which Android 14 refuses: %s' % loose)
+    brand = target / 'scripts/build_customized_ipa.py'       # the skin's name, which bootstrap.py compares with FUSE_NAME
+    text = brand.read_text(encoding='utf-8')
+    if text.count("'Kodi iOS Reimagined'") != 1:
+        raise ValueError('build_customized_ipa.py changed: check the app name on Android')
+    brand.write_text(text.replace("'Kodi iOS Reimagined'", "'Kodi Reimagined'"), encoding='utf-8')
+    named = leftovers(target)
+    if named:
+        raise ValueError('Sentences that name iOS or an iPhone (WORDS): %s' % named)
     return changed
+
+
+def leftovers(target):
+    """Every string of the shared code, settings and names that a person could read and that names iOS, an iPhone or its apps."""
+    found, apple = [], re.compile(r'iOS|iPhone|in Safari|Files app|AirDrop')
+    for folder in SHARED:
+        for path in sorted((Path(target) / folder).rglob('*')):
+            if path.suffix == '.py':
+                tree = ast.parse(path.read_text(encoding='utf-8'))
+                notes = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
+                texts = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in notes]
+            elif path.suffix in ('.xml', '.po'):
+                texts = [line for line in path.read_text(encoding='utf-8').splitlines() if not line.startswith('#')]
+            else:
+                continue
+            found += ['%s: %s' % (path.name, text.strip()[:90]) for text in texts if apple.search(text) and not UNSEEN.search(text)]
+    return found
 
 
 def forgiving_copies(text):
