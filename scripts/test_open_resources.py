@@ -56,6 +56,10 @@ class OpenResources(unittest.TestCase):
             self.assertEqual(windows_payload.claimed_names(Path(temp)), ['script.module.x: resources'])
             (module / 'lib/resources/__init__.py').unlink()
             self.assertEqual(windows_payload.claimed_names(Path(temp)), [])
+            (module / 'resources').mkdir()                                  # as script.module.clouddrive.common: library="/"
+            (module / 'resources/__init__.py').write_text('')
+            (module / 'addon.xml').write_text('<addon><extension point="xbmc.python.module" library="/"/></addon>')
+            self.assertEqual(windows_payload.claimed_names(Path(temp)), ['script.module.x: resources'])
 
 
 if __name__ == '__main__':

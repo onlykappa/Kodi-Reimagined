@@ -69,7 +69,7 @@ def claimed_names(addons):
     for xml in sorted(addons.glob('*/addon.xml')):
         for point in ET.parse(xml).getroot().findall('extension'):
             if point.get('point')!='xbmc.python.module':continue
-            root=xml.parent/(point.get('library') or '.')
+            root=xml.parent/((point.get('library') or '').strip('/\\') or '.')      # "/" is the add-on's own folder, not the drive's
             out+=['%s: %s'%(xml.parent.name,name) for name in ('resources','lib') if (root/name/'__init__.py').exists() or (root/(name+'.py')).exists()]
     return out
 
