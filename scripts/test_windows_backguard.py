@@ -60,7 +60,7 @@ class BackGuard(unittest.TestCase):
         x, lines = X(), []
         ticks = iter(range(10, 100, 2))                     # two seconds a look: each list is seen long enough to count
         x.paths = [p for p in x.paths[:2] for _ in (0, 1)] + x.paths[2:]
-        M.n = -2
+        M.n = -1
         bg.run(x, M(), lines.append, clock=lambda: next(ticks))
         self.assertEqual(len(lines), 1)
         self.assertNotIn('tmdb_id', lines[0])
