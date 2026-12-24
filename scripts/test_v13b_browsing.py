@@ -152,7 +152,10 @@ class OurOwnAddons(unittest.TestCase):
     def test_nothing_else_on_the_page_changed(self):
         new = ET.fromstring(PLACED)
         controls = new.find('controls')
-        controls.remove(controls.findall('control')[-1])
+        cover, body = controls.findall('control')[-1], controls.findall('control')[-2]
+        self.assertEqual(ET.tostring(cover), ET.tostring(ET.fromstring(ui.root_cover())))     # black over Kodi's video root (Sir, 2026-12-24)
+        controls.remove(cover)
+        controls.remove(body)
         parents = {c: q for q in new.iter() for c in q}
         for n in list(new.iter('control')):
             if any('KodiIOS' not in (v.text or '') and ui.SHOW_PAGE in (v.text or '') and ui.NONE in (v.text or '') for v in n.findall('visible')):

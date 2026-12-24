@@ -9,10 +9,19 @@ HELPER = 'plugin://plugin.video.themoviedb.helper/'
 
 
 class VideoRoot(unittest.TestCase):
-    def test_kodis_video_root_goes_home_at_once(self):
+    def test_kodis_video_root_leaves_for_the_window_before(self):
         for path in ('', 'library://video/'):
             guard = back_guard.Guard()
-            self.assertEqual(guard.step(True, path, 10.0, items=3), ('home', None, 'video'))
+            self.assertEqual(guard.step(True, path, 10.0, items=3), ('leave', None, 'video'))
+
+    def test_a_list_shown_before_in_the_window_comes_first_then_leaving_then_home(self):
+        guard = back_guard.Guard()
+        search = HELPER + '?info=search'
+        self.assertIsNone(guard.step(True, search, 1.0, items=5))
+        self.assertEqual(guard.step(True, '', 2.0, items=3), ('update', search, 'video'))
+        self.assertEqual(guard.step(True, '', 4.0, items=3), ('leave', None, 'video'))
+        self.assertEqual(guard.step(True, '', 6.0, items=3), ('home', None, 'video'))
+        self.assertEqual(guard.step(True, '', 20.0, items=3), ('update', search, 'video'))     # a later arrival starts again
 
     def test_a_slow_page_is_left_alone(self):
         guard = back_guard.Guard()
@@ -24,7 +33,7 @@ class VideoRoot(unittest.TestCase):
         guard = back_guard.Guard()
         self.assertIsNone(guard.step(True, '', 1.0))
         self.assertIsNone(guard.step(True, '', 1.5))
-        self.assertEqual(guard.step(True, '', 2.0), ('home', None, 'video'))
+        self.assertEqual(guard.step(True, '', 2.0), ('leave', None, 'video'))
 
     def test_other_windows_and_pages_are_not_touched(self):
         guard = back_guard.Guard()

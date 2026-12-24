@@ -27,6 +27,22 @@ class Guard:
         self.redirects = 0
         self.last_redirect = -HOLD
         self.empty_since = None
+        self.tried = []          # ways off the video root already taken for this arrival
+
+    def off_root(self, since):
+        """Where the person came from: the list shown before in this window, else the window before this one (Kodi's own PreviousMenu, so Search stays Search), else Home.
+        Each is tried once; the next one only when the root is back or still there."""
+        if since >= 5:
+            self.tried = []
+        earlier = [p for p in self.stack if not ROOT.match(p) and p not in VIDEO_ROOT]
+        if earlier and not self.tried:
+            way = ('update', earlier[-1], 'video')
+        elif 'leave' not in self.tried:
+            way = ('leave', None, 'video')
+        else:
+            way = ('home', None, 'video')
+        self.tried.append(way[0])
+        return way
 
     def root(self, on, path, now, items, loading, roots=VIDEO_ROOT):
         """True when one of Kodi's root pages is really on screen: its path and either its rows, or nothing at all coming for SETTLE seconds."""
@@ -38,7 +54,7 @@ class Guard:
         return items > 0 or now - self.empty_since >= SETTLE
 
     def step(self, videos, path, now, items=0, loading=False, browser=False):
-        """Returns None, or ('update', folder) / ('home', None) when Back landed on a blocked root or Kodi's video root. Logs nothing itself."""
+        """Returns None, or (what, folder, whose root) - what: 'update', 'leave', 'home' or 'addons' - when Back landed on a blocked root or Kodi's video root. Logs nothing itself."""
         if browser:
             if not self.root(True, path, now, items, loading, BROWSER_ROOT) or now - self.last_redirect < HOLD:
                 return None
@@ -49,10 +65,9 @@ class Guard:
             self.empty_since = None
             if now - self.last_redirect < HOLD:
                 return None
-            self.last_redirect = now
+            since, self.last_redirect = now - self.last_redirect, now
             self.redirects += 1
-            self.stack = []                 # Home: going back into a page from here could open a list whose script is still being stopped
-            return ('home', None, 'video')
+            return self.off_root(since)
         if not videos or not path:
             if not videos:
                 self.stack = []
@@ -93,10 +108,12 @@ def run(xbmc, monitor, log, clock=time.monotonic):
             action = guard.step(videos, path, clock(), items, loading, browser)
             if action is None:
                 continue
-            log('Kodi Windows back: landed on the %s root menu (redirect %d), %s' % (action[2], guard.redirects, {'update': 'returning to the page before', 'home': 'no page before, going Home', 'addons': 'going to our Add-ons page'}[action[0]]))
+            log('Kodi Windows back: landed on the %s root menu (redirect %d), %s' % (action[2], guard.redirects, {'update': 'returning to the page before', 'leave': 'leaving for the window before', 'home': 'going Home', 'addons': 'going to our Add-ons page'}[action[0]]))
             if action[0] == 'addons':
                 xbmc.executebuiltin('ActivateWindow(home)', True)
                 xbmc.executebuiltin('RunScript(service.kodi.windows.bootstrap,addons)')
+            elif action[0] == 'leave':
+                xbmc.executebuiltin('Action(PreviousMenu)')
             elif action[0] == 'update':
                 xbmc.executebuiltin('Container.Update(%s,replace)' % action[1])
             else:
