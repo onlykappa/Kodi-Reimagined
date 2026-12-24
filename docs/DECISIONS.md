@@ -999,3 +999,9 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Owner, first:** "we will need to do airplay for for android:) should be easier with how open source andriod is". After hearing what each reaches: "yeah lets do that! Andiod users wont use apple tv lol or they would use ios version so yeah lets do play on tv instead so basically airplay haha".
 - **Decision:** the shared Play on TV (Roku, Chromecast / Google TV, DLNA smart TVs) is part of beta 1. AirPlay is dropped from the plan for now; it can come back if people with an Apple TV ask. Apple TV is not supported until then.
 - Debrid, Live TV and sports still come first (DEC-AND-002).
+
+## DEC-AND-009: Android test builds are private (owner, 2026-12-24)
+
+- **Owner:** offered a temporary download on the public repository: "No, Id want it to be a private build would that be doable for a beta?" Offered a private repository for the builds: "Yeah sure thats a great idea".
+- **Decision:** test apps are made in and downloaded from the private repository `onlykappa/kodi-reimagined-builds`, never as an artifact or release of the public one. The code stays here. The signing key is a secret of the private repository, never in Git.
+- Making an app still needs the owner's go-ahead (AGENTS.md).

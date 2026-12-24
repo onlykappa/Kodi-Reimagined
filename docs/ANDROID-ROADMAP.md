@@ -161,11 +161,13 @@ Not compared yet: the approved boards side by side, and the quality picker (boar
 
 **Evidence: rig, then one test phone.**
 
+- **Status (2026-12-24):** script and private workflow written. No app made yet.
 - **Build.** `scripts/android_package.py` takes the pinned official APK and:
   - applies the portrait manifest change;
   - adds the payload (A1) so Kodi installs it on first start;
-  - signs it with a project test key held as an Actions secret, never in Git.
-- **Workflow.** An Android build workflow makes the APK as an Actions artifact only. No release without owner approval.
+  - signs it with a project test key held as a secret of the private build repository, never in Git.
+- **Workflow.** It runs by hand in the private repository `onlykappa/kodi-reimagined-builds` and leaves the APK in that repository's releases (DEC-AND-009). Each app needs the owner's go-ahead.
+- **Our Kodi library** is an Actions artifact that expires on 2027-03-24; rebuild it or keep a copy before then.
 - **Package name: decision needed.** A repackaged official APK keeps `org.xbmc.kodi`. It cannot sit beside an installed Kodi and cannot update it. That is fine for test builds.
   - A real app with its own name means building Kodi for Android from source. The iPhone build already builds Kodi from source with a patch.
 - **First phone test.** The owner's checklist: install, first start, setup, one stream with AllDebrid or TorBox, Library status, Live TV.
@@ -187,6 +189,8 @@ In this order:
 **P2P stays off.** Version 1.1 can fall back to peers when no debrid service is signed in (DEC-106). On Android that path is closed, and the app says P2P is in development.
 
 **Done when:** the owner has streamed one title through a debrid service, watched one Live TV channel and opened one game on an Android phone.
+
+**Play on TV on the rig (run 51515274318, 2026-12-24).** Android 11 and 16: the sheet listed the pretend Roku, one tap gave it the video's address, and the phone stopped playing. Android 14: the sheet never opened (AND-1 in ISSUES.md, fixed, not retested). Live TV and sports played on all three.
 
 **P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
 

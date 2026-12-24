@@ -123,6 +123,15 @@ class Pages(unittest.TestCase):
                 self.assertEqual(z.read('assets/python3.11/shutil.py'), b'fixed')
                 self.assertEqual(z.read('lib/x86/libkodi.so'), b'own')
                 self.assertIn(b'<addon>script.kodi.android.probe</addon></addons>', z.read(rig.MANIFEST))
+            with mock.patch.object(rig, 'HOME', home), mock.patch.object(rig, 'fetch', lambda abi: source), \
+                    mock.patch.object(rig, 'upright', lambda data: (data, 2)), mock.patch.object(rig.subprocess, 'run') as tools, \
+                    mock.patch.object(Path, 'unlink'):
+                rig.portrait('x86', assets, home / 'own.so', (home / 'mine.p12', 'secret'))
+            with zipfile.ZipFile(home / 'raw.apk') as z:       # the copy for a phone has no probe, and its password is not on a command line
+                self.assertFalse([n for n in z.namelist() if 'probe' in n])
+                self.assertNotIn(b'probe', z.read(rig.MANIFEST))
+            self.assertNotIn('secret', str([call[0] for call in tools.call_args_list]))
+            self.assertIn(home / 'mine.p12', tools.call_args[0][0])
 
     def test_log_problems_are_counted_without_changing_numbers(self):
         log = b'2026-12-24 10:00:00.1 T:11   error <general>: lost 1234\n2026-12-24 10:00:01.1 T:12   error <general>: lost 5678\n x info <general>: ok'
@@ -140,8 +149,8 @@ class Payload(unittest.TestCase):
             for name in {name for name, _, _ in payload.ARROWS} - {'portrait.py'}:
                 (library / name).write_text(''.join(old for n, old, _ in payload.ARROWS if n == name))
             (service.parent / 'live.py').write_text(''.join(old for old, _ in payload.CHANNEL))
-            for name in {name for name, _, _ in payload.TV + payload.P2P}:
-                (service.parent / name).write_text(''.join(old for n, old, _ in payload.TV + payload.P2P if n == name))
+            for name in {name for name, _, _ in payload.TV + payload.P2P + payload.LOCKS}:
+                (service.parent / name).write_text(''.join(old for n, old, _ in payload.TV + payload.P2P + payload.LOCKS if n == name))
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.ARROWS if n == 'portrait.py']))
@@ -158,7 +167,7 @@ class Payload(unittest.TestCase):
                              "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
             self.assertEqual((copied.parents[1] / 'live.py').read_text(), ''.join(new for _, new in payload.CHANNEL))
-            for name, _, new in payload.TV + payload.P2P:
+            for name, _, new in payload.TV + payload.P2P + payload.LOCKS:
                 self.assertIn(new, (copied.parents[1] / name).read_text())
             for name, _, new in payload.ARROWS:
                 self.assertIn(new, (copied / name).read_text())
@@ -178,6 +187,17 @@ class Payload(unittest.TestCase):
             self.assertIn('still fetching', gui.Dialog().ok.call_args[0][1])
             android_debrid.say('service_refused')
             self.assertIn('in development', gui.Dialog().ok.call_args[0][1])
+
+    def test_locks_leave_shared_storage(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_lock
+        with tempfile.TemporaryDirectory() as home:
+            here = home + '/cache/apk/assets/addons/service.kodi.ios.bootstrap/resources/lib/android_lock.py'
+            one, same, other = (android_lock.place(p, here) for p in ('/storage/a.lock', '/storage/x/../a.lock', '/storage/b.lock'))
+            self.assertEqual(one, same)
+            self.assertNotEqual(one, other)
+            self.assertTrue(one.startswith(home + '/cache/locks/'))
+        self.assertEqual(android_lock.place('/storage/a.lock'), '/storage/a.lock')
 
     def test_a_tv_gets_an_address_it_can_open(self):
         sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))

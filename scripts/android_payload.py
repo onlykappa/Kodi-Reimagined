@@ -102,6 +102,13 @@ P2P = (
     ('download.py', '   import peer_download\n   if peer_download.wanted():', '   import android_debrid,peer_download\n   if android_debrid.missing():android_debrid.ask();return True\n   if peer_download.wanted():'),
 )
 
+# Lock files go to internal storage: Android 14's shared storage refuses flock (android_lock.py).
+LOCKS = (
+    ('resources/lib/file_lock.py', "    with open(path, 'a+b') as guard:", "    import android_lock\n    with open(android_lock.place(path), 'a+b') as guard:"),
+    ('resources/lib/cast.py', " with open(os.path.join(folder,'play-on-tv.lock'),'a') as lock:", " import android_lock\n with open(android_lock.place(os.path.join(folder,'play-on-tv.lock')),'a') as lock:"),
+    ('resources/lib/sports_jet.py', "    guard = open(os.path.join(folder, 'sports-jet-scan.lock'), 'a')", "    import android_lock\n    guard = open(android_lock.place(os.path.join(folder, 'sports-jet-scan.lock')), 'a')"),
+)
+
 
 def android_copy(source, target):
     """The base checkout with every iPhone-only condition asking for Android instead. Returns {file: count}."""
@@ -128,7 +135,7 @@ def android_copy(source, target):
     if text.count(CHECK) != 1:
         raise ValueError('The update check setting changed: check the Android copy')
     settings.write_text(text.replace(CHECK, CHECK.replace('>true<', '>false<')), encoding='utf-8')
-    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_tv.py', 'android_debrid.py', 'android_top.py', 'native_open.py'):
+    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_tv.py', 'android_debrid.py', 'android_lock.py', 'android_top.py', 'native_open.py'):
         shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
     live = target / 'migration/bundled-bootstrap/live.py'
     text = live.read_text(encoding='utf-8')
@@ -137,11 +144,11 @@ def android_copy(source, target):
             raise ValueError('live.py changed: check how Android opens a channel')
         text = text.replace(old, new)
     live.write_text(text, encoding='utf-8')
-    for name, old, new in TV + P2P:
+    for name, old, new in TV + P2P + LOCKS:
         path = target / 'migration/bundled-bootstrap' / name
         text = path.read_text(encoding='utf-8')
         if text.count(old) != 1:
-            raise ValueError('%s changed: check Play on TV and P2P on Android (%s)' % (name, old[:60]))
+            raise ValueError('%s changed: check Play on TV, P2P and locks on Android (%s)' % (name, old[:60]))
         path.write_text(text.replace(old, new), encoding='utf-8')
     text = (library / 'portrait.py').read_text(encoding='utf-8')
     for old, new in SCREEN:
@@ -158,6 +165,9 @@ def android_copy(source, target):
         stream.write('\nimport android_top;android_top.use(globals())   # added by scripts/android_payload.py\n')
     with open(library / 'bootstrap.py', 'a') as stream:
         stream.write('\nimport android_skin;android_skin.use(globals())   # added by scripts/android_payload.py\n')
+    loose = [p.name for p in (target / 'migration').rglob('*.py') if '.flock(' in p.read_text(encoding='utf-8', errors='replace') and 'android_lock.place(' not in p.read_text(encoding='utf-8', errors='replace')]
+    if loose:
+        raise ValueError('A lock on shared storage, which Android 14 refuses: %s' % loose)
     return changed
 
 

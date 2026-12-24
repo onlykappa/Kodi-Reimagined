@@ -102,10 +102,11 @@ def upright(manifest):
     return bytes(data), changed
 
 
-def portrait(abi, assets=None, library=None):
+def portrait(abi, assets=None, library=None, own_key=None):
     """The official APK turned upright. With assets (android_payload.py), its addons, system and media replace the APK's own
     folders, any other file in it replaces that one file, and the rig's probe add-on is added and registered. With library, that file is
-    Kodi's core (migration/android/kodi). Throwaway key: a test copy, never a release."""
+    Kodi's core (migration/android/kodi). Throwaway key: a test copy, never a release. own_key: (key store, password), for android_package.py;
+    that copy has no probe."""
     source, raw, target = fetch(abi), HOME / 'raw.apk', HOME / ('portrait-%s.apk' % abi)
     files = {'assets/' + p.relative_to(assets).as_posix(): p for p in sorted(Path(assets).rglob('*')) if p.is_file()} if assets else {}
     if library:
@@ -124,17 +125,17 @@ def portrait(abi, assets=None, library=None):
                     raise SystemExit('Expected 2 landscape activities, found %d' % changed)
             new.writestr(item, data)
         for name, path in files.items():
-            new.writestr(name, with_probe(path.read_bytes()) if name == MANIFEST else path.read_bytes())
-        if assets:
+            new.writestr(name, with_probe(path.read_bytes()) if name == MANIFEST and not own_key else path.read_bytes())
+        if assets and not own_key:
             for path in sorted((ROOT / 'migration/android/probe').iterdir()):
                 if path.is_file():
                     new.write(path, 'assets/addons/%s/%s' % (PROBE, path.name))
-    key = HOME / 'throwaway.jks'
-    if not key.exists():
+    key, password = own_key or (HOME / 'throwaway.jks', 'rigrig')
+    if not own_key and not key.exists():
         subprocess.run(['keytool', '-genkeypair', '-keystore', key, '-storepass', 'rigrig', '-alias', 'rig', '-keyalg', 'RSA',
                         '-validity', '30', '-dname', 'CN=rig'], check=True)
     subprocess.run(['zipalign', '-f', '4', raw, target], check=True)
-    subprocess.run(['apksigner', 'sign', '--ks', key, '--ks-pass', 'pass:rigrig', target], check=True)
+    subprocess.run(['apksigner', 'sign', '--ks', key, '--ks-pass', 'env:RIG_KEY_PASSWORD', target], check=True, env=dict(os.environ, RIG_KEY_PASSWORD=password))
     raw.unlink()
     return target
 
@@ -501,7 +502,7 @@ def debrid(folder, result, port):
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), AllDebrid)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     AllDebrid.video = 'http://10.0.2.2:%d/h264.mp4' % port
-    library = '%s/addons/%s/resources/lib/' % (LOWER, BOOT)
+    library = '/data/data/%s/cache/apk/assets/addons/%s/resources/lib/' % (PACKAGE, BOOT)      # the bundled add-ons run from Kodi's unpacked APK
     add_text(library + 'alldebrid.py', "\nAPI = 'http://10.0.2.2:%d'       # the rig's pretend service\n" % server.server_port)
     add_text(library + 'independent_sites.py', "\ndef search_all(*_, **__):      # the rig's one source\n    return 'ok', [%r], {'fixture': 'ok'}\n" % FOUND)
     add_text('%s/userdata/addon_data/%s/alldebrid.token' % (LOWER, BOOT), 'rig')
