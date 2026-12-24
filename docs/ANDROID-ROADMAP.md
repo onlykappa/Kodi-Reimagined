@@ -86,9 +86,11 @@ Run 51469338083: both portrait jobs green, including the stricter library test (
 
 Steps 1 to 3 below were done more simply than planned. The app runs the iPhone's own start-up service from an Android copy of the source, so there is no separate start-up add-on, and the condition is swapped for Android while that copy is made. See [ANDROID-RIG.md](ANDROID-RIG.md).
 
-**Seen in the pictures, still to fix (A2):**
+**Second look (run 51476101445, Android 11, commit `d737323`):** all 13 pages again. The stretch is gone (the round Accounts picture measures 300 x 300 pixels). Android's Back key returned to Home from all 10 pages that are not Home itself. A web address opened Chrome, and the app was on Home when it was opened again. Settings showed 10 add-on updates; where they come from is not checked.
 
-- Everything is about 5 % too tall: the round Accounts picture measures 150 x 158. Kodi's window is 1080 x 2195 there and the pages were drawn 2090 tall. Changed: the pages now take their height from the phone's screen (`migration/android/bootstrap/android_screen.py`); the next pictures have to show it.
+**Seen in the pictures (A2):**
+
+- Everything is about 5 % too tall: the round Accounts picture measures 150 x 158. Kodi's window is 1080 x 2195 there and the pages were drawn 2090 tall. Changed: the pages now take their height from the phone's screen (`migration/android/bootstrap/android_screen.py`); fixed in run 51476101445.
 - A wide black band at the top: Android's cut-out strip plus the iPhone's own top margin.
 - The show page opened already scrolled to the first episode, with the back arrow on top of its picture.
 - The Debrid services icon on the Settings set-up card is an empty orange square. The shared 1.1 source asks for `extras/icons/special://skin/extras/portrait/play.png` (`setup_items.py`), so the iPhone app has probably the same fault; not checked on a phone.
@@ -111,15 +113,15 @@ Not compared yet: the approved boards side by side, the quality picker (board G,
 
 **Evidence: host tests and rig.**
 
-- **Wording (written, rig pictures to come).** The Android copy says "this phone" and "your browser" where the iPhone says "this iPhone" and "Safari" (`WORDS` in `android_payload.py`). The name "Kodi iOS Reimagined" is still to change. The start-up check for new iPhone builds is off.
+- **Wording (written; no page with these words photographed yet).** The Android copy says "this phone" and "your browser" where the iPhone says "this iPhone" and "Safari" (`WORDS` in `android_payload.py`). The name "Kodi iOS Reimagined" is still to change. The start-up check for new iPhone builds is off.
 - **Back (DEC-AND-003).** Android's Back replaces the pages' own back arrows.
   - The portrait pages draw the arrow with one helper, `portrait.nav_button` with `chevron-left.png` (about 34 places, including `pages.back_header`). The adapter can hide them in one place, on Android only.
-  - First prove Back on the rig (the `pages` run now does this for its 13 pages, not yet for the pages behind them): send Android's Back key on every page and compare it with the arrow. Some arrows do more than close the page: Library closes only when no filter is on, the file browser presses its own Cancel, and several Sports, queue and upscale pages handle the arrow in Python.
+  - First prove Back on the rig (done for the 10 pages of the `pages` run on Android 11, run 51476101445; not yet for the pages behind them): send Android's Back key on every page and compare it with the arrow. Some arrows do more than close the page: Library closes only when no filter is on, the file browser presses its own Cancel, and several Sports, queue and upscale pages handle the arrow in Python.
   - Then check what is left behind: the empty space at the top left, titles that sit to the right of the arrow, and focus, since page lists point "up" to the arrow's control.
   - Back on Home must not close the app by surprise.
 - **Screen edges.** The status bar and cut-out band at the top, and the gesture bar at the bottom. Check the pages' top and bottom insets, which were made for the iPhone safe area.
-- **Canvas (written, see A1).** The pages take their height from the phone's screen.
-- **Links out (written, rig test in the next run).** `migration/android/bootstrap/native_open.py`: Google Drive sign-in and the debrid code pages open the Android browser.
+- **Canvas (done on the Android 11 rig, see A1).** The pages take their height from the phone's screen.
+- **Links out (opens Chrome on the Android 11 rig, run 51476101445; no real sign-in tried).** `migration/android/bootstrap/native_open.py`: Google Drive sign-in and the debrid code pages open the Android browser.
 - **Notifications.** Use Kodi's own notifications instead of iOS native ones.
 - **Storage.** Downloads and caches stay inside Kodi's app folder. Nothing asks for broad file access.
 
