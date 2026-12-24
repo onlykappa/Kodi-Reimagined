@@ -31,6 +31,9 @@ WORDS = (
     ('in Safari', 'in your browser'), ('opens Safari', 'opens your browser'), ("else 'Safari'", "else 'your browser'"),
 )
 CHECK = '<setting id="check_on_start" type="boolean" label="32012"><level>0</level><default>true</default>'     # it looks for iPhone builds
+# Kodi's own version check starts an outside program when Python says 'linux', which Android's does. Kodi froze while stopping it (rig run
+# 51474661336, Android 14). First-run set-up switches it off anyway, and Kodi lists it as optional.
+UNUSED = ('service.xbmc.versioncheck',)
 SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 
 
@@ -88,6 +91,8 @@ def foundation(apk, app):
         for item in archive.infolist():
             parts = item.filename.split('/')
             if parts[0] == 'assets' and len(parts) > 2 and parts[1] in FOLDERS and '..' not in parts and not item.is_dir():
+                if parts[1] == 'addons' and parts[2] in UNUSED:
+                    continue
                 target = app.joinpath(*parts[1:])
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(archive.read(item))

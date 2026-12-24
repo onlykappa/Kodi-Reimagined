@@ -151,6 +151,15 @@ class Payload(unittest.TestCase):
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
 
+    def test_the_version_check_is_left_out(self):
+        with tempfile.TemporaryDirectory() as home:
+            home = Path(home)
+            with zipfile.ZipFile(home / 'k.apk', 'w') as z:
+                for name in ('service.xbmc.versioncheck', 'metadata.x'):
+                    z.writestr('assets/addons/%s/addon.xml' % name, '<addon id="%s" version="1"/>' % name)
+                z.writestr('assets/other/x', '')
+            self.assertEqual(payload.foundation(home / 'k.apk', home / 'app'), {'metadata.x': [{'version': '1'}]})
+
     def test_the_app_on_screen_is_read(self):
         self.assertEqual(rig.front('  topResumedActivity=ActivityRecord{5a u0 com.android.chrome/com.google.X t9}'), 'com.android.chrome')
         self.assertEqual(rig.front('    mResumedActivity: ActivityRecord{5a u0 org.xbmc.kodi/.Main t9}'), 'org.xbmc.kodi')

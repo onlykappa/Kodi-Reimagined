@@ -59,6 +59,7 @@ The last two decide how the P2P engine can run on Android.
 | Android refuses to copy a file's security label onto shared storage. Kodi's Python then stops the whole copy with errno 13. | 51470831812 (Android 11) | The payload corrects one line in Kodi's `shutil.py`. |
 | The unpacked app folder is writable, unlike the iPhone's. The skin wrote generated files into it before set-up had copied it, and the copy failed its check. | 51472991379 (Android 14) | `migration/android/bootstrap/android_skin.py` copies the skin from the APK itself. |
 | Kodi's window is the screen less the camera strip (1080 x 2195 on the Pixel 5 emulator), not the iPhone's 1080 x 2090. | 51472991379 (Android 11) | `android_screen.py` gives the pages the phone's own height; they are written at first start, before Kodi loads the skin copy. |
+| Kodi's version-check add-on starts `lsb_release` on Android. First-run set-up switched the add-on off, it did not stop within 5 s, and Kodi froze while ending it: no log line from any thread afterwards, and JSON-RPC timed out. That the outside program was what hung is likely, not proven. | 51474661336 (Android 14) | The payload leaves `service.xbmc.versioncheck` out. Kodi's manifest marks it optional. |
 | Starting a program can hang under the emulator's ARM translation. | 51472991379 (Android 14) | The probe runs those two tests last, with a 20 s limit, and records `STUCK`. |
 
 ## Running it
