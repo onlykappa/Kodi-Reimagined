@@ -20,8 +20,10 @@ BUSY = 'System.HasActiveModalDialog'
 
 
 def mine(ids, shipped):
-    """The person's own of these add-ons, in Kodi's order. A library an add-on of theirs brought along is theirs too."""
-    return [i for i in ids if i and i not in data.OURS and i not in shipped and not i.startswith(data.KODI)]
+    """Of these add-ons, in Kodi's order, the ones the person updates: their own (a library an add-on of theirs brought along is theirs too), and the built-in
+    ones we did not change (YouTube)."""
+    may = data.updatable()
+    return [i for i in ids if i and (i in may or (i not in data.OURS and i not in shipped and not i.startswith(data.KODI)))]
 
 
 def words(n):

@@ -45,7 +45,7 @@ ADDONS = [('plugin.video.dailymotion_com', 'DailyMotion.com', 'xbmc.python.plugi
 SYSTEM = [('xbmc.python', 'Python', 'xbmc.python', None, True)]
 # what the repositories on this PC offer (installed: false); the first one is also installed, so a search must not list it twice
 OFFERED = [('plugin.video.tmdb.mine', 'TMDb Helper', 'xbmc.python.pluginsource', 'video', True),
-           ('plugin.video.youtube', 'YouTube', 'xbmc.python.pluginsource', 'video', True),
+           ('plugin.video.viewtube', 'YouTube', 'xbmc.python.pluginsource', 'video', True),
            ('plugin.audio.3cat', '3Cat', 'xbmc.python.pluginsource', 'audio', True),
            ('script.module.six', 'six', 'xbmc.python.module', None, True)]
 SYSTEM_IDS = {'xbmc.python'}     # what the package brought (addons_data.shipped)
@@ -138,7 +138,7 @@ class Data(unittest.TestCase):
     def test_search_also_finds_what_the_repositories_offer(self):
         # Beta 2 (Sir): "Find an add-on by name" found installed add-ons only ("Nothing found for youtube")
         offered = data.available(self.kodi, [a['id'] for a in self.items])
-        self.assertEqual([a['id'] for a in offered], ['plugin.audio.3cat', 'plugin.video.youtube'])   # not the installed one, not a library
+        self.assertEqual([a['id'] for a in offered], ['plugin.audio.3cat', 'plugin.video.viewtube'])   # not the installed one, not a library
         self.assertEqual(offered[1]['folder'], 'addons://all/xbmc.addon.video/')
         self.assertFalse(offered[1]['installed'])
         self.assertEqual([a['name'] for a in data.search(offered, 'youtube')], ['YouTube'])

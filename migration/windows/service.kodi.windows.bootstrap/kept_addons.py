@@ -60,6 +60,20 @@ def open_resources(root, log):
         log('Kodi Windows add-ons: an old library file stays (%s)' % type(error).__name__)
 
 
+def quiet_youtube(addon, log):
+    """YouTube asks its set-up questions on the first video; the first video here is a trailer, so they are marked as asked. Only while it never ran them:
+    someone who already uses YouTube keeps their settings."""
+    try:
+        yt = addon('plugin.video.youtube')
+        if yt.getSettingInt('kodion.setup_wizard.forced_runs'):
+            return
+        yt.setSettingBool('kodion.setup_wizard', False)
+        yt.setSettingInt('kodion.setup_wizard.forced_runs', 1767970800)      # YouTube's own "done" number (abstract_settings.setup_wizard_enabled)
+        log('Kodi Windows add-ons: YouTube will not ask its set-up questions on the first trailer')
+    except Exception as error:      # noqa: BLE001
+        log('Kodi Windows add-ons: YouTube set-up not marked (%s)' % type(error).__name__)
+
+
 def shut_file(path, lock):
     """Elementum's settings file with the engine shut, for when Kodi cannot do it because the add-on is off. True when every value is in it."""
     try:

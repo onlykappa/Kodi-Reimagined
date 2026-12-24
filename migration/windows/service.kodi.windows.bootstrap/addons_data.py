@@ -48,6 +48,17 @@ INTEGRATED_NAMES = {'plugin.video.elementum': 'Elementum', 'script.elementum.bur
 # YouTube is Kodi's own unaltered copy and stays updatable (trailers break when YouTube changes; a newer version is the fix), so it is not kept.
 UPDATABLE = ('plugin.video.youtube',)
 KEPT = tuple(i for i in INTEGRATED if i not in UPDATABLE) + ('script.module.clouddrive.common', 'script.module.jurialmunkey', 'skin.arctic.fuse.3')
+# Everything whose page has no Remove or Disable.
+BUILT_IN = KEPT + UPDATABLE
+
+
+def updatable():
+    """Built in and not kept: the person may update it (Sir, 2026-12-23: "allow an update button for youtube"). Ours that we changed are kept, and an
+    online copy would wipe the changes; what Kodi's makers published unaltered (YouTube, its player part) is not."""
+    ours = kept()
+    return tuple(i for i in INTEGRATED + ('inputstream.adaptive',) if i not in ours)
+
+
 # Known without the file, should it ever be unreadable: our own parts and what every Kodi has.
 OURS = KEPT + UPDATABLE + ('inputstream.adaptive',
                'service.kodi.ios.bootstrap', 'service.kodi.windows.bootstrap', 'plugin.video.kodi.ios.watch', 'repository.xbmc.org', 'repository.elementumorg')

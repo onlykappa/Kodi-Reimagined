@@ -39,7 +39,7 @@ def bootstrap(name):
 
 
 def kept_ids():
-    return bootstrap('addons_data').KEPT
+    return bootstrap('addons_data').BUILT_IN
 
 
 def back(down, right, extra='', x=M, y=36):

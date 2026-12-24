@@ -63,7 +63,7 @@ def ours():
     spec = importlib.util.spec_from_file_location('windows_menu_addons', Path(__file__).resolve().parents[1] / 'service.kodi.windows.bootstrap/addons_data.py')
     data = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(data)
-    return 'Window.IsActive(addonbrowser) + [%s]' % ' | '.join('String.IsEqual(Container.ListItem.Property(Addon.ID),%s)' % i for i in data.KEPT)
+    return 'Window.IsActive(addonbrowser) + [%s]' % ' | '.join('String.IsEqual(Container.ListItem.Property(Addon.ID),%s)' % i for i in data.BUILT_IN)
 
 
 def wrap(xml):

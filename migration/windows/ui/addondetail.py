@@ -141,6 +141,13 @@ def _button(ident, text, fill, ink, visible, clicks, alone='', two=''):
     return (pill(ident, BTN_W, '[%s] + ![%s] + ![%s]' % (visible, alone, two)) + pill(ident + LONE, LEFT_W, alone) + pill(ident + PAIR, (LEFT_W - BTN_GAP) // 2, two))
 
 
+def may_update():
+    """Built in and not changed by us: every add-on we changed is installed as "1:" (scripts/windows_kept.py), so an unaltered one reads without it."""
+    data = ap.bootstrap('addons_data')
+    ids = ' | '.join('String.IsEqual(ListItem.Property(Addon.ID),%s)' % i for i in data.INTEGRATED)
+    return '[%s] + !String.StartsWith(ListItem.AddonVersion,1:) + %s + %s' % (ids, INSTALLED, HAS_UPDATE)
+
+
 def _kept_buttons():
     """Board addon-windows-06 screen 3: Open and Configure (.8 and 1 of the row's 3.3 parts), then words where Update would be."""
     out = ''
@@ -150,9 +157,17 @@ def _kept_buttons():
         out += ('<control type="group"><width>%d</width><height>%d</height><visible>%s + %s</visible>' % (w + BTN_GAP, BTN_H + 2 * EDGE, KEPT, cond) +
                 _press(ident, w, BTN_H, ['SendClick(%d)' % press], x=EDGE, y=EDGE) + capsule.button(ident, EDGE, EDGE, w, BTN_H, fill) +
                 capsule.words(EDGE, EDGE, w, BTN_H, text, ink) + '</control>')
-    lines = ''.join(p.label(EDGE + 62, EDGE + 7 + n * 38, 290, 38, '[B]%s[/B]' % text, ap.SUB_FONT, 'FFD1D1D6', 'left', '<scroll>false</scroll>')
-                    for n, text in enumerate(('Updates with', 'Kodi Reimagined')))
-    return (out + '<control type="group"><width>372</width><height>%d</height><visible>%s</visible>' % (BTN_H + 2 * EDGE, KEPT) +
+    update = may_update()
+    ident = UPDATE + KEPT_IDS
+    out += ('<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>' % (233 + BTN_GAP, BTN_H + 2 * EDGE, update) +
+            _press(ident, 233, BTN_H, ['SendClick(8)'], x=EDGE, y=EDGE) + capsule.button(ident, EDGE, EDGE, 233, BTN_H, 'FF2C2C2E') +
+            capsule.words(EDGE, EDGE, 233, BTN_H, 'Update', p.WHITE) + '</control>')
+    itself = 'String.StartsWith(ListItem.AddonVersion,1:)'
+    lines = ''
+    for shown, words in ((itself, ('Updates with', 'Kodi Reimagined')), ('!' + itself, ('Updates', 'by itself'))):
+        lines += ''.join(p.label(EDGE + 62, EDGE + 7 + n * 38, 290, 38, '[B]%s[/B]' % text, ap.SUB_FONT, 'FFD1D1D6', 'left',
+                                 '<scroll>false</scroll><visible>%s</visible>' % shown) for n, text in enumerate(words))
+    return (out + '<control type="group"><width>372</width><height>%d</height><visible>%s + ![%s]</visible>' % (BTN_H + 2 * EDGE, KEPT, update) +
             p.icon(EDGE - 14, EDGE + (BTN_H - 80) // 2, 80, 'arrows-rotate.png', GREEN) + lines + '</control>')
 
 

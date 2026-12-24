@@ -837,6 +837,8 @@ def run():
             kept_addons.rescan(xbmc, moved, str(root), note, monitor.waitForAbort)
         if kept_addons.ENGINE in kept_addons.turn_on(xbmc, str(profile), engine_net.LOCK, note):
             shut_engine(xbmc, xbmcgui, root, monitor)
+        import xbmcaddon
+        kept_addons.quiet_youtube(xbmcaddon.Addon, note)
     except Exception as error:
         xbmc.log('Kodi Windows add-ons: our own add-ons not checked: ' + type(error).__name__, xbmc.LOGWARNING)
     try:   # the home-network card (board vpn-home-network.png, owner 2026-12-19): once Home has been quiet for a while, only while no home network is saved (vpn_flow.due)

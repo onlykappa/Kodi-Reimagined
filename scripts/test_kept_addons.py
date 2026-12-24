@@ -4,6 +4,7 @@ import re
 import sys
 import tempfile
 import unittest
+import types
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
@@ -340,6 +341,25 @@ class Visit(unittest.TestCase):
         self.assertEqual(self.go(False, True)[2], {})
         did, again, _ = self.go(True, True)
         self.assertEqual((again, len(did)), (False, 1))
+
+
+class YouTube(unittest.TestCase):
+    """Sir, 2026-12-23: built in, always on, and the one with an Update button."""
+    def test_it_may_update_and_is_still_built_in(self):
+        import addon_updates
+        self.assertEqual(data.updatable(), ('plugin.video.youtube', 'inputstream.adaptive'))
+        self.assertIn('plugin.video.youtube', data.BUILT_IN)
+        ids = ['plugin.video.youtube', 'plugin.video.pov', 'plugin.video.mine']
+        self.assertEqual(addon_updates.mine(ids, set(ids[:2])), ['plugin.video.youtube', 'plugin.video.mine'])
+        self.assertTrue(data.is_part('plugin.video.youtube'))      # never counted as the person's own
+
+    def test_no_setup_questions_only_while_never_asked(self):
+        import kept_addons
+        for runs, written in ((0, 2), (5, 0)):
+            done = []
+            yt = types.SimpleNamespace(getSettingInt=lambda k: runs, setSettingBool=lambda *a: done.append(a), setSettingInt=lambda *a: done.append(a))
+            kept_addons.quiet_youtube(lambda ident: yt, lambda text: None)
+            self.assertEqual(len(done), written)
 
 
 if __name__ == '__main__':
