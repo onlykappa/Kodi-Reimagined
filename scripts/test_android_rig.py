@@ -146,15 +146,15 @@ class Payload(unittest.TestCase):
             library = service.parent / 'resources/lib'
             library.mkdir(parents=True)
             (library / 'bootstrap.py').write_text('')
-            for name in {name for name, _, _ in payload.ARROWS} - {'portrait.py'}:
-                (library / name).write_text(''.join(old for n, old, _ in payload.ARROWS if n == name))
+            for name in {name for name, _, _ in payload.BACK} - {'portrait.py'}:
+                (library / name).write_text(''.join(old for n, old, _ in payload.BACK if n == name))
             (service.parent / 'live.py').write_text(''.join(old for old, _ in payload.CHANNEL))
             changes = payload.TV + payload.P2P + payload.LOCKS + payload.FIXES
             for name in {name for name, _, _ in changes}:
                 (service.parent / name).write_text(''.join(old for n, old, _ in changes if n == name))
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
-            (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.ARROWS if n == 'portrait.py']))
+            (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.BACK if n == 'portrait.py']))
             service.write_text("if not System.Platform.IOS: '!System.Platform.IOS'")
             brand = Path(home) / 'base/scripts/build_customized_ipa.py'
             brand.parent.mkdir()
@@ -175,7 +175,7 @@ class Payload(unittest.TestCase):
             self.assertEqual((copied.parents[1] / 'live.py').read_text(), ''.join(new for _, new in payload.CHANNEL))
             for name, _, new in changes:
                 self.assertIn(new, (copied.parents[1] / name).read_text())
-            for name, _, new in payload.ARROWS:
+            for name, _, new in payload.BACK:
                 self.assertIn(new, (copied / name).read_text())
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
@@ -337,29 +337,26 @@ class Payload(unittest.TestCase):
                 took.append(time.monotonic() - began > .8)
             self.assertEqual(took, [False, False, True, False])
 
-    def test_pages_move_up_into_the_arrows_place(self):
+    def test_settings_pages_open_on_their_back_arrow(self):
         sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
         import android_top
-        part = lambda kind, top, height='', extra='': '<control type="%s"><top>%s</top>%s%s</control>' % (kind, top, '<height>%s</height>' % height if height else '', extra)
-        text = ('<!-- marker -->\n<window><controls>' + part('image', 0, 2204) + part('group', 36, 108) + part('label', 36, 108, '<label>%s</label>' % android_top.BESIDE[1]) +
-                part('label', 150, 110, '<label>Title</label>') + '<control type="group">' + part('label', 262, 56) + '</control>' +
-                part('panel', 392, 1358) + part('grouplist', 320, '', '<bottom>0</bottom>') + part('button', 1910, 118) + '</controls></window>')
-        moved = android_top.page('IOSFavPick', text.encode()).decode()
-        self.assertTrue(moved.startswith('<!-- marker -->\n' + android_top.MOVED % 115 + '<window>'))
-        root = ET.fromstring(moved[moved.index('<window'):])
-        self.assertEqual([c.findtext('top') for c in root.iter('control') if c.findtext('top')], ['0', '36', '35', '147', '277', '205', '1910'])
-        self.assertEqual([c.findtext('height') for c in root.iter('control') if c.get('type') == 'panel'], ['1473'])      # it still ends where it did
-        section = text.replace('<controls>', '<defaultcontrol always="true">9601</defaultcontrol><controls>', 1).encode()
-        self.assertIn(b'<defaultcontrol always="true">9001<', android_top.page('IOSSection', section))      # or Kodi scrolls the title away
-        self.assertIn(b'<defaultcontrol always="true">9601<', android_top.page('IOSFavPick', section))
+        text = b'<!-- marker -->\n<window type="dialog"><defaultcontrol always="true">9601</defaultcontrol><controls><control type="button" id="9001"/></controls></window>'
+        opened = android_top.page(text)
+        self.assertIn(b'<defaultcontrol always="true">9001<', opened)        # or Kodi scrolls the title away
+        self.assertEqual(opened.replace(b'>9001<', b'>9601<').replace(android_top.DONE + b'\n', b''), text)      # nothing else on the page changes
+        self.assertRaises(ValueError, android_top.page, text.replace(b'id="9001"', b'id="9002"'))
         with tempfile.TemporaryDirectory() as home:
-            for name, by in android_top.UP.items():
-                (Path(home) / (name + '.xml')).write_text('' if name == 'Settings' else android_top.MOVED % by)
-            self.assertEqual(android_top.missing(Path(home)), ['Settings'])
-        module = {'portrait_files': lambda skin, profile: {'portrait/IOSFavPick.xml': text.encode()}, 'FOLDER': 'portrait', 'REVISION': 'r1'}
-        android_top.use(module)                                           # the pages that are not there are left alone
-        self.assertEqual(module['portrait_files'](1, 2), {'portrait/IOSFavPick.xml': moved.encode()})
+            for name in android_top.AT_TOP:
+                (Path(home) / (name + '.xml')).write_bytes(text if name == 'IOSProvider' else opened)
+            self.assertEqual(android_top.missing(Path(home)), ['IOSProvider'])
+        module = {'portrait_files': lambda skin, profile: {'portrait/IOSSection.xml': text, 'portrait/IOSFavPick.xml': text}, 'FOLDER': 'portrait', 'REVISION': 'r1'}
+        android_top.use(module)
+        self.assertEqual(module['portrait_files'](1, 2), {'portrait/IOSSection.xml': opened, 'portrait/IOSFavPick.xml': text})
         self.assertNotEqual(module['REVISION'], 'r1')
+
+    def test_the_pages_keep_their_back_arrows(self):
+        self.assertNotIn('chevron-left', (rig.ROOT / 'scripts/android_payload.py').read_text())
+        self.assertEqual([name for name, _, _ in payload.BACK], ['navigation.py'])
 
     def test_only_a_tap_the_app_did_not_hear_is_repeated(self):
         for heard_at, count in ((1, 1), (2, 2), (9, 3)):

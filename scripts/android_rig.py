@@ -308,12 +308,13 @@ PAGES = [
 ]
 
 
-# Pages behind those, each opened over Home: Android's Back must leave every one of them, because the back arrows are not drawn on Android (DEC-AND-003).
+# Pages behind those, each opened over Home: Android's Back and the page's own arrow (DEC-AND-010) must each leave it.
 # Nothing here signs in, scans, downloads or changes a setting by opening.
 BEHIND = ['live_edit', 'live,sports', 'sports_upcoming', 'library_manager', 'library_manager,tv', 'library_manager,freeup', 'favourites_page',
           'favourites_import_page', 'profiles_page', 'skin_settings_page', 'section_page,player', 'section_page,system', 'watch_history_page',
           'download_route_page', 'debrid_choose_page', 'trakt_page', 'simkl_page', 'upscale_settings', 'drive_accounts_page', 'addon_updates',
           'premiumize_cloud_page', 'how_it_works_page', 'providers_page', 'sports_live']
+NO_ARROW = ('trakt_page', 'simkl_page')      # sign-in sheets: they have Cancel
 
 
 # A finger's drag on a page: name, x and y from, x and y to, as parts of the screen. The iPhone's Kodi has its own touch scrolling
@@ -387,6 +388,42 @@ def premiumize(signed):
         adb('shell', 'chown $(stat -c %u:%g {0}) {0}/{1}'.format(place, name))
 
 
+def arrow(folder, page, size):
+    """The page once more, left with a tap on its own back arrow. The arrow's middle is 108 across and 90 down on pages 1080 wide, below the black strip."""
+    builtins('RunScript(%s,%s)' % (BOOT, page))
+    time.sleep(12)
+    if on_home():
+        return 'did not open again'
+    drawn = int(rpc('XBMC.GetInfoLabels', {'labels': ['System.ScreenHeight']})['System.ScreenHeight'])
+    tap(size, 108 / 1080, (size[1] - drawn + 90 * size[0] / 1080) / size[1])
+    time.sleep(4)
+    if page == 'live_edit' and not on_home():
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        time.sleep(4)
+    if on_home():
+        return 'left with its arrow'
+    shot(folder, 'arrow-%s.png' % page.replace(',', '-'))
+    return 'STILL OPEN after its arrow'
+
+
+def google_answers():
+    """Google sends the browser back to a one-time page inside the app (google_direct.py). The app stands behind the browser then, and Android may have put it
+    to sleep. A made-up sign-in: nothing goes to Google."""
+    found = re.findall(rb'GOOGLE port (\d+) state (\S+)', adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False))
+    if not found:
+        return 'STILL no one-time page'
+    port, state = (part.decode() for part in found[-1])
+    local = int(adb('forward', 'tcp:0', 'tcp:' + port))
+    try:
+        with urllib.request.urlopen('http://127.0.0.1:%d/?%s' % (local, urllib.parse.urlencode({'state': state, 'code': 'rig'})), timeout=20) as answer:
+            page = answer.read()
+    except OSError as error:
+        return 'STILL no answer behind the browser: %s' % error
+    finally:
+        adb('forward', '--remove', 'tcp:%d' % local, check=False)
+    return 'answered behind the browser' if b'You are signed in' in page else 'STILL a wrong answer: %r' % page[-200:]
+
+
 def tour(folder, result, size):
     """Every page in PAGES: a picture, its drags, Android's Back; then a sign-in link."""
     for name, commands, seconds in PAGES:
@@ -423,6 +460,8 @@ def tour(folder, result, size):
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             time.sleep(4)
             behind[page] = 'left with Back, by way of Live' if on_home() else 'STILL OPEN after two Backs'
+        if on_home() and page not in NO_ARROW:
+            behind[page] += ', ' + arrow(folder, page, size)
         if not alive():
             raise Died('Kodi died on ' + page)
     premiumize(False)
@@ -434,14 +473,18 @@ def tour(folder, result, size):
         builtins('Dialog.Close(all,true)', 'ActivateWindow(home)', 'RunScript(%s,%s)' % (BOOT, page))
         time.sleep(12)
         shot(folder, 'also-%s.png' % page)
+    builtins('RunScript(%s,google)' % PROBE)
+    time.sleep(4)
     builtins('Dialog.Close(all,true)', 'RunScript(%s,open_url,url=https://example.com/)' % BOOT)     # a sign-in link opens the browser
     time.sleep(12)
     shot(folder, 'link.png')
     result['link_opened_in'] = front(adb('shell', 'dumpsys', 'activity', 'activities', check=False).decode(errors='replace'))
+    time.sleep(60)          # as long as a person needs to sign in
+    behind['google sign-in'] = google_answers()
     adb('shell', 'am', 'start', '-n', PACKAGE + '/.Splash', check=False)      # back to the app, as a person returns to it
     time.sleep(10)
     shot(folder, 'returned.png')
-    result['failed'] = [n for n, value in result['pages'].items() if isinstance(value, str)] + [n for n, value in behind.items() if value.startswith('STILL')]
+    result['failed'] = [n for n, value in result['pages'].items() if isinstance(value, str)] + [n for n, value in behind.items() if 'STILL' in value]
 
 
 class Clips(http.server.SimpleHTTPRequestHandler):

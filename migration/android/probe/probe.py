@@ -17,6 +17,16 @@ if sys.argv[1:2] == ['builtins']:       # android_rig.builtins: run these Kodi c
         xbmc.executebuiltin(command, not command.startswith('PlayMedia(plugin://'))
     raise SystemExit
 
+if sys.argv[1:2] == ['google']:         # android_rig.google_answers: a made-up Google sign-in waits for its answer
+    import urllib.parse
+    sys.path.insert(0, xbmcvfs.translatePath('special://xbmc/addons/script.module.clouddrive.common/clouddrive/common/remote/'))
+    import google_direct
+    pin = google_direct.create_pin(cfg=('rig', 'rig'))
+    asked = urllib.parse.parse_qs(urllib.parse.urlsplit(pin['url']).query)
+    xbmc.log('GOOGLE port %s state %s' % (asked['redirect_uri'][0].rsplit(':', 1)[1], asked['state'][0]), xbmc.LOGINFO)
+    xbmc.Monitor().waitForAbort(150)
+    raise SystemExit
+
 if sys.argv[1:2] == ['labels']:         # android_rig.labels_during_reload: AND-10, the app's own look at Kodi's hidden box, as often as it can
     import threading
     import time

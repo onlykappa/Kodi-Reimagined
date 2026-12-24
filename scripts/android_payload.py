@@ -85,13 +85,8 @@ CHANNEL = (
     ('            item = self.getControl(control_id).getSelectedItem()', '            with self.lists:\n                item = self.getControl(control_id).getSelectedItem()'),
     ('                item = self.getControl(lp.TABLIST).getSelectedItem()', '                with self.lists:\n                    item = self.getControl(lp.TABLIST).getSelectedItem()'),
 )
-# Android has its own Back, so the pages draw no back arrow (owner, DEC-AND-003). In 1.1 every page answers the Back key with what its arrow does.
-# The button itself stays, beside the screen: most pages start with it selected, and Kodi cannot select a hidden one. The player keeps its arrow.
-ARROWS = (
-    ('portrait.py', " actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>",
-     " if glyph=='chevron-left.png':x=int(x)-3000\n actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>"),
-    ('library_show_page.py', "_round(p, u, BACK, S, 'chevron-left.png')",
-     "'<control type=\"group\"><left>-3000</left>' + _round(p, u, BACK, S, 'chevron-left.png') + '</control>'"),
+# The pages keep the iPhone's back arrows (owner, DEC-AND-010): Android's own Back button does not stay on the screen. Both do the same.
+BACK = (
     # Back while a video fills the screen ends it, as the player's arrow does. Kodi's own rule only leaves the picture, and the video played on behind Home.
     ('navigation.py', "</touch></global><window11106>",
      "</touch></global><fullscreenvideo><keyboard><backspace>PlayerControl(Stop)</backspace></keyboard></fullscreenvideo><window11106>"),
@@ -218,10 +213,10 @@ def android_copy(source, target):
             raise ValueError('portrait.py changed: check the Android screen height (%s)' % old)
         text = text.replace(old, new)
     (library / 'portrait.py').write_text(text, encoding='utf-8')
-    for name, old, new in ARROWS:
+    for name, old, new in BACK:
         text = (library / name).read_text(encoding='utf-8')
         if text.count(old) != 1:
-            raise ValueError('%s changed: check the back arrow and Back on Android' % name)
+            raise ValueError('%s changed: check Back during a video on Android' % name)
         (library / name).write_text(text.replace(old, new), encoding='utf-8')
     with open(library / 'portrait.py', 'a') as stream:
         stream.write('\nimport android_top;android_top.use(globals())   # added by scripts/android_payload.py\n')
@@ -317,7 +312,7 @@ def build(source, apk, output):
     import android_top
     still = android_top.missing(assets / 'addons/skin.arctic.fuse.3/portrait')
     if still:
-        raise ValueError('Pages changed, look at them again before moving them up on Android: %s' % still)
+        raise ValueError('Pages that would open with their title off the screen on Android: %s' % still)
     native = [p.relative_to(assets).as_posix() for p in assets.rglob('*') if p.suffix in ('.dylib', '.framework')]
     if native:
         raise ValueError('iOS native files in the Android payload: %s' % native[:5])
