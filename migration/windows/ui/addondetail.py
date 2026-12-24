@@ -345,6 +345,13 @@ def first_focus():
     return ''.join('<onload condition="%s">AlarmClock(ad.z%d,SetFocus(%d),00:00,silent)</onload>' % (p.e('%s + ![%s]' % (c, KEPT)), i, i) for i, c in shown)
 
 
+def no_button_focus():
+    """A repository's page shows no Turn on / Open / Install, so nothing was chosen: the keys go to the card's first row. Alarms registered before the buttons' late
+    one, so a page whose buttons only appear a moment later still ends on its button."""
+    none = p.e('![%s] + ![%s]' % (ANY_BUTTON, KEPT))
+    return ''.join('<onload condition="%s">AlarmClock(ad.none%d,SetFocus(%d),00:0%d,silent)</onload>' % (none, n, LEFT, n) for n in (0, 1))
+
+
 def page():
     up_to_buttons = '<onup condition="%s">%d</onup><onup condition="![%s]">%d</onup>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, BACK)
     shown = dict(ROW_BUTTONS)
@@ -391,7 +398,7 @@ def page():
             # The first page after a start: Kodi has not set the buttons yet at either moment above, and the focus stayed on the hidden Install. A second later the
             # row is asked again: it keeps a shown button that has the focus and passes a hidden one on (seen 2026-12-24).
             '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onunload>CancelAlarm(ad.late,true)</onunload>'
-            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus(), BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
+            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus() + no_button_focus(), BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
 
 
 def install(skin):
