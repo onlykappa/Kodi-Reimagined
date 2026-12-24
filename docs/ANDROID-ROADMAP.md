@@ -228,6 +228,8 @@ The iPhone app hides the turn behind a black cover. Android has none yet; look a
 
 Retest: next Kodi build, then `pages` and `play` on all three.
 
+**Run 51497732150 (page and rig fixes, Kodi still the first build): 7 of 8 jobs passed.** The three `pages` jobs passed, every section page with its whole title. `play` passed on 11 and, for the first time sideways, on 16: both test videos, ABC News Live and AWSN. On 14 Kodi crashed as the screen turned upright after the second video. The thread that crashed was the app's background script, jumping to an address that is not code, as happens when an object has been freed. Probably Crash 2 again; the report does not name the function, so this is not proven. The crash fixes are in build 51497732155.
+
 ### A6. Matching the iPhone app, and release
 
 - Everything the iPhone has that Android can have: AirPlay stays Apple-only; Google Cast is a separate decision.
