@@ -257,6 +257,17 @@ class Payload(unittest.TestCase):
             with self.assertRaises(ValueError):
                 source.android(changed, comment)
 
+    def test_faults_found_with_our_own_kodi_stay_fixed(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('patch_source', rig.ROOT / 'migration/android/kodi/patch_source.py')
+        source = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(source)
+        new = lambda name: ''.join(after for path, _, after in source.EDITS if path.endswith(name))
+        self.assertIn('probeShortened = false', new('DVDDemuxFFmpeg.cpp'))                # FFmpeg checks a stream only once
+        self.assertIn('GetWindow(id) != cguiwindow', new('legacy/Window.cpp'))            # a script cannot reach a closed window
+        self.assertIn('&m_coordsRes, "", page)', new('GUIWindow.cpp'))                    # Home stays upright after a video
+        self.assertIn('GetRows()) <= m_itemsPerPage', new('GUIBaseContainer.cpp'))        # Live scrolls from a channel card
+
     def test_the_version_check_is_left_out(self):
         with tempfile.TemporaryDirectory() as home:
             home = Path(home)

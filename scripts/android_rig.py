@@ -296,7 +296,7 @@ PAGES = [
 BEHIND = ['live_edit', 'live,sports', 'sports_upcoming', 'library_manager', 'library_manager,tv', 'library_manager,freeup', 'favourites_page',
           'favourites_import_page', 'profiles_page', 'skin_settings_page', 'section_page,player', 'section_page,system', 'watch_history_page',
           'download_route_page', 'debrid_choose_page', 'trakt_page', 'simkl_page', 'upscale_settings', 'drive_accounts_page', 'addon_updates',
-          'premiumize_cloud_page', 'transfers', 'how_it_works_page', 'providers_page', 'sports_live']
+          'premiumize_cloud_page', 'how_it_works_page', 'providers_page', 'sports_live']
 
 
 # A finger's drag on a page: name, x and y from, x and y to, as parts of the screen. The iPhone's Kodi has its own touch scrolling
@@ -457,9 +457,14 @@ def played(folder, name, seconds, seek=None, began=None):
     player = wait(moving, seconds, name)
     out = {'opened_seconds': round(time.monotonic() - began, 1)}
     time.sleep(4)
-    first, asked = seconds_in(player), time.monotonic()
     width, height = shot(folder, 'play-%s-1.png' % name)
+    while width < height and time.monotonic() - began < 30:       # the turn follows the first picture; an emulator can take ten seconds
+        time.sleep(2)
+        width, height = shot(folder, 'play-%s-1.png' % name)
     out['sideways'] = width > height
+    if out['sideways']:
+        out['sideways_seconds'] = round(time.monotonic() - began, 1)
+    first, asked = seconds_in(player), time.monotonic()
     time.sleep(10)
     out['speed'] = round((seconds_in(player) - first) / (time.monotonic() - asked), 2)      # 1 = plays in real time
     shot(folder, 'play-%s-2.png' % name)
@@ -590,7 +595,7 @@ def pages(abi, assets, library=None, clips=None):
         apk = portrait(abi, assets, library)
         result['kodi_library'] = hashlib.sha256(Path(library).read_bytes()).hexdigest() if library else 'official'
         result['apk_mb'] = round(apk.stat().st_size / 1e6)
-        adb('install', '-g', apk, timeout=600)
+        adb('install', '--no-incremental', '-g', apk, timeout=600)       # without: Kodi's library could not be read from the half-sent file (SIGBUS, Android 16, run 51493682735)
         adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed', check=False)
         adb('shell', 'appops', 'set', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow', check=False)
         began = time.monotonic()
@@ -652,7 +657,7 @@ def run(abi, upright_copy, source):
         result['device_abis'] = adb('shell', 'getprop', 'ro.product.cpu.abilist').decode().strip()
         if PACKAGE in adb('shell', 'pm', 'list', 'packages', PACKAGE).decode():
             raise RuntimeError('Kodi is already installed: use a clean emulator')
-        adb('install', '-g', portrait(abi) if upright_copy else fetch(abi), timeout=300)
+        adb('install', '--no-incremental', '-g', portrait(abi) if upright_copy else fetch(abi), timeout=300)
         adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed', check=False)   # Android 14 covered Kodi with 'Viewing full screen'
         adb('shell', 'appops', 'set', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow', check=False)
         began = time.monotonic()

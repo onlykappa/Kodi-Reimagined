@@ -133,6 +133,7 @@ std::shared_ptr<CNativeWindow>'''),
   RESOLUTION_INFO res;
   if (!m_android->GetNativeResolution(&res))
     return;
+  ADDON::CSkinInfo::SetPhoneSideways(width > height);
   GetGfxContext().ResetOverscan(res);
   CDisplaySettings::GetInstance().GetResolutionInfo(RES_DESKTOP) = res;
   GetGfxContext().SetVideoResolution(RES_DESKTOP, true);
@@ -155,6 +156,103 @@ bool CWinSystemAndroid::Minimize()
 
 bool CAndroidUtils::UpdateDisplayModes()
 '''),
+    # Kodi picks a page's layout when it loads the page, and Home is loaded again as a video closes, while the phone is still sideways: Home then
+    # stood upright in the sideways layout (run 51493682735). Pages, and the includes they are built from, always come from the upright folder;
+    # what belongs to a video (the player's own windows and every dialog) follows the screen as before.
+    ('xbmc/windowing/android/WinSystemAndroid.cpp', '#include "ServiceBroker.h"\n#include "WinEventsAndroid.h"\n',
+     '#include "ServiceBroker.h"\n#include "WinEventsAndroid.h"\n#include "addons/Skin.h"\n'),
+    ('xbmc/addons/Skin.h', '''                          RESOLUTION_INFO* res = nullptr,
+                          const std::string& baseDir = "") const;
+''', '''                          RESOLUTION_INFO* res = nullptr,
+                          const std::string& baseDir = "",
+                          bool page = false) const;
+
+  /*! \\brief The phone was turned sideways for a video, or stands upright again: pages keep their upright layout. */
+  static void SetPhoneSideways(bool sideways);
+'''),
+    ('xbmc/addons/Skin.cpp', '''std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *res, const std::string& strBaseDir /* = "" */) const
+{
+''', '''namespace
+{
+std::atomic<bool> s_phoneSideways{false};
+}
+
+void CSkinInfo::SetPhoneSideways(bool sideways)
+{
+  s_phoneSideways = sideways;
+}
+
+std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *res, const std::string& strBaseDir /* = "" */, bool page /* = false */) const
+{
+'''),
+    ('xbmc/addons/Skin.cpp', '''  // find the closest resolution
+  const RESOLUTION_INFO &target = CServiceBroker::GetWinSystem()->GetGfxContext().GetResInfo();
+  *res = ''', '''  // find the closest resolution
+  RESOLUTION_INFO target = CServiceBroker::GetWinSystem()->GetGfxContext().GetResInfo();
+  if (page && s_phoneSideways && target.iWidth > target.iHeight)
+    std::swap(target.iWidth, target.iHeight);
+  *res = '''),
+    ('xbmc/addons/Skin.cpp', 'CSpecialProtocol::TranslatePathConvertCase(GetSkinPath("Includes.xml"));',
+     'CSpecialProtocol::TranslatePathConvertCase(GetSkinPath("Includes.xml", nullptr, "", true));'),
+    ('xbmc/addons/Skin.cpp', '#include "Skin.h"\n', '#include "Skin.h"\n\n#include <atomic>\n#include <utility>\n'),
+    ('xbmc/guilib/GUIWindow.cpp', '#include "ServiceBroker.h"\n#include "addons/Skin.h"\n', '#include "ServiceBroker.h"\n#include "WindowIDs.h"\n#include "addons/Skin.h"\n'),
+    ('xbmc/guilib/GUIWindow.cpp', '''    strLowerPath =  g_SkinInfo->GetSkinPath(strFileNameLower, &m_coordsRes);
+    strPath = g_SkinInfo->GetSkinPath(strFileName, &m_coordsRes);
+''', '''    const int id = GetID();
+    const bool page = !IsDialog() && id != WINDOW_FULLSCREEN_VIDEO && id != WINDOW_VISUALISATION &&
+                      id != WINDOW_SLIDESHOW && id != WINDOW_FULLSCREEN_GAME && id != WINDOW_SCREENSAVER;
+    strLowerPath =  g_SkinInfo->GetSkinPath(strFileNameLower, &m_coordsRes, "", page);
+    strPath = g_SkinInfo->GetSkinPath(strFileName, &m_coordsRes, "", page);
+'''),
+    # The iPhone change checks a network stream with short limits, then a second time when that found no picture size. FFmpeg has thrown away by
+    # then what the check needs (it reads a null pointer): ABC News Live and AWSN closed the app in run 51493682735. Network streams are checked
+    # once, with FFmpeg's own limits, as the official Kodi does.
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp',
+     '    const bool probeShortened = probeRemote && !isBluray && !m_pInput->IsStreamType(DVDSTREAM_TYPE_DVD);\n',
+     '    const bool probeShortened = false;\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'probeRemote ? 3 * 1024 * 1024 : 20 * 1024 * 1024;', 'probeRemote ? 5000000 : 20 * 1024 * 1024;'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'probeRemote ? 3000000 : 10000000;', 'probeRemote ? 5000000 : 10000000;'),
+    # Live's channels stand in grids inside the page. A grid that shows all it has took the drag and nothing moved (runs 51486743403 to 51493682735):
+    # it leaves the drag to the page around it.
+    ('xbmc/guilib/GUIBaseContainer.cpp', '''      return EVENT_RESULT_UNHANDLED;
+    m_gestureActive = true;
+''', '''      return EVENT_RESULT_UNHANDLED;
+    if (!PortraitScroller() && static_cast<int>(GetRows()) <= m_itemsPerPage)
+    {
+      for (CGUIControl* parent = GetParentControl(); parent; parent = parent->GetParentControl())
+      {
+        if (parent->GetControlType() == GUICONTROL_GROUPLIST &&
+            static_cast<CGUIControlGroupList*>(parent)->GetOrientation() == m_orientation)
+          return EVENT_RESULT_UNHANDLED;
+      }
+    }
+    m_gestureActive = true;
+'''),
+    # A script that holds a window which has closed since read freed memory: Android 16 stopped the app for it (run 51493682735, the leagues page
+    # had just closed). The script now gets Kodi's ordinary "does not exist" error. Kodi takes a window out of its list before it frees it, and
+    # both happen under the lock these calls hold.
+    ('xbmc/interfaces/legacy/Window.cpp', '''      CGUIWindow* cguiwindow;
+
+    public:
+      inline ProxyExistingWindowInterceptor(CGUIWindow* window) :
+        cguiwindow(window) { XBMC_TRACE; }
+''', '''      CGUIWindow* cguiwindow;
+      int id;
+
+    public:
+      inline ProxyExistingWindowInterceptor(CGUIWindow* window, int windowId) :
+        cguiwindow(window), id(windowId) { XBMC_TRACE; }
+'''),
+    ('xbmc/interfaces/legacy/Window.cpp', 'CGUIWindow* ProxyExistingWindowInterceptor::get() { XBMC_TRACE; return cguiwindow; }\n',
+     '''CGUIWindow* ProxyExistingWindowInterceptor::get()
+    {
+      XBMC_TRACE;
+      if (CServiceBroker::GetGUI()->GetWindowManager().GetWindow(id) != cguiwindow)
+        throw WindowException("Window id does not exist");
+      return cguiwindow;
+    }
+'''),
+    ('xbmc/interfaces/legacy/Window.cpp', 'new ProxyExistingWindowInterceptor(pWindow)', 'new ProxyExistingWindowInterceptor(pWindow, existingWindowId)'),
 )
 
 

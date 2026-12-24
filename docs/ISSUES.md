@@ -32,6 +32,8 @@ Add new issues at the bottom: what happened, the build, how to reproduce it, the
 | IOS-2 | Stream opening and Continue: the fix is merged but not retested on a phone. | Run the 5-step phone check; measure first and second opens. |
 | IOS-3 | Continue: remembered links don't use the speed-fit choice, and the proxy URL is saved instead of the source URL after cache playback. | Fix both. |
 | IOS-4 | Own downloads to Drive: not retested on a phone. | Test movie, episode, season, cancel and restart. |
+| IOS-5 | A channel or stream could close the app: when the short stream check finds no picture size, it is run a second time on a stream FFmpeg has already cleaned up. Seen on Android with the same code (run 51493682735); not seen on an iPhone. | Take over Android's fix (`migration/android/kodi/patch_source.py`: one check with FFmpeg's limits) at the next iPhone build. |
+| IOS-6 | Live may not scroll when the finger starts on a channel card, seen on Android with the same code; not checked on an iPhone. | Owner tries it on the phone; the fix is in the same file. |
 
 ### Both
 

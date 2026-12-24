@@ -216,6 +216,18 @@ Stock Kodi ignores a turn of the screen ("we are fixed in fullscreen landscape m
 
 The iPhone app hides the turn behind a black cover. Android has none yet; look at the turn on a phone first.
 
+**First run with our own Kodi (run 51493682735, Android 11, 14, 16): 5 of 8 jobs passed, 3 failed.** Kept here with the causes:
+
+- **Works:** both test videos turned the screen sideways on 11 and 14 and the pages stood upright again after; ABC News Live played sideways on 14. Home, the show page, Sports and Settings follow a swipe now (they did not on the official Kodi). The moved-up pages show their whole titles.
+- **Crash 1, a channel opens and the app closes** (ABC News Live on 11, AWSN on 14). The iPhone change checks a network stream with short limits and, if no picture size was found, checks it a second time; FFmpeg has already freed what that check reads (null pointer in `avformat_find_stream_info`). Android now checks once with FFmpeg's own limits, as the official Kodi does. The iPhone app has the same code and could crash the same way; not seen or checked there.
+- **Crash 2, leaving the leagues page on 16.** A background part of the app read a property from a window that had just closed; the official Kodi has the same weakness. The script now gets Kodi's ordinary error instead.
+- **Crash 3, at the very start on 16** (SIGBUS while Android loaded Kodi's library). Android had installed the app "incrementally" and the file could not be read. Judged to be the rig, not the app: it now installs with `--no-incremental`.
+- **Home in the sideways layout after a video.** Kodi loads Home again as a video closes, while the phone is still sideways. Pages now always load their upright layout; only the player's windows and dialogs follow the screen.
+- **Live did not scroll when the finger started on a channel.** Its channels are grids inside the page, and a grid with nothing to scroll kept the drag. It now leaves the drag to the page. Probably the same on the iPhone; not checked.
+- **Rig mistakes:** `transfers` is not a page that can be opened by name (it started the app's recovery instead, which also spoiled the next page); the sideways check looked once, too early for a slow emulator, and now waits up to 30 s.
+
+Retest: next Kodi build, then `pages` and `play` on all three.
+
 ### A6. Matching the iPhone app, and release
 
 - Everything the iPhone has that Android can have: AirPlay stays Apple-only; Google Cast is a separate decision.
