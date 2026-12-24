@@ -424,12 +424,33 @@ def google_answers():
     return 'answered behind the browser' if b'You are signed in' in page else 'STILL a wrong answer: %r' % page[-200:]
 
 
+def keyboard(folder, size):
+    """Search Settings is open: tap its field, type on the phone's own keyboard, and confirm with Enter (AND-16)."""
+    adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
+    confirmed = said(b'Phone keyboard: confirmed')
+    adb('shell', 'input', 'tap', str(size[0] // 2), str(round(size[1] * .2)))        # the field, at 320 of 1600 on the owner's phone
+    time.sleep(8)
+    shown = b'mInputShown=true' in adb('shell', 'dumpsys', 'input_method')
+    adb('shell', 'input', 'text', 'cache')
+    time.sleep(3)
+    shot(folder, 'keyboard.png')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+    time.sleep(5)
+    shot(folder, 'keyboard-after.png')
+    if said(b'Phone keyboard: confirmed') == confirmed:
+        return 'STILL not confirmed'
+    return 'typed' + ('' if shown else ', but Android says that no keyboard was up')
+
+
 def tour(folder, result, size):
     """Every page in PAGES: a picture, its drags, Android's Back; then a sign-in link."""
     for name, commands, seconds in PAGES:
         try:
             builtins('Dialog.Close(all,true)', *commands)
-            time.sleep(seconds)
+            if name == 'show':
+                result['show_draws'] = watch(folder, 'show', seconds)
+            else:
+                time.sleep(seconds)
             shot(folder, 'page-%s.png' % name)
             labels = rpc('XBMC.GetInfoLabels', {'labels': ['System.CurrentWindow', 'Window.Property(xmlfile)']})
             result['pages'][name] = labels
@@ -444,6 +465,7 @@ def tour(folder, result, size):
             result['pages'][name] = 'failed: %s' % error
             if not alive():
                 raise Died('Kodi died on page %s' % name)
+    result['rows_built'] = said(b'script.skinvariables - update_xml')       # once, in the first start (AND-13)
     behind = result['behind'] = {}
     premiumize(True)
     for page in BEHIND:
@@ -465,6 +487,16 @@ def tour(folder, result, size):
         if not alive():
             raise Died('Kodi died on ' + page)
     premiumize(False)
+    ignored = said(b'is already opening, extra tap ignored')       # three quick taps open one page, and Back leaves it (AND-17)
+    builtins('Dialog.Close(all,true)', 'ActivateWindow(home)', *['RunScript(%s,settings_search)' % BOOT] * 3)
+    time.sleep(15)
+    shot(folder, 'three-taps.png')
+    if result['kodi_library'] != 'official':
+        behind['keyboard'] = keyboard(folder, size)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(4)
+    ignored = said(b'is already opening, extra tap ignored') - ignored
+    behind['three taps'] = 'one page' if ignored and on_home() else 'STILL more than one: %d ignored, Home %s' % (ignored, on_home())       # Kodi's log joins equal lines
     builtins('Dialog.Close(all,true)', 'RunScript(%s,export_logs)' % BOOT)      # the log a tester sends must lie where a person can find it
     time.sleep(12)
     shot(folder, 'log-saved.png')
@@ -484,7 +516,8 @@ def tour(folder, result, size):
     adb('shell', 'am', 'start', '-n', PACKAGE + '/.Splash', check=False)      # back to the app, as a person returns to it
     time.sleep(10)
     shot(folder, 'returned.png')
-    result['failed'] = [n for n, value in result['pages'].items() if isinstance(value, str)] + [n for n, value in behind.items() if 'STILL' in value]
+    result['failed'] = [n for n, value in result['pages'].items() if isinstance(value, str)] + [n for n, value in behind.items() if 'STILL' in value] + \
+        (['rows built %d times' % result['rows_built']] if result['rows_built'] != 1 else [])
 
 
 class Clips(http.server.SimpleHTTPRequestHandler):
@@ -622,12 +655,13 @@ def debrid(folder, result, port):
     if not out['sign_in_saved']:
         raise RuntimeError('the sign-in was not saved: asked %s' % sorted(set(AllDebrid.asked)))
     builtins(ask)
-    time.sleep(15)
+    out['card_draws'] = watch(folder, 'debrid-ask', 15)
     shot(folder, 'debrid-card.png')
     if video() is None:
         builtins('SetFocus(9802)')          # the 1080p box of the quality card (stream_quality.py)
         time.sleep(1)
         rpc('Input.Select')
+        out['open_draws'] = watch(folder, 'debrid-open', 12)
     try:
         out['play'] = played(folder, 'debrid', 60)
     finally:
@@ -709,6 +743,52 @@ def look():
     pixels = raw[len(raw) - width * height * 4:]
     part = b''.join(pixels[(y * width + width // 4) * 4:(y * width + width * 3 // 4) * 4] for y in range(height // 2, height * 3 // 4, 8))
     return part, max(max(part[colour::4]) for colour in (0, 1, 2)) < 24
+
+
+def lit(raw, floor=24):
+    """The part of the screen that is not black: left, top, right, bottom as parts of it, or None. A line counts when a tenth of it is lit, so
+    a page's arrow or a few letters are not a picture."""
+    width, height = struct.unpack('<II', raw[:8])
+    pixels = raw[len(raw) - width * height * 4:]
+
+    def on(line):
+        bright = [max(line[at:at + 3]) >= floor for at in range(0, len(line), 4)]
+        return sum(bright) * 10 >= len(bright)
+    rows = [y for y in range(0, height, 4) if on(pixels[y * width * 4:(y + 1) * width * 4][:width * 4 // 16 * 16])]
+    if not rows:
+        return None
+    columns = [x for x in range(0, width, 4) if on(b''.join(pixels[(y * width + x) * 4:(y * width + x) * 4 + 4] for y in range(rows[0], rows[-1] + 1, 8)))]
+    return [round(v, 3) for v in (columns[0] / width, rows[0] / height, (columns[-1] + 4) / width, (rows[-1] + 4) / height)] if columns else None
+
+
+def watch(folder, name, seconds):
+    """What a person sees after a tap: the screen again and again. Seconds until something is drawn, and a picture of each change (AND-13)."""
+    began, seen, last = time.monotonic(), [], None
+    while time.monotonic() - began < seconds:
+        at, box = round(time.monotonic() - began, 1), lit(adb('exec-out', 'screencap'))
+        if box != last and len(seen) < 12:
+            shot(folder, '%s-%04.1f.png' % (name, at))
+            seen.append([at, box])
+        last = box
+        time.sleep(.5)
+    return seen
+
+
+def filling(folder, stop):
+    """A 16:9 file with black bars inside it, as many films come (AND-14): how much of the screen the picture takes, as it is and with Kodi's own zoom."""
+    out = {}
+    builtins('PlayMedia(http://127.0.0.1:8099/more/bars.mp4)')
+    try:
+        played(folder, 'bars', 60)
+        for mode in ('normal', 'zoom', 'normal'):
+            rpc('Player.SetViewMode', {'viewmode': mode})
+            time.sleep(5)
+            shot(folder, 'fill-%s.png' % mode)
+            left, top, right, bottom = lit(adb('exec-out', 'screencap'))
+            out.setdefault(mode, []).append({'width': round(right - left, 2), 'height': round(bottom - top, 2)})
+    finally:
+        stop()
+    return out
 
 
 def seconds_in(player):
@@ -1095,6 +1175,13 @@ def playback(folder, result, size, clips):
             result['decoder_dies'] = {'the test: %s' % error: False}
         if not alive():
             raise Died('Kodi died with the video decoder')
+    if (Path(clips) / 'more/bars.mp4').is_file():
+        try:
+            result['filling'] = filling(folder, stop)
+        except Exception as error:
+            result['filling'] = 'failed: %s' % error
+            if not alive():
+                raise Died('Kodi died filling the screen')
     try:
         result['live_hiccup'] = live_hiccup(folder, stop)
     except Exception as error:
@@ -1158,6 +1245,8 @@ def playback(folder, result, size, clips):
             result['failed'].append('the pages took the sideways fonts')
         if not result['knocks']['still_announces'] or not heard('done'):
             result['failed'].append('Kodi stopped announcing')
+        if isinstance(result.get('filling'), str):
+            result['failed'].append('filling the screen: ' + result['filling'])
         if result.get('stayed_sideways'):
             result['failed'].append('the pages stayed sideways after a video')
 

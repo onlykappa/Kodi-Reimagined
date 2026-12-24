@@ -501,6 +501,19 @@ class Foundation(unittest.TestCase):
         self.assertEqual(rig.LOWER.split('/Android/')[1], rig.DATA.split('/Android/')[1])
         self.assertTrue(rig.LOWER.startswith('/data/media/0/'))
 
+    def test_the_lit_part_of_a_screen(self):
+        black, white = bytes(4), b'\xff' * 4
+        line = black * 40 + white * 160 + black * 40
+        raw = struct.pack('<IIII', 240, 100, 1, 0) + black * 240 * 12 + line * 76 + black * 240 * 12
+        self.assertEqual(rig.lit(raw), [.167, .12, .833, .88])
+        self.assertIsNone(rig.lit(struct.pack('<IIII', 240, 100, 1, 0) + black * 24000))
+
+    def test_the_rows_are_checked_against_the_new_file(self):
+        new = payload.built_once('a\n' + payload.BUILT_ONCE[0] + "        xbmc.executebuiltin('ReloadSkin()')\n")
+        self.assertLess(new.index('get_hashvalue()'), new.index('if no_reload'))
+        with self.assertRaises(ValueError):
+            payload.built_once('something else')
+
     def test_workflow_checks_out_the_pinned_base(self):
         text = (rig.ROOT / '.github/workflows/android-rig.yml').read_text()
         self.assertIn(rig.SPEC['base']['commit'], text)

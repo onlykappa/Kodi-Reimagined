@@ -136,6 +136,8 @@ LOCKS = (
 )
 
 
+# Not pages but jobs the app starts by itself: each call counts.
+AGAIN = ('sports_jet_run', 'sports_remind', 'reimagined_values', 'tabs_sync', 'refresh_rows', 'customise_counts', 'prepare_check', 'library_scan', 'resume_uploads', 'source_watch')
 # Three faults of 1.1 fixed for Android only (docs/ISSUES.md AND-7), and three places that named a folder or a file an Android phone does not have.
 FIXES = (
     # The card puts the icons folder in front, so a full address gave no picture: a blank orange tile. The same play sign lies in that folder.
@@ -163,6 +165,13 @@ FIXES = (
      " return None   # the builds listed there are for iPhones\n"),
     ('export_logs.py', ".with_name('Kodi Logs')\n", ".with_name('Kodi Logs')\n import android_files;destination=android_files.shared('Kodi Logs') or destination\n"),
     ('export_logs.py', "'\\nFiles → On My iPhone → Kodi → Kodi Logs. Share this .log when reporting a problem.'", "'\\n'+android_files.where(dest)+' Share this .log when reporting a problem.'"),
+    # A page takes seconds to open on a slow phone, and three taps on Search Settings laid three of it over each other (owner's log, AND-17). 1.1 ignores
+    # extra taps on the Sports pages only; here on every page. A tap counts as extra while the same page with the same words is less than 6 s old and still open.
+    ('default.py', " twice=False\n if page.startswith('sports') and page not in ('sports_jet_run','sports_remind'):\n",
+     " twice=False;guarded=page not in %r;mark='KodiIOS.Opening.'+'.'.join([page]+sys.argv[1:])\n if guarded:\n" % (AGAIN,)),
+    ('default.py', "home=xbmcgui.Window(10000);mark='KodiIOS.Opening.'+page;began_at=home.getProperty(mark)", "home=xbmcgui.Window(10000);began_at=home.getProperty(mark)"),
+    ('default.py', "   if page.startswith('sports'):\n    try:import xbmcgui;xbmcgui.Window(10000).clearProperty('KodiIOS.Opening.'+page)\n",
+     "   if guarded:\n    try:import xbmcgui;xbmcgui.Window(10000).clearProperty(mark)\n"),
     ('addon_zip.py', " return [(str(docs/'Inbox'),'Shared with Kodi'),", " import android_files\n return [(android_files.DOWNLOADS,'Download folder'),"),
 )
 
@@ -253,6 +262,21 @@ def leftovers(target):
     return found
 
 
+# The first start builds Home's rows with no_reload and stored the check value of the file as it was BEFORE. So the next visit to Home saw another value,
+# built everything again (14 s on the owner's phone) and drew every page anew, over the show just tapped (AND-13). The value of the new file is stored first.
+ROWS = 'addons/script.skinvariables/resources/lib/shortcuts/template.py'
+BUILT_ONCE = (("        if no_reload:\n            return\n\n        xbmc.Monitor().waitForAbort(0.5)\n"
+               "        xbmc.executebuiltin('Skin.SetString({},{})'.format(self.hashname, get_hashvalue()))  # Update hashvalue with new content to avoid loop\n"),
+              ("        xbmc.executebuiltin('Skin.SetString({},{})'.format(self.hashname, get_hashvalue()))  # Update hashvalue with new content to avoid loop\n"
+               "        if no_reload:\n            return\n\n        xbmc.Monitor().waitForAbort(0.5)\n"))
+
+
+def built_once(text):
+    if text.count(BUILT_ONCE[0]) != 1:
+        raise ValueError("script.skinvariables changed: check that Home's rows are built once on Android")
+    return text.replace(*BUILT_ONCE)
+
+
 def forgiving_copies(text):
     """Kodi's own Python stops a file copy when Android refuses to copy the security label onto shared storage (errno 13, rig run
     51470831812, first-run skin copy). Refused labels are skipped, as Python already does for 'not permitted' and 'not supported'."""
@@ -308,6 +332,8 @@ def build(source, apk, output):
         target = assets / SHUTIL
         target.parent.mkdir(parents=True)
         target.write_bytes(forgiving_copies(archive.read('assets/' + SHUTIL)))
+    rows = assets / ROWS
+    rows.write_text(built_once(rows.read_text(encoding='utf-8')), encoding='utf-8')
     sys.path.insert(0, str(ROOT / 'migration/android/bootstrap'))
     import android_top
     still = android_top.missing(assets / 'addons/skin.arctic.fuse.3/portrait')
