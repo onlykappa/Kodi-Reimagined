@@ -1,0 +1,94 @@
+"""The words of the install help cards, exactly as the board has them (addon-windows-07-install-help-mockups.html, screens 1 to 6). Pure; install_card.py draws
+what these return: {title, body, rows: [(name, line, tag, mark)], buttons: [label, ...], focus, foot}. mark: '' | 'done' | 'now' | 'next' (screen 3). Python 3.8."""
+
+NOTHING = 'Nothing was changed.'
+TRUST = 'Nothing is installed until you choose. Only add things from people you trust.'
+NEW_PLACE, BY_ITSELF, HAVE = 'New place', 'Added by itself', 'Installed'
+MAX_ROWS = 4
+
+
+def card(title, body, buttons, rows=(), foot='', focus=0):
+    return {'title': title, 'body': body, 'buttons': list(buttons), 'rows': list(rows)[:MAX_ROWS], 'foot': foot, 'focus': focus}
+
+
+def kept_line(added, name):
+    """'Nothing was changed.' only when that is true; else what was kept."""
+    if not added:
+        return NOTHING
+    return '%s %s added. %s was not installed.' % (' and '.join(added), 'was' if len(added) == 1 else 'were', name)
+
+
+def needs(name, new, automatic=(), present=()):
+    """Screens 1 and 2. new: [(part, site)] from places not added yet; automatic: [(part, repository)] from the person's own; present: [part] already there."""
+    rows = [(part, 'From %s' % site, NEW_PLACE, '') for part, site in new]
+    rows += [(part, 'From %s, which you have' % repository, BY_ITSELF, '') for part, repository in automatic]
+    rows += [(part, 'Nothing to do', HAVE, '') for part in present]
+    count = len(new) + len(automatic)
+    if count == 1:
+        return card('%s needs one more add-on' % name, '%s cannot work without it. It comes from a place you have not added yet.' % name,
+                    ['Install both', 'Not now'], rows, TRUST)
+    body = ('One is added by itself. The other comes from a place you have not added yet.' if len(new) == 1 and len(automatic) == 1
+            else 'Some are added by themselves. The others come from places you have not added yet.' if automatic
+            else 'They come from places you have not added yet.')
+    return card('%s needs %d more add-ons' % (name, count), body, ['Install all', 'Not now'], rows, TRUST)
+
+
+def working(step, names):
+    """Screen 3. step counts from 1; names: what is installed, in order, the asked add-on last."""
+    rows = [(n, '', '', 'done' if i < step - 1 else 'now' if i == step - 1 else 'next') for i, n in enumerate(names)]
+    verb = 'Installing' if step == len(names) else 'Adding'
+    out = card('%s %s' % (verb, names[step - 1]), '', ['Stop'], rows)
+    out['step'] = 'STEP %d OF %d' % (step, len(names))
+    out['pct'] = int(round((step - 0.5) * 10.0 / len(names))) * 10
+    return out
+
+
+def done(name, added, can_open):
+    """Screen 4."""
+    body = ('%s %s added too, so %s can work.' % (' and '.join(added), 'was' if len(added) == 1 else 'were', name)) if added else 'It is installed.'
+    return card('%s is ready' % name, body, ['Open', 'Done'] if can_open else ['Done'])
+
+
+def not_found(name, part, site=''):
+    """Screen 5."""
+    where = 'Get it from %s, save the zip file on this PC, then choose it here.' % site if site else 'Save its zip file on this PC, then choose it here.'
+    return card('%s needs %s' % (name, part), 'We could not find it in any of your repositories. %s' % where, ['Choose the file', 'Close'],
+                foot='%s After you choose it, the %s install carries on by itself.' % (NOTHING, name))
+
+
+def no_internet(name, added=()):
+    return card('No internet connection', '%s was not installed. We tried twice. Check the connection, then try again.' % name, ['Try again', 'Close'],
+                foot=kept_line(added, name))
+
+
+def no_space(name, need_mb, free_mb, drive, added=()):
+    return card('Not enough space on %s' % drive, '%s needs %d MB and %s has %d MB free. Free up at least %d MB, then try again.'
+                % (name, need_mb, drive, free_mb, max(1, need_mb - free_mb)), ['Try again', 'Close'], foot=kept_line(added, name))
+
+
+def other_kodi(name, added=()):
+    return card('%s is not made for this Kodi' % name, 'It was made for an older version of Kodi and may not work with this one. There is nothing to fix on your side.',
+                ['Close'], foot=kept_line(added, name))
+
+
+def not_windows(name, added=()):
+    return card('This add-on is not for Windows', 'Its makers built it for another system, so it cannot run on this PC. There is nothing to fix on your side.',
+                ['Close'], foot=kept_line(added, name))
+
+
+def damaged(name='', added=()):
+    return card('This file cannot be used', 'It is damaged, or it is not an add-on zip file. Choose another file.', ['Choose another file', 'Close'],
+                foot=kept_line(added, name or 'It'))
+
+
+def zips_off():
+    return card('Installing from a file is off', 'Add-ons from a file have not been checked by Kodi. Only install ones from people you trust.', ['Cancel', 'Turn on'],
+                foot='You can turn it off again in System settings, under Add-ons.')
+
+
+def stopped(name, added=()):
+    return card('Installation stopped', '%s was not installed.' % name, ['Install again', 'Close'], foot=kept_line(added, name))
+
+
+def failed(name, added=()):
+    return card('%s did not install' % name, 'Kodi did not say why. You can try again.', ['Try again', 'Close'], foot=kept_line(added, name))

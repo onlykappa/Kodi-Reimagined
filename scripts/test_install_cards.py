@@ -1,0 +1,54 @@
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
+sys.path.insert(0, str(ROOT / 'migration/windows/ui'))
+import install_card
+import install_cards as cards
+import installcard
+
+
+class Words(unittest.TestCase):
+    def test_one_part_from_a_new_place(self):
+        spec = cards.needs('vStream', [('vStream Repository', 'github.com/Kodi-vStream')])
+        self.assertEqual((spec['title'], spec['buttons']), ('vStream needs one more add-on', ['Install both', 'Not now']))
+        self.assertEqual(spec['rows'], [('vStream Repository', 'From github.com/Kodi-vStream', 'New place', '')])
+
+    def test_several_parts(self):
+        spec = cards.needs('vStream', [('vStream Repository', 'github.com/x')], [('Resolver helper', 'Kodi Add-on repository')], ['Python Requests'])
+        self.assertEqual((spec['title'], spec['buttons'][0], len(spec['rows'])), ('vStream needs 2 more add-ons', 'Install all', 3))
+
+    def test_nothing_was_changed_only_when_true(self):
+        self.assertEqual(cards.stopped('vStream')['foot'], 'Nothing was changed.')
+        self.assertEqual(cards.stopped('vStream', ['vStream Repository'])['foot'], 'vStream Repository was added. vStream was not installed.')
+
+    def test_the_turn_on_warning_keeps_cancel(self):
+        self.assertEqual(install_card.focus_of(cards.zips_off()), install_card.LEFT)
+
+    def test_every_card_has_at_most_two_buttons_and_one_close(self):
+        every = [cards.done('a', [], True), cards.not_found('a', 'b', 'github.com/c'), cards.no_internet('a'), cards.no_space('a', 48, 12, 'C:'), cards.other_kodi('a'),
+                 cards.not_windows('a'), cards.damaged(), cards.zips_off(), cards.stopped('a'), cards.failed('a'), cards.working(1, ['b', 'a'])]
+        for spec in every:
+            self.assertIn(len(spec['buttons']), (1, 2), spec['title'])
+            self.assertLessEqual(spec['buttons'].count('Close'), 1)
+        self.assertIn('36 MB', cards.no_space('a', 48, 12, 'C:')['body'])
+
+
+class Page(unittest.TestCase):
+    def test_the_page_reads_what_the_card_sets(self):
+        text = installcard.page()
+        ET.fromstring(text.split('\n', 1)[1])
+        for key in install_card.properties(cards.working(2, ['b', 'a'])):
+            self.assertIn('Property(ic.%s)' % key, text, key)
+
+    def test_three_buttons_with_their_own_ids(self):
+        root = ET.fromstring(installcard.page().split('\n', 1)[1])
+        ids = sorted(int(c.get('id')) for c in root.iter('control') if c.get('type') == 'button')
+        self.assertEqual(ids, [install_card.LEFT, install_card.RIGHT, install_card.ONE])
+
+
+if __name__ == '__main__':
+    unittest.main()
