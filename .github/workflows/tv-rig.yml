@@ -57,6 +57,9 @@ jobs:
           "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n tv -k "$image" -d tv_1080p --force
+          mkdir -p ~/.android        # the key first: an emulator that boots without it refuses adb (run 51515100635)
+          [ -f ~/.android/adbkey ] || "$ANDROID_HOME/platform-tools/adb" keygen ~/.android/adbkey
+          "$ANDROID_HOME/platform-tools/adb" start-server
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -partition-size 8192 > emulator.txt 2>&1 &
           emulator=$!
           for i in $(seq 1 150); do

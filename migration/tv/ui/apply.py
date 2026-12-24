@@ -7,6 +7,8 @@ import re
 import tokenize
 import xml.etree.ElementTree as ET
 
+import arrows
+
 HELPER = 'plugin.video.themoviedb.helper/resources'
 WATCH = 'plugin.video.kodi.ios.watch/resources'
 
@@ -363,7 +365,7 @@ def service(folder):
         path.write_text(text.replace('(9001)', '(9019)'), encoding='utf-8', newline='')
 
 
-WORDS = ((re.compile(r'\bin one tap\b'), 'at once'), (re.compile(r'\bTAP A LINE\b'), 'SELECT A LINE'), (re.compile(r'\bTap to '), 'Press OK to '), (re.compile(r'\b[Tt]ap \(or hold\) '), 'Select '), (re.compile(r'(?<=· )tap to '), 'press OK to '), (re.compile(r'\bTap (?!at )(?=[a-z])'), 'Select '),
+WORDS = ((re.compile(r'\bHold a poster\b'), 'Hold OK on a poster'), (re.compile(r'\bin one tap\b'), 'at once'), (re.compile(r'\bTAP A LINE\b'), 'SELECT A LINE'), (re.compile(r'\bTap to '), 'Press OK to '), (re.compile(r'\b[Tt]ap \(or hold\) '), 'Select '), (re.compile(r'(?<=· )tap to '), 'press OK to '), (re.compile(r'\bTap (?!at )(?=[a-z])'), 'Select '),
          (re.compile(r'(?<=you )tap (?=[a-zA-Z])'), 'select '), (re.compile(r'(?<=, )tap (?=it )'), 'select '))
 NOT_ON_A_TV = {'cast.py', 'navigation.py'}      # AirPlay from an iPhone; the iPhone's touch keymap
 
@@ -379,7 +381,7 @@ def words(addons):
     count = 0
     for path in sorted((addons / 'skin.arctic.fuse.3/1080i').glob('*.xml')):
         text = path.read_text(encoding='utf-8')
-        new = re.sub(r'(?<=>)[^<>]*\b(?:[Tt]ap|TAP)\b[^<>]*(?=<)', lambda found: reword(found.group()), text)
+        new = re.sub(r'(?<=>)[^<>]*\b(?:[Tt]ap|TAP|Hold)\b[^<>]*(?=<)', lambda found: reword(found.group()), text)
         if new != text:
             path.write_text(new, encoding='utf-8', newline='')
             count += 1
@@ -408,6 +410,17 @@ def look(addons):
     pages(addons)
     rows(addons)
     words(addons)
+    wide_names(addons)
+    arrows.pages(addons)
+
+
+def wide_names(addons):
+    """The page that orders Home's rows kept the phone's narrow names on the wide screen: "Recommended Movies Fo..."."""
+    path = addons / 'skin.arctic.fuse.3/1080i/IOSRows.xml'
+    text, count = re.subn(r'(<left>78</left><top>\d+</top><width>)548(</width><height>\d+</height><font>p_pill(?:_s)?</font>)', r'\g<1>1400\2', path.read_text(encoding='utf-8'))
+    if not count:
+        raise ValueError('IOSRows.xml changed: check that the names of the rows fit')
+    path.write_text(text, encoding='utf-8', newline='')
 
 
 def apply(addons):

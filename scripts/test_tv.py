@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/tv/service'), str(ROOT / 'migration/tv/ui')]
 import apply as tv_ui
+import arrows
+import tv_focus
 import tv_more
 import tv_payload
 import tv_profile
@@ -186,6 +188,34 @@ class Locks(unittest.TestCase):
             self.assertTrue(first.startswith(folder + '/cache/locks/') and first != second)
             self.assertEqual(first, values['place']('/storage/emulated/0/a.lock'))
             self.assertEqual(values['place']('/home/x/a.lock', here='/usr/share/kodi/file_lock.py'), '/home/x/a.lock')
+
+
+class Arrows(unittest.TestCase):
+    ROW = '<control type="group"><top>%d</top><visible>%s</visible><control type="button" id="%d"><width>900</width><height>80</height>%s</control></control>'
+
+    def ways(self, text, ident):
+        node = next(n for n in ET.fromstring(text).iter('control') if n.get('id') == str(ident))
+        return {way: [(n.get('condition'), n.text) for n in node.findall(way)] for way in ('onup', 'ondown') if node.find(way) is not None}
+
+    def test_rows_made_for_a_finger_get_their_arrows(self):
+        page = '<window><defaultcontrol>7</defaultcontrol><controls>%s</controls></window>' % ''.join(
+            self.ROW % (200 + 100 * n, 'has(%d)' % n, 101 + n, '<onup>9001</onup>' if n == 0 else '') for n in range(3))
+        text, starts = arrows.fill(page)
+        self.assertEqual(self.ways(text, 101), {'onup': [(None, '9001')], 'ondown': [('[has(1)]', '102'), ('[has(2)]', '103')]})      # row 2 may be empty: then row 3
+        self.assertEqual(self.ways(text, 103), {'onup': [('[has(1)]', '102'), ('[has(0)]', '101')]})
+        self.assertEqual([ident for ident, _ in starts], [101, 102, 103])
+
+    def test_a_hidden_target_is_passed_over_and_a_command_is_kept(self):
+        page = '<window><controls>%s%s%s</controls></window>' % (self.ROW % (200, 'true', 101, '<ondown>102</ondown><onup>SetFocus(5)</onup>'), self.ROW % (300, 'false', 102, ''), self.ROW % (400, 'true', 103, ''))
+        text, _ = arrows.fill(page)
+        self.assertEqual(self.ways(text, 101), {'onup': [(None, 'SetFocus(5)')], 'ondown': [(None, '103')]})
+
+    def test_something_is_always_selected(self):
+        places = [[1, '[a]'], [2, '[b]'], [3, '']]
+        self.assertEqual(tv_focus.lost('', places, lambda c: c == '[b]'), 2)
+        self.assertEqual(tv_focus.lost('1', places, lambda c: False), 3)        # selected, but no longer on the screen
+        self.assertIsNone(tv_focus.lost('2', places, lambda c: c == '[b]'))
+        self.assertIsNone(tv_focus.lost('77', places, lambda c: False))         # not one of ours: Kodi's own business
 
 
 class LongLists(unittest.TestCase):

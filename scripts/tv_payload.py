@@ -47,6 +47,11 @@ PROFILE = """    try:
         threading.Thread(target=tv_more.run, args=(xbmc, xbmcgui, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-tv-more', daemon=True).start()
     except Exception as error:
         xbmc.log('Kodi TV: long lists will not grow: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
+    try:
+        import tv_focus
+        threading.Thread(target=tv_focus.run, args=(xbmc, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-tv-focus', daemon=True).start()
+    except Exception as error:
+        xbmc.log('Kodi TV: a lost selection will not be repaired: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
 """
 # What a new profile starts with. A PC gets these from portable_data; Android gives the app an empty profile, so they are Kodi's own defaults here.
 DEFAULTS = {'lookandfeel.skin': ('skin.estuary', 'skin.arctic.fuse.3'), 'general.addonupdates': ('0', '1'),
