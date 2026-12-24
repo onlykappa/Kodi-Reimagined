@@ -429,7 +429,13 @@ def keyboard(folder, size):
     adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
     drawn = int(rpc('XBMC.GetInfoLabels', {'labels': ['System.ScreenHeight']})['System.ScreenHeight'])
     field = lambda: tap(size, .5, (size[1] - drawn + 402 * size[0] / 1080) / size[1])               # its middle, below the black strip
-    text = lambda: rpc('XBMC.GetInfoLabels', {'labels': ['Control.GetLabel(9161)']})['Control.GetLabel(9161)']
+
+    def text(mark):
+        """Read inside Kodi: Control.GetLabel looks at the window under a dialog (run 51667015467)."""
+        builtins('RunScript(%s,field,9161,%s)' % (PROBE, mark))
+        time.sleep(4)
+        found = re.findall(rb"FIELD %s says '(.*?)'" % mark.encode(), adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False))
+        return found[-1].decode() if found else None
     confirmed, cancelled = said(b'Phone keyboard: confirmed'), said(b'Phone keyboard: cancelled')
     field()
     time.sleep(8)
@@ -442,8 +448,9 @@ def keyboard(folder, size):
     shot(folder, 'keyboard-after.png')
     if said(b'Phone keyboard: confirmed') == confirmed:
         return 'STILL not confirmed'
-    if text() != 'cache':
-        return 'STILL another text in the field: %r' % text()
+    words = text('typed')
+    if words != 'cache':
+        return 'STILL another text in the field: %r' % words
     field()
     time.sleep(6)
     adb('shell', 'input', 'text', 'x')
@@ -451,9 +458,10 @@ def keyboard(folder, size):
         if said(b'Phone keyboard: cancelled') == cancelled:
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             time.sleep(4)
-    if said(b'Phone keyboard: cancelled') == cancelled or text() != 'cache':
+    words = text('left')
+    if said(b'Phone keyboard: cancelled') == cancelled or words != 'cache':
         shot(folder, 'keyboard-back.png')
-        return 'STILL not left with Back, the field says %r' % text()
+        return 'STILL not left with Back, the field says %r' % words
     return 'typed, and left with Back' + ('' if shown else ', but Android says that no keyboard was up')
 
 

@@ -27,6 +27,12 @@ if sys.argv[1:2] == ['google']:         # android_rig.google_answers: a made-up 
     xbmc.Monitor().waitForAbort(150)
     raise SystemExit
 
+if sys.argv[1:2] == ['field']:          # android_rig.keyboard: the words in a text field of the open page
+    page = xbmcgui.Window(xbmcgui.getCurrentWindowDialogId())
+    field = page.getControl(int(sys.argv[2]))
+    xbmc.log('FIELD %s says %r' % (sys.argv[3], field.getText()), xbmc.LOGINFO)
+    raise SystemExit
+
 if sys.argv[1:2] == ['labels']:         # android_rig.labels_during_reload: AND-10, the app's own look at Kodi's hidden box, as often as it can
     import threading
     import time

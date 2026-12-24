@@ -529,6 +529,12 @@ class Foundation(unittest.TestCase):
         with self.assertRaises(ValueError):
             payload.built_once('something else')
 
+    def test_back_leaves_a_page_with_a_text_field(self):
+        text = '<keymap><global><backspace>Back</backspace></global><VirtualKeyboard><keyboard>\n<backspace>Backspace</backspace>\n</keyboard></VirtualKeyboard></keymap>'
+        self.assertNotIn('>Backspace<', payload.back_leaves(text))
+        with self.assertRaises(ValueError):
+            payload.back_leaves(payload.back_leaves(text))
+
     def test_workflow_checks_out_the_pinned_base(self):
         text = (rig.ROOT / '.github/workflows/android-rig.yml').read_text()
         self.assertIn(rig.SPEC['base']['commit'], text)

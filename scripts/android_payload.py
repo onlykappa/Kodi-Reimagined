@@ -280,6 +280,20 @@ def built_once(text):
     return text.replace(*BUILT_ONCE)
 
 
+KEYS = 'system/keymaps/keyboard.xml'
+
+
+def back_leaves(text):
+    """Android's Back reaches Kodi as the backspace key. While a text field has the focus, Kodi asks <VirtualKeyboard> what a key means, and there
+    backspace takes a letter away: Back never left Search Settings (AND-20). Words are typed on the phone's own keyboard, which has its own."""
+    start = text.index('<VirtualKeyboard>')
+    head, part = text[:start], text[start:]
+    old = '<backspace>Backspace</backspace>'
+    if part.count(old) != 1:
+        raise ValueError("Kodi's keyboard.xml changed: check that Back leaves a page with a text field")
+    return head + part.replace(old, '<backspace>Back</backspace>')
+
+
 def forgiving_copies(text):
     """Kodi's own Python stops a file copy when Android refuses to copy the security label onto shared storage (errno 13, rig run
     51470831812, first-run skin copy). Refused labels are skipped, as Python already does for 'not permitted' and 'not supported'."""
@@ -337,6 +351,8 @@ def build(source, apk, output):
         target.write_bytes(forgiving_copies(archive.read('assets/' + SHUTIL)))
     rows = assets / ROWS
     rows.write_text(built_once(rows.read_text(encoding='utf-8')), encoding='utf-8')
+    keys = assets / KEYS
+    keys.write_text(back_leaves(keys.read_text(encoding='utf-8')), encoding='utf-8')
     sys.path.insert(0, str(ROOT / 'migration/android/bootstrap'))
     import android_top
     still = android_top.missing(assets / 'addons/skin.arctic.fuse.3/portrait')
