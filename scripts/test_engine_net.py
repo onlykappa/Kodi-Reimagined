@@ -178,7 +178,7 @@ class OrderInTheCode(unittest.TestCase):
     def test_the_windows_service_shuts_the_engine_before_elementum_starts_its_daemon(self):
         text = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
         self.assertIn('engine_net.lock(engine.getSetting, engine.setSetting)', text)
-        self.assertLess(text.index('engine_net.lock('), text.index('exit_guard(xbmc, monitor)'))
+        self.assertLess(text.index('engine_net.lock('), text.index('exit_guard(xbmc, monitor, '))
         self.assertIn('target=engine_net.run', text)      # and the thread that shuts it again
 
 

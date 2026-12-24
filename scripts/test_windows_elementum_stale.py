@@ -81,7 +81,7 @@ class ElementumStale(unittest.TestCase):
 
     def test_the_service_clears_before_anything_else_starts(self):
         text = (root / 'service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
-        self.assertLess(text.index('elementum_stale.clear'), text.index('exit_guard(xbmc, monitor)\n    video_settings_watch'))
+        self.assertLess(text.index('elementum_stale.clear'), text.index('    exit_guard(xbmc, monitor, '))
 
 
 if __name__ == '__main__':
