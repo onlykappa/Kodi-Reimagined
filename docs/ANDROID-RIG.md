@@ -17,7 +17,7 @@ The plan this rig serves is in [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md).
    - Android 11 and later refuse `adb push` into `Android/data/org.xbmc.kodi` (run 51465350351: "Permission denied" on API 30 and 34).
    - The rig therefore runs `adb root`, copies into the same folder below the storage layer (`/data/media/0/Android/data/...`), and gives the files the owner of the folder Kodi made.
    - `adb root` works on `google_apis` emulator images. It does not work on Play Store images or on a normal phone.
-5. **Second start and probe.** Starts Kodi again, enables both add-ons over JSON-RPC and runs the probe. The probe writes `special://temp/android-probe.json`, which the rig reads back. The rig then takes `after-probe.png` and pings Kodi to show that it survived the imports.
+5. **Second start and probe.** Starts Kodi again, enables both add-ons over JSON-RPC and runs the probe. The probe writes `special://temp/android-probe.json` after every check, and the rig reads it back, so a stuck probe names the step it stopped at. If nothing appears within 30 s the rig asks once more and records `probe_requests: 2`. The rig then takes `after-probe.png` and pings Kodi to show that it survived the imports.
 6. **Evidence.** Writes `kodi.log`, `logcat.txt` and `result.json` to `ANDROID_RIG_HOME/evidence`, plus `failure.png` if a step failed.
 
 ## What the probe tests
@@ -37,13 +37,14 @@ The last two decide how the P2P engine can run on Android.
 
 ## Running it
 
-**On GitHub Actions** (the normal way): [.github/workflows/android-rig.yml](../.github/workflows/android-rig.yml) runs on a push to `claude/**` or `feature/**` that touches the rig files, or by hand (`workflow_dispatch`). It runs three emulators:
+**On GitHub Actions** (the normal way): [.github/workflows/android-rig.yml](../.github/workflows/android-rig.yml) runs on a push to `claude/**` or `feature/**` that touches the rig files, or by hand (`workflow_dispatch`). It runs two emulators:
 
 | Job | Image | Kodi APK | Screen |
 | --- | --- | --- | --- |
-| android11-landscape | API 30 google_apis x86 | x86 | Stock (landscape) |
 | android11-portrait | API 30 google_apis x86 | x86 | Portrait copy |
 | android14-arm64-portrait | API 34 google_apis x86_64 | arm64-v8a (run through the image's ARM translation) | Portrait copy |
+
+**Why there is no landscape job.** Stock Kodi in landscape started twice (runs 51465350351 and 51466376635) and then crashed on first start in run 51468162770. Its log shows the order: Android turned the screen to landscape 0.7 s after launch, which restarted Kodi's unpacking screen (`Splash`); the restarted screen opened Kodi while its files were still being unpacked; Kodi could not open `system/settings/settings.xml` and crashed in `CXBMCApp::onNewIntent`. Run 51467127695 failed at the same point and probably for the same reason, but its saved log starts too late to show it. The portrait copy launches upright, so nothing turns. The app is portrait (DEC-AND-001), so the job was removed; `run` without `--portrait` still works by hand. Remember it for tablets and for landscape video: turning during the first unpacking can crash Kodi.
 
 Each job uploads `android-rig-<job>` with the evidence and `emulator.txt`, kept for 7 days. The workflow builds nothing for people and publishes nothing.
 

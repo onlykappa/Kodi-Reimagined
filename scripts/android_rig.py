@@ -144,8 +144,7 @@ def wait(action, seconds, what):
 
 
 def launch(tries=4, seconds=15):
-    """Send the start and see the process appear. Run 51467127695 (Android 11): the only `am start`, sent right after the install, left no
-    launch in logcat and its reply was thrown away. Only a launch that produced no process is sent again; a Kodi that dies is a failure."""
+    """Send the start and see the process appear. Only a launch that produced no process is sent again; a Kodi that dies is a failure."""
     replies = []
     for attempt in range(1, tries + 1):
         replies.append(adb('shell', 'am start -n %s/.Splash 2>&1' % PACKAGE, check=False).decode(errors='replace').strip()[-200:])
@@ -187,6 +186,13 @@ def as_root():
     wait(root, 60, 'adb root (needs an emulator image without Play Store, or a rooted test phone)')
 
 
+def debug_log(staged):
+    """Kodi's debug log without the on-screen overlay: at the normal level Kodi does not log that a script started."""
+    target = staged / 'advancedsettings.xml'
+    target.write_text('<advancedsettings version="1.0"><loglevel hide="true">1</loglevel></advancedsettings>')
+    return target
+
+
 def install_addons(staged):
     """Copy add-on folders into Kodi's home on the real storage (/data/media), owned like the folder Kodi made itself."""
     as_root()
@@ -200,6 +206,28 @@ def install_addons(staged):
     missing = [a.name for a in staged.iterdir() if a.name not in listed]
     if missing:
         raise RuntimeError('add-ons not in Kodi home after copy: %s' % ', '.join(missing))
+
+
+def probe(result, quiet=30, limit=240):
+    """Run the probe and keep whatever it wrote. If nothing at all appears, ask once more and record that: a request Kodi dropped then
+    looks different from a probe that got stuck."""
+    path = LOWER + '/temp/android-probe.json'
+    adb('shell', 'rm', '-f', path)
+    began, asked = time.monotonic(), 1
+    rpc('Addons.ExecuteAddon', {'addonid': 'script.kodi.android.probe'})
+    while time.monotonic() - began < limit:
+        text = adb('shell', 'cat', path, check=False)
+        if text.strip():
+            result['probe'] = json.loads(text)
+            if result['probe']['finished']:
+                break
+        elif asked == 1 and time.monotonic() - began > quiet:
+            asked = 2
+            rpc('Addons.ExecuteAddon', {'addonid': 'script.kodi.android.probe'})
+        time.sleep(2)
+    result['probe_requests'] = asked
+    if not result.get('probe', {}).get('finished'):
+        raise RuntimeError('probe stopped at: %s' % result.get('probe', {}).get('running', 'never started'))
 
 
 def run(abi, upright_copy, source):
@@ -226,13 +254,14 @@ def run(abi, upright_copy, source):
         shutil.copytree(Path(source) / 'migration/bundled-bootstrap', staged / 'service.kodi.ios.bootstrap',
                         ignore=shutil.ignore_patterns('__pycache__'))
         install_addons(staged)
+        adb('push', debug_log(HOME), LOWER + '/userdata/advancedsettings.xml')
+        adb('shell', 'chown $(stat -c %u:%g {0}/userdata) {0}/userdata/advancedsettings.xml'.format(LOWER))
         began = time.monotonic()
         start(result, 'second')
         result['second_start_seconds'] = round(time.monotonic() - began, 1)
         for addon in ('service.kodi.ios.bootstrap', 'script.kodi.android.probe'):
             wait(lambda: rpc('Addons.SetAddonEnabled', {'addonid': addon, 'enabled': True}), 30, 'enable ' + addon)
-        rpc('Addons.ExecuteAddon', {'addonid': 'script.kodi.android.probe'})
-        result['probe'] = wait(lambda: json.loads(adb('shell', 'cat', LOWER + '/temp/android-probe.json')), 120, 'probe')
+        probe(result)
         shot(folder, 'after-probe.png')
         rpc('JSONRPC.Ping')                      # Kodi survived importing everything
         result['passed'] = True

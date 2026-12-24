@@ -13,7 +13,17 @@ import xbmcvfs
 out = {'finished': False}
 
 
+def save():
+    """After every check: run 51468162770 (Android 14) ended with no file at all, so nobody could tell where it stopped."""
+    path = xbmcvfs.translatePath('special://temp/android-probe.json')
+    with open(path + '.new', 'w', encoding='utf-8') as stream:
+        json.dump(out, stream, indent=1)
+    os.replace(path + '.new', path)
+
+
 def check(name, action):
+    out['running'] = name
+    save()
     try:
         out[name] = action()
     except BaseException as error:
@@ -76,5 +86,5 @@ check('exec_own_file', lambda: native('exec'))
 check('load_own_library', lambda: native('load'))
 check('shared_modules', modules)
 out['finished'] = True
-with open(xbmcvfs.translatePath('special://temp/android-probe.json'), 'w', encoding='utf-8') as stream:
-    json.dump(out, stream, indent=1)
+out.pop('running', None)
+save()

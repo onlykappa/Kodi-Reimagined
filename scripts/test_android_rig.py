@@ -51,6 +51,32 @@ class Launch(unittest.TestCase):
                 rig.start({}, 'first')
 
 
+class Probe(unittest.TestCase):
+    def run_probe(self, answers):
+        answers, clock = iter(answers), iter(range(0, 10000, 5))
+        result = {}
+        adb = lambda *args, **_: next(answers, b'') if args[1] == 'cat' else b''
+        with mock.patch.object(rig, 'adb', adb), mock.patch.object(rig, 'rpc') as rpc, mock.patch.object(rig.time, 'sleep'), \
+                mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
+            try:
+                rig.probe(result)
+            except RuntimeError as error:
+                result['error'] = str(error)
+        return result, rpc.call_count
+
+    def test_finished(self):
+        result, asked = self.run_probe([b'{"finished": false, "running": "https"}', b'{"finished": true}'])
+        self.assertEqual((asked, result), (1, {'probe': {'finished': True}, 'probe_requests': 1}))
+
+    def test_stuck_probe_names_the_step_and_is_not_asked_again(self):
+        result, asked = self.run_probe([b'{"finished": false, "running": "https"}'] * 1000)
+        self.assertEqual((asked, result['error']), (1, 'probe stopped at: https'))
+
+    def test_dropped_request_is_asked_once_more_and_recorded(self):
+        result, asked = self.run_probe([])
+        self.assertEqual((asked, result['probe_requests'], result['error']), (2, 2, 'probe stopped at: never started'))
+
+
 class Foundation(unittest.TestCase):
     def test_pins_are_complete(self):
         self.assertRegex(rig.SPEC['base']['commit'], r'^[0-9a-f]{40}$')

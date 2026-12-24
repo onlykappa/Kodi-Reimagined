@@ -37,8 +37,9 @@ Notes:
 - On the portrait screen, Kodi draws a little less than the full 2340 pixels: it leaves out the top band (status bar and camera cut-out).
 - Stock Estuary on the portrait copy is a 16:9 skin squeezed into an upright window, with narrow text. That is expected: the iPhone pages bring their own portrait canvas (see A1).
 - Android 14 covered the first screenshots with its one-time "Viewing full screen" notice. The rig now turns that notice off.
-- Start times are from the first run. In the rerun the two portrait jobs passed (first start 10.1 s and 10.3 s) and the landscape job failed: Android's log holds no launch of Kodi at all after the rig's single start command, and the rig had thrown the reply away. Why it was lost is not known. The rig now checks that the process appears, sends a lost start again and records it.
-- The library test copied `libc++_shared.so`, which Kodi had already loaded. The probe now also checks that the copy itself is what got mapped; until that has run, read "Yes" as likely, not proven.
+- Start times are from the first run. In the rerun the two portrait jobs passed (first start 10.1 s and 10.3 s) and the landscape job failed. Run 51468162770 showed why landscape fails: the turn to landscape restarts Kodi's unpacking screen, and Kodi opens before its files are there and crashes. The portrait copy starts upright and does not turn. Detail: [ANDROID-RIG.md](ANDROID-RIG.md).
+- In run 51468162770 the Android 14 job started Kodi, but the probe left no result and no trace. Not explained yet. The probe now saves after every check, so the next run shows where it stops.
+- The library test copied `libc++_shared.so`, which Kodi had already loaded. The probe now also checks that the copy itself is what got mapped; that passed on Android 11 (run 51468162770) and is open on Android 14.
 - The arm64 job runs through the x86_64 image's ARM translation. It proves the arm64 APK starts and runs Python, not its speed.
 
 ### Findings from the source
@@ -75,7 +76,7 @@ Each phase ends with evidence of the class it names. An emulator result never st
 - Host tests: `scripts/test_android_rig.py`.
 - Results above.
 
-Left over: a green run of all three jobs with the launch check and the stricter library test.
+Left over: a green run of both portrait jobs. The stricter library test (the copy itself is mapped) passed on Android 11 in run 51468162770; Android 14 is open.
 
 ### A1. The iPhone pages on the Android rig
 
@@ -185,5 +186,5 @@ From the previous session's look at the source:
 
 ## Next
 
-1. A green rig run on all three emulators with the launch check.
+1. A green rig run on both portrait emulators, with the Android 14 probe failure explained.
 2. Start A1: the rig payload and the Android start-up adapter.
