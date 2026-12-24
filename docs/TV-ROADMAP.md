@@ -11,7 +11,7 @@
 ## In short
 
 - **The biggest problem is seeing what is selected, not reaching it.** On 29 of 61 pages the selected thing only turned a slightly lighter grey. The four round buttons at the top of Home showed nothing at all. Every page now gets a clear outline.
-- **Reaching things mostly works.** 61 pages were walked by key: 19 had no fault, 37 had at least one, 5 did not open in the test. Most of the 37 are the faint selection. Home, Movies, TV, Library and Settings had no dead ends.
+- **Reaching things: 19 of 61 pages had no fault at first, 39 after the first fixes.** The worst were phone pages where the remote was stuck on the first row (Add-on Updates, Customise rows, AI Upscale). These work now; a full new count follows.
 - **The TV version needs no Kodi build of our own.** The wide pages run on the unchanged official Kodi 21.3, which exists for 32-bit and 64-bit Android. Most Fire TV devices need the 32-bit one.
 - **One interface covers Android TV, Google TV, older Fire TV, Windows boxes and small PCs.** LG and Apple TV can follow with the same pages. Samsung, Roku and the newest Fire TV sticks cannot run Kodi at all.
 
@@ -33,26 +33,26 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 | --- | --- | --- | --- |
 | Home, Movies, TV | All tabs, buttons, Play, Info and rows, about 200 presses a page | Selection invisible on the round buttons, weak on tabs and posters. "Next page" at the end of every row. Last poster cut off. Back at the top level does nothing | First three fixed; Back open |
 | Full list (See all) | Every poster | Hole where the first poster belongs, focus starts on it. "Next page". Selected poster only 4 % bigger | Fixed |
-| Film page | All | On-screen Back arrow | Fixed |
-| Show page | All seasons and episodes, 206 presses | On-screen Back arrow, faint selection | Fixed, re-test |
+| Film page | All | Its X lay on top of Play and the titles. Selected people and trailers had no outline | Fixed |
+| Show page | All seasons and episodes, about 200 presses | Without a Download button, Right from Play went nowhere and the star could not be reached. Several rows looked selected at once (my first outline) | Fixed. After a long season it is still many presses to the rows below: open |
 | Library, Library Manager (3 views), Library Status, Notifications | All | Faint selection, except on Library itself | Fixed, re-test |
-| Live | All 26 controls | 20 moves where nothing visibly changes. Focus starts on an unseen stop, which draws a ring around the title | Open |
-| Live, Sports view | Most | The channel grid at the bottom (9531) was not reached | Open, check by hand |
+| Live | All | The selected tab looked like any other. Focus starts on an unseen stop, which draws a ring around the title | Tabs fixed; the start is open |
+| Live, Sports view | All 113 controls | None left | Fine |
 | Channel editor | All, but 133 presses and two Backs | Long | Open |
 | Sports | All | "Tap to see them all" | Fixed: "Press OK to see them all", as everywhere |
-| Leagues, Upcoming, Live now, League selection | The top of the page | Later rows were not reached (23, 32, 1 and 23 controls). Some of these are empty cells the walker counted by mistake | Open, check by hand |
-| Search | Letters, results, tabs | The search field (5102) and two hidden tabs were not reached | Open, check by hand |
+| Leagues, Upcoming, Live now, League selection | All | The "unreached" ones are empty cells, seen on pictures | Fine |
+| Search | Letters, results, tabs | Up from the search box went to Home, not to the Search tab | Fixed |
 | Settings, Settings search | All | None found | Re-test |
 | Settings sections (Player, System, skin settings), How it works | All | Faint selection. A gap at the top where the Back arrow was | Selection fixed; gap open |
 | Kodi's own settings | All | None found | Fine |
 | Files, add-ons, system information, event log | All. Add-ons needs two Backs, one per level | Faint selection | Fixed, re-test |
 | Accounts, sign-in pages, profiles, playlist, watch history | All | Faint selection on the sign-in pages. They tell people to use "your browser" | Selection fixed; signing in with a code on the phone is open |
-| Drive accounts, picture upscaling, add-on updates, Customise rows, Favourites import | The first controls | Later rows not reached (1, 5, 8, 43 and 1 controls) | Open, check by hand |
-| Favourites (empty), file browser, change log | Back works | Nothing is selected when the page opens | Open |
-| First start (Welcome, Set up Kodi) | All, and the ring is clear | "Windows may ask to let Kodi use the network" | Wording |
+| Drive accounts, AI Upscale, Add-on Updates, Customise rows, Favourites import | All, since the fix | **Dead ends.** The phone's rows had no Up or Down, so the remote was stuck on the first one | Fixed: missing directions are worked out from where things are on the page |
+| Favourites (empty), AI Upscale, Drive accounts, file browser, change log | Back works | Nothing selected when the page opens, or a hidden button | Fixed: something on the screen is always selected. The file browser and change log are to be re-tested |
+| First start (Welcome, Set up Kodi) | All, on the rig and on the emulators | "Windows may ask to let Kodi use the network" | Fixed |
 | Exit menu, More sign-ins, Navigation menu, two tool pages | Not measured | They did not open in the test | Open |
-| On-screen keyboard | Not measured | On a remote, Back deleted a letter instead of closing it | Changed in the keymap, not tested |
-| Player | Not measured | The rig needs a sound device first | Open |
+| On-screen keyboard | All keys; Back closes it | It opened on "done", far from the letters | Fixed: it opens on G. Its heading says "Enter value": open. Voice search: open |
+| Player | Pause, 10 s back and forward, time bar, picture, speed, audio, subtitles, info. Back closes one thing at a time | The controls hid after 3 s, also while moving through them. Up jumped ten minutes. An arrow at the top left. | Fixed, with a clip of my own. Next episode and real streams: not tested |
 
 "Check by hand" is meant literally: the walker has reported things as unreachable before that could be reached (see Failures).
 
@@ -138,6 +138,11 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Run 51506245976, Android TV 14: "adbd is not root" | That emulator gives no root access. The rig no longer needs it |
 | 2026-12-24 | Run 51506245976, Android TV 9: "Getting Kodi ready" stayed at 81 % on Home, Movies, TV, Library, Search and Settings | My rig force-closed the Welcome page and then measured the cover behind it. The app was not stuck. The rig now goes through the first start with the remote |
 | 2026-12-24 | Run 51511831574: both emulators stopped at the Welcome page | My script pressed "Return"; on the remote that key is "OK". Fixed, with a test for the key names |
+| 2026-12-24 | Run 51513093713: both emulators stopped on "Set up Kodi" | My script only pressed Down; "Skip for now" is to the Left. Fixed |
+| 2026-12-24 | Run 51513093713, Android TV 14: "Kodi Windows initialization failed: OSError at file_lock.py" | **A real fault.** Android 14 refuses file locks in the shared storage where Kodi keeps its data, so the background workers never started. Lock files now live in the app's own storage. The next run has to show it |
+| 2026-12-24 | Found by reading: the search for sports sources would crash on a TV | My switch to the wide pages also chose a Windows-only lock. Fixed; not yet tried with a real game |
+| 2026-12-24 | Run 51515100635, Android TV 14: the emulator refused the test computer | It booted before the computer had made its key. The key now comes first |
+| 2026-12-24 | My outline showed on several rows at once | Kodi draws a row's last place as selected even when you are elsewhere. The outline now asks whether the row is in use |
 | 2026-12-24 | Desktop Kodi crashed about every second start on a fresh profile, with and without the TV changes | In Kodi's clean-up after a script, with this computer's Python 3.13. Android's Kodi has 3.11. The rig was rebuilt with 3.11 and has not crashed since |
 
 ## Sources

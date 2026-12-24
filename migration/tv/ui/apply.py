@@ -171,6 +171,13 @@ def outlines(text):
                 layout = node.find('focusedlayout')
                 if layout is None or 'poster_mask' in ET.tostring(layout, encoding='unicode'):
                     continue
+                rest = node.find('itemlayout')
+                if rest is not None and [ET.tostring(n) for n in rest] == [ET.tostring(n) for n in layout]:        # selected or not, it looked the same (Live's tabs)
+                    wide, high = (float(layout.get(side) or 0) or number(node, side) for side in ('width', 'height'))
+                    if wide >= 60 and high >= 40:
+                        layout.append(outline(0, 4, wide, high - 8, '', 'Control.HasFocus(%s)' % ident))
+                        done += 1
+                    continue
                 pictures = [n for n in layout.findall('control') if n.get('type') == 'image' and number(n, 'width') >= 60 and number(n, 'height') >= 40]
                 if not pictures or any(look_of(n, 'texture') == ('FFFFFFFF', 'round_s.png') for n in pictures):      # it has its outline
                     continue
@@ -413,6 +420,7 @@ def look(addons):
     rows(addons)
     words(addons)
     wide_names(addons)
+    typing(addons)
     arrows.pages(addons)
     player(addons)
 
@@ -451,6 +459,17 @@ def player(addons):
     for node in (controls['7101'], arrow[0]):
         ET.SubElement(node, 'visible').text = 'false'
     path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
+
+
+def typing(addons):
+    """The on-screen keyboard opened on its "done" key, the farthest from every letter; it now opens in the middle of them (G). Up from the search box goes to
+    the Search tab, where it says the person is, not to Home."""
+    skin = addons / 'skin.arctic.fuse.3/1080i'
+    for name, old, new in (('DialogKeyboard.xml', '>300</defaultcontrol>', '>144</defaultcontrol>'), ('Custom_1105_Search.xml', '<onup>9301</onup>', '<onup>9306</onup>')):
+        text = (skin / name).read_text(encoding='utf-8')
+        if old not in text:
+            raise ValueError(name + ' changed: check typing with a remote')
+        (skin / name).write_text(text.replace(old, new), encoding='utf-8', newline='')
 
 
 def wide_names(addons):
