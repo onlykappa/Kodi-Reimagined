@@ -66,8 +66,13 @@ def no_space(name, need_mb, free_mb, drive, added=()):
                 % (name, need_mb, drive, free_mb, max(1, need_mb - free_mb)), ['Try again', 'Close'], foot=kept_line(added, name))
 
 
-def other_kodi(name, added=()):
-    return card('%s is not made for this Kodi' % name, 'It was made for an older version of Kodi and may not work with this one. There is nothing to fix on your side.',
+def other_kodi(name, added=(), asked='', have=''):
+    """asked: the version of the Kodi part the add-on wants; have: this Kodi's. "older" or "newer" only when the two show it."""
+    number = lambda v: [int(n) for n in v.split('.')] if v and all(n.isdigit() for n in v.split('.')) else []
+    want, this = number(asked), number(have)
+    which = 'another' if not (want and this) or want == this else 'a newer' if want > this else 'an older'
+    which = 'an older version of Kodi' if which == 'an older' else '%s version of Kodi' % which
+    return card('%s is not made for this Kodi' % name, 'It was made for %s and may not work with this one. There is nothing to fix on your side.' % which,
                 ['Close'], foot=kept_line(added, name))
 
 

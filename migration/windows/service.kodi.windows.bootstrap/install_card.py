@@ -26,7 +26,16 @@ def pressed_of(control):
     return 1 if control == RIGHT else 0
 
 
-def window(xbmcgui, addon_path):
+def close_on_quit(xbmc, dialog, done):
+    """Kodi closing while a card is open: doModal must end, or the script holds up the quit."""
+    monitor = xbmc.Monitor()
+    while not done.is_set():
+        if monitor.waitForAbort(0.2):
+            dialog.close()
+            return
+
+
+def window(xbmc, xbmcgui, addon_path):
     """A card that can be shown and refilled (the steps of screen 3). ask(spec) waits for a button: its place, or None for Back."""
 
     class Card(xbmcgui.WindowXMLDialog):
@@ -54,8 +63,15 @@ def window(xbmcgui, addon_path):
                 self.close()
 
         def ask(self, spec):
+            import threading
             self.spec, self.chosen = spec, None
-            self.doModal()
+            done = threading.Event()
+            watch = threading.Thread(target=close_on_quit, args=(xbmc, self, done), daemon=True)
+            watch.start()
+            try:
+                self.doModal()
+            finally:
+                done.set()
             return self.chosen
 
-    return Card(NAME, addon_path)
+    return Card(NAME, addon_path, 'Default', '1080i')

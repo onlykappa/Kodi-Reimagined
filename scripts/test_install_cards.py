@@ -37,6 +37,13 @@ class Words(unittest.TestCase):
         self.assertIn('36 MB', cards.no_space('a', 48, 12, 'C:')['body'])
 
 
+class Versions(unittest.TestCase):
+    def test_older_newer_or_another(self):
+        self.assertIn('a newer version', cards.other_kodi('a', asked='3.1.0', have='3.0.1')['body'])
+        self.assertIn('an older version', cards.other_kodi('a', asked='2.25.0', have='3.0.1')['body'])
+        self.assertIn('another version', cards.other_kodi('a')['body'])
+
+
 class Page(unittest.TestCase):
     def test_the_page_reads_what_the_card_sets(self):
         text = installcard.page()
