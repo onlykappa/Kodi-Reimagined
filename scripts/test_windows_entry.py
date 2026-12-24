@@ -46,5 +46,26 @@ class OutsideRings(unittest.TestCase):
             self.assertEqual(rings, ['Control.HasFocus(%s)' % button])
 
 
+class RepositoryPage(unittest.TestCase):
+    def setUp(self):
+        import xml.etree.ElementTree as ET
+        sys.path.insert(0, str(BOOT.parent / 'ui'))
+        import addondetail
+        self.detail = addondetail
+        self.root = ET.fromstring(addondetail.page())
+
+    def test_a_page_without_buttons_hands_the_keys_to_the_first_row(self):
+        stop = next(c for c in self.root.iter('control') if c.get('id') == str(self.detail.NO_BUTTON))
+        self.assertEqual(stop.findtext('onfocus'), 'SetFocus(%d)' % self.detail.LEFT)
+        row = next(c for c in self.root.iter('control') if c.get('id') == str(self.detail.BUTTONS))
+        self.assertIn(stop, list(row))
+
+    def test_every_late_alarm_is_cancelled(self):
+        self.assertFalse([o.text for o in self.root.findall('onload') if o.text.startswith('AlarmClock(ad.none')])
+        late = [o.text for o in self.root.findall('onload') if ',00:01,' in o.text]
+        self.assertEqual(len(late), 1)
+        self.assertIn('CancelAlarm(ad.late,true)', [o.text for o in self.root.findall('onunload')])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -56,6 +56,7 @@ ENABLED, AUTO, UNINSTALL = 9461, 13, 9463   # 13 is Kodi's own Auto-update radio
 ALSO = 9464                                  # not installed (board 5 screen 4): Also installs, Kodi's dependencies list
 DEPS, LOG, VERSIONS = 9471, 9472, 9473
 BUTTONS, LEFT, FACTS = 9450, 9460, 9470
+NO_BUTTON = 9459                             # no_button()
 DONE, LOG_BAR, SHIELD = 9502, 9504, 9505
 DONE_W = 330
 CARRIERS = (6, 7, 8, 9, 10, 12, 14)
@@ -345,11 +346,11 @@ def first_focus():
     return ''.join('<onload condition="%s">AlarmClock(ad.z%d,SetFocus(%d),00:00,silent)</onload>' % (p.e('%s + ![%s]' % (c, KEPT)), i, i) for i, c in shown)
 
 
-def no_button_focus():
-    """A repository's page shows no Turn on / Open / Install, so nothing was chosen: the keys go to the card's first row. Alarms registered before the buttons' late
-    one, so a page whose buttons only appear a moment later still ends on its button."""
-    none = p.e('![%s] + ![%s]' % (ANY_BUTTON, KEPT))
-    return ''.join('<onload condition="%s">AlarmClock(ad.none%d,SetFocus(%d),00:0%d,silent)</onload>' % (none, n, LEFT, n) for n in (0, 1))
+def no_button():
+    """A repository's page shows no Turn on / Open / Install, so nothing was chosen. The actions row then holds only this unseen stop, which hands the keys on to the
+    card's first row. No timer of its own: nothing can fire on the next page or take the keys back from someone who has moved."""
+    return ('<control type="button" id="%d"><width>1</width><height>1</height><label></label><texturefocus /><texturenofocus />'
+            '<onfocus>SetFocus(%d)</onfocus><visible>![%s] + ![%s]</visible></control>' % (NO_BUTTON, LEFT, p.e(ANY_BUTTON), p.e(KEPT)))
 
 
 def page():
@@ -360,7 +361,7 @@ def page():
                          _button(OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', shown['open'], ['SendClick(12)'], lone('open'), pair('open')) +
                          _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', shown['turn_on'], ['SendClick(7)'], lone('turn_on'), pair('turn_on')) +
                          _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, shown['configure'], ['SendClick(9)'], lone('configure'), pair('configure')) +
-                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update'), pair('update')) + _kept_buttons(),
+                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update'), pair('update')) + _kept_buttons() + no_button(),
                          '<onup>%d</onup>%s<ondown condition="%s">%d</ondown><ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, first_row(), KEPT, FACTS, LEFT, FACTS, BUTTONS))
     buttons = action_moves(buttons, first_row() + '<ondown condition="%s">%d</ondown><ondown>%d</ondown>' % (p.e(KEPT), FACTS, LEFT))
     three = '[%s] + [%s] + [%s]' % (CAN_TOGGLE, CAN_AUTO, CAN_REMOVE)       # the card is as high as the rows Kodi shows (Auto-update only when Kodi updates add-ons by itself)
@@ -398,7 +399,7 @@ def page():
             # The first page after a start: Kodi has not set the buttons yet at either moment above, and the focus stayed on the hidden Install. A second later the
             # row is asked again: it keeps a shown button that has the focus and passes a hidden one on (seen 2026-12-24).
             '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onunload>CancelAlarm(ad.late,true)</onunload>'
-            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus() + no_button_focus(), BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
+            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus(), BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
 
 
 def install(skin):
