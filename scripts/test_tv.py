@@ -13,6 +13,7 @@ sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/tv/service'), str(R
 import apply as tv_ui
 import arrows
 import menu
+import live_steady
 import tv_focus
 import tv_more
 import tv_payload
@@ -333,6 +334,135 @@ class Arrows(unittest.TestCase):
         self.assertEqual(arrows.shown_tab('[tab | [%s + other]] + [%s]' % (warm, warm)), '[tab | [false + other]] + [false]')
         with self.assertRaises(RuntimeError):
             arrows.shown_tab('String.IsEqual(Window(Home).Property(Portrait.Warm),1)')
+
+
+def table(kind, body):
+    section = bytes([kind, 0xB0 | len(body) + 4 >> 8, len(body) + 4 & 0xFF]) + body
+    return section + live_steady.crc(section).to_bytes(4, 'big')
+
+
+def piece(table_pid, tracks, packets=3):
+    """A small MPEG-TS piece: its tables and a few packets of each track. tracks: [(number, type)]."""
+    pat = table(0, bytes([0, 1, 0xC1, 0, 0, 0, 1, 0xE0 | table_pid >> 8, table_pid & 0xFF]))
+    clock = tracks[0][0]
+    words = b''.join(bytes([code, 0xE0 | pid >> 8, pid & 0xFF, 0xF0, 0]) for pid, code in tracks)
+    pmt = table(2, bytes([0, 1, 0xC1, 0, 0, 0xE0 | clock >> 8, clock & 0xFF, 0xF0, 0]) + words)
+    data = b''.join(live_steady.packets(pat, 0) + live_steady.packets(pmt, table_pid))
+    for n in range(packets):
+        for pid, _ in tracks:
+            data += bytes([0x47, pid >> 8, pid & 0xFF, 0x10 | n]) + bytes([n]) * 184
+    return data
+
+
+class SteadyLive(unittest.TestCase):
+    """BOTH-6: an ad that comes as new tracks goes on as the show."""
+    SHOW = piece(4096, [(256, 0x1B), (257, 0x0F)])
+
+    def through(self, channel, data, step=1000):
+        changer = channel.changer(data)
+        return b''.join(changer.feed(data[at:at + step]) for at in range(0, len(data), step)) if changer else data
+
+    def carried(self, data):
+        found = live_steady.read_layout(data)
+        pids = [live_steady.pid_of(data, at) for at in range(0, len(data), 188)]
+        return [t[:2] for t in found.tracks], {p: pids.count(p) for p in set(pids) if p not in (0, found.table_pid)}
+
+    def test_the_show_and_an_ad_on_its_own_tracks_are_left_alone(self):
+        channel = live_steady.Channel()
+        for data in (self.SHOW, self.SHOW, piece(4096, [(256, 0x1B), (257, 0x0F)], 5), b'ID3 raw sound', b'\0\0\0 ftypiso5'):
+            self.assertIsNone(channel.changer(data))
+
+    def test_an_ad_gets_the_shows_numbers_and_the_show_goes_on_after_it(self):
+        channel = live_steady.Channel()
+        channel.changer(self.SHOW)
+        for ad in (piece(4200, [(512, 0x1B), (513, 0x0F)]), piece(4200, [(513, 0x0F), (512, 0x1B)]), piece(4200, [(257, 0x1B), (256, 0x0F)])):
+            self.assertEqual(self.carried(self.through(channel, ad)), ([(256, 0x1B), (257, 0x0F)], {256: 3, 257: 3}))
+        self.assertIsNone(channel.changer(self.SHOW))
+
+    def test_a_second_sound_and_notes_are_left_out(self):
+        channel = live_steady.Channel()
+        channel.changer(self.SHOW)
+        ad = piece(4200, [(512, 0x1B), (513, 0x0F), (514, 0x0F), (515, 0x15), (516, 0x86)])
+        self.assertEqual(self.carried(self.through(channel, ad)), ([(256, 0x1B), (257, 0x0F)], {256: 3, 257: 3}))
+
+    def test_a_playlist_of_only_the_picture_stays_that(self):
+        channel = live_steady.Channel(only=True)
+        channel.changer(piece(4096, [(256, 0x1B)]))
+        self.assertEqual(self.carried(self.through(channel, piece(4200, [(512, 0x1B), (513, 0x0F)]))), ([(256, 0x1B)], {256: 3}))
+
+    def test_another_kind_of_sound_is_announced(self):
+        channel = live_steady.Channel()
+        channel.changer(self.SHOW)
+        out = self.through(channel, piece(4200, [(512, 0x1B), (513, 0x81)]))
+        self.assertEqual(self.carried(out)[0], [(256, 0x1B), (257, 0x81)])
+        found = live_steady.read_layout(out)
+        self.assertEqual(live_steady.crc(found.table), 0)             # a table Kodi will believe
+
+    def test_the_relay(self):
+        import http.server
+        import threading
+        import urllib.request
+        ad, asked = piece(4200, [(512, 0x1B), (513, 0x0F)]), []
+        files = {'/c.m3u8': b'#EXTM3U\n#EXTINF:2,\na.ts?k=1\n#EXT-X-DISCONTINUITY\n#EXTINF:2,\nb.ts\n#EXT-X-KEY:METHOD=AES-128,URI="k.key"\n#EXTINF:2,\nlocked.ts\n',
+                 '/a.ts?k=1': self.SHOW, '/b.ts': ad}
+
+        class Origin(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                asked.append((self.path, self.headers.get('Referer')))
+                data = files.get(self.path)
+                self.send_response(200 if data else 403)
+                self.send_header('Content-Length', str(len(data or b'')))
+                self.end_headers()
+                self.wfile.write(data or b'')
+        origin = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Origin)
+        threading.Thread(target=origin.serve_forever, daemon=True).start()
+        relay = live_steady.Relay()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            home = 'http://127.0.0.1:%d' % origin.server_port
+            first = '%s/open.m3u8?n=1&u=%s/c.m3u8' % (relay.base, home.replace(':', '%3A').replace('/', '%2F'))
+            read = lambda url, **headers: opener.open(urllib.request.Request(url, headers=headers), timeout=5).read()
+            text = read(first, Referer='https://show.test/').decode()
+            pieces = [l for l in text.splitlines() if l.startswith('http')]
+            self.assertEqual(pieces[2], home + '/locked.ts')                                    # locked: Kodi has the key
+            self.assertIn('URI="%s/k.key"' % home, text)
+            self.assertEqual(read(pieces[0]), self.SHOW)
+            self.assertEqual(self.carried(read(pieces[1]))[1], {256: 3, 257: 3})
+            self.assertEqual({who for _, who in asked}, {'https://show.test/'})                 # Kodi says it only once
+            self.assertEqual(read(first).decode(), text)                                        # read again: the same addresses
+            files.pop('/b.ts')
+            class Stay(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, *args):
+                    return None
+            with self.assertRaises(urllib.error.HTTPError) as error:                            # refused: Kodi goes to the channel itself
+                urllib.request.build_opener(urllib.request.ProxyHandler({}), Stay()).open('%s/open.m3u8?n=1&u=%s%%2Fgone.m3u8' % (relay.base, home), timeout=5)
+            self.assertEqual((error.exception.code, error.exception.headers['Location']), (302, home + '/gone.m3u8'))
+            self.assertEqual(read('%s/open.m3u8?n=1&u=%s%%2Fa.ts%%3Fk%%3D1' % (relay.base, home)), self.SHOW)   # not a playlist: the same
+            for wrong, code in ((pieces[1], 403), (relay.base[:-1] + 'x/1.ts', 404), (relay.base + '/open.m3u8?n=1&u=%2Fetc%2Fpasswd', 404)):
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    read(wrong)
+                self.assertEqual(error.exception.code, code)
+        finally:
+            relay.close()
+            origin.shutdown()
+            origin.server_close()
+
+    def test_only_playlists_go_through_it(self):
+        class Window:
+            def getProperty(self, name):
+                return 'http://127.0.0.1:5/key'
+        ask = lambda address: live_steady.through(address, Window())
+        self.assertIn('/open.m3u8?n=', ask('https://a.test/x.m3u8?t=1'))
+        self.assertTrue(ask('https://a.test/x.m3u8|Referer=b').endswith('|Referer=b'))
+        live = lambda address: live_steady.through(address, Window(), live=True)
+        self.assertIn('/open.m3u8?n=', live('https://short.test/USBD7'))
+        for other in ('', 'plugin://x/', 'https://a.test/x.mpd', '/storage/x.ts', 'http://127.0.0.1:9/a'):
+            self.assertEqual(live(other), '')
+        for other in ('', 'https://a.test/film.mkv', 'http://127.0.0.1:9/live/x.m3u8', 'plugin://x/?u=y.m3u8'):
+            self.assertEqual(ask(other), '')
 
 
 class LongLists(unittest.TestCase):

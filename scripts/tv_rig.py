@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import android_payload
 import android_rig as rig
+import tv_ads
 import tv_walk
 
 SHARED = '/sdcard/Download/tvrig'
@@ -85,7 +86,7 @@ def verdict(pages):
     return wrong
 
 
-def walk(abi, app, names):
+def walk(abi, app, names, clips=None):
     folder = rig.HOME / 'evidence'
     folder.mkdir(parents=True, exist_ok=True)
     result = {'abi': abi, 'passed': False, 'device': 'Android TV emulator'}
@@ -145,6 +146,18 @@ def walk(abi, app, names):
             if not rig.alive():
                 raise rig.Died('Kodi died on ' + name)
         result['wrong'] = verdict(pages)
+        if clips:
+            tv_ads.serve(clips)
+            rig.adb('reverse', 'tcp:%d' % tv_ads.PORT, 'tcp:%d' % tv_ads.PORT)
+            result['adverts'] = {}
+            for name, relay in [(name, True) for name in tv_ads.CHANNELS] + [('channel', False)]:       # the last: Kodi by itself, to show that the test sees the freeze
+                key = name if relay else name + ' without the relay'
+                result['adverts'][key] = said = tv_ads.watch(tv_walk.Device(), name, relay, folder / ('advert-%s.png' % key.replace(' ', '-')))
+                print(key, json.dumps(said), flush=True)
+                if relay and not said['passed']:
+                    result['wrong'].append('an advert stops the channel: ' + name)
+            result['channel'] = tv_ads.channel(tv_walk.Device(), str(folder / 'channel-%s.png'))      # someone else's server: written down, never a failure by itself
+            print('channel', json.dumps(result['channel']), flush=True)
         result['passed'] = not result['wrong']
     except Exception as error:
         result['error'] = '%s: %s' % (type(error).__name__, error)
@@ -167,10 +180,11 @@ def main():
     parser.add_argument('command', choices=('apk', 'walk'))
     parser.add_argument('abi', choices=sorted(rig.SPEC['kodi']['apks']))
     parser.add_argument('--app', type=Path, required=True)
+    parser.add_argument('--clips', type=Path, help='the test channels of tv_ads.py clips: also play them')
     parser.add_argument('pages', nargs='*')
     args = parser.parse_args()
     if args.command == 'walk':
-        return walk(args.abi, args.app, args.pages)
+        return walk(args.abi, args.app, args.pages, args.clips)
     print(apk(args.abi, args.app))
     return 0
 

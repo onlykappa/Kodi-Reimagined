@@ -45,6 +45,10 @@ jobs:
           apk="$(python3 -B scripts/android_rig.py fetch x86 | tail -1)"
           python3 -B scripts/tv_payload.py --source base --core "$apk" --output "$RUNNER_TEMP/tv" > payload.txt 2>&1 || { tail -30 payload.txt; exit 1; }
           cat "$RUNNER_TEMP/tv/tv-payload.json" | head -12
+      - name: Test channels with adverts in them (made here)
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
+          python3 -B scripts/tv_ads.py clips "$RUNNER_TEMP/clips"
       - name: Android TV emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -69,7 +73,7 @@ jobs:
           done
           echo "The emulator did not boot:"; tail -40 emulator.txt; exit 1
       - name: Walk with a remote
-        run: python3 -B scripts/tv_rig.py walk x86 --app "$RUNNER_TEMP/tv/app"
+        run: python3 -B scripts/tv_rig.py walk x86 --app "$RUNNER_TEMP/tv/app" --clips "$RUNNER_TEMP/clips"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

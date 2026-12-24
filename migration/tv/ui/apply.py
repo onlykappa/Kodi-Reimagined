@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import re
+import shutil
 import tokenize
 import xml.etree.ElementTree as ET
 
@@ -175,13 +176,15 @@ def outlines(text):
                 if layout is None or 'poster_mask' in ET.tostring(layout, encoding='unicode'):
                     continue
                 rest = node.find('itemlayout')
-                if rest is not None and [ET.tostring(n) for n in rest] == [ET.tostring(n) for n in layout]:        # selected or not, it looked the same (Live's tabs)
-                    wide, high = (float(layout.get(side) or 0) or number(node, side) for side in ('width', 'height'))
+                pictures = [n for n in layout.findall('control') if n.get('type') == 'image' and number(n, 'width') >= 60 and number(n, 'height') >= 40]
+                wide, high = (float(layout.get(side) or 0) or number(node, side) for side in ('width', 'height'))
+                same = rest is not None and [ET.tostring(n) for n in rest] == [ET.tostring(n) for n in layout]        # selected or not, it looked the same
+                card = max([number(n, 'width') * number(n, 'height') for n in pictures if 'round_' in look_of(n, 'texture')[1]] or [0])
+                if same and card < .4 * wide * high:            # words, as Live's tabs; a channel is a card with its name under it, and its card gets the outline
                     if wide >= 60 and high >= 40:
                         layout.append(outline(0, 4, wide, high - 8, '', 'Control.HasFocus(%s)' % ident))
                         done += 1
                     continue
-                pictures = [n for n in layout.findall('control') if n.get('type') == 'image' and number(n, 'width') >= 60 and number(n, 'height') >= 40]
                 if not pictures or any(look_of(n, 'texture') == ('FFFFFFFF', 'round_s.png') for n in pictures):      # it has its outline
                     continue
                 plate = max(pictures, key=lambda n: number(n, 'width') * number(n, 'height'))
@@ -441,6 +444,40 @@ def words(addons):
     return count
 
 
+def steady(addons):
+    """Live channels and sports go through the relay (migration/tv/service/live_steady.py), so that an ad that comes as new tracks does not stop them. The channel's
+    own address stays the second try, as it was.
+    The type is named (setMimeType): Kodi's screen thread asks an address without one what it is, while the page that closes its card holds Python and waits for the
+    screen thread. The relay runs in Python too, so both stood still for 20 seconds (setContentLookup does not stop that question)."""
+    boot = addons / 'service.kodi.ios.bootstrap'
+    shutil.copyfile(Path(__file__).resolve().parents[2] / 'windows/service.kodi.windows.bootstrap/live_steady.py', boot / 'resources/lib/live_steady.py')
+    change(boot / 'live.py',
+           ("    item = xbmcgui.ListItem(card['label'], path=picked or card['url'])\n",
+            "    import live_steady\n    picked = live_steady.through(picked or card['url'], xbmcgui.Window(10000), live=True) or picked\n"
+            "    item = xbmcgui.ListItem(card['label'], path=picked or card['url'])\n    if live_steady.OPEN in (picked or ''):item.setMimeType('application/vnd.apple.mpegurl')\n"),
+           ("            xbmc.Player().play(url, item)\n", "            import live_steady\n            again = '' if card.get('picked') and n == 1 else live_steady.through(url, xbmcgui.Window(10000), live=True)\n            if again:item.setMimeType('application/vnd.apple.mpegurl')\n            xbmc.Player().play(again or url, item)\n"))
+    change(boot / 'resources/lib/sports_jet.py',
+           ("            address = link['address']   # a plain playlist address", "            import live_steady\n            address = live_steady.through(link['address'], xbmcgui.Window(10000)) or link['address']   # a plain playlist address"),
+           ("            _play_session.opening.stage('Opening your game')\n        xbmc.Player().play(address)\n",
+            "            _play_session.opening.stage('Opening your game')\n        item = xbmcgui.ListItem(path=address)\n        if live_steady.OPEN in address:item.setMimeType('application/vnd.apple.mpegurl')\n        xbmc.Player().play(address, item)\n"))
+
+
+def live_back(addons):
+    """Back from a channel led to "For you", whatever tab it was started on: with a remote that is the whole way again. The page now opens on the tab it was left on; the
+    selection finds the channel by itself (tv_focus.py)."""
+    change(addons / 'service.kodi.ios.bootstrap/live.py',
+           ("            self.setProperty('tabi', '0')\n",
+            "            self.setProperty('tabi', '0')\n"
+            "            if mode == 'back':\n"
+            "                import json\n"
+            "                try:\n                    self.tab, self.cat = json.loads(xbmcgui.Window(10000).getProperty('KodiTV.LiveTab'))\n"
+            "                    self.setProperty('tab', self.tab)\n"
+            "                except ValueError:\n                    pass\n"),
+           ("    del page\n    if started:\n",
+            "    if started and mode != 'sports':\n        import json\n        xbmcgui.Window(10000).setProperty('KodiTV.LiveTab', json.dumps([page.tab, page.cat]))\n    del page\n    if started:\n"),
+           ("reopen=('live,sports' if mode == 'sports' else 'live')", "reopen=('live,sports' if mode == 'sports' else 'live,back')"))
+
+
 def look(addons):
     pages(addons)
     rows(addons)
@@ -451,6 +488,8 @@ def look(addons):
     menu.pages(addons)
     home_back(addons)
     exit_card(addons)
+    steady(addons)
+    live_back(addons)
     arrows.pages(addons)
     player(addons)
 

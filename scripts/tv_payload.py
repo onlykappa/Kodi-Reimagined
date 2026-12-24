@@ -49,6 +49,11 @@ PROFILE = """    try:
     except Exception as error:
         xbmc.log('Kodi TV: long lists will not grow: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
     try:
+        import live_steady
+        relay = live_steady.run(xbmcgui, lambda text: xbmc.log(text, xbmc.LOGINFO), xbmcvfs.translatePath('special://temp/'))
+    except Exception as error:
+        xbmc.log('Kodi TV: live channels play without the ad relay: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
+    try:
         import tv_focus
         threading.Thread(target=tv_focus.run, args=(xbmc, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-tv-focus', daemon=True).start()
     except Exception as error:

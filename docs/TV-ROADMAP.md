@@ -12,7 +12,7 @@
 
 - **The biggest problem is seeing what is selected, not reaching it.** On 29 of 61 pages the selected thing only turned a slightly lighter grey. The four round buttons at the top of Home showed nothing at all. Every page now gets a clear outline.
 - **Reaching things: 19 of 61 pages had no fault at first, 39 after the first fixes.** The worst were phone pages where the remote was stuck on the first row (Add-on Updates, Customise rows, AI Upscale). These work now; a full new count follows.
-- **The pages need no Kodi build of our own, but Live TV may.** The wide pages run on the unchanged official Kodi 21.3, which exists for 32-bit and 64-bit Android. Most Fire TV devices need the 32-bit one. The official Kodi can freeze a live channel at an ad break (see Risks).
+- **No Kodi build of our own is needed.** The wide pages run on the unchanged official Kodi 21.3, which exists for 32-bit and 64-bit Android. Most Fire TV devices need the 32-bit one. The official Kodi stops a live channel at some ad breaks; the app now works around that itself (see Risks).
 - **One interface covers Android TV, Google TV, older Fire TV, Windows boxes and small PCs.** LG and Apple TV can follow with the same pages. Samsung, Roku and the newest Fire TV sticks cannot run Kodi at all.
 
 ## What the owner has asked for
@@ -127,7 +127,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 
 ## Risks
 
-- **Live channels can freeze at ad breaks (BOTH-6).** Found by the phone track; the cause is in the official Kodi, which the TV version uses. The phone's own Kodi has a fix (`ContinueTracks` in `migration/android/kodi/patch_source.py`), built for 64-bit ARM and x86 only, not for the 32-bit ARM that most Fire TV devices need. Not tested on the TV rig yet. In phase 4: run the phone track's ad-break test here, then either find a way around it in the app or ask the owner for a TV Kodi build with this fix.
+- **Live channels stop at some ad breaks (BOTH-6): solved in the app, not yet seen on a real TV.** Cause: the advert comes with other track numbers, and the official Kodi goes on waiting for the old ones. The phone's own Kodi has a fix, but not for the 32-bit ARM of most Fire TV devices. The TV version therefore passes live channels through a small relay inside the app (`migration/tv/service/live_steady.py`), which gives the advert the show's track numbers and leaves out its extra tracks. Evidence, desktop rig, official Kodi 21.3, three test channels made here (`scripts/tv_ads.py`): without the relay picture and clock stop at the advert; with it they go on. About 50 real free channels opened as fast with it as without. Not covered: encrypted channels (Kodi reads those itself), and sports streams that already go through their own relay. The emulator run now does the same test.
 - **Speed on cheap TVs.** Our Home holds many rows. An emulator says nothing about a stick with 1 GB of memory. This is the largest unknown.
 - **Joining the branches.** The phone and TV tracks change the same base in different places. The TV changes stay in their own files for that reason.
 - **Kodi 22.** LG has no 21.3 package, so LG means testing on Kodi 22.
@@ -159,6 +159,10 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | While building the menu: Up and Down did nothing in it, Live's scroll bar ran through "Edit", and a title of three lines ran into the next heading | Kodi does not find the next item for groups in a list; the bar was moved twice; the row was too low. All fixed in `menu.py` |
 | 2026-12-24 | Commit 90aacdcd: on the TV page the selection could land on Movies' Play button, which is out of sight. The walker found it, after the push | 1.1 keeps the other tabs drawn out of sight so that they open fast, and my watcher counted those as on the screen. Only the shown tab counts now; test added |
 | 2026-12-24 | Run 51529738092 (c45bdec3, the menu): Android TV 9 and 14 passed on all 12 pages with 60 presses a page, so the long pages were walked only in part. Pictures looked at: the menu is as on the desktop. Titles that are not out yet were dark red italics | The title add-on paints them. They are plain white on the TV version now; checked in the desktop rig |
+| 2026-12-24 | A live channel took 20 s to open through the new relay, and the whole screen stood still meanwhile | Kodi's screen thread asked the relay what the address was, while the page that was closing held Python and waited for the screen. The relay runs in Python too. The app now tells Kodi what it is, so Kodi does not ask; 5 to 6 s now, most of it Kodi reading the channel's ten qualities |
+| 2026-12-24 | Channels with a short address (Plex, Samsung) went past the relay | It looked for ".m3u8" in the address. It now takes every live address, and sends Kodi on to the address itself when no playlist answers |
+| 2026-12-24 | Back from a channel led to "For you" at the top of Live, whatever tab you came from | The page always opened on its first tab. It now returns to the tab and the channel. The outline of a channel also went round its name; it now fits the card, white as on every picture |
+| 2026-12-24 | The desktop rig froze every video after 8 s, also without adverts | It had no sound device, so Kodi's sound never drained. It has a silent one now. Video results from before that do not count |
 
 ## Sources
 
