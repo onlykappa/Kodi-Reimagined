@@ -9,6 +9,7 @@ EDITS holds what Android needs differently.
 """
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -18,10 +19,26 @@ ONLY, ALSO = '#if defined(TARGET_DARWIN_EMBEDDED)\n', '#if defined(TARGET_DARWIN
 SHARED = (
     ('xbmc/guilib/listproviders/DirectoryProvider.cpp', '    // Kodi-iOS (performance 1D.1/1D.2):'),       # rows keep their items when a video starts
     ('xbmc/settings/dialogs/GUIDialogSettingsBase.cpp', '    // Kodi-iOS: sub-settings sit in their group'),  # no "- " before sub-settings
+    ('xbmc/dialogs/GUIDialogNumeric.cpp', "  // Kodi-iOS: numbers and PINs are typed on the iPhone's own keyboard"),       # and on Android's (AND-16)
+    ('xbmc/dialogs/GUIDialogNumeric.cpp', "  // Kodi-iOS: PINs on the iPhone's own keyboard"),
 )
+
+# Android's own keyboard, as the iPhone app shows the iPhone's (AND-16): Kodi's is made for a TV and tiny on a phone.
+KEYBOARD, KEYBOARD_PLACE = ('AndroidKeyboard.cpp', 'AndroidKeyboard.h'), 'xbmc/platform/android/activity'
 
 # file, old, new
 EDITS = (
+    ('xbmc/platform/android/activity/CMakeLists.txt', '            AndroidKey.cpp\n', '            AndroidKey.cpp\n            AndroidKeyboard.cpp\n'),
+    ('xbmc/platform/android/activity/CMakeLists.txt', '            AndroidKey.h\n', '            AndroidKey.h\n            AndroidKeyboard.h\n'),
+    ('xbmc/dialogs/GUIDialogKeyboardTouch.cpp', '#include "platform/darwin/ios-common/DarwinEmbedKeyboard.h"\n#endif\n',
+     '#include "platform/darwin/ios-common/DarwinEmbedKeyboard.h"\n#elif defined(TARGET_ANDROID)\n#include "platform/android/activity/AndroidKeyboard.h"\n#endif\n'),
+    ('xbmc/dialogs/GUIDialogKeyboardTouch.cpp', '  m_keyboard.reset(new CDarwinEmbedKeyboard());\n#endif\n',
+     '  m_keyboard.reset(new CDarwinEmbedKeyboard());\n#elif defined(TARGET_ANDROID)\n  m_keyboard.reset(new CAndroidKeyboard());\n#endif\n'),
+    ('xbmc/guilib/GUIKeyboardFactory.cpp', '#if defined(TARGET_DARWIN_EMBEDDED)\n#include "dialogs/GUIDialogKeyboardTouch.h"\n',
+     '#if defined(TARGET_ANDROID)\n#include "dialogs/GUIDialogKeyboardTouch.h"\n#endif\n#if defined(TARGET_DARWIN_EMBEDDED)\n#include "dialogs/GUIDialogKeyboardTouch.h"\n'),
+    ('xbmc/guilib/GUIKeyboardFactory.cpp', '  bool useKodiKeyboard = true;\n',
+     '  bool useKodiKeyboard = true;\n#if defined(TARGET_ANDROID)\n  useKodiKeyboard = false;\n#endif\n'),
+    ('xbmc/guilib/GUIKeyboardFactory.cpp', '#if defined(TARGET_DARWIN_EMBEDDED)\n  else\n', '#if defined(TARGET_DARWIN_EMBEDDED) || defined(TARGET_ANDROID)\n  else\n'),
     # The NDK's std::ofstream does not compile with Kodi's 64-bit file offsets below Android 7 (build 51480929213: 'fseeko' undeclared).
     ('xbmc/dialogs/GUIDialogKaiToast.cpp', '#include <ctime>\n#include <fstream>\n', '#include <cstdio>\n#include <ctime>\n'),
     ('xbmc/dialogs/GUIDialogKaiToast.cpp', '''  std::ofstream out(dir + "toasts.jsonl", std::ios::out | std::ios::app | std::ios::binary);
@@ -701,6 +718,8 @@ def apply(source, patch):
         if text.count(old) != 1:
             raise ValueError('%s changed: %s' % (name, old.strip().splitlines()[0]))
         (source / name).write_text(text.replace(old, new), encoding='utf-8')
+    for name in KEYBOARD:
+        shutil.copy2(Path(__file__).with_name(name), source / KEYBOARD_PLACE / name)
     (source / CONTROLS).write_text(controls((source / CONTROLS).read_text(encoding='utf-8')), encoding='utf-8')
     changed = subprocess.run(['git', '-C', str(source), 'status', '--porcelain'], check=True, capture_output=True, text=True).stdout
     if any(line[3:].startswith(tuple(name.rstrip('*') for name in APPLE)) for line in changed.splitlines()):
