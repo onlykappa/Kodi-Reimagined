@@ -16,9 +16,11 @@ import menu
 import live_steady
 import tv_focus
 import tv_more
+import tv_package
 import tv_apple
 import tv_payload
 import tv_profile
+import tv_quit
 import tv_rig
 import tv_walk
 
@@ -622,6 +624,20 @@ class Quit(unittest.TestCase):
 
 
 class QuitOnAndroid(unittest.TestCase):
+    def test_the_program_is_ended_only_when_kodi_itself_quits(self):
+        import types
+        started, ended = [], []
+        kodi = types.SimpleNamespace(Monitor=object, getCondVisibility=lambda what: False)
+        self.assertIsNone(tv_quit.watch(kodi, print))                   # not Android: Kodi ends by itself
+        watcher = tv_quit.watch(kodi, lambda text: None, lambda: started.append(1))
+        watcher.onNotification('xbmc', 'Addon.OnDisabled', '')
+        self.assertEqual(started, [])
+        watcher.onNotification('xbmc', 'System.OnQuit', '')
+        watcher.onNotification('xbmc', 'System.OnQuit', '')
+        self.assertEqual(started, [1])
+        tv_quit.end(lambda text: None, 3, ended.append, ended.append)
+        self.assertEqual(ended, [3, 0])
+
     def quit(self, alive, shown, place):
         result, clock = {}, iter(range(10000))
         with mock.patch.object(tv_rig.time, 'monotonic', lambda: next(clock)), mock.patch.object(tv_rig.time, 'sleep'), mock.patch.object(tv_rig, 'on_screen', side_effect=shown), \
@@ -637,6 +653,18 @@ class QuitOnAndroid(unittest.TestCase):
         self.assertEqual(wrong, [])
         self.assertLess(result['quit_seconds'], result['ended_seconds'])
         self.assertTrue(self.quit([False], [False], home)[0])
+
+
+class TvApp(unittest.TestCase):
+    def test_the_app_for_people_has_no_probe_and_one_processor(self):
+        good = ['AndroidManifest.xml', 'lib/armeabi-v7a/libkodi.so', 'assets/windows-manifest.json', 'assets/addons/skin.arctic.fuse.3/1080i/Home.xml']
+        with tempfile.TemporaryDirectory() as folder:
+            for extra, count in (([], 0), (['assets/addons/%s/addon.xml' % tv_rig.rig.PROBE], 1), (['lib/x86/libkodi.so'], 1)):
+                path = Path(folder) / 'app.apk'
+                with tv_package.zipfile.ZipFile(path, 'w') as app:
+                    for name in good + extra:
+                        app.writestr(name, b'')
+                self.assertEqual(len(tv_package.check(path, 'armeabi-v7a')), count, extra)
 
 
 class LooseArrow(unittest.TestCase):

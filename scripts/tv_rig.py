@@ -8,6 +8,7 @@ Pictures, logs and walk.json go to ANDROID_RIG_HOME/evidence; they never go into
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -42,7 +43,9 @@ def steady(manifest):
     return changed
 
 
-def apk(abi, app):
+def apk(abi, app, signing=None):
+    """Official Kodi with the TV version's files. For the emulator it carries the rig's probe and a throwaway key; with `signing` (key store, password) it is the
+    app for a real TV: the owner's test key and no probe (tv_package.py)."""
     app, source = Path(app), rig.fetch(abi)
     raw, target = rig.HOME / 'tv-raw.apk', rig.HOME / ('tv-%s.apk' % abi)
     files = {'assets/' + p.relative_to(app).as_posix(): p for p in sorted(app.rglob('*')) if p.is_file()}
@@ -60,15 +63,15 @@ def apk(abi, app):
                 data = android_payload.forgiving_copies(data)
             new.writestr(item, data)
         for name, path in files.items():
-            new.writestr(name, rig.with_probe(path.read_bytes()) if name == rig.MANIFEST else path.read_bytes())
+            new.writestr(name, rig.with_probe(path.read_bytes()) if name == rig.MANIFEST and not signing else path.read_bytes())
         for path in sorted((ROOT / 'migration/android/probe').iterdir()):
-            if path.is_file():
+            if path.is_file() and not signing:
                 new.write(path, 'assets/addons/%s/%s' % (rig.PROBE, path.name))
-    key = rig.HOME / 'throwaway.jks'
-    if not key.exists():
+    key, password = signing or (rig.HOME / 'throwaway.jks', 'rigrig')
+    if not signing and not key.exists():
         subprocess.run(['keytool', '-genkeypair', '-keystore', key, '-storepass', 'rigrig', '-alias', 'rig', '-keyalg', 'RSA', '-validity', '30', '-dname', 'CN=rig'], check=True)
     subprocess.run(['zipalign', '-f', '4', raw, target], check=True)
-    subprocess.run(['apksigner', 'sign', '--ks', key, '--ks-pass', 'pass:rigrig', target], check=True)
+    subprocess.run(['apksigner', 'sign', '--ks', key, '--ks-pass', 'env:TV_KEY_PASSWORD', target], check=True, env=dict(os.environ, TV_KEY_PASSWORD=password))
     raw.unlink()
     return target
 
@@ -92,7 +95,7 @@ def on_screen():
     return any(rig.PACKAGE.encode() in l for l in lines) if lines else None
 
 
-def leave(result, seconds=40):
+def leave(result, seconds=20):
     """Quit, as on the exit page, then open Kodi again. The program itself has to end, not only its window: run 51650235027 looked only at the window. Returns what is wrong."""
     if not on_screen():
         return ['Quit: Kodi was not on the screen before it']
@@ -108,17 +111,16 @@ def leave(result, seconds=40):
         if not rig.alive():
             gone = result['ended_seconds'] = round(time.monotonic() - began, 1)
         time.sleep(1)
-    if gone is None:
-        return ['Quit: Kodi was still running after %d seconds' % seconds]
+    wrong = [] if gone is not None else ['Quit: Kodi was still running after %d seconds' % seconds]
     began = time.monotonic()
     rig.start(result, 'again', 120)
     while time.monotonic() - began < 120:
         here = tv_walk.place()
         if here.window == 'Home.xml' and here.control not in ('', '0', '9097'):
             result['again_seconds'] = round(time.monotonic() - began, 1)
-            return []
+            return wrong
         time.sleep(1)
-    return ['Opened again after Quit: no Home, at %s' % (here,)]
+    return wrong + ['Opened again after Quit: no Home, at %s' % (here,)]
 
 
 def walk(abi, app, names, clips=None):
@@ -173,6 +175,9 @@ def walk(abi, app, names, clips=None):
         result['first_screen'] = tv_walk.place()._asdict()
         if result['first_screen']['window'] != 'Home.xml':
             raise RuntimeError('Home did not stay after the first start: %s' % result['first_screen'])
+        result['quit_early'] = early = {}
+        early['wrong'] = leave(early)           # soon after the first start, while much still loads; again at the end
+        print('quit', json.dumps(early), flush=True)
         walker = tv_walk.Walk(tv_walk.Device(), Path(app) / 'addons/skin.arctic.fuse.3', folder, presses=60, seconds=150)
         pages = result['pages'] = {}
         for name in names or DEFAULT:
@@ -180,7 +185,7 @@ def walk(abi, app, names, clips=None):
             print(name, json.dumps(pages[name]), flush=True)
             if not rig.alive():
                 raise rig.Died('Kodi died on ' + name)
-        result['wrong'] = verdict(pages)
+        result['wrong'] = early['wrong'] + verdict(pages)
         if clips:
             tv_ads.serve(clips)
             rig.adb('reverse', 'tcp:%d' % tv_ads.PORT, 'tcp:%d' % tv_ads.PORT)
@@ -201,12 +206,12 @@ def walk(abi, app, names, clips=None):
         except Exception:
             pass
     text = log()
-    if result['passed']:
+    if result.get('pages'):
         try:
-            result['wrong'] = leave(result)
+            result['wrong'] = result.get('wrong', []) + leave(result)
         except Exception as error:
-            result['wrong'] = ['Quit: %s: %s' % (type(error).__name__, error)]
-        result['passed'] = not result['wrong']
+            result['wrong'] = result.get('wrong', []) + ['Quit: %s: %s' % (type(error).__name__, error)]
+        result['passed'] = not result['wrong'] and 'error' not in result
         try:
             rig.shot(folder, 'after-quit.png')
         except Exception:

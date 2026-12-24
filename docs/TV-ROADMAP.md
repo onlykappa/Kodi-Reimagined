@@ -89,6 +89,12 @@ Mac, holds no account, and is private like every test app (DEC-AND-009): not in 
 | How long it runs | 7 days with a free Apple ID, then sign again; a year with a paid developer account |
 | Known risk | tvOS keeps Kodi's data in a cache folder and may empty it when storage is low: sign-ins and settings would be gone |
 
+## Test apps
+
+`scripts/tv_package.py` makes the Android TV app from the files the emulator tests, without the rig's probe, signed with the owner's test key: `arm64-v8a`, and `armeabi-v7a` for the many TV sticks
+that run 32-bit apps only. The owner asked for it and for the Apple TV file on 2026-12-24. Both are made in the private repository `kodi-reimagined-builds` (branch `claude/tv-version`) as private
+downloads of a workflow run. The app has Kodi's own id, so an installed Kodi has to be removed first.
+
 ## Roku, a later option
 
 The owner cares about Roku devices, so this is the honest picture. **Kodi and our pages cannot run on a Roku.**
@@ -193,6 +199,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Quit never ended Kodi: its window went, the program stayed for good. Found on the desktop while hunting for the crash above; 1.1 has the same threads | Seven helper threads of 1.1 (pictures, sports, the Drive cache) and the TV's own channel helper waited for ever, and Kodi waits for them. They end with Kodi now: 9 seconds at most on the desktop, and the emulator run presses Quit and checks it |
 | 2026-12-24 | Run 51644847112 (b2ea58b7): **passed on Android TV 9 and 14**, with every selection in sight | Before the Quit fix below; the next run has it |
 | 2026-12-24 | Run 51650235027 (3370e59c): passed on Android TV 9 and 14 with both fixes, but its Quit check was too weak: Kodi's window was gone after 1.2 s, its program still ran at that moment | The check stopped looking there, so it proved nothing about the end. It now waits until the program has ended and opens Kodi again |
+| 2026-12-24 | Run 51655542894 (d2054eee): all pages passed, the strict Quit check failed on Android TV 9 and 14. My words "Quit really ends Kodi" held on the desktop only | One background picture request held Kodi 5 seconds, and after "Application stopped" the program still stayed; Android 14 froze it half way. On Android the program is now ended 4.5 seconds after Kodi says that it quits, when its settings are saved (`tv_quit.py`). The rig quits twice, early and at the end, and opens Kodi again each time |
 | 2026-12-24 | Apple TV, tried on the desktop: after Welcome a black page stayed for ever | 1.1 opens Home while its own sheet is still on top, and Kodi refuses that; elsewhere a reload brought Home later. It asks again once the sheet is gone: Home is there 5 seconds after Welcome, on every TV |
 | 2026-12-24 | Three pages still had a Back arrow on the screen, and "How it works" spoke of the phone | Arrow removed, sentences reworded, and the build stops when such a sentence comes back |
 | 2026-12-24 | Apple TV, tried on the desktop from a folder that cannot be written to: the first start waited a minute for two files the skin wanted to make | They are put in ready-made. The first page is there after about 10 seconds |

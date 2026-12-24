@@ -38,6 +38,11 @@ WORDS = (("'this PC'", "'this TV'"), ('this PC', 'this TV'), ('This PC', 'This T
 GATE = "    if not xbmc.getCondVisibility('System.Platform.Windows'):return\n"
 STARTS = "    monitor = xbmc.Monitor()\n"
 PROFILE = """    try:
+        import tv_quit
+        quitting = tv_quit.watch(xbmc, lambda text: xbmc.log(text, xbmc.LOGINFO))     # kept: Kodi calls it as long as it lives
+    except Exception as error:
+        xbmc.log('Kodi TV: Quit is left to Kodi: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
+    try:
         import tv_profile
         tv_profile.seed(root, profile, lambda command: xbmc.executebuiltin(command), lambda text: xbmc.log(text, xbmc.LOGINFO))
     except Exception as error:
