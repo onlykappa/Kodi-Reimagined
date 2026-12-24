@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 MARK = '1:'
-READS = re.compile(r'''((?:getAddonInfo|get_addon_info)\(\s*(?:'version'|"version")\s*(?:,\s*[^()]*)?\))(?!\.split\(':'\))''')
+READS = re.compile(r'''((?:getAddonInfo|get_addon_?info|addonInfo)\(\s*(?:'version'|"version")\s*(?:,\s*[^()]*)?\))(?!\.split\(':'\))''')
 RPC_LINE = '            info[key] = ADDON.getAddonInfo(key)\n'                # Elementum tells its engine everything about itself, the version too
 RPC_READ = "            info[key] = ADDON.getAddonInfo(key).split(':')[-1] if key == 'version' else ADDON.getAddonInfo(key)\n"
 VERSIONS_HERE, NEEDS_HERE = '<!-- kept versions -->', '<!-- kept needs -->'      # migration/windows/ui/addonparts.py
@@ -87,7 +87,8 @@ def keep(addons, kept):
                 writes.append((page, new.encode('utf-8', 'surrogateescape')))
     for page in (p for name in kept if name.startswith('skin.') for p in (addons / name).rglob('Includes_Windows_AddonPictures.xml')):
         text = page.read_bytes().decode('utf-8')
-        text = text.replace(VERSIONS_HERE, ''.join('<value condition="String.IsEqual(ListItem.AddonVersion,%s)">%s</value>' % (v, plain(v).split('+ios')[0]) for v in sorted(versions)))
+        exact = lambda v: 'String.StartsWith(ListItem.AddonVersion,%s)' % v.split('+')[0] if '+' in v else 'String.IsEqual(ListItem.AddonVersion,%s)' % v      # a + means "and" to Kodi
+        text = text.replace(VERSIONS_HERE, ''.join('<value condition="%s">%s</value>' % (exact(v), plain(v).split('+ios')[0]) for v in sorted(versions)))
         text = text.replace(NEEDS_HERE, ''.join('<value condition="String.IsEqual(ListItem.Property(Addon.ID),%s)">%d add-on%s</value>' % (i, n, '' if n == 1 else 's') for i, n in sorted(needs.items()) if n))
         writes.append((page, text.encode('utf-8')))
     for path, data in writes:

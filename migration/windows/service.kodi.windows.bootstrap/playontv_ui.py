@@ -1118,7 +1118,7 @@ def start():
                 import link_page
                 if link_page.blocked(where) == 'vpn':
                     xbmc.log('Kodi Windows play on TV: the streaming service refuses this VPN', xbmc.LOGINFO)
-                    xbmcgui.Dialog().ok(link_page.TITLE, link_page.TEXT)
+                    __import__('shared').dialog().ok(link_page.TITLE, link_page.TEXT)
                     return
             except Exception as err:   # noqa: BLE001
                 xbmc.log('Kodi Windows play on TV: link page not read: %s' % type(err).__name__, xbmc.LOGINFO)

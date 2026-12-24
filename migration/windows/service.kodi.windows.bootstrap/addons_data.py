@@ -37,9 +37,12 @@ FOLDERS = {'video': 'xbmc.addon.video', 'music': 'xbmc.addon.audio', 'programs':
 SHIPPED = 'shipped_addons.txt'
 KEPT_FILE = 'kept_addons.txt'                                  # written by the build: every add-on that keeps our version (windows_kept.py)
 # Settings > Reimagined settings > Pre-integrated add-ons (board addon-windows-06): ours with fixes, always on, updated with the app. The page's order.
-INTEGRATED = ('plugin.video.elementum', 'script.elementum.burst', 'plugin.googledrive', 'plugin.video.themoviedb.helper', 'script.trakt')
+# Sir, 2026-12-23: only real add-ons that are built in and set up; the debrid services and Simkl are part of the app itself (Accounts), the stream sites have Providers.
+INTEGRATED = ('plugin.video.elementum', 'script.elementum.burst', 'plugin.googledrive', 'plugin.video.themoviedb.helper', 'script.trakt',
+              'plugin.video.pov', 'plugin.video.prism', 'plugin.video.otaku', 'plugin.video.jacktook', 'script.module.magneto')
 INTEGRATED_NAMES = {'plugin.video.elementum': 'Elementum', 'script.elementum.burst': 'Elementum Burst', 'plugin.googledrive': 'Google Drive',
-                    'plugin.video.themoviedb.helper': 'TMDb Helper', 'script.trakt': 'Trakt'}
+                    'plugin.video.themoviedb.helper': 'TMDb Helper', 'script.trakt': 'Trakt', 'plugin.video.pov': 'POV', 'plugin.video.prism': 'Prism',
+                    'plugin.video.otaku': 'Otaku', 'plugin.video.jacktook': 'Jacktook', 'script.module.magneto': 'Magneto'}
 # The parts that go with them; people never open these.
 KEPT = INTEGRATED + ('script.module.clouddrive.common', 'script.module.jurialmunkey', 'skin.arctic.fuse.3')
 # Known without the file, should it ever be unreadable: our own parts and what every Kodi has.

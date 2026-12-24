@@ -56,7 +56,7 @@ ENABLED, AUTO, UNINSTALL = 9461, 13, 9463   # 13 is Kodi's own Auto-update radio
 ALSO = 9464                                  # not installed (board 5 screen 4): Also installs, Kodi's dependencies list
 DEPS, LOG, VERSIONS = 9471, 9472, 9473
 BUTTONS, LEFT, FACTS = 9450, 9460, 9470
-DONE, LOG_BAR = 9502, 9504
+DONE, LOG_BAR, SHIELD = 9502, 9504, 9505
 DONE_W = 330
 CARRIERS = (6, 7, 8, 9, 10, 12, 14)
 # The add-ons that come with the app (board addon-windows-06 screen 3): Open, Configure and words. Their installed version starts with "1:" (scripts/windows_kept.py);
@@ -67,7 +67,7 @@ KEPT_IDS = 400                          # Open and Configure on that page: their
 # Kodi's own state, read from its buttons
 INSTALLED = 'String.IsEqual(Control.GetLabel(6),$LOCALIZE[24037])'        # 6 reads "Uninstall" while installed
 IS_ON = 'String.IsEqual(Control.GetLabel(7),$LOCALIZE[24021])'            # 7 reads "Disable" while the add-on is on
-HAS_UPDATE = 'Control.IsEnabled(8)'
+HAS_UPDATE = 'Control.IsVisible(8)'     # Kodi hides 8 when there is nothing newer; it never disables it (Sir's copy, 2026-12-23: every add-on read Update ready)
 CAN_OPEN = 'Control.IsEnabled(12)'
 CAN_TOGGLE = '%s + Control.IsEnabled(7)' % YOURS
 TURN_ON = '%s + %s + ![%s]' % (INSTALLED, CAN_TOGGLE, IS_ON)
@@ -184,8 +184,8 @@ def _left_rows(up_to_buttons=''):
                '<radioposx>%d</radioposx><radioposy>%d</radioposy><radiowidth>128</radiowidth><radioheight>58</radioheight><texturefocus /><texturenofocus />'
                '<textureradioonfocus>%stoggle_on.png</textureradioonfocus><textureradioonnofocus>%stoggle_on.png</textureradioonnofocus>'
                '<textureradioofffocus>%stoggle_off.png</textureradioofffocus><textureradiooffnofocus>%stoggle_off.png</textureradiooffnofocus>'
-               '<enable>%s</enable>%s</control>' % (LEFT_W, ROW_H, p.WHITE, p.WHITE, LEFT_W - 32 - 128, (ROW_H - 58) // 2, p.MEDIA, p.MEDIA, p.MEDIA, p.MEDIA, NO_SHEET, row_moves('auto', up_to_buttons)))
-    uninstall = row(CAN_REMOVE, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)'], row_moves('uninstall', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + sep + name('Uninstall', RED))
+               '%s</control>' % (LEFT_W, ROW_H, p.WHITE, p.WHITE, LEFT_W - 32 - 128, (ROW_H - 58) // 2, p.MEDIA, p.MEDIA, p.MEDIA, p.MEDIA, row_moves('auto', up_to_buttons)))     # no <enable>: it would overrule Kodi's own, which says whether this row is there
+    uninstall = row(CAN_REMOVE, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)'], row_moves('uninstall', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + '<control type="group"><visible>[%s] | [%s]</visible>%s</control>' % (CAN_TOGGLE, CAN_AUTO, sep) + name('Uninstall', RED))
     # board 5 screen 4, not installed: what else comes with it (Kodi's dependencies list) and where it comes from (words only, not a button)
     also = row(NOT_INSTALLED, _press(ALSO, LEFT_W, ROW_H, ['SendClick(10)'], row_moves('also', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, ALSO) + name('Also installs') +
                ap.chevron(LEFT_W, ROW_H))
@@ -251,6 +251,7 @@ def _log_sheet():
     done_y = box_y + box_h + 30
     return ('<control type="group"><visible>%s</visible>' % LOG_SHEET +
             p.image(0, 0, W, H, p.MEDIA + 'white.png', 'B3000000') +
+            _press(SHIELD, W, H, ['noop'], '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % ((DONE,) * 4) + back).replace(NO_SHEET, LOG_SHEET) +      # the mouse cannot press the page under the card
             '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>' % (W, H) +     # the card stays centred on a taller screen
             p.surface(cx, cy, cw, done_y + capsule.BT_H + 42 - cy, 'round_s.png', 'FF1C1C1E', CARD_R) +
             p.label(cx, cy + 34, cw, 60, '[B]What changed[/B]', ap.EMPTY_FONT, p.WHITE, 'center', '<scroll>false</scroll>') +
@@ -280,9 +281,13 @@ def page():
                          _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, shown['configure'], ['SendClick(9)'], lone('configure'), pair('configure')) +
                          _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update'), pair('update')) + _kept_buttons(),
                          '<onup>%d</onup>%s<ondown condition="%s">%d</ondown><ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, first_row(), KEPT, FACTS, LEFT, FACTS, BUTTONS))
-    rows_shown = '[%s] + Control.IsEnabled(13) + [%s]' % (CAN_TOGGLE, CAN_REMOVE)
-    left = (p.surface(M, CARD_Y, LEFT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % rows_shown) +
-            p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + ![%s]</visible>' % (CAN_AUTO, rows_shown)) +
+    three = '[%s] + [%s] + [%s]' % (CAN_TOGGLE, CAN_AUTO, CAN_REMOVE)       # the card is as high as the rows Kodi shows (Auto-update only when Kodi updates add-ons by itself)
+    two = ' | '.join('[[%s] + [%s]]' % pair for pair in ((CAN_TOGGLE, CAN_AUTO), (CAN_TOGGLE, CAN_REMOVE), (CAN_AUTO, CAN_REMOVE)))
+    one = '[%s] | [%s] | [%s]' % (CAN_TOGGLE, CAN_AUTO, CAN_REMOVE)
+    rows_shown = '%s + %s + ' % (YOURS, INSTALLED)
+    left = (p.surface(M, CARD_Y, LEFT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % (rows_shown + three)) +
+            p.surface(M, CARD_Y, LEFT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s[%s] + ![%s]</visible>' % (rows_shown, two, three)) +
+            p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s[%s] + ![%s]</visible>' % (rows_shown, one, two)) +
             p.surface(M, CARD_Y, LEFT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, HAS_ORIGIN)) +
             p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, NO_ORIGIN)) +
             _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 3, 'vertical', _left_rows(up_to_buttons), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
@@ -300,14 +305,14 @@ def page():
                         up_to_buttons + '<onleft condition="%s">%d</onleft><onleft>%d</onleft><onright>%d</onright>' % (KEPT, BUTTONS, LEFT, FACTS)))
     back_down = '<ondown condition="%s">%d</ondown><ondown condition="![%s]">%d</ondown>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, LEFT)
     back = ap.back(back_down, BACK, '<enable>%s</enable><onclick>Action(Back)</onclick>' % NO_SHEET, M - 21)
-    page_ = _hero() + back + buttons + left + desc + facts
+    page_ = _hero() + buttons + left + desc + facts      # Back stands at the top of the screen, where every other page has it (3:2: it sat 100 lower)
     # 16:10 and 3:2 (screenshape.py): the page is centred on the taller canvas and the art runs up to the top edge (beta 1: everything sat in the top part)
     # Update all presses Update here, unseen (addon_updates.py). Never <visible> on the window itself: Kodi opens and closes a dialog by that.
     body = (''.join(carrier(i) for i in CARRIERS) + '<control type="group"><visible>!String.IsEqual(Window(Home).Property(kw.up.press),quiet)</visible>' + p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) +
-            '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, page_) + _log_sheet() + '</control>')
+            '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, page_) + back + _log_sheet() + '</control>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n%s\n' % MARKER +
-            '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload>'
-            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, body))
+            '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload><onload>AlarmClock(ad.first,SetFocus(%d),00:00,silent)</onload>'
+            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
 
 
 def install(skin):

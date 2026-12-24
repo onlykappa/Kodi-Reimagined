@@ -580,7 +580,8 @@ def _say_blocked(link,blocked=None):
   for _ in range(20):
    if xbmc.getCondVisibility('Window.IsActive(okdialog)'):xbmc.executebuiltin('Dialog.Close(okdialog,true)',True);break
    xbmc.sleep(100)
-  xbmcgui.Dialog().ok(link_page.TITLE,link_page.TEXT)
+  import card_dialog
+  card_dialog.get().ok(link_page.TITLE,link_page.TEXT)
   return True
  except Exception as error:
   _quiet('ios_watch_dialog:say_blocked',error)

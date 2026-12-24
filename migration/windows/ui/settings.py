@@ -343,10 +343,10 @@ def xml(table=None):
     """Settings home, two columns (approved board settings-two-column.png)."""
     card, ids = right_card(right_rows(table))
     body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + left_column(ids) + card
-    body += p.nav_button(BACK, M - 10 + 18, 16, 'chevron-left.png', 'Action(Back)', '<ondown>%d</ondown><onright>%d</onright>' % (SEARCH_ID, ids[0]))
+    body += p.nav_button(BACK, M - 10 + 18, 16, 'chevron-left.png', 'SetFocus(%d)' % ids[0], '<onclick>Action(Back)</onclick><ondown>%d</ondown><onright>%d</onright>' % (SEARCH_ID, ids[0]))
     body += p.label(M + 90, 26, 900, 90, 'Settings', 'wd_s_title', p.WHITE, 'left')
     body += p.label(RIGHT_X + 24, TOP + 2, 400, 30, 'KODI', 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
-    return '<?xml version="1.0" encoding="UTF-8"?>\n<window><onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload><defaultcontrol always="true">%d</defaultcontrol><controls>%s</controls></window>' % (ids[0], body)
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<window><onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload><defaultcontrol always="false">%d</defaultcontrol><controls>%s</controls></window>' % (ids[0], body)      # false: Back from a page lands on the row it was opened from, not on the first (Sir's copy, 2026-12-23)
 
 
 SEARCH_FILE = 'IOSSettingsSearch.xml'
@@ -480,10 +480,10 @@ def reimagined_xml(table=None):
                 index += 1
             body += group(x, y, COL_W, RROW * len(items), inner)
             y += RROW * len(items) + GROUP_GAP
-    body += sp.back_button(first, columns[1][0] if columns[1] else first, '<onclick>Action(Back)</onclick>')
+    body += sp.back_button(first, columns[1][0] if columns[1] else first, '<onclick>SetFocus(%d)</onclick><onclick>Action(Back)</onclick>' % first)
     body += p.label(sp.TITLE_X, 26, 1500, 81, '[B]%s[/B]' % rs.TITLE, 'wd_v12_head', p.WHITE, 'left', '<scroll>false</scroll>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<window type="window" id="%d"><onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload>'
-            '<defaultcontrol always="true">%d</defaultcontrol><controls>%s</controls></window>' % (TOOLS_WINDOW, first, body))
+            '<defaultcontrol always="false">%d</defaultcontrol><controls>%s</controls></window>' % (TOOLS_WINDOW, first, body))
 
 
 tools_xml = reimagined_xml                # the old name (the file is still Custom_1130_Tools.xml)

@@ -325,7 +325,8 @@ def page():
             '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
             '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><onclick>RunScript(service.kodi.windows.bootstrap,preintegrated)</onclick></control>'
             % (LINK, LIST_W, lh, HAS_RECENT, RECENT, AUTO, LINK, LINK, LINK) +
-            p.label(PAD, 0, LIST_W - 200, lh, '%d add-ons update with Kodi Reimagined' % fixed, ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>') + ap.chevron(LIST_W, lh) + '</control>')
+            p.label(PAD, 0, LIST_W - 200, lh, '%d add-ons update with Kodi Reimagined' % fixed, ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>') +
+            '<control type="group"><visible>String.IsEmpty(Window(Home).Property(kw.tv.state))</visible>%s</control></control>' % ap.chevron(LIST_W, lh))      # the TV button (tvpill.py) stands there while a film plays on the TV
     # A page that comes with the app is opened from Kodi's list too (preintegrated.py), which stays unseen behind black
     veil = ('<control type="group"><visible>%s</visible>%s%s</control>'
             % ('[%s + %s] | !String.IsEmpty(Window(Home).Property(kw.kept.open))' % (OUTDATED, QUIET), p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG, '<visible>![%s + %s]</visible>' % (OUTDATED, QUIET)),

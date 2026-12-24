@@ -52,7 +52,7 @@ class Page(unittest.TestCase):
 
     def test_update_and_rows_follow_kodi(self):
         group = lambda i: next(g for g in self.root.iter('control') if g.get('type') == 'group' and any(c.get('id') == str(i) for c in g.findall('control')))
-        self.assertTrue(group(ui.UPDATE).findtext('visible').startswith('[%s + %s + Control.IsEnabled(8)] + ' % (ui.YOURS, ui.INSTALLED)))   # only when there is one, and never before it is installed (beta 1)
+        self.assertTrue(group(ui.UPDATE).findtext('visible').startswith('[%s + %s + Control.IsVisible(8)] + ' % (ui.YOURS, ui.INSTALLED)))   # only when there is one, and never before it is installed (beta 1)
         self.assertTrue(group(ui.OPEN).findtext('visible').startswith('[%s + Control.IsEnabled(12)] + ' % ui.YOURS))           # the rest: not when it is alone (then ident + LONE, full width)
         self.assertEqual(group(ui.UPDATE + ui.LONE).findtext('visible'), ui.lone('update'))
         self.assertIn('Control.IsEnabled(7)', group(ui.TURN_ON_ID).findtext('visible'))
@@ -71,6 +71,11 @@ class Page(unittest.TestCase):
         for ident in (ui.DONE, ui.LOG_BAR):
             self.assertEqual([t.text for t in self.ids[str(ident)].findall('onback')], ['ClearProperty(ad.sheet)', 'SetFocus(%d)' % ui.LOG])
         self.assertIn('<onload>ClearProperty(ad.sheet)</onload>', self.text)
+        self.assertEqual(self.ids[str(ui.SHIELD)].findtext('onclick'), 'noop')          # the mouse cannot press the page under the card
+
+    def test_kodi_alone_says_whether_auto_update_is_there(self):
+        self.assertIsNone(self.ids['13'].find('enable'))          # ours would overrule Kodi's
+        self.assertIn('<onload>AlarmClock(ad.first,SetFocus(%d),00:00,silent)</onload>' % ui.BUTTONS, self.text)
 
     def test_focus_ring_everywhere(self):
         for ident in (9001, ui.OPEN, ui.TURN_ON_ID, ui.CONFIGURE, ui.UPDATE, ui.ENABLED, 13, ui.UNINSTALL, ui.DEPS, ui.LOG, ui.VERSIONS, ui.DONE):

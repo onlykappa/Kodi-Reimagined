@@ -54,7 +54,7 @@ class Reimagined(unittest.TestCase):
                 seen.add(ident)
                 todo += [int(m.text) for tag in ('onup', 'ondown', 'onleft', 'onright') for m in buttons[ident].findall(tag)]
         self.assertEqual(seen, set(buttons))
-        self.assertEqual(buttons[settings.BACK].findtext('onclick'), 'Action(Back)')
+        self.assertEqual([c.text for c in buttons[settings.BACK].findall('onclick')][-1], 'Action(Back)')
 
     def test_board_tiles(self):
         tint = {key: spec[4] for _, items in settings.reimagined_rows() for key, spec, _ in items}

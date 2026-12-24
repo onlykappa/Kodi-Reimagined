@@ -683,7 +683,7 @@ class AddonDetailStates(unittest.TestCase):
                 return installed
             if name.startswith('String.IsEqual(Control.GetLabel(7)'):
                 return True
-            found = re.match(r'Control\.IsEnabled\((\d+)\)$', name)
+            found = re.match(r'Control\.IsEnabled\((\d+)\)$', name) or re.match(r'Control\.IsVisible\((8)\)$', name)       # Kodi hides 8, it never disables it
             if found:
                 return int(found.group(1)) in enabled
             if name == 'String.IsEmpty(ListItem.AddonOrigin)':

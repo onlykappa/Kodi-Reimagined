@@ -18,7 +18,7 @@ def lines(installed, updates, running, repos):
         'ah.installed': '%d installed' % installed,
         'ah.updates': str(updates) if updates else '',
         'ah.updates.line': 'Add-ons and the parts they need' if updates else 'Everything is up to date',
-        'ah.running': ('%d working in the background' % running) if running else 'Nothing is running',
+        'ah.running': ('%d working in the background' % running) if running else 'Only the app\'s own parts',       # Kodi's Running list shows those too (Sir's copy, 2026-12-23: it said nothing runs, then listed eight)
         'ah.repos': 'Browse add-ons \u00b7 ' + plural(repos, 'repository', 'repositories'),
     }
 
@@ -34,8 +34,12 @@ def show():
     import xbmc, xbmcgui, xbmcaddon
 
     class Page(xbmcgui.WindowXML):
+        spot = 0                    # the row a page was opened from: Back lands there, not on the first one (Sir's copy, 2026-12-23)
+
         def onInit(self):
             self.fill()
+            if self.spot:
+                self.setFocusId(self.spot)
 
         def fill(self):
             try:
@@ -52,6 +56,7 @@ def show():
                 self.setProperty(key, value)
 
         def onClick(self, control):
+            self.spot = control
             if control == BACK:
                 self.close()
 

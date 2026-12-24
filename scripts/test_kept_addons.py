@@ -7,6 +7,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
@@ -72,7 +73,7 @@ class Build(unittest.TestCase):
         build.keep(self.base, ['c.c', 'skin.x'])
         self.assertEqual((self.base / 'skin.x/Labels.xml').read_text(), '<a>v1.6.8! $INFO[System.AddonVersion(other)]</a>')
         kinds = {v.get('name'): [(x.get('condition'), x.text) for x in v] for v in ET.parse(page).getroot()}
-        self.assertEqual(kinds['Windows_Addon_Version'], [('String.IsEqual(ListItem.AddonVersion,1:1.0)', '1.0'), ('String.IsEqual(ListItem.AddonVersion,1:1.6.8+ios.1)', '1.6.8'), (None, '$INFO[ListItem.AddonVersion]')])
+        self.assertEqual(kinds['Windows_Addon_Version'], [('String.IsEqual(ListItem.AddonVersion,1:1.0)', '1.0'), ('String.StartsWith(ListItem.AddonVersion,1:1.6.8)', '1.6.8'), (None, '$INFO[ListItem.AddonVersion]')])
         self.assertEqual(kinds['Windows_Addon_Needs'], [('String.IsEqual(ListItem.Property(Addon.ID),c.c)', '2 add-ons'), (None, None)])
 
 
@@ -318,6 +319,14 @@ class Visit(unittest.TestCase):
         self.assertEqual(state['black'], 'true')
         self.assertNotIn(store_top.HOLD, home)
         return did, again, home
+
+    def test_the_page_is_the_real_add_ons_in_two_columns_of_five(self):
+        """Sir, 2026-12-23: only the actual add-ons that are built in and set up; no services, no sources group, and not the two that were cut."""
+        self.assertEqual(len(data.INTEGRATED), 2 * preintegrated.ROWS)
+        self.assertEqual(set(data.INTEGRATED), set(data.INTEGRATED_NAMES))
+        self.assertFalse([i for i in data.INTEGRATED if 'crew' in i or 'loop' in i])
+        text = (ROOT / 'migration/windows/ui/preintegrated.py').read_text(encoding='utf-8')
+        self.assertIn('ROW_H, ROWS, COL_W = 126, %d,' % preintegrated.ROWS, text)
 
     def test_back_from_an_add_on_returns_to_the_page_it_came_from(self):
         did, again, home = self.go(False)

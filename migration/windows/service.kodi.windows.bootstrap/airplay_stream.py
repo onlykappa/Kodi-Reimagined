@@ -19,6 +19,7 @@ SEGMENT = 6              # seconds per segment
 CUSHION = 3              # segments made before the TV is told
 WAIT = 90                # seconds ffmpeg has to make the cushion (a slow link)
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+BEHIND = NO_WINDOW | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)      # the film is made well ahead of the TV: Kodi's pages and the person's own programs go first (7 of 10 cores, PC 2026-12-23)
 TYPES = {'.m3u8': 'application/vnd.apple.mpegurl', '.m4s': 'video/iso.segment', '.mp4': 'video/mp4', '.ts': 'video/mp2t'}
 
 
@@ -403,7 +404,7 @@ class StreamConverter(airplay_convert.Converter):
                     self.offset = float(self.begin)
                 self.log('stream: made from %d s, where this PC is' % self.begin)
             self.process = subprocess.Popen(command(self.ffmpeg, getattr(self, 'local', None) or self.source, args, self.folder, self.kind, segment, self.run_from, self.offset), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                            stderr=subprocess.PIPE, creationflags=NO_WINDOW, cwd=self.folder)
+                                            stderr=subprocess.PIPE, creationflags=BEHIND, cwd=self.folder)
             began = time.monotonic()
             deadline = began + WAIT
             encoding = not self.copied_hevc and 'copied' not in self.says
@@ -511,7 +512,7 @@ class StreamConverter(airplay_convert.Converter):
             self.run_from = number
             self.log('stream: the TV jumped to %d s (piece %d), making from there' % (number * self.segment, number))
             self.process = subprocess.Popen(command(self.ffmpeg, getattr(self, 'local', None) or self.source, self.args, self.folder, self.kind, self.segment, number),
-                                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW, cwd=self.folder)
+                                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=BEHIND, cwd=self.folder)
 
     def my_turn(self, ticket):
         """Only the newest piece the TV waits for says where the video is made from. PC 2026-12-23: after a skip the TV waited for six places at once, each of them started the run again

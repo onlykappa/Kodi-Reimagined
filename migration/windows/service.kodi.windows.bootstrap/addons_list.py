@@ -138,24 +138,9 @@ class Finder:
 
 
 def visit(xbmc, home, folder, addonid):
-    """Open Kodi's add-on list at folder, on the add-on's row with its page open when Kodi allows it, and wait until the list is left."""
-    monitor = xbmc.Monitor()
-    home.setProperty(store_top.HOLD, 'wait|' + folder)      # the store_top watcher must not put this folder on its first row meanwhile
-    try:
-        xbmc.executebuiltin('ActivateWindow(addonbrowser,%s,return)' % folder, True)
-        xbmc.sleep(300)
-        try:
-            found = store_top.go_to(xbmc, monitor, folder, addonid, lambda: home.setProperty(store_top.HOLD, 'placed|' + folder))
-        except Exception as error:
-            found = ''
-            xbmc.log('[kodi-windows] My add-ons: going to the add-on failed: ' + type(error).__name__, xbmc.LOGWARNING)
-        xbmc.log('[kodi-windows] My add-ons: %s in %s: %s' % (addonid, folder, {'page': 'its page opened', 'row': 'on its row, no page'}.get(found, 'row not found')), xbmc.LOGINFO)
-        if not found:
-            home.clearProperty(store_top.HOLD)              # the folder opens at the top, as when walked into
-        while xbmc.getCondVisibility(store_top.BROWSER) and not monitor.abortRequested():
-            xbmc.sleep(250)
-    finally:
-        home.clearProperty(store_top.HOLD)
+    """The add-on's page (Kodi opens it only from its own list, which stays black meanwhile), until it is closed: Back comes straight here (Sir's copy, 2026-12-23: it stopped at Kodi's list)."""
+    import preintegrated
+    preintegrated.visit(xbmc, home, xbmc.Monitor(), addonid, folder=folder, name='My add-ons', stay=True)
 
 
 def show(mode='list'):

@@ -6,22 +6,35 @@ own list: that list stays black meanwhile (OPEN on the Home window, drawn by add
 import addons_data as data
 import store_top
 
-BACK, LIST = 9001, 9200
+BACK, LIST, MORE = 9001, 9200, 9250             # two columns of ROWS
+ROWS = 5
 FOLDER = 'addons://user/all/'
 OPEN = 'kw.kept.open'
 UPDATES, UPDATES_VIEW = 'addons://outdated/', 51
 DETAIL = 'Window.IsActive(addoninformation)'
 
 
-def visit(xbmc, home, monitor, ident, in_store=False):
+def visit(xbmc, home, monitor, ident, in_store=False, folder=FOLDER, name='Pre-integrated add-ons', stay=False):
     """The add-on's page, until it is closed and Kodi's list behind it is gone too. in_store: we came from Available updates, in the same window of Kodi's: Kodi would drop our
-    page from its way back, so the list changes in that window instead and goes back to the updates. True when our page is to be shown (again)."""
+    page from its way back, so the list changes in that window instead and goes back to the updates. True when our page is to be shown (again).
+    stay (My add-ons): when Kodi does not open the page, its list is shown and stays until it is left."""
     home.setProperty(OPEN, 'true')
-    home.setProperty(store_top.HOLD, 'wait|' + FOLDER)
+    home.setProperty(store_top.HOLD, 'wait|' + folder)      # the store_top watcher must not put this folder on its first row meanwhile
     try:
-        xbmc.executebuiltin(('Container.Update(%s)' if in_store else 'ActivateWindow(addonbrowser,%s,return)') % FOLDER, True)
-        opened = store_top.go_to(xbmc, monitor, FOLDER, ident)
-        xbmc.log('[kodi-windows] Pre-integrated add-ons: %s: %s' % (ident, opened or 'row not found'), xbmc.LOGINFO)
+        xbmc.executebuiltin(('Container.Update(%s)' if in_store else 'ActivateWindow(addonbrowser,%s,return)') % folder, True)
+        try:
+            opened = store_top.go_to(xbmc, monitor, folder, ident, lambda: home.setProperty(store_top.HOLD, 'placed|' + folder))
+        except Exception as error:
+            opened = ''
+            xbmc.log('[kodi-windows] %s: going to the add-on failed: %s' % (name, type(error).__name__), xbmc.LOGWARNING)
+        xbmc.log('[kodi-windows] %s: %s in %s: %s' % (name, ident, folder, {'page': 'its page opened', 'row': 'on its row, no page'}.get(opened, 'row not found')), xbmc.LOGINFO)
+        if stay and opened != 'page':
+            home.clearProperty(OPEN)
+            if not opened:
+                home.clearProperty(store_top.HOLD)          # the folder opens at the top, as when walked into
+            while xbmc.getCondVisibility(store_top.BROWSER) and not monitor.waitForAbort(.25):
+                pass
+            return True
         idle = 0
         while not monitor.waitForAbort(.1):
             if xbmc.getCondVisibility(DETAIL + ' | System.HasActiveModalDialog'):
@@ -53,33 +66,37 @@ def show():
     in_store = xbmc.getCondVisibility(store_top.BROWSER)
 
     class Page(xbmcgui.WindowXML):
-        spot, chosen = 0, ''
+        spot, chosen = (LIST, 0), ''
 
         def onInit(self):
             self.fill()
             home.clearProperty(OPEN)
 
+        def rows(self, control, rows, at):
+            control = self.getControl(control)
+            control.reset()
+            control.addItems(rows)
+            if rows:
+                control.selectItem(min(at, len(rows) - 1))
+
         def fill(self):
-            rows = []
+            rows = {LIST: [], MORE: []}
             for addon in data.integrated(xbmc):
                 item = xbmcgui.ListItem(addon['name'], offscreen=True)
                 item.setArt({'icon': addons_list.shown_picture(addon['icon'])})
                 item.setProperty('line', 'Version ' + addon['version'])
                 item.setProperty('addonid', addon['id'])
-                rows.append(item)
-            control = self.getControl(LIST)
-            control.reset()
-            control.addItems(rows)
-            if rows:
-                control.selectItem(min(self.spot, len(rows) - 1))
-            self.setFocusId(LIST if rows else BACK)
+                rows[LIST if len(rows[LIST]) < ROWS else MORE].append(item)
+            for control in rows:
+                self.rows(control, rows[control], self.spot[1] if control == self.spot[0] else 0)
+            self.setFocusId(self.spot[0] if rows[self.spot[0]] else BACK)
 
         def onClick(self, control):
             if control == BACK:
                 self.close()
-            elif control == LIST:
-                self.spot = self.getControl(LIST).getSelectedPosition()
-                ident = self.getControl(LIST).getListItem(self.spot).getProperty('addonid')
+            elif control in (LIST, MORE):
+                self.spot = (control, self.getControl(control).getSelectedPosition())
+                ident = self.getControl(control).getSelectedItem().getProperty('addonid')
                 if in_store:
                     self.chosen = ident
                     home.setProperty(OPEN, 'true')          # the window under this one stays black
@@ -92,7 +109,7 @@ def show():
             if action.getId() in (9, 10, 92):
                 self.close()
 
-    spot, again = 0, True
+    spot, again = (LIST, 0), True
     try:
         while again and not monitor.abortRequested():
             page = Page('IOSAddonsKept.xml', xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'Default', '1080i')

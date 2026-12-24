@@ -382,7 +382,8 @@ class StartUp(unittest.TestCase):
     def test_the_torrent_lock_comes_first(self):
         text = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
         run = text[text.index('\ndef run():'):]
-        self.assertLess(run.index('engine_net.lock('), run.index('give_way'))
+        self.assertIn('engine_net.lock(', text[text.index('\ndef shut_engine('):text.index('\ndef run():')])
+        self.assertLess(run.index('shut_engine('), run.index('give_way'))
 
 
 class Circle(unittest.TestCase):
