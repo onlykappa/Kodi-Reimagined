@@ -9,53 +9,83 @@ import time
 import install_cards as cards
 import install_reason as why
 
-TAIL = 64 * 1024        # only the end of the log is ever read
-LIMIT = 120             # seconds one install is watched
+CHUNK = 1024 * 1024     # the most read in one look
+LIMIT = 15 * 60         # seconds one install is watched: a big or slow download fails late
+BACK = 32 * 1024        # looked back over at the start: Kodi can fail before this script has begun
+RECENT = 10             # seconds: how old a line in that look back may be
 ACTION = 'RunScript(service.kodi.windows.bootstrap,install_card,%s)'
 _STAMP = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')
 _ID = re.compile(r'^[a-z0-9][a-z0-9._-]{1,80}$', re.I)
 
 
-def tail(path, size=TAIL):
-    try:
-        with open(path, 'rb') as file:
-            file.seek(0, os.SEEK_END)
-            file.seek(max(0, file.tell() - size))
-            return file.read().decode('utf-8', 'replace')
-    except OSError:
-        return ''
+class Log:
+    """The new lines of kodi.log, from where it ended when the watch began (so an earlier failure is never read again, and a busy log cannot push a line out)."""
+
+    def __init__(self, path, back=0):
+        self.path = path
+        self.at = max(0, self._size() - back)
+
+    def _size(self):
+        try:
+            return os.path.getsize(self.path)
+        except OSError:
+            return 0
+
+    def new(self):
+        """Whole lines written since the last look."""
+        if self._size() < self.at:          # Kodi began a new log
+            self.at = 0
+        try:
+            with open(self.path, 'rb') as file:
+                file.seek(self.at)
+                data = file.read(CHUNK)
+        except OSError:
+            return ''
+        end = data.rfind(b'\n')
+        if end < 0 and len(data) < CHUNK:
+            return ''
+        data = data[:end + 1] if end >= 0 else data
+        self.at += len(data)
+        return data.decode('utf-8', 'replace')
 
 
-def failure(text, ident, since):
-    """The reason Kodi gave for this add-on since `since`, else None. No other line is kept or copied."""
+def stamp(line):
+    """'2026-12-24 10:00:00.123' from the start of a log line, else ''."""
+    found = _STAMP.match(line)
+    return found.group(1) if found else ''
+
+
+def failure(text, ident, since=0, shown=''):
+    """The reason Kodi gave for this add-on in these lines, else None. Not from before `since`, nor a line a card already showed (`shown`: its stamp). No other line is kept or copied."""
     wanted = 'CAddonInstallJob[%s]' % ident
     for line in text.splitlines():
-        if wanted not in line:
-            continue
-        stamp = _STAMP.match(line)
-        if not stamp or time.mktime(time.strptime(stamp.group(1), '%Y-%m-%d %H:%M:%S')) < since:
+        at = stamp(line)
+        if wanted not in line or not at or at <= shown or time.mktime(time.strptime(at[:19], '%Y-%m-%d %H:%M:%S')) < int(since):
             continue
         found = why.parse(line)
+        if not found and ' error <' in line:          # a failure Kodi words some other way: card H
+            found = {'reason': why.OTHER, 'addon': ident, 'part': '', 'version': ''}
         if found:
-            return found
-        if ' error <' in line:          # a failure Kodi words some other way: card H
-            return {'reason': why.OTHER, 'addon': ident, 'part': '', 'version': ''}
+            return dict(found, at=at)
     return None
 
 
-def watch(env, ident, before, since):
-    """Wait while Kodi installs. before: the version there now ('' when not installed). Returns the failure, or None (it went in, Kodi closed, or nothing happened)."""
-    end = env.clock() + LIMIT
-    while env.clock() < end:
-        if env.wait(1):
-            return None
-        found = failure(env.log(), ident, since)
+IN, UNKNOWN = 'in', None
+
+
+def watch(env, log, ident, before, since=0, shown=''):
+    """Wait while Kodi installs. before: the version there now ('' when not installed). The failure, IN (it went in), or UNKNOWN (Kodi closed, or nothing happened)."""
+    began = env.clock()
+    while env.clock() - began < LIMIT:
+        if env.wait(1 if env.clock() - began < 60 else 2):
+            return UNKNOWN
+        found = failure(log.new(), ident, since, shown)
         if found:
             return found
         now = env.version(ident)
         if now and now != before:
-            return None
-    return None
+            return IN
+    return UNKNOWN
 
 
 def card_for(env, name, found, update):
@@ -76,7 +106,7 @@ def card_for(env, name, found, update):
 
 
 def present(env, ident, name, found, update):
-    """The card and what its first button does. True when Kodi should try the install again (the caller watches it)."""
+    """The card and what its first button does. True when Kodi should try the install again (the caller watches it). A log made before the new try is `env.new_log()`."""
     spec = card_for(env, name, found, update)
     if env.ask(spec) != 0 or update or found['reason'] == why.OTHER_KODI:
         return False
@@ -91,7 +121,7 @@ def present(env, ident, name, found, update):
                 return False
         if not env.install_file(chosen):
             return False
-    env.install(ident)
+    env.kodi_install(ident)
     return True
 
 
@@ -103,25 +133,42 @@ def line_for(name, found, update):
     return title, 'Press to see why.'
 
 
-def run_watch(env, ident, update=False):
+def run_watch(env, ident, update=False, log=None):
     """One press of Install or Update, through to the card when it fails. A download is tried once more by itself before anything is said."""
-    before, since = env.version(ident), env.clock() - 5
+    before, since, shown = env.version(ident), 0, ''
+    if log is None:          # started by the press itself: Kodi may already have written its line
+        log, since = env.new_log(BACK), env.clock() - RECENT
+        shown = ((saved(env.profile).get(ident) or {}).get('found') or {}).get('at', '')
     retried = False
     while True:
-        found = watch(env, ident, before, since)
+        found = watch(env, log, ident, before, since, shown)
+        if found == IN:
+            env.forget(ident)          # only now: the Notifications line still opens the card while it is not in
+            return None
         if not found:
-            env.forget(ident)
             return None
         if found['reason'] == why.DOWNLOAD and not retried and not update:
-            retried, since = True, env.clock()
-            env.install(ident)
+            retried, log = True, env.new_log()
+            env.kodi_install(ident)
             continue
         name = env.name_of(ident)
         title, text = line_for(name, found, update)
         env.remember(ident, found, update, title, text)
+        log = env.new_log()
         if env.playing() or not present(env, ident, name, found, update):
             return found
-        retried, since = False, env.clock()
+        retried = False
+
+
+def reopen(env, ident):
+    """A press on the Notifications line. It always does something: the card again, or the add-on's own page when nothing is left to fix."""
+    entry = saved(env.profile).get(ident)
+    if not entry or (env.version(ident) and not entry['update']):
+        env.open_page(ident)
+        return
+    log = env.new_log()
+    if present(env, ident, env.name_of(ident), entry['found'], entry['update']):
+        run_watch(env, ident, log=log)
 
 
 def store(profile):
@@ -153,6 +200,7 @@ def keep(profile, ident, entry):
 def environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon):
     """The real Kodi: install_help's (cards, names, versions, space, the file list) plus what only watching needs."""
     import addons_zip
+    import install_fetch
     import install_help
     shared = addons_zip.shared_zip_module(xbmcvfs)
 
@@ -168,20 +216,24 @@ def environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon):
         def wait(self, seconds):
             return self.monitor.waitForAbort(seconds)
 
-        def log(self):
-            return tail(self.logfile)
+        def new_log(self, back=0):
+            return Log(self.logfile, back)
 
         def version(self, ident):
             return self.installed().get(ident, ('', False))[0]
 
-        def install(self, ident, info=None):
+        def kodi_install(self, ident):          # not named install: that is the zip route's, and flow() calls it
             xbmc.executebuiltin('InstallAddon(%s)' % ident)
+
+        def open_page(self, ident):
+            import addons_list
+            addons_list.visit(xbmc, xbmcgui.Window(10000), 'addons://%s/all/' % ('user' if self.version(ident) else 'all'), ident)
 
         def install_file(self, path):
             return install_help.flow(self, path, shared.zip_install.inspect) == install_help.INSTALLED
 
         def zip_id(self, path):
-            found = shared.zip_install.inspect(path)
+            found = shared.zip_install.inspect(path) if install_fetch.reasonable(path) else {}
             return found.get('id') if found.get('ok') else ''
 
         def playing(self):
@@ -208,22 +260,22 @@ def main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, words):
     if not _ID.match(ident):
         return
     Env = environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon)
-    home = xbmcgui.Window(10000)
-    if home.getProperty('kr.installwatch') == ident:        # pressed twice: one watcher, one card
+    home, busy = xbmcgui.Window(10000), 'kr.installwatch.%s' % ident          # one property per add-on
+    if home.getProperty(busy):          # pressed twice: one watcher, one card
+        if what == 'card':          # still installing: the line shows the add-on's page
+            Env().open_page(ident)
         return
-    home.setProperty('kr.installwatch', ident)
+    home.setProperty(busy, 'yes')
     env = None
     try:
         env = Env()
         if what == 'card':
-            entry = saved(env.profile).get(ident)
-            if entry and present(env, ident, env.name_of(ident), entry['found'], entry['update']):
-                run_watch(env, ident)
+            reopen(env, ident)
         else:
             run_watch(env, ident, update=what == 'update')
     except Exception as error:      # never a silent failure
         xbmc.log('Kodi Windows install watch: %s' % type(error).__name__, xbmc.LOGWARNING)
     finally:
-        home.clearProperty('kr.installwatch')
+        home.clearProperty(busy)
         if env:
             env.close()

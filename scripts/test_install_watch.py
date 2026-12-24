@@ -14,6 +14,8 @@ def line(words, at=None, level='error'):
 
 
 class Env:
+    profile = ''
+
     def __init__(self, answers=(), logs=(), installs_after=None):
         self.answers, self.logs, self.shown, self.did = list(answers), list(logs), [], []
         self.now, self.installs_after = time.time(), installs_after
@@ -25,8 +27,16 @@ class Env:
         self.now += seconds
         return False
 
-    def log(self):
-        return self.logs.pop(0) if self.logs else ''
+    def new_log(self, back=0):
+        env = self
+
+        class Lines:
+            def new(self):
+                return env.logs.pop(0) if env.logs else ''
+        return Lines()
+
+    def open_page(self, ident):
+        self.did.append('page')
 
     def version(self, ident):
         return '1.0' if self.installs_after and self.now > self.installs_after else ''
@@ -38,7 +48,7 @@ class Env:
         self.shown.append(spec['title'])
         return self.answers.pop(0) if self.answers else None
 
-    def install(self, ident):
+    def kodi_install(self, ident):
         self.did.append('install')
 
     def pick_zip(self):
@@ -98,25 +108,77 @@ class Watch(unittest.TestCase):
         self.go(env, update=True)
         self.assertEqual((env.shown, env.did), (['A did not update'], ['A was not updated']))
 
-    def test_old_lines_and_other_add_ons_do_not_count(self):
-        since = time.time()
-        self.assertIsNone(watcher.failure(line('failed to download x', since - 100), 'plugin.video.a', since - 5))
-        self.assertIsNone(watcher.failure(line('failed to download x'), 'plugin.video.b', since - 5))
-        self.assertEqual(watcher.failure(line('something new went wrong'), 'plugin.video.a', since - 5)['reason'], 'other')
-        self.assertIsNone(watcher.failure(line('starting', level='info'), 'plugin.video.a', since - 5))
+    def test_old_lines_shown_lines_and_other_add_ons_do_not_count(self):
+        now = time.time()
+        self.assertIsNone(watcher.failure(line('failed to download x', now - 100), 'plugin.video.a', now - 10))
+        self.assertIsNone(watcher.failure(line('failed to download x'), 'plugin.video.b', now - 10))
+        found = watcher.failure(line('something new went wrong'), 'plugin.video.a', now - 10)
+        self.assertEqual(found['reason'], 'other')
+        self.assertIsNone(watcher.failure(line('something new went wrong'), 'plugin.video.a', now - 10, found['at']))
+        self.assertIsNone(watcher.failure(line('starting', level='info'), 'plugin.video.a', now - 10))
 
-    def test_the_log_is_read_from_its_end_only(self):
+    def test_it_watches_for_a_quarter_of_an_hour(self):
+        env = Env()
+        start = env.now
+        self.assertIsNone(self.go(env))
+        self.assertGreaterEqual(env.now - start, watcher.LIMIT)
+        self.assertEqual(env.did, [])          # nothing happened: the Notifications line keeps its card
+
+    def test_the_log_is_read_on_from_where_it_was_and_whole_lines_only(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, 'kodi.log')
-            path.write_bytes(b'a' * 100 + b'the end')
-            self.assertEqual(watcher.tail(str(path), 7), 'the end')
+            path.write_bytes(b'old\n')
+            log = watcher.Log(str(path))
+            path.write_bytes(b'old\n' + b'busy\n' * 40000 + b'the line\nhalf')
+            text = log.new()
+            self.assertTrue(text.startswith('busy') and text.endswith('the line\n'))
+            self.assertEqual(log.new(), '')
+            path.write_bytes(b'new log\n')
+            self.assertEqual(log.new(), 'new log\n')
 
-    def test_the_card_is_kept_for_the_notifications_line(self):
+    def test_the_notifications_line_always_does_something(self):
         with tempfile.TemporaryDirectory() as folder:
-            watcher.keep(folder, 'a.b', {'update': False})
-            self.assertEqual(watcher.saved(folder), {'a.b': {'update': False}})
-            watcher.keep(folder, 'a.b', None)
-            self.assertEqual(watcher.saved(folder), {})
+            env = Env()
+            env.profile = folder
+            watcher.reopen(env, 'plugin.video.a')                     # nothing kept: the add-on's page
+            watcher.keep(folder, 'plugin.video.a', {'found': {'reason': 'other', 'part': ''}, 'update': False})
+            env.installs_after = env.now - 1                          # installed since: the page too
+            watcher.reopen(env, 'plugin.video.a')
+            self.assertEqual((env.did, env.shown), (['page', 'page'], []))
+            env.installs_after, env.answers = None, [None]
+            watcher.reopen(env, 'plugin.video.a')
+            self.assertEqual(env.shown, ['A did not install'])
+
+
+class RealKodi(unittest.TestCase):
+    """The real Env over install_help.Kodi, with xbmc stand-ins: a stand-in Env hid an override that broke Choose the file."""
+
+    def env(self):
+        import types
+        import addons_zip
+        import install_help
+        ran = []
+        xbmc = types.SimpleNamespace(executebuiltin=ran.append, Monitor=lambda: None)
+        vfs = types.SimpleNamespace(translatePath=lambda p: tempfile.gettempdir())
+        old, addons_zip.shared_zip_module = addons_zip.shared_zip_module, lambda v: types.SimpleNamespace(zip_install=None)
+        try:
+            addon = types.SimpleNamespace(Addon=lambda i='': types.SimpleNamespace(getAddonInfo=lambda key: ''))
+            return watcher.environment(xbmc, types.SimpleNamespace(), vfs, addon)(), install_help, ran
+        finally:
+            addons_zip.shared_zip_module = old
+
+    def test_the_zip_routes_install_is_not_replaced(self):
+        env, install_help, ran = self.env()
+        self.assertIs(type(env).install, install_help.Kodi.install)
+        env.kodi_install('plugin.video.a')
+        self.assertEqual(ran, ['InstallAddon(plugin.video.a)'])
+
+    def test_a_chosen_file_is_checked_before_it_is_opened(self):
+        env, _, _ = self.env()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, 'x.zip')
+            path.write_bytes(b'not a zip')
+            self.assertEqual(env.zip_id(str(path)), '')          # zip_install is None: it was never asked
 
 
 class Wiring(unittest.TestCase):
