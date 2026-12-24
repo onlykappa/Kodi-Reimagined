@@ -474,7 +474,7 @@ def show(key):
                 high = row['high'] if row.get('high') is not None else setting['maximum'] or 100
                 step = row['step'] or setting['step'] or 1
                 base = 100 if row['setting'] == set_values.ZOOM else 0        # Kodi's 0 is the full size: 100 %
-                new = ui.number(row['label'], value + base, low + base, high + base, step, row.get('unit', ''))
+                new = ui.number(row['label'], value + base, low + base, high + base, step, row.get('unit', '') or set_values.unit(row['setting']), none=set_values.NONE_WORDS.get(row['setting'], ''))
                 new = None if new is None else new - base
                 if new is not None and new != value:
                     self.set_value(row['setting'], new)
@@ -672,7 +672,7 @@ def show(key):
 
         def do_accessibility(self):
             ids = ('accessibility.audiovisual', 'accessibility.audiohearing', 'accessibility.subhearing')
-            names = ('Prefer audio described tracks', 'Prefer audio for the hard of hearing', 'Prefer subtitles for the hard of hearing')
+            names = ('Described audio', 'Audio for hearing loss', 'Subtitles for hearing loss')         # Kodi's own names do not fit the card
             ticked = ui.tick('Accessibility', [(n, '') for n in names], {i for i, s in enumerate(ids) if (self.settings.get(s) or {}).get('value')}, 'Choose any')
             if ticked is not None:
                 for i, s in enumerate(ids):

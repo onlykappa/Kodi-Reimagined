@@ -114,7 +114,8 @@ def tick(title, rows, ticked=(), sub=''):
     return choose(title, rows, -1, sub, True, ticked)
 
 
-def number(title, value, low, high, step=1, unit='', sub='Press − or +'):
+def number(title, value, low, high, step=1, unit='', sub='Press − or +', none=''):
+    """none: the word for 0 when 0 means off (No limit, Never)."""
     import xbmcgui
 
     class Number(xbmcgui.WindowXMLDialog):
@@ -128,7 +129,7 @@ def number(title, value, low, high, step=1, unit='', sub='Press − or +'):
             self.setFocusId(MINUS)
 
         def show_value(self):
-            self.setProperty('sn.value', '%s%s' % (self.value, unit))
+            self.setProperty('sn.value', none if none and not self.value else '%s%s' % (self.value, unit))
 
         def onClick(self, ident):
             if ident in (MINUS, PLUS):

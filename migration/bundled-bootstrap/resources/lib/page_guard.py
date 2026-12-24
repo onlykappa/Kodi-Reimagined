@@ -17,6 +17,8 @@ STALE = 8.0          # seconds a mark counts without a sign of life from its scr
 BEAT = 1.0
 SETTLED = 1.5
 LATE = 15.0
+GIVE_UP = 10.0
+OPENING = 20.0       # a script that has shown nothing for this long is not opening its page any more: the next press may
 EARLY = .35          # a press this soon after a window came was meant for the page under it
 AFTER_INIT = .1      # presses kept by Kodi while the window filled itself arrive at once afterwards
 
@@ -90,6 +92,10 @@ class Guard:
 
     def _beat(self):
         while not self.over.wait(BEAT) and self.state == 'opening':
+            if self.clock() - self.began > OPENING:
+                if self.home.getProperty(PROPERTY) == self.page:
+                    self.home.clearProperty(PROPERTY)
+                return
             self._write()
 
     def shown(self):
@@ -108,13 +114,33 @@ class Guard:
             self.home.clearProperty(PROPERTY)
 
 
-def settled_window(base, shown, clock=time.monotonic):
+def keep_opening(window, there, blocked, current, clock=time.monotonic, sleep=time.sleep):
+    """Kodi refuses a page while a pop-up is still up, says so only in its log, and the script then waits for a page that never came (Sir's copy, 2026-12-23: the Interface page
+    did not open again until Kodi was restarted). So: ask again once the pop-up is gone, and give up after a while. Only while the window it was called from is still the one on the screen: a page that is there and slow is left alone.
+    there(): the page came, or the script is done. current(): the window on the screen."""
+    began = tried = clock()
+    before = current()
+    while not there():
+        sleep(.2)
+        now = clock()
+        if there() or current() != before:
+            return
+        if now - began > GIVE_UP:
+            window.close()
+            return
+        if now - tried > 1 and not blocked():
+            tried = now
+            window.show()
+
+
+def settled_window(base, shown, clock=time.monotonic, blocked=None, current=None):
     """`base` (WindowXMLDialog or WindowXML) whose windows tell `shown` they are there and pass over presses made before that."""
     class Settled(base):
         def doModal(self):
-            init, press, state = self.onInit, self.onClick, {'from': clock() + 3600}
+            init, press, state = self.onInit, self.onClick, {'from': clock() + 3600, 'there': False}
 
             def on_init():
+                state['there'] = True
                 state['from'] = clock() + EARLY
                 try:
                     shown()
@@ -129,9 +155,15 @@ def settled_window(base, shown, clock=time.monotonic):
                 if clock() >= state['from']:
                     press(control)
             self.onInit, self.onClick = on_init, on_click
+            if blocked:
+                end = clock() + 2                   # a pop-up on its way out takes a third of a second
+                while blocked() and clock() < end:
+                    time.sleep(.05)
+                threading.Thread(target=keep_opening, args=(self, lambda: state['there'], blocked, current), name='kodi-windows-page-opening', daemon=True).start()
             try:
                 base.doModal(self)
             finally:
+                state['there'] = True
                 del self.onInit, self.onClick      # they hold the window: Kodi frees it when the script lets go
     return Settled
 
@@ -160,8 +192,9 @@ def telling(real, names, shown):
 def install(xbmc, xbmcgui, guard):
     """In this script only: its windows are settled windows, Kodi's own boxes (the keyboard, a question, a list) count as its page being there too, so the circle never lies
     over them (Sir's PC, 2026-12-23: 8 seconds over the keyboard), and a RunScript that opens one of our pages puts the circle on at once."""
-    for name in ('WindowXMLDialog', 'WindowXML'):
-        setattr(xbmcgui, name, settled_window(getattr(xbmcgui, name), guard.shown))
+    pop_up = lambda: bool(xbmc.getCondVisibility('System.HasActiveModalDialog'))
+    for name, blocked in (('WindowXMLDialog', None), ('WindowXML', pop_up)):
+        setattr(xbmcgui, name, settled_window(getattr(xbmcgui, name), guard.shown, blocked=blocked, current=getattr(xbmcgui, 'getCurrentWindowId', None)))
     for module, name, methods in ((xbmcgui, 'Dialog', BOXES), (xbmcgui, 'DialogProgress', ('create',)), (xbmc, 'Keyboard', ('doModal',))):
         if hasattr(module, name):
             setattr(module, name, telling(getattr(module, name), methods, guard.shown))

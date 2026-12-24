@@ -169,12 +169,13 @@ def number():
     ch = cancel_y + capsule.BT_H + PAD_Y
     cx, cy = (W - cw) // 2, (H - ch) // 2
     bx = cx + capsule.PAD
-    unit = "[String.Contains(%s,sec) | String.Contains(%s,min)]" % (PROP("sn.value"), PROP("sn.value"))     # "30 sec", "120 min": too wide for the 70 px of the board in the large letters
+    unit = "[String.Contains(%s,sec) | String.Contains(%s,min) | String.IsEqual(%s,No limit)]" % ((PROP("sn.value"),) * 3)     # "30 sec", "120 min": too wide for the 70 px of the board in the large letters
+    speed = 'String.Contains(%s,KB/s)' % PROP('sn.value')     # "10240 KB/s"
     value = lambda font, cond: p.label(bx + side + capsule.STACK, cy + row_y - 15, value_w, capsule.BT_H + 30, '[B]$INFO[%s][/B]' % PROP('sn.value'), font, p.WHITE, 'center',
                                        '<scroll>false</scroll><visible>%s</visible>' % cond)
     body = (card(cx, cy, cw, ch, 'sn.title', 'sn.sub') +
             button(MINUS, bx, cy + row_y, side, capsule.BT_H, '−', capsule.GREY, p.WHITE, moves(MINUS, DONE_N, MINUS, PLUS)) +
-            value('wd_title', '!' + unit) + value('wd_page', unit) +
+            value('wd_title', '!%s + !%s' % (unit, speed)) + value('wd_page', unit) + value('wd_v12_body', speed) +
             button(PLUS, bx + inner - side, cy + row_y, side, capsule.BT_H, '+', capsule.GREY, p.WHITE, moves(PLUS, DONE_N, MINUS, PLUS)) +
             button(DONE_N, bx, cy + save_y, inner, capsule.BT_H, 'Save', p.WHITE, 'FF000000', moves(PLUS, CLOSE_N, DONE_N, DONE_N)) +
             button(CLOSE_N, bx, cy + cancel_y, inner, capsule.BT_H, 'Cancel', capsule.GREY, p.WHITE, moves(DONE_N, CLOSE_N, CLOSE_N, CLOSE_N)))

@@ -33,6 +33,7 @@ LIST_X, LIST_Y, LIST_W = layout.LIST_X, layout.LIST_Y, layout.LIST_W
 ROW_H = layout.ROW_H
 PAD = layout.PAD
 LEVEL_Y, RESET_Y, LR_H = 870, 960, 90               # Level and Reset: two rows of one card under the sections (boards 1-8 .lvc: .acts bottom 10, .lr 30 px, x 3)
+HELP_W = 1160            # ends before the round Play on TV button (48 + 104 from the right edge)
 HELP_H, HELP_FOOT = 90, 24            # the help line's two lines and the room under them; the list ends 4 above it: nine whole rows
 SEP_W = 'FF3D3D40'                                  # the boards' hairline: rgba(235,235,245,.16) on #1c1c1e, 1 px x 3
 HAIR = 3
@@ -197,7 +198,7 @@ def page():
     # The focused row's help line at the foot of the right-hand pane (board .helpl: left 186 + 4, bottom 8, 10 px, x 3), drawn from the first line down.
     help_line = ('<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_tip</font><textcolor>%s</textcolor><align>left</align>'
                  '<label>$INFO[Container(%d).ListItem.Property(help)]</label><visible>%s + %s + Control.HasFocus(%d)</visible></control>'
-                 % (LIST_X + 12, H - HELP_FOOT - HELP_H, LIST_W - 24, HELP_H, p.GREY, SETTINGS, NOT_SOON, NOT_PAGE, SETTINGS))
+                 % (LIST_X + 12, H - HELP_FOOT - HELP_H, HELP_W, HELP_H, p.GREY, SETTINGS, NOT_SOON, NOT_PAGE, SETTINGS))
     # A section with nothing yet (boards 1 and 2, Music): the words straight on the black page in the right-hand pane, a white Back pill 540 wide (180 on the board).
     bx, by = LIST_X + (LIST_W - 540) // 2, 470
     soon = ('<control type="group"><visible>%s + %s</visible>' % (SOON, NOT_PAGE) +

@@ -89,6 +89,11 @@ NONE_WORDS = {'network.bandwidth': 'No limit', 'powermanagement.displaysoff': 'N
 AMOUNT = {'network.bandwidth': '%s KB/s', 'powermanagement.displaysoff': '%s min'}
 
 
+def unit(setting):
+    """What follows the number in the pop-up, the same as in the row: ' KB/s'."""
+    return AMOUNT.get(setting, '').replace('%s', '')
+
+
 def size_name(label):
     """'2880x1920p ' (Kodi's own name on Windows, a size only) -> '2880 \u00d7 1920'; '' when there is no size in it."""
     import re

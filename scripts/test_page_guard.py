@@ -351,6 +351,42 @@ class Lock(unittest.TestCase):
         self.assertEqual(page_guard.LOCKED - page_guard.IOS_PAGES - page_guard.WINDOWS_PAGES, frozenset())
 
 
+
+class RefusedByKodi(unittest.TestCase):
+    """Sir's copy, 2026-12-23: Kodi refused the Interface page because a pop-up was still up; the script waited for ever and every later press was dropped as "still opening"."""
+
+    def go(self, pop_up_until, arrives=True, moves=False):
+        now, did = [0.0], []
+        state = {'there': False}
+
+        def show():
+            did.append(('show', round(now[0], 1)))
+            state['there'] = arrives
+        window = types.SimpleNamespace(show=show, close=lambda: (did.append(('close', round(now[0], 1))), state.update(there=True)))
+        page_guard.keep_opening(window, lambda: state['there'], lambda: now[0] < pop_up_until, lambda: 2 if moves and now[0] > .5 else 1,
+                                clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        return did
+
+    def test_asks_again_when_the_pop_up_is_gone(self):
+        self.assertEqual(self.go(3), [('show', 3.0)])
+
+    def test_gives_up_so_the_script_ends(self):
+        self.assertEqual(self.go(99)[-1][0], 'close')
+
+    def test_a_slow_page_that_is_there_is_left_alone(self):
+        self.assertEqual(self.go(0, moves=True), [])
+
+    def test_a_script_that_shows_nothing_does_not_hold_the_page_for_good(self):
+        home, now = Home(), [100.0]
+        stuck = page_guard.Guard(home, 'setpage', ('interface',), clock=lambda: now[0], sleep=lambda s: None)
+        self.assertTrue(stuck.begin(beat=False))
+        stuck.over = types.SimpleNamespace(wait=lambda s: now.__setitem__(0, now[0] + s) or now[0] > 300, is_set=lambda: False, set=lambda: None)
+        stuck._beat()
+        self.assertLess(now[0], 100 + page_guard.OPENING + 3)
+        now[0] += page_guard.STALE + 1
+        self.assertTrue(page_guard.Guard(home, 'setpage', ('interface',), clock=lambda: now[0], sleep=lambda s: None).begin(beat=False))
+
+
 class StartUp(unittest.TestCase):
     def test_warm_ups_wait_for_a_page(self):
         sys.path.append(str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))

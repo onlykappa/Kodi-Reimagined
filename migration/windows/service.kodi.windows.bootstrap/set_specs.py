@@ -112,7 +112,7 @@ PLAYER = {
         ]),
         ('Subtitles', [
             H('Getting subtitles'),
-            A('Subtitle service', 'RunScript(service.kodi.windows.bootstrap,subtitlekey)', help='Opens Accounts, where your subtitle key is saved.', source='subtitles'),
+            A('Subtitle service', 'RunScript(service.kodi.windows.bootstrap,subtitlekey)', help='Your key for finding subtitles.', source='subtitles'),
             H('How they look'),
             K('subtitles.fontname', 'Font'),
             K('subtitles.charset', 'Character set'),

@@ -131,7 +131,7 @@ def window():
     # Plain, the box has the focus: the cursor shows, Left and Right move it, Enter is Done, and the one blue ring is round the box.
     edit = (p.surface(KX, EY, INNER, ENTRY_H, 'kb_entry.png', 'FF2C2C2E', ENTRY_R) + p.surface(KX, EY, INNER, ENTRY_H, 'kb_entry_edge.png', EDGE, ENTRY_R) +
             '<control type="edit" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
-            '<focusedcolor>%s</focusedcolor><textoffsetx>30</textoffsetx><aligny>center</aligny><texturefocus /><texturenofocus />'
+            '<focusedcolor>%s</focusedcolor><textoffsetx>30</textoffsetx><align>left</align><aligny>center</aligny><texturefocus /><texturenofocus />'
             '<onfocus condition="%s">SetFocus(%d)</onfocus>%s%s<onleft>%d</onleft><onright>%d</onright></control>'
             % (EDIT, KX, EY, field_w, ENTRY_H, p.WHITE, p.WHITE, KEYS, FIRST_LETTER, _moves('ondown', BRING), _moves('onup', BRING), EDIT, EDIT) +
             # Show, for hidden text only: its capsule is drawn while Kodi shows 310, and the button itself stays outside any group so Kodi can show it

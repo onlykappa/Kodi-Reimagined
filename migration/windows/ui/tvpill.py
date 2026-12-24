@@ -18,7 +18,7 @@ ID = 9890
 MARK = '<!-- kodi-windows-tv-pill -->'
 PROP = 'Window(Home).Property(kw.tv.%s)'
 ACTION = 'RunScript(service.kodi.windows.bootstrap,playontv)'
-PAGES = re.compile(r'^(Home|Dialog(VideoInfo|AddonInfo)|Settings\w*|SkinSettings|AddonBrowser|EventLog|File(Manager|Browser)|My\w+|Custom_11\d\d_(Hub|Search|Tools|Window_Shortcuts)|IOS\w+)\.xml$')
+PAGES = re.compile(r'^(Home|Dialog(VideoInfo|AddonInfo)|Settings\w*|SkinSettings|AddonBrowser|EventLog|FileManager|My\w+|Custom_11\d\d_(Hub|Search|Tools|Window_Shortcuts)|IOS\w+)\.xml$')
 NOT = ('IOSWinPlayOnTV.xml', 'IOSWinPlayOnTVNow.xml', 'IOSWinLiveOpening.xml', 'IOSSportsOpening.xml', 'IOSAirPlayCheck.xml', 'SettingsScreenCalibration.xml')
 RING, OUT_W, OUT_H = 104, 560, 124
 
