@@ -65,7 +65,7 @@ if sys.argv[1:2] == ['labels']:         # android_rig.labels_during_reload: AND-
         anew = xbmcgui.Window(10151)        # kept on purpose: Kodi frees a control with its window object, so Window(..).getControl(..).getLabel()
         words.append(anew.getControl(30).getLabel())        # in one go closes any Kodi, reload or not (AND-11)
         xbmc.log('LABELS looked up now %r' % words[1], xbmc.LOGINFO)
-        held.append(words == ['Anew %d' % number] * 2)
+        held.append(bool(words[0]) and words[0] == words[1])      # not our own words: the skin's setup may show its box too (run 51650166279, Android 16)
         box.close()
         xbmc.sleep(500)
     seen['held'] = sum(held)
