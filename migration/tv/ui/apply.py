@@ -163,7 +163,9 @@ def outlines(text):
                     old = node.find('texturefocus')
                     old.text, old.attrib = texture.text, dict(texture.attrib)
                 else:
-                    parent.insert(list(parent).index(node) + 1, outline(left, top_, width, height, shape, 'Control.HasFocus(%s)' % ident))
+                    ring = outline(left, top_, width, height, shape, 'Control.HasFocus(%s)' % ident)
+                    ring.extend([ET.fromstring(ET.tostring(a, encoding='unicode')) for a in node.findall('animation') if a.get('effect') == 'slide'])        # it goes where its button goes
+                    parent.insert(list(parent).index(node) + 1, ring)
                 done += 1
             elif kind in ('list', 'panel', 'fixedlist') and ident.isdigit():
                 layout = node.find('focusedlayout')
@@ -412,6 +414,43 @@ def look(addons):
     words(addons)
     wide_names(addons)
     arrows.pages(addons)
+    player(addons)
+
+
+NEXT_EPISODE = '!String.IsEmpty(VideoPlayer.TVShowTitle) + !String.IsEmpty(VideoPlayer.Episode) + ![VideoPlayer.Content(movies)]'       # when that button is there
+STAY = 6        # seconds the player's controls stay after the last move; 15 on the time bar and in a row of posters, where moving does not change the selection
+
+
+def player(addons):
+    """TV-07: the player's controls hid three seconds after they came up, also in the middle of moving through them: a mouse or a finger never needs longer.
+    Every move now starts the wait again. The arrow at the top left goes: the remote's Back does the same."""
+    path = addons / 'skin.arctic.fuse.3/1080i/VideoOSD.xml'
+    root = ET.fromstring(path.read_text(encoding='utf-8'))
+    controls = {n.get('id'): n for n in root.iter('control') if n.get('id') and n.get('type') in ('button', 'slider', 'list')}
+    arrow = [n for n in root.findall('controls/control') if (n.findtext('texture') or '').endswith('chevron-left.png')]
+    if not {'7101', '7103', '7111', '7112', '7124', '7131', '7201'} <= set(controls) or len(arrow) != 1:
+        raise ValueError("the player's controls changed: check them with a remote")
+    for node in root.findall('onload'):
+        node.text = node.text.replace('Skin.SetString(OSD_Timeout,3)', 'Skin.SetString(OSD_Timeout,%d)' % STAY).replace('00:03,silent', '00:%02d,silent' % STAY)
+    for ident, node in controls.items():
+        if ident in ('7100', '7101'):
+            continue
+        for old in node.findall('onfocus') + node.findall('onunfocus'):
+            node.remove(old)
+        ET.SubElement(node, 'onfocus').text = 'CancelAlarm(osd_timeout,true)'
+        ET.SubElement(node, 'onfocus', condition='!Player.Paused').text = 'AlarmClock(osd_timeout,Dialog.Close(videoosd),00:%02d,silent)' % (STAY if node.get('type') == 'button' else 15)
+        for way in ('onup', 'ondown', 'onleft', 'onright'):
+            for old in [n for n in node.findall(way) if n.text == '7101']:
+                if way == 'onup':
+                    old.text = '7124'
+                    node.insert(list(node).index(old), ET.fromstring('<onup condition="%s">7103</onup>' % NEXT_EPISODE))
+                elif ident == '7124':
+                    old.text = '7103'
+                else:
+                    node.remove(old)
+    for node in (controls['7101'], arrow[0]):
+        ET.SubElement(node, 'visible').text = 'false'
+    path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
 
 
 def wide_names(addons):

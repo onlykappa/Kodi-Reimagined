@@ -37,7 +37,14 @@
       <backspace>Stop</backspace>
       <browser_back>Stop</browser_back>
       <escape>Stop</escape>
+      <!-- Up and Down bring up the controls. Kodi's own map jumps ten minutes, which nobody expects from a remote. -->
+      <up>OSD</up>
+      <down>OSD</down>
     </keyboard>
+    <remote>
+      <up>OSD</up>
+      <down>OSD</down>
+    </remote>
   </FullscreenVideo>
   <Home>
     <keyboard>
