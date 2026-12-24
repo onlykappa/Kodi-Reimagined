@@ -101,6 +101,21 @@ def clicks(xml, ident, actions):
     return xml.replace(one, ''.join('<onclick%s>%s</onclick>' % (' condition="%s"' % p.e(c) if c else '', p.e(a)) for c, a in actions))
 
 
+def keys(xml, ident, left=(), right=(), round_=False):
+    """Left and Right for a button of the actions row, and a blue outline while it has focus. Each button sits in its own group, so Kodi's row never chained them: from
+    Play the arrows did nothing and Download, Watched, Favourite and Source could not be reached (2026-12-24). left / right: [(condition, id)]."""
+    start = xml.index('<control type="button" id="%d">' % ident)
+    end = xml.index('</control>', start)
+    moves = ''.join('<%s%s>%d</%s>' % (tag, ' condition="%s"' % p.e(c) if c else '', i, tag) for tag, pairs in (('onleft', left), ('onright', right)) for c, i in pairs)
+    xml = xml[:end] + moves + xml[end:]
+    button = xml[start:end]
+    w, h = (int(button.split('<%s>' % k)[1].split('<')[0]) for k in ('width', 'height'))
+    ring = p.image(0, 0, w, h, p.MEDIA + ('hdr_ring.png' if round_ else 'qc_box_line.png'), 'FF0A84FF', '<visible>Control.HasFocus(%d)</visible>' % ident,
+                   border=0 if round_ else h // 2 - 1)      # the outline the other pages show for a focused button (dpad.py)
+    last = xml.rindex('</control>')
+    return xml[:last] + ring + xml[last:]
+
+
 def outside_first():
     """From the cast or Close back to the one main button this item has."""
     return ''.join('<onup condition="%s + %s">%d</onup>' % (OUT, SHOWN[i], i) for i in (PLAY_OUT, EPISODES_OUT, OPEN_OUT))
@@ -112,6 +127,9 @@ def outside_actions():
     buttons += clicks(home.button(EPISODES_OUT, 0, 0, 300, 'Episodes', str(EPISODES_OUT), True, extra(EPISODES_OUT), glyph='tv.png'), EPISODES_OUT, outside_open())
     buttons += clicks(home.button(OPEN_OUT, 0, 0, 240, 'Open', str(OPEN_OUT), True, extra(OPEN_OUT), glyph='folder.png'), OPEN_OUT, outside_open())
     buttons += clicks(p.circle_button(STAR_OUT, 0, 0, 72, 'star.png', str(STAR_OUT), extra(STAR_OUT)).replace('p_btn', 'wd_button'), STAR_OUT, outside_star())
+    for main in (PLAY_OUT, EPISODES_OUT, OPEN_OUT):
+        buttons = keys(buttons, main, right=[('', STAR_OUT)])
+    buttons = keys(buttons, STAR_OUT, left=[(SHOWN[i], i) for i in (PLAY_OUT, EPISODES_OUT, OPEN_OUT)], round_=True)
     return ('<control type="grouplist"><left>%d</left><width>900</width><height>72</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
             '<visible>%s</visible>%s</control>' % (LEFT, OUT, buttons))
 
@@ -275,6 +293,7 @@ def info_xml(original='', outside=True):
                   '<visible>%s + [%s]</visible>' % (MOVIE, below))
     poster += dim + (outside_art() if outside else '')
     close = p.circle_button(9001, LEFT, 26, 72, 'xmark.png', 'Close', (outside_first().replace('onup', 'ondown') if outside else '') + '<ondown>8</ondown>').replace('p_btn', 'wd_button')
+    close = keys(close, 9001, round_=True)
     # One vertical list: a long title or plot pushes the controls below it down instead of overlapping them, and the
     # whole column scrolls with the wheel. Kodi sizes a textbox with <height>auto</height>.
     auto = lambda ident, font, colour, text, visible='', maximum='': (
@@ -298,6 +317,11 @@ def info_xml(original='', outside=True):
     favourite = round_button(8103, 'star.png', FAVOURITE)
     watched = round_button(8102, 'circle-check.png', 'Action(ToggleWatched)')
     more = round_button(8104, 'ellipsis.png', 'Action(ContextMenu)')   # Source: the right-click menu (Choose source, Select player)
+    play = keys(play, 8, right=[(MOVIE, 8101)])
+    download = keys(download, 8101, [('', 8)], [('', 8102)])
+    watched = keys(watched, 8102, [('', 8101)], [('', 8103)], True)
+    favourite = keys(favourite, 8103, [('', 8102)], [('', 8104)], True)
+    more = keys(more, 8104, [('', 8103)], round_=True)
     # A show has no details page: the page that Details or Info opens for a show hands straight on to its page with the episodes, the place a click goes (window
     # onload cannot do it: the item is not set yet then). Focus lands on Episodes, so its focus is the hand-off.
     episodes = home.button(9010, LEFT, 0, 300, 'Episodes', SHOW_PAGE, True, up + first + '<onfocus>%s</onfocus>' % SHOW_PAGE, glyph='tv.png')

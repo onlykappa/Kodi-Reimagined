@@ -3263,5 +3263,24 @@ class SportsSourcesDesktop(unittest.TestCase):
         self.assertIn('info.title', header)
 
 
+class TitlePageKeys(unittest.TestCase):
+    """2026-12-24: from Play, Left and Right did nothing, and no title-page control showed that it had the focus."""
+
+    def test_the_action_buttons_are_chained_and_outlined(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('windows_title_keys', ROOT / 'migration/windows/ui/title.py')
+        title = importlib.util.module_from_spec(spec); spec.loader.exec_module(title)
+        root = ET.fromstring(title.info_xml().encode('utf-8'))
+        by_id = {c.get('id'): c for c in root.iter('control') if c.get('type') == 'button'}
+        move = lambda i, tag: [t.text for t in by_id[str(i)].findall(tag)]
+        chain = (8, 8101, 8102, 8103, 8104)
+        for a, b in zip(chain, chain[1:]):
+            self.assertEqual((move(a, 'onright'), move(b, 'onleft')), ([str(b)], [str(a)]))
+        rings = [c.findtext('visible') for c in root.iter('control') if c.get('type') == 'image' and c.find('texture') is not None
+                 and c.find('texture').get('colordiffuse') == 'FF0A84FF']
+        for ident in chain + (9001,):
+            self.assertIn('Control.HasFocus(%d)' % ident, rings)
+
+
 if __name__ == '__main__':
     unittest.main()
