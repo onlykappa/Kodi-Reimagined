@@ -1178,6 +1178,10 @@ def main(argv):
         import updater
         updater.run()
         return
+    if len(argv) > 1:      # a word that is no page: run() here would start the whole service a second time ("Setup could not finish", 2026-12-24)
+        import xbmc
+        xbmc.log('Kodi Windows: no page named %s' % str(argv[1])[:40], xbmc.LOGWARNING)
+        return
     run()
 
 
