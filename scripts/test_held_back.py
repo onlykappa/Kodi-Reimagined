@@ -107,5 +107,35 @@ class FailedBox(unittest.TestCase):
         self.assertEqual((other.ran, failed.ran), ([], ['Dialog.Close(okdialog,true)']))
 
 
+class Later(unittest.TestCase):
+    class Kodi:
+        def __init__(self):
+            self.ran = []
+
+        def getInfoLabel(self, label):
+            return 'plugin.video.a'
+
+        def executebuiltin(self, command):
+            self.ran.append(command)
+
+    class Home:
+        def __init__(self, waiting):
+            self.waiting = waiting
+
+        def getProperty(self, name):
+            return 'true' if self.waiting and name == 'kr.restart.plugin.video.a' else ''
+
+    def test_a_list_of_an_add_on_waiting_for_its_restart_is_left(self):
+        kodi = self.Kodi()
+        self.assertTrue(held_back.nameless(kodi, self.Home(True), True, False, True))
+        self.assertEqual(kodi.ran, ['Action(Back)', 'RunScript(service.kodi.windows.bootstrap,restart_card,plugin.video.a)'])
+
+    def test_nothing_while_loading_or_without_a_waiting_restart(self):
+        for home, busy, rows in ((self.Home(True), True, True), (self.Home(True), False, False), (self.Home(False), False, True)):
+            kodi = self.Kodi()
+            self.assertFalse(held_back.nameless(kodi, home, True, busy, rows))
+            self.assertEqual(kodi.ran, [])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -81,6 +81,19 @@ def close_failed_box(xbmc):
     return True
 
 
+def nameless(xbmc, home, media, busy, rows):
+    """True when the list on screen was that of an add-on waiting for its restart ("Later" on the card): a tile or a list opens it without its page, with no names.
+    It is left (only once it has loaded: leaving a loading list is the crash above) and the restart card is shown."""
+    if not media or busy or not rows:
+        return False
+    ident = xbmc.getInfoLabel('Container.PluginName')
+    if not ident or not home.getProperty('kr.restart.%s' % ident):
+        return False
+    xbmc.executebuiltin('Action(Back)')
+    xbmc.executebuiltin('RunScript(service.kodi.windows.bootstrap,restart_card,%s)' % ident)
+    return True
+
+
 def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
     """Never raises."""
     home, held = xbmcgui.Window(10000), Held()
@@ -95,7 +108,10 @@ def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             media, loads = False, False
             rows = xbmc.getInfoLabel('Container.NumItems') not in ('', '0')
-            if pressed:
+            if not pressed:
+                if nameless(xbmc, home, xbmc.getCondVisibility(MEDIA), busy, rows):
+                    monitor.waitForAbort(1.5)          # one card: the list is still there for a moment
+            else:
                 media = bool(xbmc.getCondVisibility(MEDIA))
                 # A film or episode starting from a list leaves a file under the cursor; a list that is loading has a folder there, or no rows yet.
                 loads = not rows or bool(xbmc.getCondVisibility('ListItem.IsFolder'))
