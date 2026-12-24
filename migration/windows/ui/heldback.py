@@ -5,7 +5,7 @@ MARK = 'windows-held-back'
 SHOWN = '!String.IsEmpty(Window(Home).Property(kr.backheld))'
 COVER = ('<!-- %s --><control type="group"><visible>%s</visible>'
          '<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="FF000000">special://skin/extras/portrait/white.png</texture></control>'
-         '<control type="label"><left>0</left><top>612</top><width>1920</width><height>60</height><font>font_mini</font><align>center</align><textcolor>FFEBEBF5</textcolor>'
+         '<control type="label"><left>0</left><top>640</top><width>1920</width><height>60</height><font>font_mini</font><align>center</align><textcolor>FFEBEBF5</textcolor>'
          '<label>Going back…</label></control></control>') % (MARK, SHOWN)
 PAGES = ('MyVideoNav.xml', 'MyMusicNav.xml', 'MyPrograms.xml', 'MyPics.xml', 'AddonBrowser.xml')     # over the page
 BUSY = ('DialogBusy.xml',)                                                                          # under the spinner

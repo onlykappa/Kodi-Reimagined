@@ -319,6 +319,7 @@ def main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, words):
         def shown(env=env, open_page=env.open_page):
             home.setProperty(mark, '%f' % now)
             xbmc.log('Kodi Windows add-on page: %s is installed from somewhere else, showing its own page' % ident, xbmc.LOGINFO)
+            xbmc.executebuiltin('Dialog.Close(addoninformation,true)', True)      # Kodi changes no window while a page like this is up
             open_page(ident)
         env.open_page = lambda _ident: shown()
         installed_page(env, ident, lambda: xbmc.getInfoLabel('Control.GetLabel(6)'), xbmc.getLocalizedString(24037), float(home.getProperty(mark) or 0), now)
