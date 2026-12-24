@@ -425,10 +425,13 @@ def google_answers():
 
 
 def keyboard(folder, size):
-    """Search Settings is open: tap its field, type on the phone's own keyboard, and confirm with Enter (AND-16)."""
+    """Search Settings is open: tap its field, type on the phone's own keyboard and confirm with Enter; then once more, left with Back (AND-16)."""
     adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
-    confirmed = said(b'Phone keyboard: confirmed')
-    adb('shell', 'input', 'tap', str(size[0] // 2), str(round(size[1] * .2)))        # the field, at 320 of 1600 on the owner's phone
+    drawn = int(rpc('XBMC.GetInfoLabels', {'labels': ['System.ScreenHeight']})['System.ScreenHeight'])
+    field = lambda: tap(size, .5, (size[1] - drawn + 402 * size[0] / 1080) / size[1])               # its middle, below the black strip
+    text = lambda: rpc('XBMC.GetInfoLabels', {'labels': ['Control.GetLabel(9161)']})['Control.GetLabel(9161)']
+    confirmed, cancelled = said(b'Phone keyboard: confirmed'), said(b'Phone keyboard: cancelled')
+    field()
     time.sleep(8)
     shown = b'mInputShown=true' in adb('shell', 'dumpsys', 'input_method')
     adb('shell', 'input', 'text', 'cache')
@@ -439,7 +442,19 @@ def keyboard(folder, size):
     shot(folder, 'keyboard-after.png')
     if said(b'Phone keyboard: confirmed') == confirmed:
         return 'STILL not confirmed'
-    return 'typed' + ('' if shown else ', but Android says that no keyboard was up')
+    if text() != 'cache':
+        return 'STILL another text in the field: %r' % text()
+    field()
+    time.sleep(6)
+    adb('shell', 'input', 'text', 'x')
+    for _ in range(2):                                                              # Back puts the keyboard away first, then the question
+        if said(b'Phone keyboard: cancelled') == cancelled:
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            time.sleep(4)
+    if said(b'Phone keyboard: cancelled') == cancelled or text() != 'cache':
+        shot(folder, 'keyboard-back.png')
+        return 'STILL not left with Back, the field says %r' % text()
+    return 'typed, and left with Back' + ('' if shown else ', but Android says that no keyboard was up')
 
 
 def tour(folder, result, size):
