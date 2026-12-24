@@ -4,14 +4,21 @@ nothing of ours opens it). Choosing the same button again is all it takes. Compa
 """
 CARD = 'Window.IsActive(okdialog) | Window.IsActive(yesnodialog)'
 PROGRESS = 'Control.IsVisible(20)'                  # Kodi's progress box is the same window and may have no button at all
-BUTTONS = (9121, 9120, 9122, 9123)                  # the card's OK / Yes, No, third answer, Close (ui/kodiconfirm.py)
+OK, NO = 9121, 9120                                 # 9121 is OK on a message and Yes on a question
+BUTTONS = (OK, NO, 9122, 9123)                      # the card's OK / Yes, No, third answer, Close (ui/kodiconfirm.py)
+YESNO = 'Window.IsActive(yesnodialog)'
 
 
 def stuck(xbmc):
-    """The button to choose again, or None."""
+    """The button to choose again, or None: the one drawn as chosen. When none is, never an automatic Yes: a yes / no card gets No (or nothing), only an OK card OK."""
     if not xbmc.getCondVisibility(CARD) or xbmc.getCondVisibility(PROGRESS) or xbmc.getInfoLabel('System.CurrentControlID'):
         return None
-    return next((i for i in BUTTONS if xbmc.getCondVisibility('Control.HasFocus(%d)' % i)), BUTTONS[0])
+    chosen = next((i for i in BUTTONS if xbmc.getCondVisibility('Control.HasFocus(%d)' % i)), None)
+    if chosen:
+        return chosen
+    if xbmc.getCondVisibility(YESNO):
+        return NO if xbmc.getCondVisibility('Control.IsVisible(%d)' % NO) else None
+    return OK
 
 
 def run(xbmc, monitor, log):

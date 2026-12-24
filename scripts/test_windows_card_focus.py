@@ -17,6 +17,12 @@ class CardWithoutFocus(unittest.TestCase):
         self.assertEqual(self.go('', card_focus.CARD, 'Control.HasFocus(9120)'), 9120)
         self.assertEqual(self.go('', card_focus.CARD), 9121)
 
+    def test_a_question_is_never_put_on_yes_by_itself(self):
+        no = 'Control.IsVisible(9120)'
+        self.assertEqual(self.go('', card_focus.CARD, card_focus.YESNO, no), 9120)
+        self.assertIsNone(self.go('', card_focus.CARD, card_focus.YESNO))                                  # No is not there: nothing is chosen
+        self.assertEqual(self.go('', card_focus.CARD, card_focus.YESNO, no, 'Control.HasFocus(9121)'), 9121)   # the person's own choice stays
+
     def test_a_card_with_focus_a_progress_box_and_no_card_are_left(self):
         self.assertIsNone(self.go('9121', card_focus.CARD))
         self.assertIsNone(self.go('', card_focus.CARD, card_focus.PROGRESS))
