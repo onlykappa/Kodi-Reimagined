@@ -736,7 +736,7 @@ def said(words):
     return adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False).count(words)
 
 
-LOGVIDEO, LOGAVTIMING, TURNS_MINUTES = 1 << 15, 1 << 18, 14      # the first two: Kodi's xbmc/commons/ilog.h
+LOGVIDEO, LOGAVTIMING, TURNS_MINUTES = 1 << 15, 1 << 18, int(os.environ.get('TURNS_MINUTES') or 14)      # the first two: Kodi's xbmc/commons/ilog.h
 BUILT, HEARD = b'Kodi iOS live: page built', b': playlist read in'
 APART = b'large audio sync error'
 
@@ -874,6 +874,35 @@ def live_hiccup(folder, stop):
     return out
 
 
+def window_put_right():
+    """A paused video brings no new picture, like a decoder that is stuck. The screen's size is changed under it: Android gives the video's window a wrong
+    size, and Kodi has to notice by itself (AND-9). The answer: the window's sizes before, after the change, and whether it is right again."""
+    window = lambda: tuple(int(n) for n in re.findall(rb'XBMCVideoView: Changed, format:-?\d+, width:(\d+), height:(\d+)', adb('logcat', '-d', check=False))[-1])
+    builtins('PlayMedia(http://127.0.0.1:8099/h264.mp4)')
+
+    def running():
+        if video() is None or seconds_in(video()) < 1:
+            raise RuntimeError('not yet')
+    wait(running, 60, 'the video whose window is looked at')
+    time.sleep(6)
+    rpc('Player.PlayPause', {'playerid': video(), 'play': False})
+    time.sleep(2)
+    noted, out = said(b'Video window put right'), {'before': window()}
+    width, height = (int(n) for n in re.findall(rb'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
+    try:
+        adb('shell', 'wm', 'size', '%dx%d' % (width, height - 300))
+        time.sleep(6)
+        out['after'], out['kodi_put_it_right'] = window(), said(b'Video window put right') > noted
+        # the phone lies on its side: the picture keeps its height and its shape, on a shorter screen as well
+        out['right'] = abs(out['after'][0] / out['after'][1] - 16 / 9) < .02 if out['after'][1] else False
+    finally:
+        adb('shell', 'wm', 'size', 'reset')
+        time.sleep(4)
+        rpc('Player.Stop', {'playerid': video()}) if video() is not None else None
+        time.sleep(4)
+    return out
+
+
 def many_turns(folder, result, size, clips):
     """One video after the other, each of which turns the screen: does the picture always come? (AND-9: it did not once in some sixty channels.) With
     Kodi's detailed video log. It ends early after three black ones: their logs are what it is for."""
@@ -886,7 +915,7 @@ def many_turns(folder, result, size, clips):
     result['failed'] = []
     while time.monotonic() - began < TURNS_MINUTES * 60 and len(out['black']) < 3:
         number = out['shown'] + len(out['black']) + len(out['still'])
-        source = ('live/t%d-99-0.m3u8' % number, 'ad/channel.m3u8', 'h264.mp4')[number % 3]
+        source, noted = ('live/t%d-99-0.m3u8' % number, 'ad/channel.m3u8', 'h264.mp4')[number % 3], said(DECODER)
         builtins('PlayMedia(http://127.0.0.1:8099/%s)' % source)
 
         def running():
@@ -905,7 +934,7 @@ def many_turns(folder, result, size, clips):
             shot(folder, 'black-%d.png' % number)
             print('black:', name, flush=True)
         elif first[0] == second[0]:
-            out['still'].append('%d %s' % (number, source))
+            out['still'].append('%d %s%s' % (number, source, ' (its decoder crashed)' if said(DECODER) > noted else ''))
         else:
             out['shown'] += 1
         rpc('Player.Stop', {'playerid': video()}) if video() is not None else None
@@ -913,7 +942,12 @@ def many_turns(folder, result, size, clips):
         if not alive():
             raise Died('Kodi died in turn %d' % number)
     out['put_right'] = said(b'Video window put right')
-    result['failed'] = ['black: ' + name for name in out['black']] + ['still: ' + name for name in out['still']]
+    try:
+        result['window'] = window_put_right()
+    except Exception as error:
+        result['window'] = {'right': False, 'error': str(error)}
+    result['failed'] = ([] if result['window']['right'] else ['a wrong video window stayed: %s' % result['window']]) + ['black: ' + name for name in out['black']] + \
+        ['still: ' + name for name in out['still'] if 'crashed' not in name]        # the emulator's own decoder crashes now and then (AND-8)
 
 
 def decoder_dies(open_it, stop):

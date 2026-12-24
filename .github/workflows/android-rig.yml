@@ -20,6 +20,9 @@ on:
         description: "Only the play jobs, and in them only many videos in a row (many_turns)"
         type: boolean
         default: false
+      minutes:
+        description: "How long the many videos go on"
+        default: '14'
 permissions:
   contents: read
   actions: read      # our own Kodi library is another run's artifact
@@ -67,6 +70,7 @@ jobs:
     name: ${{ matrix.name }}
     env:
       ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+      TURNS_MINUTES: ${{ inputs.minutes }}
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd      # avdmanager and the emulator otherwise look in different folders on this runner
     steps:
       - uses: actions/checkout@v4
