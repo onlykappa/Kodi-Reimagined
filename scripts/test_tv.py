@@ -605,6 +605,30 @@ class HiddenLists(unittest.TestCase):
         self.assertIn('Control.HasFocus(50)', [v.text for v in page.find('.//focusedlayout').iter('visible')])
 
 
+class Quit(unittest.TestCase):
+    def test_a_helper_thread_ends_when_kodi_closes(self):
+        import queue
+        import types
+        space, closing = {}, []
+        exec(tv_payload.NEXT, space)
+        jobs = queue.Queue()
+        jobs.put('one')
+        monitor = types.SimpleNamespace(abortRequested=lambda: bool(closing))
+        with mock.patch.dict(sys.modules, xbmc=types.SimpleNamespace(Monitor=lambda: monitor)):
+            self.assertEqual(space['next_job'](jobs), 'one')
+            closing.append(1)
+            with self.assertRaises(SystemExit):
+                space['next_job'](jobs, .01)
+
+
+class LooseArrow(unittest.TestCase):
+    def test_a_back_arrow_lying_loose_on_the_page_goes_with_every_way_to_it(self):
+        page = ('<window><controls><control type="image"><left>87</left><top>55</top><width>88</width><texture>x/chevron-left.png</texture></control>'
+                '<control type="button" id="9001"><left>72</left><top>40</top><width>118</width></control><control type="label"><left>72</left><top>170</top></control>'
+                '<control type="button" id="9003"><left>1488</left><top>40</top><onleft>9001</onleft></control></controls></window>')
+        self.assertEqual([(n.get('type'), n.findtext('onleft')) for n in ET.fromstring(tv_ui.loose_back(page)).iter('control')], [('label', None), ('button', None)])
+
+
 class AppleTV(unittest.TestCase):
     def keys(self, path, kind, name):
         return {(window.tag, key.get('id') or key.tag): key.text for window in ET.parse(path).getroot() for part in window.findall(kind) for key in part

@@ -438,6 +438,24 @@ def no_back(text):
     return ET.tostring(root, encoding='unicode') if arrows else None
 
 
+def loose_back(text):
+    """The same rule for the pages whose arrow lies loose on the page instead of in a group of its own."""
+    root = ET.fromstring(text)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    button = [n for n in root.iter('control') if n.get('id') == '9001'][0]
+    around, left, top = parents[button], number(button, 'left'), number(button, 'top')
+    arrow = [n for n in around.findall('control') if n.get('type') == 'image' and left <= number(n, 'left', -999) < left + 40 and top <= number(n, 'top', -999) < top + 40
+             and number(n, 'width', 999) <= 130]
+    if not any('chevron-left' in (n.findtext('texture') or '') for n in arrow):
+        raise ValueError('The Back arrow moved')
+    for node in arrow + [button]:
+        around.remove(node)
+    for node in root.iter('control'):
+        for way in [w for w in node if w.text == '9001']:
+            node.remove(way)
+    return ET.tostring(root, encoding='unicode')
+
+
 def no_close(text):
     """The X of a film's page did only what Back does, and lay on top of Play and the titles once the page had scrolled."""
     root = ET.fromstring(text)
@@ -650,6 +668,8 @@ def pages(addons):
             root = ET.fromstring(new or text)
             rows_into_view(root)
             new = ET.tostring(root, encoding='unicode')
+        if path.name in ('IOSDebridPick.xml', 'IOSWatchHistory.xml', 'IOSLibraryShow.xml'):
+            new = loose_back(new or text)
         if path.name in ('IOSAddonUpdates.xml', 'Home.xml'):
             root = ET.fromstring(new or text)
             (updates_page if path.name == 'IOSAddonUpdates.xml' else not_a_place)(root)
@@ -697,6 +717,11 @@ SAID = (
     ('This build has no iPhone notifications yet. They need the newer Kodi framework (r8). In-app messages still work.', 'A TV shows messages inside Kodi only.'),
     ('iPhone notifications are off for Kodi. Turn them on in iPhone Settings > Notifications > Kodi, then try again.', 'Messages are off.'),
     ('Test notification: iPhone alerts work.', 'Test message: it works.'), ('iOS took the audio from Kodi (a call or another app)', 'Another app took the audio from Kodi'),
+    ('files on the phone open', 'files on this TV open'), ('or on the phone opens', 'or on this TV opens'), ('stays on the phone.', 'stays on this TV.'), ('So the phone does not', 'So this TV does not'),
+    (' is still being tested on the phone.', ' is still being tested.'), ('The original stays for the phone and older TVs.', 'The original stays for older TVs.'), ("'Watching on a TV'", "'Watching on another TV'"),
+    ('uses only what is on the phone', 'uses only what is on this TV'), ('crests on the phone', 'crests on this TV'), ('then off the phone', 'then off this TV'), ('reaches the phone slower', 'reaches this TV slower'), ('the phone spent %.1f s', 'this TV spent %.1f s'), ('nothing kept on the phone', 'nothing kept on this TV'),
+    ('Duplicate removed from the phone', 'Duplicate removed from this TV'), ('re-encoded on the phone;', 're-encoded on this TV;'), ('Straight to Google Drive, not the phone', 'Straight to Google Drive, not this TV'),
+    ('removed from the phone instead', 'removed from this TV instead'), ('Keep Kodi open and the phone plugged in;', 'Keep Kodi open;'),
     ('=== Kodi iOS support log ===', '=== Kodi Reimagined for TV support log ==='), ('Kodi on your iPhone is the server', 'Kodi on this TV is the server'),
     ('Ready on iPhone and Apple TV', 'Ready on this TV'), ('Plays on iPhone already · TV after this', 'Plays on this TV already'), ('it still plays on this iPhone', 'it still plays on this TV'),
     ("'iPhone); Library status", "'TV); Library status"), ('iPhone navigation / recovery', 'Navigation / recovery'),
@@ -710,7 +735,7 @@ SAID = (
     ("notification('Kodi iOS'", "notification('Kodi'"), ("'info':'Kodi iOS'", "'info':'Kodi'"), ("item.get('kind'),'Kodi iOS')", "item.get('kind'),'Kodi')"), ("or 'Kodi iOS'", "or 'Kodi'"),
     ("APP = 'Kodi iOS'", "APP = 'Kodi Reimagined'"), ('Notification(Kodi iOS,', 'Notification(Kodi,'),
 )
-PHONE = re.compile(r'\biPhones?\b|\bAirDrop\b|\bFiles app\b|\bthis computer\b|\bCtrl\b|\bthe PC\b|\bThe PC\b|\b[Tt]ap (?:to|a|the|for)\b|\bswipe (?:up|down|left|right)\b')
+PHONE = re.compile(r'\biPhones?\b|\b(?:on|off|from|and|reaches) the phone\b|\bAirDrop\b|\bFiles app\b|\bthis computer\b|\bCtrl\b|\bthe PC\b|\bThe PC\b|\b[Tt]ap (?:to|a|the|for)\b|\bswipe (?:up|down|left|right)\b')
 # Sending a video from here to another TV needs the PC's helper, which a TV has not got; the capability notes are for us and on no page.
 NOT_SHOWN = {'cast.py', 'navigation.py', 'library_tools.py', 'airplay_helper.py', 'playontv_ui.py', 'capabilities.py', 'gesture_note.py', 'notice_help.py', 'notices.py', 'vpn_check.py', 'service.py'}
 NOT_ON_A_TV = {'cast.py', 'navigation.py'}      # AirPlay from an iPhone; the iPhone's touch keymap

@@ -86,6 +86,21 @@ def verdict(pages):
     return wrong
 
 
+def leave(seconds=40):
+    """Quit, as on the exit page. Seconds until Kodi is no longer the app on the screen, or None: it hung."""
+    began = time.monotonic()
+    try:
+        tv_walk.builtins('Quit')
+    except Exception:           # it may be gone before it answers
+        pass
+    while time.monotonic() - began < seconds:
+        top = rig.adb('shell', 'dumpsys', 'activity', 'activities', check=False)
+        line = [l for l in top.splitlines() if b'ResumedActivity' in l]
+        if line and not any(rig.PACKAGE.encode() in l for l in line):
+            return round(time.monotonic() - began, 1)
+        time.sleep(1)
+
+
 def walk(abi, app, names, clips=None):
     folder = rig.HOME / 'evidence'
     folder.mkdir(parents=True, exist_ok=True)
@@ -166,6 +181,13 @@ def walk(abi, app, names, clips=None):
         except Exception:
             pass
     text = log()
+    if result['passed']:
+        result['quit_seconds'] = leave()
+        result['kodi_still_running'] = rig.alive()
+        if result['quit_seconds'] is None:
+            result['passed'] = False
+            result['wrong'].append('Quit: Kodi did not leave the screen')
+            rig.shot(folder, 'quit.png')
     (folder / 'kodi.log').write_bytes(text)
     (folder / 'logcat.txt').write_bytes(rig.adb('logcat', '-b', 'all', '-d', check=False))
     result['problems'] = rig.problems(text)

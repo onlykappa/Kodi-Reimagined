@@ -51,6 +51,7 @@ PROFILE = """    try:
     try:
         import live_steady
         relay = live_steady.run(xbmcgui, lambda text: xbmc.log(text, xbmc.LOGINFO), xbmcvfs.translatePath('special://temp/'))
+        threading.Thread(target=lambda: monitor.waitForAbort() and relay.close(), name='kodi-tv-live-end', daemon=True).start()
     except Exception as error:
         xbmc.log('Kodi TV: live channels play without the ad relay: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
     try:
@@ -82,6 +83,35 @@ def place(path, here=__file__):
     os.makedirs(folder, exist_ok=True)
     return os.path.join(folder, hashlib.sha256(os.path.abspath(str(path)).encode('utf-8')).hexdigest()[:24] + '.lock')
 '''
+
+
+# 1.1's helper threads wait for their next job for ever, and Kodi does not end before every thread of a script has: Quit left Kodi standing on a black screen.
+HELPERS = (('migration/windows/service.kodi.windows.bootstrap/startup_loader.py', 'self.jobs.get()'), ('migration/windows/service.kodi.windows.bootstrap/sports_measure.py', 'self.jobs.get()'),
+           ('migration/bundled-bootstrap/resources/lib/drive_cache.py', 'self.queue.get()'))
+NEXT = '''
+
+def next_job(jobs, seconds=1):
+    """The next job, or the end of this thread once Kodi is closing (added by scripts/tv_payload.py)."""
+    import queue
+    try:
+        import xbmc
+        closing = xbmc.Monitor().abortRequested
+    except ImportError:
+        closing = lambda: False
+    while not closing():
+        try:
+            return jobs.get(timeout=seconds)
+        except queue.Empty:
+            pass
+    raise SystemExit
+'''
+
+
+def helpers(target):
+    for name, call in HELPERS:
+        path = target / name
+        text = once(path.read_text(encoding='utf-8'), call, 'next_job(%s)' % call[:-len('.get()')], path.name)
+        path.write_text(text.rstrip('\n') + '\n' + NEXT, encoding='utf-8', newline='')
 
 
 def once(text, old, new, where):
@@ -127,6 +157,7 @@ def tv_copy(source, target):
         if new != text:
             path.write_text(new, encoding='utf-8', newline='')
     locks(target / 'migration/bundled-bootstrap/resources/lib')
+    helpers(target)
     path = target / 'migration/windows/ui/onboarding.py'
     path.write_text(once(path.read_text(encoding='utf-8'), 'A P2P VPN works too; sources start a little slower. Windows may ask to let Kodi use the network. Choose Allow.',
                          'Live TV and Sports work without one.', path.name), encoding='utf-8', newline='')
