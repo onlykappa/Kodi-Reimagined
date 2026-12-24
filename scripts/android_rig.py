@@ -736,6 +736,7 @@ def said(words):
     return adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False).count(words)
 
 
+LOGVIDEO, LOGAVTIMING, TURNS_MINUTES = 1 << 15, 1 << 18, 14      # the first two: Kodi's xbmc/commons/ilog.h
 BUILT, HEARD = b'Kodi iOS live: page built', b': playlist read in'
 APART = b'large audio sync error'
 
@@ -871,6 +872,48 @@ def live_hiccup(folder, stop):
     finally:
         rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': False})
     return out
+
+
+def many_turns(folder, result, size, clips):
+    """One video after the other, each of which turns the screen: does the picture always come? (AND-9: it did not once in some sixty channels.) With
+    Kodi's detailed video log. It ends early after three black ones: their logs are what it is for."""
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Clips, directory=str(clips)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb('reverse', 'tcp:8099', 'tcp:%d' % server.server_port)
+    for name, value in (('debug.showloginfo', True), ('debug.extralogging', True), ('debug.setextraloglevel', [LOGVIDEO, LOGAVTIMING])):
+        rpc('Settings.SetSettingValue', {'setting': name, 'value': value})
+    out, began = result.setdefault('turns', {'shown': 0, 'black': [], 'still': []}), time.monotonic()
+    result['failed'] = []
+    while time.monotonic() - began < TURNS_MINUTES * 60 and len(out['black']) < 3:
+        number = out['shown'] + len(out['black']) + len(out['still'])
+        source = ('live/t%d-99-0.m3u8' % number, 'ad/channel.m3u8', 'h264.mp4')[number % 3]
+        builtins('PlayMedia(http://127.0.0.1:8099/%s)' % source)
+
+        def running():
+            if video() is None or seconds_in(video()) < 1:
+                raise RuntimeError('not yet')
+        wait(running, 60, 'video %d' % number)
+        time.sleep(4)
+        first = look()
+        time.sleep(1.5)
+        second = look()
+        if first[1] and second[1]:
+            time.sleep(8)               # it may only be late
+            second = look()
+            name = '%d %s%s' % (number, source, ' (came late)' if not second[1] else '')
+            out['black'].append(name)
+            shot(folder, 'black-%d.png' % number)
+            print('black:', name, flush=True)
+        elif first[0] == second[0]:
+            out['still'].append('%d %s' % (number, source))
+        else:
+            out['shown'] += 1
+        rpc('Player.Stop', {'playerid': video()}) if video() is not None else None
+        time.sleep(3)
+        if not alive():
+            raise Died('Kodi died in turn %d' % number)
+    out['put_right'] = said(b'Video window put right')
+    result['failed'] = ['black: ' + name for name in out['black']] + ['still: ' + name for name in out['still']]
 
 
 def decoder_dies(open_it, stop):
@@ -1025,7 +1068,7 @@ def playback(folder, result, size, clips):
             result['failed'].append('the pages stayed sideways after a video')
 
 
-def pages(abi, assets, library=None, clips=None):
+def pages(abi, assets, library=None, clips=None, turns=False):
     """The app's first start, then either its pages (tour) or, with a folder of test videos, playback."""
     folder = HOME / 'evidence'
     folder.mkdir(parents=True, exist_ok=True)
@@ -1074,7 +1117,7 @@ def pages(abi, assets, library=None, clips=None):
             time.sleep(10)
         result['first_lists_seconds'] = round(time.monotonic() - began, 1)
         size = tuple(int(n) for n in re.findall(rb'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
-        (playback if clips else tour)(folder, result, size, *((clips,) if clips else ()))
+        (many_turns if turns else playback if clips else tour)(folder, result, size, *((clips,) if clips else ()))
         rpc('JSONRPC.Ping')
         result['passed'] = not result['failed']
     except Exception as error:
@@ -1142,7 +1185,7 @@ def run(abi, upright_copy, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('fetch', 'portrait', 'run', 'pages', 'play'))
+    parser.add_argument('command', choices=('fetch', 'portrait', 'run', 'pages', 'play', 'turns'))
     parser.add_argument('abi', choices=sorted(SPEC['kodi']['apks']))
     parser.add_argument('--portrait', action='store_true')
     parser.add_argument('--source')
@@ -1154,10 +1197,10 @@ def main():
         if not args.assets:
             parser.error('pages needs --assets')
         return pages(args.abi, args.assets, args.library)
-    if args.command == 'play':
+    if args.command in ('play', 'turns'):
         if not args.assets or not args.clips:
-            parser.error('play needs --assets and --clips')
-        return pages(args.abi, args.assets, args.library, args.clips)
+            parser.error('play and turns need --assets and --clips')
+        return pages(args.abi, args.assets, args.library, args.clips, args.command == 'turns')
     if args.command == 'run':
         if not args.source:
             parser.error('run needs --source')

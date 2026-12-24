@@ -16,31 +16,54 @@ on:
       library_from:
         description: "Control round: a commit whose foundation.json names an older Kodi. Runs beside the normal round."
         default: ''
+      turns:
+        description: "Only the play jobs, and in them only many videos in a row (many_turns)"
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read      # our own Kodi library is another run's artifact
 concurrency:
-  group: android-rig-${{ github.ref }}-${{ inputs.library_from }}
+  group: android-rig-${{ github.ref }}-${{ inputs.library_from }}-${{ inputs.turns }}
   cancel-in-progress: true
 jobs:
+  jobs:
+    runs-on: ubuntu-latest
+    outputs: {list: '${{ steps.list.outputs.list }}'}
+    steps:
+      # No landscape job: stock Kodi crashes when the turn to landscape interrupts its first unpacking (docs/ANDROID-RIG.md), and the app is portrait.
+      - id: list
+        env:
+          TURNS: ${{ inputs.turns }}
+          LIST: |
+            [
+            {"name": "android11-portrait", "api": 30, "image": "x86", "abi": "x86", "command": "run", "flags": "--portrait --source base"},
+            {"name": "android14-arm64-portrait", "api": 34, "image": "x86_64", "abi": "arm64-v8a", "command": "run", "flags": "--portrait --source base"},
+            {"name": "android11-pages", "api": 30, "image": "x86", "abi": "x86", "command": "pages", "flags": "--assets payload/assets"},
+            {"name": "android14-arm64-pages", "api": 34, "image": "x86_64", "abi": "arm64-v8a", "command": "pages", "flags": "--assets payload/assets"},
+            {"name": "android11-play", "api": 30, "image": "x86", "abi": "x86", "command": "play", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android14-arm64-play", "api": 34, "image": "x86_64", "abi": "arm64-v8a", "command": "play", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android16-arm64-play", "api": 36, "image": "x86_64", "abi": "arm64-v8a", "command": "play", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android12-arm64-pages", "api": 31, "image": "x86_64", "abi": "arm64-v8a", "command": "pages", "flags": "--assets payload/assets"},
+            {"name": "android12-arm64-play", "api": 31, "image": "x86_64", "abi": "arm64-v8a", "command": "play", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android16-arm64-pages", "api": 36, "image": "x86_64", "abi": "arm64-v8a", "command": "pages", "flags": "--assets payload/assets"}
+            ]
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os
+          jobs = json.loads(os.environ['LIST'])
+          if os.environ['TURNS'] == 'true':
+              jobs = [{**job, 'name': job['name'].replace('play', 'turns'), 'command': 'turns'} for job in jobs if job['command'] == 'play']
+          print('list=' + json.dumps(jobs))
+          EOF
   emulator:
+    needs: jobs
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # No landscape job: stock Kodi crashes when the turn to landscape interrupts its first unpacking (docs/ANDROID-RIG.md), and the app is portrait.
-          - {name: android11-portrait, api: 30, image: x86, abi: x86, command: run, flags: '--portrait --source base'}
-          - {name: android14-arm64-portrait, api: 34, image: x86_64, abi: arm64-v8a, command: run, flags: '--portrait --source base'}
-          - {name: android11-pages, api: 30, image: x86, abi: x86, command: pages, flags: '--assets payload/assets'}
-          - {name: android14-arm64-pages, api: 34, image: x86_64, abi: arm64-v8a, command: pages, flags: '--assets payload/assets'}
-          - {name: android11-play, api: 30, image: x86, abi: x86, command: play, flags: '--assets payload/assets --clips clips'}
-          - {name: android14-arm64-play, api: 34, image: x86_64, abi: arm64-v8a, command: play, flags: '--assets payload/assets --clips clips'}
-          - {name: android16-arm64-play, api: 36, image: x86_64, abi: arm64-v8a, command: play, flags: '--assets payload/assets --clips clips'}
-          - {name: android12-arm64-pages, api: 31, image: x86_64, abi: arm64-v8a, command: pages, flags: '--assets payload/assets'}
-          - {name: android12-arm64-play, api: 31, image: x86_64, abi: arm64-v8a, command: play, flags: '--assets payload/assets --clips clips'}
-          - {name: android16-arm64-pages, api: 36, image: x86_64, abi: arm64-v8a, command: pages, flags: '--assets payload/assets'}
+        include: ${{ fromJSON(needs.jobs.outputs.list) }}
     name: ${{ matrix.name }}
     env:
       ANDROID_RIG_HOME: ${{ github.workspace }}/rig
@@ -90,7 +113,7 @@ jobs:
       - if: steps.own.outputs.sha != ''
         run: echo "${{ steps.own.outputs.sha }}  own/libkodi.so" | sha256sum -c -
       - name: Test videos (made here, nobody's film)
-        if: matrix.command == 'play'
+        if: matrix.command == 'play' || matrix.command == 'turns'
         timeout-minutes: 10             # stood still for 22 minutes once (run 51534720593)
         run: |
           for try in 1 2 3; do sudo timeout -k 10 120 sh -c 'apt-get update -qq && apt-get install -y -qq ffmpeg > /dev/null' && break; done
