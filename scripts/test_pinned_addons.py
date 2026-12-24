@@ -58,7 +58,7 @@ class BlockUpdates(unittest.TestCase):
             self.assertEqual(pa.addons_database(t), db)
             self.assertEqual(sorted(pa.block_updates(db)), sorted(pa.PATCHED))
             self.assertEqual(pa.block_updates(db), [])
-            rows = sqlite3.connect(db).execute('SELECT addonID, updateRule FROM update_rules').fetchall()
+            c = sqlite3.connect(db);rows = c.execute('SELECT addonID, updateRule FROM update_rules').fetchall();c.close()   # left open, Windows cannot delete the folder
             self.assertEqual(sorted(rows), sorted((a, 1) for a in pa.PATCHED))
 
     def test_the_service_runs_the_guard_and_survives_an_unpatched_clouddrive(self):

@@ -38,6 +38,21 @@ def closure(addons, roots):
     return found
 
 
+PADS = 'peripheral.joystick/resources/buttonmaps/xml/directinput'
+PS4_NEW, PS4_FIRST = 'Wireless_Controller_v054C_p09CC_14b_1h_6a.xml', 'Wireless_Controller_v054C_p05C4_14b_1h_6a.xml'
+
+
+def first_ps4_pad(addons):
+    """Kodi knows the later PlayStation 4 controller (054C:09CC) over DirectInput, not the first one (054C:05C4), which reports the same buttons in the same order: the same map
+    under its own number. Kodi's own maps stay as they are. The PlayStation 5 one is not here: how many buttons it reports has to be read from a real one."""
+    folder = addons / PADS
+    if not folder.is_dir() or (folder / PS4_FIRST).exists():return False
+    text = (folder / PS4_NEW).read_bytes()
+    if text.count(b'"09CC"') != 1:raise ValueError('The PlayStation 4 map of peripheral.joystick changed')
+    (folder / PS4_FIRST).write_bytes(text.replace(b'"09CC"', b'"05C4"'))
+    return True
+
+
 def save_official(manifest, addons, shipped):
     """Kodi's own list of add-ons, before ours go into it, for My add-ons (addons_data.py). Every video add-on and repository we ship must be listed there:
     in beta 3 all of them were hidden and the page said 0."""
@@ -91,6 +106,7 @@ def _stage(install, source):
     # Register before Kodi scans add-ons or constructs its first interface.
     path = install / 'system/addon-manifest.xml'
     tree = ET.parse(path)
+    first_ps4_pad(addons)
     save_official(tree.getroot(), addons, [p.name for p in source.iterdir() if (p / 'addon.xml').is_file()])
     for node in list(tree.getroot()):
         if node.text in required:tree.getroot().remove(node)

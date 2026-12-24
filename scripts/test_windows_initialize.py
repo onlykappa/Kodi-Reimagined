@@ -146,6 +146,20 @@ class Startup(unittest.TestCase):
         listed = [a['id'] for a in page.addons(kodi, page.system_from_kodi())]
         self.assertEqual(sorted(listed), sorted(shown + ['repository.xbmc.org', win.SKIN]))
 
+    def test_the_first_ps4_controller_gets_the_map_of_the_later_one(self):
+        folder = self.base / 'add-ons' / win.PADS
+        self.assertFalse(win.first_ps4_pad(self.base / 'add-ons'))
+        folder.mkdir(parents=True)
+        later = b'<buttonmap><device name="Wireless Controller" provider="directinput" vid="054C" pid="09CC" buttoncount="14" hatcount="1" axiscount="6"/></buttonmap>'
+        (folder / win.PS4_NEW).write_bytes(later)
+        self.assertTrue(win.first_ps4_pad(self.base / 'add-ons'))
+        self.assertEqual((folder / win.PS4_FIRST).read_bytes(), later.replace(b'09CC', b'05C4'))
+        self.assertEqual((folder / win.PS4_NEW).read_bytes(), later)
+        (folder / win.PS4_FIRST).write_bytes(b'Kodi has one now')
+        self.assertFalse(win.first_ps4_pad(self.base / 'add-ons'))
+        (folder / win.PS4_FIRST).unlink();(folder / win.PS4_NEW).write_bytes(b'<other/>')
+        with self.assertRaises(ValueError):win.first_ps4_pad(self.base / 'add-ons')
+
     def test_a_package_whose_add_ons_would_not_be_listed_is_not_built(self):
         (self.source / 'plugin.video.pov').mkdir()
         (self.source / 'plugin.video.pov/addon.xml').write_text('<addon id="plugin.video.pov" version="1.0.0"/>')
