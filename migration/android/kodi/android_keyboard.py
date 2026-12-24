@@ -204,7 +204,7 @@ void Open(JNIEnv* env, Screen& screen, const std::string& heading, const std::st
   const jni::CJNIMainActivity* app = jni::CJNIMainActivity::GetAppInstance();
   if (!app)
     return;
-  const jobject activity = app->get_raw(); // a dialog needs the app's screen, not just the app
+  const jobject activity = app->CJNIContext::get_raw(); // a dialog needs the app's screen, not just the app
   jobject builder = java.New(BUILDER, "(Landroid/content/Context;I)V", activity, look);
   jobject context = java.Ask(builder, BUILDER, "getContext", "()Landroid/content/Context;");
   jobject field = java.New("android/widget/EditText", "(Landroid/content/Context;)V", context);
