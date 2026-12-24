@@ -316,7 +316,9 @@ def info_xml(original='', outside=True):
     dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', 'D9000000',
                   '<visible>%s + [%s]</visible>' % (MOVIE, below))
     poster += dim + (outside_art() if outside else '')
-    close = p.circle_button(9001, LEFT, 26, 72, 'xmark.png', 'Close', (outside_first().replace('onup', 'ondown') if outside else '') + '<ondown condition="String.IsEqual(ListItem.DBType,tvshow)">9010</ondown><ondown>8</ondown>').replace('p_btn', 'wd_button')
+    # An add-on's own item has neither Play (8) nor Episodes (9010): the page starts on the one main button it has, and Down from Close goes there.
+    outside_start = ''.join('<onfocus condition="%s">SetFocus(%d)</onfocus>' % (p.e('%s + %s' % (OUT, SHOWN[i])), i) for i in (PLAY_OUT, EPISODES_OUT, OPEN_OUT)) if outside else ''
+    close = p.circle_button(9001, LEFT, 26, 72, 'xmark.png', 'Close', (outside_first().replace('onup', 'ondown') if outside else '') + '<ondown condition="%s">9010</ondown><ondown>8</ondown>' % p.e(own('String.IsEqual(ListItem.DBType,tvshow)'))).replace('p_btn', 'wd_button')
     close = keys(close, 9001)
     # One vertical list: a long title or plot pushes the controls below it down instead of overlapping them, and the
     # whole column scrolls with the wheel. Kodi sizes a textbox with <height>auto</height>.
@@ -333,7 +335,8 @@ def info_xml(original='', outside=True):
     play = home.button(8, 0, 0, 240, 'Play', 'PlayMedia($ESCINFO[ListItem.FileNameAndPath])', True,
                        # A movie's hidden show rows can hold items too, and Kodi takes the first Down that fits: Down did nothing (2026-12-24). Episodes and seasons only.
                        up + first.replace('condition="', 'condition="%s + ' % NOT_MOVIE) + movie_first +
-                       '<onfocus condition="String.IsEqual(ListItem.DBType,tvshow)">SetFocus(9010)</onfocus>', glyph=p.MEDIA + 'play.png')
+                       '<onfocus condition="%s">SetFocus(9010)</onfocus>' % p.e(own('String.IsEqual(ListItem.DBType,tvshow)')) +
+                       outside_start, glyph=p.MEDIA + 'play.png')
     # The buttons beside Play do what the right-click menu's rows do: Download (the bundled download script, the menu's own row), Queue and Mark as watched
     # (Kodi's own actions on the item), and More, which is that menu itself (Add to library, Add to favourites, Choose source, Select player and the rest).
     movie_only = '<visible>%s</visible>' % MOVIE
