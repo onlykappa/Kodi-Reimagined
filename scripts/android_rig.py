@@ -475,25 +475,35 @@ def tap(size, x, y):
     adb('shell', 'input', 'tap', *(str(round(part * side)) for part, side in zip((x, y), size)))
 
 
+def said(words):
+    """How often Kodi's log has these words by now."""
+    return adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False).count(words)
+
+
+BUILT, HEARD = b'Kodi iOS live: page built', b': playlist read in'
+
+
 def tap_channel(size, card, taps):
-    """A tap closes the channel list at once. Android 11 used the first touch after a video to bring its buttons back (run 51481708471), so a list that is
-    still there is tapped again, and the number of taps is kept. Returns when the tap that worked was made."""
-    page = rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id']
+    """The app writes a line about a second after a tap that reached it (HEARD); only without one is the channel tapped again. The first touch after a
+    video can go to Android's buttons instead (Android 11, runs 51481708471 and 51486743403). Whether the list was still on screen, asked before, was no
+    sign: it stays until the channel opens, and taps that had worked were counted as lost. Returns when the tap that worked was made."""
+    before = said(HEARD)
     for number in (1, 2, 3):
         taps.append(number)
         asked = time.monotonic()
         tap(size, *card)
-        while time.monotonic() < asked + 6:
+        while time.monotonic() < asked + 8:
             time.sleep(.5)
-            if rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id'] != page:
+            if said(HEARD) > before:
                 return asked
     raise RuntimeError('three taps did not open the channel')
 
 
-# Free channels the app offers without any account, opened by a finger's tap: how to reach the list, where its first two channels are.
+# Free channels the app offers without any account, opened by a finger's tap: how to reach the list, seconds for its logos once it is built, where its
+# first two channels are.
 CHANNELS = {
-    'live': (lambda size: builtins('RunScript(%s,live)' % BOOT), 25, [(.25, .61), (.70, .61)]),
-    'sports': (lambda size: tap(size, .30, .459), 25, [(.26, .33), (.71, .33)]),        # from the Sports page: its Live channels row
+    'live': (lambda size: builtins('RunScript(%s,live)' % BOOT), 12, [(.25, .61), (.70, .61)]),
+    'sports': (lambda size: tap(size, .30, .459), 12, [(.26, .33), (.71, .33)]),        # from the Sports page: its Live channels row
 }
 
 
@@ -536,7 +546,12 @@ def playback(folder, result, size, clips):
             if name == 'sports':
                 builtins('RunScript(%s,sports)' % BOOT)
                 time.sleep(30)
+            lists = said(BUILT)
+            asked = time.monotonic()
             reach(size)
+            while said(BUILT) == lists and time.monotonic() < asked + 90:       # the first list fetches the TV guide too: 43 s in run 51486743403
+                time.sleep(1)
+            result.setdefault('list_seconds', {})['%s-%d' % (name, number)] = round(time.monotonic() - asked, 1)
             time.sleep(seconds)
             shot(folder, 'play-%s-list.png' % name)
             taps, key = [], '%s-%d' % (name, number)

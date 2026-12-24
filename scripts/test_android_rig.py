@@ -207,6 +207,18 @@ class Payload(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         rig.played(Path('x'), 'x', 60)
 
+    def test_only_a_tap_the_app_did_not_hear_is_repeated(self):
+        for heard_at, count in ((1, 1), (2, 2), (9, 3)):
+            taps, clock = [], iter(range(0, 1000, 3))
+            with mock.patch.object(rig, 'tap'), mock.patch.object(rig, 'said', lambda words: int(len(taps) >= heard_at)), \
+                    mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
+                if heard_at == 9:
+                    with self.assertRaises(RuntimeError):
+                        rig.tap_channel((1080, 2204), (.5, .5), taps)
+                else:
+                    rig.tap_channel((1080, 2204), (.5, .5), taps)
+            self.assertEqual(len(taps), count)
+
     def test_android_gets_the_iphones_shared_kodi_changes(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('patch_source', rig.ROOT / 'migration/android/kodi/patch_source.py')
