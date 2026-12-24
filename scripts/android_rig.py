@@ -868,10 +868,12 @@ def pinching(folder, stop):
     apart, together = ((.44, .22), (.56, .78)), ((.22, .44), (.78, .56))
     mode = lambda: rpc('Player.GetViewMode')['viewmode'] if video() is not None else 'the video is closed'
 
+    in_front = lambda: rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']
+
     def pinch(what, fingers, wanted):
         adb('shell', pinch_script(screen, *fingers))
         time.sleep(4)
-        found, window = mode(), rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']
+        found, window = mode(), in_front()
         out[what] = found == wanted or 'STILL ' + found
         if window['id'] not in (12005, 12901):      # the video, or its controls on top: a touch taken for something else opens another page
             out[what] = 'STILL not the video in front: %(label)s %(id)s' % window
@@ -890,9 +892,15 @@ def pinching(folder, stop):
         out['next video'] = mode() == 'zoom' or 'STILL ' + mode()
         pinch('together shows all', together, 'normal')
         builtins('ActivateWindow(videoosd)')
-        time.sleep(2)
-        pinch('with the controls', apart, 'zoom')
+        time.sleep(1.5)         # they hide by themselves after some seconds: a picture of them first, and they must still be there as the fingers land
         shot(folder, 'pinch-controls.png')
+        builtins('ActivateWindow(videoosd)')
+        time.sleep(1)
+        before = in_front()
+        pinch('with the controls', apart, 'zoom')
+        if before['id'] != 12901:
+            out['with the controls'] = 'STILL not tested: %(label)s %(id)s was in front' % before
+        shot(folder, 'pinch-controls-after.png')
         builtins('Dialog.Close(videoosd,true)')
         time.sleep(1)
         pinch('one finger still, together', ((.3, .3), (.8, .45)), 'normal')      # a quick one looks like a two-finger swipe, which means Back
