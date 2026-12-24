@@ -77,7 +77,7 @@ class Env:
 
     def install(self, path, info):
         ok = self.results.pop(0) if self.results else True
-        if ok:
+        if ok is True:
             self.done.append(info['id'])
             self.have[info['id']] = (info['version'], True)
         return ok, ''
