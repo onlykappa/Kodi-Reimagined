@@ -311,6 +311,15 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - All eight jobs with our own Kodi passed in run 51626327344. `android11-portrait` failed: it runs the official Kodi, which can open before its files are unpacked.
 - **AND-9 found, open:** one live channel stayed black on Android 16 after its data stood still, and the rig had passed it. It looks at the screen now.
 
+**Test build 4 (2026-12-24):** the owner's first private test app, made in `onlykappa/kodi-reimagined-builds` from commit 94ed435, after the owner's go-ahead for that one build. It has AND-9 and AND-10. The owner's phone results are pending.
+
+**AND-9 and AND-10 repaired (2026-12-24, Kodi build 51641376182; rig evidence).**
+
+- **Black channel (AND-9):** the repaired Kodi showed 193 videos on Android 11, 12, 14 and 16, none black or frozen, and put a wrong video window right on all four (run 51643837443). The old one left the window wrong on 12, 14 and 16 (run 51638839589).
+- **Closing (AND-10):** the repaired Kodi stayed open on all four in the label test (run 51650166279); the old one closed on 12, 14 and 16 (run 51650189826).
+- **Full rounds:** all ten jobs passed in run 51643827113. In run 51647916947 only `android11-portrait` failed, which runs the official Kodi.
+- **Live channels:** in run 51643827113 three channels stumbled on the first try (two in or near an ad break) and the next try played. With both Kodis on the same channels (runs 51647916947 repaired, 51647937856 old) each played 8 of 8 at once. So 3 of 16 first tries for the repaired Kodi and 0 of 8 for the old: too few to rule out a difference, and nothing in the logs points to one. To watch.
+
 ### A6. Matching the iPhone app, and release
 
 - Everything the iPhone has that Android can have: Play on TV instead of AirPlay, in beta 1 (DEC-AND-008).
