@@ -107,12 +107,33 @@ def download(url, part, folder, inspect, minimum='', read=read_https):
     return None
 
 
-def unpack_whole(path, folder, addons, unpack):
+class OldKept(OSError):
+    """An installed add-on could not be put back; its only copy is in .kept, which is left on disk."""
+
+    def __init__(self, kept):
+        OSError.__init__(self, 'the installed add-on could not be put back')
+        self.kept = kept
+
+
+def put_back(old, target, wait=None):
+    """Move the old add-on back, a few times: an antivirus or an open file holds a folder for a moment. True when it is back."""
+    import time
+    for attempt in range(5):
+        try:
+            os.rename(old, target)
+            return True
+        except OSError:
+            (wait or time.sleep)(0.2 * (attempt + 1))
+    return False
+
+
+def unpack_whole(path, folder, addons, unpack, wait=None):
     """Unpack an add-on zip so that it is there completely or not at all: into a temporary folder beside the add-ons folder, then moved into place. An add-on already
     installed stays as it was when anything fails. unpack: zip_install.unpack. The add-on's folder."""
     if not reasonable(path):
         raise ValueError('zip too large')
     staging = tempfile.mkdtemp(prefix='kr-install-', dir=os.path.dirname(os.path.normpath(addons)))
+    keep = False
     try:
         unpacked = unpack(path, folder, os.path.join(staging, 'new'))
         target, old = os.path.join(addons, folder), os.path.join(staging, 'old')
@@ -122,9 +143,11 @@ def unpack_whole(path, folder, addons, unpack):
         try:
             os.rename(unpacked, target)
         except OSError:
-            if had:
-                os.rename(old, target)
+            if had and not put_back(old, target, wait):
+                keep = True      # never delete the last copy
+                raise OldKept(old)
             raise
         return target
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        if not keep:
+            shutil.rmtree(staging, ignore_errors=True)

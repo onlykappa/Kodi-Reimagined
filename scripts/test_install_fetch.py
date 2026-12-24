@@ -122,6 +122,21 @@ class Whole(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(self.addons, PART)), ['old.txt'])
         self.assertEqual(sorted(os.listdir(self.tmp.name)), ['a.zip', 'addons'])
 
+    def test_the_last_copy_is_never_deleted(self):
+        real = os.rename
+        target = os.path.join(self.addons, PART)
+
+        def rename(a, b):
+            if os.path.normpath(b) == os.path.normpath(target):      # neither the new one nor the old one can be moved in
+                raise OSError('held by another program')
+            real(a, b)
+
+        fetch.os.rename = rename
+        self.addCleanup(setattr, fetch.os, 'rename', real)
+        with self.assertRaises(fetch.OldKept) as raised:
+            fetch.unpack_whole(self.zip, PART, self.addons, zip_install.unpack, wait=lambda s: None)
+        self.assertEqual(os.listdir(raised.exception.kept), ['old.txt'])
+
     def test_a_zip_that_grows_huge_is_refused(self):
         limit, fetch.UNPACKED = fetch.UNPACKED, 10
         self.addCleanup(setattr, fetch, 'UNPACKED', limit)

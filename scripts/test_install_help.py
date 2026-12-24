@@ -171,5 +171,41 @@ class SharedRoute(unittest.TestCase):
             self.assertTrue(addons_zip.shared_zip_path(vfs).startswith(where['special://xbmc/addons/']))
 
 
+class OldAddon(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addons = os.path.join(tmp.name, 'addons')
+        self.folder = os.path.join(self.addons, 'a.b')
+        os.makedirs(self.folder)
+        Path(self.folder, 'old.txt').write_text('old')
+        self.root, self.log = tmp.name, []
+
+    def broken(self):      # what the shared route does on a failed update: writes over it, then removes the folder
+        import shutil
+        shutil.rmtree(self.folder)
+        return False, 'no'
+
+    def test_a_failed_update_leaves_the_old_add_on(self):
+        helper.keeping_the_old(self.addons, 'a.b', self.broken, self.log.append)
+        self.assertEqual(os.listdir(self.folder), ['old.txt'])
+        self.assertEqual(os.listdir(self.root), ['addons'])
+
+    def test_the_copy_stays_when_it_cannot_be_put_back(self):
+        import shutil
+        calls = []
+
+        def copy(a, b):
+            calls.append(a)
+            if len(calls) > 1:
+                raise OSError('held')
+            shutil.copytree(a, b)
+
+        helper.keeping_the_old(self.addons, 'a.b', self.broken, self.log.append, copytree=copy)
+        kept = next(n for n in os.listdir(self.root) if n.startswith('kr-old-'))
+        self.assertEqual(os.listdir(os.path.join(self.root, kept, 'a.b')), ['old.txt'])
+        self.assertIn(kept, self.log[0])
+
+
 if __name__ == '__main__':
     unittest.main()

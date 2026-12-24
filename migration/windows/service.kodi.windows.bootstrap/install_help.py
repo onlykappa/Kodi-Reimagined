@@ -145,6 +145,33 @@ def _put(env, path, info, name, added):
     return CLOSED
 
 
+def keeping_the_old(addons, folder, install, log, rmtree=shutil.rmtree, copytree=shutil.copytree):
+    """Run install() for a zip. When the add-on was installed already and the install does not succeed, it is put back as it was: the shared route writes over it
+    and removes the folder on failure. The copy stays on disk, and its path is logged, when it cannot be put back."""
+    target = os.path.join(addons, folder)
+    if not os.path.isdir(target):
+        return install()
+    spare = tempfile.mkdtemp(prefix='kr-old-', dir=os.path.dirname(os.path.normpath(addons)))
+    old = os.path.join(spare, folder)
+    copytree(target, old)
+    done = False
+    try:
+        result = install()
+        done = bool(result[0])
+        return result
+    finally:
+        if not done:
+            try:
+                if os.path.isdir(target):
+                    rmtree(target)
+                copytree(old, target)
+                done = True
+            except OSError:
+                log('the old copy of %s could not be put back; it is kept in %s' % (folder, old))
+        if done:
+            shutil.rmtree(spare, ignore_errors=True)
+
+
 OPENABLE = ('Video add-on', 'Music add-on', 'Picture add-on', 'Program add-on')
 
 
@@ -234,7 +261,11 @@ class Kodi:
                 pass
 
         gui = type('CardGui', (), {'DialogProgress': Bar})
-        ok, reason = self.shared.install(self.xbmc, gui, self.xbmcvfs, path, info)
+        addons = self.xbmcvfs.translatePath('special://home/addons/')
+        ok, reason = keeping_the_old(addons, info['folder'], lambda: self.shared.install(self.xbmc, gui, self.xbmcvfs, path, info),
+                                     lambda words: self.xbmc.log('Kodi Windows install help: %s' % words, self.xbmc.LOGWARNING))
+        if not ok:
+            self.xbmc.executebuiltin('UpdateLocalAddons')
         if self.stopped():
             self.steps = None
         return ok, reason
