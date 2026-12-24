@@ -125,6 +125,15 @@ class Watch(unittest.TestCase):
         self.assertIsNone(watcher.failure(line('something new went wrong'), 'plugin.video.a', now - 10, found['at']))
         self.assertIsNone(watcher.failure(line('starting', level='info'), 'plugin.video.a', now - 10))
 
+    def test_an_install_that_finished_before_the_watcher_began(self):
+        text = line('x').split(' error')[0] + ' info <general>: CAddonMgr::FindAddon: plugin.video.a v3.3.0 installed'
+        env = Env(logs=[text])
+        start = env.now
+        self.assertIsNone(self.go(env))
+        self.assertLess(env.now - start, 5)
+        self.assertEqual(env.did, ['forget'])
+        self.assertFalse(watcher.went_in(text.replace('FindAddon:', 'FindAddons:'), 'plugin.video.a'))
+
     def test_a_newer_press_ends_the_older_watcher(self):
         env = Env()
         env.newer, start = True, env.now

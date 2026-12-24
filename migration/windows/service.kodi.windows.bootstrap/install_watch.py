@@ -73,15 +73,28 @@ def failure(text, ident, since=0, shown=''):
 IN, UNKNOWN = 'in', None
 
 
+def went_in(text, ident, since=0):
+    """Kodi's line for one add-on just installed. A quick install can be over before this script has begun, when the version "before" is already the new one."""
+    wanted = 'FindAddon: %s v' % ident
+    for line in text.splitlines():
+        at = stamp(line)
+        if wanted in line and line.rstrip().endswith(' installed') and at and time.mktime(time.strptime(at[:19], '%Y-%m-%d %H:%M:%S')) >= int(since):
+            return True
+    return False
+
+
 def watch(env, log, ident, before, since=0, shown=''):
     """Wait while Kodi installs. before: the version there now ('' when not installed). The failure, IN (it went in), or UNKNOWN (Kodi closed, or nothing happened)."""
     began = env.clock()
     while env.clock() - began < LIMIT:
         if env.wait(1 if env.clock() - began < 60 else 2) or env.replaced():          # a newer press has its own watcher
             return UNKNOWN
-        found = failure(log.new(), ident, since, shown)
+        text = log.new()
+        found = failure(text, ident, since, shown)
         if found:
             return found
+        if went_in(text, ident, since):
+            return IN
         now = env.version(ident)
         if now and now != before:
             return IN
