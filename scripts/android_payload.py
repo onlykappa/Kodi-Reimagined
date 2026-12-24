@@ -45,8 +45,7 @@ CHANNEL = (
     ('        return path\n    except Exception as err:', '        import android_channel\n        return android_channel.serve(path)\n    except Exception as err:'),
 )
 # Android has its own Back, so the pages draw no back arrow (owner, DEC-AND-003). In 1.1 every page answers the Back key with what its arrow does.
-# The button itself stays, beside the screen: most pages start with it selected. Hidden instead, the first list took the selection and scrolled the
-# page's title away (Skin Settings, Player and System in run 51486743403). The player keeps its arrow.
+# The button itself stays, beside the screen: most pages start with it selected, and Kodi cannot select a hidden one. The player keeps its arrow.
 ARROWS = (
     ('portrait.py', " actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>",
      " if glyph=='chevron-left.png':x=int(x)-3000\n actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>"),

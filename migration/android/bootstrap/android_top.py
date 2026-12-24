@@ -16,6 +16,10 @@ UP = {'IOSAirPlayCheck': 125, 'IOSDownloadProblems': 115, 'IOSHistory': 125, 'IO
       'IOSProvider': 160, 'IOSProviders': 165, 'IOSQueue': 125, 'IOSSection': 175, 'IOSSettingsCategory': 170, 'IOSSkinList': 170,
       'IOSSportsLive': 125, 'IOSTransfers': 125, 'IOSUpscale': 115, 'IOSUpscaleShow': 115, 'IOSFavManage': 115, 'IOSFavPick': 115,
       'IOSFavourites': 175, 'Settings': 180, 'MyVideoNav': 145}
+# These open with the first row of a card selected, before the rows are filled in. Kodi then scrolls until the end of the whole card is in view, and
+# the title goes off the top: by 100 on Skin Settings, Player and System in runs 51486743403 and 51490182240, more on a shorter phone. They open on
+# the arrow instead, which stands beside the screen, as most pages do.
+AT_TOP = ('IOSSection', 'IOSProvider', 'IOSProviders', 'IOSLibraryFreeUp')
 # The name of the page the arrow led to, written beside it: it goes with the arrow.
 BESIDE = ('$INFO[Window().Property(parent)]', '$INFO[Window().Property(back)]')
 
@@ -54,6 +58,8 @@ def page(name, data):
     head, by = text[:text.index('<window')], UP[name]
     root = ET.fromstring(text[len(head):])
     controls = _controls(root)
+    if name in AT_TOP:
+        root.find('defaultcontrol').text = '9001'
     if name == 'Settings':          # its home only: the pages behind it have their name in the arrow's row
         home = 'String.IsEmpty(Window(10004).Property(Settings.Page))'
         chosen = [c for c in controls if c.findtext('visible') == home]

@@ -220,6 +220,9 @@ class Payload(unittest.TestCase):
         root = ET.fromstring(moved[moved.index('<window'):])
         self.assertEqual([c.findtext('top') for c in root.iter('control') if c.findtext('top')], ['0', '36', '35', '147', '277', '205', '1910'])
         self.assertEqual([c.findtext('height') for c in root.iter('control') if c.get('type') == 'panel'], ['1473'])      # it still ends where it did
+        section = text.replace('<controls>', '<defaultcontrol always="true">9601</defaultcontrol><controls>', 1).encode()
+        self.assertIn(b'<defaultcontrol always="true">9001<', android_top.page('IOSSection', section))      # or Kodi scrolls the title away
+        self.assertIn(b'<defaultcontrol always="true">9601<', android_top.page('IOSFavPick', section))
         with tempfile.TemporaryDirectory() as home:
             for name, by in android_top.UP.items():
                 (Path(home) / (name + '.xml')).write_text('' if name == 'Settings' else android_top.MOVED % by)

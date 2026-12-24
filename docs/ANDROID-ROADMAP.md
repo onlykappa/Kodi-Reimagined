@@ -153,7 +153,7 @@ Not compared yet: the approved boards side by side, and the quality picker (boar
 
 **Back arrows removed (DEC-AND-003), run 51486743403, Android 11 and 14:** Back left all 31 pages. The run says "failed" for one, the channel chooser behind Live > Edit: there Back goes to the Live page first, as its arrow did, and the rig did not expect that. Seen in the pictures:
 
-- The titles of Skin Settings, Player and System were scrolled off. Cause: the arrow was hidden, most pages start with it selected, and the first list took the selection instead. Fix: the arrow is kept beside the screen, not hidden. Retest: next `pages` run.
+- The titles of Skin Settings, Player and System were scrolled off. First diagnosis (the hidden arrow lost the selection) was **wrong**: with the arrow kept beside the screen the titles were still off (run 51490182240). Cause: these pages open with the first row of their card selected before the rows are filled, and Kodi scrolls until the end of the whole card (1,960 tall) is in view, 100 units on this screen. Fix: they open on the arrow beside the screen (`AT_TOP` in `android_top.py`). The code is shared, so the iPhone may do the same; not checked. Retest: next `pages` run after 51493682735.
 - An empty strip was left at the top of pages where only the arrow stood. **Decided (owner):** move them up (DEC-AND-006, `android_top.py`). Pictures: next `pages` run.
 - Premiumize cloud says "Signed in" with no account, and two texts overlap in its "Where downloads go" row. Shared 1.1 page, so probably the iPhone too; not checked.
 
