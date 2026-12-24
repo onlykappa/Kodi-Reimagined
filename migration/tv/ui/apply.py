@@ -155,7 +155,11 @@ def outlines(text):
                 top = ident in TOP_ROW and 60 <= height <= 110
                 if width < 40 or height < 30 or not (top or hard_to_see(*selected, rest) or not selected[1]) or shown.get(ident):
                     continue
-                left, top_, shape = number(node, 'left'), number(node, 'top'), selected[1] or 'row_'
+                left, top_, shape = number(node, 'left'), number(node, 'top'), selected[1]
+                if not shape:       # a button without a picture of its own: the one drawn in the same place says how round it is
+                    box = [number(node, side) for side in ('left', 'top', 'width', 'height')]
+                    shape = next((look_of(n, 'texture')[1] for n in parent.findall('control') if n.get('type') == 'image' and
+                                  [number(n, side) for side in ('left', 'top', 'width', 'height')] == box and look_of(n, 'texture')[1].startswith('pill_')), 'row_')
                 if top:
                     shape = 'pill_'
                     if abs(width - height) < 8:         # its hit area is 4 wider than the circle a person sees

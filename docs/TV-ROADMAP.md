@@ -52,7 +52,7 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 | First start (Welcome, Set up Kodi) | All, on the rig and on the emulators | "Windows may ask to let Kodi use the network" | Fixed |
 | Exit menu, More sign-ins, Navigation menu, two tool pages | Not measured | They did not open in the test | Open |
 | On-screen keyboard | All keys; Back closes it | It opened on "done", far from the letters | Fixed: it opens on G. Its heading says "Enter value": open. Voice search: open |
-| Player | Pause, 10 s back and forward, time bar, picture, speed, audio, subtitles, info. Back closes one thing at a time | The controls hid after 3 s, also while moving through them. Up jumped ten minutes. An arrow at the top left. | Fixed, with a clip of my own. Next episode and real streams: not tested |
+| Player | Pause, 10 s back and forward, time bar, picture, speed, audio, subtitles, info. Back closes one thing at a time | The controls hid after 3 s, also while moving through them. Up jumped ten minutes. An arrow at the top left. | Fixed, with a clip of my own. The next-episode and "Still watching?" cards work by remote (the app's own cards, opened over that clip). Free live channels open, play and lead back. Not tested: a real next episode, and debrid streams, which need an account |
 
 "Check by hand" is meant literally: the walker has reported things as unreachable before that could be reached (see Failures).
 
@@ -163,6 +163,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Channels with a short address (Plex, Samsung) went past the relay | It looked for ".m3u8" in the address. It now takes every live address, and sends Kodi on to the address itself when no playlist answers |
 | 2026-12-24 | Back from a channel led to "For you" at the top of Live, whatever tab you came from | The page always opened on its first tab. It now returns to the tab and the channel. The outline of a channel also went round its name; it now fits the card, white as on every picture |
 | 2026-12-24 | The desktop rig froze every video after 8 s, also without adverts | It had no sound device, so Kodi's sound never drained. It has a silent one now. Video results from before that do not count |
+| 2026-12-24 | The small next-episode card (shown while the player's controls are up) had nothing selected, and Cancel could not be reached | The watcher waited 4 s for a row to fill, of the card's 20 s. It now switches at once there. Outlines round buttons on seven pages had square corners; now round |
 
 ## Sources
 

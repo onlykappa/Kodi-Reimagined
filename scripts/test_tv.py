@@ -151,6 +151,13 @@ class Pages(unittest.TestCase):
                          ('checked only when you tap Check.', 'checked only when you select Check.'), ('extra tap ignored', 'extra tap ignored')):
             self.assertEqual(tv_ui.reword(old), new)
 
+    def test_a_button_drawn_by_a_round_picture_gets_a_round_outline(self):
+        box = '<left>80</left><top>310</top><width>840</width><height>112</height>'
+        page = ('<window><controls><control type="image">%s<texture>x/pill_112.png</texture></control><control type="button" id="9911">%s<texturefocus /></control>'
+                '<control type="button" id="9912"><left>0</left><top>0</top><width>840</width><height>112</height><texturefocus /></control></controls></window>') % (box, box)
+        drawn = [n.findtext('texture') for n in ET.fromstring(tv_ui.outlines(page)).iter('control') if 'tv_ring' in (n.findtext('texture') or '')]
+        self.assertEqual([name.rsplit('/', 1)[-1] for name in drawn], ['tv_ring_48.png', 'tv_ring_20.png'])
+
     def test_a_changed_base_stops_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'a.py'
@@ -221,7 +228,7 @@ class ComingBack(unittest.TestCase):
                 return kodi.now is None
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'tv_focus.json'
-            path.write_text(json.dumps({'Home.xml': [[101, ''], [5004, 'filled']]}))
+            path.write_text(json.dumps({'Home.xml': [[101, ''], [5004, 'filled']], 'IOSUpNext.xml': [[9903, ''], [9901, 'filled']]}))
             tv_focus.run(kodi, Monitor(), lambda text: None, path)
         return done
 
@@ -240,6 +247,10 @@ class ComingBack(unittest.TestCase):
 
     def test_it_does_not_wait_for_ever(self):
         self.assertEqual(self.watch([('5004', True)] + [('', False)] * 16), ['SetFocus(101)'])
+
+    def test_the_next_episode_card_does_not_wait(self):
+        """Its two forms have other buttons; waiting for a row that never comes left it without a selection for 4 of its 20 seconds."""
+        self.assertEqual(self.watch([('9901', True, 0, 'IOSUpNext.xml')] + [('9901', False, 0, 'IOSUpNext.xml')] * 2), ['SetFocus(9903)'])
 
     def test_a_new_page_gets_its_first_place(self):
         self.assertEqual(self.watch([('', True)] * 2), ['SetFocus(101)'])

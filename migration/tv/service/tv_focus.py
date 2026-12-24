@@ -6,6 +6,7 @@ from pathlib import Path
 
 EVERY = 0.25
 PATIENCE = 2        # looks in a row before stepping in: a page that is still being filled gets its own chance first
+AT_ONCE = ('IOSUpNext.xml',)      # no rows to wait for, and there for seconds only: its buttons are others while the player's controls are up
 RETURN = 16         # looks to wait for the row that was selected before the page was left
 
 
@@ -66,7 +67,7 @@ def run(xbmc, monitor, log, path=None):
         again = back(before[0], places, xbmc.getCondVisibility)
         if again:
             target = int(before[0])
-        elif again is False and seen < RETURN:
+        elif again is False and seen < RETURN and page not in AT_ONCE:
             continue
         if seen >= PATIENCE:
             if again:
