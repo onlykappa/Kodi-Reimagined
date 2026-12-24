@@ -421,6 +421,7 @@ def look(addons):
     words(addons)
     wide_names(addons)
     typing(addons)
+    sign_in(addons)
     arrows.pages(addons)
     player(addons)
 
@@ -470,6 +471,45 @@ def typing(addons):
         if old not in text:
             raise ValueError(name + ' changed: check typing with a remote')
         (skin / name).write_text(text.replace(old, new), encoding='utf-8', newline='')
+
+
+def sign_in(addons):
+    """TV-08: a TV has no browser and no clipboard. The code on the screen is typed on a phone or a computer, so "Open link" and "Copy code" go, what is below them
+    moves up, and the words say so."""
+    words = 'Type this code on your phone or computer. This page closes by itself when you are signed in.'
+    for path in sorted((addons / 'skin.arctic.fuse.3/1080i').glob('IOSSignIn*.xml')):
+        root = ET.fromstring(path.read_text(encoding='utf-8'))
+        parents = {child: parent for parent in root.iter() for child in parent}
+        gone = [n for n in root.iter('control') if n.get('type') == 'button' and any(w in (n.findtext('label') or '') for w in ('Open link', 'Copy code'))]
+        cancel = [n for n in root.iter('control') if n.get('type') == 'button' and 'Cancel' in (n.findtext('label') or '')]
+        foot = [n for n in root.iter('control') if n.get('type') == 'label' and 'browser' in (n.findtext('label') or '')]
+        if not gone or len(cancel) != 1 or not foot:
+            raise ValueError(path.name + ' changed: check signing in on a TV')
+        ids = {n.get('id') for n in gone}
+        first, moved = min(number(n, 'top') for n in gone), 0
+        for node in gone:
+            moved += 92        # a button and the space below it
+            for hidden in node.findall('visible'):
+                node.remove(hidden)
+            ET.SubElement(node, 'visible').text = 'false'
+        card = parents[gone[0]]
+        for node in card.findall('control'):
+            if node not in gone and number(node, 'top') > first:
+                node.find('top').text = '%d' % (number(node, 'top') - moved)
+        card.find('height').text = '%d' % (number(card, 'height') - moved)
+        for node in card.findall('control'):       # the card itself is drawn as a picture of the card's size
+            if node.get('type') == 'image' and number(node, 'height') > 600:
+                node.find('height').text = '%d' % (number(node, 'height') - moved)
+        for node in foot:
+            node.find('label').text = words
+        start = root.find('defaultcontrol')
+        if start.text in ids:
+            start.text = cancel[0].get('id')
+        for node in root.iter('control'):
+            for way in ('onup', 'ondown'):
+                for step in [s for s in node.findall(way) if s.text in ids]:
+                    node.remove(step)
+        path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
 
 
 def wide_names(addons):

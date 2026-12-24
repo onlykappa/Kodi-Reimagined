@@ -46,7 +46,7 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 | Settings sections (Player, System, skin settings), How it works | All | Faint selection. A gap at the top where the Back arrow was | Selection fixed; gap open |
 | Kodi's own settings | All | None found | Fine |
 | Files, add-ons, system information, event log | All. Add-ons needs two Backs, one per level | Faint selection | Fixed, re-test |
-| Accounts, sign-in pages, profiles, playlist, watch history | All | Faint selection on the sign-in pages. They tell people to use "your browser" | Selection fixed; signing in with a code on the phone is open |
+| Accounts, sign-in pages, profiles, playlist, watch history | All | "Open link" opened a browser a TV has not got | Fixed: the card shows the code to type on a phone or computer. AllDebrid and TorBox gave a code; nobody signed in. A picture to scan (QR) instead of typing: open |
 | Drive accounts, AI Upscale, Add-on Updates, Customise rows, Favourites import | All, since the fix | **Dead ends.** The phone's rows had no Up or Down, so the remote was stuck on the first one | Fixed: missing directions are worked out from where things are on the page |
 | Favourites (empty), AI Upscale, Drive accounts, file browser, change log | Back works | Nothing selected when the page opens, or a hidden button | Fixed: something on the screen is always selected. The file browser and change log are to be re-tested |
 | First start (Welcome, Set up Kodi) | All, on the rig and on the emulators | "Windows may ask to let Kodi use the network" | Fixed |
@@ -142,6 +142,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Run 51513093713, Android TV 14: "Kodi Windows initialization failed: OSError at file_lock.py" | **A real fault.** Android 14 refuses file locks in the shared storage where Kodi keeps its data, so the background workers never started. Lock files now live in the app's own storage. The next run has to show it |
 | 2026-12-24 | Found by reading: the search for sports sources would crash on a TV | My switch to the wide pages also chose a Windows-only lock. Fixed; not yet tried with a real game |
 | 2026-12-24 | Run 51515100635, Android TV 14: the emulator refused the test computer | It booted before the computer had made its key. The key now comes first |
+| 2026-12-24 | Run 51517893758: the app was not built | I had saved the list of starting places in a folder that is only made later, and had not run the full build before pushing. Fixed; the full build now comes before every push |
 | 2026-12-24 | My outline showed on several rows at once | Kodi draws a row's last place as selected even when you are elsewhere. The outline now asks whether the row is in use |
 | 2026-12-24 | Desktop Kodi crashed about every second start on a fresh profile, with and without the TV changes | In Kodi's clean-up after a script, with this computer's Python 3.13. Android's Kodi has 3.11. The rig was rebuilt with 3.11 and has not crashed since |
 

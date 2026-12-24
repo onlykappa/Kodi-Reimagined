@@ -19,7 +19,7 @@ def lost(current, places, on_screen):
 
 
 def run(xbmc, monitor, log, path=None):
-    pages = json.loads((path or Path(__file__).with_name('tv_focus.json')).read_text(encoding='utf-8'))
+    pages = json.loads((path or Path(__file__).resolve().parents[1] / 'service.kodi.ios.bootstrap/tv_focus.json').read_text(encoding='utf-8'))
     seen, told = 0, set()
     while not monitor.waitForAbort(EVERY):
         page = xbmc.getInfoLabel('Window.Property(xmlfile)').replace('\\', '/').rsplit('/', 1)[-1]

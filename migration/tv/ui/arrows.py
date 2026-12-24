@@ -112,5 +112,5 @@ def pages(addons):
             path.write_text(text, encoding='utf-8', newline='')
         if first:
             starts[path.name] = first
-    (addons / 'service.kodi.windows.bootstrap/tv_focus.json').write_text(json.dumps(starts), encoding='utf-8')
+    (addons / 'service.kodi.ios.bootstrap/tv_focus.json').write_text(json.dumps(starts), encoding='utf-8')
     return len(starts)
