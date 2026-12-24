@@ -38,6 +38,8 @@ SKIN = 'addons/skin.arctic.fuse.3'
 OURS = ROOT / 'migration/tv/apple'
 # What the two ready-made files were made from. When it changes: start the app once from a folder it can write to, copy the two files, and put the new sum here.
 READY = '463b96574bdc1f41cd81db68a848aa6f323300a3cd4741d3e2dead579013cfc1'
+# Kodi's own 3D screensavers and two small games: nothing of ours uses them, each part has to be signed, and with them the file is too large to be sent (over 500 MiB).
+EXTRAS = ('screensaver.rsxs.*', 'screensaver.shadertoy', 'game.libretro.mrboom', 'game.libretro.2048')
 
 
 def made_from(skin):
@@ -102,6 +104,12 @@ def dress(app, payload):
     exit_card(home / 'addons')
     listed(home, 'addons/service.kodi.windows.bootstrap/exit_page.py', SKIN + '/1080i/IOSExit.xml', *(SKIN + '/1080i/' + p.name for p in (OURS / 'ready').glob('*.xml')))
     shutil.rmtree(app / 'PlugIns')
+    for pattern in EXTRAS:
+        found = sorted((home / 'addons').glob(pattern))
+        if not found:
+            raise ValueError('This Kodi has no %s any more: check EXTRAS' % pattern)
+        for folder in found:
+            shutil.rmtree(folder)
     path = app / 'Info.plist'
     info = plistlib.loads(path.read_bytes())
     info['CFBundleDisplayName'] = 'Kodi Reimagined'
