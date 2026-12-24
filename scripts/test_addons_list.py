@@ -427,5 +427,21 @@ class Wiring(unittest.TestCase):
         self.assertEqual(home.counts(kodi, SYSTEM_IDS)[0], data.counts(data.addons(kodi, SYSTEM_IDS))['all'])
 
 
+class InstallRow(unittest.TestCase):
+    def test_the_search_row_follows_an_install_that_ends_after_the_page_closed(self):
+        class Row(dict):
+            def getProperty(self, key):
+                return self.get(key, '')
+
+            def setProperty(self, key, value):
+                self[key] = value
+        rows = [Row(addonid='plugin.a', state='new'), Row(addonid='plugin.b', state='new')]
+        control = type('C', (), {'size': lambda s: 2, 'getListItem': lambda s, n: rows[n]})()
+        answers = iter([False, True])
+        xbmc = type('X', (), {'getCondVisibility': lambda s, text: next(answers)})()
+        script.await_install(xbmc, control, 'plugin.b', type('E', (), {'wait': lambda s, t: False})())
+        self.assertEqual([r['state'] for r in rows], ['new', 'on'])
+
+
 if __name__ == '__main__':
     unittest.main()

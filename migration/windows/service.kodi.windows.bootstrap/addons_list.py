@@ -137,6 +137,19 @@ class Finder:
                 self.touch(self.paint, self.first + seen[0], address)
 
 
+def await_install(xbmc, control, addonid, stop, seconds=180):
+    """Kodi downloads after the add-on's page has closed, so the search row still read "Not installed" (2026-12-24, Twitch). Waits for it and marks the row."""
+    for _ in range(seconds):
+        if stop.wait(1):
+            return
+        if xbmc.getCondVisibility('System.HasAddon(%s)' % addonid):
+            for n in range(control.size()):
+                row = control.getListItem(n)
+                if row.getProperty('addonid') == addonid:
+                    row.setProperty('state', 'on')
+            return
+
+
 def visit(xbmc, home, folder, addonid):
     """The add-on's page (Kodi opens it only from its own list, which stays black meanwhile), until it is closed: Back comes straight here (Sir's copy, 2026-12-23: it stopped at Kodi's list)."""
     import preintegrated
@@ -152,6 +165,7 @@ def show(mode='list'):
         started = mode                     # search opened straight from the Add-ons home closes on Back; from My add-ons it goes back to the list
         ready = False
         finder, touched, looked = None, False, None      # looked: pictures found, by add-on id
+        gone = threading.Event()                          # the page is closed
 
         def onInit(self):
             if not self.ready:
@@ -355,6 +369,8 @@ def show(mode='list'):
             self.reload()                    # it may have been turned off, updated or removed
             self.catalog = None              # or installed from the repository list
             self.show_mode(want=addonid)
+            if control == RESULTS:
+                threading.Thread(target=await_install, args=(xbmc, self.getControl(control), addonid, self.gone), name='kodi-windows-addon-install-watch', daemon=True).start()
             target = self.getControl(control)
             if target.size() and position < target.size() or control == ADDONS and target.size():
                 target.selectItem(min(position, target.size() - 1))
@@ -377,4 +393,5 @@ def show(mode='list'):
         page.doModal()
     finally:
         page.leave()                     # however it closed, the search under way stops
+        page.gone.set()
     del page
