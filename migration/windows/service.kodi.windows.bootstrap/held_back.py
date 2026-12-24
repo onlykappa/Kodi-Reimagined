@@ -9,7 +9,7 @@ PROPERTY = 'kr.backheld'
 LIMIT = 8.0             # a list that never comes must not trap anybody
 SETTLE = 1.5            # after leaving, the cover stays until the window shows something else, at most this long
 ROOTS = ('', 'library://video', 'library://video/', 'addons://')
-BUSY = 'Window.IsActive(busydialog) | Window.IsActive(busydialognocancel)'
+BUSY = 'Window.IsActive(busydialog)'          # busydialognocancel is left alone: Back never did anything there
 MEDIA = 'Window.IsActive(videos) | Window.IsActive(music) | Window.IsActive(programs) | Window.IsActive(pictures) | Window.IsActive(addonbrowser)'
 
 

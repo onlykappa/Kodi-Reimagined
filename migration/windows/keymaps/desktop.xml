@@ -171,17 +171,4 @@
       <b>SetProperty(kr.backheld,1,home)</b>
     </joystick>
   </busydialog>
-  <busydialognocancel>
-    <keyboard>
-      <backspace>SetProperty(kr.backheld,1,home)</backspace>
-      <escape>SetProperty(kr.backheld,1,home)</escape>
-      <browser_back>SetProperty(kr.backheld,1,home)</browser_back>
-    </keyboard>
-    <remote>
-      <back>SetProperty(kr.backheld,1,home)</back>
-    </remote>
-    <joystick profile="game.controller.default">
-      <b>SetProperty(kr.backheld,1,home)</b>
-    </joystick>
-  </busydialognocancel>
 </keymap>

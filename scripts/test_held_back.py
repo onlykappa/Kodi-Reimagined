@@ -52,7 +52,8 @@ class Held(unittest.TestCase):
 class Keys(unittest.TestCase):
     def test_every_back_on_the_busy_box_only_sets_the_property(self):
         root = ET.parse(str(ROOT / 'keymaps' / 'desktop.xml')).getroot()
-        for name in ('busydialog', 'busydialognocancel'):
+        self.assertIsNone(root.find('busydialognocancel'))          # Back did nothing there before, and still does
+        for name in ('busydialog',):
             keys = {k.tag: k.text for k in root.find(name).iter() if k.text and k.text.strip()}
             self.assertEqual(set(keys), {'backspace', 'escape', 'browser_back', 'back', 'b'})
             self.assertEqual(set(keys.values()), {'SetProperty(%s,1,home)' % held_back.PROPERTY})
