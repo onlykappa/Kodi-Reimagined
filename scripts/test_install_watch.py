@@ -254,5 +254,36 @@ class Wiring(unittest.TestCase):
         self.assertLess(text.index('watch_update'), text.index('<onclick>SendClick(8)</onclick>'))
 
 
+class SameAddon(unittest.TestCase):
+    """A repository's page of an add-on installed from elsewhere."""
+
+    class Env:
+        def __init__(self, version):
+            self.opened, self._version = [], version
+
+        def version(self, ident):
+            return self._version
+
+        def open_page(self, ident):
+            self.opened.append(ident)
+
+        def sleep(self, seconds):
+            pass
+
+    def run_page(self, version, label, seen=0.0):
+        env = self.Env(version)
+        watcher.installed_page(env, 'plugin.video.x', lambda: label, 'Uninstall', seen, 100.0)
+        return env.opened
+
+    def test_installed_from_elsewhere_shows_its_own_page(self):
+        self.assertEqual(self.run_page('1.0', 'Install'), ['plugin.video.x'])
+
+    def test_its_own_page_a_missing_addon_and_a_second_time_are_left_alone(self):
+        self.assertEqual(self.run_page('1.0', 'Uninstall'), [])
+        self.assertEqual(self.run_page('', 'Install'), [])
+        self.assertEqual(self.run_page('1.0', ''), [])
+        self.assertEqual(self.run_page('1.0', 'Install', seen=95.0), [])
+
+
 if __name__ == '__main__':
     unittest.main()

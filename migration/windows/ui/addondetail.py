@@ -403,7 +403,7 @@ def page():
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload><onload>AlarmClock(ad.first,SetFocus(%d),00:00,silent)</onload>%s'
             # The first page after a start: Kodi has not set the buttons yet at either moment above, and the focus stayed on the hidden Install. A second later the
             # row is asked again: it keeps a shown button that has the focus and passes a hidden one on (seen 2026-12-24).
-            '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onunload>CancelAlarm(ad.late,true)</onunload>'
+            '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onload>RunScript(service.kodi.windows.bootstrap,same_addon,$INFO[ListItem.Property(Addon.ID)])</onload><onunload>CancelAlarm(ad.late,true)</onunload>'
             '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus(), BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
 
 

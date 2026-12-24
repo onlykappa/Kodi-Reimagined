@@ -186,6 +186,22 @@ def reopen(env, ident, release=lambda: None):
         run_watch(env, ident, log=log)
 
 
+def installed_page(env, ident, label, uninstall, seen, now):
+    """A repository's page of an add-on that is here from somewhere else says Install, with Open and Configure dead: the add-on's own page is shown instead, as My add-ons shows
+    it. label() reads button 6, uninstall is Kodi's word for it; seen is when this was last done for this add-on, so a page that stays unlike this is left alone."""
+    if not env.version(ident) or now - seen < 10:
+        return False
+    for _ in range(10):                       # Kodi writes the buttons a moment after the page is there
+        word = label()
+        if word:
+            break
+        env.sleep(0.1)
+    if not word or word == uninstall:
+        return False
+    env.open_page(ident)
+    return True
+
+
 def store(profile):
     return os.path.join(profile, 'addon_data', 'service.kodi.windows.bootstrap', 'failed_installs.json')
 
@@ -294,6 +310,19 @@ def main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, words):
     if not _ID.match(ident):
         return
     Env = environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon)
+    if what == 'same':
+        home, mark = xbmcgui.Window(10000), 'kr.samepage.%s' % ident
+        now = time.time()
+        env = Env()
+        env.sleep = lambda seconds: xbmc.sleep(int(seconds * 1000))
+
+        def shown(env=env, open_page=env.open_page):
+            home.setProperty(mark, '%f' % now)
+            xbmc.log('Kodi Windows add-on page: %s is installed from somewhere else, showing its own page' % ident, xbmc.LOGINFO)
+            open_page(ident)
+        env.open_page = lambda _ident: shown()
+        installed_page(env, ident, lambda: xbmc.getInfoLabel('Control.GetLabel(6)'), xbmc.getLocalizedString(24037), float(home.getProperty(mark) or 0), now)
+        return
     home, busy = xbmcgui.Window(10000), 'kr.installwatch.%s' % ident          # one property per add-on
     if what == 'card' and home.getProperty(busy):          # still installing: the line shows the add-on's page
         Env().open_page(ident)
