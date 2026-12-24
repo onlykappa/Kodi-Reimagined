@@ -10,6 +10,8 @@ sys.path.insert(0, str(HERE))
 import portrait as p
 import addonshome as home
 import home as desk
+import capsule
+import title
 
 NAME = 'IOSInstallCard.xml'
 W, H = home.W, home.H
@@ -59,15 +61,17 @@ def page():
     head = (_text(TOP + 40, 100, 'title', 'wd_v12_title', p.WHITE) +
             _text(TOP + 144, 126, 'body', 'wd_v12_text', p.GREY, '<visible>%s</visible>' % EMPTY('step')) +
             p.label(X + PAD, TOP + 144, IN, 34, '[B]%s[/B]' % TEXT('step'), 'wd_caption', p.GREY, 'center', '<visible>%s</visible>' % SET('step')) +
-            '<control type="group"><visible>%s</visible>' % SET('step') + p.surface(X + PAD, TOP + 196, IN, 12, 'round_s.png', 'FF3A3A3C', 6) +
-            ''.join(p.surface(X + PAD, TOP + 196, IN * k // 10, 12, 'round_s.png', home.BLUE, 6, '<visible>String.IsEqual(%s,%d)</visible>' % (PROP('pct'), k * 10)) for k in range(1, 11)) +
+            '<control type="group"><visible>%s</visible>' % SET('step') + capsule.pill(X + PAD, TOP + 196, IN, 12, 'FF3A3A3C') +
+            ''.join(capsule.pill(X + PAD, TOP + 196, IN * k // 10, 12, home.BLUE, '<visible>String.IsEqual(%s,%d)</visible>' % (PROP('pct'), k * 10)) for k in range(1, 11)) +
             '</control>')
     foot_y, button_y = TOP + 286, TOP + 384
-    button = lambda ident, x, w, key, primary, moves, shown: desk.button(ident, x, button_y, w, TEXT(key), 'SetProperty(ic.pressed,%d)' % ident, primary,
-                                                                       '%s<visible>%s</visible>' % (moves, shown))
+    button = lambda ident, x, w, key, primary, moves, shown: (
+        desk.button(ident, x, button_y, w, TEXT(key), 'SetProperty(ic.pressed,%d)' % ident, primary, '%s<visible>%s</visible>' % (moves, shown)) +
+        # the boards' focus: the same blue ring as the title page's buttons
+        p.image(x, button_y, w, 72, p.MEDIA + title.RING, p.WHITE, '<visible>Control.HasFocus(%d)</visible>' % ident, border=36))
     half = (IN - 24) // 2
     below = (_text(foot_y, 80, 'foot', 'wd_v12_small', p.GREY) +
-             button(LEFT_BUTTON, X + PAD, half, 'b1', False, '<onleft>%d</onleft><onright>%d</onright>' % (RIGHT_BUTTON, RIGHT_BUTTON), two) +
+             button(LEFT_BUTTON, X + PAD, half, 'b1', True, '<onleft>%d</onleft><onright>%d</onright>' % (RIGHT_BUTTON, RIGHT_BUTTON), two) +
              button(RIGHT_BUTTON, X + PAD + half + 24, half, 'b2', False, '<onleft>%d</onleft><onright>%d</onright>' % (LEFT_BUTTON, LEFT_BUTTON), two) +
              button(ONE_BUTTON, X + PAD, IN, 'b1', True, '', one))
     slides = lambda extra: ''.join(_slide('String.IsEqual(%s,%d)' % (PROP('n'), n), extra(n)) for n in range(1, ROWS + 1))
@@ -84,6 +88,9 @@ TEXTURES = {'round_l48.png': lambda: p.rounded(100, 100, 48)}
 
 def install(skin):
     media = Path(skin) / 'extras' / 'portrait'
+    if not (media / title.RING).is_file():
+        media.mkdir(parents=True, exist_ok=True)
+        (media / title.RING).write_bytes(title.ring_picture())
     for name, draw in TEXTURES.items():
         if not (media / name).is_file():
             media.mkdir(parents=True, exist_ok=True)

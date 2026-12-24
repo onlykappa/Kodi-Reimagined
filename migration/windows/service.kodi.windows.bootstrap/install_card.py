@@ -50,6 +50,7 @@ def window(xbmc, xbmcgui, addon_path):
             self.spec = spec
             for key, value in properties(spec).items():
                 self.setProperty('ic.%s' % key, value)
+            xbmc.sleep(100)                     # a button appears a frame after its property is set; focused before that, nothing is chosen
             self.setFocusId(focus_of(spec))
 
         def onClick(self, control):
