@@ -117,6 +117,10 @@ std::shared_ptr<CNativeWindow>'''),
   static KODI::MESSAGING::ThreadMessageCallback callback = {ApplyTurnedScreen, nullptr};
   messenger->PostMsg(TMSG_CALLBACK, -1, -1, static_cast<void*>(&callback));
 '''),
+    # Kodi threw its window away on a resize, "because we are fixed in fullscreen landscape mode". The view keeps the same one when the phone turns.
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''  m_window.reset();
+  // no need to do anything because we are fixed in fullscreen landscape mode
+''', ''),
     ('xbmc/windowing/android/WinSystemAndroid.h', '  void UpdateDisplayModes();\n',
      '  void UpdateDisplayModes();\n  /*! \\brief The view has a new size (the phone turned): lay Kodi out again. Kodi\'s application thread only. */\n  void ScreenTurned(int width, int height);\n'),
     ('xbmc/windowing/android/WinSystemAndroid.cpp', 'bool CWinSystemAndroid::Minimize()\n', '''void CWinSystemAndroid::ScreenTurned(int width, int height)
