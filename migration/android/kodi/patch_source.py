@@ -543,6 +543,10 @@ void CDVDDemuxFFmpeg::ParsePacket(AVPacket* pkt)
     }
 '''),
     ('xbmc/interfaces/legacy/Window.cpp', 'new ProxyExistingWindowInterceptor(pWindow)', 'new ProxyExistingWindowInterceptor(pWindow, existingWindowId)'),
+    # When Android's video decoder stops working, Kodi notes it as the video closes. This message asks for a value it was not given, and that ended the
+    # app (AND-8, rig run 51620462900). It is the only such message in Kodi's code for Android.
+    ('xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp', '"CDVDVideoCodecAndroidMediaCodec::{}: queueInputBuffer failed");',
+     '"CDVDVideoCodecAndroidMediaCodec::{}: queueInputBuffer failed",\n                  __func__);'),
 )
 
 
