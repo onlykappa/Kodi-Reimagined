@@ -61,7 +61,7 @@ class Env:
         return ident
 
     def python_version(self):
-        return '3.0.1'
+        return '3.0.1', '3.0.0'
 
     def locate(self, address, part, minimum):
         return self.urls.get(part)
@@ -158,6 +158,17 @@ class Flow(unittest.TestCase):
         self.zip = make(self.tmp, 'plugin.video.n', [('xbmc.python', '3.9.0')])
         env = Env(self.tmp)
         self.assertEqual((self.go(env), env.done), (helper.CLOSED, []))
+
+    def test_made_for_an_older_kodi_installs_nothing(self):
+        self.zip = make(self.tmp, 'plugin.video.old', [('xbmc.python', '2.25.0')])
+        env = Env(self.tmp)
+        self.assertEqual((self.go(env), env.done), (helper.CLOSED, []))
+
+    def test_reads_kodis_python_range(self):
+        path = os.path.join(self.tmp, 'addon.xml')
+        Path(path).write_text('<addon id="xbmc.python" version="3.0.1"><backwards-compatibility abi="3.0.0"/></addon>')
+        self.assertEqual(helper.python_range(path), ('3.0.1', '3.0.0'))
+        self.assertEqual(helper.python_range(path + 'x'), ('', ''))
 
     def test_a_damaged_file(self):
         Path(self.zip).write_bytes(b'no')

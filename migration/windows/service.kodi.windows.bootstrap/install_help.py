@@ -34,6 +34,19 @@ def newer(asked, have):
     return bool(asked and have) and number(asked) > number(have)
 
 
+def python_range(path, xbmc=None):
+    """(version, backwards-compatibility abi) of Kodi's xbmc.python; ('', '') when it cannot be read, and then nothing is refused."""
+    try:
+        with open(path, 'rb') as file:
+            root = why.parsed(file.read(why.XML_LIMIT))
+    except OSError:
+        root = None
+    if root is None:
+        return '', ''
+    older = root.find('backwards-compatibility')
+    return root.get('version') or '', (older.get('abi') if older is not None else '') or ''
+
+
 def from_repositories(database_folder, needs):
     """{id: repository id} for those of `needs` [(id, minimum version)] that a repository the person has offers in a new enough version (Kodi's own add-on database,
     read only)."""
@@ -88,9 +101,10 @@ def flow(env, path, inspect):
     name = info['name']
     env.about(path, info)                           # its picture stands at the top of the cards
     data, needs = requirements(path, info['folder'])
+    newest, oldest = env.python_version()           # what this Kodi runs: add-ons made for more, or for less, are refused by Kodi
     for ident, version in needs:
-        if ident == 'xbmc.python' and newer(version, env.python_version()):
-            env.ask(cards.other_kodi(name, asked=version, have=env.python_version()))
+        if ident == 'xbmc.python' and (newer(version, newest) or newer(oldest, version)):
+            env.ask(cards.other_kodi(name, asked=version, have=newest if newer(version, newest) else oldest))
             return CLOSED
     have = env.installed()
     lacking = lacking_of(needs, have)
@@ -379,7 +393,8 @@ class Kodi:
         return self._details(ident, 'name') or ident
 
     def python_version(self):
-        return self._details('xbmc.python', 'version')
+        """(version, oldest still accepted), from Kodi's own xbmc.python; JSON-RPC does not know that add-on."""
+        return python_range(self.xbmcvfs.translatePath('special://xbmc/addons/xbmc.python/addon.xml'), self.xbmc)
 
     def locate(self, address, part, minimum):
         return install_fetch.locate(address, part, minimum)
