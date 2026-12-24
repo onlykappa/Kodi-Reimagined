@@ -309,7 +309,7 @@ def info_xml(original='', outside=True):
     art += p.image(0, 520, W, 560, p.MEDIA + 'hero_fade.png')
     # The movie's poster stands at the right, as board 2 has it (and a long row scrolls past it with the column).
     # The poster and the bright art belong to the top of the page: once the focus is in a row below, the art darkens and the poster leaves (board 3 has neither).
-    top = '[Control.HasFocus(8) | Control.HasFocus(9001) | Control.HasFocus(8101) | Control.HasFocus(8102) | Control.HasFocus(8103) | Control.HasFocus(8104)]'
+    top = '[Control.HasFocus(8) | Control.HasFocus(9001) | Control.HasFocus(8101) | Control.HasFocus(8102) | Control.HasFocus(8103)]'
     fade_out = '<animation effect="fade" start="100" end="0" time="200" condition="!%s">Conditional</animation>' % top
     poster = p.image(1380, 150, 392, 588, '$INFO[ListItem.Art(poster)]', p.WHITE, '<visible>%s</visible>%s' % (own(MOVIE), fade_out),
                      '>scale', p.MEDIA + 'poster_mask.png', background=True)
@@ -347,20 +347,19 @@ def info_xml(original='', outside=True):
     # Owner 2026-12-12: only Watched, Favourite and Source (Favourites is the list, so no add-to-list button).
     favourite = round_button(8103, 'star.png', FAVOURITE)
     watched = round_button(8102, 'circle-check.png', 'Action(ToggleWatched)')
-    more = round_button(8104, 'ellipsis.png', 'Action(ContextMenu)')   # Source: the right-click menu (Choose source, Select player)
+    # No "..." button: Kodi opens no right-click menu over its video information window, so Action(ContextMenu) there did nothing (2026-12-24, twice by hand).
     play = keys(play, 8, right=[(MOVIE, 8101)])
     download = keys(download, 8101, [('', 8)], [('', 8102)])
     watched = keys(watched, 8102, [('', 8101)], [('', 8103)])
-    favourite = keys(favourite, 8103, [('', 8102)], [('', 8104)])
-    more = keys(more, 8104, [('', 8103)])
+    favourite = keys(favourite, 8103, [('', 8102)])
     # A show has no details page: the page that Details or Info opens for a show hands straight on to its page with the episodes, the place a click goes (window
     # onload cannot do it: the item is not set yet then). Focus lands on Episodes, so its focus is the hand-off.
     episodes = clicks(home.button(9010, LEFT, 0, 300, 'Episodes', '9010', True, up + first, glyph='tv.png'), 9010, show_page())
     episodes = keys(episodes, 9010)
     actions = ('<control type="grouplist"><left>%d</left><width>%d</width><height>72</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
-               '<visible>%s</visible>%s%s%s%s%s</control>'
+               '<visible>%s</visible>%s%s%s%s</control>'
                '<control type="group"><height>72</height><visible>%s</visible>%s</control>') % (
-                   LEFT, 900, own('!String.IsEqual(ListItem.DBType,tvshow)'), play, download, watched, favourite, more, own('String.IsEqual(ListItem.DBType,tvshow)'), episodes)
+                   LEFT, 900, own('!String.IsEqual(ListItem.DBType,tvshow)'), play, download, watched, favourite, own('String.IsEqual(ListItem.DBType,tvshow)'), episodes)
     if outside:
         actions += outside_actions()
     plot = auto(' id="4"', 'wd_body', p.GREY, '$INFO[ListItem.Plot]', '<visible>![%s + String.IsEmpty(ListItem.Plot)]</visible>' % OUT if outside else '')

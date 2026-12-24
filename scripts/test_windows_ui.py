@@ -549,13 +549,13 @@ class DesktopMovieDetails(unittest.TestCase):
         self.assertIn('tmdb=$INFO[ListItem.UniqueID(tmdb)]', click('8101'))
         self.assertEqual(click('8102'), 'Action(ToggleWatched)')
         self.assertIn('favourite,kind=media', click('8103'))                                         # the star: a movie favourite that plays it
-        self.assertEqual(click('8104'), 'Action(ContextMenu)')                                     # Add to library, favourites, Choose source, Select player
+        self.assertNotIn('8104', ids)                                                              # the "..." button did nothing over Kodi's information window
 
     def test_play_download_and_the_round_buttons_sit_in_one_row_for_the_arrow_keys(self):
         row = next(g for g in self.root.iter('control') if g.get('type') == 'grouplist' and g.findtext('orientation') == 'horizontal'
                    and g.find('.//control[@id="8"]') is not None)
         found = [c.get('id') for c in row.iter('control') if c.get('type') == 'button']
-        self.assertEqual(found, ['8', '8101', '8102', '8103', '8104'])
+        self.assertEqual(found, ['8', '8101', '8102', '8103'])
         self.assertEqual(self.xml.count('id="8"'), 1)                     # never two controls with one id
 
     def test_quality_chips_come_only_from_what_kodi_knows(self):
@@ -3277,7 +3277,7 @@ class TitlePageKeys(unittest.TestCase):
         root = ET.fromstring(title.info_xml().encode('utf-8'))
         by_id = {c.get('id'): c for c in root.iter('control') if c.get('type') == 'button'}
         move = lambda i, tag: [t.text for t in by_id[str(i)].findall(tag)]
-        chain = (8, 8101, 8102, 8103, 8104)
+        chain = (8, 8101, 8102, 8103)
         for a, b in zip(chain, chain[1:]):
             self.assertEqual((move(a, 'onright'), move(b, 'onleft')), ([str(b)], [str(a)]))
         rings = [c.findtext('visible') for c in root.iter('control') if c.get('type') == 'image' and c.find('texture') is not None
