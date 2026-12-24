@@ -157,7 +157,7 @@ class Pages(unittest.TestCase):
 class FirstRun(unittest.TestCase):
     def test_only_keys_lead_from_welcome_to_home(self):
         """Run 51506245976 force-closed Welcome and then measured the loading cover for 14 minutes."""
-        where = ['IOSGettingReady.xml/', 'IOSWelcome.xml/9200', 'IOSOnboarding.xml/9100', 'IOSOnboarding.xml/9201', 'Home.xml/4001']
+        where = ['IOSGettingReady.xml/', 'IOSWelcome.xml/9200', 'IOSOnboarding.xml/9100', 'IOSOnboarding.xml/9200', 'Home.xml/4001']
         pressed = []
 
         class Remote:
@@ -172,7 +172,20 @@ class FirstRun(unittest.TestCase):
             return tv_walk.Place(*where[0].split('/'), '')
         with mock.patch.object(tv_walk, 'place', place), mock.patch.object(tv_walk.time, 'sleep', lambda s: None):
             tv_walk.first_run(Remote())
-        self.assertEqual(pressed, ['OK', 'Down', 'OK'])
+        self.assertEqual(pressed, ['OK', 'Left', 'OK'])
+
+
+class Locks(unittest.TestCase):
+    def test_android_keeps_locks_in_its_own_storage(self):
+        """Run 51513093713, Android 14: no lock in the shared storage, so no workers and "Setup could not finish"."""
+        import os
+        with tempfile.TemporaryDirectory() as folder:
+            values = {'os': os, '__file__': folder + '/cache/apk/assets/addons/service/resources/lib/file_lock.py'}
+            exec(tv_payload.PLACE, values)
+            first, second = values['place']('/storage/emulated/0/a.lock'), values['place']('/storage/emulated/0/b.lock')
+            self.assertTrue(first.startswith(folder + '/cache/locks/') and first != second)
+            self.assertEqual(first, values['place']('/storage/emulated/0/a.lock'))
+            self.assertEqual(values['place']('/home/x/a.lock', here='/usr/share/kodi/file_lock.py'), '/home/x/a.lock')
 
 
 class LongLists(unittest.TestCase):

@@ -202,20 +202,25 @@ def fit(text):
 
 def rows(addons):
     skin = addons / 'skin.arctic.fuse.3/1080i'
-    for name in ('Home.xml', 'DialogVideoInfo.xml', 'Custom_1105_Search.xml'):
+    for name in ('Home.xml', 'DialogVideoInfo.xml', 'Custom_1105_Search.xml', 'MyVideoNav.xml'):
         text = fit((skin / name).read_text(encoding='utf-8'))
         if not text:
             raise ValueError(name + ' changed: check that its rows fit')
         (skin / name).write_text(text, encoding='utf-8', newline='')
 
 
+ONLY_LIST = ('52', '53', '60')        # full pages and episodes: the outline stays while a title's menu is open
+PICTURE_SHAPES = ('poster_mask.png', 'avatar_s.png', 'thumb_mask.png')        # posters, people, trailers and episodes
+
+
 def poster_focus(text):
     """TV-03: from a sofa the selected poster hardly stood out: a thin white line on Home, only 4% bigger on full pages. The approved white outline is now
     twice as thick and the same on every page, and nothing grows over the title above it."""
     root, done = ET.fromstring(text), 0
-    for layout in root.iter('focusedlayout'):
+    owners = {child: parent for parent in root.iter() for child in parent}
+    for layout in list(root.iter('focusedlayout')):
         parents = {child: parent for parent in layout.iter() for child in parent}
-        masks = [n for n in layout.iter('control') if n.get('type') == 'image' and n.find('texture') is not None and 'poster_mask' in (n.find('texture').get('diffuse') or '')]
+        masks = [n for n in layout.iter('control') if n.get('type') == 'image' and n.find('texture') is not None and (n.find('texture').get('diffuse') or '').endswith(PICTURE_SHAPES)]
         if not masks:
             continue
         for node in list(layout.iter()):
@@ -228,14 +233,28 @@ def poster_focus(text):
         art = [n for n in masks if n not in white and (full[0] - size(n)[0]) in (0, 8)]
         if not white or not art:
             continue
-        white[0].find('texture').set('colordiffuse', 'FFFFFFFF')
         shown = white[0].findtext('visible')
-        for node in art:
-            if shown and node.findtext('visible') != shown:        # Home: the picture of a row that is not in use keeps its size
-                continue
-            left, top = float(white[0].findtext('left') or 0), float(white[0].findtext('top') or 0)
-            for tag, value in (('left', left + 8), ('top', top + 8), ('width', full[0] - 16), ('height', full[1] - 16)):
-                node.find(tag).text = '%d' % value
+        left, top = float(white[0].findtext('left') or 0), float(white[0].findtext('top') or 0)
+        inside = (('left', left + 8), ('top', top + 8), ('width', full[0] - 16), ('height', full[1] - 16))
+        if shown:        # Home and Search know when their row is in use
+            white[0].find('texture').set('colordiffuse', 'FFFFFFFF')
+            for node in art:
+                if node.findtext('visible') == shown:        # the picture of a row that is not in use keeps its size
+                    for tag, value in inside:
+                        node.find(tag).text = '%d' % value
+        else:            # Kodi draws a row's last place as "focused" even when the remote is in another row: the outline is only for the row in use
+            row = owners[layout]
+            used = 'Control.HasFocus(%s)' % row.get('id') + (' | Window.IsVisible(contextmenu)' if row.get('id') in ONLY_LIST else '')
+            for node in white[:1] + art:
+                copy = ET.fromstring(ET.tostring(node, encoding='unicode'))
+                if node is white[0]:
+                    copy.find('texture').set('colordiffuse', 'FFFFFFFF')
+                else:
+                    for tag, value in inside:
+                        copy.find(tag).text = '%d' % value
+                    ET.SubElement(node, 'visible').text = '![%s]' % used
+                ET.SubElement(copy, 'visible').text = used
+                parents[node].insert(list(parents[node]).index(node) + 1, copy)
         done += 1
     return ET.tostring(root, encoding='unicode') if done else None
 
@@ -278,6 +297,41 @@ def no_back(text):
     return ET.tostring(root, encoding='unicode') if arrows else None
 
 
+def no_close(text):
+    """The X of a film's page did only what Back does, and lay on top of Play and the titles once the page had scrolled."""
+    root = ET.fromstring(text)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    button = [n for n in root.iter('control') if n.get('id') == '9001' and n.findtext('onclick') == 'Close']
+    if len(button) != 1:
+        raise ValueError('the film page changed: check its X')
+    ET.SubElement(parents[button[0]], 'visible').text = 'false'
+    return ET.tostring(root, encoding='unicode')
+
+
+def show_buttons(text):
+    """Without a Download button, a show page kept its place empty with a loose arrow in it, and Right from Play went nowhere, so the star could not be reached."""
+    root = ET.fromstring(text)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    by_id = {n.get('id'): n for n in root.iter('control') if n.get('id') in ('9002', '9003', '9111')}
+    download, star = parents[by_id['9003']], parents[by_id['9111']]
+    line = [n for n in parents[star].findall('control') if n.get('type') == 'group' and n.findtext('top') == star.findtext('top') and number(n, 'left') >= number(star, 'left')]
+    arrow = [n for n in parents[star].findall('control') if n.find('texture') is not None and (n.find('texture').text or '').endswith('chevron-down.png')
+             and number(download, 'left') < number(n, 'left') < number(star, 'left')]
+    if len(arrow) != 1 or parents[download] is not parents[star]:
+        raise ValueError('the show page changed: check its row of buttons')
+    arrow[0].insert(0, ET.fromstring('<visible>Control.IsVisible(9003)</visible>'))
+    away = number(download, 'left') - number(star, 'left')
+    for group in line:
+        group.insert(0, ET.fromstring('<animation effect="slide" end="%d,0" time="0" condition="!Control.IsVisible(9003)">Conditional</animation>' % away))
+    for button, way, over in (('9002', 'onright', '9111'), ('9111', 'onleft', '9002')):
+        node = by_id[button].find(way)
+        if node.text != '9003':
+            raise ValueError('the show page changed: check %s of %s' % (way, button))
+        node.set('condition', 'Control.IsVisible(9003)')
+        by_id[button].insert(list(by_id[button]).index(node) + 1, ET.fromstring('<%s>%s</%s>' % (way, over, way)))
+    return ET.tostring(root, encoding='unicode')
+
+
 def pages(addons):
     skin = addons / 'skin.arctic.fuse.3/1080i'
     draw_outlines(addons / 'skin.arctic.fuse.3/extras/portrait')
@@ -290,7 +344,11 @@ def pages(addons):
             root.find('controls').append(ET.fromstring(HOP))
             new = ET.tostring(root, encoding='unicode')
         new = outlines(new or text) or new
-        new = (poster_focus(new or text) if 'poster_mask' in text else None) or new
+        new = (poster_focus(new or text) if any(shape in text for shape in PICTURE_SHAPES) else None) or new
+        if path.name == 'MyVideoNav.xml':
+            new = show_buttons(new)
+        if path.name == 'DialogVideoInfo.xml':
+            new = no_close(new)
         if new:
             path.write_text(new, encoding='utf-8', newline='')
 
@@ -305,7 +363,7 @@ def service(folder):
         path.write_text(text.replace('(9001)', '(9019)'), encoding='utf-8', newline='')
 
 
-WORDS = ((re.compile(r'\bTap to '), 'Press OK to '), (re.compile(r'\b[Tt]ap \(or hold\) '), 'Select '), (re.compile(r'(?<=· )tap to '), 'press OK to '), (re.compile(r'\bTap (?!at )(?=[a-z])'), 'Select '),
+WORDS = ((re.compile(r'\bin one tap\b'), 'at once'), (re.compile(r'\bTAP A LINE\b'), 'SELECT A LINE'), (re.compile(r'\bTap to '), 'Press OK to '), (re.compile(r'\b[Tt]ap \(or hold\) '), 'Select '), (re.compile(r'(?<=· )tap to '), 'press OK to '), (re.compile(r'\bTap (?!at )(?=[a-z])'), 'Select '),
          (re.compile(r'(?<=you )tap (?=[a-zA-Z])'), 'select '), (re.compile(r'(?<=, )tap (?=it )'), 'select '))
 NOT_ON_A_TV = {'cast.py', 'navigation.py'}      # AirPlay from an iPhone; the iPhone's touch keymap
 
@@ -321,7 +379,7 @@ def words(addons):
     count = 0
     for path in sorted((addons / 'skin.arctic.fuse.3/1080i').glob('*.xml')):
         text = path.read_text(encoding='utf-8')
-        new = re.sub(r'(?<=>)[^<>]*\b[Tt]ap\b[^<>]*(?=<)', lambda found: reword(found.group()), text)
+        new = re.sub(r'(?<=>)[^<>]*\b(?:[Tt]ap|TAP)\b[^<>]*(?=<)', lambda found: reword(found.group()), text)
         if new != text:
             path.write_text(new, encoding='utf-8', newline='')
             count += 1

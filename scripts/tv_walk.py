@@ -340,7 +340,7 @@ def first_run(device, limit=180):
         if here.window == 'IOSWelcome.xml':
             key = 'OK'
         elif here.window == 'IOSOnboarding.xml':
-            key = 'OK' if here.control == '9201' else 'Down'        # 9201: Skip for now
+            key = 'OK' if here.control in ('9200', '9201') else 'Left'        # Skip for now, left of the list
         elif here.window == 'Home.xml' and done:
             return done
         else:

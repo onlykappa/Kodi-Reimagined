@@ -56,10 +56,36 @@ DROPPED = ('plugin.video.elementum', 'script.elementum.burst')
 UNUSED = ('service.xbmc.versioncheck',)
 
 
+PLACE = '''
+
+def place(path, here=__file__):
+    """Where the lock for this file is kept (added by scripts/tv_payload.py): Android's shared storage may refuse locks, the app's own folder does not."""
+    own, found, _ = str(here).replace(os.sep, '/').partition('/apk/assets/')
+    if not found:
+        return path
+    import hashlib
+    folder = os.path.join(own, 'locks')
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, hashlib.sha256(os.path.abspath(str(path)).encode('utf-8')).hexdigest()[:24] + '.lock')
+'''
+
+
 def once(text, old, new, where):
     if text.count(old) != 1:
         raise ValueError('%s changed: check the TV copy (%s)' % (where, old[:60]))
     return text.replace(old, new)
+
+
+def locks(library):
+    """TV-05: Android 14 refuses file locks in the shared storage where Kodi keeps its profile (rig run 51513093713), so the app's workers never started.
+    The lock files, and only they, go to the app's own storage. Sports' scan lock used the Windows call."""
+    path = library / 'file_lock.py'
+    text = once(path.read_text(encoding='utf-8'), "    with open(path, 'a+b') as guard:\n", "    with open(place(path), 'a+b') as guard:\n", path.name)
+    path.write_text(text + PLACE, encoding='utf-8', newline='')
+    path = library / 'sports_jet.py'
+    text = once(path.read_text(encoding='utf-8'), "    if True:\n        import msvcrt\n", "    if False:\n        import msvcrt\n", path.name)
+    text = once(text, "open(os.path.join(folder, 'sports-jet-scan.lock'), 'a')", "open(__import__('file_lock').place(os.path.join(folder, 'sports-jet-scan.lock')), 'a')", path.name)
+    path.write_text(text, encoding='utf-8', newline='')
 
 
 def tv_copy(source, target):
@@ -86,6 +112,10 @@ def tv_copy(source, target):
             new = new.replace(old, word)
         if new != text:
             path.write_text(new, encoding='utf-8', newline='')
+    locks(target / 'migration/bundled-bootstrap/resources/lib')
+    path = target / 'migration/windows/ui/onboarding.py'
+    path.write_text(once(path.read_text(encoding='utf-8'), 'A P2P VPN works too; sources start a little slower. Windows may ask to let Kodi use the network. Choose Allow.',
+                         'Live TV and Sports work without one.', path.name), encoding='utf-8', newline='')
     # The wide version's own service: it runs wherever the TV version runs. Its Windows-only parts ask for the system themselves.
     service = target / 'migration/windows/service.kodi.windows.bootstrap/service.py'
     text = once(service.read_text(encoding='utf-8'), GATE, '', 'service.py')
