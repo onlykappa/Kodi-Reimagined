@@ -164,6 +164,14 @@ KIND_WORDS = (('anime', ('anime', 'cartoon')), ('sports', ('sport', 'football', 
 _YEAR, _LENGTH = '!String.IsEmpty(ListItem.Year)', '!String.IsEmpty(ListItem.Duration(mins)) + !String.IsEqual(ListItem.Duration(mins),0)'
 DETAILS = (('%s + %s' % (_YEAR, _LENGTH), '$INFO[ListItem.Year]  ·  $INFO[ListItem.Duration(mins)] min'), (_YEAR, '$INFO[ListItem.Year]'), (_LENGTH, '$INFO[ListItem.Duration(mins)] min'))
 
+# TMDb's facts for a row (addon_meta.py): the row finds its place by its own label and year.
+SLOTS = 40
+
+
+def from_tmdb(letter):
+    return ''.join('<value condition="String.IsEqual(ListItem.Label,%s) + String.IsEqual(ListItem.Year,%s) + !String.IsEmpty(%s)">$INFO[%s]</value>'
+                   % (WIN('AB.N%d' % n), WIN('AB.L%d' % n), WIN('AB.%s%d' % (letter, n)), WIN('AB.%s%d' % (letter, n))) for n in range(SLOTS))
+
 
 def variables():
     picture = lambda name: '%sab_i_%s.png' % (p.MEDIA, name)
@@ -178,7 +186,8 @@ def variables():
     var = lambda name, values: '<variable name="Windows_AB_%s">%s</variable>' % (name, values)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<includes>%s</includes>\n' % (
         var('Facts', ''.join(value('![%s] + %s' % (PARENT, when), words) for when, words in DETAILS)) + var('Icon', icon) + var('Name', value(PARENT, 'Back') + '<value>$INFO[ListItem.Label]</value>') + var('Poster', art('poster', 'tvshow.poster', 'thumb')) +
-        var('Thumb', art('thumb', 'landscape', 'fanart', 'poster')) + var('Art', page_art)))
+        var('Thumb', art('thumb', 'landscape', 'fanart', 'poster')) + var('Art', page_art) + var('Tmdb', from_tmdb('P')) + var('TmdbWide', from_tmdb('F')) +
+        var('Year', value('!String.IsEmpty(ListItem.Year)', '$INFO[ListItem.Year]') + from_tmdb('Y'))))
 
 
 HAS_ART = lambda *names: '[%s]' % ' | '.join('!String.IsEmpty(ListItem.Art(%s))' % a for a in names)
@@ -306,9 +315,10 @@ def poster(ident, focused):
     # No picture: only the symbol, the name is under it. No square, also not while one loads (Sir, 2026-12-23).
     no_art = p.image(x + (PW - 80) // 2, y + (PH - 80) // 2, 80, 80, GLYPH, 'FFA1A1A6', V('!' + HAS_POSTER))
     # Name and year in one box: a long name takes the year's line too.
-    words = text(x, y + PH + 10, PW, 66, NAME + '[CR][COLOR %s]$INFO[ListItem.Year][/COLOR]' % NOTE, 'wd_body', p.WHITE, 'center', focused, False)
+    words = text(x, y + PH + 10, PW, 66, NAME + '[CR][COLOR %s]$VAR[Windows_AB_Year][/COLOR]' % NOTE, 'wd_body', p.WHITE, 'center', focused, False)
     return (ring + no_art +
-            p.image(x, y, PW, PH, '$VAR[Windows_AB_Poster]', p.WHITE, V(HAS_POSTER), '>scale', mask, background=True) + _badges(PW, PH) + words)
+            p.image(x, y, PW, PH, '$VAR[Windows_AB_Poster]', p.WHITE, V(HAS_POSTER), '>scale', mask, background=True) +
+            p.image(x, y, PW, PH, '$VAR[Windows_AB_Tmdb]', p.WHITE, V('!' + HAS_ART('poster', 'tvshow.poster')), '>scale', mask, background=True) + _badges(PW, PH) + words)
 
 
 def tile(focused):
@@ -316,7 +326,8 @@ def tile(focused):
     ring = p.surface(x - RING, y - RING, TW + 2 * RING, TH + 2 * RING, 'ab_poster_ring.png', BLUE, PR + RING, V(FOCUS(TILES))) if focused else ''
     mask = p.MEDIA + 'ab_tile.png'
     return (ring + p.image(x + (TW - 80) // 2, y + (TH - 80) // 2, 80, 80, GLYPH, 'FFA1A1A6', V('!' + HAS_THUMB)) +
-            p.image(x, y, TW, TH, '$VAR[Windows_AB_Thumb]', p.WHITE, V(HAS_THUMB), '>scale', mask, background=True) + _badges(TW, TH) +
+            p.image(x, y, TW, TH, '$VAR[Windows_AB_Thumb]', p.WHITE, V(HAS_THUMB), '>scale', mask, background=True) +
+            p.image(x, y, TW, TH, '$VAR[Windows_AB_TmdbWide]', p.WHITE, V('!' + HAS_THUMB), '>scale', mask, background=True) + _badges(TW, TH) +
             text(x, y + TH + 10, TW, 66, NAME + '[CR][COLOR %s]$VAR[Windows_AB_Facts][/COLOR]' % NOTE, 'wd_body', p.WHITE, 'center', focused, False))
 
 

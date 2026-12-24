@@ -78,9 +78,22 @@ class Outside(unittest.TestCase):
     def test_nothing_missing_leaves_an_empty_box(self):
         art = ET.fromstring('<g>%s</g>' % title.outside_art())
         pictures = [c for c in art.iter('control') if 'ListItem.Art' in ''.join(c.itertext())]
-        self.assertEqual(len(pictures), 2)
+        self.assertEqual(len(pictures), 3)
         for picture in pictures:
-            self.assertIn('!String.IsEmpty(ListItem.Art(', ''.join(v.text for v in picture.findall('visible')))
+            source = picture.findtext('texture')[len('$INFO['):-1]
+            self.assertIn('!String.IsEmpty(%s)' % source, ''.join(v.text for v in picture.findall('visible')))
+
+    def test_tmdb_fills_only_what_the_add_on_left_out(self):
+        """Sir, 2026-12-23: "we need meta data from tmdb at all times"."""
+        for own, name in (('ListItem.Art(poster)', 'Poster'), ('ListItem.Art(fanart)', 'Fanart'), ('ListItem.Plot', 'Plot')):
+            nodes = [c for c in self.root.iter('control') if '$INFO[%s]' % title.T(name) in (c.findtext('texture'), c.findtext('label'))]
+            self.assertEqual(len(nodes), 1, name)
+            for part in (title.OUT, 'String.IsEmpty(%s)' % own, '!String.IsEmpty(%s)' % title.T(name)):
+                self.assertIn(part, nodes[0].findtext('visible'))
+        words = ET.fromstring(title.variables_include().split('\n', 1)[1])
+        for name, info in (('Year', 'ListItem.Year'), ('Rating', 'ListItem.Rating'), ('Genre', 'ListItem.Genre'), ('Length', 'ListItem.Duration(mins)')):
+            values = [v.text or '' for v in next(v for v in words.iter('variable') if v.get('name') == 'Windows_Outside_' + name)]
+            self.assertLess(max(n for n, v in enumerate(values) if info in v), min(n for n, v in enumerate(values) if 'AB.T.' + name in v))     # the add-on's own first
 
 
 if __name__ == '__main__':

@@ -343,6 +343,8 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         threading.Thread(target=back_guard.run, args=(xbmc, monitor, log), name='kodi-windows-back-guard', daemon=True).start()   # B: Back never lands on the TMDb Helper root menu
         import addon_browse
         threading.Thread(target=addon_browse.run, args=(xbmc, monitor, log), name='kodi-windows-addon-pages', daemon=True).start()   # pages inside outside add-ons
+        import addon_meta
+        threading.Thread(target=addon_meta.run, args=(xbmc, xbmcgui, monitor, log, Path(profile) / 'addon_data' / ID), name='kodi-windows-addon-titles', daemon=True).start()   # TMDb fills what an outside add-on leaves out
         import store_top
         threading.Thread(target=store_top.run, args=(xbmc, monitor, log), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
         import episode_start

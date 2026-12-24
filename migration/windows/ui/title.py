@@ -116,6 +116,9 @@ def outside_actions():
             '<visible>%s</visible>%s</control>' % (LEFT, OUT, buttons))
 
 
+T = lambda name: 'Window(home).Property(AB.T.%s)' % name       # addon_meta.py: TMDb's facts for this entry, for what the add-on leaves out
+
+
 def outside_text():
     """The lines that name the item: its label when the add-on gave no title, the show an episode belongs to, and the facts there are (nothing for a missing one)."""
     show = 'String.IsEmpty(ListItem.TVShowTitle)'
@@ -124,7 +127,14 @@ def outside_text():
             home.label(LEFT, 0, COLUMN, 40, '$INFO[ListItem.TVShowTitle]$INFO[ListItem.Season,  ·  S]$INFO[ListItem.Episode, E]', 'wd_body', p.WHITE,
                        '<visible>%s + !%s + [String.IsEqual(ListItem.DBType,season) | String.IsEqual(ListItem.DBType,episode)]</visible>' % (OUT, show)) +
             home.label(LEFT, 0, COLUMN, 40, ''.join('$VAR[Windows_Outside_%s]' % name for name, _, _, _ in FACTS), 'wd_body', p.GREY,
-                       '<visible>%s + [%s]</visible>' % (OUT, ' | '.join('!String.IsEmpty(%s)' % info for _, info, _, _ in FACTS))))
+                       '<visible>%s + [%s]</visible>' % (OUT, ' | '.join('!String.IsEmpty(%s)' % i for name, info, _, _ in FACTS for i in sources(name, info)))) +
+            '<control type="textbox"><left>%d</left><width>%d</width><height>auto</height><font>wd_body</font><textcolor>%s</textcolor><label>$INFO[%s]</label><visible>%s</visible></control>'
+            % (LEFT, COLUMN, p.GREY, T('Plot'), '%s + String.IsEmpty(ListItem.Plot) + !String.IsEmpty(%s)' % (OUT, T('Plot'))))
+
+
+def sources(name, info):
+    """Where a fact can come from: the add-on, then TMDb."""
+    return (info,) if name == 'Mpaa' else (info, T(name))
 
 
 FACTS = (('Rating', 'ListItem.Rating', '[COLOR %s]★ ' % p.GREEN, '[/COLOR]'), ('Year', 'ListItem.Year', '', ''), ('Genre', 'ListItem.Genre', '', ''),
@@ -139,8 +149,10 @@ def outside_art():
                      '>scale', p.MEDIA + 'poster_mask.png', background=True)
     thumb = 'ListItem.Art(thumb)'
     poster += p.image(1132, 150, 640, 360, '$INFO[%s]' % thumb, p.WHITE,
-                      '<visible>%s + String.IsEmpty(ListItem.Art(poster)) + !String.IsEmpty(%s) + !String.StartsWith(%s,Default)</visible>%s' % (OUT, thumb, thumb, fade),
+                      '<visible>%s + String.IsEmpty(ListItem.Art(poster)) + String.IsEmpty(%s) + !String.IsEmpty(%s) + !String.StartsWith(%s,Default)</visible>%s' % (OUT, T('Poster'), thumb, thumb, fade),
                       ' align="right" aligny="top">keep', background=True)
+    poster += p.image(1380, 150, 392, 588, '$INFO[%s]' % T('Poster'), p.WHITE, '<visible>%s + String.IsEmpty(ListItem.Art(poster)) + !String.IsEmpty(%s)</visible>%s' % (OUT, T('Poster'), fade),
+                      '>scale', p.MEDIA + 'poster_mask.png', background=True)
     return poster + p.image(0, 0, W, H, p.MEDIA + 'white.png', 'D9000000', '<visible>%s + %s</visible>' % (OUT, focus))
 
 
@@ -244,6 +256,8 @@ def info_xml(original='', outside=True):
                     for k, (n, (key, title, _, _, _, land)) in enumerate(movie_rows))
     movie_first = _first(movie_ids)
     art = p.image(0, 0, W, H, '$INFO[ListItem.Art(fanart)]', p.WHITE, '', '>scale', background=True)
+    if outside:
+        art += p.image(0, 0, W, H, '$INFO[%s]' % T('Fanart'), p.WHITE, '<visible>%s + String.IsEmpty(ListItem.Art(fanart)) + !String.IsEmpty(%s)</visible>' % (OUT, T('Fanart')), '>scale', background=True)
     art += p.image(0, 0, 1250, H, 'special://skin/extras/windows/hero_left.png')
     art += p.image(0, 0, 1000, H, 'special://skin/extras/windows/hero_left.png')   # a second pass keeps the text column readable over bright art
     art += p.image(0, 520, W, 560, p.MEDIA + 'hero_fade.png')
@@ -315,12 +329,11 @@ def variables_include():
     out = '<expression name="%s">%s</expression>' % (EXPRESSION, outside_expression())
     before = []
     for name, info, prefix, suffix in FACTS:       # "  ·  " only between two facts that are there; the rating stands apart by its colour, as on our own page
-        text = '%s$INFO[%s]%s' % (prefix, info, suffix)
         earlier = ' | '.join('!String.IsEmpty(%s)' % i for i in before)
         out += ('<variable name="Windows_Outside_%s">' % name +
-                ('<value condition="!String.IsEmpty(%s) + [%s]">  ·  %s</value>' % (info, earlier, text) if before else '') +
-                '<value condition="!String.IsEmpty(%s)">%s</value><value></value></variable>' % (info, text))
-        before.append(info)
+                ''.join(('<value condition="!String.IsEmpty(%s) + [%s]">  ·  %s$INFO[%s]%s</value>' % (i, earlier, prefix, i, suffix) if before else '') +
+                        '<value condition="!String.IsEmpty(%s)">%s$INFO[%s]%s</value>' % (i, prefix, i, suffix) for i in sources(name, info)) + '<value></value></variable>')
+        before.extend(sources(name, info))
     out += ('<variable name="Windows_Outside_Title"><value condition="!String.IsEmpty(ListItem.Title)">$INFO[ListItem.Title]</value><value>$INFO[ListItem.Label]</value></variable>'
             '<variable name="Windows_Outside_Thumb"><value condition="!String.IsEmpty(ListItem.Art(poster))">$INFO[ListItem.Art(poster)]</value><value>$INFO[ListItem.Art(thumb)]</value></variable>')
     return '<?xml version="1.0" encoding="UTF-8"?>\n<includes>%s%s%s</includes>\n' % (p.info_variables(), resolution, out)

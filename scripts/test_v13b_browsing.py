@@ -21,6 +21,7 @@ def load(name):
 
 import portrait  # noqa: E402
 import addon_browse as watch  # noqa: E402
+import addon_meta as meta  # noqa: E402
 column, show, grid, wheel, dpad, ui = (load(n) for n in ('column', 'show', 'grid', 'wheel', 'dpad', 'addonbrowse'))
 
 
@@ -351,6 +352,135 @@ class Watching(unittest.TestCase):
         self.assertIsNone(watch.Watcher(kodi, self.FACTS).step(FakeWindow()))
 
 
+class FromTmdb(unittest.TestCase):
+    """Sir, 2026-12-23, on add-on pages without posters: "we need meta data from tmdb at all times"."""
+    DUNE = {'id': 438631, 'title': 'Dune', 'release_date': '2021-09-15', 'poster_path': '/new.jpg', 'backdrop_path': '/wide.jpg', 'overview': 'Sand.', 'vote_average': 7.84}
+    OLD = {'id': 841, 'title': 'Dune', 'release_date': '1984-12-14', 'poster_path': '/old.jpg'}
+
+    def test_what_a_row_names(self):
+        self.assertEqual(meta.hint('movie', '[B]Dune[/B] (2021) [COLOR red][HD][/COLOR]'), ('movie', 'Dune', '2021', '', ''))
+        self.assertEqual(meta.hint('movie', '3. Dune', '2021', '438631', 'tt1160419'), ('movie', 'Dune', '2021', '438631', 'tt1160419'))
+        self.assertEqual(meta.hint('movie', '12 Monkeys')[1], '12 Monkeys')
+        self.assertIsNone(meta.hint('', 'Clip 1'))
+        self.assertIsNone(meta.hint('movie', '[HD]'))
+
+    def test_only_the_same_name_and_year(self):
+        both = [self.OLD, self.DUNE]
+        self.assertEqual(meta.pick(both, 'movie', 'dune', '2021')['id'], 438631)
+        self.assertEqual(meta.pick(both, 'movie', 'Dune', '2020')['id'], 438631)
+        self.assertIsNone(meta.pick(both, 'movie', 'Dune', '2010'))
+        self.assertIsNone(meta.pick(both, 'movie', 'Dune Part Two', '2021'))
+        self.assertEqual(meta.pick([{'name': 'Pok\u00e9mon', 'first_air_date': '1997-04-01'}], 'tv', 'Pokemon', '')['name'], 'Pok\u00e9mon')
+        self.assertIsNone(meta.pick([{'name': '\u6771\u4eac'}], 'tv', '\u5927\u962a', ''))
+
+    def test_asking(self):
+        asked = []
+
+        def get(path, query):
+            asked.append(path)
+            if path == '/search/movie':
+                return {'results': [self.OLD, self.DUNE]}
+            return dict(self.DUNE, runtime=155, genres=[{'name': 'Science Fiction'}])
+        found = meta.look_up(('movie', 'Dune', '2021', '', ''), False, get)
+        self.assertEqual((found['Poster'], found['Year'], found['Rating'], asked), ('https://image.tmdb.org/t/p/w500/new.jpg', '2021', '7.8', ['/search/movie']))
+        found = meta.look_up(('movie', 'Whatever', '', '438631', ''), True, get)
+        self.assertEqual((found['Length'], found['Genre'], asked[1:]), ('155', 'Science Fiction', ['/movie/438631']))
+
+    def store(self, get, folder):
+        return meta.Store(str(Path(folder) / 'x' / 'titles.json'), get, lambda: self.now)
+
+    def test_the_store_keeps_answers_and_asks_again_after_a_failure(self):
+        what, self.now, calls = ('movie', 'Dune', '2021', '', ''), 1000, []
+
+        def get(path, query):
+            calls.append(path)
+            if len(calls) == 1:
+                raise OSError
+            return {'results': [self.DUNE]}
+        with tempfile.TemporaryDirectory() as folder:
+            store = self.store(get, folder)
+            store.want([(what, False)])
+            self.assertTrue(store.one())
+            self.assertIsNone(store.find(what))                                  # no internet is not "not found"
+            store.want([(what, False)])
+            self.assertFalse(store.one())                                        # not hammered
+            self.now += 31
+            store.want([(what, False)])
+            store.one()
+            self.assertEqual(store.find(what)['id'], '438631')
+            nothing = ('movie', 'Nothing', '', '', '')
+            store.want([(nothing, False)])
+            store.one()
+            self.assertEqual(store.find(nothing), {})
+            store.save()
+            again = self.store(get, folder)
+            self.assertEqual((again.find(what)['id'], again.find(nothing)), ('438631', {}))
+            self.now += meta.WEEK + 1
+            self.assertIsNone(again.find(nothing))
+
+    def test_a_folder_without_posters_and_the_page_of_one(self):
+        outer, self.now = self, 1
+
+        class Kodi:
+            true = {'Window.IsActive(videos)', 'Control.IsVisible(55)', 'Container.Content(movies)'}
+            name, rows, item = 'plugin.video.other', [('Dune', '2021', ''), ('Own poster', '2020', 'http://x/p.jpg'), ('Unknown', '', '')], {}
+
+            def getCondVisibility(self, condition):
+                return condition in self.true
+
+            def getInfoLabel(self, label):
+                return {'Container.PluginName': self.name, 'Container.NumItems': str(len(self.rows))}.get(label, '')
+
+            def executeJSONRPC(self, text):
+                out = {}
+                for label in json.loads(text)['params']['labels']:
+                    m = re.match(r'Container\(55\)\.ListItemNoWrap\((-?\d+)\)\.(.+)', label)
+                    if m:
+                        row = self.rows[int(m.group(1))] if 0 <= int(m.group(1)) < len(self.rows) else ('', '', '')
+                        out[label] = {'Label': row[0], 'Year': row[1], 'Art(poster)': row[2], 'DBType': 'movie' if row[0] else ''}.get(m.group(2), '')
+                    else:
+                        out[label] = self.item.get(label, '')
+                return json.dumps({'result': out})
+
+        def get(path, query):
+            return outer.DUNE if path.startswith('/movie/') else {'results': [outer.DUNE] if query['query'] == 'Dune' else []}
+        kodi, window, home = Kodi(), FakeWindow(), FakeWindow()
+        with tempfile.TemporaryDirectory() as folder:
+            store = self.store(get, folder)
+            watcher = meta.Watcher(kodi, store)
+            watcher.step(window, home)
+            self.assertEqual([w[0][1] for w in store.wanted], ['Dune', 'Unknown'])          # the one with its own poster is not asked
+            while store.one():
+                pass
+            watcher.step(window, home)
+            self.assertEqual({k: v for k, v in window.items()}, {'AB.N0': 'Dune', 'AB.L0': '2021', 'AB.Y0': '2021', 'AB.F0': 'https://image.tmdb.org/t/p/w1280/wide.jpg',
+                                                                   'AB.P0': 'https://image.tmdb.org/t/p/w500/new.jpg'})
+            kodi.item = {'ListItem.Label': 'Dune', 'ListItem.Year': '2021', 'ListItem.DBType': 'movie', 'ListItem.FolderPath': 'plugin://plugin.video.other/?id=1'}
+            kodi.true = kodi.true | {'Window.IsVisible(movieinformation)'}
+            watcher.step(window, home)
+            store.one()
+            watcher.step(window, home)
+            self.assertEqual((home['AB.T.Plot'], home['AB.T.Rating']), ('Sand.', '7.8'))
+            kodi.true = kodi.true - {'Window.IsVisible(movieinformation)'}
+            watcher.step(window, home)
+            self.assertEqual(dict(home), {})
+            kodi.item['ListItem.FolderPath'], kodi.name = 'plugin://plugin.video.umbrella/?id=1', 'plugin.video.umbrella'
+            kodi.true = kodi.true | {'Window.IsVisible(movieinformation)'}
+            watcher.step(window, home)
+            self.assertEqual((dict(home), store.wanted), ({}, []))                          # our own add-ons have their own facts
+
+    def test_places_are_reused_and_the_skin_reads_them(self):
+        window, places = FakeWindow(), meta.Folder()
+        for n in range(meta.SLOTS + 5):
+            places.place(window, ('Film %d' % n, ''), {'Poster': 'p%d' % n})
+        self.assertEqual(len(places.slots), meta.SLOTS)
+        self.assertEqual(sorted(places.slots.values()), list(range(meta.SLOTS)))
+        for (label, _), n in places.slots.items():
+            self.assertEqual((window['AB.N%d' % n], window['AB.P%d' % n]), (label, label.replace('Film ', 'p')))
+        self.assertEqual(ui.SLOTS, meta.SLOTS)
+        self.assertEqual(ui.variables().count('$INFO[Window(videos).Property(AB.P'), meta.SLOTS)
+
+
 class NoGreySquares(unittest.TestCase):
     """Sir, 2026-12-23: "all the grey boxes ensure those are gone forever for all addon pages": nothing stands behind an add-on's picture, loaded, loading or missing."""
 
@@ -384,7 +514,11 @@ class NoGreySquares(unittest.TestCase):
     def test_lists_of_outside_add_ons(self):
         for focused in (False, True):
             for xml, art, ring in ((ui.poster(ui.POSTERS, focused), '$VAR[Windows_AB_Poster]', 'ab_poster_ring.png'), (ui.tile(focused), '$VAR[Windows_AB_Thumb]', 'ab_poster_ring.png')):
-                images = self.check(xml, art)
+                tmdb = '$VAR[Windows_AB_Tmdb]' if 'Poster' in art else '$VAR[Windows_AB_TmdbWide]'
+                filled = [when for _, texture, _, when in self.images(xml) if texture == tmdb]
+                self.assertEqual(len(filled), 1)
+                self.assertTrue(filled[0].startswith('[!['), filled)                                # only where the add-on gave none
+                images = self.check(xml.replace(tmdb, art), art)
                 self.assertEqual(any(ring in texture for _, texture, _, _ in images), focused)      # the ring alone shows a focused tile without a picture
                 symbol = [when for _, texture, _, when in images if texture == ui.GLYPH]
                 self.assertEqual(len(symbol), 1)
