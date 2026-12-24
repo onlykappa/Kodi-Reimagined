@@ -278,6 +278,7 @@ PAGES = [
     ('movies', ['SetProperty(Portrait.Tab,movies,home)'], 15),
     ('tv', ['SetProperty(Portrait.Tab,tv,home)'], 15),
     ('show', ['ActivateWindow(videos,%s?info=seasons&tmdb_type=tv&tmdb_id=1396,return)' % HELPER], 60),
+    ('see-all', ['ActivateWindow(videos,%s?info=popular&tmdb_type=movie,return)' % HELPER], 40),
     ('library', ['ClearProperty(Portrait.Tab,home)', 'ActivateWindow(home)', 'ReplaceWindow(1103)'], 12),
     ('search', ['ReplaceWindow(1105)'], 12),
     ('settings', ['ActivateWindow(settings)'], 12),
@@ -295,7 +296,7 @@ PAGES = [
 BEHIND = ['live_edit', 'live,sports', 'sports_upcoming', 'library_manager', 'library_manager,tv', 'library_manager,freeup', 'favourites_page',
           'favourites_import_page', 'profiles_page', 'skin_settings_page', 'section_page,player', 'section_page,system', 'watch_history_page',
           'download_route_page', 'debrid_choose_page', 'trakt_page', 'simkl_page', 'upscale_settings', 'drive_accounts_page', 'addon_updates',
-          'premiumize_cloud_page']
+          'premiumize_cloud_page', 'transfers', 'how_it_works_page', 'providers_page', 'sports_live']
 
 
 # A finger's drag on a page: name, x and y from, x and y to, as parts of the screen. The iPhone's Kodi has its own touch scrolling

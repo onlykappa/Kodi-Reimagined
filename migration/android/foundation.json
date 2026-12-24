@@ -10,6 +10,15 @@
     "min_sdk": 21,
     "target_sdk": 34,
     "mirrors": ["https://mirrors.kodi.tv/releases/android", "https://mirrors.dotsrc.org/kodi/releases/android"],
+    "library": {
+      "note": "Our own libkodi.so (DEC-AND-004, DEC-AND-005): artifact of an android-kodi.yml run, kept 90 days. Tests only.",
+      "run": 51486906770,
+      "source": "8a8a8e7",
+      "sha256": {
+        "arm64-v8a": "d7aeded85b3e73321bfa71d0ef68b33b3a68d034b2f374c34c12e054d2590ecf",
+        "x86": "7933e5999cccf37fd28768429a3c0ede7e3da6ad044b0f8e350e8b0c0ad1cc0c"
+      }
+    },
     "apks": {
       "arm64-v8a": {"path": "arm64-v8a/kodi-21.3-Omega-arm64-v8a.apk", "sha256": "34e7526705a038fa12f70161d0c1cc38f10deb0fee305b46fbd46ff015d05b44"},
       "armeabi-v7a": {"path": "arm/kodi-21.3-Omega-armeabi-v7a.apk", "sha256": "12d75e895649f68f217e42c2d881a94fd3177d7b9a7937825852aed545520cc8"},

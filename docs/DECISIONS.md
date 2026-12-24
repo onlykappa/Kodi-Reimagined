@@ -980,3 +980,11 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Arrows:** gone from every page (this carries out DEC-AND-003). Read in the 1.1 source: every page answers the Back key with what its arrow does. The Android rig presses Back on 10 main pages and 21 behind them.
 - **The player keeps its arrow** for now: it is a player control, not a page's.
 - **Back during a video** stops it, as the player's arrow does. Before, it left the picture and the video played on behind Home (rig run 51481708471).
+
+## DEC-AND-006: On Android, pages move up into the place the back arrow left (owner, 2026-12-24)
+
+- **Asked:** some pages have an empty strip at the top where the arrow was: move them up, or leave them? **Owner:** "uh jusy fill it yes move pages up:)".
+- **Moved:** the 21 pages where only the arrow stood in that row (list and distances: `UP` in `migration/android/bootstrap/android_top.py`). The large title goes to the arrow's height, the same as the Library tab's title; the rest follows by the same amount. Nothing else on the pages changes.
+- **Not moved:** pages with a button or a title in that row (Live, Sports, Accounts, Notifications...), as said to the owner. Favourites has its Edit button there once it holds something, so only the empty page moves.
+- **The name beside the arrow** (where it led, on the settings categories and the Favourites manager) goes with the arrow.
+- iPhone and Windows are unchanged. If a page is rebuilt differently, the Android build stops and names it.

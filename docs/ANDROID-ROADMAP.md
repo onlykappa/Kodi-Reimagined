@@ -154,7 +154,7 @@ Not compared yet: the approved boards side by side, and the quality picker (boar
 **Back arrows removed (DEC-AND-003), run 51486743403, Android 11 and 14:** Back left all 31 pages. The run says "failed" for one, the channel chooser behind Live > Edit: there Back goes to the Live page first, as its arrow did, and the rig did not expect that. Seen in the pictures:
 
 - The titles of Skin Settings, Player and System were scrolled off. Cause: the arrow was hidden, most pages start with it selected, and the first list took the selection instead. Fix: the arrow is kept beside the screen, not hidden. Retest: next `pages` run.
-- An empty strip is left at the top of pages where only the arrow stood. Open: leave it or move the page up (owner).
+- An empty strip was left at the top of pages where only the arrow stood. **Decided (owner):** move them up (DEC-AND-006, `android_top.py`). Pictures: next `pages` run.
 - Premiumize cloud says "Signed in" with no account, and two texts overlap in its "Where downloads go" row. Shared 1.1 page, so probably the iPhone too; not checked.
 
 ### A3. First installable test APK
@@ -203,6 +203,7 @@ In this order:
 - **Android 14 sports, second channel (Bellator MMA):** opened in 12 s, then half speed and a black picture. Cause not known; the app was searching for sports streams at the same time. Watch it in the next run.
 - **Android 11, first channel tried (ABC News Live):** the tap did nothing. It was the first touch after a video, and Android's buttons came up instead (the same as the first drag in A1). The rig now taps again and counts the taps. Real fix in A2, with the buttons.
 - **Back while a video plays** went to Home and the video went on behind it. Fixed in the Android copy: Back stops the video (DEC-AND-005). Retest: next `play` run.
+- **Run 51490182240, all three Androids passed `play`, 16 for the first time:** both test videos, ABC News Live and AWSN played on 11, 14 and 16. 14 to 19 s from the tap to a channel's picture; the sports list took 6, 25 and 31 s to appear the first time. One tap lost again, the first after a video on Android 11 only. Still the official Kodi, so upright.
 - **Not tried:** debrid, sports streams from the person's own sources, sound (the clock runs; nobody has heard it).
 
 ### A5. Video in landscape
@@ -211,7 +212,7 @@ In this order:
 
 **Decided (owner, 2026-12-24):** all videos play sideways (DEC-AND-005).
 
-Stock Kodi ignores a turn of the screen ("we are fixed in fullscreen landscape mode"). Our own library (DEC-AND-004) now asks Android to turn when a video's stream opens and to turn back when it stops, and lays Kodi out again at the new size. Written, waiting for its first build; the `play` run checks that each picture is wider than tall and that the pages stand upright again afterwards.
+Stock Kodi ignores a turn of the screen ("we are fixed in fullscreen landscape mode"). Our own library (DEC-AND-004) now asks Android to turn when a video's stream opens and to turn back when it stops, and lays Kodi out again at the new size. Built for arm64-v8a and x86 (run 51486906770) and pinned in `foundation.json`, so the rig's `pages` and `play` runs now use it; the `play` run checks that each picture is wider than tall and that the pages stand upright again afterwards.
 
 The iPhone app hides the turn behind a black cover. Android has none yet; look at the turn on a phone first.
 

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -206,6 +207,27 @@ class Payload(unittest.TestCase):
                 else:
                     with self.assertRaises(RuntimeError):
                         rig.played(Path('x'), 'x', 60)
+
+    def test_pages_move_up_into_the_arrows_place(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_top
+        part = lambda kind, top, height='', extra='': '<control type="%s"><top>%s</top>%s%s</control>' % (kind, top, '<height>%s</height>' % height if height else '', extra)
+        text = ('<!-- marker -->\n<window><controls>' + part('image', 0, 2204) + part('group', 36, 108) + part('label', 36, 108, '<label>%s</label>' % android_top.BESIDE[1]) +
+                part('label', 150, 110, '<label>Title</label>') + '<control type="group">' + part('label', 262, 56) + '</control>' +
+                part('panel', 392, 1358) + part('grouplist', 320, '', '<bottom>0</bottom>') + part('button', 1910, 118) + '</controls></window>')
+        moved = android_top.page('IOSFavPick', text.encode()).decode()
+        self.assertTrue(moved.startswith('<!-- marker -->\n' + android_top.MOVED % 115 + '<window>'))
+        root = ET.fromstring(moved[moved.index('<window'):])
+        self.assertEqual([c.findtext('top') for c in root.iter('control') if c.findtext('top')], ['0', '36', '35', '147', '277', '205', '1910'])
+        self.assertEqual([c.findtext('height') for c in root.iter('control') if c.get('type') == 'panel'], ['1473'])      # it still ends where it did
+        with tempfile.TemporaryDirectory() as home:
+            for name, by in android_top.UP.items():
+                (Path(home) / (name + '.xml')).write_text('' if name == 'Settings' else android_top.MOVED % by)
+            self.assertEqual(android_top.missing(Path(home)), ['Settings'])
+        module = {'portrait_files': lambda skin, profile: {'portrait/IOSFavPick.xml': text.encode()}, 'FOLDER': 'portrait', 'REVISION': 'r1'}
+        android_top.use(module)                                           # the pages that are not there are left alone
+        self.assertEqual(module['portrait_files'](1, 2), {'portrait/IOSFavPick.xml': moved.encode()})
+        self.assertNotEqual(module['REVISION'], 'r1')
 
     def test_only_a_tap_the_app_did_not_hear_is_repeated(self):
         for heard_at, count in ((1, 1), (2, 2), (9, 3)):

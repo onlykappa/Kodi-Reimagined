@@ -83,7 +83,7 @@ def android_copy(source, target):
     if text.count(CHECK) != 1:
         raise ValueError('The update check setting changed: check the Android copy')
     settings.write_text(text.replace(CHECK, CHECK.replace('>true<', '>false<')), encoding='utf-8')
-    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'native_open.py'):
+    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_top.py', 'native_open.py'):
         shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
     live = target / 'migration/bundled-bootstrap/live.py'
     text = live.read_text(encoding='utf-8')
@@ -103,6 +103,8 @@ def android_copy(source, target):
         if text.count(old) != 1:
             raise ValueError('%s changed: check the back arrow and Back on Android' % name)
         (library / name).write_text(text.replace(old, new), encoding='utf-8')
+    with open(library / 'portrait.py', 'a') as stream:
+        stream.write('\nimport android_top;android_top.use(globals())   # added by scripts/android_payload.py\n')
     with open(library / 'bootstrap.py', 'a') as stream:
         stream.write('\nimport android_skin;android_skin.use(globals())   # added by scripts/android_payload.py\n')
     return changed
@@ -163,6 +165,11 @@ def build(source, apk, output):
         target = assets / SHUTIL
         target.parent.mkdir(parents=True)
         target.write_bytes(forgiving_copies(archive.read('assets/' + SHUTIL)))
+    sys.path.insert(0, str(ROOT / 'migration/android/bootstrap'))
+    import android_top
+    still = android_top.missing(assets / 'addons/skin.arctic.fuse.3/portrait')
+    if still:
+        raise ValueError('Pages changed, look at them again before moving them up on Android: %s' % still)
     native = [p.relative_to(assets).as_posix() for p in assets.rglob('*') if p.suffix in ('.dylib', '.framework')]
     if native:
         raise ValueError('iOS native files in the Android payload: %s' % native[:5])
