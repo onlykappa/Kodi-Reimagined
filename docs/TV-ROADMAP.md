@@ -21,6 +21,7 @@
 | --- | --- | --- |
 | 2026-12-24 | "a UI for all TVs, so main one being dpad usability everywhere for remotes", base 1.1 | In work |
 | 2026-12-24 | "ensure rows pages fit properly instead of it saying "next page"" | Done on the rig: rows end on a real title, full pages grow by themselves, no poster is cut at the edge |
+| 2026-12-24 | Android TV first ("we can focus andriod tv next, thats fine"), Roku later (DEC-TV-002) | Roku has its own section below; nothing is built for it |
 | Standing (DEC-AND-002) | Debrid, Live TV and Sports before P2P | P2P is not in the TV version yet and counts as in development |
 | Standing (DEC-AND-003, 005, 006) | No Back button on the screen where the device has its own | Done; the empty strip it leaves on some settings pages is open |
 
@@ -65,9 +66,29 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 | **Windows boxes, small PCs** | Yes | The Windows edition of 1.1 with the TV keymap and pages | Smallest step after Android TV |
 | **LG (webOS)** | Later | Kodi publishes packages for LG: 21.0 and 22 release candidates, but no 21.3 | Developer Mode, which reportedly has to be renewed every 50 hours. Our pages must first be tested on Kodi 22 |
 | **Apple TV** | Later | Kodi 21.3 exists for tvOS | Needs a Mac to sign. With a free Apple ID it reportedly stops after 7 days |
-| **Samsung (Tizen), Roku** | **No** | Kodi has no version for either | An external box or stick is the answer |
+| **Roku** | **Not Kodi** | See the next section | A separate app, or AirPlay |
+| **Samsung (Tizen)** | **No** | Kodi has no version for it | An external box or stick is the answer |
 
 From 30 September 2026 Android also asks for verified developers, so far only in four countries and in take-part stores; worldwide in 2027. TVs are not mentioned. Watch it, since it could affect sideloading.
+
+## Roku, a later option
+
+The owner cares about Roku devices, so this is the honest picture. **Kodi and our pages cannot run on a Roku.**
+
+What Roku's own documentation says:
+
+- Apps are written in Roku's own language, BrightScript. A newer kit also takes TypeScript. The pages read mention no way for ordinary developers to run native code, and Kodi is native code with Python add-ons.
+- One app can be sideloaded at a time; a second one replaces the first. A beta app takes up to 20 testers and exists for 120 days.
+- A store app has to be certified, again after every code update. It may not hold "nested content or applications", so add-ons are out.
+- Video is the good news: MKV and MP4 with H.264 and HEVC, with Dolby Digital sound. DTS is only passed on to a receiver. AV1 only in one kind of stream (DASH). Subtitles inside an MKV are not mentioned.
+
+| Option | What you get | What is lost | Effort |
+| --- | --- | --- | --- |
+| **a. A small Roku app as a screen** for a Kodi Reimagined that runs at home on a PC or Android box | Our pages and remote on the Roku; the box does debrid, Live TV and the add-ons | Works only while the box is on. Some sound and subtitles need converting on the box. Sideloading or 120-day betas; the store is doubtful | Large: a new app and a new service on the box |
+| **b. Everything rewritten for Roku** | No box needed | All add-ons and P2P. Debrid and Live TV would have to be built again, and pass Roku's certification | Very large, and it may be refused |
+| **c. AirPlay from the iPhone app** | Films from the phone on a Roku that supports AirPlay (most 4K models) | The phone is the remote; no pages on the TV | Smallest. It may already work: **not tested** |
+
+Recommended when Roku's turn comes: try **c** first, since it costs one evening with a Roku, then decide about **a**. [TV-DESIGN.md](TV-DESIGN.md) keeps the design apart from the Kodi code so a Roku app could copy it.
 
 ## How it is built
 
@@ -94,7 +115,7 @@ Recommended: **B**. It keeps the approved row and is the easiest to read from th
 | --- | --- | --- | --- |
 | **1. Audit and rig** | Every page is in the table with nothing left on "check by hand". The emulator walks every page by itself and fails on lost focus, unreachable controls or a wrong Back | Desktop rig and both emulators | Mostly done |
 | **2. Remote everywhere** | All "open" rows above are fixed. Keyboard, sign-in with a code on the phone and TV wording are done | Walker green on every page, pictures looked at | Medium: the Live, Sports and Customise pages are the bulk |
-| **3. The look** | The owner has picked one of the options for Home and navigation, and it is on every page. Text readable at 3 m, nothing in the outer 5 % | Owner's choice, then pictures | Depends on the choice |
+| **3. The look** ([rules](TV-DESIGN.md)) | The owner has picked one of the options for Home and navigation, and it is on every page. Text readable at 3 m, nothing in the outer 5 % | Owner's choice, then pictures | Depends on the choice |
 | **4. Player and streams** | Seek, pause, subtitles, audio and next episode by remote. Debrid, Live TV and Sports start | Free legal channels and own clips on the emulator | Medium, and the least known part |
 | **5. Real TVs** | An installable test APK runs on the owner's Android TV or Fire TV, including a cheap one | **The owner's TV**, photos and log | Unknown until the first try |
 | **6. More TVs** | Windows boxes, then LG and Apple TV | One real device each | Later |
@@ -124,6 +145,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 - Fire TV devices, memory and systems: <https://developer.amazon.com/docs/device-specs/device-specifications-fire-tv-streaming-media-player.html>
 - 64-bit rule: <https://android-developers.googleblog.com/2025/08/64-bit-app-compatibility-for-google-tv-android-tv.html>
 - Developer verification: <https://developer.android.com/developer-verification>
+- Roku: [languages](https://developer.roku.com/docs/developer-program/getting-started/architecture/dev-environment.md), [sideloading](https://developer.roku.com/docs/developer-program/getting-started/developer-setup.md), [beta apps](https://developer.roku.com/docs/developer-program/publishing/channel-publishing-guide.md), [certification](https://developer.roku.com/docs/developer-program/certification/certification.md), [video formats](https://developer.roku.com/dev/docs/media), [TypeScript kit](https://forum.developer.roku.com/t/rsg-2-0-sdk-faqs/11453), [AirPlay models](https://support.roku.com/article/screen-mirror-your-apple-device-with-airplay)
 - TV design (safe margins, focus, Back): <https://developer.android.com/design/ui/tv>
 - Kodi for LG: <https://mirrors.kodi.tv/releases/webos/>, for Apple TV: <https://mirrors.kodi.tv/releases/darwin/tvos/>
 - The 50 hours (LG) and 7 days (Apple) come from forums and guides, not from LG or Apple.

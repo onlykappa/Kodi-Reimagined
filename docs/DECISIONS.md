@@ -988,3 +988,18 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Not moved:** pages with a button or a title in that row (Live, Sports, Accounts, Notifications...), as said to the owner. Favourites has its Edit button there once it holds something, so only the empty page moves.
 - **The name beside the arrow** (where it led, on the settings categories and the Favourites manager) goes with the arrow.
 - iPhone and Windows are unchanged. If a page is rebuilt differently, the Android build stops and names it.
+
+## DEC-TV-001: One TV interface on the wide pages of 1.1, for the remote first (owner, 2026-12-24)
+
+- **Owner:** "have him begin the TV version! Now not really only just Android TV but ideally a UI for all TVs, so main one being dpad usability everywhere for remotes. He can use 1.1 as well for the base!!" (spelling tidied).
+- **What it means:** the wide pages of Version 1.1 on the unchanged official Kodi 21.3 (branch `claude/tv-version`, [TV-ROADMAP.md](TV-ROADMAP.md)). The phone's own Kodi build is not used on a TV.
+
+## DEC-TV-002: Android TV is the first TV, Roku later (owner, 2026-12-24, told to the phone track's session)
+
+- **Asked:** Roku first, or Android TV first? Kodi cannot run on Roku. **Owner:** "we can focus andriod tv next, thats fine".
+- **What it means:** nothing is built for Roku. Its options stay in the roadmap.
+
+## DEC-TV-003: No "Next page" on a TV (owner, 2026-12-24)
+
+- **Owner:** "ensure rows  pages fit properly instead of it saying "next page"".
+- **What it means:** rows end on a real title, full pages load more by themselves, and a row shows whole posters only. TV version only; the other apps are unchanged.
