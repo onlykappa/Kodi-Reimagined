@@ -580,7 +580,11 @@ class DesktopMovieDetails(unittest.TestCase):
     def test_a_show_is_sent_to_its_page_and_never_sees_the_details_page(self):
         self.assertEqual(self.root.findall('onload'), [])
         episodes = self.controls()['9010']
-        self.assertEqual(episodes.findtext('onfocus'), title.SHOW_PAGE)
+        self.assertIsNone(episodes.find('onfocus'))                       # arrows may rest on it
+        clicks = [c.text for c in episodes.findall('onclick')]
+        self.assertEqual(clicks[1], 'Dialog.Close(movieinformation,true)')   # Kodi opens nothing while this dialog is up
+        self.assertTrue(clicks[0].startswith('SetProperty(%s,' % title.SHOW_PATH))
+        self.assertIn('SetFocus(9010)', [f.text for f in self.controls()['8'].findall('onfocus')])
         self.assertIn('String.IsEqual(ListItem.DBType,tvshow)', title.OTHER)
         self.assertNotIn('DBType,movie', title.MOVIE)                       # a film with no type still gets the new page
 
@@ -3277,8 +3281,11 @@ class TitlePageKeys(unittest.TestCase):
         for a, b in zip(chain, chain[1:]):
             self.assertEqual((move(a, 'onright'), move(b, 'onleft')), ([str(b)], [str(a)]))
         rings = [c.findtext('visible') for c in root.iter('control') if c.get('type') == 'image' and c.find('texture') is not None
-                 and c.find('texture').get('colordiffuse') == 'FF0A84FF']
-        for ident in chain + (9001,):
+                 and (c.find('texture').text or '').endswith(title.RING)]
+        for node in by_id['8'].findall('ondown'):
+            if int(node.text) < 5200:
+                self.assertTrue(node.get('condition').startswith(title.NOT_MOVIE), node.get('condition'))
+        for ident in chain + (9001, 9010):
             self.assertIn('Control.HasFocus(%d)' % ident, rings)
 
 

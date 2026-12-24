@@ -66,6 +66,15 @@ def outside_expression():
 
 
 SHOW_PAGE = 'ActivateWindow(Videos,$ESCINFO[ListItem.FolderPath],return)'
+SHOW_PATH = 'kw.show.path'
+
+
+def show_page():
+    """Episodes. Kodi refuses to open a window while this page, a dialog of its, is up ("refused because there are active modal dialogs"), so the button did
+    nothing (2026-12-24): the address is noted first, because the item is gone once the page is closed."""
+    path = '$ESCINFO[Window(Home).Property(%s)]' % SHOW_PATH
+    return [('', 'SetProperty(%s,$ESCINFO[ListItem.FolderPath],Home)' % SHOW_PATH), ('', 'Dialog.Close(movieinformation,true)'),
+            ('Window.IsActive(videos)', 'Container.Update(%s)' % path), ('!Window.IsActive(videos)', 'ActivateWindow(Videos,%s,return)' % path)]
 DOWNLOAD = ('RunScript(service.kodi.ios.bootstrap,download,kind=movie,tmdb=$INFO[ListItem.UniqueID(tmdb)],'
             'title=$ESCINFO[ListItem.Title],year=$INFO[ListItem.Year],path=$ESCINFO[ListItem.FolderPath])')   # the right-click menu's Download row (bundled download.py)
 
@@ -101,19 +110,34 @@ def clicks(xml, ident, actions):
     return xml.replace(one, ''.join('<onclick%s>%s</onclick>' % (' condition="%s"' % p.e(c) if c else '', p.e(a)) for c, a in actions))
 
 
-def keys(xml, ident, left=(), right=(), round_=False):
+RING = 'wd_focus_72.png'
+
+
+def keys(xml, ident, left=(), right=()):
     """Left and Right for a button of the actions row, and a blue outline while it has focus. Each button sits in its own group, so Kodi's row never chained them: from
-    Play the arrows did nothing and Download, Watched, Favourite and Source could not be reached (2026-12-24). left / right: [(condition, id)]."""
+    Play the arrows did nothing and Download, Watched, Favourite and Source could not be reached (2026-12-24). The outline is the boards' focus (blue ring, black gap),
+    drawn inside the button's own 72 px: the row clips whatever stands outside it. left / right: [(condition, id)]."""
     start = xml.index('<control type="button" id="%d">' % ident)
     end = xml.index('</control>', start)
     moves = ''.join('<%s%s>%d</%s>' % (tag, ' condition="%s"' % p.e(c) if c else '', i, tag) for tag, pairs in (('onleft', left), ('onright', right)) for c, i in pairs)
     xml = xml[:end] + moves + xml[end:]
     button = xml[start:end]
     w, h = (int(button.split('<%s>' % k)[1].split('<')[0]) for k in ('width', 'height'))
-    ring = p.image(0, 0, w, h, p.MEDIA + ('hdr_ring.png' if round_ else 'qc_box_line.png'), 'FF0A84FF', '<visible>Control.HasFocus(%d)</visible>' % ident,
-                   border=0 if round_ else h // 2 - 1)      # the outline the other pages show for a focused button (dpad.py)
+    ring = p.image(0, 0, w, h, p.MEDIA + RING, p.WHITE, '<visible>Control.HasFocus(%d)</visible>' % ident, border=h // 2)
     last = xml.rindex('</control>')
     return xml[:last] + ring + xml[last:]
+
+
+def ring_picture():
+    """A 72 px capsule's focus: 6 px blue, 6 px black, clear inside. Stretched with border 36 it stays a capsule at any width."""
+    size, gap, blue = 72, 6, (0x0A, 0x84, 0xFF)
+
+    def pixel(x, y):
+        outer, middle, inner = (p.coverage(x, y, size, size, size / 2, inset) for inset in (0, gap, 2 * gap))
+        alpha = max(outer - inner, 0.0)
+        share = max(outer - middle, 0.0) / alpha if alpha else 0.0
+        return tuple(int(c * share) for c in blue) + (int(255 * alpha),)
+    return p.png(size, size, pixel)
 
 
 def outside_first():
@@ -129,7 +153,7 @@ def outside_actions():
     buttons += clicks(p.circle_button(STAR_OUT, 0, 0, 72, 'star.png', str(STAR_OUT), extra(STAR_OUT)).replace('p_btn', 'wd_button'), STAR_OUT, outside_star())
     for main in (PLAY_OUT, EPISODES_OUT, OPEN_OUT):
         buttons = keys(buttons, main, right=[('', STAR_OUT)])
-    buttons = keys(buttons, STAR_OUT, left=[(SHOWN[i], i) for i in (PLAY_OUT, EPISODES_OUT, OPEN_OUT)], round_=True)
+    buttons = keys(buttons, STAR_OUT, left=[(SHOWN[i], i) for i in (PLAY_OUT, EPISODES_OUT, OPEN_OUT)])
     return ('<control type="grouplist"><left>%d</left><width>900</width><height>72</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
             '<visible>%s</visible>%s</control>' % (LEFT, OUT, buttons))
 
@@ -292,8 +316,8 @@ def info_xml(original='', outside=True):
     dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', 'D9000000',
                   '<visible>%s + [%s]</visible>' % (MOVIE, below))
     poster += dim + (outside_art() if outside else '')
-    close = p.circle_button(9001, LEFT, 26, 72, 'xmark.png', 'Close', (outside_first().replace('onup', 'ondown') if outside else '') + '<ondown>8</ondown>').replace('p_btn', 'wd_button')
-    close = keys(close, 9001, round_=True)
+    close = p.circle_button(9001, LEFT, 26, 72, 'xmark.png', 'Close', (outside_first().replace('onup', 'ondown') if outside else '') + '<ondown condition="String.IsEqual(ListItem.DBType,tvshow)">9010</ondown><ondown>8</ondown>').replace('p_btn', 'wd_button')
+    close = keys(close, 9001)
     # One vertical list: a long title or plot pushes the controls below it down instead of overlapping them, and the
     # whole column scrolls with the wheel. Kodi sizes a textbox with <height>auto</height>.
     auto = lambda ident, font, colour, text, visible='', maximum='': (
@@ -306,7 +330,10 @@ def info_xml(original='', outside=True):
     meta_line = home.label(LEFT, 0, COLUMN, 40, meta(), 'wd_body', p.GREY, only_own) + (outside_text() if outside else '')
     # Home's capsule, same sizes: one primary action per view.
     up = '<onup>9001</onup>'
-    play = home.button(8, 0, 0, 240, 'Play', 'PlayMedia($ESCINFO[ListItem.FileNameAndPath])', True, up + first + movie_first, glyph=p.MEDIA + 'play.png')
+    play = home.button(8, 0, 0, 240, 'Play', 'PlayMedia($ESCINFO[ListItem.FileNameAndPath])', True,
+                       # A movie's hidden show rows can hold items too, and Kodi takes the first Down that fits: Down did nothing (2026-12-24). Episodes and seasons only.
+                       up + first.replace('condition="', 'condition="%s + ' % NOT_MOVIE) + movie_first +
+                       '<onfocus condition="String.IsEqual(ListItem.DBType,tvshow)">SetFocus(9010)</onfocus>', glyph=p.MEDIA + 'play.png')
     # The buttons beside Play do what the right-click menu's rows do: Download (the bundled download script, the menu's own row), Queue and Mark as watched
     # (Kodi's own actions on the item), and More, which is that menu itself (Add to library, Add to favourites, Choose source, Select player and the rest).
     movie_only = '<visible>%s</visible>' % MOVIE
@@ -319,12 +346,13 @@ def info_xml(original='', outside=True):
     more = round_button(8104, 'ellipsis.png', 'Action(ContextMenu)')   # Source: the right-click menu (Choose source, Select player)
     play = keys(play, 8, right=[(MOVIE, 8101)])
     download = keys(download, 8101, [('', 8)], [('', 8102)])
-    watched = keys(watched, 8102, [('', 8101)], [('', 8103)], True)
-    favourite = keys(favourite, 8103, [('', 8102)], [('', 8104)], True)
-    more = keys(more, 8104, [('', 8103)], round_=True)
+    watched = keys(watched, 8102, [('', 8101)], [('', 8103)])
+    favourite = keys(favourite, 8103, [('', 8102)], [('', 8104)])
+    more = keys(more, 8104, [('', 8103)])
     # A show has no details page: the page that Details or Info opens for a show hands straight on to its page with the episodes, the place a click goes (window
     # onload cannot do it: the item is not set yet then). Focus lands on Episodes, so its focus is the hand-off.
-    episodes = home.button(9010, LEFT, 0, 300, 'Episodes', SHOW_PAGE, True, up + first + '<onfocus>%s</onfocus>' % SHOW_PAGE, glyph='tv.png')
+    episodes = clicks(home.button(9010, LEFT, 0, 300, 'Episodes', '9010', True, up + first, glyph='tv.png'), 9010, show_page())
+    episodes = keys(episodes, 9010)
     actions = ('<control type="grouplist"><left>%d</left><width>%d</width><height>72</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
                '<visible>%s</visible>%s%s%s%s%s</control>'
                '<control type="group"><height>72</height><visible>%s</visible>%s</control>') % (
@@ -369,6 +397,9 @@ def variables_include():
 def install(skin):
     skin = Path(skin)
     target = skin / '1080i'
+    media = Path(skin) / 'extras' / 'portrait'
+    media.mkdir(parents=True, exist_ok=True)
+    (media / RING).write_bytes(ring_picture())
     original = target / 'DialogVideoInfo.xml'
     backup = skin / 'windows-original-DialogVideoInfo.xml'
     if original.exists() and not backup.exists():
