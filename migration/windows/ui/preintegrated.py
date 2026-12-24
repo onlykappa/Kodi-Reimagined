@@ -41,7 +41,7 @@ def _column(ident, x, left, right):
 
 def page():
     why = (capsule.pill(108, WHY_Y, 42, 42, '400A84FF') + p.label(108, WHY_Y, 42, 42, '[B]i[/B]', 'wd_caption', p.ACCENT, 'center', '<aligny>center</aligny>') +
-           p.label(171, WHY_Y - 3, 1500, 48, '[B]These come with Kodi Reimagined. YouTube has its own updates, the rest update with it.[/B]', capsule.NAME_FONT, 'FFE5E5EA', 'left', '<scroll>false</scroll>'))
+           p.label(171, WHY_Y - 3, 1500, 48, '[B]These come with Kodi Reimagined. Only YouTube has updates of its own.[/B]', capsule.NAME_FONT, 'FFE5E5EA', 'left', '<scroll>false</scroll>'))
     rows = _column(LIST, M, LIST, MORE) + _column(MORE, M + COL_W + home.COL_GAP, LIST, MORE)
     note = p.label(108, NOTE_Y, W - 2 * M - 30, 44, 'The skin and a few helper parts are kept the same way. You never need to open them.', ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>')
     body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + rows + why + note + ap.back(LIST, BACK) + ap.title('Pre-integrated add-ons')
