@@ -14,6 +14,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read      # our own Kodi library is another run's artifact
 concurrency:
   group: android-rig-${{ github.ref }}
   cancel-in-progress: true
@@ -53,6 +54,25 @@ jobs:
           python3 -B scripts/android_payload.py --source base --apk "$apk" --output "$RUNNER_TEMP/payload"
           mkdir payload && mv "$RUNNER_TEMP/payload"/* payload/
           cat payload/android-payload.json
+      - name: Our own Kodi library, when foundation.json names a build (DEC-AND-004)
+        if: matrix.command != 'run'
+        id: own
+        run: |
+          python3 - "${{ matrix.abi }}" >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, sys
+          own = json.load(open('migration/android/foundation.json'))['kodi'].get('library') or {}
+          print('sha=' + own.get('sha256', {}).get(sys.argv[1], ''))
+          print('run=%s' % own.get('run', ''))
+          EOF
+      - if: steps.own.outputs.sha != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: kodi-android-${{ matrix.abi }}
+          run-id: ${{ steps.own.outputs.run }}
+          github-token: ${{ github.token }}
+          path: own
+      - if: steps.own.outputs.sha != ''
+        run: echo "${{ steps.own.outputs.sha }}  own/libkodi.so" | sha256sum -c -
       - name: Test videos (made here, nobody's film)
         if: matrix.command == 'play'
         run: |
@@ -84,7 +104,7 @@ jobs:
           done
           echo "The emulator did not boot:"; tail -40 emulator.txt; exit 1
       - name: Kodi
-        run: python3 -B scripts/android_rig.py ${{ matrix.command }} ${{ matrix.abi }} ${{ matrix.flags }}
+        run: python3 -B scripts/android_rig.py ${{ matrix.command }} ${{ matrix.abi }} ${{ matrix.flags }} ${{ steps.own.outputs.sha != '' && '--library own/libkodi.so' || '' }}
       - name: Kodi log (errors, and what it says about the screen)
         if: always()
         run: grep -aE "resolution|error|CAndroidUtils" rig/evidence/kodi.log | head -60 || true
