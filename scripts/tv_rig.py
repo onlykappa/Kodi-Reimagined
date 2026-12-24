@@ -86,19 +86,39 @@ def verdict(pages):
     return wrong
 
 
-def leave(seconds=40):
-    """Quit, as on the exit page. Seconds until Kodi is no longer the app on the screen, or None: it hung."""
+def on_screen():
+    """Is Kodi the app on the screen? None when Android does not say."""
+    lines = [l for l in rig.adb('shell', 'dumpsys', 'activity', 'activities', check=False).splitlines() if b'ResumedActivity' in l]
+    return any(rig.PACKAGE.encode() in l for l in lines) if lines else None
+
+
+def leave(result, seconds=40):
+    """Quit, as on the exit page, then open Kodi again. The program itself has to end, not only its window: run 51650235027 looked only at the window. Returns what is wrong."""
+    if not on_screen():
+        return ['Quit: Kodi was not on the screen before it']
     began = time.monotonic()
     try:
         tv_walk.builtins('Quit')
     except Exception:           # it may be gone before it answers
         pass
-    while time.monotonic() - began < seconds:
-        top = rig.adb('shell', 'dumpsys', 'activity', 'activities', check=False)
-        line = [l for l in top.splitlines() if b'ResumedActivity' in l]
-        if line and not any(rig.PACKAGE.encode() in l for l in line):
-            return round(time.monotonic() - began, 1)
+    gone = None
+    while time.monotonic() - began < seconds and gone is None:
+        if 'quit_seconds' not in result and on_screen() is False:
+            result['quit_seconds'] = round(time.monotonic() - began, 1)
+        if not rig.alive():
+            gone = result['ended_seconds'] = round(time.monotonic() - began, 1)
         time.sleep(1)
+    if gone is None:
+        return ['Quit: Kodi was still running after %d seconds' % seconds]
+    began = time.monotonic()
+    rig.start(result, 'again', 120)
+    while time.monotonic() - began < 120:
+        here = tv_walk.place()
+        if here.window == 'Home.xml' and here.control not in ('', '0', '9097'):
+            result['again_seconds'] = round(time.monotonic() - began, 1)
+            return []
+        time.sleep(1)
+    return ['Opened again after Quit: no Home, at %s' % (here,)]
 
 
 def walk(abi, app, names, clips=None):
@@ -182,12 +202,15 @@ def walk(abi, app, names, clips=None):
             pass
     text = log()
     if result['passed']:
-        result['quit_seconds'] = leave()
-        result['kodi_still_running'] = rig.alive()
-        if result['quit_seconds'] is None:
-            result['passed'] = False
-            result['wrong'].append('Quit: Kodi did not leave the screen')
-            rig.shot(folder, 'quit.png')
+        try:
+            result['wrong'] = leave(result)
+        except Exception as error:
+            result['wrong'] = ['Quit: %s: %s' % (type(error).__name__, error)]
+        result['passed'] = not result['wrong']
+        try:
+            rig.shot(folder, 'after-quit.png')
+        except Exception:
+            pass
     (folder / 'kodi.log').write_bytes(text)
     (folder / 'logcat.txt').write_bytes(rig.adb('logcat', '-b', 'all', '-d', check=False))
     result['problems'] = rig.problems(text)

@@ -621,6 +621,24 @@ class Quit(unittest.TestCase):
                 space['next_job'](jobs, .01)
 
 
+class QuitOnAndroid(unittest.TestCase):
+    def quit(self, alive, shown, place):
+        result, clock = {}, iter(range(10000))
+        with mock.patch.object(tv_rig.time, 'monotonic', lambda: next(clock)), mock.patch.object(tv_rig.time, 'sleep'), mock.patch.object(tv_rig, 'on_screen', side_effect=shown), \
+                mock.patch.object(tv_rig.rig, 'alive', side_effect=alive), mock.patch.object(tv_rig.rig, 'start'), mock.patch.object(tv_rig.tv_walk, 'builtins'), \
+                mock.patch.object(tv_rig.tv_walk, 'place', return_value=place):
+            return tv_rig.leave(result), result
+
+    def test_a_program_that_goes_on_without_a_window_is_a_failure(self):
+        home = tv_walk.Place('Home.xml', '4001', '')
+        wrong, result = self.quit(iter(lambda: True, None), [True] + [False] * 50, home)
+        self.assertIn('still running', wrong[0])
+        wrong, result = self.quit([True, False], [True, False, False], home)
+        self.assertEqual(wrong, [])
+        self.assertLess(result['quit_seconds'], result['ended_seconds'])
+        self.assertTrue(self.quit([False], [False], home)[0])
+
+
 class LooseArrow(unittest.TestCase):
     def test_a_back_arrow_lying_loose_on_the_page_goes_with_every_way_to_it(self):
         page = ('<window><controls><control type="image"><left>87</left><top>55</top><width>88</width><texture>x/chevron-left.png</texture></control>'
