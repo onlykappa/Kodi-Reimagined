@@ -1003,3 +1003,20 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 
 - **Owner:** "ensure rows  pages fit properly instead of it saying "next page"".
 - **What it means:** rows end on a real title, full pages load more by themselves, and a row shows whole posters only. TV version only; the other apps are unchanged.
+
+## DEC-AND-007: The black strip at the top stays on Android, as on the iPhone (owner, 2026-12-24)
+
+- **Asked:** the pages start below the camera and leave a black strip. A, artwork up to the edge; or B, Android's clock and battery in the strip, "like the iPhone". **Owner:** first "B just ensure it fits properly", then, with a screenshot of the iPhone: "wait iphone has black strip so keep black strip ig lol it doesnt show battery and clock".
+- **The option was described wrongly:** the iPhone app hides the clock and battery; its strip is plain black. Nothing was built.
+
+## DEC-AND-008: Play on TV on Android instead of AirPlay (owner, 2026-12-24)
+
+- **Owner, first:** "we will need to do airplay for for android:) should be easier with how open source andriod is". After hearing what each reaches: "yeah lets do that! Andiod users wont use apple tv lol or they would use ios version so yeah lets do play on tv instead so basically airplay haha".
+- **Decision:** the shared Play on TV (Roku, Chromecast / Google TV, DLNA smart TVs) is part of beta 1. AirPlay is dropped from the plan for now; it can come back if people with an Apple TV ask. Apple TV is not supported until then.
+- Debrid, Live TV and sports still come first (DEC-AND-002).
+
+## DEC-AND-009: Android test builds are private (owner, 2026-12-24)
+
+- **Owner:** offered a temporary download on the public repository: "No, Id want it to be a private build would that be doable for a beta?" Offered a private repository for the builds: "Yeah sure thats a great idea".
+- **Decision:** test apps are made in and downloaded from the private repository `onlykappa/kodi-reimagined-builds`, never as an artifact or release of the public one. The code stays here. The signing key is a secret of the private repository, never in Git.
+- Making an app still needs the owner's go-ahead (AGENTS.md).

@@ -123,6 +123,15 @@ class Pages(unittest.TestCase):
                 self.assertEqual(z.read('assets/python3.11/shutil.py'), b'fixed')
                 self.assertEqual(z.read('lib/x86/libkodi.so'), b'own')
                 self.assertIn(b'<addon>script.kodi.android.probe</addon></addons>', z.read(rig.MANIFEST))
+            with mock.patch.object(rig, 'HOME', home), mock.patch.object(rig, 'fetch', lambda abi: source), \
+                    mock.patch.object(rig, 'upright', lambda data: (data, 2)), mock.patch.object(rig.subprocess, 'run') as tools, \
+                    mock.patch.object(Path, 'unlink'):
+                rig.portrait('x86', assets, home / 'own.so', (home / 'mine.p12', 'secret'))
+            with zipfile.ZipFile(home / 'raw.apk') as z:       # the copy for a phone has no probe, and its password is not on a command line
+                self.assertFalse([n for n in z.namelist() if 'probe' in n])
+                self.assertNotIn(b'probe', z.read(rig.MANIFEST))
+            self.assertNotIn('secret', str([call[0] for call in tools.call_args_list]))
+            self.assertIn(home / 'mine.p12', tools.call_args[0][0])
 
     def test_log_problems_are_counted_without_changing_numbers(self):
         log = b'2026-12-24 10:00:00.1 T:11   error <general>: lost 1234\n2026-12-24 10:00:01.1 T:12   error <general>: lost 5678\n x info <general>: ok'
@@ -140,6 +149,8 @@ class Payload(unittest.TestCase):
             for name in {name for name, _, _ in payload.ARROWS} - {'portrait.py'}:
                 (library / name).write_text(''.join(old for n, old, _ in payload.ARROWS if n == name))
             (service.parent / 'live.py').write_text(''.join(old for old, _ in payload.CHANNEL))
+            for name in {name for name, _, _ in payload.TV + payload.P2P + payload.LOCKS}:
+                (service.parent / name).write_text(''.join(old for n, old, _ in payload.TV + payload.P2P + payload.LOCKS if n == name))
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.ARROWS if n == 'portrait.py']))
@@ -156,10 +167,46 @@ class Payload(unittest.TestCase):
                              "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
             self.assertEqual((copied.parents[1] / 'live.py').read_text(), ''.join(new for _, new in payload.CHANNEL))
+            for name, _, new in payload.TV + payload.P2P + payload.LOCKS:
+                self.assertIn(new, (copied.parents[1] / name).read_text())
             for name, _, new in payload.ARROWS:
                 self.assertIn(new, (copied / name).read_text())
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_no_debrid_asks_for_a_sign_in_and_never_p2p(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_debrid
+        gui, kodi = mock.MagicMock(), mock.MagicMock()
+        with mock.patch.dict(sys.modules, {'xbmcgui': gui, 'xbmc': kodi}), mock.patch.object(android_debrid, 'missing', return_value=True):
+            android_debrid.say('slow_fetch')
+            self.assertIn('in development', gui.Dialog().yesno.call_args[0][1])
+            kodi.executebuiltin.assert_called_once()
+            android_debrid.missing.return_value = False
+            android_debrid.say('slow_fetch')
+            self.assertIn('still fetching', gui.Dialog().ok.call_args[0][1])
+            android_debrid.say('service_refused')
+            self.assertIn('in development', gui.Dialog().ok.call_args[0][1])
+
+    def test_locks_leave_shared_storage(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_lock
+        with tempfile.TemporaryDirectory() as home:
+            here = home + '/cache/apk/assets/addons/service.kodi.ios.bootstrap/resources/lib/android_lock.py'
+            one, same, other = (android_lock.place(p, here) for p in ('/storage/a.lock', '/storage/x/../a.lock', '/storage/b.lock'))
+            self.assertEqual(one, same)
+            self.assertNotEqual(one, other)
+            self.assertTrue(one.startswith(home + '/cache/locks/'))
+        self.assertEqual(android_lock.place('/storage/a.lock'), '/storage/a.lock')
+
+    def test_a_tv_gets_an_address_it_can_open(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_tv
+        copy, own = 'http://127.0.0.1:5000/a.m3u8', 'https://tv.example/live.m3u8'
+        self.assertEqual(android_tv.address(copy, 'http://192.168.1.5:5000/a.m3u8', True, copy + '\n' + own), (own, False))
+        self.assertEqual(android_tv.address('http://127.0.0.1:6000/drive', 'x', True, copy + '\n' + own), ('x', True))       # not the channel: the phone's own
+        self.assertEqual(android_tv.address('https://debrid.example/film.mkv', 'https://debrid.example/film.mkv', False, ''), ('https://debrid.example/film.mkv', False))
+        self.assertIn(android_tv.CHANNEL, ''.join(new for _, new in payload.CHANNEL))
 
     def test_a_channel_is_served_to_this_phone_only_and_not_for_ever(self):
         import urllib.error
@@ -197,10 +244,10 @@ class Payload(unittest.TestCase):
             server.server_close()
 
     def test_a_frozen_picture_is_not_playback(self):
-        for places, plays in (([1, 2, 12, 12], True), ([1, 2, 2, 2], False)):
+        for places, width, plays in (([1, 2, 12, 12], '1,280', True), ([1, 2, 2, 2], '1,280', False), ([1, 2, 12, 12], '0', False)):       # the last: sound only
             clock, left = iter(range(0, 1000, 10)), iter(places)
             with mock.patch.object(rig, 'alive', lambda: True), mock.patch.object(rig, 'video', lambda: 1), mock.patch.object(rig, 'shot', lambda *a: [2340, 1080]), \
-                    mock.patch.object(rig, 'seconds_in', lambda player: next(left)), mock.patch.object(rig, 'rpc', lambda *a: {}), \
+                    mock.patch.object(rig, 'seconds_in', lambda player: next(left)), mock.patch.object(rig, 'rpc', lambda *a: {'Player.Process(videowidth)': width}), \
                     mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
                 if plays:
                     self.assertEqual(rig.played(Path('x'), 'x', 60)['speed'], 1)
@@ -263,8 +310,11 @@ class Payload(unittest.TestCase):
         source = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(source)
         new = lambda name: ''.join(after for path, _, after in source.EDITS if path.endswith(name))
+        self.assertIn('GetSDKVersion() == 30', new('activity/XBMCApp.cpp'))              # Android 11's buttons stay away from the tab bar
         self.assertIn('folder.st_mtime == file.st_mtime', new('activity/XBMCApp.cpp'))    # Kodi waits for its files
-        self.assertIn('probeShortened = false', new('DVDDemuxFFmpeg.cpp'))                # FFmpeg checks a stream only once
+        self.assertIn('Dispose();\n        const bool opened = Open(again', new('DVDDemuxFFmpeg.cpp'))    # FFmpeg never checks one opened stream twice
+        self.assertEqual(''.join(after for _, after in payload.CHANNEL).count('with self.lists:'), 4)      # a tap and a redraw never touch a list at once
+        self.assertIn('setContentLookup(False)', ''.join(after for _, after in payload.CHANNEL))       # Kodi does not wait 8 s for a channel's type
         self.assertIn('GetWindow(id) != cguiwindow', new('legacy/Window.cpp'))            # a script cannot reach a closed window
         self.assertIn('&m_coordsRes, "", page)', new('GUIWindow.cpp'))                    # Home stays upright after a video
         self.assertIn('GetRows()) <= m_itemsPerPage', new('GUIBaseContainer.cpp'))        # Live scrolls from a channel card

@@ -30,6 +30,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -101,10 +102,11 @@ def upright(manifest):
     return bytes(data), changed
 
 
-def portrait(abi, assets=None, library=None):
+def portrait(abi, assets=None, library=None, own_key=None):
     """The official APK turned upright. With assets (android_payload.py), its addons, system and media replace the APK's own
     folders, any other file in it replaces that one file, and the rig's probe add-on is added and registered. With library, that file is
-    Kodi's core (migration/android/kodi). Throwaway key: a test copy, never a release."""
+    Kodi's core (migration/android/kodi). Throwaway key: a test copy, never a release. own_key: (key store, password), for android_package.py;
+    that copy has no probe."""
     source, raw, target = fetch(abi), HOME / 'raw.apk', HOME / ('portrait-%s.apk' % abi)
     files = {'assets/' + p.relative_to(assets).as_posix(): p for p in sorted(Path(assets).rglob('*')) if p.is_file()} if assets else {}
     if library:
@@ -123,17 +125,17 @@ def portrait(abi, assets=None, library=None):
                     raise SystemExit('Expected 2 landscape activities, found %d' % changed)
             new.writestr(item, data)
         for name, path in files.items():
-            new.writestr(name, with_probe(path.read_bytes()) if name == MANIFEST else path.read_bytes())
-        if assets:
+            new.writestr(name, with_probe(path.read_bytes()) if name == MANIFEST and not own_key else path.read_bytes())
+        if assets and not own_key:
             for path in sorted((ROOT / 'migration/android/probe').iterdir()):
                 if path.is_file():
                     new.write(path, 'assets/addons/%s/%s' % (PROBE, path.name))
-    key = HOME / 'throwaway.jks'
-    if not key.exists():
+    key, password = own_key or (HOME / 'throwaway.jks', 'rigrig')
+    if not own_key and not key.exists():
         subprocess.run(['keytool', '-genkeypair', '-keystore', key, '-storepass', 'rigrig', '-alias', 'rig', '-keyalg', 'RSA',
                         '-validity', '30', '-dname', 'CN=rig'], check=True)
     subprocess.run(['zipalign', '-f', '4', raw, target], check=True)
-    subprocess.run(['apksigner', 'sign', '--ks', key, '--ks-pass', 'pass:rigrig', target], check=True)
+    subprocess.run(['apksigner', 'sign', '--ks', key, '--ks-pass', 'env:RIG_KEY_PASSWORD', target], check=True, env=dict(os.environ, RIG_KEY_PASSWORD=password))
     raw.unlink()
     return target
 
@@ -444,6 +446,149 @@ class Clips(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+FILM = {'action': 'own_play', 'type': 'movie', 'title': 'Big Buck Bunny', 'year': '2008', 'tmdb': '10378', 'imdb': 'tt1254207'}      # a free, open film
+FOUND = {'provider': 'local', 'site': 'fixture', 'torrent_hash': 'b' * 40, 'magnet': 'magnet:?xt=urn:btih:' + 'b' * 40, 'quality': '1080p', 'size': 1 << 30,
+         'seeders': 30, 'name': 'Big.Buck.Bunny.2008.1080p.WEB-DL.mkv', '_id': 'rig'}
+
+
+class AllDebrid(http.server.BaseHTTPRequestHandler):
+    """A pretend AllDebrid: it holds one film, and that film is the rig's own test video. No account, no real service, no torrent."""
+    asked, video, entered = [], '', False      # entered: the person typed the code on the service's page
+
+    def answer(self):
+        path = urllib.parse.urlsplit(self.path).path
+        sent = self.rfile.read(int(self.headers.get('Content-Length') or 0)).decode()
+        self.asked.append(path)
+        data = {
+            '/v4/magnet/upload': {'magnets': [{'id': 1, 'hash': h, 'ready': True} for h in urllib.parse.parse_qs(sent).get('magnets[]', [])]},
+            '/v4.1/magnet/status': {'magnets': {'id': 1, 'statusCode': 4, 'status': 'Ready', 'size': 1 << 30, 'downloaded': 1 << 30}},
+            '/v4/magnet/files': {'magnets': [{'id': 1, 'files': [{'n': FOUND['name'], 's': 1 << 30, 'l': 'https://alldebrid.invalid/f/rig'}]}]},
+            '/v4/link/unlock': {'link': self.video, 'filename': FOUND['name'], 'filesize': 1 << 30},
+            '/v4.1/pin/get': {'pin': 'RIG1', 'check': 'rig', 'user_url': 'https://alldebrid.com/pin/?pin=RIG1', 'expires_in': 600},
+            '/v4/pin/check': {'activated': self.entered, **({'apikey': 'rig'} if self.entered else {})},
+            '/v4/user': {'user': {'username': 'rig', 'isPremium': True, 'premiumUntil': int(time.time()) + 30 * 86400}},
+        }.get(path)
+        body = json.dumps({'status': 'success', 'data': data} if data else {'status': 'error', 'error': {'code': 'RIG', 'message': 'not in the rig'}}).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = do_POST = answer
+
+    def log_message(self, *_):
+        pass
+
+
+def add_text(path, text):
+    """Add text to a file of the app on the emulator (made if missing), with the owner of its folder."""
+    note = HOME / 'add.txt'
+    note.write_text(text)
+    adb('push', note, '/data/local/tmp/add.txt')
+    adb('shell', 'cat /data/local/tmp/add.txt >> {0} && chown $(stat -c %u:%g $(dirname {0})) {0} && chmod 660 {0}'.format(path))
+
+
+def debrid(folder, result, port):
+    """Stream on a film, as its page asks for it. First without any service: the app must ask for a sign-in and start nothing. Then with the pretend
+    AllDebrid, signed in with a code as a person does: the app's own quality card, unlock and player. Only the list of sources and the service's address are the rig's."""
+    ask = 'PlayMedia(plugin://plugin.video.kodi.ios.watch/?%s)' % urllib.parse.urlencode(FILM, quote_via=urllib.parse.quote)
+    out = result['debrid'] = {}
+    refused = said(b'no P2P on Android')
+    builtins(ask)
+    time.sleep(12)
+    shot(folder, 'debrid-signed-out.png')
+    out['asks_for_sign_in'] = said(b'no P2P on Android') > refused and video() is None
+    builtins('Dialog.Close(all,true)')
+    time.sleep(3)
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), AllDebrid)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    AllDebrid.video = 'http://10.0.2.2:%d/h264.mp4' % port
+    library = '/data/data/%s/cache/apk/assets/addons/%s/resources/lib/' % (PACKAGE, BOOT)      # the bundled add-ons run from Kodi's unpacked APK
+    add_text(library + 'alldebrid.py', "\nAPI = 'http://10.0.2.2:%d'       # the rig's pretend service\n" % server.server_port)
+    add_text(library + 'independent_sites.py', "\ndef search_all(*_, **__):      # the rig's one source\n    return 'ok', [%r], {'fixture': 'ok'}\n" % FOUND)
+    builtins('RunScript(%s,debrid_signin_page)' % BOOT)
+    time.sleep(12)
+    shot(folder, 'debrid-code.png')
+    AllDebrid.entered = True
+    time.sleep(12)
+    shot(folder, 'debrid-signed-in.png')
+    saved = adb('shell', 'cat %s/userdata/addon_data/%s/alldebrid.token' % (LOWER, BOOT), check=False)
+    out['sign_in_saved'] = saved.strip() == b'rig'
+    if not out['sign_in_saved']:
+        raise RuntimeError('the sign-in was not saved: asked %s' % sorted(set(AllDebrid.asked)))
+    builtins(ask)
+    time.sleep(15)
+    shot(folder, 'debrid-card.png')
+    if video() is None:
+        builtins('SetFocus(9802)')          # the 1080p box of the quality card (stream_quality.py)
+        time.sleep(1)
+        rpc('Input.Select')
+    try:
+        out['play'] = played(folder, 'debrid', 60)
+    finally:
+        out['service_was_asked'] = sorted(set(AllDebrid.asked))
+        server.shutdown()
+        server.server_close()
+
+
+class Roku(http.server.BaseHTTPRequestHandler):
+    """A pretend Roku with the free Media Assistant channel: says its name, and keeps what it is asked to play. The emulator sees this computer
+    as 10.0.2.2, an address on its own Wi-Fi, so Play on TV's search finds it. It shows that Kodi finds and asks a TV, not that a real one plays."""
+    asked = []
+
+    def do_GET(self):
+        body = b'<device-info><user-device-name>Rig TV</user-device-name></device-info>' if self.path == '/query/device-info' else b''
+        self.send_response(200 if body else 404)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        self.asked.append(self.path)
+        self.send_response(200)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
+    def log_message(self, *_):
+        pass
+
+
+def play_on_tv(folder, size, port):
+    """Play on TV with a finger: the sheet lists the pretend Roku, a tap on it hands over the video's address, and the phone stops playing."""
+    tv = http.server.ThreadingHTTPServer(('127.0.0.1', 8060), Roku)
+    threading.Thread(target=tv.serve_forever, daemon=True).start()
+    link = 'http://10.0.2.2:%d/h264.mp4' % port
+    try:
+        builtins('PlayMedia(%s)' % link)
+
+        def running():
+            if seconds_in(video()) < 3:
+                raise RuntimeError('not yet')
+        wait(running, 60, 'the video for the TV')
+        time.sleep(8)                      # the turn
+        shot(folder, 'tv-controls-before.png')
+        builtins('RunScript(%s,cast)' % BOOT)
+        time.sleep(2)
+        shot(folder, 'tv-searching.png')
+        time.sleep(13)
+        shot(folder, 'tv-sheet.png')
+        tap(size[::-1], .5, .582)          # the second row, below This phone
+        ended = time.monotonic() + 20
+        while time.monotonic() < ended and not (Roku.asked and video() is None):
+            time.sleep(1)
+        shot(folder, 'tv-sent.png')
+        out = {'asked': list(Roku.asked), 'phone_stopped': video() is None}
+        if not any(urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get('u') == [link] for path in Roku.asked):
+            raise RuntimeError('the TV was not given the video: %s' % out)
+        if not out['phone_stopped']:
+            raise RuntimeError('the phone plays on beside the TV: %s' % out)
+        return out
+    finally:
+        tv.shutdown()
+        tv.server_close()
+
+
 def seconds_in(player):
     at = rpc('Player.GetProperties', {'playerid': player, 'properties': ['time']})['time']
     return at['hours'] * 3600 + at['minutes'] * 60 + at['seconds'] + at['milliseconds'] / 1000
@@ -486,6 +631,8 @@ def played(folder, name, seconds, seek=None, began=None):
     out.update((k, v) for k, v in rpc('XBMC.GetInfoLabels', {'labels': ABOUT}).items() if v)
     if out['speed'] < .5:
         raise RuntimeError('opened, but does not play on: %s' % out)
+    if out.get('Player.Process(videowidth)', '0') == '0':       # sound alone moves the clock: ABC News Live passed with a black screen (run 51502330512)
+        raise RuntimeError('plays sound without a picture: %s' % out)
     if seek:
         rpc('Player.Seek', {'playerid': player, 'value': {'time': {'hours': 0, 'minutes': seek // 60, 'seconds': seek % 60, 'milliseconds': 0}}})
         time.sleep(8)
@@ -566,6 +713,14 @@ def playback(folder, result, size, clips):
             shot(folder, 'play-back.png')
             result['back_in_video'] = {'window': rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow'], 'still_playing': video() is not None}
         stop()
+    try:
+        result['tv'] = play_on_tv(folder, size, server.server_port)
+    except Exception as error:
+        result['tv'] = 'failed: %s' % error
+        shot(folder, 'tv-failed.png')
+        if not alive():
+            raise Died('Kodi died in Play on TV')
+    stop()
     for name, (reach, seconds, cards) in CHANNELS.items():
         for number, card in enumerate(cards, 1):
             if name == 'sports':
@@ -586,8 +741,22 @@ def playback(folder, result, size, clips):
             stop()
             if ok:              # a free channel can be off the air: the second is tried only then
                 break
+    try:
+        debrid(folder, result, server.server_port)
+    except Exception as error:
+        result['debrid']['error'] = str(error)
+        shot(folder, 'debrid-failed.png')
+        if not alive():
+            raise Died('Kodi died playing through debrid')
+    stop()
     result['failed'] = [n for n, value in done.items() if isinstance(value, str) and not n.startswith(('live', 'sports'))] + \
         [n for n in CHANNELS if not any(isinstance(value, dict) for key, value in done.items() if key.startswith(n))]
+    if isinstance(result['tv'], str):
+        result['failed'].append('Play on TV')
+    if not result['debrid'].get('asks_for_sign_in'):
+        result['failed'].append('debrid: signed out')
+    if 'play' not in result['debrid']:
+        result['failed'].append('debrid: play')
     if result.get('back_in_video', {}).get('still_playing'):
         result['failed'].append('Back does not stop the video')
     if result['kodi_library'] != 'official':       # only our own Kodi turns the screen (DEC-AND-005)

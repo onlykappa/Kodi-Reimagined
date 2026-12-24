@@ -43,6 +43,17 @@ SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 CHANNEL = (
     ("if not picked and os.name == 'nt' and seen:", 'if not picked and seen:'),
     ('        return path\n    except Exception as err:', '        import android_channel\n        return android_channel.serve(path)\n    except Exception as err:'),
+    # Kodi asked our own address what kind of file it is and waited 8 s for the answer, on every channel in run 51502330512 (the same address
+    # answers in 0.01 s outside Kodi; why not inside is not known). Told the kind, it does not ask.
+    ("        xbmc.Player().play(picked or card['url'], item)", "        if str(picked).startswith('http://127.0.0.1:'):\n            item.setMimeType('application/vnd.apple.mpegurl')\n            item.setContentLookup(False)\n            xbmcgui.Window(10000).setProperty('KodiIOS.Android.Channel', picked + '\\n' + card['url'])     # Play on TV (android_tv.py)\n        xbmc.Player().play(picked or card['url'], item)"),
+    # A tap while the page redraws itself (new logos, a new guide) crashed Kodi (run 51508788945): Kodi hands over the tapped card without holding on
+    # to it, and the redraw deletes it. Stock desktop Kodi died of the same within a second; with this lock it did not in 5 million taps.
+    ('    class Page(xbmcgui.WindowXMLDialog):\n        def onInit(self):', '    class Page(xbmcgui.WindowXMLDialog):\n        lists = threading.RLock()\n\n        def onInit(self):'),
+    ('            ctl.reset()\n            ctl.addItems(built)', '            with self.lists:\n                ctl.reset()\n                ctl.addItems(built)'),
+    ('            ctl.reset()\n            built = items(cards, xbmcgui)\n            self.filled[control_id] = (cards, built)\n            ctl.addItems(built)',
+     '            built = items(cards, xbmcgui)\n            with self.lists:\n                ctl.reset()\n                self.filled[control_id] = (cards, built)\n                ctl.addItems(built)'),
+    ('            item = self.getControl(control_id).getSelectedItem()', '            with self.lists:\n                item = self.getControl(control_id).getSelectedItem()'),
+    ('                item = self.getControl(lp.TABLIST).getSelectedItem()', '                with self.lists:\n                    item = self.getControl(lp.TABLIST).getSelectedItem()'),
 )
 # Android has its own Back, so the pages draw no back arrow (owner, DEC-AND-003). In 1.1 every page answers the Back key with what its arrow does.
 # The button itself stays, beside the screen: most pages start with it selected, and Kodi cannot select a hidden one. The player keeps its arrow.
@@ -54,6 +65,48 @@ ARROWS = (
     # Back while a video fills the screen ends it, as the player's arrow does. Kodi's own rule only leaves the picture, and the video played on behind Home.
     ('navigation.py', "</touch></global><window11106>",
      "</touch></global><fullscreenvideo><keyboard><backspace>PlayerControl(Stop)</backspace></keyboard></fullscreenvideo><window11106>"),
+)
+
+# Play on TV reaches Roku, Chromecast and smart TVs directly instead of AirPlay (owner, DEC-AND-008). 1.1 has the search and the ways to play, switched
+# off, and one approved sheet: here it lists the TVs found. The words are those left after WORDS. The sheet's foot holds two lines.
+TV = (
+    ('cast.py', 'SEARCH_OTHER_TVS=False', 'SEARCH_OTHER_TVS=True'),
+    ('cast.py', "SEARCHING='Looking for more TVs on this Wi-Fi…'", "SEARCHING='Looking for TVs on this Wi-Fi…'"),
+    ('cast.py', "AIRPLAY_NOTE='AirPlay streams from this phone, so keep Kodi open.'", "AIRPLAY_NOTE='The TV plays the video itself.'"),
+    ('cast.py', "NONE_FOUND=('No other TV answered on this Wi-Fi. Check the TV is on the same network. On a Roku: Settings › System › '\n            'Advanced system settings › Control by mobile apps › Network access: Default.')",
+     "NONE_FOUND='No TV found. Check that it is on and on the same Wi-Fi.'"),
+    ('cast.py', "props={'subtitle':subtitle,'note':note,", "props={'subtitle':subtitle,'note':SEARCHING if searching else note if tvs else NONE_FOUND,"),
+    ('cast.py', ' if not slow_on_airplay_ok(xbmc,dialog,playing):return\n', ''),
+    ('cast.py', " url,needs_phone=cast.stream_url(playing,phone)\n", " url,needs_phone=cast.stream_url(playing,phone)\n import android_tv\n"
+     " url,needs_phone=android_tv.address(playing,url,needs_phone,home.getProperty(android_tv.CHANNEL))\n if needs_phone:dialog.ok('Play on TV',android_tv.PHONE_ONLY);return\n"),
+    ('resources/lib/cast.py', "'Channel Store, then try again. A Roku TV with AirPlay (Settings › Apple AirPlay and HomeKit) can also use '\n          '\"Apple TV / AirPlay TV\".')", "'Channel Store, then try again.')"),
+    ('resources/lib/pages.py', "img(56,56,40,40,MEDIA+'airplay.png')", "img(56,56,40,40,ICONS+'tv.png')"),
+    ('resources/lib/player_osd.py', "(7102,MEDIA+'airplay.png',CAST,", "(7102,'special://skin/extras/icons/tv.png',CAST,"),
+    ('resources/lib/player_osd.py', "icon.endswith('airplay.png')", "icon.endswith('/tv.png')"),
+)
+
+# No P2P on Android yet (owner, DEC-AND-002): every way 1.1 has into it ends in android_debrid.py, which asks for a sign-in or says what happened.
+P2P = (
+    ('resources/lib/own_play.py', "    if 'choose' not in deps and values.get('action') in ('own_play', 'play') and not (",
+     "    import android_debrid\n    if 'pool' not in deps and values.get('action') in ('own_play', 'play') and android_debrid.missing():\n"
+     "        own_pipeline.line(deps.get('log'), 'play result=none why=no_service (no P2P on Android)')\n        done()\n        android_debrid.ask()\n        return None\n"
+     "    if 'choose' not in deps and values.get('action') in ('own_play', 'play') and not ("),
+    ('resources/lib/own_play.py', "        no_service_notice(getattr(result, 'why', ''), state, bool(deps.get('token')))\n",
+     "        done()\n        android_debrid.say(getattr(result, 'why', ''))\n        return result\n"),
+    ('resources/lib/provider_fallback_hooks.py', 'def direct(selected,request,cancel=None):\n',
+     "def direct(selected,request,cancel=None):\n import android_debrid;android_debrid.say();return None\n"),
+    ('resources/lib/provider_fallback_hooks.py', '  return not debrid_pick.usable()', '  return False'),
+    ('resources/lib/elementum_download.py', ' try:\n  import xbmc,xbmcgui,cache_tune,vpn_hint,torrent_prompt\n except ImportError:return\n',
+     " import android_debrid;android_debrid.say();raise Canceled('P2P is in development on Android')\n"),
+    ('resources/lib/peer_download.py', '        return not debrid_pick.services(alldebrid_token=debrid_token.get())\n', '        return False\n'),
+    ('download.py', '   import peer_download\n   if peer_download.wanted():', '   import android_debrid,peer_download\n   if android_debrid.missing():android_debrid.ask();return True\n   if peer_download.wanted():'),
+)
+
+# Lock files go to internal storage: Android 14's shared storage refuses flock (android_lock.py).
+LOCKS = (
+    ('resources/lib/file_lock.py', "    with open(path, 'a+b') as guard:", "    import android_lock\n    with open(android_lock.place(path), 'a+b') as guard:"),
+    ('resources/lib/cast.py', " with open(os.path.join(folder,'play-on-tv.lock'),'a') as lock:", " import android_lock\n with open(android_lock.place(os.path.join(folder,'play-on-tv.lock')),'a') as lock:"),
+    ('resources/lib/sports_jet.py', "    guard = open(os.path.join(folder, 'sports-jet-scan.lock'), 'a')", "    import android_lock\n    guard = open(android_lock.place(os.path.join(folder, 'sports-jet-scan.lock')), 'a')"),
 )
 
 
@@ -82,7 +135,7 @@ def android_copy(source, target):
     if text.count(CHECK) != 1:
         raise ValueError('The update check setting changed: check the Android copy')
     settings.write_text(text.replace(CHECK, CHECK.replace('>true<', '>false<')), encoding='utf-8')
-    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_top.py', 'native_open.py'):
+    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_tv.py', 'android_debrid.py', 'android_lock.py', 'android_top.py', 'native_open.py'):
         shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
     live = target / 'migration/bundled-bootstrap/live.py'
     text = live.read_text(encoding='utf-8')
@@ -91,6 +144,12 @@ def android_copy(source, target):
             raise ValueError('live.py changed: check how Android opens a channel')
         text = text.replace(old, new)
     live.write_text(text, encoding='utf-8')
+    for name, old, new in TV + P2P + LOCKS:
+        path = target / 'migration/bundled-bootstrap' / name
+        text = path.read_text(encoding='utf-8')
+        if text.count(old) != 1:
+            raise ValueError('%s changed: check Play on TV, P2P and locks on Android (%s)' % (name, old[:60]))
+        path.write_text(text.replace(old, new), encoding='utf-8')
     text = (library / 'portrait.py').read_text(encoding='utf-8')
     for old, new in SCREEN:
         if text.count(old) != 1:
@@ -106,6 +165,9 @@ def android_copy(source, target):
         stream.write('\nimport android_top;android_top.use(globals())   # added by scripts/android_payload.py\n')
     with open(library / 'bootstrap.py', 'a') as stream:
         stream.write('\nimport android_skin;android_skin.use(globals())   # added by scripts/android_payload.py\n')
+    loose = [p.name for p in (target / 'migration').rglob('*.py') if '.flock(' in p.read_text(encoding='utf-8', errors='replace') and 'android_lock.place(' not in p.read_text(encoding='utf-8', errors='replace')]
+    if loose:
+        raise ValueError('A lock on shared storage, which Android 14 refuses: %s' % loose)
     return changed
 
 

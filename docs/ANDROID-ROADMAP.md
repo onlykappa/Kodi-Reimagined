@@ -161,11 +161,13 @@ Not compared yet: the approved boards side by side, and the quality picker (boar
 
 **Evidence: rig, then one test phone.**
 
+- **Status (2026-12-24):** script and private workflow written. No app made yet.
 - **Build.** `scripts/android_package.py` takes the pinned official APK and:
   - applies the portrait manifest change;
   - adds the payload (A1) so Kodi installs it on first start;
-  - signs it with a project test key held as an Actions secret, never in Git.
-- **Workflow.** An Android build workflow makes the APK as an Actions artifact only. No release without owner approval.
+  - signs it with a project test key held as a secret of the private build repository, never in Git.
+- **Workflow.** It runs by hand in the private repository `onlykappa/kodi-reimagined-builds` and leaves the APK in that repository's releases (DEC-AND-009). Each app needs the owner's go-ahead.
+- **Our Kodi library** is an Actions artifact that expires on 2027-03-24; rebuild it or keep a copy before then.
 - **Package name: decision needed.** A repackaged official APK keeps `org.xbmc.kodi`. It cannot sit beside an installed Kodi and cannot update it. That is fine for test builds.
   - A real app with its own name means building Kodi for Android from source. The iPhone build already builds Kodi from source with a patch.
 - **First phone test.** The owner's checklist: install, first start, setup, one stream with AllDebrid or TorBox, Library status, Live TV.
@@ -187,6 +189,12 @@ In this order:
 **P2P stays off.** Version 1.1 can fall back to peers when no debrid service is signed in (DEC-106). On Android that path is closed, and the app says P2P is in development.
 
 **Done when:** the owner has streamed one title through a debrid service, watched one Live TV channel and opened one game on an Android phone.
+
+**Play on TV on the rig (run 51515274318, 2026-12-24).** Android 11 and 16: the sheet listed the pretend Roku, one tap gave it the video's address, and the phone stopped playing. Android 14: the sheet never opened (AND-1 in ISSUES.md, fixed, not retested). Live TV and sports played on all three.
+
+**P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
+
+**Debrid on the rig.** The `play` jobs ask for Big Buck Bunny (an open film), first signed out, then with a pretend AllDebrid whose film is the rig's test video. The search result and the service's address are the rig's; the quality card, unlock and player are the app's. Not run on Android yet. It signs in with a code, as a person does. TorBox, Real-Debrid, Premiumize and a real account are not covered.
 
 **First playback results (rig run 51481708471, official Kodi, 2026-12-24).** No accounts. An emulator says nothing about smoothness on a phone.
 
@@ -235,9 +243,37 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - **Android 11:** Android restarted Kodi's unpacking screen half way. The restarted one took the unfinished folder for done and opened Kodi, which found no settings files. Seen once before (run 51470831812) and thought fixed by the manifest's `configChanges`; that does not cover every restart. It could happen on a phone at the first start. Our Kodi now waits until the files are unpacked.
 - **Android 16:** the same instruction as "Crash 3" (static start-up code of talloc, a library Kodi uses, reading the 16 random bytes the system provides). The address comes from Android 16's ARM translation on the emulator. Reading: an emulator fault, 2 of 6 starts; a real ARM phone does not use that translation. Not proven on a phone. The rig starts Kodi again for this one crash only and counts it (`emulator_load_crashes`).
 
+- **The three `play` jobs passed (11, 14, 16) with no crash:** both test videos, ABC News Live and AWSN, all sideways, and Home upright afterwards. Pictures looked at.
+- **One of those passes was wrong:** ABC News Live on Android 11 was black with only its sound. Kodi had found no picture size; the crash fix of build 51497732155 had taken the second check away. Kodi now looks further and, if the size is still missing, opens the stream again. The rig now fails on a video without a picture. Opened 30 times from the cloud container with FFmpeg 5 MB / 5 s, the channel gave its size every time, so the fault is rare and its trigger is not proven.
+- **Channels lose 8 s before they open** (all six in this run): Kodi asks the phone's own playlist address what kind of file it is and gets no answer in time. The app now says what it is, so Kodi does not ask (`CHANNEL` in `scripts/android_payload.py`).
+- **The Android 14 `pages` job passed.** Two fixes of build 51497732155 seen working there: Live scrolls when the swipe starts on a channel card, and the Leagues page opens. Not confirmed on 11 and 16, whose `pages` jobs died at the start.
+- **The black strip at the top stays** (DEC-AND-007): Android keeps the app out of the camera area (136 to 145 of 2340 pixels), and the owner's iPhone has the same plain strip.
+- **Android 11: the first touch is lost and the phone's buttons stay over the tab bar.** One fault, not two, and not caused by videos as first written: in the pictures the buttons are away on Home and there from the first swipe on (runs 51497732150 and 51502330512). Reading: Android 11 goes back to "show the buttons on a touch". Kodi now asks for "only by a swipe" each time the app comes to the front. Works in run 51511979648.
+
+**Run 51508788945 (Kodi build 51505133513, first-start and channel fixes): `play` passed on 11 and 16, failed on 14; the other jobs passed: `pages` on 11, 14 and 16, `portrait` on 11 and 14.**
+
+- **The first start on 11 worked** in all three of its jobs; one run, and the fault did not come every time.
+
+- **Channels open sooner:** first picture 8.4 and 9.4 s after the tap (ABC News Live) and 3.6 and 2.7 s (AWSN) by the app's own clock, on 11 and 16. The run before needed 12 to 19 s by the test's clock, which reads 10.3, 10.5, 5.1 and 3.3 s here. Kodi no longer waits for the channel's type before it starts.
+- **Live scrolls from a channel card and the Leagues page shows its list on 11 and 16 too** (seen in the rig's screenshots). The phone's buttons still lay over the tab bar on 11: its fix came after this build.
+- **ABC News Live shows its picture on 11** (seen in the rig's screenshots). One run; the fault did not come every time.
+- **Crash 4, on 14:** Kodi died 0.13 s after a tap on a channel, while the page redrew itself with new logos. Cause and fix: BOTH-5 in ISSUES.md. The rig's crash report has no function names, so the link rests on the timing, the thread and the reproduction on desktop Kodi.
+
+**Run 51511979648 (Kodi build 51506503696, the buttons fix, and the lock for Crash 4): all 8 jobs passed, for the first time.** No crash of Kodi on 11, 14 or 16.
+
+- **Android 11's buttons stay away from the tab bar**, on Home, after videos and on the pages, and the first tap after a video worked (one tap each for both channels).
+- **Crash 4 did not come back on 14.** One run; it needs a tap and a redraw at the same moment.
+- **First start and ABC News Live on 11 worked a second time.**
+- **To watch:** AWSN ran at 0.55 of its speed on 11 (1.0 the run before, 0.94 and 0.99 on 16 and 14). The limit for a pass is 0.5.
+
 ### A6. Matching the iPhone app, and release
 
-- Everything the iPhone has that Android can have: AirPlay stays Apple-only; Google Cast is a separate decision.
+- Everything the iPhone has that Android can have: Play on TV instead of AirPlay, in beta 1 (DEC-AND-008).
+  - 1.1's `cast.py` can find and play on Roku, Chromecast / Google TV and DLNA smart TVs in plain Python, but the search is switched off there (all through AirPlay). The Android copy switches it on (`TV` in `scripts/android_payload.py`): the approved sheet lists the TVs, with a TV icon in place of Apple's.
+  - The TV opens the video's own address, so debrid links and free channels can go (`android_tv.py`). A video that only the phone can read (Google Drive) cannot yet; the app says so. Subtitles do not go with it.
+  - Rig: the `play` jobs use a pretend Roku (found, tapped, given the address). First run pending. A real TV is the owner's test; Chromecast and smart TVs have host tests only.
+  - The TV must be able to play the file itself: the iPhone converts with an Apple framework, and Android has nothing for that.
+  - AirPlay (Apple TV) is dropped for now. If it returns: the Windows version is separate and experimental (`migration/windows/service.kodi.windows.bootstrap/airplay_client.py`, on pyatv), and its compiled parts would have to be built for Android.
 - Performance on a low-end phone.
 - Store questions: sideload only, or a store.
 - Release only with the owner's explicit approval.
