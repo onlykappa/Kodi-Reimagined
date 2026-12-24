@@ -117,6 +117,44 @@ std::shared_ptr<CNativeWindow>'''),
   static KODI::MESSAGING::ThreadMessageCallback callback = {ApplyTurnedScreen, nullptr};
   messenger->PostMsg(TMSG_CALLBACK, -1, -1, static_cast<void*>(&callback));
 '''),
+    # Android 11: the first touch brought the phone's own buttons out, over the tab bar, and was lost to the app (runs 51497732150 and 51502330512).
+    # Kodi asks for "only by a swipe" in the way that came with Android 11, and there the older flag for the same thing decides (Android 12 dropped
+    # "by a touch"). Both are said, each time the app has come to the front; this runs after Kodi's own Java.
+    ('xbmc/platform/android/activity/XBMCApp.cpp', 'void CXBMCApp::onGainFocus()\n{\n', '''void CXBMCApp::HideButtonsCallback(void*)
+{
+  JNIEnv* env = xbmc_jnienv();
+  if (env->PushLocalFrame(16) != 0)
+  {
+    env->ExceptionClear();
+    return;
+  }
+  const auto method = [env](const char* type, const char* name, const char* signature) -> jmethodID {
+    jclass found = env->ExceptionCheck() ? nullptr : env->FindClass(type);
+    return found ? env->GetMethodID(found, name, signature) : nullptr;
+  };
+  jmethodID getWindow = method("android/app/Activity", "getWindow", "()Landroid/view/Window;");
+  jmethodID getDecorView = method("android/view/Window", "getDecorView", "()Landroid/view/View;");
+  jmethodID setVisibility = method("android/view/View", "setSystemUiVisibility", "(I)V");
+  if (getWindow && getDecorView && setVisibility)
+  {
+    jobject window = env->CallObjectMethod(Get().m_activity->clazz, getWindow);
+    jobject decor = window && !env->ExceptionCheck() ? env->CallObjectMethod(window, getDecorView) : nullptr;
+    // the flags of Kodi's Java before Android 11: LAYOUT_STABLE, LAYOUT_HIDE_NAVIGATION, LAYOUT_FULLSCREEN, HIDE_NAVIGATION, FULLSCREEN, IMMERSIVE_STICKY
+    if (decor && !env->ExceptionCheck())
+      env->CallVoidMethod(decor, setVisibility, 0x100 | 0x200 | 0x400 | 0x2 | 0x4 | 0x1000);
+  }
+  if (env->ExceptionCheck())
+    env->ExceptionClear();
+  env->PopLocalFrame(nullptr);
+  android_printf("Buttons: only by a swipe");
+}
+
+void CXBMCApp::onGainFocus()
+{
+  if (CJNIBase::GetSDKVersion() == 30)
+    runNativeOnUiThread(HideButtonsCallback, nullptr);
+'''),
+    ('xbmc/platform/android/activity/XBMCApp.h', '  static void KeepScreenOnCallback(void* onVariant);\n', '  static void KeepScreenOnCallback(void* onVariant);\n  static void HideButtonsCallback(void*);\n'),
     # Kodi threw its window away on a resize, "because we are fixed in fullscreen landscape mode". The view keeps the same one when the phone turns.
     ('xbmc/platform/android/activity/XBMCApp.cpp', '''  m_window.reset();
   // no need to do anything because we are fixed in fullscreen landscape mode

@@ -263,6 +263,7 @@ class Payload(unittest.TestCase):
         source = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(source)
         new = lambda name: ''.join(after for path, _, after in source.EDITS if path.endswith(name))
+        self.assertIn('GetSDKVersion() == 30', new('activity/XBMCApp.cpp'))              # Android 11's buttons stay away from the tab bar
         self.assertIn('folder.st_mtime == file.st_mtime', new('activity/XBMCApp.cpp'))    # Kodi waits for its files
         self.assertIn('Dispose();\n        const bool opened = Open(again', new('DVDDemuxFFmpeg.cpp'))    # FFmpeg never checks one opened stream twice
         self.assertIn('setContentLookup(False)', ''.join(after for _, after in payload.CHANNEL))       # Kodi does not wait 8 s for a channel's type
