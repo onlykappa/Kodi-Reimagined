@@ -85,10 +85,10 @@ class MoveTable(unittest.TestCase):
         self.assertNotIn('AI Upscale', labels)
         self.assertIn('Streaming', labels)
 
-    def test_one_new_badge_and_only_on_the_card(self):
+    def test_new_badge_only_on_the_card(self):
         self.assertEqual([r for g in settings_page.ROOT for r in g if r[6] and isinstance(r[6], tuple)][0][1], 'Reimagined settings')
         self.assertEqual(win.xml(ALL).count('[B]NEW[/B]'), 1)
-        self.assertEqual(win.reimagined_xml(ALL).count('[B]NEW[/B]'), 1)          # Pre-integrated add-ons (board addon-windows-06 screen 1)
+        self.assertEqual(win.reimagined_xml(ALL).count('[B]NEW[/B]'), 0)          # Sir 2026-12-24: it cut "Pre-integrated add-ons"
 
     def test_ids_are_unique_and_the_library_row_id_is_what_back_returns_to(self):
         ids = [n for _, items in settings_page.reimagined_groups() for n, _ in items]
