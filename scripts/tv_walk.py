@@ -338,9 +338,9 @@ def first_run(device, limit=180):
     while time.monotonic() < end:
         here = place()
         if here.window == 'IOSWelcome.xml':
-            key = 'Return'
+            key = 'OK'
         elif here.window == 'IOSOnboarding.xml':
-            key = 'Return' if here.control == '9201' else 'Down'        # 9201: Skip for now
+            key = 'OK' if here.control == '9201' else 'Down'        # 9201: Skip for now
         elif here.window == 'Home.xml' and done:
             return done
         else:

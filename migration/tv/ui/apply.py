@@ -2,6 +2,7 @@
 Each function names the finding of the remote audit or the owner's request it answers (docs/TV-ROADMAP.md)."""
 import json
 from pathlib import Path
+import re
 import xml.etree.ElementTree as ET
 
 HELPER = 'plugin.video.themoviedb.helper/resources'
@@ -69,33 +70,110 @@ def titles(addons):
     seeds.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
 
 
+BLUE = 'FF0A84FF'                       # the outline the first-run pages of 1.1 already use
+RADII = (12, 20, 28, 36, 48)
+LINE = 6                                # 6 of 1080 lines: seen from a sofa
+FAINT = {'FF1C1C1E', 'FF2C2C2E', 'FF3A3A3C', 'FF636366', 'FF5A5A5E'}
+OUTLINE = ('<control type="image"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><texture border="%d" colordiffuse="FF0A84FF">special://skin/extras/portrait/tv_ring_%d.png'
+           '</texture>%s</control>')
+
+
+def draw_outlines(folder):
+    """The outlines as pictures Kodi can stretch: tv_ring_<radius>.png, white (coloured where they are used), clear inside."""
+    from PIL import Image, ImageDraw
+    for radius in RADII:
+        size, big = 2 * (radius + 4), 8
+        picture = Image.new('L', (size * big, size * big), 0)
+        ImageDraw.Draw(picture).rounded_rectangle((0, 0, size * big - 1, size * big - 1), radius * big, fill=255)
+        ImageDraw.Draw(picture).rounded_rectangle((LINE * big, LINE * big, (size - LINE) * big - 1, (size - LINE) * big - 1), max(radius - LINE, 2) * big, fill=0)
+        alpha = picture.resize((size, size), Image.LANCZOS)
+        white = Image.new('RGBA', (size, size), (255, 255, 255, 0))
+        white.putalpha(alpha)
+        white.save(Path(folder) / ('tv_ring_%d.png' % radius))
+
+
+def number(node, tag, default=0.0):
+    try:
+        return float(node.findtext(tag))
+    except (TypeError, ValueError):
+        return default
+
+
+def outline(left, top, width, height, shape, visible=''):
+    """The outline for a thing of this size; `shape` is the picture it is drawn with, which says how round it is."""
+    if shape.startswith(('pill_', 'glass_', 'round.', 'menu_round', 'avatar')):
+        round_ = min(width, height) / 2
+    elif shape.startswith(('row_', 'round_s', 'r21', 'hl', 'qc_box')):
+        round_ = 20
+    else:
+        round_ = 12
+    radius = max(r for r in RADII if r <= max(min(round_, min(width, height) / 2 - 4), RADII[0]))
+    return ET.fromstring(OUTLINE % (left, top, width, height, radius + 4, radius, visible and '<visible>%s</visible>' % visible))
+
+
+def look_of(node, tag):
+    found = node.find(tag)
+    return (None, '') if found is None else (found.get('colordiffuse') or 'FFFFFFFF', (found.text or '').split('/')[-1])
+
+
+def hard_to_see(colour, picture, rest):
+    """True when a selected button looks (nearly) as it does unselected: a dark grey, a thin tint, or no difference at all."""
+    if not picture:
+        return False
+    colour = colour.upper()
+    return colour in FAINT or (len(colour) == 8 and int(colour[:2], 16) < 0x60) or (colour, picture) == rest
+
+
 TOP_ROW = ('101', '102', '103', '104', '105', '106', '9206', '9207', '9208', '9209')
-BLUE, DARK = 'FF0A84FF', 'FF1C1C1E'
-SHAPE = '<control type="image"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><texture%s colordiffuse="%s">special://skin/extras/portrait/%s</texture><visible>Control.HasFocus(%s)</visible></control>'
 
 
-def rings(text):
-    """TV-02: in the row at the top a selected tab only went a shade darker, and the round buttons showed nothing at all. They get the thick blue outline of
-    the first-run buttons: a blue shape behind a dark one. Returns the new text, or None when the page has no such row."""
+def outlines(text):
+    """TV-02: on 29 of 61 pages the selected thing only turned a slightly lighter grey, and the round buttons at the top of Home showed nothing at all. Whatever
+    is selected and hard to see gets the blue outline. Returns the new text, or None when nothing on the page needs it."""
     root, done = ET.fromstring(text), 0
+    shown = {}                  # {id: a clear picture is drawn when it is selected}
+    for node in root.iter('control'):
+        if node.get('type') == 'image':
+            colour, picture = look_of(node, 'texture')
+            clear = not hard_to_see(colour or '', picture, None) and not picture.endswith('chevron-left.png')
+            for ident in re.findall(r'(?<!!)Control\.HasFocus\((\d+)\)', ' '.join(n.text or '' for n in node.findall('visible'))):
+                shown[ident] = shown.get(ident, False) or clear
     for parent in list(root.iter()):
-        for node in list(parent):
-            ident = node.get('id')
-            if node.tag != 'control' or node.get('type') != 'button' or ident not in TOP_ROW:
-                continue
-            left, top, width, height = (float(node.findtext(tag) or 0) for tag in ('left', 'top', 'width', 'height'))
-            if width < 60 or height < 60:
-                continue
-            if abs(width - height) < 8:         # its hit area is 4 wider than the circle a person sees
-                shapes = ((-2, BLUE, '', 'pill_96.png'), (4, DARK, '', 'pill_96.png'))
-            else:                               # inside the row's own height, which cuts off anything that stands out
-                shapes = ((0, BLUE, ' border="36"', 'pill_72.png'), (8, DARK, ' border="28"', 'pill_56.png'))
-            for place, (inside, colour, border, picture) in enumerate(shapes):
-                parent.insert(place, ET.fromstring(SHAPE % (left + inside, top + inside, width - 2 * inside, height - 2 * inside, border, colour, picture, ident)))
-            for old in node.findall('texturefocus'):       # it was a shade of grey over the row
-                old.text = None
-                old.attrib.clear()
-            done += 1
+        for node in [n for n in parent if n.tag == 'control']:
+            ident, kind = node.get('id') or '', node.get('type')
+            if kind in ('button', 'togglebutton') and ident.isdigit():
+                width, height = number(node, 'width'), number(node, 'height')
+                selected, rest = look_of(node, 'texturefocus'), look_of(node, 'texturenofocus')
+                top = ident in TOP_ROW and 60 <= height <= 110
+                if width < 40 or height < 30 or not (top or hard_to_see(*selected, rest) or not selected[1]) or shown.get(ident):
+                    continue
+                left, top_, shape = number(node, 'left'), number(node, 'top'), selected[1] or 'row_'
+                if top:
+                    shape = 'pill_'
+                    if abs(width - height) < 8:         # its hit area is 4 wider than the circle a person sees
+                        left, top_, width, height = left + 1, top_ + 1, width - 2, height - 2
+                if parent.get('type') == 'grouplist':   # a group list would make room for another picture: the button draws the outline itself
+                    if selected[0] and selected[0].upper() in ('FFFFFFFF',):
+                        continue
+                    texture = outline(0, 0, width, height, shape).find('texture')
+                    old = node.find('texturefocus')
+                    old.text, old.attrib = texture.text, dict(texture.attrib)
+                else:
+                    parent.insert(list(parent).index(node) + 1, outline(left, top_, width, height, shape, 'Control.HasFocus(%s)' % ident))
+                done += 1
+            elif kind in ('list', 'panel', 'fixedlist') and ident.isdigit():
+                layout = node.find('focusedlayout')
+                if layout is None or 'poster_mask' in ET.tostring(layout, encoding='unicode'):
+                    continue
+                pictures = [n for n in layout.findall('control') if n.get('type') == 'image' and number(n, 'width') >= 60 and number(n, 'height') >= 40]
+                if not pictures or any(look_of(n, 'texture') == ('FFFFFFFF', 'round_s.png') for n in pictures):      # it has its outline
+                    continue
+                plate = max(pictures, key=lambda n: number(n, 'width') * number(n, 'height'))
+                layout.append(outline(number(plate, 'left'), number(plate, 'top'), number(plate, 'width'), number(plate, 'height'), look_of(plate, 'texture')[1],
+                                      'Control.HasFocus(%s)' % ident))
+                if any('ListItem.Art' in look_of(n, 'texture')[1] or 'ListItem.Art' in (n.findtext('texture') or '') for n in pictures):
+                    layout[-1].find('texture').set('colordiffuse', 'FFFFFFFF')      # pictures have a white outline on every page, buttons a blue one
+                done += 1
     return ET.tostring(root, encoding='unicode') if done else None
 
 
@@ -127,15 +205,6 @@ def rows(addons):
         if not text:
             raise ValueError(name + ' changed: check that its rows fit')
         (skin / name).write_text(text, encoding='utf-8', newline='')
-
-
-def top_rows(addons):
-    for path in sorted((addons / 'skin.arctic.fuse.3/1080i').glob('*.xml')):
-        text = path.read_text(encoding='utf-8')
-        if 'id="9206"' in text:
-            new = rings(text)
-            if new:
-                path.write_text(new, encoding='utf-8', newline='')
 
 
 def poster_focus(text):
@@ -172,6 +241,15 @@ def poster_focus(text):
 HOP = ('<control type="button" id="9019"><left>-60</left><top>-60</top><width>1</width><height>1</height><texturefocus /><texturenofocus /></control>')
 
 
+def unmoved(node, parents):
+    """How far the groups around a control move it from its own numbers (0: it is where it says)."""
+    moved, group = 0, parents.get(node)
+    while group is not None:
+        moved += abs(number(group, 'left')) + abs(number(group, 'top'))
+        group = parents.get(group)
+    return moved
+
+
 def no_back(text):
     """Owner's rule: no Back button on the screen where the device has its own, and a remote always has one. The arrow goes, the title takes its place.
     Returns the new text, or None when the page has no arrow."""
@@ -185,8 +263,11 @@ def no_back(text):
         around = parents[group]
         title = [n for n in around.findall('control') if n is not group and n.get('type') in ('label', 'textbox', 'image', 'button', 'group')
                  and n.findtext('left') is not None and left + 60 <= float(n.findtext('left')) < left + 200 and float(n.findtext('top') or 0) < 140]
+        if not title:           # the title sits in another group on the same spot of the page
+            title = [n for n in root.iter('control') if n.get('type') in ('label', 'textbox') and left + 60 <= number(n, 'left', -1) < left + 200 and number(n, 'top', 999) < 100
+                     and not unmoved(n, parents)]
         if top < 60 and title:
-            shift = min(float(n.findtext('left')) for n in title) - (left if left < 0 else EDGE)
+            shift = min(float(n.findtext('left')) for n in title) - (left + 86 if left < 0 else EDGE)          # a full list counts from the middle of the page: its margin is 86 right of the arrow
             for node in title:
                 node.find('left').text = '%d' % (float(node.findtext('left')) - shift)
         first = root.find('defaultcontrol')
@@ -197,6 +278,7 @@ def no_back(text):
 
 def pages(addons):
     skin = addons / 'skin.arctic.fuse.3/1080i'
+    draw_outlines(addons / 'skin.arctic.fuse.3/extras/portrait')
     for path in sorted(skin.glob('*.xml')):
         text = path.read_text(encoding='utf-8')
         new = no_back(text) if 'id="9001"' in text else None
@@ -205,6 +287,7 @@ def pages(addons):
             root = ET.fromstring(new)
             root.find('controls').append(ET.fromstring(HOP))
             new = ET.tostring(root, encoding='unicode')
+        new = outlines(new or text) or new
         new = (poster_focus(new or text) if 'poster_mask' in text else None) or new
         if new:
             path.write_text(new, encoding='utf-8', newline='')
@@ -222,7 +305,6 @@ def service(folder):
 
 def look(addons):
     pages(addons)
-    top_rows(addons)
     rows(addons)
 
 

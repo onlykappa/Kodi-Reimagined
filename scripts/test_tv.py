@@ -127,11 +127,19 @@ class Pages(unittest.TestCase):
         self.assertLessEqual(72 + width - 24, 1920 - 72)
 
     def test_every_stop_in_the_top_row_shows_when_it_is_selected(self):
-        top = '<group>%s</group>' % ''.join('<control type="button" id="%s"><left>0</left><top>0</top><width>96</width><height>%d</height><texturefocus>a.png</texturefocus></control>'
+        top = '<group>%s</group>' % ''.join('<control type="button" id="%s"><left>0</left><top>0</top><width>96</width><height>%d</height><texturefocus /></control>'
                                             % (i, 72 if len(i) == 3 else 96) for i in tv_ui.TOP_ROW)
-        new = tv_ui.rings(top)
+        new = tv_ui.outlines(top)
         for ident in tv_ui.TOP_ROW:
-            self.assertEqual(new.count('Control.HasFocus(%s)' % ident), 2, ident)
+            self.assertEqual(new.count('Control.HasFocus(%s)' % ident), 1, ident)
+
+    def test_a_faint_selection_gets_the_outline_and_a_clear_one_is_left_alone(self):
+        page = '<g><control type="button" id="1"><width>900</width><height>120</height><texturefocus colordiffuse="%s">x/row_only.png</texturefocus></control></g>'
+        for faint in ('22FFFFFF', 'FF2C2C2E', '1FFFFFFF'):
+            self.assertIn('tv_ring_20.png', tv_ui.outlines(page % faint))
+        self.assertIsNone(tv_ui.outlines(page % 'FF0A84FF'))
+        inside = page.replace('<g>', '<control type="grouplist">').replace('</g>', '</control>') % '22FFFFFF'
+        self.assertEqual(len(ET.fromstring(tv_ui.outlines(inside)).findall('control')), 1)          # a group list must not get another item
 
     def test_a_changed_base_stops_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -148,7 +156,8 @@ class FirstRun(unittest.TestCase):
         pressed = []
 
         class Remote:
-            def key(self, key):
+            def key(remote, key):
+                self.assertIn(key, tv_walk.Device.KEYS)         # run 51511831574 stopped on a key the emulator's remote has not got
                 pressed.append(key)
                 where.pop(0)
 
@@ -158,7 +167,7 @@ class FirstRun(unittest.TestCase):
             return tv_walk.Place(*where[0].split('/'), '')
         with mock.patch.object(tv_walk, 'place', place), mock.patch.object(tv_walk.time, 'sleep', lambda s: None):
             tv_walk.first_run(Remote())
-        self.assertEqual(pressed, ['Return', 'Down', 'Return'])
+        self.assertEqual(pressed, ['OK', 'Down', 'OK'])
 
 
 class LongLists(unittest.TestCase):
