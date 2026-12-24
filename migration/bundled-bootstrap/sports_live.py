@@ -266,6 +266,9 @@ def control_target(control):
 
 def play_source(source, provider, finish, xbmc, notify, log):
     """Close the Sports modal stack before dispatching a native source."""
+    import tv_busy
+    if tv_busy.blocks('this game'):      # Windows: a film is on the TV; its card says so
+        return
     pending = []
     try:
         path = provider.play(source, log, launch=lambda *args: pending.append(args))

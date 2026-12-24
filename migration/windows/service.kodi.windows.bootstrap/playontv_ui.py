@@ -121,6 +121,43 @@ def pill_props(state, tv, name, position, total):
             PILL + 'ring': 'special://skin/extras/portrait/ring_%02d.png' % step}
 
 
+def film_props(name, tv, on=True):
+    """What other pages may say about the film on the TV (the Exit card, the card when Play is pressed here); empty when it is over or the TV is gone."""
+    return {PILL + 'film': (name or 'A video') if on else '', PILL + 'tv': tv if on else ''}
+
+
+def busy_words(film, tv, wanted=''):
+    """Board screen 5: the card's title and text."""
+    title = '%s is playing on %s' % (film, tv)
+    return (title if len(title) <= TITLE_FITS else 'Playing on %s' % tv,
+            'To play %s here, first stop %s on the TV. You do that on the Playing on TV page.' % (wanted or 'something', film))
+
+
+TITLE_FITS = 38
+
+
+def busy_card():
+    """Play was pressed on this PC while the TV plays. Nothing here ends the film: the card only leads to the page where Stop is."""
+    import xbmc
+    import xbmcgui
+    import set_controls
+    home = xbmcgui.Window(10000)
+    wanted, film, tv = (home.getProperty(PILL + key) for key in ('wanted', 'film', 'tv'))
+    if not film or not alive(home) or home.getProperty(PILL + 'asking'):
+        return
+    home.setProperty(PILL + 'asking', '1')
+    try:
+        until = time.monotonic() + 4
+        while time.monotonic() < until and xbmc.getCondVisibility('Window.IsVisible(busydialog) | Window.IsVisible(busydialognocancel)'):
+            xbmc.sleep(100)
+        title, text = busy_words(film, tv, wanted)
+        keep = set_controls.ask(title, text, 'Open Playing on TV', 'Keep the TV playing', top=True)
+    finally:
+        home.clearProperty(PILL + 'asking')
+    if not keep:
+        home.setProperty(PILL + 'open', '1')
+
+
 def alive(home, now=None):
     """True while a film is being played on a TV by another run of this script."""
     try:
@@ -657,7 +694,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
     offset: the second of the film the stream begins at; at: the second of the stream the TV was asked to start at."""
     import xbmc
     import xbmcgui
-    state = {'paused': False, 'run': True, 'position': None, 'total': None, 'drag_at': 0.0, 'target': None, 'busy': '', 'reason': 'page closed', 'hidden': False, 'over': False, 'pill': 'playing'}
+    state = {'paused': False, 'run': True, 'position': None, 'total': None, 'drag_at': 0.0, 'target': None, 'busy': '', 'reason': 'page closed', 'hidden': False, 'over': False, 'pill': 'playing', 'toggled': 0.0}
     jobs = queue.Queue()
     player = xbmc.Player()
     if player.isPlayingVideo() and not xbmc.getCondVisibility('Player.Paused'):
@@ -680,6 +717,10 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         if home is not None:
             home.setProperty(PILL + 'beat', '%d' % time.time())
 
+    def toggle():
+        state['toggled'] = time.monotonic()
+        jobs.put(('pause', None))
+
     class Now(xbmcgui.WindowXMLDialog):
         def onClick(self, control):
             if state['busy']:
@@ -687,7 +728,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
             if control == HIDE:
                 hide()
             elif control == PAUSE:
-                jobs.put(('pause', None))
+                toggle()
             elif control == WATCH:
                 busy('watch', 'Opening at %s on this PC' % (clock(state['position']) if state['position'] is not None else 'the same point'))
             elif control == END:
@@ -700,7 +741,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
             if aid in ACTIONS_BACK:
                 hide()
             elif aid in ACTIONS_PAUSE:
-                jobs.put(('pause', None))
+                toggle()
 
     pages = [Now(NOW_FILE, skin_path, 'Default', '1080i')]
     shown_props = {}
@@ -809,6 +850,34 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                 stop_here()
                 return
 
+    def watch_this_pc():
+        """Only the Playing on TV page ends the film. The film waits paused on this PC, so Kodi's Play/Pause key, pressed on any page, starts it here: it is paused again and the key goes to
+        the TV instead. Anything else that begins to fill the screen here (an outside add-on, a file) is stopped, and the card says why; a trailer in a corner of a page is left alone."""
+        began = time.monotonic()
+        while state['run'] and not state['over']:
+            time.sleep(0.15)
+            try:
+                if state['busy'] or state['over'] or time.monotonic() - began < 2 or not player.isPlayingVideo() or xbmc.getCondVisibility('Player.Paused'):
+                    continue
+                if not local or player.getPlayingFile() == local:
+                    if state['busy'] or state['over']:
+                        continue
+                    player.pause()
+                    if time.monotonic() - state['toggled'] > 1.5:
+                        log('Play/Pause was pressed: it goes to the TV')
+                        toggle()
+                    time.sleep(0.5)
+                elif xbmc.getCondVisibility('Window.IsVisible(fullscreenvideo)') and state['pill'] not in ('gone', 'finished'):
+                    wanted = xbmc.getInfoLabel('VideoPlayer.Title')
+                    log('something else began to play on this PC: stopped, the TV goes on')
+                    player.stop()
+                    home.setProperty(PILL + 'wanted', wanted)
+                    xbmc.executebuiltin('RunScript(service.kodi.windows.bootstrap,tvbusy)')
+                    time.sleep(1)
+            except Exception as err:   # noqa: BLE001
+                log('this PC: %s' % type(err).__name__)
+                time.sleep(1)
+
     def quitting():
         return bool(home is not None and home.getProperty('KodiWindows.Quit'))      # quitter.py: Quit was pressed, and Kodi waits a moment for the TV to be told
 
@@ -824,6 +893,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                 return
             if not state['busy']:
                 beat_now()
+                corner(**film_props(name, device['name'], state['pill'] not in ('gone', 'finished')))
                 reply = helper.call({'cmd': 'state'}, wait=10)
                 if state['busy']:
                     continue
@@ -888,7 +958,8 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                     return
                 time.sleep(0.1)
 
-    threads = [threading.Thread(target=worker, name='kodi-windows-play-on-tv-do'), threading.Thread(target=poll, name='kodi-windows-play-on-tv-now')]
+    threads = [threading.Thread(target=worker, name='kodi-windows-play-on-tv-do'), threading.Thread(target=poll, name='kodi-windows-play-on-tv-now'),
+               threading.Thread(target=watch_this_pc, name='kodi-windows-play-on-tv-pc')]
     if game:      # a live game: the teams, logos, score and clock on the page (sports_now; docs/design/windows-sports-now-mockups.html)
         import sports_now
         show(sports_now.static_props(game))
@@ -949,6 +1020,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                 fresh.setProperty(key, value)
         log('timeline %s: the page is open again' % stamp())
     state['run'] = False
+    corner(**film_props('', '', False))
     if home is not None:
         home.clearProperty(PILL + 'beat')
     threads[0].join(STOP_LIMIT + 1)

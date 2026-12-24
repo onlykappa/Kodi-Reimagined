@@ -324,7 +324,7 @@ class TapTargets(unittest.TestCase):
         self.assertEqual(ids(wrapped), ids(original))                           # list 996, button 1000, rows 1001.., the backdrop
         root = ET.fromstring(wrapped)
         self.assertEqual(root.findtext('defaultcontrol'), '996')
-        self.assertEqual(root.findtext('onload'), ET.fromstring(original).findtext('onload'))
+        self.assertIn(ET.fromstring(original).findtext('onload'), [n.text for n in root.findall('onload')])      # the page's own stays (the other one closes the menu on built-in add-ons)
         controls = list(root.find('controls'))
         self.assertEqual([c.get('type') for c in controls], ['button', 'group'])                               # no dim: the pressed poster keeps its colours
         self.assertEqual((controls[0].get('id'), controls[0].findtext('width'), controls[0].findtext('height')), ('9099', '1920', '1080'))
@@ -2984,8 +2984,8 @@ class PlayOnTVPages(unittest.TestCase):
             button = next(c for c in root.iter('control') if c.get('id') == str(ident))
             self.assertEqual(button.findtext('visible'), playontv.IDLE)
         self.assertEqual(pause.findtext('ondown'), str(playontv.WATCH))          # focus order: pause, Watch on this PC, Stop
-        self.assertIn('Space pause \u00b7 Esc back', now)
-        self.assertIn('Space play \u00b7 Esc back', now)
+        self.assertIn('Space pause \u00b7 Esc hide', now)
+        self.assertIn('Space play \u00b7 Esc hide', now)
         self.assertNotIn('\u2014', now)
 
     def test_installs_once(self):

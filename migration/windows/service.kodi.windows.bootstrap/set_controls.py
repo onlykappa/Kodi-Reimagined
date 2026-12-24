@@ -151,16 +151,17 @@ def number(title, value, low, high, step=1, unit='', sub='Press − or +', none=
     return result
 
 
-def ask(title, text, first='Cancel', second='', risky=False):
+def ask(title, text, first='Cancel', second='', risky=False, top=False):
+    """top: the upper, white button (second) is the safe one: it has the focus, and Back counts as it."""
     import xbmcgui
 
     class Ask(xbmcgui.WindowXMLDialog):
-        result = False
+        result = top
 
         def onInit(self):
             for key, value in (('sa.title', title), ('sa.text', text), ('sa.lines', str(min(max(text_lines(text, CARD_TEXT, LINE_SIZE), 1), 7))), ('sa.b1', first), ('sa.b2', second), ('sa.danger', 'true' if risky else '')):
                 self.setProperty(key, value)
-            self.setFocusId(B1 + 10 if second else B1)      # the first (safe) button has the focus
+            self.setFocusId(B2 if top else B1 + 10 if second else B1)      # the safe button has the focus
 
         def onClick(self, ident):
             self.result = ident in (B2, B2 + 10)

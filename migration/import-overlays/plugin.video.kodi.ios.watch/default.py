@@ -37,6 +37,11 @@ def run(argv):
   import xbmcvfs
   boot=xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'))+'/resources/lib'
   if boot not in sys.path:sys.path.append(boot)
+  try:
+   import tv_busy
+   if tv_busy.blocks(params.get('title')):   # Windows: a film is on the TV; its card says so and nothing starts here
+    xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
+  except Exception:pass
   # DEC-098: a title streamed through our own sources in the last 72 h (and not finished) reopens from the link it was playing, without searching again.
   try:
    if params.get('ios_choose')!='1':

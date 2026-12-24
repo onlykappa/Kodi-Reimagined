@@ -805,6 +805,8 @@ def run(game, provider=None, clock=time.time, search=False):
             """A tap on Play / Stream. The "Opening your game" card is up at once, from the game this page already shows; the lookup of the latest state, the end of a test-play and the
             provider's work come after it, off the tap (owner, 2026-12-06: build 1074 showed nothing for 6 s and a second tap fell through to the hub underneath)."""
             self.setProperty('play.error','')
+            import tv_busy
+            if tv_busy.blocks('this game'):return   # Windows: a film is on the TV; its card says so
             import sports_match
             if not sports_match.LAUNCH.begin(game_id):return   # a tap is already opening this game
             release=lambda:sports_match.LAUNCH.end(game_id)

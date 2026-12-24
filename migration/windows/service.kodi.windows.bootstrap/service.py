@@ -1073,6 +1073,10 @@ def main(argv):
         import playontv_ui
         playontv_ui.start()   # the corner button of the player and Tools > AirPlay test
         return
+    if len(argv) > 1 and argv[1] == 'tvbusy':
+        import playontv_ui
+        playontv_ui.busy_card()   # Play was pressed here while a film is on the TV (tv_busy.py)
+        return
     if len(argv) > 1 and argv[1] == 'airplayspike':
         import airplay_spike
         airplay_spike.run()

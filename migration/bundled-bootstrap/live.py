@@ -649,6 +649,10 @@ def run(args):
                     'cat': item.getProperty('cat'), 'next': item.getProperty('next'), 'ver': item.getProperty('ver')}
 
         def watch_now(self, card):
+            if os.name == 'nt':
+                import tv_busy
+                if tv_busy.blocks(card.get('label'), xbmc, xbmcgui):      # a film is on the TV
+                    return
             if os.name == 'nt':      # Windows: the opening card at once (the channel's logo, name and programme on now); it closes at the first picture (watch)
                 import live_opening_ring
                 self.ring = live_opening_ring.show(xbmcgui, HERE, card)

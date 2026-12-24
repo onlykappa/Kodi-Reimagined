@@ -624,6 +624,19 @@ def main(argv, deps=None):
             xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
         return None
     try:
+        import tv_busy
+        busy = tv_busy.blocks(values.get('title'))      # Windows: a film is on the TV; the card says so and nothing starts here
+    except Exception:
+        busy = False
+    if busy:
+        import xbmcgui
+        import xbmcplugin
+        release()
+        handle = int(argv[1]) if len(argv) > 1 else -1
+        if handle >= 0:
+            xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+        return None
+    try:
         import flow_trace
         flow_trace.begin('open', action=values.get('action'), type=values.get('type'), tmdb=values.get('tmdb'), season=values.get('season') or '-', episode=values.get('episode') or '-')
     except Exception:

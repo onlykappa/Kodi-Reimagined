@@ -1,7 +1,7 @@
 """Windows-only Exit card (owner approved the mockup docs/design/windows-exit-mockups.html, 2026-12-10).
 
 An 800-wide centred pop-up over the dimmed Home: Close (hide the window, transfers keep going), Restart, Quit Kodi, Cancel. When transfers are
-running an amber note says what each choice does to them; Quit and Restart then ask once more ("Keep Kodi open" is the primary action there).
+running, or a film plays on the TV from this PC, an amber note (Exit.note) says what each choice does to them; Quit and Restart then ask once more ("Keep Kodi open" is the primary action there).
 The window is IOSExit.xml; exit_page.py in the Windows bootstrap add-on opens it and sets its state window properties:
 Exit.state = ask | confirm | restarting, Exit.busy = true when transfers run, Exit.count, Exit.what = Quit | Restart.
 """
@@ -59,10 +59,8 @@ def _ask(ids, busy):
     body = _text(44, 52, '[B]Exit Kodi[/B]', 'wd_page', p.WHITE)
     body += _text(104, 40, 'Close hides Kodi to the taskbar. Quit ends it.' if not busy else 'Your accounts, library and settings are kept.', 'wd_body', p.GREY)
     if busy:
-        count = '$INFO[Window.Property(Exit.count)]'
         body += p.surface(PAD, y, INNER, 118, 'group.png', 'FF2A1F0A', 12)
-        body += _text(y + 14, 92, '%s transfers are running. Close keeps them going. Quit or Restart pauses them until you open Kodi again.' % count,
-                      'wd_caption', AMBER, '<height>92</height>')
+        body += _text(y + 14, 92, '$INFO[Window.Property(Exit.note)]', 'wd_caption', AMBER, '<height>92</height>')      # exit_page.words: the transfers, the film on the TV, or both
         y += 142
     body += _pill(close, y, p.WHITE, 'Close', cancel, restart, True)
     body += _pill(restart, y + 96, p.SURFACE2, 'Restart', close, quit_)
@@ -77,7 +75,7 @@ def _confirm():
     keep, go = CONFIRM
     word = '$INFO[Window.Property(Exit.what)]'
     body = _text(44, 52, '[B]%s Kodi?[/B]' % word, 'wd_page', p.WHITE)
-    body += _text(104, 80, '$INFO[Window.Property(Exit.count)] transfers will pause. They continue the next time you open Kodi.', 'wd_body', p.GREY, '<height>80</height>')
+    body += _text(104, 80, '$INFO[Window.Property(Exit.question)]', 'wd_body', p.GREY, '<height>108</height>')
     body += _pill(keep, 214, p.WHITE, 'Keep Kodi open', go, go, True)
     body += _pill(go, 310, RED, '$INFO[Window.Property(Exit.what)] anyway', keep, keep)
     return _card(430, _state('confirm'), body)

@@ -16,6 +16,32 @@ def transfers(window):
         return 1
 
 
+def film_on_tv(window, now=None):
+    """(film, TV) while a film plays on the TV from this PC (playontv_ui.film_props), else None."""
+    import time
+    try:
+        if window.getProperty('kw.tv.film') and 0 <= (now or time.time()) - float(window.getProperty('kw.tv.beat') or 0) < 25:
+            return window.getProperty('kw.tv.film'), window.getProperty('kw.tv.tv')
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
+def words(count, film, what=''):
+    """(the amber note, the second question's line): one question for the film on the TV and the transfers together, never two in a row (board airplay-01, screen 6)."""
+    some = '%d transfer%s' % (count, '' if count == 1 else 's')
+    ends = 'It stops if you %s Kodi.' % ('restart' if what == 'Restart' else 'quit')
+    if film:
+        on = '%s is playing on %s.' % film
+        if count:
+            return ('%s It stops if you quit Kodi, and %s will pause. Close keeps everything going.' % (on, some), '%s %s %s will pause.' % (on, ends, some))
+        return '%s It stops if you quit Kodi. Close keeps it going.' % on, '%s %s' % (on, ends)
+    if count:
+        return ('%s %s running. Close keeps %s going. Quit or Restart pauses %s until you open Kodi again.' % ((some, 'is', 'it', 'it') if count == 1 else (some, 'are', 'them', 'them')),
+                '%s will pause. %s the next time you open Kodi.' % (some, 'It continues' if count == 1 else 'They continue'))
+    return '', ''
+
+
 def decide(action, state, what, busy):
     """Pure decision table: returns (next state, builtin or '' , what). Close and Cancel never ask; Quit/Restart ask only while transfers run."""
     if state == 'confirm':
@@ -40,18 +66,22 @@ def show():
     import xbmc, xbmcgui, xbmcaddon, xbmcvfs
 
     class Card(xbmcgui.WindowXMLDialog):
-        state, what, count = 'ask', '', 0
+        state, what, count, film = 'ask', '', 0, None
 
         def onInit(self):
             self.count = transfers(xbmcgui.Window(10000))
-            self.setProperty('Exit.busy', 'true' if self.count else '')
+            self.film = film_on_tv(xbmcgui.Window(10000))
+            self.setProperty('Exit.busy', 'true' if self.count or self.film else '')
             self.setProperty('Exit.count', str(self.count))
             self.render()
 
         def render(self):
             self.setProperty('Exit.state', 'ask' if self.state == 'closing' else self.state)
             self.setProperty('Exit.what', self.what)
-            key = 'confirm' if self.state == 'confirm' else ('ask_busy' if self.count else 'ask')
+            note, question = words(self.count, self.film, self.what)
+            self.setProperty('Exit.note', note)
+            self.setProperty('Exit.question', question)
+            key = 'confirm' if self.state == 'confirm' else ('ask_busy' if self.count or self.film else 'ask')
             if self.state in ('ask', 'confirm'):
                 try:
                     self.setFocusId(FIRST[key])
@@ -62,7 +92,7 @@ def show():
             action = ACTIONS.get(control)
             if not action:
                 return
-            self.state, builtin, self.what = decide(action, self.state, self.what, self.count)
+            self.state, builtin, self.what = decide(action, self.state, self.what, self.count or self.film)
             self.render()
             if self.state == 'closing':
                 self.close()
