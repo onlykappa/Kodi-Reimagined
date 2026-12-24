@@ -40,6 +40,74 @@ EDITS = (
     ('xbmc/guilib/GUIKeyboardFactory.cpp', '  bool useKodiKeyboard = true;\n',
      '  bool useKodiKeyboard = true;\n#if defined(TARGET_ANDROID)\n  useKodiKeyboard = false;\n#endif\n'),
     ('xbmc/guilib/GUIKeyboardFactory.cpp', '#if defined(TARGET_DARWIN_EMBEDDED)\n  else\n', '#if defined(TARGET_DARWIN_EMBEDDED) || defined(TARGET_ANDROID)\n  else\n'),
+    # Spread two fingers over a video and it fills the screen, pinch and it is whole again, with or without the controls on top (DEC-AND-011). The
+    # choice goes into Kodi's own picture settings for every video, and is on disk at once: Android ends the app without asking.
+    ('xbmc/input/InputManager.cpp', '#include "application/ApplicationComponents.h"\n', '#include "application/ApplicationComponents.h"\n#include "application/ApplicationPlayer.h"\n'),
+    ('xbmc/input/InputManager.cpp', '#include "settings/Settings.h"\n', '#include "settings/MediaSettings.h"\n#include "settings/Settings.h"\n'),
+    ('xbmc/input/InputManager.cpp', '#include "utils/log.h"\n', """#include "utils/log.h"
+#if defined(TARGET_ANDROID)
+#include "cores/VideoSettings.h"
+
+namespace
+{
+bool pinched = false; // this touch became a pinch
+
+// True when the touch belongs to a pinch over a video and is dealt with.
+bool PinchVideo(const XBMC_TouchEvent& touch)
+{
+  if (touch.action == ACTION_GESTURE_BEGIN || touch.action == ACTION_TOUCH_TAP)
+    pinched = false;
+  if (touch.action >= ACTION_GESTURE_SWIPE_LEFT && touch.action <= ACTION_GESTURE_SWIPE_DOWN_TEN)
+    return pinched; // one finger may stay where it is, and two fingers wiping sideways mean Back
+  if (touch.action != ACTION_GESTURE_ZOOM)
+    return false;
+  const auto gui = CServiceBroker::GetGUI();
+  if (!gui)
+    return false;
+  const int window = gui->GetWindowManager().GetActiveWindowOrDialog();
+  if (window != WINDOW_FULLSCREEN_VIDEO && window != WINDOW_DIALOG_VIDEO_OSD)
+    return false;
+  const auto player = CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>();
+  if (!player || !player->IsPlayingVideo())
+    return false;
+  if (touch.x2 < 1.2f && touch.x2 > 0.83f) // how far apart the fingers are now, against the start
+    return true;
+  pinched = true;
+  const int mode = touch.x2 > 1.0f ? ViewModeZoom : ViewModeNormal;
+  if (player->GetVideoSettings().m_ViewMode == mode)
+    return true;
+  player->SetRenderViewMode(mode, 1.0f, 1.0f, 0.0f, false);
+  CVideoSettings& all = CMediaSettings::GetInstance().GetDefaultVideoSettings();
+  all.m_ViewMode = mode;
+  all.m_CustomZoomAmount = all.m_CustomPixelRatio = 1.0f;
+  all.m_CustomVerticalShift = 0.0f;
+  all.m_CustomNonLinStretch = false;
+  CServiceBroker::GetSettingsComponent()->GetSettings()->Save();
+  CLog::Log(LOGINFO, "Pinch: the video {}", mode == ViewModeZoom ? "fills the screen" : "is whole");
+  return true;
+}
+} // namespace
+#endif
+"""),
+    ('xbmc/input/InputManager.cpp', '    case XBMC_TOUCH:\n    {\n', """    case XBMC_TOUCH:
+    {
+#if defined(TARGET_ANDROID)
+      if (PinchVideo(newEvent.touch))
+        break;
+#endif
+"""),
+    # Kodi keeps the picture settings of a video that had its own; on the phone the last pinch counts for every video.
+    ('xbmc/application/ApplicationPlayerCallback.cpp', '      vs = CMediaSettings::GetInstance().GetDefaultVideoSettings();\n\n    auto& components', """      vs = CMediaSettings::GetInstance().GetDefaultVideoSettings();
+#if defined(TARGET_ANDROID)
+    const CVideoSettings& all = CMediaSettings::GetInstance().GetDefaultVideoSettings();
+    vs.m_ViewMode = all.m_ViewMode;
+    vs.m_CustomZoomAmount = all.m_CustomZoomAmount;
+    vs.m_CustomPixelRatio = all.m_CustomPixelRatio;
+    vs.m_CustomVerticalShift = all.m_CustomVerticalShift;
+    vs.m_CustomNonLinStretch = all.m_CustomNonLinStretch;
+#endif
+
+    auto& components"""),
     # The NDK's std::ofstream does not compile with Kodi's 64-bit file offsets below Android 7 (build 51480929213: 'fseeko' undeclared).
     ('xbmc/dialogs/GUIDialogKaiToast.cpp', '#include <ctime>\n#include <fstream>\n', '#include <cstdio>\n#include <ctime>\n'),
     ('xbmc/dialogs/GUIDialogKaiToast.cpp', '''  std::ofstream out(dir + "toasts.jsonl", std::ios::out | std::ios::app | std::ios::binary);

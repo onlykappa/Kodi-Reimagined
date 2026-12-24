@@ -1016,3 +1016,11 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Why:** while the app fills the screen, Android's own Back button is hidden until it is swiped in.
 - **What it means:** every page draws the arrow it has on the iPhone, in the same place, and the pages stand where the iPhone's do. This replaces DEC-AND-003, the arrows part of DEC-AND-005, and DEC-AND-006. Android's own Back keeps working beside the arrows.
 - **Kept from before:** the settings pages open on their arrow, so their title is not scrolled off (`AT_TOP` in `android_top.py`).
+
+## DEC-AND-011: Two fingers fill the screen with a video on Android (owner, 2026-12-24)
+
+- **Asked (AND-14):** A, pinch like YouTube: spread two fingers to fill the screen, pinch to go back, the app remembers it, no new button; or B, every video fills the screen by itself, which cuts about a sixth off a normal video. Shown with a labelled emulator picture of both states. **Owner:** "A!".
+- **What it means:** spreading two fingers over a playing video uses Kodi's own zoom (no stretching; what does not fit is cut off), pinching shows the whole video again. It works with the controls on the screen too. The last choice counts for every video and live channel, also after the app was closed. A new install starts with the whole video.
+- **Exception to the UI policy (4.5, every gesture has an on-screen alternative):** there is none for this one, because the chosen option has no new button. Nothing is lost without it: the whole video always shows.
+- **Stays black:** the strip on the camera's side (DEC-AND-007).
+- Android only. In Kodi itself: `InputManager.cpp` and `ApplicationPlayerCallback.cpp` in `migration/android/kodi/patch_source.py`.
