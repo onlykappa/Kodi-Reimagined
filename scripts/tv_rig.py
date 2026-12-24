@@ -101,8 +101,14 @@ def walk(abi, app, names):
         result['android'] = rig.adb('shell', 'getprop', 'ro.build.version.sdk').decode().strip()
         result['television'] = b'android.software.leanback' in rig.adb('shell', 'pm', 'list', 'features')
         (rig.HOME / 'copy.py').write_text(COPY)
-        rig.adb('shell', 'mkdir', '-p', SHARED)
-        rig.adb('push', rig.HOME / 'copy.py', SHARED + '/copy.py')
+        for number in range(24):        # shared storage can come a while after the emulator says that it has started (Android 14, run 51519116208)
+            rig.adb('shell', 'mkdir', '-p', SHARED, check=False)
+            rig.adb('push', rig.HOME / 'copy.py', SHARED + '/copy.py', check=False)
+            if rig.adb('shell', 'cat', SHARED + '/copy.py', check=False).strip() == COPY.strip().encode():
+                break
+            time.sleep(5)
+        else:
+            raise RuntimeError('the shared storage did not come')
         if rig.PACKAGE in rig.adb('shell', 'pm', 'list', 'packages', rig.PACKAGE).decode():
             raise RuntimeError('Kodi is already installed: use a clean emulator')
         package = apk(abi, app)

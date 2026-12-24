@@ -445,6 +445,8 @@ def look(addons):
     wide_names(addons)
     typing(addons)
     sign_in(addons)
+    home_back(addons)
+    exit_card(addons)
     arrows.pages(addons)
     player(addons)
 
@@ -494,6 +496,59 @@ def typing(addons):
         if old not in text:
             raise ValueError(name + ' changed: check typing with a remote')
         (skin / name).write_text(text.replace(old, new), encoding='utf-8', newline='')
+
+
+PILLS = {'9000': '101', '9010': '102', '9020': '104'}       # a tab's rows, and its name in the top row
+
+
+def home_back(addons):
+    """TV-03: Back on Home goes one step at a time: from the rows to the top row, from Movies and TV to Home, and from Home out to the TV's own screen.
+    The app stays as it was, so coming back is quick. Outside Android there is nothing to go out to and Back stays where it is."""
+    path = addons / 'skin.arctic.fuse.3/1080i/Home.xml'
+    root = ET.fromstring(path.read_text(encoding='utf-8'))
+    rows = {n.get('id'): n for n in root.find('controls').findall('control') if n.get('id') in PILLS}
+    top = [n for n in root.find('controls').findall('control') if n.get('type') == 'grouplist' and {'101', '102', '104'} <= {b.get('id') for b in n.iter('control')}]
+    corner = [n for n in root.find('controls').findall('control') if n.get('type') == 'group' and any(b.get('id') in ('9206', '9207', '9208', '9209') for b in n.iter('control'))]
+    if len(rows) != len(PILLS) or len(top) != 1 or len(corner) != 4:
+        raise ValueError('Home changed: check where Back goes')
+    home = 'String.IsEmpty(Window(Home).Property(Portrait.Tab))'
+    leave = (('SetFocus(101)', '!Control.HasFocus(101)'), ('Minimize', home + ' + Control.HasFocus(101) + System.Platform.Android'),
+             ('ClearProperty(Portrait.Tab,home)', '!' + home))
+    parts = [(rows[ident], (('SetFocus(%s)' % pill, ''),)) for ident, pill in PILLS.items()] + [(node, (('SetFocus(101)', ''),)) for node in corner] + [(top[0], leave)]
+    for part, steps in parts:
+        for node in part.iter('control'):           # a group does not listen to Back: every button and every row has to know
+            if node.get('id') and node.get('type') in ('button', 'togglebutton', 'radiobutton', 'list', 'fixedlist', 'wraplist', 'panel'):
+                for step, when in steps:
+                    ET.SubElement(node, 'onback', {'condition': when} if when else {}).text = step
+    path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
+
+
+def exit_card(addons):
+    """TV-03: Kodi leaves "Restart" out on Android, so the card would say "Restarting" and stay; and a TV has no taskbar."""
+    path = addons / 'skin.arctic.fuse.3/1080i/IOSExit.xml'
+    root, cut = ET.fromstring(path.read_text(encoding='utf-8')), 0
+    for card in root.find('controls').findall('control'):
+        for node in [n for n in card.findall('control') if n.get('id') in ('9802', '9812')]:
+            ident, top, step = node.get('id'), number(node, 'top'), number(node, 'height') + 16
+            for part in card.findall('control'):
+                if part is node or any('HasFocus(%s)' % ident in (v.text or '') for v in part.findall('visible')):
+                    card.remove(part)
+                    continue
+                if number(part, 'top') > top:
+                    part.find('top').text = '%d' % (number(part, 'top') - step)
+                elif part.get('type') == 'image' and number(part, 'top') == 0:
+                    part.find('height').text = '%d' % (number(part, 'height') - step)
+                for way, to in (('onup', node.findtext('onup')), ('ondown', node.findtext('ondown'))):
+                    for arrow in part.findall(way):
+                        if arrow.text == ident:
+                            arrow.text = to
+            card.find('height').text = '%d' % (number(card, 'height') - step)
+            cut += 1
+    line = [n for n in root.iter('label') if n.text == 'Close hides Kodi to the taskbar. Quit ends it.']
+    if cut != 2 or len(line) != 1:
+        raise ValueError('the Exit card changed')
+    line[0].text = 'Close keeps Kodi ready for next time. Quit ends it.'
+    path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
 
 
 def sign_in(addons):

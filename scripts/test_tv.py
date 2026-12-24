@@ -1,5 +1,6 @@
 """Checks of the TV version that need no Kodi: the walker's exploring, the keymap, the new profile, the APK's manifest rule."""
 import collections
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -188,6 +189,44 @@ class Locks(unittest.TestCase):
             self.assertTrue(first.startswith(folder + '/cache/locks/') and first != second)
             self.assertEqual(first, values['place']('/storage/emulated/0/a.lock'))
             self.assertEqual(values['place']('/home/x/a.lock', here='/usr/share/kodi/file_lock.py'), '/home/x/a.lock')
+
+
+class ComingBack(unittest.TestCase):
+    """The watcher, against a pretend Kodi: a page whose row is empty for a while after coming back."""
+    def watch(self, looks):
+        done = []
+
+        class Kodi:
+            now = None
+
+            def getInfoLabel(self, name):
+                return 'x/Home.xml' if 'xmlfile' in name else self.now[0]
+
+            def getCondVisibility(self, condition):
+                return self.now[1]
+
+            def executebuiltin(self, text):
+                done.append(text)
+        kodi, steps = Kodi(), iter(looks)
+
+        class Monitor:
+            def waitForAbort(self, _):
+                kodi.now = next(steps, None)
+                return kodi.now is None
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'tv_focus.json'
+            path.write_text(json.dumps({'Home.xml': [[101, ''], [5004, 'filled']]}))
+            tv_focus.run(kodi, Monitor(), lambda text: None, path)
+        return done
+
+    def test_the_row_that_was_left_is_selected_again(self):
+        self.assertEqual(self.watch([('5004', True)] + [('', False)] * 6 + [('', True)]), ['SetFocus(5004)'])
+
+    def test_it_does_not_wait_for_ever(self):
+        self.assertEqual(self.watch([('5004', True)] + [('', False)] * 16), ['SetFocus(101)'])
+
+    def test_a_new_page_gets_its_first_place(self):
+        self.assertEqual(self.watch([('', True)] * 2), ['SetFocus(101)'])
 
 
 class NoStrip(unittest.TestCase):

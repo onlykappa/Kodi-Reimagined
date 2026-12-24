@@ -308,7 +308,7 @@ PAGES = collections.OrderedDict([
     ('files', ['ActivateWindow(filemanager)']),
     ('system-info', ['ActivateWindow(systeminfo)']),
     ('event-log', ['ActivateWindow(eventlog)']),
-    ('exit-menu', ['ActivateWindow(shutdownmenu)']),
+    ('exit-menu', ['RunScript(service.kodi.windows.bootstrap,exit)']),
     ('movie', ['ActivateWindow(videos,%s?info=details&tmdb_type=movie&tmdb_id=10378,return)' % HELPER]),
     ('show', ['ActivateWindow(videos,%s?info=seasons&tmdb_type=tv&tmdb_id=1396,return)' % HELPER]),
     ('see-all', ['ActivateWindow(videos,%s?info=popular&tmdb_type=movie,return)' % HELPER]),

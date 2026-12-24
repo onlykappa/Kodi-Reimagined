@@ -48,10 +48,10 @@
   </FullscreenVideo>
   <Home>
     <keyboard>
-      <!-- Back on Movies or TV goes to the Home tab. -->
-      <backspace>ClearProperty(Portrait.Tab,home)</backspace>
-      <browser_back>ClearProperty(Portrait.Tab,home)</browser_back>
-      <escape>ClearProperty(Portrait.Tab,home)</escape>
+      <!-- Where Back goes on Home is in Home.xml (home_back in migration/tv/ui/apply.py). -->
+      <backspace>Back</backspace>
+      <browser_back>Back</browser_back>
+      <escape>Back</escape>
     </keyboard>
   </Home>
   <Videos>
