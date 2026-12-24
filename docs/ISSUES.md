@@ -44,13 +44,24 @@ Add new issues at the bottom: what happened, the build, how to reproduce it, the
 | BOTH-3 | Host tests: 68 known failing files, including `test_windows_airplay` (3 tests), `test_own_cache_route` and `test_own_sources` (timing). `check_project` reports 54 known issues. | Clean up: iPhone tests, then Windows, then shared files. |
 | BOTH-4 | `main` doesn't have the Version 1 code yet: Windows is on `feature/windows-feel`, iPhone on `claude/airplay-sports-1219`. | iPhone review of shared files, then merge both, with the owner's yes. |
 | BOTH-5 | Tapping a channel at the moment the Live page redraws its list (new logos, a new guide) can crash Kodi. Seen once, on the Android 14 rig (run 51508788945). Cause: Kodi's `getSelectedItem` returns the card without holding on to it while `reset` on another thread deletes it; reproduced in stock desktop Kodi 20.5 in under a second. The Version 1.1 `live.py` that iPhone and Windows use has the same code; no crash report from either is linked to it. | Android: a lock in `scripts/android_payload.py` (`CHANNEL`); did not come back in rig run 51511979648. iPhone and Windows: the same lock in `live.py`, with the owner's yes. |
-| BOTH-6 | A live channel can freeze when its ads start. Seen on the rig: ABC News Live (Android 12), AWSN (14, 16; slow on 11 in run 51511979648); every one had a "stream change" in the log, no good play had one. Cause: the ads come as new tracks and Kodi reopens its old ones, which get nothing more. Shown in stock desktop Kodi 20.5 with a self-made channel: same tracks play, new tracks lose the whole ad. The owner says the Windows app freezes too (2026-12-24; cause not checked there). The iPhone uses the same Kodi code; not seen on an iPhone. | Android: new tracks go on as the playing ones (`patch_source.py`), with an ad-break test in the rig; not retested yet. iPhone: take the same change over, with the owner's yes. |
+| BOTH-6 | A live channel can freeze when its ads start. Seen on the rig: ABC News Live (Android 12), AWSN (14, 16; slow on 11 in run 51511979648); every one had a "stream change" in the log, no good play had one. Cause: the ads come as new tracks and Kodi reopens its old ones, which get nothing more. Shown in stock desktop Kodi 20.5 with a self-made channel: same tracks play, new tracks lose the whole ad. iPhone and Windows use the same Kodi code, so they probably do it too; not tested on either. | Android: new tracks go on as the playing ones (`patch_source.py`), with an ad-break test in the rig; not retested yet. iPhone and Windows: later, by the main team (see Handover). |
 
 ### Android
 
 | ID | Issue | Next step |
 | --- | --- | --- |
 | AND-1 | On Android 14, Play on TV did not open: "[Errno 38] Function not implemented" (rig run 51515274318; 11 and 16 passed). Cause: Android 14's shared storage, where Kodi keeps the profile, refuses `flock`. The same lock guards Drive saves, watched episodes and the sports collection. Fix: Android's lock files go to the app's internal storage (`android_lock.py`), and the Android copy refuses to build with a lock left on shared storage. Host test passes. The iPhone is not affected. | Retested: Play on TV passed on Android 14 (run 51519026460). Drive saves and watched episodes not tried on Android yet. |
+
+### Handover: found on Android, for the main team later
+
+The owner (2026-12-24): only Android is worked on for now; iPhone and Windows are not touched, and the main team takes these over later. The iPhone app is not at Version 1.1 yet. Check each one there before and after.
+
+| Issue | Where the Android fix is | iPhone | Windows |
+| --- | --- | --- | --- |
+| BOTH-6, live freezes at ads | `migration/android/kodi/patch_source.py`, search `ContinueTracks` | Same change in `kodi-21.3-portrait.patch`; needs a new Kodi build | Uses the official Kodi (`migration/windows/foundation.json`): needs an own Kodi build, or a way around it in the app |
+| BOTH-5, crash on a tap while Live redraws | `scripts/android_payload.py`, the lock in `CHANNEL` | Same change in `live.py` | Same change in `live.py` |
+| IOS-5, crash when a stream has no picture size | `migration/android/kodi/patch_source.py`, search `m_sizeTries` | Same change in the patch | Not looked at |
+| IOS-6, Live does not scroll from a card | `migration/android/kodi/patch_source.py`, "Live's channels stand in grids" | Same change in the patch | Not looked at |
 
 ## Fixed since Version 1
 
