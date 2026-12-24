@@ -3289,5 +3289,19 @@ class TitlePageKeys(unittest.TestCase):
             self.assertIn('Control.HasFocus(%d)' % ident, rings)
 
 
+class WrappedRowsAreChained(unittest.TestCase):
+    """2026-12-24: Kodi does not link rows wrapped in a group without an id, so Down never left the first row."""
+
+    def test_each_wrapped_row_names_its_neighbours_and_keeps_what_it_had(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('windows_dpad_chain', ROOT / 'migration/windows/ui/dpad.py')
+        dpad = importlib.util.module_from_spec(spec); spec.loader.exec_module(dpad)
+        row = lambda i, extra='': '<control type="group"><control type="button" id="%d">%s</control></control>' % (i, extra)
+        root = ET.fromstring('<window><controls><control type="grouplist" id="9">%s%s%s</control></controls></window>' % (row(1), row(2, '<onup>7</onup>') + row(2), row(3)))
+        self.assertTrue(dpad.chain(root))
+        got = {c.get('id'): [(n.tag, n.text) for n in c] for c in root.iter('control') if c.get('type') == 'button'}
+        self.assertEqual(got, {'1': [('ondown', '2')], '2': [('onup', '1'), ('ondown', '3')], '3': [('onup', '2')]})
+
+
 if __name__ == '__main__':
     unittest.main()

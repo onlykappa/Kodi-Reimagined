@@ -40,22 +40,30 @@ def num(node, tag, default=0):
         return float(default)
 
 
-def graph(window_xml):
-    """Kodi's navigation as ids: (default control, focusable ids in order, {id: {direction: [ids]}}). A group id stands for its first focusable control."""
+def graph(window_xml, live=False):
+    """Kodi's navigation as ids: (default control, focusable ids in order, {id: {direction: [ids]}}). A group id stands for its first focusable control.
+    live: as Kodi really chains a grouplist: only its own children that have an id. A button inside a group without one is linked to nothing by the list
+    (2026-12-24, the title page: Right from Play did nothing while this model said it moved)."""
     root = ET.fromstring(window_xml)
     default = (root.findtext('defaultcontrol') or '').strip()
-    edges, ids, alias = {}, [], {}
+    edges, ids, alias, unchained = {}, [], {}, []
 
     def walk(node, inherited, chain):
         for child in node.findall('control'):
             kind, ident = child.get('type'), child.get('id')
             own = {d: [t.text.strip() for t in child.findall(d) if (t.text or '').strip().isdigit()] for d in DIRS}
+            if live:      # many pages move with SetFocus(id) instead of a bare id
+                for d in DIRS:
+                    own[d] += [m for t in child.findall(d) for m in re.findall(r'SetFocus\((\d+)', t.text or '')]
             merged = {d: own[d] or inherited.get(d, []) for d in DIRS}
+            unlinked = live and node.get('type') == 'grouplist' and kind in ('group', 'grouplist') and not ident
             if kind in ('group', 'grouplist'):
                 vertical = kind == 'grouplist' and (child.findtext('orientation') or 'vertical').strip() == 'vertical'
                 walk_members = []
                 passed = {d: v for d, v in merged.items() if not (kind == 'grouplist' and d in (('onup', 'ondown') if vertical else ('onleft', 'onright')))}      # live: a list's own up / down does not move its rows off the ends on the PC
                 walk(child, passed, walk_members)
+                if unlinked:
+                    unchained.append(walk_members)
                 if ident and ident.isdigit() and walk_members:
                     alias[ident] = walk_members[0]
                 if kind == 'grouplist':
@@ -63,7 +71,8 @@ def graph(window_xml):
                     for a, b in zip(walk_members, walk_members[1:]):
                         edges.setdefault(a, {}).setdefault(pair[0], []).append(b)
                         edges.setdefault(b, {}).setdefault(pair[1], []).append(a)
-                chain.extend(walk_members)
+                if not unlinked:
+                    chain.extend(walk_members)
                 continue
             if kind in FOCUSABLE and ident and ident.isdigit():
                 ids.append(ident)
@@ -75,6 +84,18 @@ def graph(window_xml):
         for d, targets in sides.items():
             sides[d] = [alias.get(x, x) for x in targets]
     return alias.get(default, default), ids, edges
+
+
+def unreachable(window_xml):
+    """[ids] the arrows cannot get to from where the window starts, as Kodi chains its lists. [] when the pattern does not strand anything."""
+    default, ids, edges = graph(window_xml, live=True)
+    ids = [i for i in ids if i not in SCRIMS]
+    if not ids:
+        return []
+    seen = reach(default if default in ids else ids[0], edges)
+    wrong = graph(window_xml)
+    expected = reach(default if default in ids else ids[0], wrong[2])
+    return [i for i in ids if i in expected and i not in seen]
 
 
 def reach(start, edges):
@@ -221,6 +242,36 @@ def ring(root, node_by_id, blind):
         parent.insert(list(parent).index(node) + 1, image)
 
 
+def chain(root):
+    """Links the buttons of a grouplist's wrapped rows in the list's own direction. Kodi chains only a list's direct controls and groups that have an id, so a row
+    wrapped in a plain group could not be left or reached (2026-12-24: Down never left the first notification). Only adds what is missing; a hidden target is passed
+    over by Kodi, which then takes that target's own direction. True when something was added."""
+    added = False
+    for listed in root.iter('control'):
+        if listed.get('type') != 'grouplist':
+            continue
+        across = (listed.findtext('orientation') or 'vertical').strip() == 'horizontal'
+        back, forward = ('onleft', 'onright') if across else ('onup', 'ondown')
+        rows = []
+        for child in listed.findall('control'):
+            members = [c for c in child.iter('control') if c.get('type') in ('button', 'radiobutton', 'togglebutton') and (c.get('id') or '').isdigit()
+                       and c.get('id') not in SCRIMS]
+            if members:
+                rows.append((child, members))
+        for at, (row, members) in enumerate(rows):
+            if row.get('id') or row.get('type') not in ('group', 'grouplist'):
+                continue                                        # the list links this one itself
+            own = {node.get('id') for node in members}
+            for way, others in ((back, rows[:at][::-1]), (forward, rows[at + 1:])):
+                # the next row with another id: one row can stand twice (its two looks, each with the same button)
+                target = next((m[0].get('id') for _, m in others if m[0].get('id') not in own), None)
+                for node in members:
+                    if target and node.find(way) is None:
+                        ET.SubElement(node, way).text = target
+                        added = True
+    return added
+
+
 def fix(window_xml, name=''):
     """The window with its missing navigation filled in, or None when it needs nothing."""
     root = ET.fromstring(window_xml)
@@ -318,7 +369,10 @@ def install_once(skin):
         if '<include' in text:
             continue
         try:
-            out = fix(text, path.name)
+            root = ET.fromstring(text.encode('utf-8'))
+            linked = chain(root)
+            source = ET.tostring(root, encoding='unicode') if linked else text
+            out = fix(source, path.name) or (source if linked else None)
         except ET.ParseError:
             continue
         if out and out != ET.tostring(ET.fromstring(text.encode('utf-8')), encoding='unicode'):
