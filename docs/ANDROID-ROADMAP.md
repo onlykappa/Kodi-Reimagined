@@ -253,7 +253,9 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 
 ### A6. Matching the iPhone app, and release
 
-- Everything the iPhone has that Android can have: AirPlay stays Apple-only; Google Cast is a separate decision.
+- Everything the iPhone has that Android can have: Play on TV and AirPlay are wanted (DEC-AND-008).
+  - **Play on TV first:** 1.1's `cast.py` already finds and plays on Roku, Chromecast / Google TV and DLNA smart TVs in plain Python. Not tried on Android; the emulator has no TV on its network, so the proof is the owner's phone.
+  - **AirPlay after it:** the iPhone's uses Apple's own player and cannot come over. The Windows version is separate and experimental (`migration/windows/service.kodi.windows.bootstrap/airplay_client.py`, on pyatv); its compiled parts would have to be built for Android. Converting a film the TV cannot play is done by an Apple framework on the iPhone; Android has nothing for that yet.
 - Performance on a low-end phone.
 - Store questions: sideload only, or a store.
 - Release only with the owner's explicit approval.
