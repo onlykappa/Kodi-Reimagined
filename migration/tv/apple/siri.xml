@@ -1,0 +1,44 @@
+<!-- The Siri remote's keys. Kodi's own table (system/keymaps/customcontroller.SiriRemote.xml) stays; this file is read after it and changes only what the app's
+     pages need: the same keys as on every other TV (migration/tv/keymaps/remote.xml).
+     1 up, 2 down, 3 left, 4 right, 5 press, 6 Back (Menu), 7 hold, 8 to 11 swipe up, down, left, right. -->
+<keymap>
+  <global>
+    <customcontroller name="SiriRemote">
+      <button id="27">noop</button>
+      <button id="28">noop</button>
+    </customcontroller>
+  </global>
+  <Home>
+    <customcontroller name="SiriRemote">
+      <!-- Kodi opens its own favourites here. Where Back goes on Home is in Home.xml. -->
+      <button id="6">Back</button>
+    </customcontroller>
+  </Home>
+  <FullscreenVideo>
+    <customcontroller name="SiriRemote">
+      <!-- Kodi: up and down change the volume, a press pauses. Here they bring up the controls, as on every TV; Play/Pause has a key of its own. -->
+      <button id="1">OSD</button>
+      <button id="2">OSD</button>
+      <button id="5">OSD</button>
+      <button id="6">Stop</button>
+      <button id="7">OSD</button>
+      <button id="8">OSD</button>
+      <button id="9">OSD</button>
+    </customcontroller>
+  </FullscreenVideo>
+  <window1103>
+    <customcontroller name="SiriRemote">
+      <button id="6">ActivateWindow(home)</button>
+    </customcontroller>
+  </window1103>
+  <window1105>
+    <customcontroller name="SiriRemote">
+      <button id="6">ActivateWindow(home)</button>
+    </customcontroller>
+  </window1105>
+  <FileManager>
+    <customcontroller name="SiriRemote">
+      <button id="6">ParentDir</button>
+    </customcontroller>
+  </FileManager>
+</keymap>

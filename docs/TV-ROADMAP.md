@@ -22,7 +22,7 @@
 | 2026-12-24 | "a UI for all TVs, so main one being dpad usability everywhere for remotes", base 1.1 | In work |
 | 2026-12-24 | "ensure rows pages fit properly instead of it saying "next page"" | Done on the rig: rows end on a real title, full pages grow by themselves, no poster is cut at the edge |
 | 2026-12-24 | Android TV first ("we can focus andriod tv next, thats fine"), Roku later (DEC-TV-002) | Roku has its own section below; nothing is built for it |
-| 2026-12-24 | "finish android tv first then make the apple tv file" (DEC-TV-005) | Android TV in work; the Apple TV file comes next |
+| 2026-12-24 | "finish android tv first then make the apple tv file" (DEC-TV-005) | Android TV: every page passes with only a remote on the desktop; the emulator run is the last step. The Apple TV file is made by `scripts/tv_apple.py`, unsigned, and has never run on an Apple TV |
 | Standing (DEC-AND-002) | Debrid, Live TV and Sports before P2P | P2P is not in the TV version yet and counts as in development |
 | Standing (DEC-AND-003, 005, 006) | No Back button on the screen where the device has its own | Done. The X on six small windows is gone too |
 
@@ -68,7 +68,7 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 | **Fire TV, Vega OS models** (4K Select 2025, HD 2026, 4K 3rd generation 2026) | **No** | They do not run Android apps | None of our work can change this |
 | **Windows boxes, small PCs** | Yes | The Windows edition of 1.1 with the TV keymap and pages | Smallest step after Android TV |
 | **LG (webOS)** | Later | Kodi publishes packages for LG: 21.0 and 22 release candidates, but no 21.3 | Developer Mode, which reportedly has to be renewed every 50 hours. Our pages must first be tested on Kodi 22 |
-| **Apple TV** | Later | Kodi 21.3 exists for tvOS | Needs a Mac to sign. With a free Apple ID it reportedly stops after 7 days |
+| **Apple TV** | File can be made | `scripts/tv_apple.py`: official Kodi 21.3 for tvOS with our pages; no Mac needed to make it | Untested on a real box. A tool on a PC or Mac signs and installs it. With a free Apple ID it reportedly stops after 7 days |
 | **Roku** | **Not Kodi** | See the next section | A separate app, or AirPlay |
 | **Samsung (Tizen)** | **No** | Kodi has no version for it | An external box or stick is the answer |
 
@@ -171,6 +171,11 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | On a show page the selected episode was out of sight from the first Down. My walker had written it down ("hardly changed"), and I had not read that line | The rows below the episodes are not drawn while the title is selected, so the episodes were the last thing to select, and Kodi scrolls to the end for the last thing. Something unseen comes last now. The walker looks twice and counts a selection nobody can see as a fault, on the emulators too |
 | 2026-12-24 | After a slow start a show opened as a bare list of season 1: Up did nothing, no Play, no other season | 1.1 swaps the page when no episodes came within 2 s, which is a rescue for fast PCs. It now waits while Kodi says it is still loading (up to 40 s). The bare page itself also works now: Kodi gives a list that stands directly in a scrolling page its neighbours as Up and Down, so it has a group around it, and a Seasons button opens the season menu |
 | 2026-12-24 | About 25 small windows stood partly or wholly under the edge of the screen, and the channel editor did not scroll to its lower rows. The walker called them reachable, because Kodi selects things nobody can see | 1.1 draws them for a phone and never fitted them to a wide screen. They are fitted now, the build stops when a button would lie below a window's last line, and a selection nobody can see counts as a fault |
+| 2026-12-24 | Run 51638521897 (0146816e): everything passed on Android TV 9 and 14, the free channel too, except one new strict finding on both: on the TV tab a press landed on something nobody can see | Home, Movies and TV each keep a list one point large behind the big picture, and it could be selected. It cannot now |
+| 2026-12-24 | The strict walker found the selected row invisible on the Add-ons page, and three rows and Check Now of Add-on Updates under the edge of the screen | A row inside a group of its own was not outlined; a list drawn for a phone 2090 high. Both fixed |
+| 2026-12-24 | Four pages seemed broken that were not: no visible selection, a Back arrow | My checker had restarted one of its two Kodis from an old copy of the app. It starts the right one now; the pages passed when repeated |
+| 2026-12-24 | On the desktop Kodi itself ended twice in the middle of a page ("length_error", a text changed by one thread while another reads it), in about 80 page walks. Not seen on the emulators | **Open.** It happens inside Kodi; not found out yet what sets it off. Kodi now leaves a dump there when it happens |
+| 2026-12-24 | Apple TV, tried on the desktop from a folder that cannot be written to: the first start waited a minute for two files the skin wanted to make | They are put in ready-made. The first page is there after about 10 seconds |
 | 2026-12-24 | Every face under Starring and Crew was cut flat at the top and bottom | Kodi cut the circle to the portrait's tall shape. A round mask lies on it now, as on the posters |
 | 2026-12-24 | Pages and messages still spoke of an iPhone, the PC, AirDrop or a tap | Reworded; the build stops when such a sentence comes back |
 | 2026-12-24 | Run 51626697582 (dcd2e6c7): Android TV 9 and 14 passed on 12 pages; the four advert tests behave as on the desktop, with a freeze only when the app's relay is left out. The step with the free channel failed on both | My test's keys: Live opened where it had been left, and the test expected the top. It finds the tabs itself now |

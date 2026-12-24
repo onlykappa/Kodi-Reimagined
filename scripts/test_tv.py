@@ -16,6 +16,7 @@ import menu
 import live_steady
 import tv_focus
 import tv_more
+import tv_apple
 import tv_payload
 import tv_profile
 import tv_rig
@@ -586,6 +587,53 @@ class Payload(unittest.TestCase):
     def test_the_two_questions(self):
         self.assertEqual(tv_payload.YES.sub('True', "if os.name == 'nt' and x:"), 'if True and x:')
         self.assertEqual(tv_payload.NO.sub('False', "if _os_name.name != 'nt':"), 'if False:')
+
+
+class HiddenLists(unittest.TestCase):
+    def test_the_lists_behind_the_big_picture_cannot_be_selected(self):
+        one = '<control type="list" id="%s"><width>1</width></control>'
+        root = ET.fromstring('<window><controls>%s</controls></window>' % ''.join(one % i for i in (4000, 14000, 24000)))
+        tv_ui.not_a_place(root)
+        self.assertEqual([n.findtext('enable') for n in root.iter('control')], ['false'] * 3)
+        with self.assertRaises(ValueError):
+            tv_ui.not_a_place(ET.fromstring('<window><controls>%s</controls></window>' % (one % 4000)))
+
+    def test_a_row_in_a_group_of_its_own_gets_the_outline(self):
+        row = '<%s width="1740" height="112"><control type="group"><control type="image"><width>1740</width><height>112</height><texture colordiffuse="%s">white.png</texture></control></control></%s>'
+        page = ET.fromstring(tv_ui.outlines('<window><controls><control type="list" id="50"><width>1740</width>%s%s</control></controls></window>' % (
+            row % ('itemlayout', 'FF1C1C1E', 'itemlayout'), row % ('focusedlayout', 'FF2C2C2E', 'focusedlayout'))))
+        self.assertIn('Control.HasFocus(50)', [v.text for v in page.find('.//focusedlayout').iter('visible')])
+
+
+class AppleTV(unittest.TestCase):
+    def keys(self, path, kind, name):
+        return {(window.tag, key.get('id') or key.tag): key.text for window in ET.parse(path).getroot() for part in window.findall(kind) for key in part
+                if name is None or part.get('name') == name}
+
+    def test_the_siri_remote_does_what_every_remote_does(self):
+        siri = self.keys(ROOT / 'migration/tv/apple/siri.xml', 'customcontroller', 'SiriRemote')
+        remote = self.keys(ROOT / 'migration/tv/keymaps/remote.xml', 'keyboard', None)
+        for (window, key), action in remote.items():
+            if key == 'backspace' and window != 'VirtualKeyboard':       # Back is Back there already
+                self.assertEqual(siri[window, '6'], action, window)
+            if key in ('up', 'down'):
+                self.assertEqual(siri[window, {'up': '1', 'down': '2'}[key]], action)
+
+    def test_the_ready_made_files_are_complete(self):
+        ready = ROOT / 'migration/tv/apple/ready'
+        names = {n.get('name') for n in ET.parse(ready / 'script-skinviewtypes-includes.xml').getroot()}
+        self.assertNotIn('Exp_ViewTypes_RebuildPending', names)
+        names = {n.get('name') for n in ET.parse(ready / 'script-skinvariables-generator-includes-.xml').getroot()}
+        self.assertIn('skinvariables-homewidgets-standard', names)
+
+    def test_another_systems_program_stops_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder).resolve()
+            (app / 'x.so').write_bytes(b'\x7fELF' + b'0' * 20)
+            with self.assertRaises(ValueError):
+                tv_apple.strip(app)
+            (app / 'x.so').write_text('text')
+            self.assertEqual(tv_apple.strip(app), 0)
 
 
 if __name__ == '__main__':

@@ -188,7 +188,9 @@ def outlines(text):
                 if layout is None or 'poster_mask' in ET.tostring(layout, encoding='unicode'):
                     continue
                 rest = node.find('itemlayout')
-                pictures = [n for n in layout.findall('control') if n.get('type') == 'image' and number(n, 'width') >= 60 and number(n, 'height') >= 40]
+                inside = [layout] + [g for g in layout.findall('control') if g.get('type') == 'group' and not number(g, 'left') and not number(g, 'top')]
+                pictures = next(filter(None, ([n for n in place.findall('control') if n.get('type') == 'image' and number(n, 'width') >= 60 and number(n, 'height') >= 40]
+                                              for place in inside)), [])       # the Add-ons page keeps a row in a group of its own
                 wide, high = (float(layout.get(side) or 0) or number(node, side) for side in ('width', 'height'))
                 same = rest is not None and [ET.tostring(n) for n in rest] == [ET.tostring(n) for n in layout]        # selected or not, it looked the same
                 card = max([number(n, 'width') * number(n, 'height') for n in pictures if 'round_' in look_of(n, 'texture')[1]] or [0])
@@ -539,6 +541,49 @@ def rows_into_view(root):
         raise ValueError('IOSLiveEdit.xml changed: check that its lower rows come into view')
 
 
+def updates_page(root):
+    """Add-on Updates: its rows ran on under the edge of the screen, with Check Now below them. The rows scroll in the part of the screen there is, and Check Now stands
+    under them, always in sight."""
+    parents = {child: parent for parent in root.iter() for child in parent}
+    by_id = {n.get('id'): n for n in root.iter('control') if n.get('id')}
+    rows, foot = by_id['9310'], parents[by_id['9652']]
+    page, view = parents[rows], parents[parents[rows]]
+    top, bottom = 204, 884
+    fade = [n for n in view.findall('control') if (n.findtext('texture') or '').endswith('fade_down.png')]
+    cover = [n for n in view.findall('control') if n.get('type') == 'image' and number(n, 'height') == 190]
+    parts = foot.findall('control')
+    if (len(rows.findall('control')), number(page, 'top'), len(fade), len(cover), [number(n, 'top') for n in parts]) != (11, 360, 1, 1, [1550, 1560, 1630]):
+        raise ValueError('IOSAddonUpdates.xml changed: check that its rows come into view')
+    view.remove(fade[0])
+    cover[0].find('height').text = '%d' % top
+    page.find('top').text = '%d' % top
+    page.find('height').text = rows.find('height').text = '%d' % (bottom - top)
+    for spare in rows.findall('control')[8:]:         # Check Now under a short list, and the room for the one that stands still
+        rows.remove(spare)
+    foot.find('visible').text = '!String.IsEqual(Window().Property(rows),0)'
+    for node, at in zip(parts, (bottom, bottom + 6, bottom + 62)):
+        node.find('top').text = '%d' % at
+    parts[0].find('height').text = '%d' % (1080 - bottom)
+    for node in root.iter('control'):
+        for way in [w for w in node if w.text == '9651']:
+            if node is by_id['9652']:
+                node.remove(way)
+            else:
+                way.text = '9652'
+        if node.get('id') == '9608':
+            ET.SubElement(node, 'ondown').text = '9652'
+
+
+def not_a_place(root):
+    """The three lists behind the big picture on Home, Movies and TV are one point large and only hand out the titles. Going right from the side bar could select one:
+    nothing on the screen showed a selection until the next press."""
+    lists = [n for n in root.iter('control') if n.get('type') == 'list' and n.get('id') in ('4000', '14000', '24000') and n.findtext('width') == '1']
+    if len(lists) != 3:
+        raise ValueError('Home changed: check the lists behind the big picture')
+    for node in lists:
+        ET.SubElement(node, 'enable').text = 'false'
+
+
 CLOSED_BY_X = {'IOSTrackMenu.xml': '9500', 'IOSPictureMenu.xml': '9500', 'IOSNoticeDetail.xml': '9700', 'IOSLibraryItem.xml': '9200', 'IOSLibraryItem2.xml': '9001',
                'IOSUpscaleCopy.xml': '9200', 'IOSPlayOnTV.xml': '9500'}
 
@@ -605,6 +650,10 @@ def pages(addons):
             root = ET.fromstring(new or text)
             rows_into_view(root)
             new = ET.tostring(root, encoding='unicode')
+        if path.name in ('IOSAddonUpdates.xml', 'Home.xml'):
+            root = ET.fromstring(new or text)
+            (updates_page if path.name == 'IOSAddonUpdates.xml' else not_a_place)(root)
+            new = ET.tostring(root, encoding='unicode')
         if path.name in CLOSED_BY_X:
             new = no_x(path.name, new or text)
         new = outlines(new or text) or new
@@ -643,6 +692,7 @@ WORDS = ((re.compile(r'\bHold a poster\b'), 'Hold OK on a poster'), (re.compile(
 # Sentences that named the phone, the PC or a tap. A new one stops the build (phone_words).
 SAID = (
     ('Zips sent with Share or AirDrop and ones copied into the Kodi folder are', 'Zips in the Kodi folder are'), ('Sent with Share or AirDrop', 'Files sent to Kodi'),
+    ('Space left is not available right now.', 'Space left unknown'),      # it was cut off in the bar of the library's files
     ('A .txt file from the Files app', 'A .txt file on this TV'), ('Download it to the Files app', 'Download it'), ('Off in iPhone Settings', 'Off'), ('refused in iPhone Settings', 'refused'),
     ('This build has no iPhone notifications yet. They need the newer Kodi framework (r8). In-app messages still work.', 'A TV shows messages inside Kodi only.'),
     ('iPhone notifications are off for Kodi. Turn them on in iPhone Settings > Notifications > Kodi, then try again.', 'Messages are off.'),
@@ -861,12 +911,11 @@ def home_back(addons):
     path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
 
 
-def exit_card(addons):
-    """TV-03: Kodi leaves "Restart" out on Android, so the card would say "Restarting" and stay; and a TV has no taskbar."""
-    path = addons / 'skin.arctic.fuse.3/1080i/IOSExit.xml'
-    root, cut = ET.fromstring(path.read_text(encoding='utf-8')), 0
+def without(root, idents):
+    """The Exit card without these buttons: what stood below them moves up, the card gets shorter, and the arrows go past. Returns how many went."""
+    cut = 0
     for card in root.find('controls').findall('control'):
-        for node in [n for n in card.findall('control') if n.get('id') in ('9802', '9812')]:
+        for node in [n for n in card.findall('control') if n.get('id') in idents]:
             ident, top, step = node.get('id'), number(node, 'top'), number(node, 'height') + 16
             for part in card.findall('control'):
                 if part is node or any('HasFocus(%s)' % ident in (v.text or '') for v in part.findall('visible')):
@@ -882,10 +931,21 @@ def exit_card(addons):
                             arrow.text = to
             card.find('height').text = '%d' % (number(card, 'height') - step)
             cut += 1
-    line = [n for n in root.iter('label') if n.text == 'Close hides Kodi to the taskbar. Quit ends it.']
-    if cut != 2 or len(line) != 1:
+    return cut
+
+
+def exit_card(addons, gone=('9802', '9812'), said=(('Close hides Kodi to the taskbar. Quit ends it.', 'Close keeps Kodi ready for next time. Quit ends it.'),
+                                                   ('Quit or Restart pauses them', 'Quit pauses them'))):
+    """TV-03: Kodi leaves "Restart" out on Android, so the card would say "Restarting" and stay; and a TV has no taskbar."""
+    path = addons / 'skin.arctic.fuse.3/1080i/IOSExit.xml'
+    root = ET.fromstring(path.read_text(encoding='utf-8'))
+    if without(root, gone) != 2:
         raise ValueError('the Exit card changed')
-    line[0].text = 'Close keeps Kodi ready for next time. Quit ends it.'
+    for old, new in said:
+        line = [n for n in root.iter('label') if old in (n.text or '')]
+        if len(line) != 1:
+            raise ValueError('the Exit card changed: ' + old)
+        line[0].text = line[0].text.replace(old, new)
     path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
 
 

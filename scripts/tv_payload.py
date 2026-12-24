@@ -59,6 +59,9 @@ PROFILE = """    try:
     except Exception as error:
         xbmc.log('Kodi TV: a lost selection will not be repaired: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
 """
+# An Apple TV never lets an app write in its own folder. The files the skin makes for itself are ready there (tv_apple.py); waiting for new ones took a minute.
+BUILT = "        if done:return False\n        shared = Path(root) / 'addons/service.kodi.ios.bootstrap'\n"
+CLOSED = "        if not os.access(str(skin / '1080i'), os.W_OK):\n            log('Kodi TV: the skin is ready-made in this app')\n            return False\n"
 # What a new profile starts with. A PC gets these from portable_data; Android gives the app an empty profile, so they are Kodi's own defaults here.
 DEFAULTS = {'lookandfeel.skin': ('skin.estuary', 'skin.arctic.fuse.3'), 'general.addonupdates': ('0', '1'),
             'filelists.showparentdiritems': ('true', 'false')}      # Back is on the remote; its hidden ".." left a hole where the first poster belongs
@@ -130,7 +133,8 @@ def tv_copy(source, target):
     # The wide version's own service: it runs wherever the TV version runs. Its Windows-only parts ask for the system themselves.
     service = target / 'migration/windows/service.kodi.windows.bootstrap/service.py'
     text = once(service.read_text(encoding='utf-8'), GATE, '', 'service.py')
-    service.write_text(once(text, STARTS, STARTS + PROFILE, 'service.py'), encoding='utf-8', newline='')
+    text = once(text, STARTS, STARTS + PROFILE, 'service.py')
+    service.write_text(once(text, BUILT, BUILT + CLOSED, 'service.py'), encoding='utf-8', newline='')
     for path in sorted((ROOT / 'migration/tv/service').glob('*.py')):
         shutil.copy2(path, service.parent)
     sys.path.insert(0, str(ROOT / 'migration/tv/ui'))
