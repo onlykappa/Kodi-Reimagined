@@ -119,6 +119,8 @@ Android's three navigation buttons came up with the first touch and stayed, on t
 
 So the choice is between building Kodi for Android from source with these shared parts of the patch, and working around them in the skin. The show page and the poster rows cannot be redrawn (DEC-AND-001), which speaks for building from source.
 
+**Decided (owner, 2026-12-24):** build it from source, DEC-AND-004. On Android 14 (same run) a sideways drag moves a row on Home and Android's buttons do not cover the tab bar; the rest is as in the table.
+
 Not compared yet: the approved boards side by side, and the quality picker (board G, needs a source).
 
 1. **Payload for the rig.** Install the pinned skin (Arctic Fuse 3 and its dependencies) and the 1.1 add-ons on the emulator, taken from the same pinned public sources the Windows payload uses (`scripts/windows_payload.py`, `build_import_review`). Leave out the Apple-only add-ons.

@@ -7,7 +7,7 @@ Needs adb and a running emulator (or a test phone); .github/workflows/android-ri
   android_rig.py portrait ABI              a test copy that may turn upright, signed with a throwaway key (needs zipalign, apksigner)
   android_rig.py run ABI [--portrait] --source DIR   install, start, probe, screenshot -> ANDROID_RIG_HOME/evidence
                                            (copying the probe needs adb root: an emulator image without Play Store)
-  android_rig.py pages ABI --assets DIR    the 1.1 app (DIR = assets from android_payload.py) in a test APK: first start, then a picture
+  android_rig.py pages ABI --assets DIR [--library libkodi.so]   the 1.1 app (DIR = assets from android_payload.py) in a test APK: first start, then a picture
                                            of every page in PAGES -> ANDROID_RIG_HOME/evidence
 
 It installs over nothing: run it only on a device without Kodi. DIR is a checkout of the base commit in foundation.json.
@@ -96,11 +96,14 @@ def upright(manifest):
     return bytes(data), changed
 
 
-def portrait(abi, assets=None):
+def portrait(abi, assets=None, library=None):
     """The official APK turned upright. With assets (android_payload.py), its addons, system and media replace the APK's own
-    folders, any other file in it replaces that one file, and the rig's probe add-on is added and registered. Throwaway key: a test copy, never a release."""
+    folders, any other file in it replaces that one file, and the rig's probe add-on is added and registered. With library, that file is
+    Kodi's core (migration/android/kodi). Throwaway key: a test copy, never a release."""
     source, raw, target = fetch(abi), HOME / 'raw.apk', HOME / ('portrait-%s.apk' % abi)
     files = {'assets/' + p.relative_to(assets).as_posix(): p for p in sorted(Path(assets).rglob('*')) if p.is_file()} if assets else {}
+    if library:
+        files['lib/%s/libkodi.so' % abi] = Path(library)
     replaced = tuple('assets/%s/' % name for name in ('addons', 'system', 'media')) if assets else ()
     with zipfile.ZipFile(source) as old, zipfile.ZipFile(raw, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as new:
         for item in old.infolist():
@@ -114,9 +117,9 @@ def portrait(abi, assets=None):
                 if changed != 2:
                     raise SystemExit('Expected 2 landscape activities, found %d' % changed)
             new.writestr(item, data)
+        for name, path in files.items():
+            new.writestr(name, with_probe(path.read_bytes()) if name == MANIFEST else path.read_bytes())
         if assets:
-            for name, path in files.items():
-                new.writestr(name, with_probe(path.read_bytes()) if name == MANIFEST else path.read_bytes())
             for path in sorted((ROOT / 'migration/android/probe').iterdir()):
                 if path.is_file():
                     new.write(path, 'assets/addons/%s/%s' % (PROBE, path.name))
@@ -333,7 +336,7 @@ def problems(log):
     return sorted(found.items(), key=lambda item: -item[1])[:80]
 
 
-def pages(abi, assets):
+def pages(abi, assets, library=None):
     folder = HOME / 'evidence'
     folder.mkdir(parents=True, exist_ok=True)
     result = {'abi': abi, 'passed': False, 'stages': [], 'pages': {}}
@@ -343,7 +346,8 @@ def pages(abi, assets):
         as_root()
         if PACKAGE in adb('shell', 'pm', 'list', 'packages', PACKAGE).decode():
             raise RuntimeError('Kodi is already installed: use a clean emulator')
-        apk = portrait(abi, assets)
+        apk = portrait(abi, assets, library)
+        result['kodi_library'] = hashlib.sha256(Path(library).read_bytes()).hexdigest() if library else 'official'
         result['apk_mb'] = round(apk.stat().st_size / 1e6)
         adb('install', '-g', apk, timeout=600)
         adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed', check=False)
@@ -477,11 +481,12 @@ def main():
     parser.add_argument('--portrait', action='store_true')
     parser.add_argument('--source')
     parser.add_argument('--assets', type=Path)
+    parser.add_argument('--library', type=Path)
     args = parser.parse_args()
     if args.command == 'pages':
         if not args.assets:
             parser.error('pages needs --assets')
-        return pages(args.abi, args.assets)
+        return pages(args.abi, args.assets, args.library)
     if args.command == 'run':
         if not args.source:
             parser.error('run needs --source')

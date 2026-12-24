@@ -52,6 +52,14 @@ The last two decide how the P2P engine can run on Android.
 
 `result.json` also lists the distinct errors in Kodi's log.
 
+## Our own Kodi library
+
+`.github/workflows/android-kodi.yml` builds `libkodi.so` for arm64-v8a and x86 (DEC-AND-004) and keeps it as an Actions artifact for 90 days.
+
+- `migration/android/kodi/patch_source.py` applies the iPhone's `kodi-21.3-portrait.patch` from the pinned 1.1 commit to Kodi 21.3's source, leaves out the Apple-only files, and switches two of its Apple-only conditions on for Android.
+- `migration/android/kodi/build-kodi-android.sh` builds Kodi's libraries and then the core, with the NDK that Kodi's own releases use (r21e).
+- `android_rig.py pages ABI --assets DIR --library libkodi.so` swaps it into the test APK. `result.json` records which library ran (`kodi_library`).
+
 ## Findings that shape the Android app
 
 | Finding | Run | What the project does |

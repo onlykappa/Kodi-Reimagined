@@ -111,13 +111,15 @@ class Pages(unittest.TestCase):
             with mock.patch.object(rig, 'HOME', home), mock.patch.object(rig, 'fetch', lambda abi: source), \
                     mock.patch.object(rig, 'upright', lambda data: (data, 2)), mock.patch.object(rig.subprocess, 'run'), \
                     mock.patch.object(Path, 'unlink'):
-                rig.portrait('x86', assets)
+                (home / 'own.so').write_text('own')
+                rig.portrait('x86', assets, home / 'own.so')
             with zipfile.ZipFile(home / 'raw.apk') as z:
                 self.assertEqual(sorted(z.namelist()), sorted([
                     'AndroidManifest.xml', 'assets/addons/new/addon.xml', 'assets/addons/script.kodi.android.probe/addon.xml',
                     'assets/addons/script.kodi.android.probe/probe.py', 'assets/python3.11/os.py', 'assets/python3.11/shutil.py',
                     'assets/system/addon-manifest.xml', 'lib/x86/libkodi.so']))
                 self.assertEqual(z.read('assets/python3.11/shutil.py'), b'fixed')
+                self.assertEqual(z.read('lib/x86/libkodi.so'), b'own')
                 self.assertIn(b'<addon>script.kodi.android.probe</addon></addons>', z.read(rig.MANIFEST))
 
     def test_log_problems_are_counted_without_changing_numbers(self):
@@ -150,6 +152,19 @@ class Payload(unittest.TestCase):
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_android_gets_the_iphones_shared_kodi_changes(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('patch_source', rig.ROOT / 'migration/android/kodi/patch_source.py')
+        source = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(source)
+        for _, comment in source.SHARED:
+            text = '#if defined(TARGET_DARWIN_EMBEDDED)\nother();\n#endif\n' + source.ONLY + comment + '\n#endif\n'
+            changed = source.android(text, comment)
+            self.assertEqual(changed.count('TARGET_ANDROID'), 1)           # only the named change
+            self.assertTrue(changed.startswith('#if defined(TARGET_DARWIN_EMBEDDED)\nother'))
+            with self.assertRaises(ValueError):
+                source.android(changed, comment)
 
     def test_the_version_check_is_left_out(self):
         with tempfile.TemporaryDirectory() as home:

@@ -964,3 +964,11 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **What it means:** the iPhone pages stay as they are (DEC-AND-001), minus the back arrow at the top left, because Android's own Back does that job. The iPhone and Windows apps keep theirs.
 - **Order:** an arrow goes only after Android's Back is shown to do the same thing on that page. Until then the arrow stays, so nobody is stuck.
 - **"Stuff like that":** other controls that only go back (for example the X on a Library item) are listed with screenshots for the owner once the pages run on the Android rig. Buttons that do something, such as Cancel on a download or while a stream opens, stay.
+
+## DEC-AND-004: Android runs our own build of Kodi 21.3 with the iPhone's touch scrolling (owner, 2026-12-24)
+
+- **Asked:** "Want me to start building our own Android Kodi with the iPhone scrolling code?" **Owner:** "yes".
+- **Why:** rig run 51478295096 showed that official Android Kodi does not scroll Home or Live when a drag starts on a poster or channel, and cannot reach the top of the show page. The pages stay as they are (DEC-AND-001).
+- **What it means:** `migration/android/kodi` builds only Kodi's core library from the same pinned source as the iPhone, with the iPhone's own patch less its Apple-only files. Everything else stays the official APK. The iPhone's patch, pages and build are not changed.
+- **It also brings** the patch's other shared changes: Kodi's pop-ups go to the app's bell, the seek bar follows the finger, faster opening of network video, saturation in the Picture menu.
+- **Limits:** test builds only, as Actions artifacts. Nothing is released (AGENTS.md).

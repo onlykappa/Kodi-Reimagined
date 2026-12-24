@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/android-rig.yml'
       - 'migration/android/**'
+      - '!migration/android/kodi/**'      # android-kodi.yml builds that; its result is pinned in foundation.json
       - 'scripts/android_rig.py'
       - 'scripts/android_payload.py'
       - 'scripts/test_android_rig.py'

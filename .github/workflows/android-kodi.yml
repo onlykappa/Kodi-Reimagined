@@ -1,0 +1,80 @@
+name: Build Kodi library for Android
+# Kodi 21.3's core library with the iPhone app's shared changes (touch scrolling and more). An Actions artifact for test builds only:
+# nothing is released or published. Guide: docs/ANDROID-RIG.md.
+on:
+  push:
+    branches: ['claude/**', 'feature/**']
+    paths:
+      - '.github/workflows/android-kodi.yml'
+      - 'migration/android/kodi/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:            # a build takes hours: a new push waits for the running one
+  group: android-kodi-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  library:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86]
+    name: ${{ matrix.abi }}
+    env:
+      NDK: 21.4.7075529            # r21e, what Kodi's own releases are built with
+      CCACHE_DIR: ${{ github.workspace }}/ccache
+      CCACHE_MAXSIZE: 1500M
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 0f9c46fe1274c02e207b62fe4bb7e1534e2f6e3b
+          path: base
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq autoconf autopoint bison build-essential ccache curl flex gawk git gperf lib32stdc++6 lib32z1 lib32z1-dev libcurl4-openssl-dev unzip zip zlib1g-dev > /dev/null
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          df -h / | tail -1
+      # The libraries Kodi needs take most of the time. They do not depend on our changes.
+      - id: depends
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/kodi/depends
+          key: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1
+      - uses: actions/cache/restore@v4
+        with:
+          path: ccache
+          key: kodi-android-ccache-${{ matrix.abi }}-${{ github.run_id }}
+          restore-keys: kodi-android-ccache-${{ matrix.abi }}-
+      - name: Build
+        run: bash migration/android/kodi/build-kodi-android.sh "$RUNNER_TEMP/kodi" "$RUNNER_TEMP/out" ${{ matrix.abi }} base "$ANDROID_HOME" "$ANDROID_HOME/ndk/$NDK"
+      - id: built
+        if: always()
+        run: test -f "$RUNNER_TEMP/kodi/depends/.depends-built" && echo "ok=true" >> "$GITHUB_OUTPUT" || true
+      - if: always() && steps.depends.outputs.cache-hit != 'true' && steps.built.outputs.ok == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/kodi/depends
+          key: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ccache
+          key: kodi-android-ccache-${{ matrix.abi }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kodi-android-${{ matrix.abi }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 90
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kodi-android-logs-${{ matrix.abi }}
+          path: ${{ runner.temp }}/kodi/*.log
+          retention-days: 7
