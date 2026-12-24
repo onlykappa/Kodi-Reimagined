@@ -9,9 +9,10 @@ EDITS holds what Android needs differently.
 """
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
+
+import android_keyboard
 
 APPLE = ('tools/depends/*', 'xbmc/platform/darwin/*', 'xbmc/windowing/ios/*')
 ONLY, ALSO = '#if defined(TARGET_DARWIN_EMBEDDED)\n', '#if defined(TARGET_DARWIN_EMBEDDED) || defined(TARGET_ANDROID)\n'
@@ -24,7 +25,7 @@ SHARED = (
 )
 
 # Android's own keyboard, as the iPhone app shows the iPhone's (AND-16): Kodi's is made for a TV and tiny on a phone.
-KEYBOARD, KEYBOARD_PLACE = ('AndroidKeyboard.cpp', 'AndroidKeyboard.h'), 'xbmc/platform/android/activity'
+KEYBOARD_PLACE = 'xbmc/platform/android/activity'     # the files: android_keyboard.py
 
 # file, old, new
 EDITS = (
@@ -718,8 +719,8 @@ def apply(source, patch):
         if text.count(old) != 1:
             raise ValueError('%s changed: %s' % (name, old.strip().splitlines()[0]))
         (source / name).write_text(text.replace(old, new), encoding='utf-8')
-    for name in KEYBOARD:
-        shutil.copy2(Path(__file__).with_name(name), source / KEYBOARD_PLACE / name)
+    for name, text in android_keyboard.FILES.items():
+        (source / KEYBOARD_PLACE / name).write_text(text, encoding='utf-8')
     (source / CONTROLS).write_text(controls((source / CONTROLS).read_text(encoding='utf-8')), encoding='utf-8')
     changed = subprocess.run(['git', '-C', str(source), 'status', '--porcelain'], check=True, capture_output=True, text=True).stdout
     if any(line[3:].startswith(tuple(name.rstrip('*') for name in APPLE)) for line in changed.splitlines()):
