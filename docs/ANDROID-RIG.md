@@ -68,6 +68,7 @@ An emulator decodes in software. It shows that video gets through, not how smoot
 
 - `migration/android/kodi/patch_source.py` applies the iPhone's `kodi-21.3-portrait.patch` from the pinned 1.1 commit to Kodi 21.3's source, leaves out the Apple-only files, and switches two of its Apple-only conditions on for Android.
 - `migration/android/kodi/build-kodi-android.sh` builds Kodi's libraries and then the core, with the NDK that Kodi's own releases use (r21e).
+- Two shared changes needed an Android version (`EDITS` in `patch_source.py`): the bell's pop-up file is written without `std::ofstream` (first build, run 51480929213: it does not compile with this NDK), and a drag tells the lists how far the finger has moved, which the iPhone does in its own touch code.
 - `android_rig.py pages ABI --assets DIR --library libkodi.so` swaps it into the test APK. `result.json` records which library ran (`kodi_library`).
 
 ## Findings that shape the Android app

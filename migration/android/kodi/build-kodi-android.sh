@@ -33,7 +33,8 @@ if [ ! -f "$DEPS/.depends-built" ]; then
   touch "$DEPS/.depends-built"
 fi
 make -C "$SRC/tools/depends/target/cmakebuildsys" BUILD_DIR="$BUILD" > "$WORK/cmake.log" 2>&1 || { tail -80 "$WORK/cmake.log"; exit 1; }
-if ! make -C "$BUILD" -j"$JOBS" kodi > "$WORK/kodi.log" 2>&1; then
+# -k: every file that does not compile is named in one run
+if ! make -k -C "$BUILD" -j"$JOBS" kodi > "$WORK/kodi.log" 2>&1; then
   grep -nE "error:|\*\*\* \[" "$WORK/kodi.log" | head -60; tail -40 "$WORK/kodi.log"; exit 1
 fi
 LIBRARY=$(find "$BUILD" -name libkodi.so -type f | head -1)
