@@ -46,6 +46,14 @@ CHANNEL = (
     # Kodi asked our own address what kind of file it is and waited 8 s for the answer, on every channel in run 51502330512 (the same address
     # answers in 0.01 s outside Kodi; why not inside is not known). Told the kind, it does not ask.
     ("        xbmc.Player().play(picked or card['url'], item)", "        if str(picked).startswith('http://127.0.0.1:'):\n            item.setMimeType('application/vnd.apple.mpegurl')\n            item.setContentLookup(False)\n        xbmc.Player().play(picked or card['url'], item)"),
+    # A tap while the page redraws itself (new logos, a new guide) crashed Kodi (run 51508788945): Kodi hands over the tapped card without holding on
+    # to it, and the redraw deletes it. Stock desktop Kodi died of the same within a second; with this lock it did not in 5 million taps.
+    ('    class Page(xbmcgui.WindowXMLDialog):\n        def onInit(self):', '    class Page(xbmcgui.WindowXMLDialog):\n        lists = threading.RLock()\n\n        def onInit(self):'),
+    ('            ctl.reset()\n            ctl.addItems(built)', '            with self.lists:\n                ctl.reset()\n                ctl.addItems(built)'),
+    ('            ctl.reset()\n            built = items(cards, xbmcgui)\n            self.filled[control_id] = (cards, built)\n            ctl.addItems(built)',
+     '            built = items(cards, xbmcgui)\n            with self.lists:\n                ctl.reset()\n                self.filled[control_id] = (cards, built)\n                ctl.addItems(built)'),
+    ('            item = self.getControl(control_id).getSelectedItem()', '            with self.lists:\n                item = self.getControl(control_id).getSelectedItem()'),
+    ('                item = self.getControl(lp.TABLIST).getSelectedItem()', '                with self.lists:\n                    item = self.getControl(lp.TABLIST).getSelectedItem()'),
 )
 # Android has its own Back, so the pages draw no back arrow (owner, DEC-AND-003). In 1.1 every page answers the Back key with what its arrow does.
 # The button itself stays, beside the screen: most pages start with it selected, and Kodi cannot select a hidden one. The player keeps its arrow.

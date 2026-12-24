@@ -266,6 +266,7 @@ class Payload(unittest.TestCase):
         self.assertIn('GetSDKVersion() == 30', new('activity/XBMCApp.cpp'))              # Android 11's buttons stay away from the tab bar
         self.assertIn('folder.st_mtime == file.st_mtime', new('activity/XBMCApp.cpp'))    # Kodi waits for its files
         self.assertIn('Dispose();\n        const bool opened = Open(again', new('DVDDemuxFFmpeg.cpp'))    # FFmpeg never checks one opened stream twice
+        self.assertEqual(''.join(after for _, after in payload.CHANNEL).count('with self.lists:'), 4)      # a tap and a redraw never touch a list at once
         self.assertIn('setContentLookup(False)', ''.join(after for _, after in payload.CHANNEL))       # Kodi does not wait 8 s for a channel's type
         self.assertIn('GetWindow(id) != cguiwindow', new('legacy/Window.cpp'))            # a script cannot reach a closed window
         self.assertIn('&m_coordsRes, "", page)', new('GUIWindow.cpp'))                    # Home stays upright after a video
