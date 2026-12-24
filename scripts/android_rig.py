@@ -662,6 +662,7 @@ def said(words):
 
 
 BUILT, HEARD = b'Kodi iOS live: page built', b': playlist read in'
+APART = b'large audio sync error'
 
 
 def tap_channel(size, card, taps):
@@ -697,7 +698,11 @@ def playback(folder, result, size, clips):
 
     def attempt(name, open_it, seconds, seek=None):
         try:
+            apart = said(APART)
             done[name] = played(folder, name, seconds, seek, open_it())
+            done[name]['sound_apart'] = said(APART) - apart
+            if done[name]['sound_apart'] > 20:          # a jump at the start gives four lines; AWSN's ads, with their sound twice, gave 234
+                raise RuntimeError('sound and picture drift apart: %s' % done[name])
         except Exception as error:
             done[name] = 'failed: %s' % error
             shot(folder, 'play-%s-failed.png' % name)
@@ -722,10 +727,13 @@ def playback(folder, result, size, clips):
             shot(folder, 'play-back.png')
             result['back_in_video'] = {'window': rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow'], 'still_playing': video() is not None}
         stop()
-    if (Path(clips) / 'ad/channel.m3u8').is_file():        # ten seconds of show, then an ad as new tracks: it must play on through the ad
-        attempt('ad-break', lambda: builtins('PlayMedia(http://127.0.0.1:8099/ad/channel.m3u8)'), 60)
-        if isinstance(done['ad-break'], dict) and not said(b'Live: new track'):
-            done['ad-break'] = 'failed: the ad did not come as new tracks, so nothing was tested'
+    for name, playlist in (('ad-break', 'channel'), ('ad-two-sounds', 'two')):       # ten seconds of show, then an ad as new tracks: it must play on
+        if not (Path(clips) / 'ad' / (playlist + '.m3u8')).is_file():
+            continue
+        new = said(b'Live: new track')
+        attempt(name, lambda: builtins('PlayMedia(http://127.0.0.1:8099/ad/%s.m3u8)' % playlist), 60)
+        if isinstance(done[name], dict) and said(b'Live: new track') == new:
+            done[name] = 'failed: the ad did not come as new tracks, so nothing was tested'
         stop()
     try:
         result['tv'] = play_on_tv(folder, size, server.server_port)

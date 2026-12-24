@@ -86,17 +86,24 @@ jobs:
           make -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart clips/h264.mp4
           make -c:v libx265 -x265-params log-level=error -preset ultrafast -pix_fmt yuv420p10le -c:a ac3 clips/hevc10.mkv
           mkdir clips/ad
-          part() { ffmpeg -v error -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=$2,$3" -f lavfi -i "sine=frequency=$4:duration=$2" -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -keyint_min 60 -sc_threshold 0 -c:a aac -ar 48000 -ac 2 -output_ts_offset $5 -f segment -segment_time 2 -segment_format mpegts -segment_format_options "mpegts_start_pid=$6:mpegts_pmt_start_pid=$7" "clips/ad/$1%02d.ts"; }
+          part() { ffmpeg -v error -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=$2,$3" -f lavfi -i "sine=frequency=$4:duration=$2" ${8:-} -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -keyint_min 60 -sc_threshold 0 -c:a aac -ar 48000 -ac 2 -output_ts_offset $5 -f segment -segment_time 2 -segment_format mpegts -segment_format_options "mpegts_start_pid=$6:mpegts_pmt_start_pid=$7" "clips/ad/$1%02d.ts"; }
           part show 10 null 440 100 256 4096
           part ad 60 negate 880 5000 512 4200
+          # the sound in a playlist of its own, and an ad that has it in both (as AWSN's ads do)
+          part picture 10 null 440 100 256 4096 '-map 0:v'
+          part sound 10 null 440 100 256 4096 '-map 1:a'
           python3 - <<'EOF'
           from pathlib import Path
           lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:3', '#EXT-X-MEDIA-SEQUENCE:0']
-          for name in ('show', 'ad'):
-              for path in sorted(Path('clips/ad').glob(name + '*.ts')):
-                  lines += ['#EXTINF:2.0,', path.name]
-              lines += ['#EXT-X-DISCONTINUITY'] if name == 'show' else ['#EXT-X-ENDLIST', '']
-          Path('clips/ad/channel.m3u8').write_text('\n'.join(lines))
+          for playlist, show in (('channel', 'show'), ('picture', 'picture'), ('sound', 'sound')):
+              out = list(lines)
+              for name in (show, 'ad'):
+                  for path in sorted(Path('clips/ad').glob(name + '[0-9]*.ts')):
+                      out += ['#EXTINF:2.0,', path.name]
+                  out += ['#EXT-X-DISCONTINUITY'] if name == show else ['#EXT-X-ENDLIST', '']
+              Path('clips/ad/%s.m3u8' % playlist).write_text('\n'.join(out))
+          Path('clips/ad/two.m3u8').write_text('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Sound",DEFAULT=YES,URI="sound.m3u8"\n'
+                                               '#EXT-X-STREAM-INF:BANDWIDTH=4000000,AUDIO="sound"\npicture.m3u8\n')
           EOF
           ls -l clips clips/ad | head -20
       - name: Emulator
