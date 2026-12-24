@@ -831,6 +831,7 @@ def run():
         import engine_net, kept_addons
         note = lambda text: xbmc.log(text, xbmc.LOGINFO)
         payload = root / 'addons/service.kodi.ios.bootstrap/payload'
+        kept_addons.open_resources(str(root), note)
         moved = kept_addons.put_back(xbmcvfs.translatePath('special://home/'), note, bundled=[p.name for p in payload.iterdir()] if payload.is_dir() else ())
         if moved:      # Kodi had already read the copy that just left: it reads again before anything is turned on
             kept_addons.rescan(xbmc, moved, str(root), note, monitor.waitForAbort)

@@ -48,6 +48,18 @@ def rescan(kodi, moved, root, log, wait, tries=40):
     return left
 
 
+def open_resources(root, log):
+    """An install over 1.1 keeps the old empty file that hid an installed add-on's own `resources` package (windows_payload.open_resources)."""
+    path = os.path.join(root, 'addons', 'script.module.clouddrive.common', 'resources', '__init__.py')
+    try:
+        os.remove(path)
+        log('Kodi Windows add-ons: an old file that hid other add-ons\' own folders is gone')
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        log('Kodi Windows add-ons: an old library file stays (%s)' % type(error).__name__)
+
+
 def shut_file(path, lock):
     """Elementum's settings file with the engine shut, for when Kodi cannot do it because the add-on is off. True when every value is in it."""
     try:

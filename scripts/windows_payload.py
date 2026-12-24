@@ -56,6 +56,13 @@ def add_youtube(addons,receipts,published):
         receipts.append(dict(spec))
 
 
+def open_resources(addons):
+    """An add-on a person installs keeps its own `resources` package. Kodi orders the Python paths by name, and ours (<app>\\addons) comes before theirs
+    (portable_data\\addons), so the cloud drive library's empty resources/__init__.py hid theirs: OneDrive died with "No module named 'resources.lib'".
+    Nothing imports it from the library; its files are read by path."""
+    (addons/'script.module.clouddrive.common/resources/__init__.py').unlink(missing_ok=True)
+
+
 def add_burst(addons,receipts):
     """The pinned Burst zip (sha256 checked, plain Python only), with the app's own source-check patches."""
     spec=json.loads((ROOT/'migration/elementum-ios/source-lock.json').read_text())['burst']
@@ -328,6 +335,7 @@ def build(output):
     patch_trakt(addons)
     add_showcache(addons)
     plain_helper_settings(addons)
+    open_resources(addons)
     leave_script_pages(addons)
     shutil.copy2(ROOT/'migration/windows/native_open.py',boot/'resources/lib/native_open.py')
     shutil.copy2(ROOT/'migration/windows/app_state.py',boot/'resources/lib/app_state.py')   # DEC-WIN-003: no UIKit state on Windows
