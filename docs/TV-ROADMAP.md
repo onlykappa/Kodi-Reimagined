@@ -80,8 +80,8 @@ On a PC and a phone, Google's page opens in the browser of the same device and c
 The TV version now uses Google's own sign-in for TVs (a code at google.com/device, <https://developers.google.com/identity/protocols/oauth2/limited-input-device>), which allows
 the same limited Drive access as today. Tested with made-up answers only.
 
-What is missing is the owner's: a client of the kind "TVs and Limited Input devices" in the Google Cloud project that the phone app uses, stored in the private builds repository as
-variable `GOOGLE_TV_CLIENT_ID` and secret `GOOGLE_TV_CLIENT_SECRET`. Until then the TV says that Drive is not set up. The Library's films and shows are read from Drive
+The owner added it on 2026-12-24: a client of the kind "TVs and Limited Input devices" in the Google Cloud project that the phone app uses, stored in the private builds repository as
+variable `GOOGLE_TV_CLIENT_ID` and secret `GOOGLE_TV_CLIENT_SECRET`. A build without them says that Drive is not set up. The Library's films and shows are read from Drive
 ("Kodi Downloads"), so they come to the TV with this sign-in. Whether Google shows a TV client the files that the phone's client made has to be seen with the owner's account;
 it should, inside one project. Watch history comes with Trakt or Simkl. Favourites that were imported from a list stay on the device they were imported on.
 
@@ -219,6 +219,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Every face under Starring and Crew was cut flat at the top and bottom | Kodi cut the circle to the portrait's tall shape. A round mask lies on it now, as on the posters |
 | 2026-12-24 | Pages and messages still spoke of an iPhone, the PC, AirDrop or a tap | Reworded; the build stops when such a sentence comes back |
 | 2026-12-24 | Three sign-in faults found when the owner asked about the login pages; the row above said they were fixed, and that was wrong | The two Trakt pages still said "Open link opens trakt.tv/activate". TMDb Helper's Trakt sign-in kept a plain box whose text ran into its bar: the phone's build replaces it, the wide one never did. Google Drive's page took the selection back to Cancel every second. All fixed; the TV build now stops on sentences with "paste" or "this phone" |
+| 2026-12-24 | Run 51676599767 (a7f762ce): Android TV 9 and 14 passed: first start, 12 pages, the QR sign-in pages of four services with real codes, a free channel, Quit twice, no Python errors | The owner made the Google client for TVs; the private build asked Google for a code and Google knew the client (run 51679084575). Nobody has signed in to Drive with it, so whether the Library's files show is still open. The beta 3 files are made and checked there and wait for the owner's press |
 | 2026-12-24 | Run 51626697582 (dcd2e6c7): Android TV 9 and 14 passed on 12 pages; the four advert tests behave as on the desktop, with a freeze only when the app's relay is left out. The step with the free channel failed on both | My test's keys: Live opened where it had been left, and the test expected the top. It finds the tabs itself now |
 
 ## Sources
