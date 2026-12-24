@@ -13,6 +13,7 @@ Enabled and Auto-update switches and a red Uninstall. Facts on the right: the de
 opens a card over the page (Done or Back closes it). Focus starts on the first action; Up from it reaches Back.
 """
 from pathlib import Path
+import re
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -403,13 +404,26 @@ def page():
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload><onload>AlarmClock(ad.first,SetFocus(%d),00:00,silent)</onload>%s'
             # The first page after a start: Kodi has not set the buttons yet at either moment above, and the focus stayed on the hidden Install. A second later the
             # row is asked again: it keeps a shown button that has the focus and passes a hidden one on (seen 2026-12-24).
-            '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onload>RunScript(service.kodi.windows.bootstrap,same_addon,$INFO[ListItem.Property(Addon.ID)])</onload><onunload>CancelAlarm(ad.late,true)</onunload>'
+            '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onload>RunScript(service.kodi.windows.bootstrap,same_addon,$INFO[ListItem.Property(Addon.ID)])</onload><onunload>CancelAlarm(ad.late,true)</onunload><onunload>ClearProperty(kr.restart.page,home)</onunload>'
             '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus(), BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
+
+
+def restart_first(xml):
+    """Open / Run of an add-on whose words Kodi has not read yet (kr.restart.page, set by the page's own script) shows the restart card instead."""
+    wait = 'String.IsEmpty(Window(Home).Property(kr.restart.page))'
+
+    def press(found):
+        was = found.group(1)
+        both = '%s + %s' % (was, wait) if was else wait
+        instead = '%s + !%s' % (was, wait) if was else '!' + wait
+        return ('<onclick condition="%s">RunScript(service.kodi.windows.bootstrap,restart_card,$INFO[ListItem.Property(Addon.ID)])</onclick>'
+                '<onclick condition="%s">SendClick(12)</onclick>') % (instead, both)
+    return re.sub(r'<onclick(?: condition="([^"]*)")?>SendClick\(12\)</onclick>', press, xml)
 
 
 def install(skin):
     target = Path(skin) / '1080i' / NAME
-    text = page()
+    text = restart_first(page())
     if target.is_file() and target.read_text(encoding='utf-8') == text:
         return []
     target.write_text(text, encoding='utf-8')

@@ -390,5 +390,41 @@ class OldAddon(unittest.TestCase):
 
 
 
+class Nameless(Env):
+    """Our zip install leaves an add-on's own words unread until Kodi restarts."""
+
+    def __init__(self, folder, answers=()):
+        Env.__init__(self, folder, answers, urls={'repository.v': 'https://x'})
+        self.marked, self.restarted, self.quiet = [], 0, False
+
+    def nameless(self):
+        return ['plugin.video.v']
+
+    def later(self, idents):
+        self.marked += idents
+
+    def restart(self):
+        self.restarted += 1
+
+
+class Words(Flow):
+    def test_restart_now_instead_of_open(self):
+        env = Nameless(self.tmp, answers=[0, 0])
+        self.assertEqual(self.go(env), helper.INSTALLED)
+        self.assertEqual((env.shown[-1], env.restarted, env.marked), ('plugin.video.v is installed', 1, ['plugin.video.v']))
+        self.assertNotIn('open plugin.video.v', env.done)
+
+    def test_later_only_marks_it(self):
+        env = Nameless(self.tmp, answers=[0, 1])
+        self.go(env)
+        self.assertEqual((env.restarted, env.marked), (0, ['plugin.video.v']))
+
+    def test_a_part_fetched_on_the_way_shows_no_card(self):
+        env = Nameless(self.tmp, answers=[0])
+        env.quiet = True
+        self.go(env)
+        self.assertNotIn('plugin.video.v is installed', env.shown)
+
+
 if __name__ == '__main__':
     unittest.main()

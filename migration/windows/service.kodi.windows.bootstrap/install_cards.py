@@ -55,6 +55,15 @@ def done(name, added, can_open):
     return card('%s is ready' % name, body, ['Open', 'Done'] if can_open else ['Done'], tile='ok')
 
 
+def restart(name, had=False):
+    """Kodi reads an add-on's own words only when its own installer puts it in, or when it starts: after our zip install its menus have no names until a restart."""
+    return card('%s is %s' % (name, 'updated' if had else 'installed'), 'Restart Kodi once so its names show.', ['Restart now', 'Later'], tile='ok')
+
+
+def restart_busy(playing):
+    return card('A film is playing' if playing else 'A download is running', 'Restarting stops it.', ['Keep it running', 'Restart anyway'], tile='ok')
+
+
 def not_found(name, part, site=''):
     """Screen 5."""
     where = 'Get it from %s, save the zip file on this PC, then choose it here.' % site if site else 'Save its zip file on this PC, then choose it here.'

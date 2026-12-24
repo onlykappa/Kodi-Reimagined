@@ -191,6 +191,12 @@ def flow(env, path, inspect, before=()):
             for ident in asleep:
                 env.enable(ident, False)
     extra = added + [shown_name(env, i) for i, _ in automatic] + [shown_name(env, i) for i in asleep]
+    nameless = getattr(env, 'nameless', lambda: [])()
+    if nameless:                                 # no Open: it would show menus without names
+        env.later(nameless)
+        if not env.quiet and env.ask(cards.restart(name, info['id'] in have)) == 0:
+            env.restart()
+        return INSTALLED
     if extra:
         if env.ask(cards.done(name, extra, env.can_open(info))) == 0 and env.can_open(info):
             env.open(info['id'])
@@ -417,6 +423,9 @@ OPENABLE = ('Video add-on', 'Music add-on', 'Picture add-on', 'Program add-on')
 class Kodi:
     """The real Kodi for flow(). shared: the shared zip route (addon_zip.py, also the iPhone's; its zip_install, wait_for, rpc and installed_ids are used, not its install())."""
 
+    quiet = False           # a part fetched while something else is being installed: no restart card in the middle
+    unpacked = ()
+
     def __init__(self, xbmc, xbmcgui, xbmcvfs, xbmcaddon, shared):
         import addons_data
         import install_card
@@ -497,8 +506,32 @@ class Kodi:
                   else self.xbmcgui.Dialog().browse(1, 'Choose a zip file', 'files', '.zip'))
         return picked if picked and picked.lower().endswith('.zip') else None
 
+    def nameless(self):
+        """The add-ons this press unpacked that have words of their own: Kodi has not read them."""
+        return list(self.unpacked)
+
+    def later(self, idents):
+        """Until Kodi has been restarted (a window property does not live through that), their page offers the restart instead of opening them."""
+        for ident in idents:
+            self.xbmcgui.Window(10000).setProperty('kr.restart.%s' % ident, 'true')
+
+    def restart(self):
+        import exit_page
+        playing = bool(self.xbmc.getCondVisibility('Player.HasMedia'))
+        if (playing or exit_page.transfers(self.xbmcgui.Window(10000))) and self.ask(cards.restart_busy(playing)) != 1:
+            return
+        self.close()
+        self.xbmc.executebuiltin('RestartApp')
+
     def install(self, path, info):
-        return install_zip(self.xbmcvfs.translatePath('special://home/addons/'), path, info, self.shared.zip_install,
+        addons = self.xbmcvfs.translatePath('special://home/addons/')
+        result = self._install(addons, path, info)
+        if result[0] is True and os.path.isdir(os.path.join(addons, info['folder'], 'resources', 'language')):
+            self.unpacked = list(self.unpacked) + [info['id']]
+        return result
+
+    def _install(self, addons, path, info):
+        return install_zip(addons, path, info, self.shared.zip_install,
                            lambda: self.xbmc.executebuiltin('UpdateLocalAddons'),
                            lambda condition, seconds, cancelled=lambda: False: self.shared.wait_for(self.xbmc, condition, seconds, cancelled),
                            lambda: self.shared.installed_ids(self.xbmc), self.install_addon,

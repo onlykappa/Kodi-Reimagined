@@ -265,6 +265,7 @@ def environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon):
             addons_list.visit(xbmc, xbmcgui.Window(10000), folder, ident)
 
         def install_file(self, path):
+            self.quiet = True
             return install_help.flow(self, path, shared.zip_install.inspect) == install_help.INSTALLED
 
         def zip_id(self, path):
@@ -310,7 +311,18 @@ def main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, words):
     if not _ID.match(ident):
         return
     Env = environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon)
+    if what == 'restart':
+        env = Env()
+        import install_cards
+        try:
+            if env.ask(install_cards.restart(env.name_of(ident))) == 0:
+                env.restart()
+        finally:
+            env.close()
+        return
     if what == 'same':
+        window = xbmcgui.Window(10000)
+        window.setProperty('kr.restart.page', ident if window.getProperty('kr.restart.%s' % ident) else '')
         home, mark = xbmcgui.Window(10000), 'kr.samepage.%s' % ident
         now = time.time()
         env = Env()

@@ -1087,10 +1087,10 @@ def main(argv):
             import xbmc, xbmcgui, xbmcaddon, xbmcvfs
             subtitle_key.publish(xbmc, xbmcgui, xbmcaddon, xbmcvfs)
         return
-    if len(argv) > 2 and argv[1] in ('watch_install', 'watch_update', 'install_card', 'same_addon'):
+    if len(argv) > 2 and argv[1] in ('watch_install', 'watch_update', 'install_card', 'same_addon', 'restart_card'):
         import install_watch
         import xbmc, xbmcgui, xbmcvfs, xbmcaddon
-        install_watch.main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, [{'watch_install': 'watch', 'watch_update': 'update', 'install_card': 'card', 'same_addon': 'same'}[argv[1]], argv[2]])
+        install_watch.main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, [{'watch_install': 'watch', 'watch_update': 'update', 'install_card': 'card', 'same_addon': 'same', 'restart_card': 'restart'}[argv[1]], argv[2]])
         return
     if len(argv) > 1 and argv[1] == 'exit':
         import exit_page

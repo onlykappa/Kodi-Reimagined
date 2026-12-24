@@ -86,5 +86,14 @@ class Page(unittest.TestCase):
         self.assertIn('migration/windows/ui/addondetail.py', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
+class Restart(unittest.TestCase):
+    def test_open_asks_for_the_restart_first(self):
+        text = ui.restart_first('<onclick>SendClick(12)</onclick><onclick condition="X">SendClick(12)</onclick>')
+        self.assertEqual(text.count('restart_card'), 2)
+        self.assertIn('condition="X + !String.IsEmpty(Window(Home).Property(kr.restart.page))"', text)
+        self.assertIn('condition="X + String.IsEmpty(Window(Home).Property(kr.restart.page))">SendClick(12)', text)
+        self.assertNotIn('<onclick>SendClick(12)</onclick>', ui.restart_first(ui.page()))
+
+
 if __name__ == '__main__':
     unittest.main()
