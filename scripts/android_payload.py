@@ -25,6 +25,12 @@ SCREEN = (
     ("RES=[('1080:2090',WIDTH,HEIGHT),", "RES=[('1080:%d'%HEIGHT,WIDTH,HEIGHT),"),
     (" skin=Path(skin);h=hashlib.sha256(REVISION.encode())\n", " skin=Path(skin);h=hashlib.sha256((REVISION+str(HEIGHT)).encode())\n"),
 )
+# What the pages say. Only these phrases: 'iPhone' also stands in the addresses' browser names and in the code's own notes.
+WORDS = (
+    ('this iPhone', 'this phone'), ('This iPhone', 'This phone'), ('THIS IPHONE', 'THIS PHONE'), ('your iPhone', 'your phone'), ("phone='iPhone'", "phone='phone'"),
+    ('in Safari', 'in your browser'), ('opens Safari', 'opens your browser'), ("else 'Safari'", "else 'your browser'"),
+)
+CHECK = '<setting id="check_on_start" type="boolean" label="32012"><level>0</level><default>true</default>'     # it looks for iPhone builds
 SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 
 
@@ -34,15 +40,26 @@ def android_copy(source, target):
     changed = {}
     for folder in SHARED:
         for path in sorted((target / folder).rglob('*')):
-            if path.suffix in ('.py', '.xml') and path.is_file():
+            if path.suffix in ('.py', '.xml', '.po') and path.is_file():
                 data = path.read_bytes()
+                worded = data
+                for old, new in WORDS:
+                    worded = worded.replace(old.encode(), new.encode())
+                if worded != data:
+                    path.write_bytes(worded)
+                    data = worded
                 if OLD.encode() in data:
                     path.write_bytes(data.replace(OLD.encode(), NEW.encode()))
                     changed[path.relative_to(target).as_posix()] = data.count(OLD.encode())
     if 'migration/bundled-bootstrap/service.py' not in changed:
         raise ValueError('The shared start-up service no longer asks for iOS: check the Android copy')
     library = target / 'migration/bundled-bootstrap/resources/lib'
-    for name in ('android_skin.py', 'android_screen.py'):
+    settings = target / 'migration/bundled-bootstrap/resources/settings.xml'
+    text = settings.read_text(encoding='utf-8')
+    if text.count(CHECK) != 1:
+        raise ValueError('The update check setting changed: check the Android copy')
+    settings.write_text(text.replace(CHECK, CHECK.replace('>true<', '>false<')), encoding='utf-8')
+    for name in ('android_skin.py', 'android_screen.py', 'native_open.py'):
         shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
     text = (library / 'portrait.py').read_text(encoding='utf-8')
     for old, new in SCREEN:

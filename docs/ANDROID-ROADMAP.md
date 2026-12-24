@@ -111,15 +111,15 @@ Not compared yet: the approved boards side by side, the quality picker (board G,
 
 **Evidence: host tests and rig.**
 
-- **Wording.** "this phone" on Android. Today `device_words.py` says "this iPhone" everywhere but Windows.
+- **Wording (written, rig pictures to come).** The Android copy says "this phone" and "your browser" where the iPhone says "this iPhone" and "Safari" (`WORDS` in `android_payload.py`). The name "Kodi iOS Reimagined" is still to change. The start-up check for new iPhone builds is off.
 - **Back (DEC-AND-003).** Android's Back replaces the pages' own back arrows.
   - The portrait pages draw the arrow with one helper, `portrait.nav_button` with `chevron-left.png` (about 34 places, including `pages.back_header`). The adapter can hide them in one place, on Android only.
-  - First prove Back on the rig: send Android's Back key on every page and compare it with the arrow. Some arrows do more than close the page: Library closes only when no filter is on, the file browser presses its own Cancel, and several Sports, queue and upscale pages handle the arrow in Python.
+  - First prove Back on the rig (the `pages` run now does this for its 13 pages, not yet for the pages behind them): send Android's Back key on every page and compare it with the arrow. Some arrows do more than close the page: Library closes only when no filter is on, the file browser presses its own Cancel, and several Sports, queue and upscale pages handle the arrow in Python.
   - Then check what is left behind: the empty space at the top left, titles that sit to the right of the arrow, and focus, since page lists point "up" to the arrow's control.
   - Back on Home must not close the app by surprise.
 - **Screen edges.** The status bar and cut-out band at the top, and the gesture bar at the bottom. Check the pages' top and bottom insets, which were made for the iPhone safe area.
-- **Canvas.** If A1 shows a 5 % stretch, add an Android canvas label beside `1080:2090`, through the adapter.
-- **Links out.** Google Drive sign-in and the debrid code pages open the Android browser.
+- **Canvas (written, see A1).** The pages take their height from the phone's screen.
+- **Links out (written, rig test in the next run).** `migration/android/bootstrap/native_open.py`: Google Drive sign-in and the debrid code pages open the Android browser.
 - **Notifications.** Use Kodi's own notifications instead of iOS native ones.
 - **Storage.** Downloads and caches stay inside Kodi's app folder. Nothing asks for broad file access.
 

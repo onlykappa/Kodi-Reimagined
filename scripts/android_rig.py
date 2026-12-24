@@ -297,6 +297,12 @@ def alive():
     return bool(adb('shell', 'pidof', PACKAGE, check=False).strip())
 
 
+def front(dump):
+    """The app on screen, from Android's activity list."""
+    found = re.search(r'(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*? ([\w.]+)/', dump)
+    return found[1] if found else ''
+
+
 def problems(log):
     """The distinct errors in Kodi's log, with how often each came."""
     found = {}
@@ -357,14 +363,23 @@ def pages(abi, assets):
                 shot(folder, 'page-%s.png' % name)
                 labels = rpc('XBMC.GetInfoLabels', {'labels': ['System.CurrentWindow', 'Window.Property(xmlfile)']})
                 result['pages'][name] = labels
-                if not on_home():          # leave the way a person does; never Back from Home, which leaves the app
-                    rpc('Input.Back')
-                    time.sleep(3)
+                if not on_home():          # leave with Android's own Back key; never from Home, which leaves the app
+                    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                    time.sleep(4)
                     labels['home after Back'] = on_home()
+                    if not labels['home after Back']:
+                        shot(folder, 'back-%s.png' % name)
             except Exception as error:
                 result['pages'][name] = 'failed: %s' % error
                 if not alive():
                     raise Died('Kodi died on page %s' % name)
+        builtins('Dialog.Close(all,true)', 'RunScript(%s,open_url,url=https://example.com/)' % BOOT)     # a sign-in link opens the browser
+        time.sleep(12)
+        shot(folder, 'link.png')
+        result['link_opened_in'] = front(adb('shell', 'dumpsys', 'activity', 'activities', check=False).decode(errors='replace'))
+        adb('shell', 'am', 'start', '-n', PACKAGE + '/.Splash', check=False)      # back to the app, as a person returns to it
+        time.sleep(10)
+        shot(folder, 'returned.png')
         rpc('JSONRPC.Ping')
         result['passed'] = not [n for n, value in result['pages'].items() if isinstance(value, str)]
     except Exception as error:

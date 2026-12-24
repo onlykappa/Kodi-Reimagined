@@ -133,6 +133,8 @@ class Payload(unittest.TestCase):
             library = service.parent / 'resources/lib'
             library.mkdir(parents=True)
             (library / 'bootstrap.py').write_text('')
+            (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
+            (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             (library / 'portrait.py').write_text(''.join(old for old, _ in payload.SCREEN))
             service.write_text("if not System.Platform.IOS: '!System.Platform.IOS'")
             changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
@@ -143,7 +145,28 @@ class Payload(unittest.TestCase):
 
             copied = Path(home) / 'copy/migration/bundled-bootstrap/resources/lib'
             self.assertNotIn('2090', (copied / 'portrait.py').read_text())
+            self.assertEqual((copied / 'words.py').read_text(),
+                             "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
+            self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
+            self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_the_app_on_screen_is_read(self):
+        self.assertEqual(rig.front('  topResumedActivity=ActivityRecord{5a u0 com.android.chrome/com.google.X t9}'), 'com.android.chrome')
+        self.assertEqual(rig.front('    mResumedActivity: ActivityRecord{5a u0 org.xbmc.kodi/.Main t9}'), 'org.xbmc.kodi')
+        self.assertEqual(rig.front(''), '')
+
+    def test_only_web_addresses_reach_the_browser(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('android_native_open', rig.ROOT / 'migration/android/bootstrap/native_open.py')
+        links = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(links)
+        said = []
+        with mock.patch.dict('sys.modules', {'xbmc': mock.Mock(executebuiltin=said.append)}):
+            self.assertTrue(links.open_url('https://example.com/pin?code=AB,CD'))
+            for bad in ('', None, 'file:///x', 'intent://x', 'https://', 'https://a.b/"),Quit(', 'https://a.b/ c'):
+                self.assertFalse(links.open_url(bad))
+        self.assertEqual(said, ['StartAndroidActivity("","android.intent.action.VIEW","","https://example.com/pin?code=AB,CD")'])
 
     def test_the_pages_follow_the_screen_shape(self):
         import importlib.util
