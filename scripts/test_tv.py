@@ -21,6 +21,7 @@ import tv_apple
 import tv_payload
 import tv_profile
 import tv_quit
+import tv_room
 import tv_rig
 import tv_walk
 
@@ -621,6 +622,16 @@ class Quit(unittest.TestCase):
             closing.append(1)
             with self.assertRaises(SystemExit):
                 space['next_job'](jobs, .01)
+
+
+class RoomForLabels(unittest.TestCase):
+    def test_more_labels_than_the_step_before_and_all_different(self):
+        import types
+        asked = []
+        kodi = types.SimpleNamespace(executeJSONRPC=lambda text: asked.extend(json.loads(text)['params']['labels']))
+        tv_room.make(kodi, lambda text: None)
+        self.assertGreater(len(asked), 8192)
+        self.assertEqual(len(asked), len(set(asked)))
 
 
 class QuitOnAndroid(unittest.TestCase):

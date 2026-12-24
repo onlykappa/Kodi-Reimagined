@@ -38,6 +38,12 @@ WORDS = (("'this PC'", "'this TV'"), ('this PC', 'this TV'), ('This PC', 'This T
 GATE = "    if not xbmc.getCondVisibility('System.Platform.Windows'):return\n"
 STARTS = "    monitor = xbmc.Monitor()\n"
 PROFILE = """    try:
+        import threading
+        import tv_room
+        threading.Thread(target=tv_room.make, args=(xbmc, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-tv-room', daemon=True).start()
+    except Exception as error:
+        xbmc.log('Kodi TV: no room made for labels: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
+    try:
         import tv_quit
         quitting = tv_quit.watch(xbmc, lambda text: xbmc.log(text, xbmc.LOGINFO))     # kept: Kodi calls it as long as it lives
     except Exception as error:

@@ -205,6 +205,14 @@ def walk(abi, app, names, clips=None):
             rig.shot(folder, 'failure.png')
         except Exception:
             pass
+    if 'error' in result:          # frozen or gone: what every thread was doing, before anything else is asked
+        try:
+            rig.as_root()
+            pid = rig.adb('shell', 'pidof', rig.PACKAGE, check=False).decode().split()
+            if pid:
+                (folder / 'threads.txt').write_bytes(rig.adb('shell', 'debuggerd', '-b', pid[0], check=False, timeout=90))
+        except Exception:
+            pass
     text = log()
     if result.get('pages'):
         try:
