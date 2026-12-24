@@ -28,6 +28,17 @@ class Guard:
         self.last_redirect = -HOLD
         self.empty_since = None
         self.tried = []          # ways off the video root already taken for this arrival
+        self.candidate, self.since = None, 0.0
+
+    def shown(self, path, rows, loading, now):
+        """A list the person really saw: rows and nothing loading for a second. Kodi names a new list as soon as its load begins, so one that never came used to count as
+        "the page before" and was opened again (seen in the test copy)."""
+        if not rows or loading:
+            self.candidate = None
+            return False
+        if path != self.candidate:
+            self.candidate, self.since = path, now
+        return now - self.since >= 1.0
 
     def off_root(self, since):
         """Where the person came from: the list shown before in this window, else the window before this one (Kodi's own PreviousMenu, so Search stays Search), else Home.
@@ -53,7 +64,7 @@ class Guard:
             self.empty_since = now
         return items > 0 or now - self.empty_since >= SETTLE
 
-    def step(self, videos, path, now, items=0, loading=False, browser=False):
+    def step(self, videos, path, now, items=0, loading=False, browser=False, seen=True):
         """Returns None, or (what, folder, whose root) - what: 'update', 'leave', 'home' or 'addons' - when Back landed on a blocked root or Kodi's video root. Logs nothing itself."""
         if browser:
             if not self.root(True, path, now, items, loading, BROWSER_ROOT) or now - self.last_redirect < HOLD:
@@ -87,6 +98,8 @@ class Guard:
                 return ('update', target, match.group(1))
             self.stack = []
             return ('home', None, match.group(1))
+        if not seen:
+            return None
         self.stack.append(path)
         del self.stack[:-self.depth]
         return None
@@ -101,11 +114,12 @@ def run(xbmc, monitor, log, clock=time.monotonic):
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             items, loading = 0, False
             browser = not videos and bool(xbmc.getCondVisibility('Window.IsActive(addonbrowser)'))
-            if videos and path in VIDEO_ROOT or browser and path in BROWSER_ROOT:          # asked only then
+            if videos or browser and path in BROWSER_ROOT:
                 count = xbmc.getInfoLabel('Container.NumItems') or ''
                 items = int(count) if count.isdigit() else 0
                 loading = bool(xbmc.getCondVisibility('Container.IsUpdating | Window.IsActive(busydialog) | Window.IsActive(busydialognocancel)'))
-            action = guard.step(videos, path, clock(), items, loading, browser)
+            now = clock()
+            action = guard.step(videos, path, now, items, loading, browser, guard.shown(path, items, loading, now))
             if action is None:
                 continue
             log('Kodi Windows back: landed on the %s root menu (redirect %d), %s' % (action[2], guard.redirects, {'update': 'returning to the page before', 'leave': 'leaving for the window before', 'home': 'going Home', 'addons': 'going to our Add-ons page'}[action[0]]))

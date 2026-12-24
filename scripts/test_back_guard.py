@@ -53,6 +53,22 @@ class BrowserRoot(unittest.TestCase):
         self.assertIsNone(guard.step(False, 'addons://', 6.0, items=4, loading=True, browser=True))
 
 
+class NeverSeen(unittest.TestCase):
+    def test_a_list_that_never_came_is_not_opened_again(self):
+        guard = back_guard.Guard()
+        stuck = HELPER + '?info=search'
+        self.assertFalse(guard.shown(stuck, 0, True, 1.0))
+        self.assertIsNone(guard.step(True, stuck, 1.0, loading=True, seen=False))
+        self.assertEqual(guard.step(True, '', 9.0, items=3), ('leave', None, 'video'))
+
+    def test_rows_for_a_second_make_it_seen(self):
+        guard = back_guard.Guard()
+        self.assertFalse(guard.shown('a', 5, False, 1.0))
+        self.assertTrue(guard.shown('a', 5, False, 2.1))
+        self.assertFalse(guard.shown('a', 5, True, 2.2))
+        self.assertFalse(guard.shown('b', 5, False, 2.3))
+
+
 class HelperRoot(unittest.TestCase):
     def test_back_to_the_page_before(self):
         guard = back_guard.Guard()
