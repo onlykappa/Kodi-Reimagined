@@ -292,9 +292,9 @@ class Updates(unittest.TestCase):
 
 
 class Visit(unittest.TestCase):
-    def go(self, in_store, leaves=False):
+    def go(self, in_store, leaves=False, then='back'):
         did, home = [], {}
-        state = {'browser': in_store, 'detail': 0}
+        state = {'browser': in_store, 'detail': 0, 'away': 0}
 
         def builtin(text, wait=False):
             did.append(text)
@@ -307,10 +307,17 @@ class Visit(unittest.TestCase):
             if 'addoninformation' in text:
                 state['detail'] -= 1
                 if state['detail'] == 0 and leaves:
-                    state['browser'] = False                       # Open started the add-on
+                    state['browser'], state['away'] = False, 6     # Open started the add-on
                 return state['detail'] > 0
+            if 'IsActive(home)' in text:
+                return state['away'] == 1 and then == 'home'
+            if state['away'] and 'addonbrowser' in text:
+                state['away'] -= 1
+                if state['away'] == 0 and then == 'back':
+                    state['browser'] = True                        # Back from the add-on: Kodi's list again
             return state['browser']
-        xbmc = SimpleNamespace(executebuiltin=builtin, getCondVisibility=cond, log=lambda *a: None, LOGINFO=1)
+        xbmc = SimpleNamespace(executebuiltin=builtin, getCondVisibility=cond, log=lambda *a: None, LOGINFO=1,
+                               getInfoLabel=lambda text: preintegrated.FOLDER)
         window = SimpleNamespace(setProperty=home.__setitem__, clearProperty=lambda k: home.pop(k, None))
         real, store_top.go_to = store_top.go_to, lambda *a: state.update(detail=5, black=home.get(preintegrated.OPEN)) or 'page'
         try:
@@ -337,10 +344,15 @@ class Visit(unittest.TestCase):
         did, again, home = self.go(True)
         self.assertEqual((did[-2:], again), (['Container.Update(addons://outdated/,replace)', 'Container.SetViewMode(51)'], True))
 
-    def test_open_starts_the_add_on_and_leaves_it_there(self):
-        self.assertEqual(self.go(False, True)[2], {})
+    def test_back_from_an_opened_add_on_does_not_stop_on_kodis_list(self):
+        did, again, home = self.go(False, True)
+        self.assertEqual((did[-1], again, home), ('Action(Back,addonbrowser)', True, {}))
         did, again, _ = self.go(True, True)
-        self.assertEqual((again, len(did)), (False, 1))
+        self.assertEqual((did[-2:], again), (['Container.Update(addons://outdated/,replace)', 'Container.SetViewMode(51)'], True))
+
+    def test_leaving_the_add_on_for_home_brings_nothing_back(self):
+        did, again, home = self.go(False, True, 'home')
+        self.assertEqual((again, len(did), home), (False, 1, {}))
 
 
 class YouTube(unittest.TestCase):

@@ -12,6 +12,7 @@ FOLDER = 'addons://user/all/'
 OPEN = 'kw.kept.open'
 UPDATES, UPDATES_VIEW = 'addons://outdated/', 51
 DETAIL = 'Window.IsActive(addoninformation)'
+AWAY_OVER = 'Window.IsActive(home) | Window.IsActive(settings)'   # the person has left the add-on for good: stop watching for Kodi's list
 
 
 def visit(xbmc, home, monitor, ident, in_store=False, folder=FOLDER, name='Pre-integrated add-ons', stay=False):
@@ -35,7 +36,7 @@ def visit(xbmc, home, monitor, ident, in_store=False, folder=FOLDER, name='Pre-i
             while xbmc.getCondVisibility(store_top.BROWSER) and not monitor.waitForAbort(.25):
                 pass
             return True
-        idle = 0
+        idle, away = 0, False
         while not monitor.waitForAbort(.1):
             if xbmc.getCondVisibility(DETAIL + ' | System.HasActiveModalDialog'):
                 idle = 0
@@ -44,14 +45,23 @@ def visit(xbmc, home, monitor, ident, in_store=False, folder=FOLDER, name='Pre-i
             if idle < 3:                                    # between two windows nothing is open for a moment
                 continue
             if xbmc.getCondVisibility(store_top.BROWSER):
+                if away and not xbmc.getInfoLabel('Container.FolderPath').startswith(folder.rstrip('/')):
+                    break                                           # the person browses add-ons themselves now
                 if in_store:
                     xbmc.executebuiltin('Container.Update(%s,replace)' % UPDATES)
                     xbmc.executebuiltin('Container.SetViewMode(%d)' % UPDATES_VIEW)
                     return True
                 xbmc.executebuiltin('Action(Back,addonbrowser)')
                 monitor.waitForAbort(.5)
+            elif xbmc.getCondVisibility(AWAY_OVER):
+                return False
+            elif opened == 'page':
+                # Open started the add-on on top of Kodi's list, so Back from the add-on would show that list, the app's own parts in it (2026-12-24). Waits for
+                # Back to bring it up, still black, and leaves it too.
+                away, idle = True, 0
+                continue
             if not xbmc.getCondVisibility(store_top.BROWSER):
-                break                                       # back on our page, or Open started the add-on
+                break                                       # back on our page
         return not in_store
     finally:
         home.clearProperty(store_top.HOLD)
