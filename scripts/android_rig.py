@@ -453,7 +453,7 @@ FOUND = {'provider': 'local', 'site': 'fixture', 'torrent_hash': 'b' * 40, 'magn
 
 class AllDebrid(http.server.BaseHTTPRequestHandler):
     """A pretend AllDebrid: it holds one film, and that film is the rig's own test video. No account, no real service, no torrent."""
-    asked, video = [], ''
+    asked, video, entered = [], '', False      # entered: the person typed the code on the service's page
 
     def answer(self):
         path = urllib.parse.urlsplit(self.path).path
@@ -464,6 +464,8 @@ class AllDebrid(http.server.BaseHTTPRequestHandler):
             '/v4.1/magnet/status': {'magnets': {'id': 1, 'statusCode': 4, 'status': 'Ready', 'size': 1 << 30, 'downloaded': 1 << 30}},
             '/v4/magnet/files': {'magnets': [{'id': 1, 'files': [{'n': FOUND['name'], 's': 1 << 30, 'l': 'https://alldebrid.invalid/f/rig'}]}]},
             '/v4/link/unlock': {'link': self.video, 'filename': FOUND['name'], 'filesize': 1 << 30},
+            '/v4.1/pin/get': {'pin': 'RIG1', 'check': 'rig', 'user_url': 'https://alldebrid.com/pin/?pin=RIG1', 'expires_in': 600},
+            '/v4/pin/check': {'activated': self.entered, **({'apikey': 'rig'} if self.entered else {})},
             '/v4/user': {'user': {'username': 'rig', 'isPremium': True, 'premiumUntil': int(time.time()) + 30 * 86400}},
         }.get(path)
         body = json.dumps({'status': 'success', 'data': data} if data else {'status': 'error', 'error': {'code': 'RIG', 'message': 'not in the rig'}}).encode()
@@ -489,7 +491,7 @@ def add_text(path, text):
 
 def debrid(folder, result, port):
     """Stream on a film, as its page asks for it. First without any service: the app must ask for a sign-in and start nothing. Then with the pretend
-    AllDebrid: the app's own search result, quality card, unlock and player. Only the list of sources and the service's address are the rig's."""
+    AllDebrid, signed in with a code as a person does: the app's own quality card, unlock and player. Only the list of sources and the service's address are the rig's."""
     ask = 'PlayMedia(plugin://plugin.video.kodi.ios.watch/?%s)' % urllib.parse.urlencode(FILM, quote_via=urllib.parse.quote)
     out = result['debrid'] = {}
     refused = said(b'no P2P on Android')
@@ -505,7 +507,16 @@ def debrid(folder, result, port):
     library = '/data/data/%s/cache/apk/assets/addons/%s/resources/lib/' % (PACKAGE, BOOT)      # the bundled add-ons run from Kodi's unpacked APK
     add_text(library + 'alldebrid.py', "\nAPI = 'http://10.0.2.2:%d'       # the rig's pretend service\n" % server.server_port)
     add_text(library + 'independent_sites.py', "\ndef search_all(*_, **__):      # the rig's one source\n    return 'ok', [%r], {'fixture': 'ok'}\n" % FOUND)
-    add_text('%s/userdata/addon_data/%s/alldebrid.token' % (LOWER, BOOT), 'rig')
+    builtins('RunScript(%s,debrid_signin_page)' % BOOT)
+    time.sleep(12)
+    shot(folder, 'debrid-code.png')
+    AllDebrid.entered = True
+    time.sleep(12)
+    shot(folder, 'debrid-signed-in.png')
+    saved = adb('shell', 'cat %s/userdata/addon_data/%s/alldebrid.token' % (LOWER, BOOT), check=False)
+    out['sign_in_saved'] = saved.strip() == b'rig'
+    if not out['sign_in_saved']:
+        raise RuntimeError('the sign-in was not saved: asked %s' % sorted(set(AllDebrid.asked)))
     builtins(ask)
     time.sleep(15)
     shot(folder, 'debrid-card.png')
