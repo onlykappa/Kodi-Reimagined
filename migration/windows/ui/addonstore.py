@@ -149,8 +149,7 @@ def _row(ident, focused):
     out += ('<control type="group">%s' % dim +
             # a repository's categories have words only (board 5 screen 2)
             '<control type="group"><visible>%s</visible>' % IS_ADDON +
-            ap.puzzle(PAD, ty, TILE, 'ListItem.Icon') +
-            p.image(PAD, ty, TILE, TILE, '$INFO[ListItem.Icon]', p.WHITE, '<visible>%s</visible>' % ap.has_art('ListItem.Icon'), '>keep', diffuse=p.MEDIA + 'tile_mask.png') + '</control>' +
+            ap.picture(PAD, ty, TILE, '$VAR[Windows_Addon_Row_Picture]') + '</control>' +
             words(20, 48, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, IS_ADDON, focused) +
             p.label(PAD, 0, LIST_W - 460, ROW_H, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % NOT_ADDON) +
             words(68, 42, '$INFO[ListItem.AddonSummary,, \u00b7 ]Version $INFO[ListItem.AddonVersion]', ap.SUB_FONT, p.GREY, '%s + %s' % (IS_ADDON, REPOS)) +
@@ -170,8 +169,7 @@ RECENT_H, RECENT_TILE = 102, 66           # .wr of Recently updated: 34 and 22 p
 def _recent_row(focused):
     x = PAD + RECENT_TILE + PAD
     out = ap.place(ap.row(LIST_W, RECENT_H, focused, RECENT), RECENT)
-    return (out + p.image(PAD, (RECENT_H - RECENT_TILE) // 2, RECENT_TILE, RECENT_TILE, '$INFO[ListItem.Icon]', p.WHITE, '<visible>%s</visible>' % ap.has_art('ListItem.Icon'), '>keep',
-                          diffuse=p.MEDIA + 'tile_mask.png') + ap.puzzle(PAD, (RECENT_H - RECENT_TILE) // 2, RECENT_TILE, 'ListItem.Icon') +
+    return (out + ap.picture(PAD, (RECENT_H - RECENT_TILE) // 2, RECENT_TILE, '$VAR[Windows_Addon_Picture]') +
             p.label(x, 8, LIST_W - x - 120, 46, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(x, 53, LIST_W - x - 120, 40, 'Version $INFO[ListItem.AddonVersion]$INFO[ListItem.Label2, \u00b7 ,]', ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>') +
             ap.chevron(LIST_W, RECENT_H))
@@ -350,7 +348,7 @@ def merge_timers(existing):
 
 
 def install(skin):
-    changed = []
+    changed = ap.install_pictures(skin)
     for name, draw in TEXTURES.items():
         media, data = Path(skin) / 'extras/portrait' / name, draw()
         if not media.is_file() or media.read_bytes() != data:

@@ -156,7 +156,8 @@ class Rows(unittest.TestCase):
         row = dict((r[1]['addonid'], r) for r in script.rows(self.items, False))
         label, props, icon = row['plugin.video.dailymotion_com']
         self.assertEqual((label, props['line'], props['state'], props['update']), ('DailyMotion.com', 'Version 1.0.0', 'off', ''))
-        self.assertTrue(icon.startswith('image://'))
+        self.assertEqual(icon, 'C:\\Kodi\\addons\\plugin.video.dailymotion_com\\icon.png')      # the file on this PC, at once
+        self.assertEqual([script.shown_picture(i) for i in ('', 'DefaultAddon.png', 'https://x/icon.png')], [script.PIECE, script.PIECE, 'https://x/icon.png'])
         self.assertEqual(row['plugin.video.themoviedb.helper'][1]['update'], '')     # no per-add-on update flag from Kodi yet
         self.assertEqual(row['plugin.video.dailymotion_com'][1]['folder'], 'addons://user/xbmc.addon.video/')   # where Kodi lists it: pressing opens Kodi's list there (stopgap)
 

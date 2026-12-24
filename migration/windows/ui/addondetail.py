@@ -210,8 +210,7 @@ def _hero():
                                             p.label(W - M - w, 205, w, 66, '[B]%s[/B]' % text, ap.STATE_FONT, ink, 'center', '<visible>%s</visible>' % cond))
     return (p.image(0, -LIFT, W, HERO_H + LIFT, '$INFO[ListItem.Art(fanart)]', 'B3FFFFFF', '', '>scale') +
             p.image(0, -LIFT, W, HERO_H + LIFT, p.MEDIA + 'fade_up.png', 'FF000000') +
-            p.image(M, 147, ICON, ICON, '$INFO[ListItem.Icon]', p.WHITE, '<visible>%s</visible>' % ap.has_art('ListItem.Icon'), '>keep', diffuse=p.MEDIA + 'tile_mask.png') +
-            ap.puzzle(M, 147, ICON, 'ListItem.Icon') +
+            ap.picture(M, 147, ICON, '$VAR[Windows_Addon_Picture]') +
             p.label(M + ICON + 36, 160, 1200, 84, '[B]$INFO[ListItem.Label][/B]', 'wd_v12_head', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(M + ICON + 36, 248, 1200, 50, '$INFO[ListItem.AddonCreator]$INFO[ListItem.AddonType, · ,]$INFO[ListItem.AddonVersion, · Version ,]', capsule.BODY_FONT, p.GREY,
                     'left', '<scroll>false</scroll>') +

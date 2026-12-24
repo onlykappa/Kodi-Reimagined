@@ -218,6 +218,53 @@ class StoreTop(unittest.TestCase):
         self.assertEqual((kodi.row, kodi.home), (150, {}))
 
 
+class Icons(unittest.TestCase):
+    """Sir, 2026-12-23: the add-on pictures were slow. Installed ones come from this PC; the others start as the puzzle piece."""
+    def setUp(self):
+        import addon_icons
+        import tempfile
+        self.icons, self.temp = addon_icons, tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name)
+
+    def kodi(self, *addons):
+        import json
+        return SimpleNamespace(executeJSONRPC=lambda text: json.dumps({'result': {'addons': [{'addonid': i, 'thumbnail': t} for i, t in addons]}}))
+
+    def test_installed_pictures_are_saved_once_and_again_when_they_change(self):
+        import os
+        import urllib.parse
+        picture = self.home / 'an add-on/icon.png'
+        picture.parent.mkdir()
+        picture.write_bytes(b'one')
+        kodi = self.kodi(('a', 'image://%s/' % urllib.parse.quote(str(picture), safe='')), ('gone', str(self.home / 'none.png')), ('web', 'image://https%3a%2f%2fx%2ficon.png/'), ('none', ''))
+        kept = self.home / 'kept'
+        self.assertEqual(self.icons.keep(kodi, str(kept)), ['a'])
+        self.assertEqual(os.listdir(kept), ['a.png'])
+        with mock.patch.object(self.icons.shutil, 'copy2', side_effect=AssertionError('copied again')):
+            self.icons.keep(kodi, str(kept))
+        picture.write_bytes(b'two, longer')
+        self.icons.keep(kodi, str(kept))
+        self.assertEqual((kept / 'a.png').read_bytes(), b'two, longer')
+
+    def test_rows_count_as_seen_once_they_were_on_the_screen(self):
+        rows = self.icons.Rows()
+        self.assertEqual(rows.step('addons://a/', 1, 0, 7), ('addons://a/', 8))
+        self.assertIsNone(rows.step('addons://a/', 7, 6, 7))
+        self.assertEqual(rows.step('addons://a/', 20, 6, 7), ('addons://a/', 21))
+        self.assertIsNone(rows.step('addons://a/', 1, 0, 7))
+        self.assertEqual(rows.step('addons://b/', 1, 0, 7), ('addons://b/', 8))       # another folder starts again
+        self.assertIsNone(rows.step('', 1, 0, 7))
+
+    def test_a_fault_never_stops_the_watcher(self):
+        said = []
+        def broken(*args):
+            raise RuntimeError
+        pictures = self.icons.Pictures(SimpleNamespace(getCondVisibility=broken, executeJSONRPC=broken, getInfoLabel=broken, executebuiltin=broken), str(self.home), lambda p: p, said.append)
+        pictures.step(True, 'addons://a/', 1, st.number)
+        self.assertEqual(said, ['Kodi Windows add-on pictures: RuntimeError'] * 2)
+
+
 class RepositorySearch(unittest.TestCase):
     """Sir's PC, 2026-12-23: after the search nothing came. addons://repos/<id>/ is only the list of repositories again; the page of one is addons://<id>/."""
     def search(self, typed, browser=True, again=()):

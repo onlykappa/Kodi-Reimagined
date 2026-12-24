@@ -28,10 +28,19 @@ def line(addon, with_category):
     return version
 
 
+PIECE = 'special://skin/extras/icons/puzzle-piece.png'       # until a picture is found and loaded
+
+
+def shown_picture(icon):
+    """An installed add-on's picture straight from this PC (Kodi's own name for it goes through its picture cache first), or the puzzle piece."""
+    import addon_icons
+    return PIECE if not icon or 'DefaultAddon' in icon else addon_icons.on_disk(icon) or icon
+
+
 def rows(items, with_category):
     """What each list row shows: (label, properties, icon)."""
     return [(a['name'], {'line': line(a, with_category), 'state': 'new' if a.get('installed') is False else 'on' if a['enabled'] else 'off', 'update': 'true' if a['update'] else '', 'addonid': a['id'],
-                         'folder': a.get('folder', '')}, a['icon'])
+                         'folder': a.get('folder', '')}, shown_picture(a['icon']))
             for a in items]
 
 

@@ -346,7 +346,9 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         import addon_meta
         threading.Thread(target=addon_meta.run, args=(xbmc, xbmcgui, monitor, log, Path(profile) / 'addon_data' / ID), name='kodi-windows-addon-titles', daemon=True).start()   # TMDb fills what an outside add-on leaves out
         import store_top
-        threading.Thread(target=store_top.run, args=(xbmc, monitor, log), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
+        import addon_icons
+        icons = addon_icons.Pictures(xbmc, os.path.join(str(profile), 'addon_data', ID, 'addon_icons'), __import__('xbmcvfs').translatePath, log)
+        threading.Thread(target=store_top.run, args=(xbmc, monitor, log, icons), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
         import episode_start
         threading.Thread(target=episode_start.run, args=(xbmc, monitor, log), name='kodi-windows-episode-start', daemon=True).start()   # D: the list opens on the first unwatched episode
         import tab_rows

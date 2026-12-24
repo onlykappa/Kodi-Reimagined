@@ -68,6 +68,48 @@ def puzzle(x, y, size, info):
     return p.icon(x, y, size, 'puzzle-piece.png', p.WHITE, '<visible>%s</visible>' % no_art(info))
 
 
+# One picture control per add-on: Kodi leaves a control's old picture until the new one is loaded, so the puzzle piece it starts with stays that long, and nothing shows through
+# a picture with clear parts. The Home properties are addon_icons.py's (which rows were seen, which add-ons have their picture on this PC).
+PIECE = p.ICONS + 'puzzle-piece.png'
+KEPT = 'special://profile/addon_data/service.kodi.windows.bootstrap/addon_icons/'
+INCLUDE = 'Includes_Windows_AddonPictures.xml'
+ON_PC = ('[String.IsEqual(ListItem.Property(Addon.IsInstalled),true) | String.IsEqual(ListItem.Property(Addon.IsUpdate),true)]'
+         ' + String.Contains(Window(Home).Property(kw.icons.have),ListItem.Property(Addon.ID))')
+NOT_SEEN = ('!String.IsEqual(Window(Home).Property(kw.icons.folder),Container.FolderPath) | '
+            'Integer.IsGreater(ListItem.CurrentItem,Window(Home).Property(kw.icons.to))')
+
+
+def variables():
+    value = lambda when, what: '<value condition="%s">%s</value>' % (when, what)
+    mine = value(ON_PC, '$INFO[ListItem.Property(Addon.ID),%s,.png]' % KEPT)
+    none = value(no_art('ListItem.Icon'), PIECE)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<includes><variable name="Windows_Addon_Picture">%s</variable><variable name="Windows_Addon_Row_Picture">%s</variable></includes>\n'
+            % (mine + none + '<value>$INFO[ListItem.Icon]</value>', mine + none + value(NOT_SEEN, PIECE) + '<value>$INFO[ListItem.Icon]</value>'))
+
+
+def picture(x, y, size, source, colour=p.WHITE, visible=''):
+    """An add-on's picture with round corners; the puzzle piece until it is there, and for one that is missing."""
+    return ('<control type="image"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><aspectratio>keep</aspectratio><fadetime>150</fadetime>'
+            '<texture background="true" diffuse="%stile_mask.png" fallback="%s" colordiffuse="%s">%s</texture>%s</control>'
+            % (x, y, size, size, p.MEDIA, PIECE, colour, source, '<visible>%s</visible>' % visible if visible else ''))
+
+
+def install_pictures(skin):
+    """The variables above, in a file of their own that the skin's Includes.xml names."""
+    folder, done = Path(skin) / '1080i', []
+    target, text = folder / INCLUDE, variables()
+    if not target.is_file() or target.read_text(encoding='utf-8') != text:
+        target.write_text(text, encoding='utf-8')
+        done.append(INCLUDE)
+    names = folder / 'Includes.xml'
+    if names.is_file():
+        old = names.read_text(encoding='utf-8')
+        if INCLUDE not in old:
+            names.write_text(old.replace('<includes>', '<includes><include file="%s" />' % INCLUDE, 1), encoding='utf-8')
+            done.append('Includes.xml')
+    return done
+
+
 def card(x, y, w, h, extra=''):
     return p.surface(x, y, w, h, 'sp_both.png', p.SURFACE, sp.CARD_R, extra)
 

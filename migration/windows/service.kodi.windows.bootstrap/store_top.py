@@ -104,17 +104,23 @@ class Guard:
         return bool(in_list) and current > 1
 
 
-def run(xbmc, monitor, log):
-    """Never raises. Looks four times a second."""
+def run(xbmc, monitor, log, pictures=None):
+    """Never raises. Looks four times a second. pictures: addon_icons.Pictures, told what the browser shows."""
     guard = Guard()
+    if pictures:
+        pictures.save()
     while not monitor.waitForAbort(0.25):
         try:
             active = bool(xbmc.getCondVisibility('Window.IsActive(addonbrowser)'))
             if not active and guard.last is None:
+                if pictures:
+                    pictures.step(False, '', 0, number)
                 continue
             focus = [n for n in LISTS if xbmc.getCondVisibility('Control.HasFocus(%d)' % n)]
             rows, current = number(xbmc.getInfoLabel('Container.NumItems')), number(xbmc.getInfoLabel('Container.CurrentItem'))
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
+            if pictures:
+                pictures.step(active, path, current, number)
             hold = held(xbmc.getInfoLabel('Window(home).Property(%s)' % HOLD), path) if active else ''
             if guard.step(active, path, rows, current, bool(focus), hold):
                 xbmc.executebuiltin('SetFocus(%d,0,absolute)' % focus[0])

@@ -503,13 +503,44 @@ class NoGreySquares(unittest.TestCase):
         return images
 
     def test_store_updates_list_and_add_on_page(self):
-        for name, art, info in (('addonstore', '$INFO[ListItem.Icon]', 'ListItem.Icon'), ('addonslist', '$INFO[ListItem.Art(icon)]', 'ListItem.Art(icon)'), ('addondetail', '$INFO[ListItem.Icon]', 'ListItem.Icon')):
-            images = self.check(load(name).page(), art)
-            for box, texture, _, when in images:
-                if texture == art:
-                    self.assertIn('!String.IsEmpty(%s)' % info, when, name)
-                    self.assertIn('!String.Contains(%s,DefaultAddon)' % info, when, name)
-            self.assertTrue([1 for _, texture, _, when in images if texture.endswith('puzzle-piece.png') and '[String.IsEmpty(%s) | String.Contains(%s,DefaultAddon)]' % (info, info) in when], name)
+        for name, arts in (('addonstore', ('$VAR[Windows_Addon_Row_Picture]', '$VAR[Windows_Addon_Picture]')), ('addonslist', ('$INFO[ListItem.Art(icon)]',)),
+                           ('addondetail', ('$VAR[Windows_Addon_Picture]',))):
+            page = load(name).page()
+            for art in arts:
+                images = self.check(page, art)
+                self.assertFalse([1 for _, texture, _, _ in images if texture.endswith('puzzle-piece.png')], name)       # one control: the piece never lies under a picture
+            for c in ET.fromstring(page.split('\n', 2)[2]).iter('control'):
+                if c.findtext('texture') in arts:
+                    self.assertTrue(c.find('texture').get('fallback').endswith('puzzle-piece.png'), name)
+                    self.assertGreater(int(c.findtext('fadetime')), 0)        # Kodi keeps the old picture until the new one is loaded only with a fade
+
+    def test_which_picture_an_add_on_gets(self):
+        parts = load('addonparts')
+        kinds = {v.get('name'): v for v in ET.fromstring(parts.variables().split('\n', 1)[1])}
+
+        def shown(name, installed='', update='', have='', icon='https://web/icon.png', folder='addons://repos/x/', row=3, to=9):
+            known = {'ListItem.Property(Addon.IsInstalled)': installed, 'ListItem.Property(Addon.IsUpdate)': update, 'Window(Home).Property(kw.icons.have)': have,
+                     'ListItem.Property(Addon.ID)': 'plugin.video.a', 'ListItem.Icon': icon, 'Window(Home).Property(kw.icons.folder)': folder, 'Container.FolderPath': 'addons://repos/x/',
+                     'ListItem.CurrentItem': row, 'Window(Home).Property(kw.icons.to)': to}
+
+            def true(text):
+                def one(m):
+                    kind, args = m.group(1), m.group(2)
+                    left, _, right = args.rpartition(',') if kind != 'IsEmpty' else (args, '', '')
+                    left, right = known[left], known.get(right, right)
+                    return str({'IsEmpty': lambda: not left, 'IsEqual': lambda: left == right, 'Contains': lambda: right in left, 'IsGreater': lambda: left > right}[kind]())
+                text = re.sub(r'(?:String|Integer)\.(\w+)\(((?:[^()]|\([^()]*\))*)\)', one, text)
+                return eval(text.replace('!', ' not ').replace('[', '(').replace(']', ')').replace('+', ' and ').replace('|', ' or '))
+            return next(v.text for v in kinds[name] if not v.get('condition') or true(v.get('condition')))
+        mine = '$INFO[ListItem.Property(Addon.ID),%s,.png]' % parts.KEPT
+        for name in kinds:
+            self.assertEqual(shown(name, installed='true', have='|plugin.video.a|'), mine)
+            self.assertEqual(shown(name, update='true', have='|plugin.video.a|'), mine)               # an update waits: never the repository's picture
+            self.assertEqual(shown(name, installed='true'), '$INFO[ListItem.Icon]')                   # not saved yet
+            self.assertEqual(shown(name, icon='DefaultAddon.png'), parts.PIECE)
+            self.assertEqual(shown(name), '$INFO[ListItem.Icon]')
+        row = 'Windows_Addon_Row_Picture'
+        self.assertEqual([shown(row, row=10), shown(row, folder='addons://repos/')], [parts.PIECE] * 2)    # not seen yet, another folder's count
 
     def test_lists_of_outside_add_ons(self):
         for focused in (False, True):

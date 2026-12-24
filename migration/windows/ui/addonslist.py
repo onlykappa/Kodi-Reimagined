@@ -65,11 +65,9 @@ def _addon_layout(width, focused, owner):
     new_pill = 'String.IsEqual(ListItem.Property(state),new)'
     out = ap.row(width, ROW_H, focused, owner)
     iy = (ROW_H - ICON) // 2
-    has_icon = ap.has_art('ListItem.Art(icon)')
-    # the add-on's own icon, rounded like the board's; a puzzle piece only when the add-on has no icon at all
+    # the add-on's own icon, rounded like the board's; the puzzle piece (the script's icon until it finds one) stays until it is loaded
     for colour, cond in ((p.WHITE, on), (DIM, off)):
-        out += p.image(PAD, iy, ICON, ICON, '$INFO[ListItem.Art(icon)]', colour, '<visible>%s + %s</visible>' % (has_icon, cond), '>keep', diffuse=p.MEDIA + 'tile_mask.png')
-    out += ap.puzzle(PAD, iy, ICON, 'ListItem.Art(icon)')
+        out += ap.picture(PAD, iy, ICON, '$INFO[ListItem.Art(icon)]', colour, cond)
     tx = ap.TEXT_X
     right = width - ap.STATE_RIGHT
     text_w = right - tx - 72 - PAD - 240 - PAD                 # up to Update ready; it, On and Off have columns of their own (.upt, .st2 24)
