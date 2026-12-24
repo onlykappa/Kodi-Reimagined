@@ -388,7 +388,10 @@ def page():
             '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, page_) + back + _log_sheet() + '</control>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n%s\n' % MARKER +
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload><onload>AlarmClock(ad.first,SetFocus(%d),00:00,silent)</onload>%s'
-            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus(), body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
+            # The first page after a start: Kodi has not set the buttons yet at either moment above, and the focus stayed on the hidden Install. A second later the
+            # row is asked again: it keeps a shown button that has the focus and passes a hidden one on (seen 2026-12-24).
+            '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onunload>CancelAlarm(ad.late,true)</onunload>'
+            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus(), BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
 
 
 def install(skin):
