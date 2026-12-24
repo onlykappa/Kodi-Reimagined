@@ -47,6 +47,13 @@ def from_repositories(database_folder, ids):
     return dict(rows)
 
 
+def shown_name(env, ident, asking=''):
+    """The words for a part on a card: Kodi's own name for it when it knows one; "<name> Repository" for the repository of the add-on being installed; else its id."""
+    if asking and ident.lower() == 'repository.%s' % asking.lower():
+        return '%s Repository' % asking
+    return env.name_of(ident)
+
+
 def flow(env, path, inspect):
     """One press on a zip. env: the stand-in below lists what it must do. Returns INSTALLED, STOPPED, CLOSED, or ANOTHER (choose a different file)."""
     info = inspect(path)
@@ -75,10 +82,10 @@ def flow(env, path, inspect):
                     return flow(env, path, inspect)
                 return CLOSED
         if all(urls.get(i) for i, _ in new):
-            present = [i for i, _ in needs if i in have and not i.startswith(BUILT_IN)]
-            if env.ask(cards.needs(name, [(i, site[1]) for i, _ in new], automatic, present)) != 0:
+            present = [shown_name(env, i) for i, _ in needs if i in have and not i.startswith(BUILT_IN)]
+            if env.ask(cards.needs(name, [(shown_name(env, i, name), site[1]) for i, _ in new], [(shown_name(env, i), r) for i, r in automatic], present)) != 0:
                 return CLOSED
-            names = [i for i, _ in new] + [name]
+            names = [shown_name(env, i, name) for i, _ in new] + [name]
             for step, (ident, version) in enumerate(new, 1):
                 env.progress(cards.working(step, names))
                 part = env.download(urls[ident], ident, version)
@@ -88,11 +95,11 @@ def flow(env, path, inspect):
                 outcome = _put(env, part, inspect(part), name, added)
                 if outcome:
                     return outcome
-                added.append(ident)
+                added.append(shown_name(env, ident, name))
             env.progress(cards.working(len(names), names))
         else:
             ident, version = new[0]
-            if env.ask(cards.not_found(name, ident, site[1] if site else '')) != 0:
+            if env.ask(cards.not_found(name, shown_name(env, ident, name), site[1] if site else '')) != 0:
                 return CLOSED
             chosen = env.pick_zip()
             if not chosen:
@@ -110,7 +117,7 @@ def flow(env, path, inspect):
     if outcome:
         return outcome
     if added or automatic:
-        if env.ask(cards.done(name, added + [i for i, _ in automatic], env.can_open(info))) == 0 and env.can_open(info):
+        if env.ask(cards.done(name, added + [shown_name(env, i) for i, _ in automatic], env.can_open(info))) == 0 and env.can_open(info):
             env.open(info['id'])
     else:
         env.installed_note(info)
