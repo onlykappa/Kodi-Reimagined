@@ -109,13 +109,22 @@ def _empty(x, w, y, ident, cond, left):
     """Board 8 screen 5: never a blank list. One line (al.empty), why (al.empty.line) and one button (al.empty.button) that does the obvious next thing."""
     bw, by = 600, y + 170                                # board 8 .empty .bt: 200 x 30 px
     bx = x + (w - bw) // 2
-    return ('<control type="group"><visible>%s</visible>' % cond +
+    return ('<control type="group"><visible>%s + !String.IsEmpty(Window().Property(al.empty.button))</visible>' % cond +      # never a button without words (Sir, 2026-12-23)
             p.label(x, y, w, 62, '[B]$INFO[Window().Property(al.empty)][/B]', ap.EMPTY_FONT, p.WHITE, 'center') +
             p.label(x, y + 76, w, 50, '$INFO[Window().Property(al.empty.line)]', capsule.BODY_FONT, p.GREY, 'center') +
             capsule.button(ident, bx, by, bw, capsule.BT_H, p.WHITE) +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
             '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>' % (ident, bx, by, bw, capsule.BT_H, SEARCH, ident, left, ident) +
             capsule.words(bx, by, bw, capsule.BT_H, '$INFO[Window().Property(al.empty.button)]', 'FF000000') + '</control>')
+
+
+def _waiting(wide):
+    """The approved white circle while the repositories are read: in the middle of an empty page, small at the right of the results' heading once there are rows."""
+    turn = '<animation effect="rotate" end="-360" center="auto" time="1000" loop="true" reversible="false" condition="true">Conditional</animation><visible>%s</visible>'
+    when = '%s + !String.IsEmpty(Window().Property(al.wait)) + Integer.%s(Container(%d).NumItems,0)'
+    circle = lambda x, y, size, cond: p.image(x, y, size, size, p.MEDIA + 'ring.png', p.WHITE, turn % cond)
+    return (circle((W - 96) // 2, (H - 96) // 2, 96, when % (SEARCHING, 'IsEqual', RESULTS)) +
+            circle(SM + wide - PAD - 36, TOP + 9, 36, when % (SEARCHING, 'IsGreater', RESULTS)))
 
 
 def page():
@@ -131,7 +140,7 @@ def page():
                    '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright>' % (SEARCH, RESULTS, RESULTS), SEARCHING))
     words = (ap.heading(SM, TOP, 800, '$INFO[Window().Property(al.results)]', '%s + Integer.IsGreater(Container(%d).NumItems,0)' % (SEARCHING, RESULTS)) +
              _empty(LIST_X, LIST_W, 336, LIST_EMPTY, '%s + Integer.IsEqual(Container(%d).NumItems,0)' % (LISTING, ADDONS), CATS) +
-             _empty(SM, wide, 336, RESULTS_EMPTY, '%s + Integer.IsEqual(Container(%d).NumItems,0)' % (SEARCHING, RESULTS), RESULTS_EMPTY))
+             _empty(SM, wide, 336, RESULTS_EMPTY, '%s + Integer.IsEqual(Container(%d).NumItems,0)' % (SEARCHING, RESULTS), RESULTS_EMPTY) + _waiting(wide))
     down = '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown>' % (LISTING, CATS, SEARCHING, RESULTS)
     head = ap.back(down, SEARCH) + ap.title('My add-ons', LISTING) + ap.title('Search add-ons', SEARCHING) + _search_pill()
     body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + cards + lists + words + head

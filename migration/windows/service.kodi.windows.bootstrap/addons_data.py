@@ -14,7 +14,10 @@ CATEGORIES = (('all', 'All'), ('video', 'Video'), ('music', 'Music'), ('programs
               ('subtitles', 'Subtitles'), ('info', 'Film and show info'), ('repos', 'Repositories'), ('other', 'Other'))
 NAMES = dict(CATEGORIES)
 CONTENT = (('video', 'video'), ('audio', 'music'), ('executable', 'programs'))   # Kodi's "content" of a plugin or script, first match wins
-PROPERTIES = ['name', 'version', 'thumbnail', 'enabled']
+PROPERTIES = ['name', 'version', 'thumbnail', 'enabled']       # installed add-ons only: their pictures are files on this PC
+# Never thumbnail or fanart for add-ons that are not installed: Kodi asks the web for each of those pictures, one after the other, before it answers (AddonsOperations.cpp
+# FillDetails). Sir, 2026-12-23: Search add-ons stayed blank for minutes. `path` is the zip's address; the picture lies next to it (pictures()).
+OFFERED_PROPERTIES = ['name', 'version', 'path']
 
 
 def rpc(kodi, method, params):
@@ -87,9 +90,12 @@ def addons(kodi, system=()):
 def available(kodi, have=()):
     """Add-ons the repositories on this PC offer that are not installed (Addons.GetAddons with installed: false), same shape as addons() with
     'installed': False and a folder of Kodi's "all repositories" list. Add-ons the user already has, system add-ons' libraries and the like are left out.
-    Read only on a search (a repository list can hold hundreds, so it is not read for My add-ons)."""
+    Read only on a search (a repository list can hold hundreds, so it is not read for My add-ons). ValueError when Kodi gives no answer."""
     have = set(have)
-    found = rpc(kodi, 'Addons.GetAddons', {'installed': False, 'enabled': 'all', 'properties': PROPERTIES}).get('addons') or []
+    answer = rpc(kodi, 'Addons.GetAddons', {'installed': False, 'enabled': 'all', 'properties': OFFERED_PROPERTIES})
+    if not answer:
+        raise ValueError('no answer')
+    found = answer.get('addons') or []
     contents = {}
     for kodi_content, key in CONTENT:
         for a in rpc(kodi, 'Addons.GetAddons', {'installed': False, 'enabled': 'all', 'content': kodi_content}).get('addons') or []:
@@ -102,8 +108,17 @@ def available(kodi, have=()):
         seen.add(ident)
         key = category(a.get('type') or '', contents.get(ident))
         out.append({'id': ident, 'folder': 'addons://all/%s/' % FOLDERS.get(key, 'all'), 'name': a.get('name') or ident, 'version': a.get('version') or '',
-                    'icon': a.get('thumbnail') or '', 'enabled': True, 'category': key, 'update': False, 'installed': False})
+                    'icon': '', 'pictures': pictures(a.get('path')), 'enabled': True, 'category': key, 'update': False, 'installed': False})
     return sorted(out, key=lambda a: (a['name'].lower(), a['id']))
+
+
+def pictures(path):
+    """Where a repository add-on's picture can be: next to its zip, in one of the two places Kodi add-ons keep it."""
+    path = (path or '').partition('|')[0].partition('?')[0]
+    folder = path.rpartition('/')[0]
+    if not path.lower().startswith(('http://', 'https://')) or folder.count('/') < 3:
+        return []
+    return [folder + '/icon.png', folder + '/resources/icon.png']
 
 
 def counts(items):

@@ -1,11 +1,16 @@
 """My add-ons, by category, and add-on search (IOSAddonsList.xml, drawn by migration/windows/ui/addonslist.py), Version 1.2 Set 1 board 2. Compatible with Kodi's
 embedded Python 3.8.
 
+Search shows the installed matches at once. What the repositories offer is read by a second thread (Finder) while the white circle turns, and its matches are added below; only when
+both are done can the page say Nothing found. The pictures of the offered add-ons are looked up for the rows on the screen only; a puzzle piece stands there until one is found.
+
 Opened from the Add-ons home: My add-ons (RunScript(service.kodi.windows.bootstrap,addons_list)) and Search (...,addons_list,search). Every add-on shows its own icon
 (Kodi's thumbnail for it). Moving up and down the categories changes the list at once; pressing an add-on opens its page (addon_detail.py, board 3) and the list is read
 again when that page closes. The add-on page is Kodi's own add-on dialog (redrawn by addondetail.py), which Kodi opens only from its own add-on
 lists, so a press opens Kodi's add-on list at the folder that holds the add-on, goes to its row and presses it (store_top.go_to); if the row is not found the list stays open at the top. Typing uses Kodi's keyboard until the Set 2 text entry exists. Reads only through Kodi's APIs (addons_data.py).
 """
+import threading
+
 import addons_data as data
 import store_top
 
@@ -38,6 +43,77 @@ def card_height(n):
     return max(1, min(n, ROWS_SHOWN)) * ROW_H
 
 
+NEAR = 9               # rows above and below the chosen one that can be on the screen (a 3:2 screen shows eight)
+PICTURE_WAIT = 4       # seconds for one picture's address
+
+
+def there(address):
+    """True when the web has a picture at this address."""
+    import urllib.request
+    request = urllib.request.Request(address, method='HEAD', headers={'User-Agent': 'Kodi'})
+    with urllib.request.urlopen(request, timeout=PICTURE_WAIT) as answer:
+        return answer.status == 200
+
+
+def picture_of(addon, known, exists=there):
+    """The address of an offered add-on's picture, or ''. known: what was found before, by add-on id."""
+    if addon['id'] not in known:
+        known[addon['id']] = ''
+        for address in addon.get('pictures') or ():
+            try:
+                if exists(address):
+                    known[addon['id']] = address
+                    break
+            except Exception:
+                continue            # not there, or no internet: the puzzle piece stays
+    return known[addon['id']]
+
+
+class Finder:
+    """One search in the repositories, away from the page's own thread. stop() ends it: nothing it finds after that reaches the page.
+    read() -> the add-ons offered; done(found, failed) and paint(row, address) are the page's; near() -> the chosen row."""
+
+    def __init__(self, read, done, paint, near, first, known, wait, exists=there):
+        self.read, self.done, self.paint, self.near, self.first, self.known, self.wait, self.exists = read, done, paint, near, first, known, wait, exists
+        self.stopped = threading.Event()
+
+    def start(self):
+        threading.Thread(target=self.run, name='kodi-windows-addon-search', daemon=True).start()
+        return self
+
+    def stop(self):
+        self.stopped.set()
+
+    def run(self):
+        found, failed = [], False
+        try:
+            found = self.read()
+        except Exception:
+            failed = True
+        if self.stopped.is_set():
+            return
+        try:
+            self.done(found, failed)
+            self.pictures(found)
+        except Exception:                   # the page went while its rows were being changed
+            if not self.stopped.is_set():
+                raise
+
+    def pictures(self, found):
+        left = set(range(len(found)))
+        while left and not self.stopped.is_set():
+            at = self.near() - self.first
+            seen = sorted((n for n in left if abs(n - at) <= NEAR), key=lambda n: abs(n - at))
+            if not seen:
+                if self.wait(.3):
+                    return
+                continue
+            left.discard(seen[0])
+            address = picture_of(found[seen[0]], self.known, self.exists)
+            if address and not self.stopped.is_set():
+                self.paint(self.first + seen[0], address)
+
+
 def visit(xbmc, home, folder, addonid):
     """Open Kodi's add-on list at folder, on the add-on's row with its page open when Kodi allows it, and wait until the list is left."""
     monitor = xbmc.Monitor()
@@ -66,10 +142,14 @@ def show(mode='list'):
         items, key, query, catalog = [], 'all', '', None   # catalog: what the repositories offer, read once on the first search
         started = mode                     # search opened straight from the Add-ons home closes on Back; from My add-ons it goes back to the list
         ready = False
+        finder, touched, looked = None, False, None      # looked: pictures found, by add-on id
 
         def onInit(self):
             if not self.ready:
                 self.ready = True
+                self.nothing()
+                self.setProperty('al.mode', self.mode)     # the right title and the circle while the installed add-ons are read
+                self.setProperty('al.wait', 'true' if self.mode == 'search' else '')
                 self.reload()
                 if self.mode == 'search' and not self.query and not self.ask():
                     self.close()
@@ -84,9 +164,10 @@ def show(mode='list'):
                 xbmc.log('[kodi-windows] My add-ons: reading add-ons failed: %r' % (error,), xbmc.LOGWARNING)
                 self.items = []
 
-        def fill(self, control_id, entries, card_id):
+        def fill(self, control_id, entries, card_id, more=False):
             control = self.getControl(control_id)
-            control.reset()
+            if not more:
+                control.reset()
             out = []
             for label, props, icon in entries:
                 item = xbmcgui.ListItem(label, offscreen=True)
@@ -95,7 +176,7 @@ def show(mode='list'):
                     item.setProperty(key, value)
                 out.append(item)
             control.addItems(out)
-            self.getControl(card_id).setHeight(card_height(len(out)))
+            self.getControl(card_id).setHeight(card_height(control.size()))
 
         def fill_categories(self):
             counts = data.counts(self.items)
@@ -111,35 +192,72 @@ def show(mode='list'):
         def fill_list(self):
             self.fill(ADDONS, rows(data.in_category(self.items, self.key), False), CARD_LIST)
             name = data.NAMES.get(self.key, '')
-            self.setProperty('al.empty', 'No add-ons yet' if self.key == 'all' else 'No %s add-ons yet' % name.lower())   # board 8 screen 5
-            self.setProperty('al.empty.line', 'Install one from a repository.')
-            self.setProperty('al.empty.button', 'Install from repository')
+            self.nothing('No add-ons yet' if self.key == 'all' else 'No %s add-ons yet' % name.lower(), 'Install one from a repository.', 'Install from repository')   # board 8 screen 5
+
+        def nothing(self, title='', line='', button=''):
+            """The words of an empty page. Without a button's word the page draws none of it."""
+            self.setProperty('al.empty', title)
+            self.setProperty('al.empty.line', line)
+            self.setProperty('al.empty.button', button)
 
         def offered(self):
             """Add-ons in the repositories on this PC that are not installed: a search finds them too (board 1 "Find an add-on by name")."""
             if self.catalog is None:
-                try:
-                    self.catalog = data.available(xbmc, [a['id'] for a in self.items])
-                except Exception as error:
-                    xbmc.log('[kodi-windows] Add-on search: reading the repositories failed: %r' % (error,), xbmc.LOGWARNING)
-                    self.catalog = []
+                self.catalog = data.available(xbmc, [a['id'] for a in self.items])
             return self.catalog
 
-        def fill_results(self):
-            found = data.search(self.items, self.query) + data.search(self.offered(), self.query)
-            self.fill(RESULTS, rows(found, True), CARD_RESULTS)
-            self.setProperty('al.results', results_line(len(found)))
-            self.setProperty('al.query', self.query)
-            self.setProperty('al.empty', 'Nothing found for \u201c%s\u201d' % self.query)
-            self.setProperty('al.empty.line', 'Check the spelling or try a shorter word.')
-            self.setProperty('al.empty.button', 'Search again')
+        def fill_results(self, want=''):
+            """The installed matches now; the repositories' when they are read. want: the add-on whose page was open."""
+            self.leave()
+            mine, query = data.search(self.items, self.query), self.query
+            self.fill(RESULTS, rows(mine, True), CARD_RESULTS)
+            self.setProperty('al.query', query)
+            self.setProperty('al.results', results_line(len(mine)))
+            self.setProperty('al.wait', 'true')
+            self.touched = False
+            monitor = xbmc.Monitor()
+            if self.looked is None:
+                self.looked = {}
 
-        def show_mode(self, first=False):
+            def read():
+                try:
+                    return data.search(self.offered(), query)
+                except Exception as error:
+                    xbmc.log('[kodi-windows] Add-on search: reading the repositories failed: %s' % type(error).__name__, xbmc.LOGWARNING)
+                    raise
+
+            def done(found, failed):
+                self.fill(RESULTS, rows(found, True), CARD_RESULTS, more=True)
+                self.setProperty('al.results', results_line(len(mine) + len(found)))
+                if not mine and not found:
+                    self.nothing('Nothing found for \u201c%s\u201d' % query,
+                                 'Your repositories could not be read. Try again.' if failed else 'Check the spelling or try a shorter word.', 'Search again')
+                self.clearProperty('al.wait')
+                spot = next((n for n, a in enumerate(mine + found) if a['id'] == want), -1)
+                if not self.touched and (not mine or spot >= len(mine)):
+                    if spot >= 0:
+                        self.getControl(RESULTS).selectItem(spot)
+                    self.focus(RESULTS, RESULTS_EMPTY)
+
+            def paint(row, address):
+                self.getControl(RESULTS).getListItem(row).setArt({'icon': address, 'thumb': address})
+            self.finder = Finder(read, done, paint, lambda: self.getControl(RESULTS).getSelectedPosition(), len(mine), self.looked, monitor.waitForAbort).start()
+
+        def leave(self):
+            """The search under way stops: another one starts, or the page goes."""
+            if self.finder:
+                self.finder.stop()
+            self.finder = None
+            self.clearProperty('al.wait')
+
+        def show_mode(self, first=False, want=''):
+            self.nothing()                                  # no words, so no empty button while a list is read
             self.setProperty('al.mode', self.mode)
             if self.mode == 'search':
-                self.fill_results()
-                self.focus(RESULTS, RESULTS_EMPTY, SEARCH)
+                self.fill_results(want)
+                self.focus(RESULTS, SEARCH)
             else:
+                self.leave()
                 self.fill_categories()
                 self.fill_list()
                 if first:
@@ -169,6 +287,8 @@ def show(mode='list'):
             return item.getProperty('key') if item else self.key
 
         def onAction(self, action):
+            if action.getId() not in (0, 107):            # 107: the mouse only moved
+                self.touched = True
             if action.getId() in BACK_ACTIONS:
                 self.go_back()
                 return
@@ -187,6 +307,7 @@ def show(mode='list'):
                 self.show_mode()
                 self.setFocusId(SEARCH)
                 return
+            self.leave()
             self.close()
 
         def onClick(self, control):
@@ -210,9 +331,9 @@ def show(mode='list'):
                 visit(xbmc, xbmcgui.Window(10000), folder, addonid)
             self.reload()                    # it may have been turned off, updated or removed
             self.catalog = None              # or installed from the repository list
-            self.show_mode()
+            self.show_mode(want=addonid)
             target = self.getControl(control)
-            if target.size():
+            if target.size() and position < target.size() or control == ADDONS and target.size():
                 target.selectItem(min(position, target.size() - 1))
                 self.setFocusId(control)
 
@@ -227,5 +348,8 @@ def show(mode='list'):
     page = Page('IOSAddonsList.xml', path, 'Default', '1080i')
     page.mode = mode
     page.query = query
-    page.doModal()
+    try:
+        page.doModal()
+    finally:
+        page.leave()                     # however it closed, the search under way stops
     del page

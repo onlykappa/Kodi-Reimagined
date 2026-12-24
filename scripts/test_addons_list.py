@@ -7,9 +7,13 @@ with counts, the list on the right, search results in one wide list saying each 
 import importlib.util
 import json
 import sys
+import threading
+import time
+import types
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
@@ -49,10 +53,10 @@ SYSTEM_IDS = {'xbmc.python'}     # what Kodi's system/addon-manifest.xml names (
 
 class FakeKodi:
     def __init__(self, outdated=('plugin.video.themoviedb.helper',)):
-        self.outdated, self.calls = outdated, []
+        self.outdated, self.calls, self.asked = outdated, [], []
 
     def executeJSONRPC(self, text):
-        req = json.loads(text);params = req['params'];self.calls.append(req['method'])
+        req = json.loads(text);params = req['params'];self.calls.append(req['method']);self.asked.append(params)
         if req['method'] == 'Files.GetDirectory':
             d = params['directory']
             if d == 'addons://user/':
@@ -74,7 +78,7 @@ class FakeKodi:
                 every = [a for a in every if a[3] == {'video': 'video', 'audio': 'audio', 'executable': 'executable'}[params['content']]]
             if 'type' in params:
                 every = [a for a in every if a[2] == params['type']]
-            return json.dumps({'result': {'addons': [{'addonid': a[0], 'name': a[1], 'type': a[2], 'version': '1.0.%d' % n, 'enabled': a[4],
+            return json.dumps({'result': {'addons': [{'addonid': a[0], 'name': a[1], 'type': a[2], 'version': '1.0.%d' % n, 'enabled': a[4], 'path': 'https://repo.invalid/omega/%s/%s-1.0.zip' % (a[0], a[0]),
                                                       'thumbnail': 'image://C%%3a%%5cKodi%%5caddons%%5c%s%%5cicon.png/' % a[0]} for n, a in enumerate(every)]}})
         return json.dumps({'error': {'code': -32601}})
 
@@ -200,6 +204,164 @@ class Window(unittest.TestCase):
     def test_focus_ring_everywhere(self):
         for ident in (9001, 9002, 9100, 9200, 9300):
             self.assertIn('Control.HasFocus(%d)' % ident, self.text)
+
+
+class Search(unittest.TestCase):
+    """Sir, 2026-12-23, beta 3: Search add-ons was blank for minutes, with one white button without words."""
+
+    def test_kodi_is_never_asked_for_pictures_of_add_ons_that_are_not_installed(self):
+        kodi = FakeKodi()
+        offered = data.available(kodi)
+        self.assertTrue(any(p.get('installed') is False for p in kodi.asked))
+        for params in kodi.asked:
+            if params.get('installed') is not True:
+                self.assertFalse({'thumbnail', 'fanart'} & set(params.get('properties') or ()), params)
+        self.assertEqual({a['icon'] for a in offered}, {''})
+        self.assertEqual(offered[1]['pictures'], ['https://repo.invalid/omega/plugin.video.themoviedb.helper/icon.png', 'https://repo.invalid/omega/plugin.video.themoviedb.helper/resources/icon.png'])
+        self.assertEqual([data.pictures(p) for p in ('', None, 'special://home/x.zip', 'https://a.zip')], [[]] * 4)
+
+    def open(self, query='youtube', read=None, mode='search'):
+        """The page on a small model of Kodi's window. read: what reading the repositories does (it runs in the search's own thread)."""
+        case = self
+
+        class Item:
+            def __init__(self, label='', label2='', offscreen=False):
+                self.label, self.props, self.art = label, {}, {}
+            setArt = lambda self, art: self.art.update(art)
+            setProperty = lambda self, k, v: self.props.__setitem__(k, v)
+            getProperty = lambda self, k: self.props.get(k, '')
+            select = lambda self, on: None
+
+        class List:
+            def __init__(self):
+                self.items, self.at = [], 0
+            reset = lambda self: self.__init__()
+            addItems = lambda self, more: self.items.extend(more)
+            addItem = lambda self, item: self.items.append(item)
+            size = lambda self: len(self.items)
+            getListItem = lambda self, n: self.items[n]
+            getSelectedPosition = lambda self: self.at
+            getSelectedItem = lambda self: self.items[self.at]
+            selectItem = lambda self, n: setattr(self, 'at', n)
+            setHeight = lambda self, h: None
+
+        class Base:
+            def __init__(self, *args):
+                self.controls, self.props, self.focused, self.closed = {}, {}, 0, False
+                case.page = self
+            getControl = lambda self, n: self.controls.setdefault(n, List())
+            setProperty = lambda self, k, v: self.props.__setitem__(k, v)
+            getProperty = lambda self, k: self.props.get(k, '')
+            clearProperty = lambda self, k: self.props.pop(k, None)
+            setFocusId = lambda self, n: setattr(self, 'focused', n)
+            getFocusId = lambda self: self.focused
+            close = lambda self: setattr(self, 'closed', True)
+
+            def doModal(self):
+                self.onInit()
+                case.inside()
+
+        class Monitor:
+            waitForAbort = lambda self, seconds=0: threading.Event().wait(.01)
+            abortRequested = lambda self: False
+        self.kodi = FakeKodi()
+        xbmc = types.SimpleNamespace(executeJSONRPC=self.kodi.executeJSONRPC, log=lambda *a: None, LOGWARNING=2, LOGINFO=1, Monitor=Monitor)
+        gui = types.SimpleNamespace(WindowXML=Base, ListItem=Item, Dialog=lambda: types.SimpleNamespace(input=lambda *a: query), Window=lambda n: None)
+        addon = types.SimpleNamespace(Addon=lambda i: types.SimpleNamespace(getAddonInfo=lambda k: ''))
+        real = data.available
+        with mock.patch.dict(sys.modules, {'xbmc': xbmc, 'xbmcgui': gui, 'xbmcaddon': addon}), mock.patch.object(script.data, 'system_from_kodi', return_value=SYSTEM_IDS), \
+                mock.patch.object(script.data, 'available', side_effect=lambda kodi, have: (read() if read else None, real(kodi, have))[1]), \
+                mock.patch.object(script, 'there', side_effect=lambda a: self.fail('the web in a test')):
+            script.show(mode)
+
+    def names(self):
+        return [i.label for i in self.page.getControl(9300).items]
+
+    def until(self, test):
+        end = time.time() + 5
+        while not test():
+            self.assertLess(time.time(), end)
+            time.sleep(.005)
+
+    def test_a_repository_that_takes_a_minute(self):
+        go = threading.Event()
+
+        def inside():
+            page = self.page
+            self.assertEqual(self.names(), ['TMDb Helper', 'TMDb TV Shows'])          # the installed ones are there at once
+            self.assertEqual((page.focused, page.props.get('al.wait'), page.props['al.empty.button']), (9300, 'true', ''))
+            go.set()
+            self.until(lambda: 'al.wait' not in page.props)
+            self.assertEqual(page.props['al.results'], '2 RESULTS')
+        self.inside = inside
+        self.open('tmdb', lambda: go.wait(60))
+
+        go.clear()
+
+        def waiting():
+            page = self.page
+            self.assertEqual((self.names(), page.props.get('al.wait'), page.props['al.empty'], page.props['al.empty.button']), ([], 'true', '', ''))      # the circle, not Nothing found
+            go.set()
+            self.until(self.names)
+            self.until(lambda: page.focused == 9300)
+            self.assertEqual((self.names(), page.props['al.empty.button']), (['YouTube'], ''))
+        self.inside = waiting
+        self.open('youtube', lambda: go.wait(60))
+
+    def test_nothing_found_and_a_repository_that_fails(self):
+        def inside():
+            self.until(lambda: 'al.wait' not in self.page.props)
+            self.said = [self.page.props[k] for k in ('al.empty', 'al.empty.line', 'al.empty.button')]
+        self.inside = inside
+        self.open('zzz')
+        self.assertEqual(self.said, ['Nothing found for \u201czzz\u201d', 'Check the spelling or try a shorter word.', 'Search again'])
+
+        def broken():
+            raise OSError
+        self.open('zzz', broken)
+        self.assertEqual(self.said[1:], ['Your repositories could not be read. Try again.', 'Search again'])
+        self.open('tmdb', broken)
+        self.assertEqual((self.names(), self.said), (['TMDb Helper', 'TMDb TV Shows'], ['', '', '']))
+
+    def test_back_during_the_wait_ends_the_search(self):
+        go = threading.Event()
+
+        def inside():
+            self.page.onAction(types.SimpleNamespace(getId=lambda: 92))
+            self.assertTrue(self.page.closed)
+            go.set()
+            self.until(lambda: not [t for t in threading.enumerate() if t.name == 'kodi-windows-addon-search'])
+        self.inside = inside
+        self.open('youtube', lambda: go.wait(60))
+        self.assertEqual(self.names(), [])                              # what came after is not put on a page that is gone
+
+    def finder(self, count, exists, near=lambda: 0):
+        painted, finder = [], None
+        offered = [{'id': 'a%d' % n, 'pictures': ['one%d' % n, 'two%d' % n]} for n in range(count)]
+
+        def wait(seconds):
+            finder.stop()                                               # nothing left on the screen: the test ends here
+            return True
+        finder = script.Finder(lambda: offered, lambda found, failed: None, lambda row, address: painted.append((row, address)), near, 2, {}, wait, exists)
+        finder.run()
+        return painted
+
+    def test_pictures_only_for_the_rows_on_the_screen(self):
+        asked = []
+        painted = self.finder(100, lambda a: asked.append(a) or a.startswith('two'), lambda: 42)
+        self.assertEqual({row for row, _ in painted}, set(range(42 - script.NEAR, 42 + script.NEAR + 1)))
+        self.assertEqual(painted[0], (42, 'two40'))
+        self.assertEqual(len(asked), 2 * len(painted))
+
+        def offline(address):
+            raise OSError
+        self.assertEqual(self.finder(3, offline), [])                   # the puzzle piece stays
+
+    def test_the_page_never_shows_an_empty_button(self):
+        for ident in ('9210', '9310'):
+            group = next(g for g in ET.fromstring(ui.page().split('\n', 2)[2]).iter('control') if g.get('type') == 'group' and any(c.get('id') == ident for c in g.findall('control')))
+            self.assertIn('!String.IsEmpty(Window().Property(al.empty.button))', group.findtext('visible'))
+        self.assertEqual(ui.page().count('ring.png'), 2)
 
 
 class Wiring(unittest.TestCase):
