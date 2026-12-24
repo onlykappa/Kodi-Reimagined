@@ -92,18 +92,23 @@ jobs:
           # the sound in a playlist of its own, and an ad that has it in both (as AWSN's ads do)
           part picture 10 null 440 100 256 4096 '-map 0:v'
           part sound 10 null 440 100 256 4096 '-map 1:a'
+          # an ad with a new picture and a track of notes; its sound stays on the old track (AWSN, 2026-12-24)
+          head -c 60 /dev/zero | tr '\0' x > note.bin
+          part notes 60 negate 880 5000 512 4200 '-f data -i note.bin -map 0:v -map 2 -c:d copy'
+          part tone 60 null 880 5000 256 4096 '-map 1:a'
           python3 - <<'EOF'
           from pathlib import Path
           lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:3', '#EXT-X-MEDIA-SEQUENCE:0']
-          for playlist, show in (('channel', 'show'), ('picture', 'picture'), ('sound', 'sound')):
+          for playlist, show, ad in (('channel', 'show', 'ad'), ('picture', 'picture', 'ad'), ('sound', 'sound', 'ad'), ('picture2', 'picture', 'notes'), ('sound2', 'sound', 'tone')):
               out = list(lines)
-              for name in (show, 'ad'):
+              for name in (show, ad):
                   for path in sorted(Path('clips/ad').glob(name + '[0-9]*.ts')):
                       out += ['#EXTINF:2.0,', path.name]
                   out += ['#EXT-X-DISCONTINUITY'] if name == show else ['#EXT-X-ENDLIST', '']
               Path('clips/ad/%s.m3u8' % playlist).write_text('\n'.join(out))
-          Path('clips/ad/two.m3u8').write_text('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Sound",DEFAULT=YES,URI="sound.m3u8"\n'
-                                               '#EXT-X-STREAM-INF:BANDWIDTH=4000000,AUDIO="sound"\npicture.m3u8\n')
+          for name, end in (('two', ''), ('notes', '2')):
+              Path('clips/ad/%s.m3u8' % name).write_text('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Sound",DEFAULT=YES,URI="sound%s.m3u8"\n'
+                                                         '#EXT-X-STREAM-INF:BANDWIDTH=4000000,AUDIO="sound"\npicture%s.m3u8\n' % (end, end))
           EOF
           ls -l clips clips/ad | head -20
       - name: Emulator
