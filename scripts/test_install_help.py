@@ -28,8 +28,12 @@ class Env:
 
     def __init__(self, folder, answers=(), offered=(), urls=None, results=()):
         self.folder, self.answers, self.shown, self.done = folder, list(answers), [], []
-        self.have, self.repo = set(), {i: 'repository.mine' for i in offered}
+        self.have, self.repo = {}, {i: 'repository.mine' for i in offered}
         self.urls, self.results, self.picked = urls or {}, list(results), None
+        self.turned, self.lost, self.wants = [], 0, ()
+
+    def about(self, path, info):
+        pass
 
     def ask(self, spec):
         self.shown.append(spec['title'])
@@ -39,10 +43,19 @@ class Env:
         self.shown.append(spec['step'])
 
     def installed(self):
-        return set(self.have)
+        return dict(self.have)
 
-    def offered(self, ids):
-        return {i: r for i, r in self.repo.items() if i in ids}
+    def offered(self, needs):
+        return {i: self.repo[i] for i, _ in needs if i in self.repo}
+
+    def enable(self, ident, on):
+        self.turned.append((ident, on))
+
+    def stopped(self):
+        return False
+
+    def again(self):
+        pass
 
     def name_of(self, ident):
         return ident
@@ -54,7 +67,10 @@ class Env:
         return self.urls.get(part)
 
     def download(self, url, part, minimum):
-        return make(self.folder, part)
+        if self.lost:
+            self.lost -= 1
+            raise OSError('gone')
+        return url and make(self.folder, part, self.wants) if url != 'bad' else None
 
     def pick_zip(self):
         return self.picked
@@ -63,7 +79,7 @@ class Env:
         ok = self.results.pop(0) if self.results else True
         if ok:
             self.done.append(info['id'])
-            self.have.add(info['id'])
+            self.have[info['id']] = (info['version'], True)
         return ok, ''
 
     def free_bytes(self):
@@ -117,8 +133,9 @@ class Flow(unittest.TestCase):
 
     def test_the_wrong_file(self):
         env = Env(self.tmp, answers=[0, 0])
-        env.picked = make(self.tmp, 'repository.other')
-        self.assertEqual((self.go(env), env.done), (helper.ANOTHER, []))
+        env.picked = make(self.tmp, 'repository.other')      # the file list opens again each time it is wrong
+        self.assertEqual((self.go(env), env.done), (helper.CLOSED, []))
+        self.assertEqual(env.shown.count('This file cannot be used'), 2)
 
     def test_parts_from_your_own_repositories_are_not_asked_about(self):
         env = Env(self.tmp, answers=[1], offered=['repository.v'])
@@ -147,15 +164,100 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.go(Env(self.tmp, answers=[0])), helper.ANOTHER)
 
 
+class Parts(unittest.TestCase):
+    setUp = Flow.setUp
+    go = Flow.go
+
+    def test_a_connection_lost_while_fetching_offers_try_again(self):
+        env = Env(self.tmp, answers=[0, 0, 1], urls={'repository.v': 'https://x'})
+        env.lost, env.reachable = 1, lambda: False
+        self.assertEqual(self.go(env), helper.INSTALLED)
+        self.assertIn('No internet connection', env.shown)
+
+    def test_a_fetched_file_that_is_wrong_is_not_called_the_persons_file(self):
+        env = Env(self.tmp, answers=[0, 1], urls={'repository.v': 'bad'})
+        self.assertEqual(self.go(env), helper.CLOSED)
+        self.assertEqual(env.shown[-1], 'plugin.video.v did not install')
+
+    def test_a_part_of_a_part(self):
+        env = Env(self.tmp, answers=[0], urls={'repository.v': 'https://x'})
+        env.wants = [('script.deeper', '')]
+        self.assertEqual((self.go(env), env.done), (helper.CLOSED, []))
+
+    def test_an_older_part_counts_as_missing(self):
+        self.zip = make(self.tmp, 'plugin.video.o', [('script.a', '2.0')])
+        env = Env(self.tmp, offered=['script.a'])
+        env.have['script.a'] = ('1.0', True)
+        self.assertEqual((self.go(env), env.done), (helper.CLOSED, []))
+
+    def test_a_part_that_is_off_is_turned_on_and_back_off_if_nothing_came_of_it(self):
+        self.zip = make(self.tmp, 'plugin.video.o', [('script.a', '1.0')])
+        env = Env(self.tmp, answers=[1])
+        env.have['script.a'] = ('1.0', False)
+        self.assertEqual((self.go(env), env.turned), (helper.INSTALLED, [('script.a', True)]))
+        env = Env(self.tmp, answers=[1], results=[False, False])
+        env.have['script.a'] = ('1.0', False)
+        self.assertEqual((self.go(env), env.turned), (helper.CLOSED, [('script.a', True), ('script.a', False)]))
+
+    def test_install_again_after_stop(self):
+        env = Env(self.tmp, answers=[0, 1], offered=['repository.v'], results=[None, True])
+        self.assertEqual(self.go(env), helper.INSTALLED)
+
+    def test_a_huge_zip_is_refused_before_it_is_read(self):
+        import install_fetch
+        self.addCleanup(setattr, install_fetch, 'UNPACKED', install_fetch.UNPACKED)
+        install_fetch.UNPACKED = 1
+        env = Env(self.tmp, answers=[1])
+        self.assertEqual((self.go(env), env.done), (helper.CLOSED, []))
+
+
+class Route(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addons = os.path.join(tmp.name, 'addons')
+        os.makedirs(self.addons)
+        self.root = tmp.name
+        self.zip = make(tmp.name, 'a.b')
+
+    def go(self, seen=True, cancelled=False):
+        return helper.install_zip(self.addons, self.zip, zip_install.inspect(self.zip), zip_install, lambda: None, lambda c, s, x=None: c(),
+                                  lambda: {'a.b'} if seen else set(), lambda p: None, lambda i: None, lambda: cancelled, lambda w: None)
+
+    def test_in_completely_or_not_at_all(self):
+        self.assertEqual(self.go(seen=False), (False, ''))
+        self.assertEqual(os.listdir(self.addons), [])
+        self.assertEqual(self.go(cancelled=True), (None, ''))
+        self.assertEqual(self.go(), (True, ''))
+        self.assertEqual(os.listdir(self.addons), ['a.b'])
+
+    def test_an_installed_one_stays_as_it_was(self):
+        os.makedirs(os.path.join(self.addons, 'a.b'))
+        Path(self.addons, 'a.b', 'old.txt').write_text('old')
+        self.assertEqual(self.go(seen=False), (False, ''))
+        self.assertEqual(os.listdir(os.path.join(self.addons, 'a.b')), ['old.txt'])
+
+
+class Picture(unittest.TestCase):
+    def test_the_add_ons_own_icon(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = make(folder, 'a.b')
+            self.assertEqual(helper.picture(path, 'a.b', folder), '')
+            with zipfile.ZipFile(path, 'a') as z:
+                z.writestr('a.b/icon.png', b'x')
+            self.assertEqual(os.path.basename(helper.picture(path, 'a.b', folder)), 'icon.png')
+
+
 class Repositories(unittest.TestCase):
     def test_reads_kodis_database(self):
         with tempfile.TemporaryDirectory() as folder:
             base = sqlite3.connect(os.path.join(folder, 'Addons33.db'))
-            base.executescript('create table addons(id integer, addonID text); create table repo(id integer, addonID text); create table addonlinkrepo(idRepo integer, idAddon integer);'
-                               "insert into addons values(1,'script.a'); insert into repo values(7,'repository.r'); insert into addonlinkrepo values(7,1);")
+            base.executescript('create table addons(id integer, addonID text, version text); create table repo(id integer, addonID text); create table addonlinkrepo(idRepo integer, idAddon integer);'
+                               "insert into addons values(1,'script.a','2.0'); insert into repo values(7,'repository.r'); insert into addonlinkrepo values(7,1);")
             base.commit()
             base.close()
-            self.assertEqual(helper.from_repositories(folder, ['script.a', 'script.b']), {'script.a': 'repository.r'})
+            self.assertEqual(helper.from_repositories(folder, [('script.a', '1.0'), ('script.b', '')]), {'script.a': 'repository.r'})
+            self.assertEqual(helper.from_repositories(folder, [('script.a', '3.0')]), {})
             self.assertEqual(helper.from_repositories(folder, []), {})
 
 
@@ -201,7 +303,7 @@ class OldAddon(unittest.TestCase):
                 raise OSError('held')
             shutil.copytree(a, b)
 
-        helper.keeping_the_old(self.addons, 'a.b', self.broken, self.log.append, copytree=copy)
+        self.assertEqual(helper.keeping_the_old(self.addons, 'a.b', self.broken, self.log.append, copytree=copy), (helper.KEPT, ''))
         kept = next(n for n in os.listdir(self.root) if n.startswith('kr-old-'))
         self.assertEqual(os.listdir(os.path.join(self.root, kept, 'a.b')), ['old.txt'])
         self.assertIn(kept, self.log[0])

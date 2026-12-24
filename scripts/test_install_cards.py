@@ -44,12 +44,31 @@ class Versions(unittest.TestCase):
         self.assertIn('another version', cards.other_kodi('a')['body'])
 
 
+class Layout(unittest.TestCase):
+    def test_only_as_high_as_what_it_shows(self):
+        low = install_card.layout(cards.done('a', [], True))[0]
+        high = install_card.layout(cards.needs('a', [('a Repository', 'github.com/x')], [('h', 'r')], ['p']))[0]
+        self.assertLess(low, 500)
+        self.assertLess(low, high)
+        self.assertLess(high, 1080)
+
+    def test_order_on_the_card(self):
+        height, top = install_card.layout(cards.working(1, ['b', 'a']))
+        self.assertLess(top[install_card.STEP], top[install_card.TITLE])
+        height, top = install_card.layout(cards.needs('a', [('a Repository', 'github.com/x')], [], ['p']))
+        self.assertLess(top[install_card.BUTTONS], top[install_card.FOOT])
+        self.assertLess(top[install_card.ROW], top[install_card.HEADER])
+        self.assertLess(top[install_card.HEADER], top[install_card.ROW + 1])
+
+
 class Page(unittest.TestCase):
     def test_the_page_reads_what_the_card_sets(self):
         text = installcard.page()
         ET.fromstring(text.split('\n', 1)[1])
         for key in install_card.properties(cards.working(2, ['b', 'a'])):
             self.assertIn('Property(ic.%s)' % key, text, key)
+        for ident in install_card.layout(cards.working(2, ['b', 'a']))[1]:
+            self.assertIn('id="%d"' % ident, text)
 
     def test_three_buttons_with_their_own_ids(self):
         root = ET.fromstring(installcard.page().split('\n', 1)[1])

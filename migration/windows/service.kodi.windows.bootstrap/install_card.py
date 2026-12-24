@@ -2,16 +2,84 @@
 NAME = 'IOSInstallCard.xml'
 LEFT, RIGHT, ONE = 9201, 9202, 9203
 BACK_ACTIONS = (9, 10, 92)
+CARD, TILE, STEP, TITLE, BODY, BAR, HEADER, BUTTONS, FOOT, ROW = 9300, 9310, 9311, 9312, 9313, 9314, 9315, 9316, 9317, 9320
+CARD_W, PAD = 1144, 52
+X, IN = (1920 - CARD_W) // 2, CARD_W - 2 * PAD
+# The tile at the top: an add-on's own picture ('addon'), or one of these: (glyph, its colour, the tile's).
+AMBER = ('FFFF9F0A', '33FF9F0A')
+PLAIN = ('FFC7C7CC', 'FF2C2C2E')
+TILES = {'ok': ('check', 'FF30D158', '2E30D158'), 'wifi': ('wifi',) + AMBER, 'drive': ('drive',) + AMBER, 'boxoff': ('boxoff',) + PLAIN,
+         'screen': ('screen',) + PLAIN, 'filex': ('filex',) + AMBER, 'lock': ('lock',) + AMBER, 'stop': ('stop',) + PLAIN, 'warn': ('warn',) + AMBER}
+
+
+def lines(text, width):
+    """How many lines a centred text takes, at `width` characters a line (a safe count: words are not split)."""
+    count, used = 0, 0
+    for word in text.split():
+        if used and used + 1 + len(word) <= width:
+            used += 1 + len(word)
+        else:
+            count, used = count + 1, len(word)
+    return count
+
+
+def part_icon(row):
+    name, _line, tag, mark = row
+    if mark or not name:
+        return ''
+    if tag == 'Installed':
+        return 'check'
+    return 'box' if 'repository' in name.lower() else 'plug'
+
+
+def layout(spec):
+    """(card height, {control id: top}) from the card's own top: only as high as what it shows. Sizes are the board's times two."""
+    top, y = {}, PAD
+
+    def place(ident, height, before=0):
+        nonlocal y
+        y += before
+        top[ident] = y
+        y += height
+
+    place(TILE, 120)
+    y += 24
+    if spec.get('step'):
+        place(STEP, 34)
+        y += 8
+    place(TITLE, 56 * lines(spec['title'], 44))
+    if spec['body']:
+        place(BODY, 40 * lines(spec['body'], 74), 12)
+    if spec.get('step'):
+        place(BAR, 16, 28)
+    y += 28 if spec['rows'] else 12
+    header = False
+    for i, row in enumerate(spec['rows']):
+        if row[3]:
+            place(ROW + i, 60)
+            continue
+        if row[2] == 'Installed' and not header:
+            header = True
+            place(HEADER, 32, 8)
+            y += 12
+        place(ROW + i, 108)
+        y += 12
+    place(BUTTONS, 104, 16)
+    if spec['foot']:
+        place(FOOT, 36 * lines(spec['foot'], 86), 24)
+    return y + 44, top
 
 
 def properties(spec):
     """The window properties of a card: every one the page reads, empty ones too, so a second card leaves nothing of the first."""
     out = {'title': spec['title'], 'body': spec['body'], 'foot': spec['foot'], 'step': spec.get('step', ''), 'pct': str(spec.get('pct', '')),
-           'n': str(len(spec['rows'])), 'b1': spec['buttons'][0], 'b2': spec['buttons'][1] if len(spec['buttons']) > 1 else ''}
+           'tile': spec.get('tile', 'addon'), 'letter': spec.get('letter', ''), 'picture': spec.get('picture', ''),
+           'have': 'yes' if any(r[2] == 'Installed' and not r[3] for r in spec['rows']) else '', 'b1': spec['buttons'][0], 'b2': spec['buttons'][1] if len(spec['buttons']) > 1 else ''}
     for i in range(4):
         row = spec['rows'][i] if i < len(spec['rows']) else ('', '', '', '')
         for key, value in zip(('name', 'line', 'tag', 'mark'), row):
             out['r%d.%s' % (i, key)] = value
+        out['r%d.icon' % i] = part_icon(row)
     return out
 
 
@@ -50,8 +118,21 @@ def window(xbmc, xbmcgui, addon_path):
             self.spec = spec
             for key, value in properties(spec).items():
                 self.setProperty('ic.%s' % key, value)
-            xbmc.sleep(100)                     # a button appears a frame after its property is set; focused before that, nothing is chosen
-            self.setFocusId(focus_of(spec))
+            height, tops = layout(spec)
+            card = self.getControl(CARD)
+            start = (1080 - height) // 2
+            card.setPosition(X, start)
+            card.setHeight(height)
+            for ident, top in tops.items():
+                self.getControl(ident).setPosition(X + PAD + (8 if ident in (BAR, HEADER) else 0), start + top)
+            for _ in range(10):                 # a button appears a frame or more after its property is set (the first card after a start is slowest)
+                xbmc.sleep(100)
+                self.setFocusId(focus_of(spec))
+                try:
+                    if self.getFocusId() == focus_of(spec):
+                        break
+                except RuntimeError:            # nothing has the focus yet
+                    pass
 
         def onClick(self, control):
             if control in (LEFT, RIGHT, ONE):

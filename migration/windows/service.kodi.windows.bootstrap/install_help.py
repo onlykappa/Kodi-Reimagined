@@ -9,9 +9,12 @@ import tempfile
 import zipfile
 
 import install_cards as cards
+import install_fetch
 import install_reason as why
 
 INSTALLED, CLOSED, ANOTHER, STOPPED = 'installed', 'closed', 'another', 'stopped'
+KEPT = 'kept'                     # an install failed and the earlier copy could not be put back: it is kept on disk
+DEP_WAIT = 180                    # seconds each part from a repository may take
 BUILT_IN = ('xbmc.', 'kodi.')
 
 
@@ -30,21 +33,24 @@ def newer(asked, have):
     return bool(asked and have) and number(asked) > number(have)
 
 
-def from_repositories(database_folder, ids):
-    """{id: repository id} for those of `ids` that a repository the person has offers (Kodi's own add-on database, read only)."""
+def from_repositories(database_folder, needs):
+    """{id: repository id} for those of `needs` [(id, minimum version)] that a repository the person has offers in a new enough version (Kodi's own add-on database,
+    read only)."""
+    minimum = dict(needs)
+    ids = list(minimum)
     found = sorted(glob.glob(os.path.join(database_folder, 'Addons*.db')))
     if not found or not ids:
         return {}
     try:
         base = sqlite3.connect(found[-1])
         try:
-            rows = base.execute('select a.addonID, r.addonID from addons a join addonlinkrepo l on l.idAddon = a.id join repo r on r.id = l.idRepo '
+            rows = base.execute('select a.addonID, r.addonID, a.version from addons a join addonlinkrepo l on l.idAddon = a.id join repo r on r.id = l.idRepo '
                                 'where a.addonID in (%s)' % ','.join('?' * len(ids)), list(ids)).fetchall()
         finally:
             base.close()
     except sqlite3.Error:
         return {}
-    return dict(rows)
+    return {ident: repository for ident, repository, version in rows if install_fetch.meets(version or '', minimum[ident])}
 
 
 def shown_name(env, ident, asking=''):
@@ -54,129 +60,255 @@ def shown_name(env, ident, asking=''):
     return env.name_of(ident)
 
 
+def lacking_of(needs, have):
+    """Those of `needs` [(id, minimum version)] that are not there or are older than asked. have: {id: (version, enabled)}."""
+    return [(i, v) for i, v in needs if not i.startswith(BUILT_IN) and (i not in have or not install_fetch.meets(have[i][0], v))]
+
+
+def short_of(env, needs):
+    """What a fetched or chosen part itself needs that nothing can give: (id, True when an older one is there), else None. One level, no further."""
+    have = env.installed()
+    lacking = lacking_of(needs, have)
+    offered = env.offered(lacking)
+    for ident, _version in lacking:
+        if ident in have or ident not in offered:
+            return ident, ident in have
+    return None
+
+
 def flow(env, path, inspect):
-    """One press on a zip. env: the stand-in below lists what it must do. Returns INSTALLED, STOPPED, CLOSED, or ANOTHER (choose a different file)."""
-    info = inspect(path)
+    """One press on a zip. env: the stand-in in the tests lists what it must do. Returns INSTALLED, STOPPED, CLOSED, or ANOTHER (choose a different file)."""
+    def check(file):      # a zip that would unpack to something huge is refused before anything reads it
+        return inspect(file) if install_fetch.reasonable(file) else {'ok': False}
+
+    info = check(path)
     if not info.get('ok'):
         return ANOTHER if env.ask(cards.damaged()) == 0 else CLOSED
     name = info['name']
+    env.about(path, info)                           # its picture stands at the top of the cards
     data, needs = requirements(path, info['folder'])
     for ident, version in needs:
         if ident == 'xbmc.python' and newer(version, env.python_version()):
             env.ask(cards.other_kodi(name, asked=version, have=env.python_version()))
             return CLOSED
     have = env.installed()
-    lacking = [(i, v) for i, v in needs if not i.startswith(BUILT_IN) and i not in have]
-    offered = env.offered([i for i, _ in lacking])
+    lacking = lacking_of(needs, have)
+    asleep = [i for i, v in needs if i in have and not have[i][1] and (i, v) not in lacking]      # there, but turned off
+    offered = env.offered(lacking)
+    for ident, _version in lacking:
+        if ident in have and ident in offered:      # Kodi will not replace an installed add-on on request
+            env.ask(cards.too_old(name, shown_name(env, ident, name)))
+            return CLOSED
     automatic = [(i, env.name_of(offered[i])) for i, _ in lacking if i in offered]
     new = [(i, v) for i, v in lacking if i not in offered]
-    added = []
+    added, urls, site = [], {}, None
     if new:
         site = why.proven_site(data)
-        urls = {}
         if site:
-            try:
-                urls = {i: env.locate(site[0], i, v) for i, v in new}
-            except OSError:
-                if env.ask(cards.no_internet(name)) == 0:
-                    return flow(env, path, inspect)
-                return CLOSED
-        if all(urls.get(i) for i, _ in new):
-            present = [shown_name(env, i) for i, _ in needs if i in have and not i.startswith(BUILT_IN)]
-            if env.ask(cards.needs(name, [(shown_name(env, i, name), site[1]) for i, _ in new], [(shown_name(env, i), r) for i, r in automatic], present)) != 0:
-                return CLOSED
-            names = [shown_name(env, i, name) for i, _ in new] + [name]
-            for step, (ident, version) in enumerate(new, 1):
-                env.progress(cards.working(step, names))
-                part = env.download(urls[ident], ident, version)
-                if part is None:
-                    env.ask(cards.damaged(name, added))
-                    return CLOSED
-                outcome = _put(env, part, inspect(part), name, added)
-                if outcome:
-                    return outcome
-                added.append(shown_name(env, ident, name))
-            env.progress(cards.working(len(names), names))
-        else:
-            ident, version = new[0]
-            if env.ask(cards.not_found(name, shown_name(env, ident, name), site[1] if site else '')) != 0:
-                return CLOSED
-            chosen = env.pick_zip()
-            if not chosen:
-                return CLOSED
-            part = inspect(chosen)
-            if not part.get('ok') or part.get('id') != ident:
-                return ANOTHER if env.ask(cards.damaged(name)) == 0 else CLOSED
-            outcome = _put(env, chosen, part, name, added)
+            while True:
+                try:
+                    urls = {i: env.locate(site[0], i, v) for i, v in new}
+                    break
+                except OSError:
+                    if env.ask(cards.no_internet(name)) != 0:
+                        return CLOSED
+        if not all(urls.get(i) for i, _ in new):
+            return _by_hand(env, path, inspect, check, name, new[0], site)
+        present = [shown_name(env, i) for i, v in needs if i in have and (i, v) not in lacking and not i.startswith(BUILT_IN)]
+        if env.ask(cards.needs(name, [(shown_name(env, i, name), site[1]) for i, _ in new], [(shown_name(env, i), r) for i, r in automatic], present)) != 0:
+            return CLOSED
+
+    outcome, done = None, False
+    for ident in asleep:
+        env.enable(ident, True)
+    try:
+        names = [shown_name(env, i, name) for i, _ in new] + [name]
+        for step, (ident, version) in enumerate(new, 1):
+            env.progress(cards.working(step, names))
+            outcome, part = _fetch(env, check, urls[ident], ident, version, name, added)
+            if not outcome:
+                short = short_of(env, requirements(part, check(part)['folder'])[1])
+                if short:
+                    env.ask(cards.also_needs(name, shown_name(env, short[0]), added, short[1]))
+                    outcome = CLOSED
+                else:
+                    outcome = _put(env, part, check(part), name, added)
             if outcome:
                 return outcome
-            return flow(env, path, inspect)          # the first install carries on by itself
-    elif lacking:
-        env.progress(cards.working(1, [name]))
-    outcome = _put(env, path, info, name, added)
-    if outcome:
-        return outcome
-    if added or automatic:
-        if env.ask(cards.done(name, added + [shown_name(env, i) for i, _ in automatic], env.can_open(info))) == 0 and env.can_open(info):
+            added.append(shown_name(env, ident, name))
+        if new or lacking:
+            env.progress(cards.working(len(names), names))
+        outcome = _put(env, path, info, name, added)
+        if outcome:
+            return outcome
+        done = True
+    finally:
+        if not done and not added:      # "Nothing was changed" stays true
+            for ident in asleep:
+                env.enable(ident, False)
+    extra = added + [shown_name(env, i) for i, _ in automatic] + [shown_name(env, i) for i in asleep]
+    if extra:
+        if env.ask(cards.done(name, extra, env.can_open(info))) == 0 and env.can_open(info):
             env.open(info['id'])
     else:
         env.installed_note(info)
     return INSTALLED
 
 
+def _fetch(env, check, url, ident, version, name, added):
+    """(None, path) once the part is here; else (how it ended, None), after its card."""
+    while True:
+        try:
+            part = env.download(url, ident, version)
+            lost = False
+        except OSError:
+            part, lost = None, True
+        if env.stopped():
+            if env.ask(cards.stopped(name, added)) != 0:
+                return STOPPED, None
+            env.again()
+            continue
+        if part:
+            return None, part
+        kind = why.download_reason(env.free_bytes(), env.reachable()) if lost else why.OTHER
+        if kind == why.NO_SPACE:
+            spec = cards.no_space(name, why.DISK_FLOOR // 2 ** 20, env.free_bytes() // 2 ** 20, env.drive(), added)
+        elif kind == why.NO_NET:
+            spec = cards.no_internet(name, added)
+        else:                           # it came, and it is not what it should be
+            spec = cards.failed(name, added)
+        if env.ask(spec) != 0:
+            return CLOSED, None
+
+
+def _by_hand(env, path, inspect, check, name, need, site):
+    """Screen 5: the part cannot be found, so the person chooses its file; then the first install carries on."""
+    ident, version = need
+    if env.ask(cards.not_found(name, shown_name(env, ident, name), site[1] if site else '')) != 0:
+        return CLOSED
+    while True:
+        chosen = env.pick_zip()
+        if not chosen:
+            return CLOSED
+        part = check(chosen)
+        if part.get('ok') and part.get('id') == ident and install_fetch.meets(part.get('version', ''), version):
+            break
+        if env.ask(cards.damaged(name)) != 0:
+            return CLOSED
+    short = short_of(env, requirements(chosen, part['folder'])[1])
+    if short:
+        env.ask(cards.also_needs(name, shown_name(env, short[0]), (), short[1]))
+        return CLOSED
+    return _put(env, chosen, part, name, []) or flow(env, path, inspect)
+
+
 def _put(env, path, info, name, added):
     """Install one zip, with one retry by itself. None when it is in; else how it ended, after its card."""
-    for _ in (1, 2):
-        ok, _reason = env.install(path, info)
-        if ok:
-            return None
+    while True:
+        for _ in (1, 2):
+            ok, _reason = env.install(path, info)
+            if ok is True:
+                return None
+            if ok == KEPT or ok is None:
+                break
+        if ok == KEPT:
+            env.ask(cards.earlier_kept(name))
+            return CLOSED
         if ok is None:
-            env.ask(cards.stopped(name, added))
-            return STOPPED
-    kind = why.download_reason(env.free_bytes(), env.reachable())
-    if kind == why.NO_SPACE:
-        spec = cards.no_space(name, why.DISK_FLOOR // 2 ** 20, env.free_bytes() // 2 ** 20, env.drive(), added)
-    elif kind == why.NO_NET:
-        spec = cards.no_internet(name, added)
-    else:
-        spec = cards.failed(name, added)
-    if env.ask(spec) == 0:
-        return _put(env, path, info, name, added)
-    return CLOSED
+            if env.ask(cards.stopped(name, added)) != 0:
+                return STOPPED
+            env.again()
+            continue
+        kind = why.download_reason(env.free_bytes(), env.reachable())
+        if kind == why.NO_SPACE:
+            spec = cards.no_space(name, why.DISK_FLOOR // 2 ** 20, env.free_bytes() // 2 ** 20, env.drive(), added)
+        elif kind == why.NO_NET:
+            spec = cards.no_internet(name, added)
+        else:
+            spec = cards.failed(name, added)
+        if env.ask(spec) != 0:
+            return CLOSED
+
+
+def picture(path, folder, into):
+    """The zip's own icon, written to `into`; '' when it has none."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            root = why.parsed(z.read('%s/addon.xml' % folder))
+            named = root.findtext('.//assets/icon') if root is not None else ''
+            for entry in ((named or '').strip(), 'icon.png'):
+                member = '%s/%s' % (folder, entry)
+                if entry and member in z.namelist() and z.getinfo(member).file_size <= 4 * 2 ** 20:
+                    target = os.path.join(into, 'icon' + os.path.splitext(entry)[1].lower())
+                    with open(target, 'wb') as out:
+                        out.write(z.read(member))
+                    return target
+    except (OSError, KeyError, zipfile.BadZipFile):
+        pass
+    return ''
 
 
 def keeping_the_old(addons, folder, install, log, rmtree=shutil.rmtree, copytree=shutil.copytree):
-    """Run install() for a zip. When the add-on was installed already and the install does not succeed, it is put back as it was: the shared route writes over it
-    and removes the folder on failure. The copy stays on disk, and its path is logged, when it cannot be put back."""
+    """Run install() for a zip, so that a failure or Stop leaves the add-ons folder as it was: a new add-on's folder goes, an installed one is put back from a copy
+    made first. When it cannot be put back the copy stays on disk, its path is logged and the answer is (KEPT, '')."""
     target = os.path.join(addons, folder)
-    if not os.path.isdir(target):
-        return install()
-    spare = tempfile.mkdtemp(prefix='kr-old-', dir=os.path.dirname(os.path.normpath(addons)))
-    old = os.path.join(spare, folder)
-    copytree(target, old)
-    done = False
+    had = os.path.isdir(target)
+    spare = old = None
+    if had:
+        spare = tempfile.mkdtemp(prefix='kr-old-', dir=os.path.dirname(os.path.normpath(addons)))
+        old = os.path.join(spare, folder)
+        copytree(target, old)
+    result = (False, '')
     try:
         result = install()
-        done = bool(result[0])
-        return result
-    finally:
-        if not done:
-            try:
-                if os.path.isdir(target):
-                    rmtree(target)
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        log('the zip could not be installed: %s' % type(error).__name__)
+    if not result[0]:
+        try:
+            if os.path.isdir(target):
+                rmtree(target)
+            if had:
                 copytree(old, target)
-                done = True
-            except OSError:
+        except OSError:
+            if had:
                 log('the old copy of %s could not be put back; it is kept in %s' % (folder, old))
-        if done:
-            shutil.rmtree(spare, ignore_errors=True)
+                return KEPT, ''
+            log('the unfinished folder of %s could not be removed' % folder)
+    if spare:
+        shutil.rmtree(spare, ignore_errors=True)
+    return result
+
+
+def install_zip(addons, path, info, zip_install, refresh, wait, installed, add_part, enable, cancelled, log):
+    """One zip into Kodi: there completely or not at all. (True, ''), (None, '') when stopped, (False, ''), or (KEPT, '').
+    zip_install: the shared module; wait(condition, seconds, cancelled): the shared wait; installed(): the installed ids."""
+    def work():
+        if cancelled():
+            return None, ''
+        install_fetch.unpack_whole(path, info['folder'], addons, zip_install.unpack)
+        refresh()
+        if not wait(lambda: info['id'] in installed(), 15):
+            return False, ''
+        for part in zip_install.missing(info['requires'], installed()):
+            add_part(part)
+            if not wait(lambda: part in installed(), DEP_WAIT, cancelled):
+                return (None if cancelled() else False), ''
+        if cancelled():
+            return None, ''
+        enable(info['id'])
+        return True, ''
+
+    result = keeping_the_old(addons, info['folder'], work, log)
+    if result[0] is not True:
+        refresh()
+    return result
 
 
 OPENABLE = ('Video add-on', 'Music add-on', 'Picture add-on', 'Program add-on')
 
 
 class Kodi:
-    """The real Kodi for flow(). shared: the shared zip route (addon_zip.py, also the iPhone's; only its install() and zip_install are used)."""
+    """The real Kodi for flow(). shared: the shared zip route (addon_zip.py, also the iPhone's; its zip_install, wait_for, rpc and installed_ids are used, not its install())."""
 
     def __init__(self, xbmc, xbmcgui, xbmcvfs, xbmcaddon, shared):
         import addons_data
@@ -184,6 +316,7 @@ class Kodi:
         self.xbmc, self.xbmcgui, self.xbmcvfs, self.shared, self.data = xbmc, xbmcgui, xbmcvfs, shared, addons_data
         self.path = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
         self.window = lambda: install_card.window(xbmc, xbmcgui, self.path)
+        self.icon = ''                    # the picture of the add-on being installed
         self.steps = None                 # the card on screen while something installs (screen 3)
         self.folder = tempfile.mkdtemp(prefix='kr-part-')
 
@@ -196,11 +329,16 @@ class Kodi:
             self.steps.close()
             self.steps = None
 
+    def about(self, path, info):
+        self.icon = picture(path, info['folder'], self.folder) or self.icon
+
     def ask(self, spec):
         self._done_steps()
+        spec['picture'] = self.icon
         return self.window().ask(spec)
 
     def progress(self, spec):
+        spec['picture'] = self.icon
         if self.steps is None:
             self.steps = self.window()
             self.steps.spec = spec
@@ -211,11 +349,18 @@ class Kodi:
     def stopped(self):
         return (self.steps is not None and self.steps.chosen is not None) or self.xbmc.Monitor().abortRequested()
 
-    def installed(self):
-        return self.shared.installed_ids(self.xbmc)
+    def again(self):
+        self.steps = None
 
-    def offered(self, ids):
-        return from_repositories(self.xbmcvfs.translatePath('special://database/'), ids)
+    def installed(self):
+        answer = self.data.rpc(self.xbmc, 'Addons.GetAddons', {'installed': True, 'properties': ['version', 'enabled']})
+        return {a.get('addonid'): (a.get('version') or '', a.get('enabled') is not False) for a in answer.get('addons', [])}
+
+    def offered(self, needs):
+        return from_repositories(self.xbmcvfs.translatePath('special://database/'), needs)
+
+    def enable(self, ident, on):
+        self.shared.rpc(self.xbmc, 'Addons.SetAddonEnabled', {'addonid': ident, 'enabled': on})
 
     def _details(self, ident, field):
         answer = self.data.rpc(self.xbmc, 'Addons.GetAddonDetails', {'addonid': ident, 'properties': [field]})
@@ -228,14 +373,14 @@ class Kodi:
         return self._details('xbmc.python', 'version')
 
     def locate(self, address, part, minimum):
-        import install_fetch
         return install_fetch.locate(address, part, minimum)
 
     def download(self, url, part, minimum):
-        import install_fetch
+        """The part's zip; None when what came is not it. Raises OSError when it did not come."""
+        from urllib.error import HTTPError
         try:
             return install_fetch.download(url, part, self.folder, self.shared.zip_install.inspect, minimum)
-        except (OSError, ValueError):
+        except (HTTPError, ValueError):
             return None
 
     def pick_zip(self):
@@ -245,30 +390,12 @@ class Kodi:
         return picked if picked and picked.lower().endswith('.zip') else None
 
     def install(self, path, info):
-        kodi = self
-
-        class Bar:      # the shared route asks for Kodi's progress box; the card is already up
-            def create(self, *args):
-                pass
-
-            def update(self, *args):
-                pass
-
-            def iscanceled(self):
-                return kodi.stopped()
-
-            def close(self):
-                pass
-
-        gui = type('CardGui', (), {'DialogProgress': Bar})
-        addons = self.xbmcvfs.translatePath('special://home/addons/')
-        ok, reason = keeping_the_old(addons, info['folder'], lambda: self.shared.install(self.xbmc, gui, self.xbmcvfs, path, info),
-                                     lambda words: self.xbmc.log('Kodi Windows install help: %s' % words, self.xbmc.LOGWARNING))
-        if not ok:
-            self.xbmc.executebuiltin('UpdateLocalAddons')
-        if self.stopped():
-            self.steps = None
-        return ok, reason
+        return install_zip(self.xbmcvfs.translatePath('special://home/addons/'), path, info, self.shared.zip_install,
+                           lambda: self.xbmc.executebuiltin('UpdateLocalAddons'),
+                           lambda condition, seconds, cancelled=lambda: False: self.shared.wait_for(self.xbmc, condition, seconds, cancelled),
+                           lambda: self.shared.installed_ids(self.xbmc), lambda part: self.xbmc.executebuiltin('InstallAddon(%s)' % part),
+                           lambda ident: self.enable(ident, True), self.stopped,
+                           lambda words: self.xbmc.log('Kodi Windows install help: %s' % words, self.xbmc.LOGWARNING))
 
     def free_bytes(self):
         return shutil.disk_usage(self.xbmcvfs.translatePath('special://home/')).free
