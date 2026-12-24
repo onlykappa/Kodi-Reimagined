@@ -47,7 +47,6 @@ private:
 #include <memory>
 #include <thread>
 
-#include <androidjni/Context.h>
 #include <androidjni/JNIThreading.h>
 
 using namespace std::chrono_literals;
@@ -202,7 +201,11 @@ void Open(JNIEnv* env, Screen& screen, const std::string& heading, const std::st
 {
   Java java{env};
   const jint look = java.Number("android/R$style", "Theme_Material_Dialog_Alert"); // dark, as the app is
-  jobject builder = java.New(BUILDER, "(Landroid/content/Context;I)V", CJNIContext::getContext().get_raw(), look);
+  const jni::CJNIMainActivity* app = jni::CJNIMainActivity::GetAppInstance();
+  if (!app)
+    return;
+  const jobject activity = app->get_raw(); // a dialog needs the app's screen, not just the app
+  jobject builder = java.New(BUILDER, "(Landroid/content/Context;I)V", activity, look);
   jobject context = java.Ask(builder, BUILDER, "getContext", "()Landroid/content/Context;");
   jobject field = java.New("android/widget/EditText", "(Landroid/content/Context;)V", context);
 
