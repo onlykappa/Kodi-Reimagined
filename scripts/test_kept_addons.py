@@ -12,7 +12,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
-import addon_updates as up  # noqa: E402
+import windows_updates as up  # noqa: E402
 import addons_data as data  # noqa: E402
 import engine_net  # noqa: E402
 import kept_addons as kept  # noqa: E402
@@ -346,11 +346,11 @@ class Visit(unittest.TestCase):
 class YouTube(unittest.TestCase):
     """Sir, 2026-12-23: built in, always on, and the one with an Update button."""
     def test_it_may_update_and_is_still_built_in(self):
-        import addon_updates
+        import windows_updates
         self.assertEqual(data.updatable(), ('plugin.video.youtube', 'inputstream.adaptive'))
         self.assertIn('plugin.video.youtube', data.BUILT_IN)
         ids = ['plugin.video.youtube', 'plugin.video.pov', 'plugin.video.mine']
-        self.assertEqual(addon_updates.mine(ids, set(ids[:2])), ['plugin.video.youtube', 'plugin.video.mine'])
+        self.assertEqual(windows_updates.mine(ids, set(ids[:2])), ['plugin.video.youtube', 'plugin.video.mine'])
         self.assertTrue(data.is_part('plugin.video.youtube'))      # never counted as the person's own
 
     def test_no_setup_questions_only_while_never_asked(self):

@@ -2,7 +2,7 @@
 
 Kodi's JSON-RPC refuses addons:// folders (Files.GetDirectory answers "Invalid params", seen on the test copy 2026-12-22), so "my add-ons" are every installed add-on
 from Addons.GetAddons except everything this program brings (SHIPPED, saved when the package is built) and libraries. Name, version, icon, on/off and type
-come from Addons.GetAddons too. Kodi gives no per-add-on update flag this way: addon_updates.py reads its update list.
+come from Addons.GetAddons too. Kodi gives no per-add-on update flag this way: windows_updates.py reads its update list.
 Nothing here reads or writes Kodi's add-on database.
 Pure helpers take an object with executeJSONRPC (xbmc itself, or a test fake).
 """

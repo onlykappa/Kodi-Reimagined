@@ -8,7 +8,7 @@ Kodi's own window does the work, so every repository, category and add-on is Kod
   addons://repos/<repo>/<type> its add-ons: own logo, name, "creator · Version", Installed (green) / Update / Install / Installing on the right.
   addons://outdated/           "Available updates" (also board addon-windows-06 screen 5): Update all, Check now, the updates, Automatic updates, RECENTLY UPDATED (a second
                                list on addons://recently_updated/) and the line to the Pre-integrated add-ons. Only the person's own add-ons: list 53 draws the rows
-                               addon_updates.py puts on the Home window; Kodi's own list 51, with our parts in it too, is there but drawn as nothing.
+                               windows_updates.py puts on the Home window; Kodi's own list 51, with our parts in it too, is there but drawn as nothing.
   addons://running/            "Running": WORKING IN THE BACKGROUND, each with its type and Running in green.
 Off add-ons are dimmed with Off; an empty folder gets the board 8 line and one button.
 
@@ -79,7 +79,7 @@ HAS_UPDATE = 'String.IsEqual(ListItem.Property(Addon.HasUpdate),true)'
 OFF = '%s + String.IsEqual(ListItem.Property(Addon.IsEnabled),false)' % INSTALLED
 DOWNLOADING = 'String.IsEqual(ListItem.Property(Addon.Downloading),true)'
 
-# Available updates: 53 is ours, filled from Home properties (addon_updates.py); 51 is Kodi's list of the same folder, one pixel, drawn as nothing: Kodi opens an add-on's page from there only.
+# Available updates: 53 is ours, filled from Home properties (windows_updates.py); 51 is Kodi's list of the same folder, one pixel, drawn as nothing: Kodi opens an add-on's page from there only.
 UPDATES = 53
 LINK = 62                                         # "5 add-ons update with Kodi Reimagined"
 UP = 'Window(Home).Property(kw.up.%s)'
@@ -93,7 +93,7 @@ ONE = 'String.IsEqual(%s,1)' % UP % 'count'
 # Sir, beta 3: three of eleven updates were shown and nothing said there were more. The list fills the page down to Automatic updates: four whole rows above the quiet line at
 # the foot, and five on the taller 16:10 and 3:2 screens (screenshape.py), a scroll bar and the count.
 SHOWN_UPDATES = 4
-SLOTS = 40                                        # addon_updates.SLOTS
+SLOTS = 40                                        # windows_updates.SLOTS
 TALL = '!String.IsEqual(Skin.AspectRatio,16:9)'
 RECENT_FITS = 2                                                               # Recently updated only shows under this many updates (or none)
 UPDATES_TOP = 300
@@ -272,7 +272,7 @@ def page():
     lst = (_list(50, LIST_TOP, H - LIST_TOP - 40, up50, '', drop) +
            # no heading over a repository's categories, and nothing but the heading over Running: their list moves up into the place
            _list(ABOVE_VIEW, top, H - top - 40, up50, '', _slide(-54, '[%s] + ![%s]' % (HAS_SEARCH, REPOS)) + _slide(LIST_TOP + 54 - top, RUNNING)) +
-           # Kodi gives the page's focus to its list; it goes on to the first thing on the page, unless a script put it there (addon_updates.open_page)
+           # Kodi gives the page's focus to its list; it goes on to the first thing on the page, unless a script put it there (windows_updates.open_page)
            '<control type="list" id="%d"><left>0</left><top>0</top><width>1</width><height>1</height><orientation>vertical</orientation><scrolltime>0</scrolltime>'
            '<onfocus condition="%s + %s + %s">SetFocus(%d)</onfocus><onfocus condition="%s + %s + %s">SetFocus(%d)</onfocus><onup>%d</onup><ondown>%d</ondown>'
            '<itemlayout width="1" height="1" /><focusedlayout width="1" height="1" /></control>' % (UPDATES_VIEW, OUTDATED, FREE, ANY, ALL, OUTDATED, FREE, NO_UPDATES, CHECK, CHECK, CHECK) +

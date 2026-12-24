@@ -348,9 +348,9 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         import store_top
         import addon_icons
         icons = addon_icons.Pictures(xbmc, os.path.join(str(profile), 'addon_data', ID, 'addon_icons'), __import__('xbmcvfs').translatePath, log)
-        import addon_updates
-        updates = addon_updates.Watch(xbmc, xbmcgui.Window(10000), __import__('xbmcvfs').listdir,
-                                      lambda n: xbmcgui.Dialog().notification('Add-ons', addon_updates.words(n), 'special://skin/extras/icons/arrows-rotate.png', 5000), log)
+        import windows_updates
+        updates = windows_updates.Watch(xbmc, xbmcgui.Window(10000), __import__('xbmcvfs').listdir,
+                                      lambda n: xbmcgui.Dialog().notification('Add-ons', windows_updates.words(n), 'special://skin/extras/icons/arrows-rotate.png', 5000), log)
         threading.Thread(target=store_top.run, args=(xbmc, monitor, log, icons, updates), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
         import episode_start
         threading.Thread(target=episode_start.run, args=(xbmc, monitor, log), name='kodi-windows-episode-start', daemon=True).start()   # D: the list opens on the first unwatched episode
@@ -1063,8 +1063,8 @@ def main(argv):
         addons_zip.show()   # Install from zip file (board 6)
         return
     if len(argv) > 1 and argv[1] in ('addons_update', 'addons_update_all'):
-        import addon_updates
-        addon_updates.update_all() if argv[1] == 'addons_update_all' else addon_updates.press(argv[2] if len(argv) > 2 else '')
+        import windows_updates
+        windows_updates.update_all() if argv[1] == 'addons_update_all' else windows_updates.press(argv[2] if len(argv) > 2 else '')
         return
     if len(argv) > 1 and argv[1] == 'preintegrated':
         import preintegrated

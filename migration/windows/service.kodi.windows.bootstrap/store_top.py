@@ -105,7 +105,7 @@ class Guard:
 
 
 def run(xbmc, monitor, log, pictures=None, updates=None):
-    """Never raises. Looks four times a second, ten times while the browser is open. pictures: addon_icons.Pictures, told what the browser shows. updates: addon_updates.Watch."""
+    """Never raises. Looks four times a second, ten times while the browser is open. pictures: addon_icons.Pictures, told what the browser shows. updates: windows_updates.Watch."""
     guard = Guard()
     if pictures:
         pictures.save()
@@ -123,7 +123,7 @@ def run(xbmc, monitor, log, pictures=None, updates=None):
             rows, current = number(xbmc.getInfoLabel('Container.NumItems')), number(xbmc.getInfoLabel('Container.CurrentItem'))
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             if pictures:
-                ours = path.startswith('addons://outdated')          # our own rows (addon_updates.py) are the ones on the screen
+                ours = path.startswith('addons://outdated')          # our own rows (windows_updates.py) are the ones on the screen
                 pictures.step(active, path, rows, number(xbmc.getInfoLabel('Container(53).CurrentItem')) or 1 if ours else current)
             if updates and active:
                 updates.step(True, path)

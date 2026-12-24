@@ -171,9 +171,9 @@ def show(mode='list'):
                 shipped, waiting = data.shipped(), ()
                 if xbmcgui.Window(10000).getProperty('kw.up.count'):
                     import xbmcvfs
-                    import addon_updates
-                    folders, files = xbmcvfs.listdir(addon_updates.FOLDER)
-                    waiting = addon_updates.mine(list(files) + list(folders), shipped)
+                    import windows_updates
+                    folders, files = xbmcvfs.listdir(windows_updates.FOLDER)
+                    waiting = windows_updates.mine(list(files) + list(folders), shipped)
                 self.items = data.addons(xbmc, shipped, waiting)
             except Exception as error:
                 xbmc.log('[kodi-windows] My add-ons: reading add-ons failed: %r' % (error,), xbmc.LOGWARNING)

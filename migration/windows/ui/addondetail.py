@@ -364,7 +364,7 @@ def page():
     back = ap.back(back_down, BACK, '<enable>%s</enable><onclick>Action(Back)</onclick>' % NO_SHEET, M - 21)
     page_ = _hero() + buttons + left + desc + facts      # Back stands at the top of the screen, where every other page has it (3:2: it sat 100 lower)
     # 16:10 and 3:2 (screenshape.py): the page is centred on the taller canvas and the art runs up to the top edge (beta 1: everything sat in the top part)
-    # Update all presses Update here, unseen (addon_updates.py). Never <visible> on the window itself: Kodi opens and closes a dialog by that.
+    # Update all presses Update here, unseen (windows_updates.py). Never <visible> on the window itself: Kodi opens and closes a dialog by that.
     body = (''.join(carrier(i) for i in CARRIERS) + '<control type="group"><visible>!String.IsEqual(Window(Home).Property(kw.up.press),quiet)</visible>' + p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) +
             '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, page_) + back + _log_sheet() + '</control>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n%s\n' % MARKER +
