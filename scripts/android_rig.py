@@ -568,10 +568,14 @@ def play_on_tv(folder, size, port):
         wait(running, 60, 'the video for the TV')
         time.sleep(8)                      # the turn
         shot(folder, 'tv-controls-before.png')
+        opened = said(b'Kodi iOS Play on TV: opened')
         builtins('RunScript(%s,cast)' % BOOT)
-        time.sleep(2)
+        ended = time.monotonic() + 40
+        while said(b'Kodi iOS Play on TV: opened') == opened and time.monotonic() < ended:     # 7 s on Android 12, run 51519026460
+            time.sleep(1)
+        time.sleep(1)
         shot(folder, 'tv-searching.png')
-        time.sleep(13)
+        time.sleep(11)
         shot(folder, 'tv-sheet.png')
         tap(size[::-1], .5, .582)          # the second row, below This phone
         ended = time.monotonic() + 20
@@ -674,7 +678,7 @@ def tap_channel(size, card, taps):
 # Free channels the app offers without any account, opened by a finger's tap: how to reach the list, seconds for its logos once it is built, where its
 # first two channels are.
 CHANNELS = {
-    'live': (lambda size: builtins('RunScript(%s,live)' % BOOT), 12, [(.25, .61), (.70, .61)]),
+    'live': (lambda size: builtins('RunScript(%s,live)' % BOOT), 12, [(.25, .61), (.70, .90)]),      # once a channel was watched, Continue watching stands above the list
     'sports': (lambda size: tap(size, .30, .459), 12, [(.26, .33), (.71, .33)]),        # from the Sports page: its Live channels row
 }
 
@@ -705,13 +709,18 @@ def playback(folder, result, size, clips):
         width, height = shot(folder, 'after-video.png')
         if width > height:
             result['stayed_sideways'] = True
-    for path in sorted(Path(clips).iterdir()):
+    for path in sorted(p for p in Path(clips).iterdir() if p.is_file()):
         attempt(path.stem, lambda: builtins('PlayMedia(http://127.0.0.1:8099/%s)' % path.name), 60, 40)
         if path.stem == 'h264' and video() is not None:        # Back during a video: what a person sees
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             time.sleep(4)
             shot(folder, 'play-back.png')
             result['back_in_video'] = {'window': rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow'], 'still_playing': video() is not None}
+        stop()
+    if (Path(clips) / 'ad/channel.m3u8').is_file():        # ten seconds of show, then an ad as new tracks: it must play on through the ad
+        attempt('ad-break', lambda: builtins('PlayMedia(http://127.0.0.1:8099/ad/channel.m3u8)'), 60)
+        if isinstance(done['ad-break'], dict) and not said(b'Live: new track'):
+            done['ad-break'] = 'failed: the ad did not come as new tracks, so nothing was tested'
         stop()
     try:
         result['tv'] = play_on_tv(folder, size, server.server_port)

@@ -271,6 +271,70 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
       }
 '''),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  bool m_streaminfo;', '  int m_sizeTries = 0;\n  bool m_streaminfo;'),
+    # A live channel's ad break can come as new tracks (other PIDs). Kodi then opened its old tracks again, which get nothing any more: the channel
+    # froze until the ads were over (rig run 51519026460; shown in stock desktop Kodi with a self-made channel). A new track of the same kind now
+    # goes on as the track that is playing, as it does when the ads keep the same PIDs.
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  void CreateStreams(unsigned int program = UINT_MAX);\n', '  void CreateStreams(unsigned int program = UINT_MAX);\n  void ContinueTracks(AVPacket* pkt);\n  unsigned int TracksInProgram(unsigned int program) const;\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  std::map<int, std::unique_ptr<CDemuxParserFFmpeg>> m_parsers;\n', '  std::map<int, std::unique_ptr<CDemuxParserFFmpeg>> m_parsers;\n  std::map<int, int> m_continues; // a live track that came later -> the playing track it goes on with\n  unsigned int m_knownTracks = 0;\n  int m_playingVideo = -1;\n  int m_playingAudio = -1;\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '        ParsePacket(&m_pkt.pkt);\n\n        if (IsProgramChange())\n', '        ContinueTracks(&m_pkt.pkt);\n        ParsePacket(&m_pkt.pkt);\n\n        if (IsProgramChange())\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '      m_streamsInProgram = m_pFormatContext->programs[program]->nb_stream_indexes;\n', '      m_streamsInProgram = TracksInProgram(program);\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '  if (m_pFormatContext->programs[m_program]->nb_stream_indexes != m_streamsInProgram)\n', '  if (TracksInProgram(m_program) != m_streamsInProgram)\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '        m_pFormatContext->streams[streamIdx]->discard = AVDISCARD_NONE;\n        AddStream(streamIdx);\n', '        m_pFormatContext->streams[streamIdx]->discard = AVDISCARD_NONE;\n        if (m_continues.count(streamIdx) == 0)\n          AddStream(streamIdx);\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '        if (GetStream(i) == nullptr)\n          m_pFormatContext->streams[i]->discard = AVDISCARD_ALL;\n', '        if (GetStream(i) == nullptr && m_continues.count(i) == 0)\n          m_pFormatContext->streams[i]->discard = AVDISCARD_ALL;\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '    int idx = m_pFormatContext->programs[m_program]->stream_index[i];\n    if (m_pFormatContext->streams[idx]->discard >= AVDISCARD_ALL)\n', '    int idx = m_pFormatContext->programs[m_program]->stream_index[i];\n    if (m_continues.count(idx) != 0 || m_pFormatContext->streams[idx]->discard >= AVDISCARD_ALL)\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '  m_speed = DVD_PLAYSPEED_NORMAL;\n\n  DisposeStreams();\n', '  m_speed = DVD_PLAYSPEED_NORMAL;\n  m_continues.clear();\n  m_knownTracks = 0;\n  m_playingVideo = m_playingAudio = -1;\n\n  DisposeStreams();\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'void CDVDDemuxFFmpeg::ParsePacket(AVPacket* pkt)\n', '''unsigned int CDVDDemuxFFmpeg::TracksInProgram(unsigned int program) const
+{
+  const AVProgram* chosen = m_pFormatContext->programs[program];
+  unsigned int tracks = 0;
+  for (unsigned int i = 0; i < chosen->nb_stream_indexes; i++)
+  {
+    if (m_continues.count(chosen->stream_index[i]) == 0)
+      ++tracks;
+  }
+  return tracks;
+}
+
+void CDVDDemuxFFmpeg::ContinueTracks(AVPacket* pkt)
+{
+  if (!m_pFormatContext->iformat || strcmp(m_pFormatContext->iformat->name, "hls") != 0)
+    return;
+
+  if (m_knownTracks == 0)
+    m_knownTracks = m_pFormatContext->nb_streams;
+
+  for (; m_knownTracks < m_pFormatContext->nb_streams; ++m_knownTracks)
+  {
+    const AVStream* added = m_pFormatContext->streams[m_knownTracks];
+    const AVMediaType type = added->codecpar->codec_type;
+    const int playing = type == AVMEDIA_TYPE_VIDEO   ? m_playingVideo
+                        : type == AVMEDIA_TYPE_AUDIO ? m_playingAudio
+                                                     : -1;
+    if (playing < 0)
+      continue;
+
+    const AVStream* before = m_pFormatContext->streams[playing];
+    if (before->codecpar->codec_id != added->codecpar->codec_id ||
+        av_cmp_q(before->time_base, added->time_base) != 0)
+      continue;
+
+    m_continues[static_cast<int>(m_knownTracks)] = playing;
+    CLog::Log(LOGINFO, "Live: new track {} goes on as track {}", m_knownTracks, playing);
+  }
+
+  const auto same = m_continues.find(pkt->stream_index);
+  if (same != m_continues.end())
+    pkt->stream_index = same->second;
+
+  const AVMediaType type = m_pFormatContext->streams[pkt->stream_index]->codecpar->codec_type;
+  if (type == AVMEDIA_TYPE_VIDEO)
+    m_playingVideo = pkt->stream_index;
+  else if (type == AVMEDIA_TYPE_AUDIO)
+    m_playingAudio = pkt->stream_index;
+}
+
+void CDVDDemuxFFmpeg::ParsePacket(AVPacket* pkt)
+'''),
     # Android can restart Kodi's unpacking screen (Splash) half way through the first start. The new one sees the unfinished folder, takes it for
     # done and opens Kodi, which then dies without its settings files (Android 11, run 51502330512). Splash gives the folder the app file's own
     # date as its last step, so Kodi waits for that. The screen opens Kodi a second time when it is done: that call came before Kodi had a log.

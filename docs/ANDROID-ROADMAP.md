@@ -192,6 +192,13 @@ In this order:
 
 **Play on TV on the rig (run 51515274318, 2026-12-24).** Android 11 and 16: the sheet listed the pretend Roku, one tap gave it the video's address, and the phone stopped playing. Android 14: the sheet never opened (AND-1 in ISSUES.md, fixed, not retested). Live TV and sports played on all three.
 
+**Run 51519026460 (2026-12-24, first with Android 12): all page and start jobs passed, all four play jobs failed.**
+
+- Android 14: Play on TV works after the lock fix (AND-1).
+- Debrid was not tested: the rig's helper waited for the plugin while holding Python, so all add-ons stood still. Helper fixed.
+- Android 12: the Play on TV sheet took 7 s to open and the rig tapped too early. The rig now waits for the sheet.
+- Live channels froze at ad breaks (BOTH-6). Fixed in our Kodi, not retested.
+
 **P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
 
 **Debrid on the rig.** The `play` jobs ask for Big Buck Bunny (an open film), first signed out, then with a pretend AllDebrid whose film is the rig's test video. The search result and the service's address are the rig's; the quality card, unlock and player are the app's. Not run on Android yet. It signs in with a code, as a person does. TorBox, Real-Debrid, Premiumize and a real account are not covered.
