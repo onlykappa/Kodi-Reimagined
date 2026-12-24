@@ -287,6 +287,45 @@ def _log_sheet():
             capsule.words((W - DONE_W) // 2, done_y, DONE_W, capsule.BT_H, 'Done', 'FF000000') + '</control></control>')
 
 
+def _variants(name):
+    """(id, condition) of the three copies of one button in the actions row, as _button makes them."""
+    ident = {'install': INSTALL, 'open': OPEN, 'turn_on': TURN_ON_ID, 'configure': CONFIGURE, 'update': UPDATE}[name]
+    shown = dict(ROW_BUTTONS)[name]
+    alone, two = lone(name), pair(name)
+    return [(ident, '[%s] + ![%s] + ![%s]' % (shown, alone, two)), (ident + LONE, alone), (ident + PAIR, two)]
+
+
+def action_moves(buttons, down):
+    """The keys on the actions row (2026-12-23: on every add-on page Left, Right and Down did nothing from these buttons, only the mouse moved there). Kodi does
+    not pass them on to the row from a button inside a group, so each button says itself where they go: the shown button to its side, else the row facts."""
+    names = [n for n, _ in ROW_BUTTONS]
+    normal = [_variants(n) for n in names]
+    kept = [[(OPEN + KEPT_IDS, '%s + %s' % (KEPT, CAN_OPEN))], [(CONFIGURE + KEPT_IDS, '%s + %s + Control.IsEnabled(9)' % (KEPT, INSTALLED))],
+            [(UPDATE + KEPT_IDS, may_update())]]
+    out = {}
+    for row in (normal, kept):
+        for at, button in enumerate(row):
+            move = lambda tag, targets: ''.join('<%s condition="%s">%d</%s>' % (tag, p.e(c), i, tag) for t in targets for i, c in t)
+            for ident, _ in button:
+                out[ident] = ('<onup>%d</onup>' % BACK + down + move('onleft', row[:at][::-1]) + '<onleft>%d</onleft>' % ident +
+                              move('onright', row[at + 1:]) + '<onright>%d</onright>' % FACTS)
+    for ident, moves in out.items():
+        opening = '<control type="button" id="%d">' % ident
+        buttons = buttons.replace(opening, opening + moves)
+    return buttons
+
+
+def fact_moves(facts, up_to_buttons):
+    """The same for the rows on the right: without their own directions the keys stayed on them."""
+    rows = ((DEPS, INSTALLED), (LOG, 'true'), (VERSIONS, '%s + %s' % (YOURS, INSTALLED)), (VERSIONS + 10, '%s + %s' % (YOURS, NOT_INSTALLED)))
+    for at, (ident, _) in enumerate(rows):
+        move = lambda tag, targets: ''.join('<%s condition="%s">%d</%s>' % (tag, p.e(c), i, tag) for i, c in targets)
+        opening = '<control type="button" id="%d">' % ident
+        facts = facts.replace(opening, opening + move('onup', rows[:at][::-1]) + up_to_buttons + move('ondown', rows[at + 1:]) + '<ondown>%d</ondown>' % ident +
+                              '<onleft condition="%s">%d</onleft><onleft>%d</onleft><onright>%d</onright>' % (p.e(KEPT), BUTTONS, LEFT, ident))
+    return facts
+
+
 def page():
     up_to_buttons = '<onup condition="%s">%d</onup><onup condition="![%s]">%d</onup>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, BACK)
     shown = dict(ROW_BUTTONS)
@@ -297,6 +336,7 @@ def page():
                          _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, shown['configure'], ['SendClick(9)'], lone('configure'), pair('configure')) +
                          _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update'), pair('update')) + _kept_buttons(),
                          '<onup>%d</onup>%s<ondown condition="%s">%d</ondown><ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, first_row(), KEPT, FACTS, LEFT, FACTS, BUTTONS))
+    buttons = action_moves(buttons, first_row() + '<ondown condition="%s">%d</ondown><ondown>%d</ondown>' % (p.e(KEPT), FACTS, LEFT))
     three = '[%s] + [%s] + [%s]' % (CAN_TOGGLE, CAN_AUTO, CAN_REMOVE)       # the card is as high as the rows Kodi shows (Auto-update only when Kodi updates add-ons by itself)
     two = ' | '.join('[[%s] + [%s]]' % pair for pair in ((CAN_TOGGLE, CAN_AUTO), (CAN_TOGGLE, CAN_REMOVE), (CAN_AUTO, CAN_REMOVE)))
     one = '[%s] | [%s] | [%s]' % (CAN_TOGGLE, CAN_AUTO, CAN_REMOVE)
@@ -319,6 +359,7 @@ def page():
                         _fact_row(VERSIONS, 'Versions', '$INFO[ListItem.AddonVersion,, installed]', '%s + %s' % (YOURS, INSTALLED), ['SendClick(14)'], False) +
                         _fact_row(VERSIONS + 10, 'Versions', '$INFO[ListItem.AddonVersion]', '%s + %s' % (YOURS, NOT_INSTALLED), ['SendClick(14)'], False),
                         up_to_buttons + '<onleft condition="%s">%d</onleft><onleft>%d</onleft><onright>%d</onright>' % (KEPT, BUTTONS, LEFT, FACTS)))
+    facts = fact_moves(facts, up_to_buttons)
     back_down = '<ondown condition="%s">%d</ondown><ondown condition="![%s]">%d</ondown>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, LEFT)
     back = ap.back(back_down, BACK, '<enable>%s</enable><onclick>Action(Back)</onclick>' % NO_SHEET, M - 21)
     page_ = _hero() + buttons + left + desc + facts      # Back stands at the top of the screen, where every other page has it (3:2: it sat 100 lower)
