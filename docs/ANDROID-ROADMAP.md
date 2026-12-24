@@ -313,7 +313,7 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 
 **Test build 4 (2026-12-24):** the owner's first private test app, made in `onlykappa/kodi-reimagined-builds` from commit 94ed435, after the owner's go-ahead for that one build. It has AND-9 and AND-10. The owner's phone results are pending.
 
-**Test build 5 (2026-12-24):** the owner's second private test app, from commit db5986d, after the owner's go-ahead for that one build. Compared file by file with Test build 4: only the Kodi library (AND-9 and AND-10 repaired), the build stamp and the signature's own files differ; same signing key and same version. Installing over build 4 and the phone results are pending.
+**Test build 5 (2026-12-24):** the owner's second private test app, from commit db5986d, after the owner's go-ahead for that one build. Compared file by file with Test build 4: only the Kodi library (AND-9 and AND-10 repaired), the build stamp and the signature's own files differ; same signing key and same version. **First phone result (owner, 2026-12-24):** it starts and its first set-up runs, "so far so good"; the loader sat at 0 % for a while first (AND-12). Videos, channels, debrid and Play on TV on the phone are pending.
 
 **AND-9 and AND-10 repaired (2026-12-24, Kodi build 51641376182; rig evidence).**
 
