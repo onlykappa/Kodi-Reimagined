@@ -67,6 +67,7 @@ Add new issues at the bottom: what happened, the build, how to reproduce it, the
 | AND-15 | **Phone (owner, 2026-12-24, Test build 5):** Google Drive "isnt configured yet". Cause: the private builds repository does not have the Google sign-in id and secret that the iPhone and Windows builds use, so the app was made without them. | The private workflow now reads them. Waiting for the owner to add both in that repository's settings; then a real sign-in on the phone. |
 | AND-16 | **Phone (owner, 2026-12-24, Test build 5, screenshot):** typing brings up Kodi's own keyboard, made for a TV: keys a few millimetres wide in the middle of the page. The iPhone app always shows the iPhone's keyboard; the Android library had no such code. | `migration/android/kodi/android_keyboard.py`: an Android dialog with a text field, so the phone's own keyboard comes up, for text, numbers and PINs. Retest: the rig types in Search Settings (`keyboard`). |
 | AND-17 | **Phone (owner's log, 2026-12-24, Test build 5):** Search Settings needed about 3 s to open, so it was tapped again, and three of it lay over each other. 1.1 ignores extra taps on the Sports pages only (`default.py`). | The Android copy does it for every page (`AGAIN` in `android_payload.py`). Retest: the rig opens it three times at once and leaves it with one Back. |
+| AND-18 | **Rig (round 51660178014, Android 11, 2026-12-24):** one tap on the back arrow of Live > Edit opened Live twice, one over the other, so leaving took two Backs. Cause: the arrow is a `Close` button. Kodi hands `Close` to the page as Back (action 92), which leaves and opens Live again, and `live_edit.py` did the same once more in `onClick`. After a channel search the same tap cleared the search and also left the page. Android's own Back was right. It is the only page that opens another one when it is left. | The Android copy leaves it to `Close` (`FIXES` in `android_payload.py`). Retest: the rig leaves Edit with its arrow and must be on Home after one Back. |
 
 ### Handover: found on Android, for the main team later
 
@@ -86,6 +87,7 @@ The owner (2026-12-24): only Android is worked on for now; iPhone and Windows ar
 | AND-12, the first-start screen stands at 0 % for a while | none yet | Same page code, so likely there too; not looked at | Same page code; not looked at |
 | AND-13, Home's rows are built twice after an install | `scripts/android_payload.py`, `BUILT_ONCE` | Same code; its log 62675475 showed the same and got another fix. Not looked at | Same code; not looked at |
 | AND-17, extra taps open a page twice | `scripts/android_payload.py`, search `AGAIN` | Same code; shows less on a fast phone | Same code; not looked at |
+| AND-18, the arrow of Live > Edit opens Live twice | `scripts/android_payload.py`, search `AND-18` | Same code (`live_edit.py`); not looked at | Same code; not looked at |
 | AND-8, Kodi closes when the video decoder stops | `migration/android/kodi/patch_source.py`, search `queueInputBuffer failed` | Not used there | Not used there |
 
 ## Fixed since Version 1

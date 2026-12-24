@@ -172,6 +172,9 @@ FIXES = (
     ('default.py', "home=xbmcgui.Window(10000);mark='KodiIOS.Opening.'+page;began_at=home.getProperty(mark)", "home=xbmcgui.Window(10000);began_at=home.getProperty(mark)"),
     ('default.py', "   if page.startswith('sports'):\n    try:import xbmcgui;xbmcgui.Window(10000).clearProperty('KodiIOS.Opening.'+page)\n",
      "   if guarded:\n    try:import xbmcgui;xbmcgui.Window(10000).clearProperty(mark)\n"),
+    # Live > Edit: its arrow is a Close button, which Kodi hands to the page as Back, and the page went back once more for the tap itself. So Live opened twice,
+    # one over the other, and after a search the arrow left the page instead of clearing the search (AND-18).
+    ('live_edit.py', "            if control == ep.BACK:\n                self.back()\n", "            if control == ep.BACK:\n                pass   # its Close arrives in onAction\n"),
     ('addon_zip.py', " return [(str(docs/'Inbox'),'Shared with Kodi'),", " import android_files\n return [(android_files.DOWNLOADS,'Download folder'),"),
 )
 
