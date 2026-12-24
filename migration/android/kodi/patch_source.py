@@ -8,6 +8,7 @@ unchanged. Two of the shared changes are switched on for Apple phones only; they
 EDITS holds what Android needs differently.
 """
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -543,6 +544,28 @@ void CDVDDemuxFFmpeg::ParsePacket(AVPacket* pkt)
     }
 '''),
     ('xbmc/interfaces/legacy/Window.cpp', 'new ProxyExistingWindowInterceptor(pWindow)', 'new ProxyExistingWindowInterceptor(pWindow, existingWindowId)'),
+    # The same for a button, a label or a bar that a script holds (AND-10, rig run 51637444793); see controls() below.
+    ('xbmc/interfaces/legacy/Control.h', '      CGUIControl* pGUIControl = nullptr;\n', '''      CGUIControl* pGUIControl = nullptr;
+      int skinType = -1; // the control's type when it came from the skin; -1 for one the script made itself
+      CGUIControl* Current() const;
+'''),
+    ('xbmc/interfaces/legacy/Window.cpp', '      pControl->pGUIControl = pGUIControl;\n',
+     '      pControl->pGUIControl = pGUIControl;\n      pControl->skinType = pGUIControl->GetControlType();\n'),
+    ('xbmc/interfaces/legacy/Control.cpp', '#include "guilib/GUITextBox.h"\n', '#include "guilib/GUITextBox.h"\n#include "guilib/GUIWindow.h"\n'),
+    ('xbmc/interfaces/legacy/Control.cpp', '#include "utils/XBMCTinyXML.h"\n',
+     '#include "utils/XBMCTinyXML.h"\n#include "windowing/GraphicContext.h"\n#include "windowing/WinSystem.h"\n\n#include <mutex>\n'),
+    ('xbmc/interfaces/legacy/Control.cpp', '    void Control::setEnabled(bool enabled)\n', '''    // Hold the lock of Kodi's screen (GuiLock, or the graphics context) for as long as the answer is used.
+    CGUIControl* Control::Current() const
+    {
+      if (!pGUIControl || skinType < 0)
+        return pGUIControl;
+      CGUIWindow* window = CServiceBroker::GetGUI()->GetWindowManager().GetWindow(iParentId);
+      CGUIControl* control = window ? window->GetControl(iControlId) : nullptr;
+      return control && control->GetControlType() == skinType ? control : nullptr;
+    }
+
+    void Control::setEnabled(bool enabled)
+'''),
     # When Android's video decoder stops working, Kodi notes it as the video closes. This message asks for a value it was not given, and that ended the
     # app (AND-8, rig run 51620462900). It is the only such message in Kodi's code for Android.
     ('xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp', '"CDVDVideoCodecAndroidMediaCodec::{}: queueInputBuffer failed");',
@@ -629,6 +652,36 @@ void CRendererMediaCodecSurface::PutWindowRight()
 )
 
 
+# A script's button, label or bar points at the one Kodi has on its page. A page that is loaded again (each time the phone turns, so twice for every video)
+# gets new ones, and the script went on using the old, freed ones: some calls looked first and waited for the screen's lock after that, some took no lock.
+# Reading a label during a reload ends stock Kodi 20.5 within a tenth of a second as well. Now each of these calls takes the lock first and then asks the
+# page which control it has under that number; with none there, it answers as for a control that is on no page.
+WITH_LOCK = ('ControlTextBox::getText', 'ControlButton::setLabel', 'ControlButton::setDisabledColor', 'ControlButton::getLabel', 'ControlButton::getLabel2',
+             'ControlImage::setImage', 'ControlImage::setColorDiffuse', 'ControlRadioButton::setSelected', 'ControlRadioButton::isSelected',
+             'ControlRadioButton::setLabel', 'ControlRadioButton::setRadioDimension', 'Control::setEnabled', 'Control::setVisible', 'Control::isVisible',
+             'Control::setVisibleCondition', 'Control::setEnableCondition', 'Control::setAnimations', 'Control::setPosition', 'Control::setWidth',
+             'Control::setHeight', 'Control::setNavigation', 'Control::controlUp', 'Control::controlDown', 'Control::controlLeft', 'Control::controlRight',
+             'ControlEdit::setType', 'ControlList::getSelectedPosition', 'ControlList::getSelectedItem')
+# These never waited for the next picture of the screen, and a page with many bars would become slow if they did: the graphics lock is enough.
+WITHOUT = ('ControlTextBox::scroll', 'ControlTextBox::autoScroll', 'ControlProgress::setPercent', 'ControlProgress::getPercent', 'ControlSlider::getPercent',
+           'ControlSlider::setPercent', 'ControlSlider::getInt', 'ControlSlider::setInt', 'ControlSlider::getFloat', 'ControlSlider::setFloat')
+CONTROLS = 'xbmc/interfaces/legacy/Control.cpp'
+
+
+def controls(text):
+    now = '      CGUIControl* const pGUIControl = Current(); // not the one of before a reload\n'
+    screen = '      XBMCAddonUtils::GuiLock screen(languageHook, false);\n' + now
+    graphics = '''      DelayedCallGuard waiting(languageHook);
+      std::unique_lock<CCriticalSection> screen(CServiceBroker::GetWinSystem()->GetGfxContext());
+''' + now
+    for names, lines in ((WITH_LOCK, screen), (WITHOUT, graphics)):
+        for name in names:
+            text, count = re.subn(r'(?m)^(    [^\n]*[ *]%s\([^{;]*\)\n    \{\n)(?=(?:(?!^    \}).*\n)*?.*pGUIControl)' % name, lambda found: found[1] + lines, text)
+            if count != 1:
+                raise ValueError('%s changed' % name)
+    return text
+
+
 def android(text, comment):
     if text.count(ONLY + comment) != 1:
         raise ValueError('The iPhone change moved: ' + comment.strip())
@@ -648,6 +701,7 @@ def apply(source, patch):
         if text.count(old) != 1:
             raise ValueError('%s changed: %s' % (name, old.strip().splitlines()[0]))
         (source / name).write_text(text.replace(old, new), encoding='utf-8')
+    (source / CONTROLS).write_text(controls((source / CONTROLS).read_text(encoding='utf-8')), encoding='utf-8')
     changed = subprocess.run(['git', '-C', str(source), 'status', '--porcelain'], check=True, capture_output=True, text=True).stdout
     if any(line[3:].startswith(tuple(name.rstrip('*') for name in APPLE)) for line in changed.splitlines()):
         raise ValueError('An Apple-only file was changed')
