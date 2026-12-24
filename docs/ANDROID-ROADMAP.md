@@ -78,9 +78,22 @@ Each phase ends with evidence of the class it names. An emulator result never st
 
 Run 51469338083: both portrait jobs green, including the stricter library test (the copy itself is mapped).
 
-### A1. The iPhone pages on the Android rig
+### A1. The iPhone pages on the Android rig: pages show on Android 11 (rig)
 
 **Evidence: rig.**
+
+**Result (run 51472991379, Android 11, 2026-12-24):** the 1.1 app finished its own first-run set-up in 83 s and all 13 pages opened: Home, Movies, TV, a show, Library, Search, Settings, Library status, Notifications, Accounts, Sports, Leagues and Live. Rows, artwork, sports scores and channels came from the internet. Android's Back returned to Home from the four pages where the rig tried it (show, Library, Search, Settings). Android 14 stopped in set-up; its fix is in the next run.
+
+Steps 1 to 3 below were done more simply than planned. The app runs the iPhone's own start-up service from an Android copy of the source, so there is no separate start-up add-on, and the condition is swapped for Android while that copy is made. See [ANDROID-RIG.md](ANDROID-RIG.md).
+
+**Seen in the pictures, still to fix (A2):**
+
+- Everything is about 5 % too tall: the round Accounts picture measures 150 x 158.
+- A wide black band at the top: Android's cut-out strip plus the iPhone's own top margin.
+- The show page opened already scrolled to the first episode, with the back arrow on top of its picture.
+- The Debrid services icon on the Settings set-up card is an empty orange square.
+
+Not compared yet: the approved boards side by side, the quality picker (board G, needs a source), and touch scrolling.
 
 1. **Payload for the rig.** Install the pinned skin (Arctic Fuse 3 and its dependencies) and the 1.1 add-ons on the emulator, taken from the same pinned public sources the Windows payload uses (`scripts/windows_payload.py`, `build_import_review`). Leave out the Apple-only add-ons.
 2. **Android start-up adapter.** Add `migration/android/service.kodi.android.bootstrap`, the counterpart of `migration/windows/service.kodi.windows.bootstrap`. It runs the same set-up the iPhone runs (generate, navigation upgrade, `portrait.run_service`) with the native UI off.
@@ -186,4 +199,5 @@ From the previous session's look at the source:
 
 ## Next
 
-1. A1: the rig payload and the Android start-up adapter.
+1. A1: Android 14 pages, then the side-by-side with the approved boards.
+2. A2: the 5 % stretch and the top band, then Android's Back on every page before the arrows go.

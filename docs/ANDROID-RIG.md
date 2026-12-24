@@ -4,9 +4,11 @@ The Android rig runs official Kodi 21.3 for Android in a throwaway emulator and 
 
 **Evidence class: Android emulator rig.** An emulator is not a phone. It has no real GPU, no hardware video decoder, no VPN app and no touch feel. A rig pass never proves phone behaviour (AGENTS.md).
 
+It has two modes. `run` tries the shared source inside stock Kodi (the probe). `pages` starts the 1.1 app itself and photographs its pages.
+
 The plan this rig serves is in [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md).
 
-## What it does
+## The probe: `run`
 
 `scripts/android_rig.py run ABI [--portrait] --source DIR` takes these steps:
 
@@ -16,6 +18,7 @@ The plan this rig serves is in [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md).
 4. **Copy in the probe.** Copies `migration/android/probe` (as `script.kodi.android.probe`) and the pinned commit's `migration/bundled-bootstrap` (as `service.kodi.ios.bootstrap`) into Kodi's home.
    - Android 11 and later refuse `adb push` into `Android/data/org.xbmc.kodi` (run 51465350351: "Permission denied" on API 30 and 34).
    - The rig therefore runs `adb root`, copies into the same folder below the storage layer (`/data/media/0/Android/data/...`), and gives the files the owner of the folder Kodi made.
+   - Installing also marks both activities as handling every configuration change, so Android does not restart them (see Findings).
    - `adb root` works on `google_apis` emulator images. It does not work on Play Store images or on a normal phone.
 5. **Second start and probe.** Starts Kodi again, enables both add-ons over JSON-RPC and runs the probe. The probe writes `special://temp/android-probe.json` after every check, and the rig reads it back, so a stuck probe names the step it stopped at. If nothing appears within 30 s the rig asks once more and records `probe_requests: 2`. The rig then takes `after-probe.png` and pings Kodi to show that it survived the imports.
 6. **Evidence.** Writes `kodi.log`, `logcat.txt` and `result.json` to `ANDROID_RIG_HOME/evidence`, plus `failure.png` if a step failed.
@@ -35,9 +38,30 @@ The plan this rig serves is in [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md).
 
 The last two decide how the P2P engine can run on Android.
 
+## The app: `pages`
+
+1. **Payload.** `scripts/android_payload.py --source BASE --apk OFFICIAL.apk --output NEW_DIR` makes the app's files.
+   - It copies the 1.1 checkout and changes only the copy: every `System.Platform.IOS` condition asks for Android. The iPhone sources are not edited.
+   - It then runs the iPhone build's own assembly (`build_import_review`, `build_customized_ipa.prepare`) over the official APK's `addons`, `system` and `media`. Only the steps that touch iOS itself (Info.plist, launch pictures) are replaced.
+   - Left out: accounts, the glass bar, Elementum and the fallback providers. The debrid pages open, but streaming is not part of this payload yet (roadmap A4).
+2. **Test APK.** `android_rig.py pages ABI --assets NEW_DIR/assets` puts those files in a portrait copy with the throwaway key and adds the rig's probe add-on.
+3. **First start.** It follows the app's own first-run set-up with a picture every 15 s, and stops with the reason if set-up reports a failure.
+4. **Pages.** It opens each page in `PAGES`, takes `page-<name>.png`, presses Back and records whether Home came back (`home after Back`).
+
+`result.json` also lists the distinct errors in Kodi's log.
+
+## Findings that shape the Android app
+
+| Finding | Run | What the project does |
+| --- | --- | --- |
+| Android can restart Kodi's unpacking screen (`Splash`) half way. The restarted one opens Kodi at once, because the unfinished folder already exists, and Kodi dies: "Unable to load settings definitions". | 51470831812 (Android 14), 51468162770 (landscape) | `upright` lets both activities handle every configuration change. The bigger the app, the longer the unpacking, so a real APK needs this too. |
+| Android refuses to copy a file's security label onto shared storage. Kodi's Python then stops the whole copy with errno 13. | 51470831812 (Android 11) | The payload corrects one line in Kodi's `shutil.py`. |
+| The unpacked app folder is writable, unlike the iPhone's. The skin wrote generated files into it before set-up had copied it, and the copy failed its check. | 51472991379 (Android 14) | `migration/android/bootstrap/android_skin.py` copies the skin from the APK itself. |
+| Starting a program can hang under the emulator's ARM translation. | 51472991379 (Android 14) | The probe runs those two tests last, with a 20 s limit, and records `STUCK`. |
+
 ## Running it
 
-**On GitHub Actions** (the normal way): [.github/workflows/android-rig.yml](../.github/workflows/android-rig.yml) runs on a push to `claude/**` or `feature/**` that touches the rig files, or by hand (`workflow_dispatch`). It runs two emulators:
+**On GitHub Actions** (the normal way): [.github/workflows/android-rig.yml](../.github/workflows/android-rig.yml) runs on a push to `claude/**` or `feature/**` that touches the rig files, or by hand (`workflow_dispatch`). It runs two emulators, each with a second job (`android11-pages`, `android14-arm64-pages`) for the pages:
 
 | Job | Image | Kodi APK | Screen |
 | --- | --- | --- | --- |
@@ -74,5 +98,6 @@ python3 -B scripts/android_rig.py run x86 --portrait --source /tmp/kodi-base
 
 - the manifest change, including that another attribute with the same value is left alone
 - that every pin is complete
+- that the payload replaces Kodi's folders, that only the copy asks for Android, and that the skin is copied from the APK even when the unpacked folder changed
 - that the workflow checks out the pinned commit
 - that the root copy targets the same Kodi home as the app sees

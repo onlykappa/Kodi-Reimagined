@@ -289,7 +289,8 @@ def builtins(*commands):
 
 
 def on_home():
-    return rpc('XBMC.GetInfoBooleans', {'booleans': ['Window.IsActive(home)']})['Window.IsActive(home)']
+    """Home with nothing on top. Window.IsActive(home) stays true under the pages that are dialogs, so run 51472991379 never tried Back on them."""
+    return rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id'] == 10000
 
 
 def alive():
