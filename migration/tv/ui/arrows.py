@@ -69,7 +69,9 @@ def fill(text):
     by_id = {}
     for node, box in boxes.items():
         by_id.setdefault(node.get('id'), (node, box))
-    places = {node: box for node, box in boxes.items() if box[4] is not None and not cover(box) and not off(box)}
+    # The menu at the left (menu.py) has its own arrows, and the page's own Left leads to it.
+    menu = {n for group in root.iter('control') if group.get('id') == '9290' for n in group.iter('control')}
+    places = {node: box for node, box in boxes.items() if node not in menu and box[4] is not None and not cover(box) and not off(box)}
     changed = 0
     for node, here in places.items():
         for way, axis in WAYS.items():
@@ -102,7 +104,7 @@ def fill(text):
     default = root.findtext('defaultcontrol')
     starts = sorted(places, key=lambda n: (n.get('id') != default, places[n][1] < 130, places[n][1], places[n][0]))      # the page itself before the buttons beside its title
     kept = {n.get('id') for n in starts}
-    hidden = sorted({n.get('id') for n, box in boxes.items() if box[4] is None} - kept, key=int)        # a page's script may still select one: the watcher moves on from there
+    hidden = sorted({n.get('id') for n, box in boxes.items() if box[4] is None or (box[4] == '' and n not in menu and off(box))} - kept, key=int)        # a page's script may still select one: the watcher moves on from there
     return (ET.tostring(root, encoding='unicode') if changed else None), [[int(n.get('id')), places[n][4]] for n in starts] + [[int(i), 'false'] for i in hidden]
 
 
@@ -114,5 +116,9 @@ def pages(addons):
             path.write_text(text, encoding='utf-8', newline='')
         if first:
             starts[path.name] = first
+    # Home's rows come in late. Its unseen lists (behind the big picture) and its unseen first stop are never where a person should be.
+    _, first = fill((skin / 'Home.xml').read_text(encoding='utf-8'))
+    unseen = {4000, 14000, 24000, 9097, 900, 901, 902}
+    starts['Home.xml'] = [[ident, condition] for ident, condition in first if ident not in unseen] + [[ident, 'false'] for ident in sorted(unseen)]
     (addons / 'service.kodi.ios.bootstrap/tv_focus.json').write_text(json.dumps(starts), encoding='utf-8')
     return len(starts)

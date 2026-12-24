@@ -107,7 +107,10 @@ Three options were drawn on 2026-12-24 (mockups, sent to the owner in the sessio
 - **B. The selected title fills the top.** The same row at the top, but whatever is selected shows its picture and story. Bigger posters and text.
 - **C. A menu at the left** that opens with Left, as on many TV apps.
 
-Recommended: **B**. It keeps the approved row and is the easiest to read from the sofa. C needs new navigation on every page. Until the owner picks, only A is in the code.
+**The owner chose C** on 2026-12-24 (DEC-TV-004), with six whole posters beside the open menu. It is built in `migration/tv/ui/menu.py` and runs on Home, Movies, TV, Live, Library and Search in the desktop rig. Not yet seen on an emulator or a real TV.
+
+- Refresh and Exit were round buttons in the old top row. The approved picture does not show them, so they are not in the menu. Back on Home still leaves the app.
+- With the menu open, the sixth poster ends 24 pixels from the right edge. A TV that cuts off its edges may trim it while the menu is open.
 
 ## Phases
 
@@ -115,7 +118,7 @@ Recommended: **B**. It keeps the approved row and is the easiest to read from th
 | --- | --- | --- | --- |
 | **1. Audit and rig** | Every page is in the table with nothing left on "check by hand". The emulator walks every page by itself and fails on lost focus, unreachable controls or a wrong Back | Desktop rig and both emulators | Mostly done |
 | **2. Remote everywhere** | All "open" rows above are fixed. Keyboard, sign-in with a code on the phone and TV wording are done | Walker green on every page, pictures looked at | Medium: the Live, Sports and Customise pages are the bulk |
-| **3. The look** ([rules](TV-DESIGN.md)) | The owner has picked one of the options for Home and navigation, and it is on every page. Text readable at 3 m, nothing in the outer 5 % | Owner's choice, then pictures | Depends on the choice |
+| **3. The look** ([rules](TV-DESIGN.md)) | The menu at the left (the owner's choice, C) is on every main page. Text readable at 3 m, nothing in the outer 5 % | Owner's choice, then pictures | Depends on the choice |
 | **4. Player and streams** | Seek, pause, subtitles, audio and next episode by remote. Debrid, Live TV and Sports start | Free legal channels and own clips on the emulator | Medium, and the least known part |
 | **5. Real TVs** | An installable test APK runs on the owner's Android TV or Fire TV, including a cheap one | **The owner's TV**, photos and log | Unknown until the first try |
 | **6. More TVs** | Windows boxes, then LG and Apple TV | One real device each | Later |
@@ -151,6 +154,8 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Run 51517893758: the app was not built | I had saved the list of starting places in a folder that is only made later, and had not run the full build before pushing. Fixed; the full build now comes before every push |
 | 2026-12-24 | My outline showed on several rows at once | Kodi draws a row's last place as selected even when you are elsewhere. The outline now asks whether the row is in use |
 | 2026-12-24 | Desktop Kodi crashed about every second start on a fresh profile, with and without the TV changes | In Kodi's clean-up after a script, with this computer's Python 3.13. Android's Kodi has 3.11. The rig was rebuilt with 3.11 and has not crashed since |
+| 2026-12-24 | Back from a title sometimes chose the first poster of the row, not the one you left. My earlier note that this was fixed was too hopeful | The watcher did not know Home, and remembered only the row, not the place in it. It now knows both; tests added; seen working in the desktop rig |
+| 2026-12-24 | While building the menu: Up and Down did nothing in it, Live's scroll bar ran through "Edit", and a title of three lines ran into the next heading | Kodi does not find the next item for groups in a list; the bar was moved twice; the row was too low. All fixed in `menu.py` |
 
 ## Sources
 

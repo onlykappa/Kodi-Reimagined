@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/tv/service'), str(ROOT / 'migration/tv/ui')]
 import apply as tv_ui
 import arrows
+import menu
 import tv_focus
 import tv_more
 import tv_payload
@@ -200,7 +201,11 @@ class ComingBack(unittest.TestCase):
             now = None
 
             def getInfoLabel(self, name):
-                return 'x/Home.xml' if 'xmlfile' in name else self.now[0]
+                if 'xmlfile' in name:
+                    return 'x/' + (self.now[3] if len(self.now) > 3 else 'Home.xml')
+                if name.startswith('Container'):
+                    return str(self.now[2]) if len(self.now) > 2 and 'CurrentItem' in name else '20'
+                return self.now[0]
 
             def getCondVisibility(self, condition):
                 return self.now[1]
@@ -222,11 +227,63 @@ class ComingBack(unittest.TestCase):
     def test_the_row_that_was_left_is_selected_again(self):
         self.assertEqual(self.watch([('5004', True)] + [('', False)] * 6 + [('', True)]), ['SetFocus(5004)'])
 
+    def test_the_title_in_the_row_too(self):
+        there, away, first = ('5004', True, 4), ('', True, 0, 'Film.xml'), ('5004', True, 1)
+        self.assertEqual(self.watch([there, away, first]), ['SetFocus(5004,3,absolute)'])
+        self.assertEqual(self.watch([there, away, ('', False)] + [('', True, 0)] * 2 + [first]), ['SetFocus(5004)', 'SetFocus(5004,3,absolute)'])
+
+    def test_a_person_who_moves_on_is_left_alone(self):
+        there, away = ('5004', True, 4), ('', True, 0, 'Film.xml')
+        self.assertEqual(self.watch([there, away, ('5004', True, 2), ('5004', True, 1)]), [])
+        self.assertEqual(self.watch([there, ('5004', True, 1), ('5004', True, 1)]), [])
+
     def test_it_does_not_wait_for_ever(self):
         self.assertEqual(self.watch([('5004', True)] + [('', False)] * 16), ['SetFocus(101)'])
 
     def test_a_new_page_gets_its_first_place(self):
         self.assertEqual(self.watch([('', True)] * 2), ['SetFocus(101)'])
+
+
+class Menu(unittest.TestCase):
+    """The menu at the left (DEC-TV-004), on a small page with the old row at the top."""
+    ROW = ''.join('<control type="group">%s<control type="button" id="%d"><onclick>do %d</onclick></control></control>'
+                  % ('<visible>on.%d</visible>' % n if n in (1, 2, 3) else '', 9301 + n, n) for n in range(6))
+    PAGE = ('<window><controls><control type="image"><left>0</left><top>0</top><width>1920</width></control><control type="group"><width>1920</width>'
+            '<control type="grouplist"><orientation>horizontal</orientation><top>26</top><width>1920</width>' + ROW + '</control>'
+            '<control type="group"><left>1572</left><top>20</top><control type="button" id="9207" /></control>'
+            '<control type="list" id="5000"><left>72</left><top>180</top><width>1776</width><height>276</height><onup>9305</onup><itemlayout width="1776" height="90" /></control>'
+            '<control type="button" id="5003"><left>1700</left><top>500</top><width>148</width><height>60</height></control></control></controls></window>')
+
+    def setUp(self):
+        self.root = ET.fromstring(menu.page('Custom_1103_Hub.xml', self.PAGE))
+        self.by = {n.get('id'): n for n in self.root.iter('control') if n.get('id')}
+
+    def test_the_page_stands_between_the_menu_and_the_right_edge(self):
+        row, small = self.by['5000'], self.by['5003']
+        place = lambda n: (menu.SHIFT + menu.number(n, 'left'), menu.SHIFT + menu.number(n, 'left') + menu.number(n, 'width'))
+        self.assertEqual(place(row), (160, 1848))
+        self.assertEqual(place(small), (1700, 1848))
+        self.assertEqual(row.find('itemlayout').get('width'), '1688')
+
+    def test_left_opens_the_menu_and_right_goes_back(self):
+        self.assertEqual([n.text for n in self.by['5000'].findall('onleft')], ['9305'])
+        self.assertEqual(self.by['5000'].findall('onup'), [])
+        self.assertEqual([n.text for n in self.by['9305'].findall('onright')], [menu.PAGE])
+        self.assertEqual([n.text for n in self.by['9305'].findall('onclick')], ['SetFocus(%s)' % menu.PAGE])      # the page that is shown: back to it
+        self.assertEqual([n.text for n in self.by['9306'].findall('onclick')], ['do 5'])
+
+    def test_up_and_down_pass_over_a_tab_that_is_switched_off(self):
+        ways = [(n.get('condition'), n.text) for n in self.by['9301'].findall('ondown')]
+        self.assertEqual(ways, [('[on.1]', '9302'), ('[on.3]', '9304'), ('[on.2]', '9303'), (None, '9305')])
+        self.assertEqual([n.text for n in self.by['9305'].findall('ondown')], ['9207'])
+        self.assertEqual([n.text for n in self.by['9206'].findall('ondown')], ['9306'])
+
+    def test_six_whole_posters_stay_beside_the_open_menu(self):
+        step, width = menu.POSTER[1], menu.POSTER[3]
+        lefts = [menu.LEFT + menu.AWAY + n * step for n in range(7)]
+        self.assertGreater(lefts[0], menu.WIDE)
+        self.assertLessEqual(lefts[5] + width, 1920)
+        self.assertGreaterEqual(lefts[6], 1920)
 
 
 class NoStrip(unittest.TestCase):

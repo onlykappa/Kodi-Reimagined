@@ -30,6 +30,9 @@
 
 - No "Next page". A row holds up to 40 titles. A full page loads 60 more when the selection is three rows from the end, and keeps its place.
 
-## Still the owner's choice
+## The menu at the left (DEC-TV-004)
 
-Home and navigation, options A, B and C in [TV-ROADMAP.md](TV-ROADMAP.md).
+- Closed: a strip of icons, the current page's icon in blue. Left at the start of a row opens it with names; Right, or OK on the current page, goes back.
+- The page moves over and nothing is covered. Seven posters when closed, six whole ones when open.
+- The selected item is a white plate with black text. A tab switched off in the settings is passed over.
+- In the search box, Up also opens the menu, because Left first moves through the typed text.

@@ -8,6 +8,7 @@ import tokenize
 import xml.etree.ElementTree as ET
 
 import arrows
+import menu
 
 HELPER = 'plugin.video.themoviedb.helper/resources'
 WATCH = 'plugin.video.kodi.ios.watch/resources'
@@ -445,6 +446,7 @@ def look(addons):
     wide_names(addons)
     typing(addons)
     sign_in(addons)
+    menu.pages(addons)
     home_back(addons)
     exit_card(addons)
     arrows.pages(addons)
@@ -506,10 +508,10 @@ def home_back(addons):
     The app stays as it was, so coming back is quick. Outside Android there is nothing to go out to and Back stays where it is."""
     path = addons / 'skin.arctic.fuse.3/1080i/Home.xml'
     root = ET.fromstring(path.read_text(encoding='utf-8'))
-    rows = {n.get('id'): n for n in root.find('controls').findall('control') if n.get('id') in PILLS}
-    top = [n for n in root.find('controls').findall('control') if n.get('type') == 'grouplist' and {'101', '102', '104'} <= {b.get('id') for b in n.iter('control')}]
-    corner = [n for n in root.find('controls').findall('control') if n.get('type') == 'group' and any(b.get('id') in ('9206', '9207', '9208', '9209') for b in n.iter('control'))]
-    if len(rows) != len(PILLS) or len(top) != 1 or len(corner) != 4:
+    rows = {n.get('id'): n for n in root.iter('control') if n.get('id') in PILLS}
+    top = [n for n in root.iter('control') if n.get('id') == menu.LIST]
+    corner = [n for n in root.iter('control') if n.get('id') in ('9206', '9207')]
+    if len(rows) != len(PILLS) or len(top) != 1 or len(corner) != 2:
         raise ValueError('Home changed: check where Back goes')
     home = 'String.IsEmpty(Window(Home).Property(Portrait.Tab))'
     leave = (('SetFocus(101)', '!Control.HasFocus(101)'), ('Minimize', home + ' + Control.HasFocus(101) + System.Platform.Android'),

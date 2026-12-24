@@ -1004,6 +1004,11 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Owner:** "ensure rows  pages fit properly instead of it saying "next page"".
 - **What it means:** rows end on a real title, full pages load more by themselves, and a row shows whole posters only. TV version only; the other apps are unchanged.
 
+## DEC-TV-004: The menu at the left on a TV (owner, 2026-12-24)
+
+- **Asked:** A, keep the row at the top; B, the selected title fills the top; C, a menu at the left that opens with Left. **Owner:** "i like C! nice job", then "allow 6 posters to show when C is open not the 5 and black spot:)".
+- **What it means:** icons at the left edge, names when opened, the page moves over, and six whole posters fill the row beside the open menu. TV version only.
+
 ## DEC-AND-007: The black strip at the top stays on Android, as on the iPhone (owner, 2026-12-24)
 
 - **Asked:** the pages start below the camera and leave a black strip. A, artwork up to the edge; or B, Android's clock and battery in the strip, "like the iPhone". **Owner:** first "B just ensure it fits properly", then, with a screenshot of the iPhone: "wait iphone has black strip so keep black strip ig lol it doesnt show battery and clock".
