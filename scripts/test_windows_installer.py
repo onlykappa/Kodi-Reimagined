@@ -35,6 +35,15 @@ class InstallerScript(unittest.TestCase):
         self.assertIn('not UninstallSilent', text)    # a quiet uninstall never deletes data
         self.assertIn('DelTree(ExpandConstant(\'{app}\\portable_data\')', text)
 
+    def test_an_upgrade_deletes_the_named_old_files_and_can_never_reach_the_profile(self):
+        section = self.text.split('[InstallDelete]')[1].split('\n[')[0]
+        lines = [l for l in section.splitlines() if l.strip()]
+        self.assertIn('Type: files; Name: "{app}\\addons\\script.module.clouddrive.common\\resources\\__init__.py"', lines)
+        for line in lines:
+            self.assertRegex(line, r'^Type: files; Name: "\{app\}\\addons\\[^"*?]+\.[A-Za-z0-9]+"$')      # one named file: no wildcard, no folder
+            self.assertNotIn('portable_data', line)
+            self.assertNotIn('..', line)
+
     def test_same_app_id_so_a_newer_setup_upgrades_in_place(self):
         self.assertIn('AppId={{8F3C2D5A-6B1E-4F7A-9C40-2E5B7A1D9C63}', self.text)
 

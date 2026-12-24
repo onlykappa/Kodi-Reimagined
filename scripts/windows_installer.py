@@ -14,6 +14,10 @@ import subprocess
 APP_ID = '{{8F3C2D5A-6B1E-4F7A-9C40-2E5B7A1D9C63}'   # fixed: the same id is what makes a newer Setup.exe upgrade in place
 NAME = 'Kodi Reimagined'
 OUTPUT = 'Kodi-Reimagined-Setup-x64-TEST'
+# Program files an earlier release shipped and this one no longer does: an upgrade only copies over, so it deletes each by name. Under {app}, never in portable_data.
+REMOVED = (
+    'addons\\script.module.clouddrive.common\\resources\\__init__.py',      # 1.1: it hid an installed add-on's own `resources` (OneDrive)
+)
 
 
 def script(source, output_dir, version='0.1-test'):
@@ -47,6 +51,9 @@ Source: "%(src)s\*"; DestDir: "{app}"; Excludes: "portable_data\*"; Flags: recur
 ; The owner's profile: written only when missing, never replaced, never removed by the uninstaller.
 Source: "%(src)s\portable_data\*"; DestDir: "{app}\portable_data"; Flags: recursesubdirs createallsubdirs onlyifdoesntexist uninsneveruninstall
 
+[InstallDelete]
+%(removed)s
+
 [Icons]
 Name: "{autoprograms}\%(name)s"; Filename: "{app}\kodi.exe"; Parameters: "-p"; WorkingDir: "{app}"
 Name: "{autodesktop}\%(name)s"; Filename: "{app}\kodi.exe"; Parameters: "-p"; WorkingDir: "{app}"; Tasks: desktopicon
@@ -70,7 +77,8 @@ begin
               mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(ExpandConstant('{app}\portable_data'), True, True, True);
 end;
-''' % {'id': APP_ID, 'name': NAME, 'version': version, 'out': output_dir, 'base': OUTPUT, 'src': source}
+''' % {'id': APP_ID, 'name': NAME, 'version': version, 'out': output_dir, 'base': OUTPUT, 'src': source,
+       'removed': '\n'.join('Type: files; Name: "{app}\\%s"' % path for path in REMOVED)}
 
 
 def find_compiler():
