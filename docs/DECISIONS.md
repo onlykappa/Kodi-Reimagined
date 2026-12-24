@@ -972,3 +972,11 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **What it means:** `migration/android/kodi` builds only Kodi's core library from the same pinned source as the iPhone, with the iPhone's own patch less its Apple-only files. Everything else stays the official APK. The iPhone's patch, pages and build are not changed.
 - **It also brings** the patch's other shared changes: Kodi's pop-ups go to the app's bell, the seek bar follows the finger, faster opening of network video, saturation in the Picture menu.
 - **Limits:** test builds only, as Actions artifacts. Nothing is released (AGENTS.md).
+
+## DEC-AND-005: On Android every video plays sideways, and the pages draw no back arrow (owner, 2026-12-24)
+
+- **Owner:** "we also need to ensure all videos play horizontally:)) and back buttons can be removed from ui pages since there already is one on and".
+- **Video:** the screen turns when a video starts and turns back when it ends, on its own, as on the iPhone. Our own Kodi library asks Android for it (`migration/android/kodi/patch_source.py`); the official one cannot. Either side of the phone may be up.
+- **Arrows:** gone from every page (this carries out DEC-AND-003). Read in the 1.1 source: every page answers the Back key with what its arrow does. The Android rig presses Back on 10 main pages and 21 behind them.
+- **The player keeps its arrow** for now: it is a player control, not a page's.
+- **Back during a video** stops it, as the player's arrow does. Before, it left the picture and the video played on behind Home (rig run 51481708471).

@@ -46,6 +46,111 @@ EDITS = (
               m_pointers[pointer].down.x, m_pointers[pointer].down.y,
               x - m_pointers[pointer].down.x, y - m_pointers[pointer].down.y);
 '''),
+    # Video turns the screen sideways and the pages stand upright again when it ends (owner, DEC-AND-005), as the iPhone's r11 change does in its
+    # own Objective-C. Kodi asks Android for the direction; Android then gives Kodi's view its new size, and Kodi lays everything out again on
+    # its own render thread. OnAVStart, not OnPlay: a "getting ready" clip must not turn the phone (iPhone r38, ISSUE-618).
+    ('xbmc/platform/android/activity/JNIMainActivity.h', '  static void registerMediaButtonEventReceiver();\n',
+     '  static void setRequestedOrientation(int orientation);\n  static void registerMediaButtonEventReceiver();\n'),
+    ('xbmc/platform/android/activity/JNIMainActivity.cpp', 'void CJNIMainActivity::_onVolumeChanged(',
+     '''void CJNIMainActivity::setRequestedOrientation(int orientation)
+{
+  call_method<void>(m_context, "setRequestedOrientation", "(I)V", static_cast<jint>(orientation));
+}
+
+void CJNIMainActivity::_onVolumeChanged('''),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''using namespace std::chrono_literals;
+
+std::shared_ptr<CNativeWindow>''', '''using namespace std::chrono_literals;
+
+namespace
+{
+std::atomic<bool> s_videoSideways{false};
+std::atomic<int> s_viewWidth{0};
+std::atomic<int> s_viewHeight{0};
+
+void TurnForVideo(bool sideways)
+{
+  if (s_videoSideways.exchange(sideways) == sideways)
+    return;
+  CLog::Log(LOGINFO, "Video orientation: {}", sideways ? "landscape" : "portrait");
+  // ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE (either side up), SCREEN_ORIENTATION_SENSOR_PORTRAIT
+  CXBMCApp::setRequestedOrientation(sideways ? 6 : 7);
+}
+
+// Kodi's application thread, which also renders.
+void ApplyTurnedScreen(void*)
+{
+  auto* winSystem = dynamic_cast<CWinSystemAndroid*>(CServiceBroker::GetWinSystem());
+  if (winSystem)
+    winSystem->ScreenTurned(s_viewWidth, s_viewHeight);
+}
+} // namespace
+
+std::shared_ptr<CNativeWindow>'''),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '#include <memory>\n#include <mutex>\n#include <sstream>\n', '#include <atomic>\n#include <memory>\n#include <mutex>\n#include <sstream>\n'),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''    else if (message == "OnStop")
+      OnPlayBackStopped();
+''', '''    else if (message == "OnStop")
+    {
+      TurnForVideo(false);
+      OnPlayBackStopped();
+    }
+'''),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''    else if (message == "OnAVStart")
+    {
+''', '''    else if (message == "OnAVStart")
+    {
+      const auto appPlayer = CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>();
+      TurnForVideo(appPlayer && appPlayer->IsPlayingVideo());
+'''),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''void CXBMCApp::surfaceChanged(CJNISurfaceHolder holder, int format, int width, int height)
+{
+  android_printf("%s: ", __PRETTY_FUNCTION__);
+''', '''void CXBMCApp::surfaceChanged(CJNISurfaceHolder holder, int format, int width, int height)
+{
+  android_printf("%s: %dx%d", __PRETTY_FUNCTION__, width, height);
+  s_viewWidth = width;
+  s_viewHeight = height;
+  const auto messenger = CServiceBroker::GetAppMessenger();
+  if (m_firstrun || !messenger)
+    return; // Kodi reads the size itself when it starts
+  static KODI::MESSAGING::ThreadMessageCallback callback = {ApplyTurnedScreen, nullptr};
+  messenger->PostMsg(TMSG_CALLBACK, -1, -1, static_cast<void*>(&callback));
+'''),
+    ('xbmc/windowing/android/WinSystemAndroid.h', '  void UpdateDisplayModes();\n',
+     '  void UpdateDisplayModes();\n  /*! \\brief The view has a new size (the phone turned): lay Kodi out again. Kodi\'s application thread only. */\n  void ScreenTurned(int width, int height);\n'),
+    ('xbmc/windowing/android/WinSystemAndroid.cpp', 'bool CWinSystemAndroid::Minimize()\n', '''void CWinSystemAndroid::ScreenTurned(int width, int height)
+{
+  if (!m_android || !m_bWindowCreated || width < 1 || height < 1 ||
+      !m_android->SetWindowSize(width, height))
+    return;
+
+  UpdateResolutions(true);
+  RESOLUTION_INFO res;
+  if (!m_android->GetNativeResolution(&res))
+    return;
+  GetGfxContext().ResetOverscan(res);
+  CDisplaySettings::GetInstance().GetResolutionInfo(RES_DESKTOP) = res;
+  GetGfxContext().SetVideoResolution(RES_DESKTOP, true);
+  CLog::Log(LOGINFO, "Screen turned: {} x {}", GetGfxContext().GetWidth(), GetGfxContext().GetHeight());
+}
+
+bool CWinSystemAndroid::Minimize()
+'''),
+    ('xbmc/windowing/android/AndroidUtils.h', '  bool UpdateDisplayModes();\n',
+     '  bool UpdateDisplayModes();\n  /*! \\brief Take the view\'s new size. Returns false when it is the size Kodi already uses. */\n  bool SetWindowSize(int width, int height);\n'),
+    ('xbmc/windowing/android/AndroidUtils.cpp', 'bool CAndroidUtils::UpdateDisplayModes()\n', '''bool CAndroidUtils::SetWindowSize(int width, int height)
+{
+  // A screen that is wide by nature (a TV) has its own list of modes and never turns.
+  if (s_hasModeApi || (width == m_width && height == m_height))
+    return false;
+  m_width = width;
+  m_height = height;
+  return true;
+}
+
+bool CAndroidUtils::UpdateDisplayModes()
+'''),
 )
 
 

@@ -191,23 +191,21 @@ In this order:
 | Live TV, tapped on the Live page | BBC News played, 24 s to open | ABC News Live played, 26 s to open |
 | Sports > Live channels, tapped | AWSN played, 8.5 s to open | **failed** (below) |
 
-- **Android 14 sports, first channel (AWSN):** the app's 30 s limit ran out in the same second the stream was ready. Cause: these channels are a menu of eight playlists (5 qualities, 2 sound tracks, subtitles) and Kodi opens them one after another. The Windows app already plays a copy cut to one quality and its sound track; the phone version does not. Fix: the Android copy now does the same (`CHANNEL` in `android_payload.py`). Retest: next `play` run.
+- **Android 14 sports, first channel (AWSN):** the app's 30 s limit ran out in the same second the stream was ready. Cause: these channels are a menu of eight playlists (5 qualities, 2 sound tracks, subtitles) and Kodi opens them one after another. The Windows app already plays a copy cut to one quality and its sound track; the phone version does not. First fix (run 51484134192): the Android copy did the same and got slower, 27 to 46 s, because Kodi on Android takes the local playlist file for a list of songs and never opens it, so the app waited 12 s and fell back. Second fix: the copy reaches Kodi over an address on the phone itself (`android_channel.py`); with ffprobe on the build machine it opens in 0.8 to 1.6 s against 4.1 to 5.9 s for the whole menu. Retest on the rig: next `play` run.
 - **Android 14 sports, second channel (Bellator MMA):** opened in 12 s, then half speed and a black picture. Cause not known; the app was searching for sports streams at the same time. Watch it in the next run.
 - **Android 11, first channel tried (ABC News Live):** the tap did nothing. It was the first touch after a video, and Android's buttons came up instead (the same as the first drag in A1). The rig now taps again and counts the taps. Real fix in A2, with the buttons.
-- **Back while a video plays** goes to Home and the video goes on behind it. The Windows app stops a live channel there. To settle in A2.
+- **Back while a video plays** went to Home and the video went on behind it. Fixed in the Android copy: Back stops the video (DEC-AND-005). Retest: next `play` run.
 - **Not tried:** debrid, sports streams from the person's own sources, sound (the clock runs; nobody has heard it).
 
 ### A5. Video in landscape
 
 **Evidence: rig, then phone.**
 
-The pages are portrait. Video should fill the screen sideways, as on the iPhone. Kodi cannot change orientation after start, so there are three options:
+**Decided (owner, 2026-12-24):** all videos play sideways (DEC-AND-005).
 
-- (a) Video plays upright and letterboxed. This works with stock Kodi but is worse than the iPhone.
-- (b) Kodi built from source with a change that allows a fullscreen video to rotate (around `XBMCApp::onResizeWindow`). This needs A3's from-source build.
-- (c) Start in landscape when a video opens, through an Android activity call. This is untested and probably restarts the window.
+Stock Kodi ignores a turn of the screen ("we are fixed in fullscreen landscape mode"). Our own library (DEC-AND-004) now asks Android to turn when a video's stream opens and to turn back when it stops, and lays Kodi out again at the new size. Written, waiting for its first build; the `play` run checks that each picture is wider than tall and that the pages stand upright again afterwards.
 
-Spike (b) on the rig first. The owner chooses.
+The iPhone app hides the turn behind a black cover. Android has none yet; look at the turn on a phone first.
 
 ### A6. Matching the iPhone app, and release
 

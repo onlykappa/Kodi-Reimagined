@@ -290,6 +290,14 @@ PAGES = [
 ]
 
 
+# Pages behind those, each opened over Home: Android's Back must leave every one of them, because the back arrows are not drawn on Android (DEC-AND-003).
+# Nothing here signs in, scans, downloads or changes a setting by opening.
+BEHIND = ['live_edit', 'live,sports', 'sports_upcoming', 'library_manager', 'library_manager,tv', 'library_manager,freeup', 'favourites_page',
+          'favourites_import_page', 'profiles_page', 'skin_settings_page', 'section_page,player', 'section_page,system', 'watch_history_page',
+          'download_route_page', 'debrid_choose_page', 'trakt_page', 'simkl_page', 'upscale_settings', 'drive_accounts_page', 'addon_updates',
+          'premiumize_cloud_page']
+
+
 # A finger's drag on a page: name, x and y from, x and y to, as parts of the screen. The iPhone's Kodi has its own touch scrolling
 # (kodi-21.3-portrait.patch); the official Android Kodi has not, so each drag is photographed.
 SWIPES = {
@@ -361,6 +369,19 @@ def tour(folder, result, size):
             result['pages'][name] = 'failed: %s' % error
             if not alive():
                 raise Died('Kodi died on page %s' % name)
+    behind = result['behind'] = {}
+    for page in BEHIND:
+        builtins('Dialog.Close(all,true)', 'ActivateWindow(home)', 'RunScript(%s,%s)' % (BOOT, page))
+        time.sleep(12)
+        shot(folder, 'behind-%s.png' % page.replace(',', '-'))
+        if on_home():
+            behind[page] = 'did not open'
+            continue
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        time.sleep(4)
+        behind[page] = 'left with Back' if on_home() else 'STILL OPEN after Back'
+        if not alive():
+            raise Died('Kodi died on ' + page)
     builtins('Dialog.Close(all,true)', 'RunScript(%s,open_url,url=https://example.com/)' % BOOT)     # a sign-in link opens the browser
     time.sleep(12)
     shot(folder, 'link.png')
@@ -368,7 +389,7 @@ def tour(folder, result, size):
     adb('shell', 'am', 'start', '-n', PACKAGE + '/.Splash', check=False)      # back to the app, as a person returns to it
     time.sleep(10)
     shot(folder, 'returned.png')
-    result['failed'] = [n for n, value in result['pages'].items() if isinstance(value, str)]
+    result['failed'] = [n for n, value in result['pages'].items() if isinstance(value, str)] + [n for n, value in behind.items() if value.startswith('STILL')]
 
 
 class Clips(http.server.SimpleHTTPRequestHandler):
@@ -432,7 +453,8 @@ def played(folder, name, seconds, seek=None, began=None):
     out = {'opened_seconds': round(time.monotonic() - began, 1)}
     time.sleep(4)
     first, asked = seconds_in(player), time.monotonic()
-    shot(folder, 'play-%s-1.png' % name)
+    width, height = shot(folder, 'play-%s-1.png' % name)
+    out['sideways'] = width > height
     time.sleep(10)
     out['speed'] = round((seconds_in(player) - first) / (time.monotonic() - asked), 2)      # 1 = plays in real time
     shot(folder, 'play-%s-2.png' % name)
@@ -498,6 +520,9 @@ def playback(folder, result, size, clips):
         time.sleep(5)
         builtins('Dialog.Close(all,true)', 'ActivateWindow(home)')
         time.sleep(5)
+        width, height = shot(folder, 'after-video.png')
+        if width > height:
+            result['stayed_sideways'] = True
     for path in sorted(Path(clips).iterdir()):
         attempt(path.stem, lambda: builtins('PlayMedia(http://127.0.0.1:8099/%s)' % path.name), 60, 40)
         if path.stem == 'h264' and video() is not None:        # Back during a video: what a person sees
@@ -523,6 +548,12 @@ def playback(folder, result, size, clips):
                 break
     result['failed'] = [n for n, value in done.items() if isinstance(value, str) and not n.startswith(('live', 'sports'))] + \
         [n for n in CHANNELS if not any(isinstance(value, dict) for key, value in done.items() if key.startswith(n))]
+    if result.get('back_in_video', {}).get('still_playing'):
+        result['failed'].append('Back does not stop the video')
+    if result['kodi_library'] != 'official':       # only our own Kodi turns the screen (DEC-AND-005)
+        result['failed'] += ['upright: ' + n for n, value in done.items() if isinstance(value, dict) and not value['sideways']]
+        if result.get('stayed_sideways'):
+            result['failed'].append('the pages stayed sideways after a video')
 
 
 def pages(abi, assets, library=None, clips=None):

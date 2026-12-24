@@ -39,7 +39,22 @@ SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 
 # A free channel is a menu of eight playlists that Kodi opens one after another: 8 to 26 s in rig run 51481708471, and one gave up at the app's 30 s limit.
 # The Windows app already cuts it to one quality and its sound track (live.py _trimmed); Android gets the same.
-CHANNEL = "if not picked and os.name == 'nt' and seen:"
+# The copy goes to Kodi over an address on the phone itself (android_channel.py): as a file it never opened (run 51484134192).
+CHANNEL = (
+    ("if not picked and os.name == 'nt' and seen:", 'if not picked and seen:'),
+    ('        return path\n    except Exception as err:', '        import android_channel\n        return android_channel.serve(path)\n    except Exception as err:'),
+)
+# Android has its own Back, so the pages draw no back arrow (owner, DEC-AND-003). In 1.1 every page answers the Back key with what its arrow does.
+# The button stays in the page, hidden and out of reach of a finger, because the pages' scripts and lists name it. The player keeps its arrow.
+ARROWS = (
+    ('portrait.py', " actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>",
+     " if glyph=='chevron-left.png':visible='false'\n actions=[('',actions)] if isinstance(actions,str) else actions\n clicks=''.join('<onclick%s>"),
+    ('library_show_page.py', "_round(p, u, BACK, S, 'chevron-left.png')",
+     "'<control type=\"group\"><visible>false</visible>' + _round(p, u, BACK, S, 'chevron-left.png') + '</control>'"),
+    # Back while a video fills the screen ends it, as the player's arrow does. Kodi's own rule only leaves the picture, and the video played on behind Home.
+    ('navigation.py', "</touch></global><window11106>",
+     "</touch></global><fullscreenvideo><keyboard><backspace>PlayerControl(Stop)</backspace></keyboard></fullscreenvideo><window11106>"),
+)
 
 
 def android_copy(source, target):
@@ -67,19 +82,26 @@ def android_copy(source, target):
     if text.count(CHECK) != 1:
         raise ValueError('The update check setting changed: check the Android copy')
     settings.write_text(text.replace(CHECK, CHECK.replace('>true<', '>false<')), encoding='utf-8')
-    for name in ('android_skin.py', 'android_screen.py', 'native_open.py'):
+    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'native_open.py'):
         shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
     live = target / 'migration/bundled-bootstrap/live.py'
     text = live.read_text(encoding='utf-8')
-    if text.count(CHANNEL) != 1:
-        raise ValueError('live.py changed: check how Android opens a channel')
-    live.write_text(text.replace(CHANNEL, 'if not picked and seen:'), encoding='utf-8')
+    for old, new in CHANNEL:
+        if text.count(old) != 1:
+            raise ValueError('live.py changed: check how Android opens a channel')
+        text = text.replace(old, new)
+    live.write_text(text, encoding='utf-8')
     text = (library / 'portrait.py').read_text(encoding='utf-8')
     for old, new in SCREEN:
         if text.count(old) != 1:
             raise ValueError('portrait.py changed: check the Android screen height (%s)' % old)
         text = text.replace(old, new)
     (library / 'portrait.py').write_text(text, encoding='utf-8')
+    for name, old, new in ARROWS:
+        text = (library / name).read_text(encoding='utf-8')
+        if text.count(old) != 1:
+            raise ValueError('%s changed: check the back arrow and Back on Android' % name)
+        (library / name).write_text(text.replace(old, new), encoding='utf-8')
     with open(library / 'bootstrap.py', 'a') as stream:
         stream.write('\nimport android_skin;android_skin.use(globals())   # added by scripts/android_payload.py\n')
     return changed

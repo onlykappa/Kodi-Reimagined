@@ -4,6 +4,7 @@ import json
 import struct
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -135,10 +136,12 @@ class Payload(unittest.TestCase):
             library = service.parent / 'resources/lib'
             library.mkdir(parents=True)
             (library / 'bootstrap.py').write_text('')
-            (service.parent / 'live.py').write_text('    %s\n' % payload.CHANNEL)
+            for name in {name for name, _, _ in payload.ARROWS} - {'portrait.py'}:
+                (library / name).write_text(''.join(old for n, old, _ in payload.ARROWS if n == name))
+            (service.parent / 'live.py').write_text(''.join(old for old, _ in payload.CHANNEL))
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
-            (library / 'portrait.py').write_text(''.join(old for old, _ in payload.SCREEN))
+            (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.ARROWS if n == 'portrait.py']))
             service.write_text("if not System.Platform.IOS: '!System.Platform.IOS'")
             changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
             self.assertEqual(changed, {'migration/bundled-bootstrap/service.py': 2})
@@ -151,9 +154,29 @@ class Payload(unittest.TestCase):
             self.assertEqual((copied / 'words.py').read_text(),
                              "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
-            self.assertEqual((copied.parents[1] / 'live.py').read_text(), '    if not picked and seen:\n')
+            self.assertEqual((copied.parents[1] / 'live.py').read_text(), ''.join(new for _, new in payload.CHANNEL))
+            for name, _, new in payload.ARROWS:
+                self.assertIn(new, (copied / name).read_text())
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_a_channel_is_served_to_this_phone_only_and_not_for_ever(self):
+        import urllib.error
+        import urllib.request
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_channel
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(android_channel, 'LIFE', 1):
+            (Path(home) / 'a.m3u8').write_text('#EXTM3U\n')
+            url = android_channel.serve(Path(home) / 'a.m3u8')
+            self.assertTrue(url.startswith('http://127.0.0.1:'))
+            with opener.open(url) as reply:
+                self.assertEqual((reply.read(), reply.headers['Content-Type']), (b'#EXTM3U\n', 'application/vnd.apple.mpegurl'))
+            with self.assertRaises(urllib.error.HTTPError):
+                opener.open(url.rsplit('/', 1)[0] + '/other.m3u8')
+            time.sleep(2)
+            with self.assertRaises(urllib.error.URLError):
+                opener.open(url)
 
     def test_the_test_videos_can_be_seeked(self):
         import functools
@@ -175,7 +198,7 @@ class Payload(unittest.TestCase):
     def test_a_frozen_picture_is_not_playback(self):
         for places, plays in (([1, 2, 12, 12], True), ([1, 2, 2, 2], False)):
             clock, left = iter(range(0, 1000, 10)), iter(places)
-            with mock.patch.object(rig, 'alive', lambda: True), mock.patch.object(rig, 'video', lambda: 1), mock.patch.object(rig, 'shot'), \
+            with mock.patch.object(rig, 'alive', lambda: True), mock.patch.object(rig, 'video', lambda: 1), mock.patch.object(rig, 'shot', lambda *a: [2340, 1080]), \
                     mock.patch.object(rig, 'seconds_in', lambda player: next(left)), mock.patch.object(rig, 'rpc', lambda *a: {}), \
                     mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
                 if plays:
