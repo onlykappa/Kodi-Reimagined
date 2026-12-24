@@ -711,7 +711,8 @@ def heard(words, seconds=10):
 
 def knocks(seconds=10):
     """Connections that open and close at once, while announcements go out: the rig's own quick questions did this and stopped Kodi's announcement
-    thread (run 51542281064, AND-6). A desktop Kodi 20.5 crashed within 35 of them."""
+    thread (run 51542281064, AND-6). A desktop Kodi 20.5 crashed within 35 of them. Not faster than this: at 500 a second they pile up in the emulator,
+    and Kodi dies of having more than 1024 open, which is not what this looks for (run 51547072118)."""
     end, made = time.monotonic() + seconds, []
 
     def knock():
@@ -720,14 +721,16 @@ def knocks(seconds=10):
                 socket.create_connection(('127.0.0.1', 9090), timeout=5).close()
                 made.append(1)
             except OSError:
-                time.sleep(.1)
+                pass
+            time.sleep(.05)
 
     def shout():
         while time.monotonic() < end:
             try:
                 rpc('JSONRPC.NotifyAll', {'sender': 'rig', 'message': 'knock'})
             except (OSError, RuntimeError):
-                time.sleep(.1)
+                pass
+            time.sleep(.05)
     threads = [threading.Thread(target=work) for work in (knock, knock, shout, shout)]
     for thread in threads:
         thread.start()

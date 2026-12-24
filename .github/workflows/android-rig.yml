@@ -12,11 +12,15 @@ on:
       - 'scripts/android_payload.py'
       - 'scripts/test_android_rig.py'
   workflow_dispatch:
+    inputs:
+      library_from:
+        description: "Control round: a commit whose foundation.json names an older Kodi. Runs beside the normal round."
+        default: ''
 permissions:
   contents: read
   actions: read      # our own Kodi library is another run's artifact
 concurrency:
-  group: android-rig-${{ github.ref }}
+  group: android-rig-${{ github.ref }}-${{ inputs.library_from }}
   cancel-in-progress: true
 jobs:
   emulator:
@@ -61,10 +65,18 @@ jobs:
       - name: Our own Kodi library, when foundation.json names a build (DEC-AND-004)
         if: matrix.command != 'run'
         id: own
+        env:
+          LIBRARY_FROM: ${{ inputs.library_from }}
         run: |
+          if [ -n "$LIBRARY_FROM" ]; then
+            git fetch -q --depth 1 origin "$LIBRARY_FROM"
+            git show FETCH_HEAD:migration/android/foundation.json > "$RUNNER_TEMP/foundation.json"
+          else
+            cp migration/android/foundation.json "$RUNNER_TEMP/foundation.json"
+          fi
           python3 - "${{ matrix.abi }}" >> "$GITHUB_OUTPUT" <<'EOF'
-          import json, sys
-          own = json.load(open('migration/android/foundation.json'))['kodi'].get('library') or {}
+          import json, os, sys
+          own = json.load(open(os.environ['RUNNER_TEMP'] + '/foundation.json'))['kodi'].get('library') or {}
           print('sha=' + own.get('sha256', {}).get(sys.argv[1], ''))
           print('run=%s' % own.get('run', ''))
           EOF
