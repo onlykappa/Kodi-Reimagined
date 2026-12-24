@@ -39,6 +39,8 @@ MANIFEST = 'assets/system/addon-manifest.xml'
 BOOT = 'service.kodi.ios.bootstrap'
 SCREEN_ORIENTATION = 0x0101001e        # android:screenOrientation
 SENSOR_LANDSCAPE, SENSOR_PORTRAIT = 6, 7
+CONFIG_CHANGES = 0x0101001f            # android:configChanges: what an activity handles itself instead of being restarted
+EVERY_CHANGE = 0xffffffff
 
 
 def fetch(abi):
@@ -69,7 +71,9 @@ def with_probe(manifest):
 
 
 def upright(manifest):
-    """The compiled manifest with every sensorLandscape activity set to sensorPortrait. Same length; returns (bytes, count)."""
+    """The compiled manifest with every sensorLandscape activity set to sensorPortrait. Same length; returns (bytes, count).
+    Activities that list configChanges now handle every change: Android restarted Kodi's unpacking screen half way (run 51470831812),
+    and a restarted one opens Kodi at once because the unfinished folder already exists, so Kodi died without its settings files."""
     data, ids, at, changed = bytearray(manifest), [], 8, 0
     while at < len(data):
         kind, head, size = struct.unpack_from('<HHI', data, at)
@@ -86,6 +90,8 @@ def upright(manifest):
                 if name < len(ids) and ids[name] == SCREEN_ORIENTATION and value == SENSOR_LANDSCAPE:
                     struct.pack_into('<I', data, attribute + 16, SENSOR_PORTRAIT)
                     changed += 1
+                elif name < len(ids) and ids[name] == CONFIG_CHANGES:
+                    struct.pack_into('<I', data, attribute + 16, EVERY_CHANGE)
         at += size
     return bytes(data), changed
 
@@ -367,7 +373,7 @@ def pages(abi, assets):
             pass
     text = log()
     (folder / 'kodi.log').write_bytes(text)
-    (folder / 'logcat.txt').write_bytes(adb('logcat', '-d', check=False))
+    (folder / 'logcat.txt').write_bytes(adb('logcat', '-b', 'all', '-d', check=False))
     result['problems'] = problems(text)
     (folder / 'result.json').write_text(json.dumps(result, indent=1))
     print(json.dumps(result, indent=1))
@@ -416,7 +422,7 @@ def run(abi, upright_copy, source):
         except Exception:
             pass
     (folder / 'kodi.log').write_bytes(adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False) or adb('shell', 'cat', DATA + '/temp/kodi.log', check=False))
-    (folder / 'logcat.txt').write_bytes(adb('logcat', '-d', check=False))
+    (folder / 'logcat.txt').write_bytes(adb('logcat', '-b', 'all', '-d', check=False))
     (folder / 'result.json').write_text(json.dumps(result, indent=1))
     print(json.dumps(result, indent=1))
     return 0 if result['passed'] else 1

@@ -82,6 +82,11 @@ class Probe(unittest.TestCase):
         self.assertEqual((asked, result['probe_requests'], result['error']), (2, 2, 'probe stopped at: never started'))
 
 
+class Restarts(unittest.TestCase):
+    def test_no_change_restarts_the_unpacking_screen(self):
+        self.assertEqual(rig.upright(manifest([0x45f8], rig.CONFIG_CHANGES)), (manifest([0xffffffff], rig.CONFIG_CHANGES), 0))
+
+
 class Pages(unittest.TestCase):
     def test_builtins_survive_kodis_comma_splitting(self):
         with mock.patch.object(rig, 'rpc') as rpc:
