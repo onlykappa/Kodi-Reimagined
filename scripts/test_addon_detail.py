@@ -52,18 +52,18 @@ class Page(unittest.TestCase):
 
     def test_update_and_rows_follow_kodi(self):
         group = lambda i: next(g for g in self.root.iter('control') if g.get('type') == 'group' and any(c.get('id') == str(i) for c in g.findall('control')))
-        self.assertTrue(group(ui.UPDATE).findtext('visible').startswith('[%s + Control.IsEnabled(8)] + ' % ui.INSTALLED))   # only when there is one, and never before it is installed (beta 1)
-        self.assertTrue(group(ui.OPEN).findtext('visible').startswith('[Control.IsEnabled(12)] + '))           # the rest: not when it is alone (then ident + LONE, full width)
+        self.assertTrue(group(ui.UPDATE).findtext('visible').startswith('[%s + %s + Control.IsEnabled(8)] + ' % (ui.YOURS, ui.INSTALLED)))   # only when there is one, and never before it is installed (beta 1)
+        self.assertTrue(group(ui.OPEN).findtext('visible').startswith('[%s + Control.IsEnabled(12)] + ' % ui.YOURS))           # the rest: not when it is alone (then ident + LONE, full width)
         self.assertEqual(group(ui.UPDATE + ui.LONE).findtext('visible'), ui.lone('update'))
         self.assertIn('Control.IsEnabled(7)', group(ui.TURN_ON_ID).findtext('visible'))
-        self.assertEqual(group(ui.ENABLED).findtext('visible'), 'Control.IsEnabled(7)')      # none for add-ons the app cannot work without
+        self.assertEqual(group(ui.ENABLED).findtext('visible'), '%s + Control.IsEnabled(7)' % ui.YOURS)      # none for add-ons the app cannot work without
         self.assertIn('Control.IsEnabled(6)', group(ui.UNINSTALL).findtext('visible'))
 
     def test_arrows(self):
         nav = lambda g, d: [(t.get('condition'), t.text) for t in self.ids[str(g)].findall(d)]
         self.assertEqual(nav(ui.BUTTONS, 'onup'), [(None, '9001')])
         self.assertEqual([t for _, t in nav(9001, 'ondown')], [str(ui.BUTTONS), str(ui.LEFT)])
-        self.assertEqual(nav(ui.BUTTONS, 'onright'), [(None, str(ui.FACTS))]);self.assertEqual(nav(ui.FACTS, 'onleft'), [(None, str(ui.LEFT))])
+        self.assertEqual(nav(ui.BUTTONS, 'onright'), [(None, str(ui.FACTS))]);self.assertEqual(nav(ui.FACTS, 'onleft'), [(ui.KEPT, str(ui.BUTTONS)), (None, str(ui.LEFT))])
         self.assertEqual([t for _, t in nav(ui.LEFT, 'onup')], [str(ui.BUTTONS), '9001'])
         self.assertEqual(self.root.findtext('defaultcontrol'), str(ui.BUTTONS))
 

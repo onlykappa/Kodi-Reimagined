@@ -304,6 +304,8 @@ def build(output):
             extract(archive,addons);receipts.append(receipt)
     for _,_,archive,receipt in review.drive_archives(output):
         extract(archive,addons);receipts.append(receipt)
+    import windows_kept
+    published=windows_kept.marks(addons)   # as their makers made them: what differs at the end is ours to keep (windows_kept.py)
     shutil.copytree(overlays / 'plugin.video.kodi.ios.watch',addons / 'plugin.video.kodi.ios.watch',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
     boot=addons / 'service.kodi.ios.bootstrap'
     shutil.copytree(ROOT / 'migration/bundled-bootstrap',boot,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
@@ -329,6 +331,7 @@ def build(output):
     data=review.fetch(spec['url'])
     if hashlib.sha256(data).hexdigest()!=spec['sha256']:raise ValueError('Elementum checksum mismatch')
     extract(data,addons)
+    published['plugin.video.elementum']=windows_kept.mark(addons/'plugin.video.elementum')
     # Burst (Elementum's search providers), the same pinned version the phone ships. Without it Elementum asks Kodi to install it from a local repository at
     # every start, Kodi shows a confirm window and the first start sat at "Checking the app files" for three minutes (owner's log, 2026-12-10).
     add_burst(addons,receipts)
@@ -377,7 +380,7 @@ def build(output):
     extension=tree.getroot().find("extension[@point='xbmc.gui.skin']")
     desktop_resolutions(extension)
     tree.write(skin / 'addon.xml',encoding='utf-8',xml_declaration=True)
-    receipt={'schema':1,'sources':receipts,'providers':provider_receipt,
+    receipt={'schema':1,'sources':receipts,'providers':provider_receipt,'changed':windows_kept.changed(published,addons,receipts),
              'fixture_metadata':False,'ios_native_libraries':False,'accounts_included':False,
              'native_python_module_sources':native_lock['modules'],
              'google_client_configured':bool(os.environ.get('GOOGLE_DESKTOP_CLIENT_ID') and os.environ.get('GOOGLE_DESKTOP_CLIENT_SECRET'))}

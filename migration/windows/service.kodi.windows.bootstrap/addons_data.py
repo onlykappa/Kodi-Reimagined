@@ -1,8 +1,8 @@
 """What the Windows add-on pages (Version 1.2 Set 1) show, read only through Kodi's own APIs. Compatible with Kodi's embedded Python 3.8.
 
 Kodi's JSON-RPC refuses addons:// folders (Files.GetDirectory answers "Invalid params", seen on the test copy 2026-12-22), so "my add-ons" are every installed add-on
-from Addons.GetAddons except Kodi's own (hidden_ids: the official list of them, saved when the package is built) and libraries. Name, version, icon, on/off and type
-come from Addons.GetAddons too. Kodi gives no per-add-on update flag this way, so "Update ready" is not set yet; the update count is System.AddonUpdateCount.
+from Addons.GetAddons except everything this program brings (SHIPPED, saved when the package is built) and libraries. Name, version, icon, on/off and type
+come from Addons.GetAddons too. Kodi gives no per-add-on update flag this way: addon_updates.py reads its update list.
 Nothing here reads or writes Kodi's add-on database.
 Pure helpers take an object with executeJSONRPC (xbmc itself, or a test fake).
 """
@@ -32,41 +32,53 @@ FOLDERS = {'video': 'xbmc.addon.video', 'music': 'xbmc.addon.audio', 'programs':
            'subtitles': 'xbmc.subtitle.module', 'info': 'category.infoproviders', 'repos': 'xbmc.addon.repository', 'other': 'all'}
 
 
-# Sir, beta 3: "My add-ons" said 0. Kodi's system/addon-manifest.xml also names every add-on this program ships (windows_initialize.py adds them, so Kodi trusts them),
-# so it cannot tell which are Kodi's own. The package build saves the official list, as it was before ours went in, in this file next to the add-on.
-OFFICIAL = 'kodi_addons.txt'
-SHOWN = ('repository.xbmc.org',)                               # named in the official list, but a repository people use: listed
-# Parts of this program that are no add-ons to a person: its two services, the watch options page and what the skin draws with.
-PARTS = ('service.kodi.ios.bootstrap', 'service.kodi.windows.bootstrap', 'plugin.video.kodi.ios.watch', 'kodi.resource', 'plugin.program.autocompletion',
-         'resource.font.robotocjksc', 'resource.images.arctic.splash', 'resource.images.arctic.weather', 'resource.images.studios.coloured',
-         'resource.images.weathericons.white', 'script.embuary.helper', 'script.image.resource.select', 'script.skinshortcuts', 'script.skinvariables', 'script.texturemaker')
-# Every Kodi has these; they stay hidden when the saved list cannot be read.
-KODI = ('audioencoder.kodi.', 'game.controller.', 'kodi.binary.', 'metadata.common.', 'xbmc.')
+# My add-ons, the update list and their counts hold only what the person installed (Sir, 2026-12-23: "a fresh startup should show 0 addons installed ... and 0 updates").
+# The package build writes the names of everything it brings, Kodi's own add-ons too, in this file next to the add-on (windows_initialize.save_shipped).
+SHIPPED = 'shipped_addons.txt'
+KEPT_FILE = 'kept_addons.txt'                                  # written by the build: every add-on that keeps our version (windows_kept.py)
+# Settings > Reimagined settings > Pre-integrated add-ons (board addon-windows-06): ours with fixes, always on, updated with the app. The page's order.
+INTEGRATED = ('plugin.video.elementum', 'script.elementum.burst', 'plugin.googledrive', 'plugin.video.themoviedb.helper', 'script.trakt')
+INTEGRATED_NAMES = {'plugin.video.elementum': 'Elementum', 'script.elementum.burst': 'Elementum Burst', 'plugin.googledrive': 'Google Drive',
+                    'plugin.video.themoviedb.helper': 'TMDb Helper', 'script.trakt': 'Trakt'}
+# The parts that go with them; people never open these.
+KEPT = INTEGRATED + ('script.module.clouddrive.common', 'script.module.jurialmunkey', 'skin.arctic.fuse.3')
+# Known without the file, should it ever be unreadable: our own parts and what every Kodi has.
+OURS = KEPT + ('service.kodi.ios.bootstrap', 'service.kodi.windows.bootstrap', 'plugin.video.kodi.ios.watch', 'repository.xbmc.org', 'repository.elementumorg')
+KODI = ('audioencoder.kodi.', 'game.controller.', 'kodi.', 'metadata.common.', 'xbmc.')
 
 
-def is_part(ident, official=()):
-    """True for an add-on My add-ons leaves out: Kodi's own, a library, or a part of this program."""
-    if ident in SHOWN:
-        return False
-    return ident in PARTS or ident in official or ident.startswith(KODI + ('script.module.',))
+def is_part(ident, shipped=()):
+    """True for an add-on that is not the person's own: it came with this program, or it is one of Kodi's libraries."""
+    return ident in OURS or ident in shipped or ident.startswith(KODI + ('script.module.',))
 
 
-def system_ids(text):
-    """The add-ons an addon-manifest.xml names (the build reads Kodi's official one with it)."""
-    import re
-    return set(re.findall(r'<addon[^>]*>\s*([^<\s]+)\s*</addon>', text or ''))
+def _names(name):
+    import os
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding='utf-8') as handle:
+            return set(handle.read().split())
+    except (OSError, ValueError):
+        return set()
+
+
+def shipped():
+    """Everything this package brought. Without the file only the fixed names are left out: too many are better than none."""
+    return _names(SHIPPED)
+
+
+def kept():
+    return _names(KEPT_FILE) | set(KEPT)
+
+
+def plain_version(version):
+    """The version people know: without the "1:" that keeps our copy in place, and without our own "+ios.1"."""
+    return (version or '').split(':')[-1].split('+ios')[0]
 
 
 def installed_ids(kodi, system=()):
-    """Every installed add-on that is not one of Kodi's system add-ons (JSON-RPC refuses addons:// folders, live check 2026-12-22)."""
+    """Every installed add-on that is the person's own (JSON-RPC refuses addons:// folders, live check 2026-12-22)."""
     found = rpc(kodi, 'Addons.GetAddons', {'installed': True, 'enabled': 'all'}).get('addons') or []
     return {a.get('addonid') for a in found if a.get('addonid') and not is_part(a.get('addonid'), set(system))}
-
-
-def outdated_ids(kodi):
-    """Kodi gives no per-add-on update flag over JSON-RPC and refuses addons://outdated/; the count is System.AddonUpdateCount (addons_home.py).
-    Empty until a way to tell which add-on has the update is found."""
-    return set()
 
 
 def category(kind, content):
@@ -86,22 +98,21 @@ def category(kind, content):
     return 'other'
 
 
-def addons(kodi, system=()):
-    """My add-ons, sorted by name: [{id, name, version, icon, enabled, category, update}]."""
+def addons(kodi, system=(), waiting=()):
+    """My add-ons, sorted by name: [{id, name, version, icon, enabled, category, update}]. waiting: the add-ons with an update."""
     mine = installed_ids(kodi, system)
     found = rpc(kodi, 'Addons.GetAddons', {'installed': True, 'enabled': 'all', 'properties': PROPERTIES}).get('addons') or []
     contents = {}
     for kodi_content, key in CONTENT:
         for a in rpc(kodi, 'Addons.GetAddons', {'installed': True, 'enabled': 'all', 'content': kodi_content}).get('addons') or []:
             contents.setdefault(a.get('addonid'), key)
-    waiting = outdated_ids(kodi)
     out = []
     for a in found:
         ident = a.get('addonid') or ''
         if ident not in mine or a.get('type') in LIBRARY_TYPES:
             continue
         key = category(a.get('type') or '', contents.get(ident))
-        out.append({'id': ident, 'folder': 'addons://user/%s/' % FOLDERS.get(key, 'all'), 'name': a.get('name') or ident, 'version': a.get('version') or '', 'icon': a.get('thumbnail') or '',
+        out.append({'id': ident, 'folder': 'addons://user/%s/' % FOLDERS.get(key, 'all'), 'name': a.get('name') or ident, 'version': plain_version(a.get('version')), 'icon': a.get('thumbnail') or '',
                     'enabled': bool(a.get('enabled')), 'category': key, 'update': ident in waiting, 'installed': True})
     return sorted(out, key=lambda a: (a['name'].lower(), a['id']))
 
@@ -110,7 +121,7 @@ def available(kodi, have=()):
     """Add-ons the repositories on this PC offer that are not installed (Addons.GetAddons with installed: false), same shape as addons() with
     'installed': False and a folder of Kodi's "all repositories" list. Add-ons the user already has, system add-ons' libraries and the like are left out.
     Read only on a search (a repository list can hold hundreds, so it is not read for My add-ons). ValueError when Kodi gives no answer."""
-    have = set(have)
+    have = set(have) | set(OURS)
     answer = rpc(kodi, 'Addons.GetAddons', {'installed': False, 'enabled': 'all', 'properties': OFFERED_PROPERTIES})
     if not answer:
         raise ValueError('no answer')
@@ -165,14 +176,10 @@ def running(items):
     return [a for a in items if a['category'] == 'services' and a['enabled']]
 
 
-def system_from_kodi():
-    """Kodi's own add-ons, from the list the build saved. Without it only the fixed names are hidden: too many are better than none."""
-    import os
-    try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), OFFICIAL), encoding='utf-8') as handle:
-            return set(handle.read().split())
-    except (OSError, ValueError):
-        return set()
+def integrated(kodi):
+    """The Pre-integrated add-ons, in the page's order: [{id, name, version, icon}]."""
+    found = {a.get('addonid'): a for a in rpc(kodi, 'Addons.GetAddons', {'installed': True, 'enabled': 'all', 'properties': PROPERTIES}).get('addons') or []}
+    return [{'id': i, 'name': INTEGRATED_NAMES[i], 'version': plain_version(found[i].get('version')), 'icon': found[i].get('thumbnail') or ''} for i in INTEGRATED if i in found]
 
 
 def repositories(kodi):

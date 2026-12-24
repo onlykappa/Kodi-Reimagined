@@ -348,7 +348,10 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         import store_top
         import addon_icons
         icons = addon_icons.Pictures(xbmc, os.path.join(str(profile), 'addon_data', ID, 'addon_icons'), __import__('xbmcvfs').translatePath, log)
-        threading.Thread(target=store_top.run, args=(xbmc, monitor, log, icons), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
+        import addon_updates
+        updates = addon_updates.Watch(xbmc, xbmcgui.Window(10000), __import__('xbmcvfs').listdir,
+                                      lambda n: xbmcgui.Dialog().notification('Add-ons', addon_updates.words(n), 'special://skin/extras/icons/arrows-rotate.png', 5000), log)
+        threading.Thread(target=store_top.run, args=(xbmc, monitor, log, icons, updates), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
         import episode_start
         threading.Thread(target=episode_start.run, args=(xbmc, monitor, log), name='kodi-windows-episode-start', daemon=True).start()   # D: the list opens on the first unwatched episode
         import tab_rows
@@ -762,6 +765,25 @@ def _home_network_card(xbmc, monitor):
         xbmc.log('Kodi Windows VPN card: ' + type(error).__name__, xbmc.LOGWARNING)
 
 
+def shut_engine(xbmc, xbmcgui, root, monitor, watch=True):
+    """Elementum's engine kept shut (engine_net.py): first thing at every start, and again when kept_addons.py turned Elementum on."""
+    try:   # also before its daemon starts: the engine is shut (no DHT, LSD, UPnP, NAT-PMP, nothing but 127.0.0.1, no torrent resumed) until the torrent question has passed (Sir, 2026-12-23)
+        if xbmc.getCondVisibility('System.HasAddon(plugin.video.elementum)'):
+            import sys, xbmcaddon
+            lib = str(root / 'addons/service.kodi.ios.bootstrap/resources/lib')
+            if lib not in sys.path:
+                sys.path.insert(0, lib)
+            import engine_net
+            engine = xbmcaddon.Addon('plugin.video.elementum')
+            shut = engine_net.lock(engine.getSetting, engine.setSetting)
+            xbmc.log('Kodi Windows Elementum: engine kept shut until the question (%s)' % (', '.join(shut) or 'already'), xbmc.LOGINFO)
+            import threading
+            if watch:threading.Thread(target=engine_net.run, args=(xbmc, xbmcaddon, xbmcgui, monitor, lambda text: xbmc.log('Kodi Windows ' + text, xbmc.LOGINFO)),
+                             name='kodi-windows-engine-watch', daemon=True).start()      # shut again when the last stream or download is over
+    except Exception as error:
+        xbmc.log('Kodi Windows Elementum: engine not locked: ' + type(error).__name__, xbmc.LOGWARNING)
+
+
 def run():
     import xbmc, xbmcgui, xbmcvfs
     import time as _time
@@ -793,21 +815,20 @@ def run():
                 xbmc.log('Kodi Windows Elementum: downloads from peers are saved to ' + folder, xbmc.LOGINFO)
     except Exception as error:
         xbmc.log('Kodi Windows Elementum: download folder not set: ' + type(error).__name__, xbmc.LOGWARNING)
-    try:   # also before its daemon starts: the engine is shut (no DHT, LSD, UPnP, NAT-PMP, nothing but 127.0.0.1, no torrent resumed) until the torrent question has passed (Sir, 2026-12-23)
-        if xbmc.getCondVisibility('System.HasAddon(plugin.video.elementum)'):
-            import sys, xbmcaddon
-            lib = str(root / 'addons/service.kodi.ios.bootstrap/resources/lib')
-            if lib not in sys.path:
-                sys.path.insert(0, lib)
-            import engine_net
-            engine = xbmcaddon.Addon('plugin.video.elementum')
-            shut = engine_net.lock(engine.getSetting, engine.setSetting)
-            xbmc.log('Kodi Windows Elementum: engine kept shut until the question (%s)' % (', '.join(shut) or 'already'), xbmc.LOGINFO)
-            import threading
-            threading.Thread(target=engine_net.run, args=(xbmc, xbmcaddon, xbmcgui, monitor, lambda text: xbmc.log('Kodi Windows ' + text, xbmc.LOGINFO)),
-                             name='kodi-windows-engine-watch', daemon=True).start()      # shut again when the last stream or download is over
+    shut_engine(xbmc, xbmcgui, root, monitor)
+    try:   # after the lock, never before it: our own add-ons stay ours and on (kept_addons.py)
+        import sys
+        lib = str(root / 'addons/service.kodi.ios.bootstrap/resources/lib')
+        if lib not in sys.path:
+            sys.path.insert(0, lib)
+        import engine_net, kept_addons
+        note = lambda text: xbmc.log(text, xbmc.LOGINFO)
+        payload = root / 'addons/service.kodi.ios.bootstrap/payload'
+        kept_addons.put_back(xbmcvfs.translatePath('special://home/'), note, bundled=[p.name for p in payload.iterdir()] if payload.is_dir() else ())
+        if kept_addons.ENGINE in kept_addons.turn_on(xbmc, str(profile), engine_net.LOCK, note):
+            shut_engine(xbmc, xbmcgui, root, monitor)
     except Exception as error:
-        xbmc.log('Kodi Windows Elementum: engine not locked: ' + type(error).__name__, xbmc.LOGWARNING)
+        xbmc.log('Kodi Windows add-ons: our own add-ons not checked: ' + type(error).__name__, xbmc.LOGWARNING)
     try:   # the home-network card (board vpn-home-network.png, owner 2026-12-19): once Home has been quiet for a while, only while no home network is saved (vpn_flow.due)
         import threading
         pass   # the card no longer pops up over Home: it is the Private streaming row of Set up Kodi (board signin-home-network, 2026-12-20)
@@ -1051,6 +1072,14 @@ def main(argv):
     if len(argv) > 1 and argv[1] == 'addons_zip':
         import addons_zip
         addons_zip.show()   # Install from zip file (board 6)
+        return
+    if len(argv) > 1 and argv[1] in ('addons_update', 'addons_update_all'):
+        import addon_updates
+        addon_updates.update_all() if argv[1] == 'addons_update_all' else addon_updates.press(argv[2] if len(argv) > 2 else '')
+        return
+    if len(argv) > 1 and argv[1] == 'preintegrated':
+        import preintegrated
+        preintegrated.show()   # Settings > Reimagined settings > Pre-integrated add-ons (board addon-windows-06)
         return
     if len(argv) > 1 and argv[1] in ('addons_repo_search', 'addons_auto'):
         import addons_store

@@ -29,6 +29,19 @@ STATE_RIGHT = 74                # a row's words on the right end here (.wr paddi
 GLYPH = 68                      # a tile's glyph (.wt svg: 14 px, and the icons' clear margin)
 
 
+def bootstrap(name):
+    """A module of the Windows bootstrap (addons_data: the one list of the add-ons that come with the app)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('windows_ui_' + name, ROOT / 'migration/windows/service.kodi.windows.bootstrap' / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def kept_ids():
+    return bootstrap('addons_data').KEPT
+
+
 def back(down, right, extra='', x=M, y=36):
     """The board's Back (a bold blue chevron, the ring round it when focused) in the 78 x 78 box at (x, y)."""
     down = down if not isinstance(down, int) else '<ondown>%d</ondown>' % down
@@ -77,12 +90,20 @@ ON_PC = '!String.IsEmpty(ListItem.Property(Addon.ID)) + String.Contains(Window(H
 NOT_YET = '!String.Contains(Window(Home).Property(kw.icons.fail),ListItem.Property(Addon.ID))'
 
 
+KEPT_VERSIONS = '<!-- kept versions -->'      # windows_kept.keep() writes a kept add-on's version here without the "1:" in front of it, and
+KEPT_NEEDS = '<!-- kept needs -->'            # how many add-ons it needs
+VERSION = '$VAR[Windows_Addon_Version%s]'
+
+
 def variables():
     value = lambda when, what: '<value condition="%s">%s</value>' % (when, what)
     mine = value(ON_PC, '$INFO[ListItem.Property(Addon.ID),%s,.png]' % KEPT)
     none = value(no_art('ListItem.Icon'), PIECE)
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n<includes><variable name="Windows_Addon_Picture">%s</variable><variable name="Windows_Addon_Row_Picture">%s</variable></includes>\n'
-            % (mine + none + '<value>$INFO[ListItem.Icon]</value>', mine + none + value(NOT_YET, PIECE) + '<value>$INFO[ListItem.Icon]</value>'))
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<includes><variable name="Windows_Addon_Picture">%s</variable><variable name="Windows_Addon_Row_Picture">%s</variable>'
+            '<variable name="Windows_Addon_Version">%s<value>$INFO[ListItem.AddonVersion]</value></variable>'
+            '<variable name="Windows_Addon_Needs">%s<value></value></variable></includes>\n'
+            % (mine + none + '<value>$INFO[ListItem.Icon]</value>', mine + none + value(NOT_YET, PIECE) + '<value>$INFO[ListItem.Icon]</value>',
+               KEPT_VERSIONS, KEPT_NEEDS))
 
 
 def picture(x, y, size, source, colour=p.WHITE, visible=''):

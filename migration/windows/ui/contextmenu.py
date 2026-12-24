@@ -57,6 +57,15 @@ def variables():
     return '<?xml version="1.0" encoding="UTF-8"?>\n<includes>%s</includes>\n' % out
 
 
+def ours():
+    """On an add-on that comes with the app Kodi's menu offers little but Disable, and it is always on (Sir, 2026-12-23): no menu opens there. Its page has Open and Configure."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('windows_menu_addons', Path(__file__).resolve().parents[1] / 'service.kodi.windows.bootstrap/addons_data.py')
+    data = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(data)
+    return 'Window.IsActive(addonbrowser) + [%s]' % ' | '.join('String.IsEqual(Container.ListItem.Property(Addon.ID),%s)' % i for i in data.KEPT)
+
+
 def wrap(xml):
     xml = xml.replace('colordiffuse="F52C2C2E"', 'colordiffuse="FF2C2C2E"')   # PC build 88: the episode text showed through the menu
     xml = xml.replace('$VAR[Portrait_Ctx_Label_', '$VAR[Windows_Ctx_Label_').replace('$VAR[Portrait_Ctx_Icon_', '$VAR[Windows_Ctx_Icon_')
@@ -90,6 +99,12 @@ def wrap(xml):
                           '<texturefocus /><texturenofocus /><onclick>Dialog.Close(contextmenu)</onclick>'
                           '<onfocus>SetFocus(996)</onfocus></control>' % (BACKDROP, CANVAS[0], CANVAS[1]))
     controls.extend([scrim, column])
+    kept = ours()
+    close = ET.Element('onload', {'condition': kept})
+    close.text = 'Dialog.Close(contextmenu,true)'
+    root.insert(0, close)
+    for control in (scrim, column):
+        ET.SubElement(control, 'visible').text = '![%s]' % kept
     return ET.tostring(root, encoding='unicode')
 
 

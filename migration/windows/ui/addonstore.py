@@ -6,18 +6,17 @@ Kodi's own window does the work, so every repository, category and add-on is Kod
   addons://repos/              "Install from repository": Search repositories, REPOSITORIES ON THIS PC, a footer pointing at Install from zip file.
   addons://repos/<repo>/       the repository's categories (Kodi's names); Search repositories stays at the top.
   addons://repos/<repo>/<type> its add-ons: own logo, name, "creator · Version", Installed (green) / Update / Install / Installing on the right.
-  addons://outdated/           "Available updates": Check now (UpdateAddonRepos), the updates, Automatic updates, RECENTLY UPDATED (a second list on
-                               addons://recently_updated/). Kodi's own "Update all" item is the list's first row: it lies hidden under the header and the white
-                               Update all pill shows it (see HAS_ALL).
+  addons://outdated/           "Available updates" (also board addon-windows-06 screen 5): Update all, Check now, the updates, Automatic updates, RECENTLY UPDATED (a second
+                               list on addons://recently_updated/) and the line to the Pre-integrated add-ons. Only the person's own add-ons: list 53 draws the rows
+                               addon_updates.py puts on the Home window; Kodi's own list 51, with our parts in it too, is there but drawn as nothing.
   addons://running/            "Running": WORKING IN THE BACKGROUND, each with its type and Running in green.
 Off add-ons are dimmed with Off; an empty folder gets the board 8 line and one button.
 
 Arrows: Up from the first row reaches the header button (Search repositories / Check now / the empty page's button) or Back; Up from those reaches Back.
 Back goes up one folder; at the folder the page was opened on (ActivateWindow ...,return) it returns to the Add-ons home.
 
-Not as on the boards (Kodi gives no way): the category page is one card without per-category counts; an update row shows the new version only
-(Kodi lists no installed -> new pair here) and has no separate Update button, pressing it opens the add-on page with Update; Installing shows Kodi's
-own progress text, not a bar. Opening an add-on, Update all and the install itself are Kodi's.
+Not as on the boards (Kodi gives no way): the category page is one card without per-category counts; pressing an update
+opens the add-on page with Update; Installing shows Kodi's own progress text, not a bar. Opening an add-on and the install itself are Kodi's.
 """
 from pathlib import Path
 import sys
@@ -80,27 +79,33 @@ HAS_UPDATE = 'String.IsEqual(ListItem.Property(Addon.HasUpdate),true)'
 OFF = '%s + String.IsEqual(ListItem.Property(Addon.IsEnabled),false)' % INSTALLED
 DOWNLOADING = 'String.IsEqual(ListItem.Property(Addon.Downloading),true)'
 
-# Kodi puts its "Update all" item first when more than one add-on can update. It has to stay in the list (only the list can press it), so list 51 moves up by one row
-# while it is there: the row, drawn as nothing, lies under the header's cover, and the pill in the header is drawn as pressed-ready while that row has the focus.
-HAS_ALL = 'String.IsEqual(Container(%d).ListItemAbsolute(0).FolderPath,addons://update_all/)' % UPDATES_VIEW
-ON_ALL = '[Control.HasFocus(%d) + String.IsEqual(Container(%d).ListItem.FolderPath,addons://update_all/)]' % (UPDATES_VIEW, UPDATES_VIEW)
-COUNT = lambda n: 'Integer.IsEqual(Container.NumItems,%d)' % n
-ROWS = lambda n: '[[%s + !%s] | [%s + %s]]' % (COUNT(n), HAS_ALL, COUNT(n + 1), HAS_ALL)      # n updates to show, without Kodi's own item
-ONE = ROWS(1)
-# Sir, beta 3: three of eleven updates were shown and nothing said there were more. The list fills the page down to Automatic updates at its foot: five whole rows,
-# and six on the taller 16:10 and 3:2 screens (screenshape.py).
-SHOWN_UPDATES = 5
+# Available updates: 53 is ours, filled from Home properties (addon_updates.py); 51 is Kodi's list of the same folder, one pixel, drawn as nothing: Kodi opens an add-on's page from there only.
+UPDATES = 53
+LINK = 62                                         # "5 add-ons update with Kodi Reimagined"
+UP = 'Window(Home).Property(kw.up.%s)'
+ANY, NO_UPDATES = '!String.IsEmpty(%s)' % UP % 'count', 'String.IsEmpty(%s)' % UP % 'count'
+FREE = 'String.IsEmpty(%s)' % UP % 'press'        # no script is working in Kodi's list
+QUIET = 'String.IsEqual(%s,quiet)' % UP % 'press'
+NUM = 'Container(%d).NumItems' % UPDATES
+ROWS = lambda n: 'Integer.IsEqual(%s,%d)' % (NUM, n)
+NONE = '[%s + String.IsEmpty(%s)]' % (ROWS(0), UP % 'count')
+ONE = 'String.IsEqual(%s,1)' % UP % 'count'
+# Sir, beta 3: three of eleven updates were shown and nothing said there were more. The list fills the page down to Automatic updates: four whole rows above the quiet line at
+# the foot, and five on the taller 16:10 and 3:2 screens (screenshape.py), a scroll bar and the count.
+SHOWN_UPDATES = 4
+SLOTS = 40                                        # addon_updates.SLOTS
 TALL = '!String.IsEqual(Skin.AspectRatio,16:9)'
-LIST_FOOT = 12                                                               # from the page's foot: six items of Kodi's on 16:9 and seven on the taller screens, whole rows on all
 RECENT_FITS = 2                                                               # Recently updated only shows under this many updates (or none)
 UPDATES_TOP = 300
+LIST_FOOT = H - UPDATES_TOP - SHOWN_UPDATES * ROW_H - 6                       # from the page's foot, so the list grows by a row on the taller screens
 UPDATES_BAR = 61
-OVER = lambda n: 'Integer.IsGreater(Container.NumItems,%d) + %s' % (n + 1, HAS_ALL)                      # more than n updates
+OVER = lambda n: 'Integer.IsGreater(%s,%d)' % (NUM, n)
 MORE_WIDE, MORE_TALL = '[%s + %s]' % (TALL[1:], OVER(SHOWN_UPDATES)), '[%s + %s]' % (TALL, OVER(SHOWN_UPDATES + 1))
 MORE = '[%s | %s]' % (MORE_WIDE, MORE_TALL)
-# Kodi lets the focus walk up to the list's first place before it scrolls, and that place lies under the header's cover. While the focus is there on a real
-# add-on, the list comes down by one row and shows it.
-AT_TOP = '[Control.HasFocus(%d) + Container(%d).Position(0) + !String.IsEqual(Container(%d).ListItem.FolderPath,addons://update_all/)]' % ((UPDATES_VIEW,) * 3)
+FITS = '[%s]' % ' | '.join([ROWS(n) for n in range(RECENT_FITS + 1)] + ['[%s + %s]' % (TALL, ROWS(RECENT_FITS + 1))])
+HAS_RECENT = '%s + Integer.IsGreater(Container(%d).NumItems,0)' % (FITS, RECENT)
+
+COUNT = lambda n: 'Integer.IsEqual(Container.NumItems,%d)' % n
 
 TITLES = ((REPOS, 'Install from repository'), (OUTDATED, 'Available updates'), (RUNNING, 'Running'))
 HEADINGS = ((REPOS, 'Repositories on this PC'), (RUNNING, 'Working in the background'))
@@ -123,20 +128,13 @@ UP_W, UP_H = 180, 72                      # a row's Update (.up): 60 x 24 px
 
 
 def _row(ident, focused):
-    """One row of list `ident` (50, 51 or 52: the same folder)."""
+    """One row of list `ident` (50 or 52: the same folder)."""
     ty = (ROW_H - TILE) // 2
     dim = '<animation effect="fade" start="100" end="40" time="0" condition="%s">Conditional</animation>' % OFF
     words = lambda y, h, text, font, ink, cond, moves=False: p.label(TEXT_X, y, LIST_W - TEXT_X - 460, h, text, font, ink, 'left', '<scroll>%s</scroll><visible>%s</visible>'
                                                                      % ('true' if moves else 'false', cond))
-    first = 'Integer.IsEqual(ListItem.CurrentItem,1)'
-    ends = ''
-    if ident == UPDATES_VIEW:
-        first = '%s | [Integer.IsEqual(ListItem.CurrentItem,2) + %s]' % (first, HAS_ALL)
-        if focused:                              # the ring follows the round corners of the card's visible ends (the other rows are cut by CUT)
-            first += ' | [%s + [Container(%d).Position(0) | Container(%d).Position(1)]]' % (MORE, ident, ident)
-            ends = '[%s + Container(%d).Position(%d)] | [%s + Container(%d).Position(%d)]' % (MORE_WIDE, ident, SHOWN_UPDATES, MORE_TALL, ident, SHOWN_UPDATES + 1)
     out = '<control type="group"><visible>!%s</visible><visible>!%s</visible>' % (HIDDEN, UPDATE_ALL)
-    out += ap.place(ap.row(LIST_W, ROW_H, focused, ident), ident, first, ends)
+    out += ap.place(ap.row(LIST_W, ROW_H, focused, ident), ident)
     update = '%s + !%s + ![%s]' % (HAS_UPDATE, DOWNLOADING, RUNNING)
     px, py = LIST_W - ap.STATE_RIGHT - UP_W, (ROW_H - UP_H) // 2
     here = 'Control.HasFocus(%d)' % ident
@@ -152,15 +150,41 @@ def _row(ident, focused):
             ap.picture(PAD, ty, TILE, '$VAR[Windows_Addon_Row_Picture]') + '</control>' +
             words(20, 48, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, IS_ADDON, focused) +
             p.label(PAD, 0, LIST_W - 460, ROW_H, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % NOT_ADDON) +
-            words(68, 42, '$INFO[ListItem.AddonSummary,, \u00b7 ]Version $INFO[ListItem.AddonVersion]', ap.SUB_FONT, p.GREY, '%s + %s' % (IS_ADDON, REPOS)) +
+            words(68, 42, '$INFO[ListItem.AddonSummary,, \u00b7 ]Version $VAR[Windows_Addon_Version]', ap.SUB_FONT, p.GREY, '%s + %s' % (IS_ADDON, REPOS)) +
             words(68, 42, '$INFO[ListItem.AddonType]', ap.SUB_FONT, p.GREY, '%s + %s' % (IS_ADDON, RUNNING)) +
-            words(68, 42, '$INFO[ListItem.AddonCreator,, \u00b7 ]Version $INFO[ListItem.AddonVersion]', ap.SUB_FONT, p.GREY, '%s + ![%s] + ![%s]' % (IS_ADDON, REPOS, RUNNING)) +
+            words(68, 42, '$INFO[ListItem.AddonCreator,, \u00b7 ]Version $VAR[Windows_Addon_Version]', ap.SUB_FONT, p.GREY, '%s + ![%s] + ![%s]' % (IS_ADDON, REPOS, RUNNING)) +
             _state('Running', GREEN, '%s + %s' % (RUNNING, IS_ADDON)) +
             _state('Installing $INFO[ListItem.Label2]', p.GREY, DOWNLOADING) +
             _state('Off', p.GREY, '%s + !%s + !%s + ![%s]' % (OFF, HAS_UPDATE, DOWNLOADING, RUNNING)) +
             _state('Installed', GREEN, '%s + %s + ![%s] + !%s + !%s + ![%s] + ![%s]' % (IN_REPOS, INSTALLED, OFF, HAS_UPDATE, DOWNLOADING, RUNNING, REPOS)) +
             '</control>' + pill)
     return out + ap.chevron(LIST_W, ROW_H) + '</control>'
+
+
+def _update_row(focused):
+    """Board addon-windows-06 screen 5, .ur: the logo, the name, "installed -> new" and Update; while Kodi fetches it, Installing in Update's place."""
+    here = 'Control.HasFocus(%d)' % UPDATES
+    first, ends = 'Integer.IsEqual(ListItem.CurrentItem,1)', ''
+    if focused:                                  # the ring follows the round corners of the card's visible ends (the other rows are cut by CUT)
+        first += ' | [%s + Container(%d).Position(0)]' % (MORE, UPDATES)
+        ends = '[%s + Container(%d).Position(%d)] | [%s + Container(%d).Position(%d)]' % (MORE_WIDE, UPDATES, SHOWN_UPDATES - 1, MORE_TALL, UPDATES, SHOWN_UPDATES)
+    idle, busy = 'String.IsEmpty(ListItem.Property(state))', '!String.IsEmpty(ListItem.Property(state))'
+    x, y = LIST_W - PAD - UP_W, (ROW_H - UP_H) // 2
+    out = ap.place(ap.row(LIST_W, ROW_H, focused, UPDATES), UPDATES, first, ends)
+    out += ap.picture(PAD, (ROW_H - TILE) // 2, TILE, '$VAR[Windows_Addon_Row_Picture]')
+    out += p.label(TEXT_X, 20, LIST_W - TEXT_X - 460, 48, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>')
+    out += p.label(TEXT_X, 68, LIST_W - TEXT_X - 460, 42, '$INFO[ListItem.Label2]', ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>')
+    for fill, ink, when in (('FF2C2C2E', p.ACCENT, ' + !' + here if focused else ''),) + (((BLUE, p.WHITE, ' + ' + here),) if focused else ()):
+        out += capsule.pill(x, y, UP_W, UP_H, fill, '<visible>%s%s</visible>' % (idle, when))
+        out += p.label(x, y, UP_W, UP_H, '[B]Update[/B]', ap.STATE_FONT, ink, 'center', '<visible>%s%s</visible>' % (idle, when))
+    return out + p.label(LIST_W - PAD - 400, 0, 400, ROW_H, '[B]$INFO[ListItem.Property(state)][/B]', ap.STATE_FONT, p.GREY, 'right', '<scroll>false</scroll><visible>%s</visible>' % busy)
+
+
+def _update_items():
+    slot = lambda n, key: UP % ('%d.%s' % (n, key))
+    return ''.join('<item><label>$INFO[%s]</label><label2>$INFO[%s]</label2><icon>$INFO[%s]</icon><property name="Addon.ID">$INFO[%s]</property><property name="state">$INFO[%s]</property>'
+                   '<visible>!String.IsEmpty(%s)</visible><onclick>RunScript(service.kodi.windows.bootstrap,addons_update,$INFO[%s])</onclick></item>'
+                   % (slot(n, 'name'), slot(n, 'line'), slot(n, 'icon'), slot(n, 'id'), slot(n, 'state'), slot(n, 'id'), slot(n, 'id')) for n in range(1, SLOTS + 1))
 
 
 RECENT_H, RECENT_TILE = 102, 66           # .wr of Recently updated: 34 and 22 px
@@ -171,7 +195,7 @@ def _recent_row(focused):
     out = ap.place(ap.row(LIST_W, RECENT_H, focused, RECENT), RECENT)
     return (out + ap.picture(PAD, (RECENT_H - RECENT_TILE) // 2, RECENT_TILE, '$VAR[Windows_Addon_Picture]') +
             p.label(x, 8, LIST_W - x - 120, 46, '[B]$INFO[ListItem.Label][/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +
-            p.label(x, 53, LIST_W - x - 120, 40, 'Version $INFO[ListItem.AddonVersion]$INFO[ListItem.Label2, \u00b7 ,]', ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>') +
+            p.label(x, 53, LIST_W - x - 120, 40, 'Version $VAR[Windows_Addon_Version]$INFO[ListItem.Label2, \u00b7 ,]', ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>') +
             ap.chevron(LIST_W, RECENT_H))
 
 
@@ -224,28 +248,20 @@ def page():
     search = _search_box(SEARCH, M, LIST_TOP, LIST_W,
                    '<onup>%d</onup><ondown>50</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, SEARCH, SEARCH),
                    'RunScript(service.kodi.windows.bootstrap,addons_repo_search)', HAS_SEARCH)
-    # board 7 .wbts: Update all (white) and Check now, 150 x 28 px each. Without Update all's row the pill is dimmed and cannot be reached.
+    # board 7 .wbts: Update all (white) and Check now, 150 x 28 px each. With nothing to update Update all is dimmed and cannot be reached.
     check = _pill(CHECK, M + 474, LIST_TOP, 450, 'Check now', 'FF2C2C2E', p.WHITE,
-                  '<onup>%d</onup><ondown condition="!%s">%d</ondown><ondown condition="%s">%d</ondown><onleft condition="%s">%d</onleft><onleft>%d</onleft><onright>%d</onright>'
-                  % (BACK, EMPTY, UPDATES_VIEW, EMPTY, AUTO, HAS_ALL, ALL, CHECK, CHECK), 'UpdateAddonRepos', OUTDATED, h=capsule.WP_H)
-    blue = '<visible>[%s | Control.HasFocus(%d)] + %s</visible>' % (ON_ALL, ALL, HAS_ALL)
-    gap = capsule.GAP
-    check += ('<control type="group"><visible>%s</visible>' % OUTDATED +
-              capsule.pill(M - 2 * gap, LIST_TOP - 2 * gap, 450 + 4 * gap, capsule.WP_H + 4 * gap, BLUE, blue) +
-              capsule.pill(M - gap, LIST_TOP - gap, 450 + 2 * gap, capsule.WP_H + 2 * gap, p.BG, blue) +
-              capsule.pill(M, LIST_TOP, 450, capsule.WP_H, p.WHITE, '<visible>%s</visible>' % HAS_ALL) +
-              capsule.words(M, LIST_TOP, 450, capsule.WP_H, 'Update all ($INFO[System.AddonUpdateCount])', 'FF000000', '<visible>%s</visible>' % HAS_ALL) +
-              '<control type="group"><left>%d</left><top>%d</top><visible>!%s</visible><animation effect="fade" start="40" end="40" time="0" condition="true">Conditional</animation>%s%s</control>'
-              % (M, LIST_TOP, HAS_ALL, capsule.pill(0, 0, 450, capsule.WP_H, 'FF2C2C2E'), capsule.words(0, 0, 450, capsule.WP_H, 'Update all', p.WHITE)) +
-              '<control type="button" id="%d"><left>%d</left><top>%d</top><width>450</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
-              '<visible>%s</visible><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>'
-              '<onclick>SetFocus(%d,0,absolute)</onclick><onclick>Action(Select)</onclick></control></control>'
-              % (ALL, M, LIST_TOP, capsule.WP_H, HAS_ALL, BACK, UPDATES_VIEW, ALL, CHECK, UPDATES_VIEW))
+                  '<onup>%d</onup><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft condition="%s">%d</onleft><onleft>%d</onleft><onright>%d</onright>'
+                  % (BACK, OVER(0), UPDATES, AUTO, ANY, ALL, CHECK, CHECK), 'UpdateAddonRepos', OUTDATED, h=capsule.WP_H)
+    check += _pill(ALL, M, LIST_TOP, 450, 'Update all ($INFO[%s])' % UP % 'count', p.WHITE, 'FF000000',
+                   '<onup>%d</onup><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, OVER(0), UPDATES, AUTO, ALL, CHECK),
+                   'RunScript(service.kodi.windows.bootstrap,addons_update_all)', '%s + %s' % (OUTDATED, ANY), h=capsule.WP_H)
+    check += ('<control type="group"><left>%d</left><top>%d</top><visible>%s + %s</visible><animation effect="fade" start="40" end="40" time="0" condition="true">Conditional</animation>%s%s</control>'
+              % (M, LIST_TOP, OUTDATED, NO_UPDATES, capsule.pill(0, 0, 450, capsule.WP_H, 'FF2C2C2E'), capsule.words(0, 0, 450, capsule.WP_H, 'Update all', p.WHITE)))
     headings = ''.join(ap.heading(M, (LIST_TOP if cond == RUNNING else top - 54), LIST_W, text.upper(), '%s + !%s' % (cond, EMPTY)) for cond, text in HEADINGS)
-    headings += ap.heading(M, UPDATES_TOP - 54, LIST_W, '$INFO[System.AddonUpdateCount] UPDATES', '%s + !%s + !%s' % (OUTDATED, EMPTY, ONE))
+    headings += ap.heading(M, UPDATES_TOP - 54, LIST_W, '$INFO[%s] UPDATES' % UP % 'count', '%s + %s + !%s' % (OUTDATED, ANY, ONE))
     headings += ap.heading(M, UPDATES_TOP - 54, LIST_W, '1 UPDATE', '%s + %s' % (OUTDATED, ONE))
-    # Two views of Kodi's one list: 50 fills the page; 51 (the Updates page, picked when the window opens on addons://outdated/) shows five rows with
-    # Automatic updates under it at the foot of the page; it moves up under a shorter one, and Recently updated shows when it fits. Kodi lists cannot change height, and a media window shows one view at a time.
+    # Two views of Kodi's one list: 50 fills the page; 51 (picked when the window opens on addons://outdated/) is there for Kodi only. Automatic updates sits under our list 53 and
+    # moves up under a shorter one, and Recently updated shows when it fits. A media window shows one view at a time.
     updates_h = ROW_H * SHOWN_UPDATES
     up50 = '<onup condition="%s">%d</onup><onup condition="!%s">%d</onup>' % (HAS_SEARCH, SEARCH, HAS_SEARCH, BACK)
     # Sir after beta 1, "its still not filling the page for video addons": an add-on list starts right under the title, as on board 5 screen 4 (.wl top 48 px).
@@ -256,16 +272,20 @@ def page():
     lst = (_list(50, LIST_TOP, H - LIST_TOP - 40, up50, '', drop) +
            # no heading over a repository's categories, and nothing but the heading over Running: their list moves up into the place
            _list(ABOVE_VIEW, top, H - top - 40, up50, '', _slide(-54, '[%s] + ![%s]' % (HAS_SEARCH, REPOS)) + _slide(LIST_TOP + 54 - top, RUNNING)) +
-           _list(UPDATES_VIEW, UPDATES_TOP, updates_h + ROW_H, '<onup condition="%s">%d</onup><onup>%d</onup>' % (HAS_ALL, BACK, CHECK), '<ondown>%d</ondown>' % AUTO,
-                 '<pagecontrol>%d</pagecontrol>' % UPDATES_BAR + _slide(-ROW_H, '%s + !%s' % (HAS_ALL, AT_TOP), 120))
-           .replace('<height>%d</height><orientation>' % (updates_h + ROW_H), '<bottom>%d</bottom><orientation>' % LIST_FOOT, 1)
-           .replace('<onright>%d</onright>' % UPDATES_VIEW, '<onright condition="%s">%d</onright><onright>%d</onright>' % (ON_ALL, CHECK, UPDATES_VIEW)))
+           # Kodi gives the page's focus to its list; it goes on to the first thing on the page, unless a script put it there (addon_updates.open_page)
+           '<control type="list" id="%d"><left>0</left><top>0</top><width>1</width><height>1</height><orientation>vertical</orientation><scrolltime>0</scrolltime>'
+           '<onfocus condition="%s + %s + %s">SetFocus(%d)</onfocus><onfocus condition="%s + %s + %s">SetFocus(%d)</onfocus><onup>%d</onup><ondown>%d</ondown>'
+           '<itemlayout width="1" height="1" /><focusedlayout width="1" height="1" /></control>' % (UPDATES_VIEW, OUTDATED, FREE, ANY, ALL, OUTDATED, FREE, NO_UPDATES, CHECK, CHECK, CHECK) +
+           '<control type="group"><visible>%s</visible>' % OUTDATED +
+           '<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><bottom>%d</bottom><orientation>vertical</orientation>'
+           '<scrolltime tween="cubic" easing="out">200</scrolltime><pagecontrol>%d</pagecontrol><onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>'
+           '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout><content>%s</content></control></control>'
+           % (UPDATES, M, UPDATES_TOP, LIST_W, LIST_FOOT, UPDATES_BAR, ANY, ALL, CHECK, AUTO, UPDATES, UPDATES, LIST_W, ROW_H, _update_row(False), LIST_W, ROW_H, _update_row(True), _update_items()))
     # board 7: Automatic updates and Recently updated under the updates
     foot = UPDATES_TOP + updates_h
     ay, ah = foot + 18, 102
-    fits = '[%s]' % ' | '.join([EMPTY] + [ROWS(n) for n in range(1, RECENT_FITS + 1)] + ['[%s + %s]' % (TALL, ROWS(RECENT_FITS + 1))])
     tex = lambda tag, colour: '<%s colordiffuse="%s">%swhite.png</%s>' % (tag, colour, p.MEDIA, tag)
-    # under the fifth row: the list is one row taller, for Kodi's own item under the header
+    # under the last whole row
     tall = foot + ROW_H
     updates_foot = ('<control type="group"><visible>%s</visible>' % OUTDATED + p.image(0, foot, W, H - foot, p.MEDIA + 'white.png', p.BG, '<visible>%s</visible>' % TALL[1:]) +
                     p.image(0, tall, W, H - tall, p.MEDIA + 'white.png', p.BG, '<visible>%s</visible>' % TALL) +
@@ -275,27 +295,42 @@ def page():
                     '<orientation>vertical</orientation><showonepage>false</showonepage><onleft>%d</onleft><onright>%d</onright><visible>%s</visible>'
                     '<animation effect="zoom" start="100,100" end="100,%d" center="0,%d" time="0" condition="%s">Conditional</animation></control></control>'
                     % (UPDATES_BAR, M + LIST_W + 22, UPDATES_TOP, updates_h, tex('texturesliderbackground', 'FF2C2C2E'), tex('texturesliderbar', 'FF8E8E93'),
-                       tex('texturesliderbarfocus', 'FF8E8E93'), UPDATES_VIEW, UPDATES_VIEW, MORE,
+                       tex('texturesliderbarfocus', 'FF8E8E93'), UPDATES, UPDATES, MORE,
                        100 * (updates_h + ROW_H) // updates_h, UPDATES_TOP, TALL))
     ry = ay + ah + 72                                  # .hd with its 6 px
     here = 'Control.HasFocus(%d)' % AUTO
     empty_h, empty_y = 210, LIST_TOP + capsule.WP_H + 12
-    updates_more = ('<control type="group">%s%s<visible>%s</visible>' % (''.join(_slide((n - SHOWN_UPDATES) * ROW_H, ROWS(n)) for n in range(1, SHOWN_UPDATES)) + _slide(ROW_H, '%s + %s' % (TALL, OVER(SHOWN_UPDATES))), _slide(empty_y + empty_h + 24 - ay, EMPTY), OUTDATED) +
+    updates_more = ('<control type="group">%s%s<visible>%s</visible>' % (''.join(_slide((n - SHOWN_UPDATES) * ROW_H, ROWS(n)) for n in range(1, SHOWN_UPDATES)) + _slide(ROW_H, '%s + %s' % (TALL, OVER(SHOWN_UPDATES))), _slide(empty_y + empty_h + 24 - ay, ROWS(0)), OUTDATED) +
                     ap.card(M, ay, LIST_W, ah) + ap.ring('only', M, ay, LIST_W, ah, here) +
                     '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
-                    '<onup condition="!%s">%d</onup><onup condition="%s">%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>'
-                    '<onclick>RunScript(service.kodi.windows.bootstrap,addons_auto)</onclick></control>' % (AUTO, M, ay, LIST_W, ah, EMPTY, UPDATES_VIEW, EMPTY, CHECK, RECENT, AUTO, AUTO) +
+                    '<onup condition="%s">%d</onup><onup>%d</onup><ondown condition="%s">%d</ondown><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>'
+                    '<onclick>RunScript(service.kodi.windows.bootstrap,addons_auto)</onclick></control>' % (AUTO, M, ay, LIST_W, ah, OVER(0), UPDATES, CHECK, HAS_RECENT, RECENT, LINK, AUTO, AUTO) +
                     p.label(M + PAD, ay, 600, ah, '[B]Automatic updates[/B]', capsule.NAME_FONT, p.WHITE, 'left') +
                     p.label(M + LIST_W - ap.STATE_RIGHT - 700, ay, 700, ah, '$INFO[Window(Home).Property(kw.addons.auto)]', ap.SUB_FONT, p.GREY, 'right') +
                     '<control type="group"><left>%d</left>%s</control>' % (M, ap.chevron(LIST_W, ah, y=ay)) +
-                    '<control type="group"><visible>%s</visible>' % fits + ap.heading(M, ry - 54, LIST_W, 'RECENTLY UPDATED', 'Integer.IsGreater(Container(%d).NumItems,0)' % RECENT) +
+                    '<control type="group"><visible>%s</visible>' % FITS + ap.heading(M, ry - 54, LIST_W, 'RECENTLY UPDATED', 'Integer.IsGreater(Container(%d).NumItems,0)' % RECENT) +
                     '<control type="list" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
-                    '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright><content>addons://recently_updated/</content>'
+                    '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><content>addons://recently_updated/</content>'
                     '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout></control>'
-                    % (RECENT, M, ry, LIST_W, 2 * RECENT_H, AUTO, RECENT, RECENT, LIST_W, RECENT_H, _recent_row(False), LIST_W, RECENT_H, _recent_row(True)) + '</control></control>')
-    up_to_date = ('<control type="group"><visible>%s + %s</visible>' % (OUTDATED, EMPTY) + ap.card(M, empty_y, LIST_W, empty_h) +
+                    % (RECENT, M, ry, LIST_W, 2 * RECENT_H, AUTO, LINK, RECENT, RECENT, LIST_W, RECENT_H, _recent_row(False), LIST_W, RECENT_H, _recent_row(True)) + '</control></control>')
+    up_to_date = ('<control type="group"><visible>%s + %s</visible>' % (OUTDATED, NONE) + ap.card(M, empty_y, LIST_W, empty_h) +
                   p.label(M, empty_y + 54, LIST_W, 54, '[B]Everything is up to date[/B]', capsule.NAME_FONT, p.WHITE, 'center') +
                   p.label(M, empty_y + 112, LIST_W, 44, 'Check now looks again.', ap.SUB_FONT, p.GREY, 'center') + '</control>')
+    # board addon-windows-06 screen 5: the quiet line at the foot; and the approved circle while Update all works in pages nobody sees
+    lh, on_link = 60, 'Control.HasFocus(%d)' % LINK
+    fixed = len(ap.bootstrap('addons_data').INTEGRATED)
+    link = ('<control type="group"><left>%d</left><bottom>21</bottom><width>%d</width><height>%d</height><visible>%s</visible>' % (M, LIST_W, lh, OUTDATED) +
+            p.surface(0, 0, LIST_W, lh, 'round_s.png', BLUE, CARD_R, '<visible>%s</visible>' % on_link) +
+            p.surface(RING, RING, LIST_W - 2 * RING, lh - 2 * RING, 'round_s.png', FOCUS_FILL, CARD_R - RING, '<visible>%s</visible>' % on_link) +
+            '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '<onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><onclick>RunScript(service.kodi.windows.bootstrap,preintegrated)</onclick></control>'
+            % (LINK, LIST_W, lh, HAS_RECENT, RECENT, AUTO, LINK, LINK, LINK) +
+            p.label(PAD, 0, LIST_W - 200, lh, '%d add-ons update with Kodi Reimagined' % fixed, ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>') + ap.chevron(LIST_W, lh) + '</control>')
+    # A page that comes with the app is opened from Kodi's list too (preintegrated.py), which stays unseen behind black
+    veil = ('<control type="group"><visible>%s</visible>%s%s</control>'
+            % ('[%s + %s] | !String.IsEmpty(Window(Home).Property(kw.kept.open))' % (OUTDATED, QUIET), p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG, '<visible>![%s + %s]</visible>' % (OUTDATED, QUIET)),
+               p.image((W - 96) // 2, (H - 96) // 2, 96, 96, p.MEDIA + 'ring.png', p.WHITE,
+                       '<animation effect="rotate" end="-360" center="auto" time="1000" loop="true" reversible="false" condition="true">Conditional</animation>')))
     # board 8 screen 5: never a blank page
     empties = ''
     for i, (cond, line, grey, button, action) in enumerate(EMPTIES):
@@ -313,7 +348,7 @@ def page():
     down += '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown><ondown>50</ondown>' % (HAS_SEARCH, SEARCH, OUTDATED, CHECK)
     back = ap.back(down, BACK, '<onclick>Action(Back)</onclick>')
     body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + lst + updates_foot + updates_more + empties + footer +
-            p.image(0, 0, W, UPDATES_TOP, p.MEDIA + 'white.png', p.BG, '<visible>%s</visible>' % OUTDATED) + up_to_date + headings + search + check + back + title)
+            up_to_date + headings + search + check + link + back + title + veil)
     root = ET.fromstring('<window><defaultcontrol always="true">50</defaultcontrol><views>50,%d,%d</views>'
                          '<onload condition="%s">Container.SetViewMode(%d)</onload><onload condition="%s">Container.SetViewMode(%d)</onload>'
                          '<onload condition="![%s] + ![%s]">Container.SetViewMode(50)</onload>'

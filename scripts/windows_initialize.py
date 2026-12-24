@@ -32,7 +32,7 @@ def closure(addons, roots):
             key = dependency.get('addon', '')
             visit(key)
             required = dependency.get('version', '0')
-            def version(v):return tuple(int(x) for x in v.split('+')[0].split('.') if x.isdigit())
+            def version(v):return tuple(int(x) for x in v.split(':')[-1].split('+')[0].split('.') if x.isdigit())
             if version(found[key]) < version(required):raise ValueError('Dependency too old: ' + key)
     for name in roots:visit(name)
     return found
@@ -53,20 +53,37 @@ def first_ps4_pad(addons):
     return True
 
 
-def save_official(manifest, addons, shipped):
-    """Kodi's own list of add-ons, before ours go into it, for My add-ons (addons_data.py). Every video add-on and repository we ship must be listed there:
-    in beta 3 all of them were hidden and the page said 0."""
+def addons_data():
     spec = importlib.util.spec_from_file_location('windows_addons_data', str(ROOT / 'migration/windows' / ID / 'addons_data.py'))
     data = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(data)
-    official = {(node.text or '').strip() for node in manifest.iter('addon')} - {''}
-    ours = official & {name for name in shipped if name.startswith(('plugin.', 'repository.'))}
-    if ours:raise ValueError('The Kodi add-on list already holds ours: ' + ', '.join(sorted(ours)))
-    (addons / ID / data.OFFICIAL).write_text('\n'.join(sorted(official)) + '\n', encoding='utf-8')
-    listed = [p.name for p in addons.iterdir() if (p / 'addon.xml').is_file() and not data.is_part(p.name, official)]
-    missing = [name for name in shipped if name.startswith(('plugin.video.', 'repository.')) and name not in data.PARTS and name not in listed]
-    if missing or not listed:raise ValueError('My add-ons would leave out: ' + (', '.join(missing) or 'everything'))
-    return listed
+    return data
+
+
+def save_shipped(addons):
+    """Every add-on this package brings, for the add-on pages (addons_data.py): none of them is the person's own (Sir, 2026-12-23: a fresh start shows 0 add-ons and 0 updates)."""
+    shipped = sorted(p.name for p in addons.iterdir() if (p / 'addon.xml').is_file())
+    (addons / ID / addons_data().SHIPPED).write_text('\n'.join(shipped) + '\n', encoding='utf-8')
+    return shipped
+
+
+def keep_ours(addons, source):
+    """The add-ons the payload build changed, and the ones on the Pre-integrated add-ons page, keep our version (windows_kept.py)."""
+    receipt = source.parent / 'payload-provenance.json'
+    if not receipt.is_file():return []
+    data = addons_data()
+    ours = [i for i in json.loads(receipt.read_text(encoding='utf-8')).get('changed', ())]
+    missing = [i for i in data.INTEGRATED if not (addons / i / 'addon.xml').is_file()]
+    if missing:raise ValueError('Pre-integrated add-ons are not in the package: ' + ', '.join(missing))
+    kept = sorted(set(ours) | set(data.KEPT))
+    unknown = [i for i in kept if not (addons / i / 'addon.xml').is_file()]
+    if unknown:raise ValueError('Add-ons to keep are not in the package: ' + ', '.join(unknown))
+    import sys
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import windows_kept
+    windows_kept.keep(addons, kept)
+    (addons / ID / data.KEPT_FILE).write_text('\n'.join(kept) + '\n', encoding='utf-8')
+    return kept
 
 
 def _stage(install, source):
@@ -101,13 +118,14 @@ def _stage(install, source):
         # Shared transfer functions use Addon() for these existing preferences. drive_upload_delete is read every upload pass (service.py); without it getSettingBool raised TypeError 'Invalid setting type' every 20 s on the PC (2026-12-20). True (owner 2026-12-20): with Drive signed in the PC deletes its copy of a download after the upload is verified, like the phone; only the shared upload pass does it and it checks the upload first.
         settings=addons/ID/'resources/settings.xml';settings.parent.mkdir(exist_ok=True)
         settings.write_text('<settings><setting id="drive_upload" type="bool" default="true"/><setting id="prepare_downloads" type="bool" default="false"/><setting id="follow_episodes" type="bool" default="true"/><setting id="drive_upload_delete" type="bool" default="true"/></settings>',encoding='utf-8')
+    keep_ours(addons, source)
     required = closure(addons, [SKIN, ID] + [p.name for p in source.iterdir() if (p / 'addon.xml').is_file() and p.name != 'service.kodi.ios.bootstrap'])
     if not (addons / SKIN / '1080i/Home.xml').is_file():raise ValueError('Generated landscape Home required')
     # Register before Kodi scans add-ons or constructs its first interface.
     path = install / 'system/addon-manifest.xml'
     tree = ET.parse(path)
     first_ps4_pad(addons)
-    save_official(tree.getroot(), addons, [p.name for p in source.iterdir() if (p / 'addon.xml').is_file()])
+    save_shipped(addons)
     for node in list(tree.getroot()):
         if node.text in required:tree.getroot().remove(node)
     for name in sorted(required):ET.SubElement(tree.getroot(), 'addon').text = name

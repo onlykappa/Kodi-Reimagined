@@ -26,6 +26,7 @@ ITEMS = {
     'favourites': ('Favourites', 'Your lists and imports', 'star.png', ORANGE, 'both', ''),
     'notifications': ('Notifications', 'Episodes, games and downloads', 'bell.png', RED, 'both', 'notifications_when_closed'),
     'updates': ('Check for updates', 'Updates the app in place', 'cloud-arrow-down.png', GREEN, 'both', ''),
+    'preintegrated': ('Pre-integrated add-ons', 'Come with the app and update with it', 'puzzle-piece.png', 'FF5E5CE6', 'win', ''),   # board addon-windows-06
     'how': ('How it works', 'A short walk through the app', 'circle-info.png', SILVER, 'both', ''),
     'export': ('Export diagnostic log', 'A log to share, no accounts in it', 'list.png', BLUE, 'both', ''),
     'files': ('File manager', 'Folders and sources', 'folder.png', TEAL, 'both', ''),
@@ -37,7 +38,7 @@ ITEMS = {
 GROUPS = (
     ('Watching', ('debrid', 'streaming', 'providers', 'upscale')),
     ('Library & storage', ('library_status', 'where', 'drive', 'premiumize', 'library')),
-    ('App', ('favourites', 'notifications', 'updates', 'how')),
+    ('App', ('favourites', 'notifications', 'updates', 'preintegrated', 'how')),
     ('Help', ('export', 'files', 'events', 'info', 'recovery', 'activity')),
 )
 # The live value on the right of a row (a window property of Home, set by values()); '' for a row with only a chevron.
@@ -58,6 +59,7 @@ WINDOWS_ACTION = {
     'favourites': BOOT % 'favourites_manager',
     'notifications': BOOT % 'notifications',      # Version 1.2 board 12: the bell's page (the PC has no messages while Kodi is closed)
     'updates': 'RunScript(service.kodi.windows.bootstrap,update)',
+    'preintegrated': 'RunScript(service.kodi.windows.bootstrap,preintegrated)',
     'how': BOOT % 'how_it_works_page',
     'export': BOOT % 'export_logs',
     'files': 'RunScript(service.kodi.windows.bootstrap,files)',   # Version 1.2 Set 2 board 9

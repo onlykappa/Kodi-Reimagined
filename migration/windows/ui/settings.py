@@ -20,6 +20,7 @@ import portrait as p
 import capabilities
 import reimagined_settings as rs
 import setpage as sp
+import addonparts as ap
 
 W, H = 1920, 1080
 M = 72
@@ -395,7 +396,9 @@ def search_xml():
 
 
 REIMAGINED_FIRST = 9700
-RROW = 100                             # board 12 draws 134; two groups of four rows (Notifications included) and their headings fit one 1080 page at 100
+RROW = 90                              # board 12 draws 134; groups of five and four rows (App with Pre-integrated add-ons, Help) and their headings fit one 1080 page at 90
+TAG = 'tag_new.png'
+NEW = ('preintegrated',)               # the rows with a NEW tag
 RTILE, RTEXT = 68, 120                 # the board's tile (34 px x 2) and where the words start
 COL_W = (ROW_W - GAP) // 2
 BOARD_TINT = {'debrid': BLUE, 'drive': GREEN}     # 1.2 board 12's tiles on the PC; the phone keeps rs.ITEMS' tints
@@ -413,14 +416,15 @@ def reimagined_rows(table=None):
             label = rs.label(key, 'win')          # 1.2 board 12: 'Import favourites list'
             if key == 'where':
                 text = 'This PC, Google Drive or Premiumize'
-            items.append((key, (label, text, rs.WINDOWS_ACTION[key], glyph, BOARD_TINT.get(key, tint), ''), rs.VALUE_LABEL.get(key, '')))
+            value = '%d add-ons' % len(ap.bootstrap('addons_data').INTEGRATED) if key == 'preintegrated' else rs.VALUE_LABEL.get(key, '')
+            items.append((key, (label, text, rs.WINDOWS_ACTION[key], glyph, BOARD_TINT.get(key, tint), 'NEW' if key in NEW else ''), value))
         out.append((heading, items))
     return out
 
 
 def value_row(ident, y, w, spec, value, pos, nav):
     """A row of the Reimagined page: tile, name with its grey line under it, the live value (when there is one) and a chevron."""
-    label, text, action, glyph, tint, _ = spec
+    label, text, action, glyph, tint, tag = spec
     tile, glyph_size = RTILE, 40
     out = button(ident, 0, y, w, RROW, action, nav)
     out += blue_ring(ident, y, w, RROW, pos)
@@ -429,8 +433,15 @@ def value_row(ident, y, w, spec, value, pos, nav):
     out += (p.surface(28, y + (RROW - tile) // 2, tile, tile, 'tile84.png', tint, 21) +
             p.icon(28 + (tile - glyph_size) // 2, y + (RROW - glyph_size) // 2, glyph_size, glyph, p.WHITE))
     room = w - RTEXT - 64 - (262 if value else 0)
-    out += p.label(RTEXT, y + 9, room, 44, '[B]%s[/B]' % label, 'wd_v12_row', p.WHITE, 'left', '<scroll>false</scroll>')
-    out += p.label(RTEXT, y + 53, room, 36, text, 'wd_v12_small', p.GREY, 'left', '<scroll>false</scroll>')
+    if tag:                                  # the name as wide as its words, the tag right after it (board addon-windows-06 screen 1 .new)
+        out += ('<control type="grouplist"><left>%d</left><top>%d</top><width>%d</width><height>44</height><orientation>horizontal</orientation><itemgap>12</itemgap><usecontrolcoords>true</usecontrolcoords>'
+                '<control type="label"><width max="%d">auto</width><height>44</height><font>wd_v12_row</font><textcolor>%s</textcolor><aligny>center</aligny><label>[B]%s[/B]</label></control>'
+                '<control type="group"><top>6</top><width>64</width><height>32</height>%s%s</control></control>'
+                % (RTEXT, y + 5, room, room - 80, p.WHITE, label, p.surface(0, 0, 64, 32, TAG, '330A84FF', 10),
+                   p.label(0, 0, 64, 32, '[B]%s[/B]' % tag, 'wd_caption', 'FF64B5FF', 'center', '<aligny>center</aligny><scroll>false</scroll>')))
+    else:
+        out += p.label(RTEXT, y + 5, room, 44, '[B]%s[/B]' % label, 'wd_v12_row', p.WHITE, 'left', '<scroll>false</scroll>')
+    out += p.label(RTEXT, y + 48, room, 36, text, 'wd_v12_small', p.GREY, 'left', '<scroll>false</scroll>')
     if value:
         out += p.label(w - 64 - 252, y, 252, RROW, value, 'wd_v12_small', p.GREY, 'right', '<aligny>center</aligny><scroll>false</scroll>')
     return out + p.icon(w - 52, y + (RROW - 22) // 2, 22, 'chevron-right.png', p.GREY)
@@ -485,6 +496,10 @@ def install(skin):
     if original.exists() and not backup.exists():
         backup.write_bytes(original.read_bytes())
     original.write_text(xml(), encoding='utf-8')
+    media = Path(skin) / 'extras/portrait'
+    media.mkdir(parents=True, exist_ok=True)
+    if not (media / TAG).is_file():
+        (media / TAG).write_bytes(p.rounded(32, 32, 10))
     (landscape / TOOLS_FILE).write_text(reimagined_xml(), encoding='utf-8')
     (landscape / SEARCH_FILE).write_text(search_xml(), encoding='utf-8')
     return [WINDOW_FILE, TOOLS_FILE, SEARCH_FILE]

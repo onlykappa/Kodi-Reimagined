@@ -104,8 +104,8 @@ class Guard:
         return bool(in_list) and current > 1
 
 
-def run(xbmc, monitor, log, pictures=None):
-    """Never raises. Looks four times a second, ten times while the browser is open. pictures: addon_icons.Pictures, told what the browser shows."""
+def run(xbmc, monitor, log, pictures=None, updates=None):
+    """Never raises. Looks four times a second, ten times while the browser is open. pictures: addon_icons.Pictures, told what the browser shows. updates: addon_updates.Watch."""
     guard = Guard()
     if pictures:
         pictures.save()
@@ -113,6 +113,8 @@ def run(xbmc, monitor, log, pictures=None):
     while not monitor.waitForAbort(0.1 if active else 0.25):
         try:
             active = bool(xbmc.getCondVisibility('Window.IsActive(addonbrowser)'))
+            if updates and not active:
+                updates.step(False, '')
             if not active and guard.last is None:
                 if pictures:
                     pictures.step(False, '', 0, 0)
@@ -121,7 +123,10 @@ def run(xbmc, monitor, log, pictures=None):
             rows, current = number(xbmc.getInfoLabel('Container.NumItems')), number(xbmc.getInfoLabel('Container.CurrentItem'))
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             if pictures:
-                pictures.step(active, path, rows, current)
+                ours = path.startswith('addons://outdated')          # our own rows (addon_updates.py) are the ones on the screen
+                pictures.step(active, path, rows, number(xbmc.getInfoLabel('Container(53).CurrentItem')) or 1 if ours else current)
+            if updates and active:
+                updates.step(True, path)
             hold = held(xbmc.getInfoLabel('Window(home).Property(%s)' % HOLD), path) if active else ''
             if guard.step(active, path, rows, current, bool(focus), hold):
                 xbmc.executebuiltin('SetFocus(%d,0,absolute)' % focus[0])

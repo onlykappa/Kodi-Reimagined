@@ -32,27 +32,27 @@ script = load('win_addons_list', 'migration/windows/service.kodi.windows.bootstr
 
 # (id, name, type, content, enabled); "system" is installed but not listed under My add-ons
 ADDONS = [('plugin.video.dailymotion_com', 'DailyMotion.com', 'xbmc.python.pluginsource', 'video', False),
-          ('plugin.video.themoviedb.helper', 'TMDb Helper', 'xbmc.python.pluginsource', 'video', True),
+          ('plugin.video.tmdb.mine', 'TMDb Helper', 'xbmc.python.pluginsource', 'video', True),
           ('plugin.audio.radio', 'Radio', 'xbmc.python.pluginsource', 'audio', True),
           ('script.tool', 'A tool', 'xbmc.python.script', 'executable', True),
           ('service.watch', 'Watcher', 'xbmc.service', None, True),
-          ('skin.arctic.fuse.3', 'Arctic Fuse 3', 'xbmc.gui.skin', None, True),
+          ('skin.mine', 'Arctic Fuse 3', 'xbmc.gui.skin', None, True),
           ('service.subtitles.a4k', 'a4kSubtitles', 'xbmc.subtitle.module', None, True),
           ('metadata.tvshows.themoviedb.org.python', 'TMDb TV Shows', 'xbmc.metadata.scraper.tvshows', None, True),
-          ('repository.xbmc.org', 'Kodi Add-on repository', 'xbmc.addon.repository', None, True),
+          ('repository.mine', 'Kodi Add-on repository', 'xbmc.addon.repository', None, True),
           ('resource.language.en_gb', 'English', 'kodi.resource.language', None, True),
           ('script.module.requests', 'requests', 'xbmc.python.module', None, True)]
 SYSTEM = [('xbmc.python', 'Python', 'xbmc.python', None, True)]
 # what the repositories on this PC offer (installed: false); the first one is also installed, so a search must not list it twice
-OFFERED = [('plugin.video.themoviedb.helper', 'TMDb Helper', 'xbmc.python.pluginsource', 'video', True),
+OFFERED = [('plugin.video.tmdb.mine', 'TMDb Helper', 'xbmc.python.pluginsource', 'video', True),
            ('plugin.video.youtube', 'YouTube', 'xbmc.python.pluginsource', 'video', True),
            ('plugin.audio.3cat', '3Cat', 'xbmc.python.pluginsource', 'audio', True),
            ('script.module.six', 'six', 'xbmc.python.module', None, True)]
-SYSTEM_IDS = {'xbmc.python'}     # what Kodi's system/addon-manifest.xml names (addons_data.system_from_kodi)
+SYSTEM_IDS = {'xbmc.python'}     # what the package brought (addons_data.shipped)
 
 
 class FakeKodi:
-    def __init__(self, outdated=('plugin.video.themoviedb.helper',)):
+    def __init__(self, outdated=('plugin.video.tmdb.mine',)):
         self.outdated, self.calls, self.asked = outdated, [], []
 
     def executeJSONRPC(self, text):
@@ -103,8 +103,8 @@ class Data(unittest.TestCase):
         cat = {a['id']: a['category'] for a in self.items}
         self.assertEqual(cat['plugin.video.dailymotion_com'], 'video');self.assertEqual(cat['plugin.audio.radio'], 'music')
         self.assertEqual(cat['script.tool'], 'programs');self.assertEqual(cat['service.watch'], 'services')
-        self.assertEqual(cat['skin.arctic.fuse.3'], 'skins');self.assertEqual(cat['service.subtitles.a4k'], 'subtitles')
-        self.assertEqual(cat['metadata.tvshows.themoviedb.org.python'], 'info');self.assertEqual(cat['repository.xbmc.org'], 'repos')
+        self.assertEqual(cat['skin.mine'], 'skins');self.assertEqual(cat['service.subtitles.a4k'], 'subtitles')
+        self.assertEqual(cat['metadata.tvshows.themoviedb.org.python'], 'info');self.assertEqual(cat['repository.mine'], 'repos')
         self.assertEqual(cat['resource.language.en_gb'], 'other')
         counts = data.counts(self.items)
         self.assertEqual(counts['all'], 10);self.assertEqual(counts['video'], 2)
@@ -113,15 +113,21 @@ class Data(unittest.TestCase):
 
     def test_on_off_and_update(self):
         by = {a['id']: a for a in self.items}
-        self.assertFalse(by['plugin.video.dailymotion_com']['enabled']);self.assertTrue(by['plugin.video.themoviedb.helper']['enabled'])
+        self.assertFalse(by['plugin.video.dailymotion_com']['enabled']);self.assertTrue(by['plugin.video.tmdb.mine']['enabled'])
         # Kodi's JSON-RPC gives no per-add-on update flag and refuses addons://outdated/, so no row says Update ready yet (the count is System.AddonUpdateCount)
         self.assertFalse([a['id'] for a in self.items if a['update']])
 
-    def test_system_addons_come_from_kodis_manifest(self):
-        self.assertEqual(data.system_ids('<addons>\n  <addon>xbmc.python</addon>\n  <addon optional="true">peripheral.joystick</addon>\n</addons>'), {'xbmc.python', 'peripheral.joystick'})
+    def test_only_the_persons_own(self):
+        """Sir, 2026-12-23: a fresh start shows 0 add-ons. Everything the package brought is left out, and ours even without that list."""
         self.assertIn('metadata.tvshows.themoviedb.org.python', [a['id'] for a in data.addons(FakeKodi())])
         self.assertNotIn('metadata.tvshows.themoviedb.org.python', [a['id'] for a in data.addons(FakeKodi(), {'metadata.tvshows.themoviedb.org.python'})])
-        self.assertIn('repository.xbmc.org', [a['id'] for a in data.addons(FakeKodi(), {'repository.xbmc.org'})])        # Kodi's own, but one people use
+        self.assertEqual(data.addons(FakeKodi(), {a[0] for a in ADDONS + SYSTEM}), [])
+        for ident in data.INTEGRATED + ('repository.xbmc.org', 'skin.arctic.fuse.3', 'script.module.anything'):
+            self.assertTrue(data.is_part(ident), ident)
+        self.assertEqual([a['id'] for a in data.addons(FakeKodi(), (), {'plugin.video.tmdb.mine'}) if a['update']], ['plugin.video.tmdb.mine'])
+
+    def test_versions_as_people_know_them(self):
+        self.assertEqual([data.plain_version(v) for v in ('1:1.6.8', '1:6.18.1+ios.1', '2.0', '', None)], ['1.6.8', '6.18.1', '2.0', '', ''])
 
     def test_search(self):
         self.assertEqual([a['name'] for a in data.search(self.items, 'tmdb')], ['TMDb Helper', 'TMDb TV Shows'])
@@ -158,12 +164,12 @@ class Rows(unittest.TestCase):
         self.assertEqual((label, props['line'], props['state'], props['update']), ('DailyMotion.com', 'Version 1.0.0', 'off', ''))
         self.assertEqual(icon, 'C:\\Kodi\\addons\\plugin.video.dailymotion_com\\icon.png')      # the file on this PC, at once
         self.assertEqual([script.shown_picture(i) for i in ('', 'DefaultAddon.png', 'https://x/icon.png')], [script.PIECE, script.PIECE, 'https://x/icon.png'])
-        self.assertEqual(row['plugin.video.themoviedb.helper'][1]['update'], '')     # no per-add-on update flag from Kodi yet
+        self.assertEqual(row['plugin.video.tmdb.mine'][1]['update'], '')     # no per-add-on update flag from Kodi yet
         self.assertEqual(row['plugin.video.dailymotion_com'][1]['folder'], 'addons://user/xbmc.addon.video/')   # where Kodi lists it: pressing opens Kodi's list there (stopgap)
 
     def test_search_rows_say_their_category(self):
         row = dict((r[1]['addonid'], r) for r in script.rows(data.search(self.items, 'tmdb'), True))
-        self.assertEqual(row['plugin.video.themoviedb.helper'][1]['line'], 'Video \u00b7 Version 1.0.1')
+        self.assertEqual(row['plugin.video.tmdb.mine'][1]['line'], 'Video \u00b7 Version 1.0.1')
         self.assertEqual(row['metadata.tvshows.themoviedb.org.python'][1]['line'], 'Film and show info \u00b7 Version 1.0.7')
 
     def test_results_line_and_card(self):
@@ -220,7 +226,7 @@ class Search(unittest.TestCase):
             if params.get('installed') is not True:
                 self.assertFalse({'thumbnail', 'fanart'} & set(params.get('properties') or ()), params)
         self.assertEqual({a['icon'] for a in offered}, {''})
-        self.assertEqual(offered[1]['pictures'], ['https://repo.invalid/omega/plugin.video.themoviedb.helper/icon.png', 'https://repo.invalid/omega/plugin.video.themoviedb.helper/resources/icon.png'])
+        self.assertEqual(offered[1]['pictures'], ['https://repo.invalid/omega/plugin.video.tmdb.mine/icon.png', 'https://repo.invalid/omega/plugin.video.tmdb.mine/resources/icon.png'])
         self.assertEqual([data.pictures(p) for p in ('', None, 'special://home/x.zip', 'https://a.zip')], [[]] * 4)
 
     def open(self, query='youtube', read=None, mode='search'):
@@ -269,10 +275,10 @@ class Search(unittest.TestCase):
             abortRequested = lambda self: False
         self.kodi = FakeKodi()
         xbmc = types.SimpleNamespace(executeJSONRPC=self.kodi.executeJSONRPC, log=lambda *a: None, LOGWARNING=2, LOGINFO=1, Monitor=Monitor)
-        gui = types.SimpleNamespace(WindowXML=Base, ListItem=Item, Dialog=lambda: types.SimpleNamespace(input=lambda *a: query), Window=lambda n: None)
+        gui = types.SimpleNamespace(WindowXML=Base, ListItem=Item, Dialog=lambda: types.SimpleNamespace(input=lambda *a: query), Window=lambda n: types.SimpleNamespace(getProperty=lambda k: ''))
         addon = types.SimpleNamespace(Addon=lambda i: types.SimpleNamespace(getAddonInfo=lambda k: ''))
         real = data.available
-        with mock.patch.dict(sys.modules, {'xbmc': xbmc, 'xbmcgui': gui, 'xbmcaddon': addon, 'xbmcvfs': types.SimpleNamespace(translatePath=lambda p: p)}), mock.patch.object(script.data, 'system_from_kodi', return_value=SYSTEM_IDS), \
+        with mock.patch.dict(sys.modules, {'xbmc': xbmc, 'xbmcgui': gui, 'xbmcaddon': addon, 'xbmcvfs': types.SimpleNamespace(translatePath=lambda p: p)}), mock.patch.object(script.data, 'shipped', return_value=SYSTEM_IDS), \
                 mock.patch.object(script.data, 'available', side_effect=lambda kodi, have: (read() if read else None, real(kodi, have))[1]), \
                 mock.patch('addon_icons.get', side_effect=lambda *a: ''):
             script.show(mode)

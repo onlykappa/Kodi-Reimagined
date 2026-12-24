@@ -31,6 +31,8 @@ QUIET = (
     '[%s + ![%s]]' % (HAS(HEAD, 'Elementum'), PROBLEM),
     HAS(TEXT, 'Elementum daemon'),
     HAS(TEXT, 'updates available'),
+    'String.IsEqual(%s,$LOCALIZE[24061])' % TEXT,           # Kodi's own, about our parts too; addon_updates.py tells about the person's add-ons
+    'String.IsEqual(%s,$LOCALIZE[24068])' % TEXT,
 )
 CONDITION = '![%s]' % ' | '.join(QUIET)
 

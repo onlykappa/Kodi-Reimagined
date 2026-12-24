@@ -59,20 +59,27 @@ BUTTONS, LEFT, FACTS = 9450, 9460, 9470
 DONE, LOG_BAR = 9502, 9504
 DONE_W = 330
 CARRIERS = (6, 7, 8, 9, 10, 12, 14)
+# The add-ons that come with the app (board addon-windows-06 screen 3): Open, Configure and words. Their installed version starts with "1:" (scripts/windows_kept.py);
+# a repository's own row of one has another version, but the same id.
+KEPT = '[%s]' % ' | '.join(['String.StartsWith(ListItem.AddonVersion,1:)'] + ['String.IsEqual(ListItem.Property(Addon.ID),%s)' % i for i in ap.kept_ids()])
+YOURS = '!' + KEPT
+KEPT_IDS = 400                          # Open and Configure on that page: their ids + 400
 # Kodi's own state, read from its buttons
 INSTALLED = 'String.IsEqual(Control.GetLabel(6),$LOCALIZE[24037])'        # 6 reads "Uninstall" while installed
 IS_ON = 'String.IsEqual(Control.GetLabel(7),$LOCALIZE[24021])'            # 7 reads "Disable" while the add-on is on
 HAS_UPDATE = 'Control.IsEnabled(8)'
 CAN_OPEN = 'Control.IsEnabled(12)'
-CAN_TOGGLE = 'Control.IsEnabled(7)'
+CAN_TOGGLE = '%s + Control.IsEnabled(7)' % YOURS
 TURN_ON = '%s + %s + ![%s]' % (INSTALLED, CAN_TOGGLE, IS_ON)
-CAN_INSTALL = '![%s] + Control.IsEnabled(6)' % INSTALLED                 # board 5 screen 4: not installed yet, 6 reads Install
+CAN_INSTALL = '%s + ![%s] + Control.IsEnabled(6)' % (YOURS, INSTALLED)                 # board 5 screen 4: not installed yet, 6 reads Install
 NOT_INSTALLED = '![%s]' % INSTALLED
-SHOW_UPDATE = '%s + %s' % (INSTALLED, HAS_UPDATE)                        # beta 1: Kodi enables 8 for an add-on that is not installed too
+SHOW_UPDATE = '%s + %s + %s' % (YOURS, INSTALLED, HAS_UPDATE)                        # beta 1: Kodi enables 8 for an add-on that is not installed too
 HAS_ORIGIN = '!String.IsEmpty(ListItem.AddonOrigin)'
 NO_ORIGIN = 'String.IsEmpty(ListItem.AddonOrigin)'
 FIRST_SHOWN = '[%s] | [%s] | [%s]' % (CAN_OPEN, TURN_ON, CAN_INSTALL)
-ROW_BUTTONS = (('install', CAN_INSTALL), ('open', CAN_OPEN), ('turn_on', TURN_ON), ('configure', '%s + Control.IsEnabled(9)' % INSTALLED),
+CAN_AUTO = '%s + %s + Control.IsEnabled(13)' % (YOURS, INSTALLED)
+CAN_REMOVE = '%s + %s + Control.IsEnabled(6)' % (YOURS, INSTALLED)
+ROW_BUTTONS = (('install', CAN_INSTALL), ('open', '%s + %s' % (YOURS, CAN_OPEN)), ('turn_on', TURN_ON), ('configure', '%s + %s + Control.IsEnabled(9)' % (YOURS, INSTALLED)),
                ('update', SHOW_UPDATE))
 PAIR = 300                                                                  # the half-wide copy when two buttons share the row: its id + PAIR
 LONE = 200                                                                  # the wide copy of a button alone in the row: its id + LONE
@@ -83,7 +90,7 @@ LOG_SHEET = 'String.IsEqual(%s,log)' % SHEET
 CLOSE_SHEET = 'ClearProperty(ad.sheet)'
 # Enabled, Auto-update, Uninstall and Also installs (the left rows). Beta 2 (tester): Down then Select always opened Configure, so the rows could not be
 # reached by keys. Each now names where Up and Down go, in order, by which rows Kodi shows, instead of relying on the list they sit in.
-ROW_SHOWN = (('enabled', CAN_TOGGLE), ('auto', '%s + Control.IsEnabled(13)' % INSTALLED), ('uninstall', '%s + Control.IsEnabled(6)' % INSTALLED), ('also', NOT_INSTALLED))
+ROW_SHOWN = (('enabled', CAN_TOGGLE), ('auto', CAN_AUTO), ('uninstall', CAN_REMOVE), ('also', NOT_INSTALLED))
 ROW_IDS = {'enabled': ENABLED, 'auto': AUTO, 'uninstall': UNINSTALL, 'also': ALSO}
 
 
@@ -134,6 +141,21 @@ def _button(ident, text, fill, ink, visible, clicks, alone='', two=''):
     return (pill(ident, BTN_W, '[%s] + ![%s] + ![%s]' % (visible, alone, two)) + pill(ident + LONE, LEFT_W, alone) + pill(ident + PAIR, (LEFT_W - BTN_GAP) // 2, two))
 
 
+def _kept_buttons():
+    """Board addon-windows-06 screen 3: Open and Configure (.8 and 1 of the row's 3.3 parts), then words where Update would be."""
+    out = ''
+    for ident, text, fill, ink, w, cond, press in ((OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', 186, CAN_OPEN, 12),
+                                                   (CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, 233, '%s + Control.IsEnabled(9)' % INSTALLED, 9)):
+        ident += KEPT_IDS
+        out += ('<control type="group"><width>%d</width><height>%d</height><visible>%s + %s</visible>' % (w + BTN_GAP, BTN_H + 2 * EDGE, KEPT, cond) +
+                _press(ident, w, BTN_H, ['SendClick(%d)' % press], x=EDGE, y=EDGE) + capsule.button(ident, EDGE, EDGE, w, BTN_H, fill) +
+                capsule.words(EDGE, EDGE, w, BTN_H, text, ink) + '</control>')
+    lines = ''.join(p.label(EDGE + 62, EDGE + 7 + n * 38, 290, 38, '[B]%s[/B]' % text, ap.SUB_FONT, 'FFD1D1D6', 'left', '<scroll>false</scroll>')
+                    for n, text in enumerate(('Updates with', 'Kodi Reimagined')))
+    return (out + '<control type="group"><width>372</width><height>%d</height><visible>%s</visible>' % (BTN_H + 2 * EDGE, KEPT) +
+            p.icon(EDGE - 14, EDGE + (BTN_H - 80) // 2, 80, 'arrows-rotate.png', GREEN) + lines + '</control>')
+
+
 def lone(name):
     """The condition that the actions row shows this button and no other."""
     shown = dict(ROW_BUTTONS)
@@ -156,14 +178,14 @@ def _left_rows(up_to_buttons=''):
                          p.image(LEFT_W - 32 - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>![%s]</visible>' % on))
     enabled = row(CAN_TOGGLE, _press(ENABLED, LEFT_W, ROW_H, ['SendClick(7)'], row_moves('enabled', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, ENABLED) + name('Enabled') + switch(IS_ON))
     # Auto-update is Kodi's own radio button (Kodi sets and reads its state); its own textures are the board's switch
-    auto = row('%s + Control.IsEnabled(13)' % INSTALLED, _ring(0, 0, LEFT_W, ROW_H, AUTO) + '<control type="group"><visible>%s</visible>%s</control>' % (CAN_TOGGLE, sep) +
+    auto = row(CAN_AUTO, _ring(0, 0, LEFT_W, ROW_H, AUTO) + '<control type="group"><visible>%s</visible>%s</control>' % (CAN_TOGGLE, sep) +
                '<control type="radiobutton" id="13"><left>0</left><top>0</top><width>%d</width><height>%d</height><label>[B]Auto-update[/B]</label><font>wd_v12_name</font>'
                '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>left</align><aligny>center</aligny><textoffsetx>32</textoffsetx>'
                '<radioposx>%d</radioposx><radioposy>%d</radioposy><radiowidth>128</radiowidth><radioheight>58</radioheight><texturefocus /><texturenofocus />'
                '<textureradioonfocus>%stoggle_on.png</textureradioonfocus><textureradioonnofocus>%stoggle_on.png</textureradioonnofocus>'
                '<textureradioofffocus>%stoggle_off.png</textureradioofffocus><textureradiooffnofocus>%stoggle_off.png</textureradiooffnofocus>'
                '<enable>%s</enable>%s</control>' % (LEFT_W, ROW_H, p.WHITE, p.WHITE, LEFT_W - 32 - 128, (ROW_H - 58) // 2, p.MEDIA, p.MEDIA, p.MEDIA, p.MEDIA, NO_SHEET, row_moves('auto', up_to_buttons)))
-    uninstall = row('%s + Control.IsEnabled(6)' % INSTALLED, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)'], row_moves('uninstall', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + sep + name('Uninstall', RED))
+    uninstall = row(CAN_REMOVE, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)'], row_moves('uninstall', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + sep + name('Uninstall', RED))
     # board 5 screen 4, not installed: what else comes with it (Kodi's dependencies list) and where it comes from (words only, not a button)
     also = row(NOT_INSTALLED, _press(ALSO, LEFT_W, ROW_H, ['SendClick(10)'], row_moves('also', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, ALSO) + name('Also installs') +
                ap.chevron(LEFT_W, ROW_H))
@@ -212,9 +234,10 @@ def _hero():
             p.image(0, -LIFT, W, HERO_H + LIFT, p.MEDIA + 'fade_up.png', 'FF000000') +
             ap.picture(M, 147, ICON, '$VAR[Windows_Addon_Picture]') +
             p.label(M + ICON + 36, 160, 1200, 84, '[B]$INFO[ListItem.Label][/B]', 'wd_v12_head', p.WHITE, 'left', '<scroll>false</scroll>') +
-            p.label(M + ICON + 36, 248, 1200, 50, '$INFO[ListItem.AddonCreator]$INFO[ListItem.AddonType, · ,]$INFO[ListItem.AddonVersion, · Version ,]', capsule.BODY_FONT, p.GREY,
+            p.label(M + ICON + 36, 248, 1200, 50, '$INFO[ListItem.AddonCreator]$INFO[ListItem.AddonType, · ,]$VAR[Windows_Addon_Version, · Version ,]', capsule.BODY_FONT, p.GREY,
                     'left', '<scroll>false</scroll>') +
-            chip(240, 'FF2C2C2E', 'Not installed', p.GREY, '![%s]' % INSTALLED) +
+            chip(330, 'FF1C1C1E', 'Comes with the app', p.GREY, KEPT) +
+            chip(240, 'FF2C2C2E', 'Not installed', p.GREY, '%s + ![%s]' % (YOURS, INSTALLED)) +
             chip(260, '330A84FF', 'Update ready',      # board .chip: #0A84FF at 20 %
                   p.ACCENT, SHOW_UPDATE) +
             chip(110, 'FF2C2C2E', 'Off', p.GREY, '%s + ![%s]' % (TURN_ON, HAS_UPDATE)))
@@ -255,11 +278,11 @@ def page():
                          _button(OPEN, '$INFO[Control.GetLabel(12)]', p.WHITE, 'FF000000', shown['open'], ['SendClick(12)'], lone('open'), pair('open')) +
                          _button(TURN_ON_ID, 'Turn on', p.WHITE, 'FF000000', shown['turn_on'], ['SendClick(7)'], lone('turn_on'), pair('turn_on')) +
                          _button(CONFIGURE, 'Configure', 'FF2C2C2E', p.WHITE, shown['configure'], ['SendClick(9)'], lone('configure'), pair('configure')) +
-                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update'), pair('update')),
-                         '<onup>%d</onup>%s<ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, first_row(), LEFT, FACTS, BUTTONS))
-    rows_shown = '[%s] + Control.IsEnabled(13) + [%s + Control.IsEnabled(6)]' % (CAN_TOGGLE, INSTALLED)
+                         _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update'), pair('update')) + _kept_buttons(),
+                         '<onup>%d</onup>%s<ondown condition="%s">%d</ondown><ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, first_row(), KEPT, FACTS, LEFT, FACTS, BUTTONS))
+    rows_shown = '[%s] + Control.IsEnabled(13) + [%s]' % (CAN_TOGGLE, CAN_REMOVE)
     left = (p.surface(M, CARD_Y, LEFT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % rows_shown) +
-            p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + ![%s] + Control.IsEnabled(13)</visible>' % (INSTALLED, rows_shown)) +
+            p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + ![%s]</visible>' % (CAN_AUTO, rows_shown)) +
             p.surface(M, CARD_Y, LEFT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, HAS_ORIGIN)) +
             p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, NO_ORIGIN)) +
             _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 3, 'vertical', _left_rows(up_to_buttons), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
@@ -267,20 +290,21 @@ def page():
             '<control type="textbox" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
             '<autoscroll>false</autoscroll><label>$INFO[ListItem.AddonDescription]</label></control>'   # whole lines: never half a line at the foot (beta 1)
             % (DESC_TEXT, RIGHT_X + 32, desc_top(), RIGHT_W - 64, desc_text_h(), 'E6EBEBF5') + more())
-    facts = (p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % INSTALLED) +
-             p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % NOT_INSTALLED) +
+    facts = (p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (YOURS, INSTALLED)) +
+             p.surface(RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s | %s</visible>' % (KEPT, NOT_INSTALLED)) +
              _grouplist(FACTS, RIGHT_X, FACTS_Y, RIGHT_W, ROW_H * 3, 'vertical',
-                        _fact_row(DEPS, 'Dependencies', '', INSTALLED, ['SendClick(10)'], True) +      # Kodi gives no count: the chevron alone (beta 1: "Needs" and nothing)
+                        _fact_row(DEPS, 'Dependencies', '$VAR[Windows_Addon_Needs]', INSTALLED, ['SendClick(10)'], True) +      # Kodi gives no count: the chevron alone (beta 1: "Needs" and nothing)
                         _fact_row(LOG, 'Changelog', 'What changed', 'true', ['SetProperty(ad.sheet,log)', 'SetFocus(%d)' % DONE], False, first_when=NOT_INSTALLED) +
-                        _fact_row(VERSIONS, 'Versions', '$INFO[ListItem.AddonVersion,, installed]', INSTALLED, ['SendClick(14)'], False) +
-                        _fact_row(VERSIONS + 10, 'Versions', '$INFO[ListItem.AddonVersion]', NOT_INSTALLED, ['SendClick(14)'], False),
-                        up_to_buttons + '<onleft>%d</onleft><onright>%d</onright>' % (LEFT, FACTS)))
+                        _fact_row(VERSIONS, 'Versions', '$INFO[ListItem.AddonVersion,, installed]', '%s + %s' % (YOURS, INSTALLED), ['SendClick(14)'], False) +
+                        _fact_row(VERSIONS + 10, 'Versions', '$INFO[ListItem.AddonVersion]', '%s + %s' % (YOURS, NOT_INSTALLED), ['SendClick(14)'], False),
+                        up_to_buttons + '<onleft condition="%s">%d</onleft><onleft>%d</onleft><onright>%d</onright>' % (KEPT, BUTTONS, LEFT, FACTS)))
     back_down = '<ondown condition="%s">%d</ondown><ondown condition="![%s]">%d</ondown>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, LEFT)
     back = ap.back(back_down, BACK, '<enable>%s</enable><onclick>Action(Back)</onclick>' % NO_SHEET, M - 21)
     page_ = _hero() + back + buttons + left + desc + facts
     # 16:10 and 3:2 (screenshape.py): the page is centred on the taller canvas and the art runs up to the top edge (beta 1: everything sat in the top part)
-    body = (''.join(carrier(i) for i in CARRIERS) + p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) +
-            '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, page_) + _log_sheet())
+    # Update all presses Update here, unseen (addon_updates.py). Never <visible> on the window itself: Kodi opens and closes a dialog by that.
+    body = (''.join(carrier(i) for i in CARRIERS) + '<control type="group"><visible>!String.IsEqual(Window(Home).Property(kw.up.press),quiet)</visible>' + p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) +
+            '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, page_) + _log_sheet() + '</control>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n%s\n' % MARKER +
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload>'
             '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, body))

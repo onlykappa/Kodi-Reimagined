@@ -103,6 +103,35 @@ def _search_pill():
             p.label(x + 87, y, w - 87 - 24, h, '$INFO[Window().Property(al.query)]', capsule.BODY_FONT, p.GREY, 'left', '<scroll>true</scroll><visible>%s</visible>' % SEARCHING))
 
 
+CARD_H = 330
+
+
+def _empty_card(x, w, y, ident, cond, left):
+    """Board addon-windows-06 screen 6: the same three (al.empty, .line, .button) in a card where the first row would be, the button's focus ring round it."""
+    bw, by = 450, y + 186                                # .bpill 150 x 30 px
+    bx = x + (w - bw) // 2
+    return ('<control type="group"><visible>%s + !String.IsEmpty(Window().Property(al.empty.button))</visible>' % cond +
+            p.surface(x, y, w, CARD_H, 'round_s.png', p.SURFACE, home.CARD_R) +
+            p.label(x, y + 48, w, 54, '[B]$INFO[Window().Property(al.empty)][/B]', capsule.FONT, p.WHITE, 'center') +
+            p.label(x, y + 106, w, 44, '$INFO[Window().Property(al.empty.line)]', ap.SUB_FONT, p.GREY, 'center') +
+            capsule.button(ident, bx, by, bw, capsule.BT_H, p.WHITE) +
+            '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>' % (ident, bx, by, bw, capsule.BT_H, SEARCH, ident, left, ident) +
+            capsule.words(bx, by, bw, capsule.BT_H, '$INFO[Window().Property(al.empty.button)]', 'FF000000') + '</control>')
+
+
+def _where_ours_are():
+    """Screen 6's quiet lines: under a short list, and at the foot of the page under a long one. Words only."""
+    out = ''
+    few = 'Integer.IsGreater(Container(%d).NumItems,0) + !Integer.IsGreater(Container(%d).NumItems,5)' % (ADDONS, ADDONS)
+    for y, cond in ((636, 'Integer.IsEqual(Container(%d).NumItems,0)' % ADDONS), (816, few), (936, 'Integer.IsGreater(Container(%d).NumItems,5)' % ADDONS)):
+        lines = ''.join(p.label(6, n * 41, LIST_W - 6, 41, text, ap.SUB_FONT, p.GREY, 'left', '<scroll>false</scroll>') for n, text in
+                        enumerate(('Add-ons that come with Kodi Reimagined are in', 'Settings \u203a Reimagined settings \u203a Pre-integrated add-ons.')))
+        place = '<bottom>%d</bottom>' % (H - y - 82) if y == 936 else '<top>%d</top>' % y
+        out += '<control type="group"><left>%d</left>%s<width>%d</width><height>82</height><visible>%s + %s</visible>%s</control>' % (LIST_X, place, LIST_W, LISTING, cond, lines)
+    return out
+
+
 def _empty(x, w, y, ident, cond, left):
     """Board 8 screen 5: never a blank list. One line (al.empty), why (al.empty.line) and one button (al.empty.button) that does the obvious next thing."""
     bw, by = 600, y + 170                                # board 8 .empty .bt: 200 x 30 px
@@ -132,13 +161,14 @@ def page():
                     for i in (9201, 9301))
     wide = W - 2 * SM
     lists = (_list(CATS, M, TOP, CAT_W, CAT_H * 10, CAT_H, _cat_layout, '<onup>%d</onup><onright condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</onright><onright>%d</onright><onleft>%d</onleft>' % (BACK, ADDONS, ADDONS, LIST_EMPTY, CATS), LISTING) +
-             _list(ADDONS, LIST_X, TOP, LIST_W, H - TOP, ROW_H, lambda f: _addon_layout(LIST_W, f, ADDONS),
-                   '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright>' % (SEARCH, CATS, ADDONS), LISTING) +
+             # whole rows (six, seven on a taller screen) above the quiet lines at the foot
+             _list(ADDONS, LIST_X, TOP, LIST_W, 0, ROW_H, lambda f: _addon_layout(LIST_W, f, ADDONS),
+                   '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright>' % (SEARCH, CATS, ADDONS), LISTING).replace('<height>0</height>', '<bottom>%d</bottom>' % (H - TOP - 6 * ROW_H - 12), 1) +
              _list(RESULTS, SM, TOP + 54, wide, H - TOP - 54, ROW_H, lambda f: _addon_layout(wide, f, RESULTS),
                    '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright>' % (SEARCH, RESULTS, RESULTS), SEARCHING))
     words = (ap.heading(SM, TOP, 800, '$INFO[Window().Property(al.results)]', '%s + Integer.IsGreater(Container(%d).NumItems,0)' % (SEARCHING, RESULTS)) +
-             _empty(LIST_X, LIST_W, 336, LIST_EMPTY, '%s + Integer.IsEqual(Container(%d).NumItems,0)' % (LISTING, ADDONS), CATS) +
-             _empty(SM, wide, 336, RESULTS_EMPTY, '%s + Integer.IsEqual(Container(%d).NumItems,0)' % (SEARCHING, RESULTS), RESULTS_EMPTY) + _waiting(wide))
+             _empty_card(LIST_X, LIST_W, TOP, LIST_EMPTY, '%s + Integer.IsEqual(Container(%d).NumItems,0)' % (LISTING, ADDONS), CATS) +
+             _empty(SM, wide, 336, RESULTS_EMPTY, '%s + Integer.IsEqual(Container(%d).NumItems,0)' % (SEARCHING, RESULTS), RESULTS_EMPTY) + _waiting(wide) + _where_ours_are())
     down = '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown>' % (LISTING, CATS, SEARCHING, RESULTS)
     head = ap.back(down, SEARCH) + ap.title('My add-ons', LISTING) + ap.title('Search add-ons', SEARCHING) + _search_pill()
     body = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + cards + lists + words + head

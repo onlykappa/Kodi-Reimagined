@@ -13,7 +13,7 @@ def plural(n, one, many):
 
 def lines(installed, updates, running, repos):
     """The window properties for these counts (board 1 screens 1 and 2: a plain line when nothing waits, and no blue number).
-    Kodi's update number also counts the libraries add-ons need, so the line beside it says that instead of "11 add-ons can update" (owner, beta 3)."""
+    Only what the person installed counts (Sir, 2026-12-23); that can still be a part one of their add-ons needs."""
     return {
         'ah.installed': '%d installed' % installed,
         'ah.updates': str(updates) if updates else '',
@@ -41,10 +41,10 @@ def show():
             try:
                 import addons_data
                 try:
-                    waiting = int(xbmc.getInfoLabel('System.AddonUpdateCount') or 0)
+                    waiting = int(xbmcgui.Window(10000).getProperty('kw.up.count') or 0)     # the person's own only (addon_updates.py)
                 except ValueError:
                     waiting = 0
-                values = lines(*counts(xbmc, addons_data.system_from_kodi(), waiting))
+                values = lines(*counts(xbmc, addons_data.shipped(), waiting))
             except Exception as error:   # a count that fails leaves its line empty, never the page
                 xbmc.log('[kodi-windows] add-ons home: counts failed: %r' % (error,), xbmc.LOGWARNING)
                 return

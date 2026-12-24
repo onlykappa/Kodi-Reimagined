@@ -531,7 +531,7 @@ class NoGreySquares(unittest.TestCase):
                 return eval(text.replace('!', ' not ').replace('[', '(').replace(']', ')').replace('+', ' and ').replace('|', ' or '))
             return next(v.text for v in kinds[name] if not v.get('condition') or true(v.get('condition')))
         mine = '$INFO[ListItem.Property(Addon.ID),%s,.png]' % parts.KEPT
-        for name in kinds:
+        for name in ('Windows_Addon_Picture', 'Windows_Addon_Row_Picture'):
             self.assertEqual(shown(name, have='|plugin.video.a|'), mine)                              # on this PC: never the repository's picture
             self.assertEqual(shown(name, icon='DefaultAddon.png'), parts.PIECE)
             self.assertEqual(shown(name, fail='|plugin.video.a|'), '$INFO[ListItem.Icon]')            # Kodi's own try is still left

@@ -118,33 +118,39 @@ class Startup(unittest.TestCase):
         (self.source / win.SKIN / '1080i').mkdir()
         (self.source / win.SKIN / '1080i/Home.xml').write_text('<window/>')
 
-    def test_my_add_ons_lists_what_we_ship_and_not_kodis_own(self):
-        """Beta 3 said 0: Kodi's add-on list also names ours, once the package is built."""
-        spec = importlib.util.spec_from_file_location('win_data', win.ROOT / 'migration/windows/service.kodi.windows.bootstrap/addons_data.py')
-        data = importlib.util.module_from_spec(spec);spec.loader.exec_module(data)
-        kodis = ['kodi.binary.global.main', 'metadata.local', 'repository.xbmc.org', 'skin.estuary', 'xbmc.python']
-        path = self.install / 'system/addon-manifest.xml'
-        path.write_text('<addons>%s<addon optional="true">peripheral.joystick</addon></addons>' % ''.join('<addon>%s</addon>' % n for n in kodis))
-        shown = ['plugin.googledrive', 'plugin.video.elementum', 'plugin.video.pov', 'repository.elementumorg', 'script.trakt']
-        hidden = ['plugin.video.kodi.ios.watch', 'script.module.requests', 'script.skinvariables']
+    def test_a_fresh_start_shows_no_add_ons_and_no_updates(self):
+        """Sir, 2026-12-23. The build saves the names of everything it brings; then one add-on of the person's own is the only one listed."""
         def addon(base, name):
             folder = base / name;folder.mkdir(parents=True)
             (folder / 'addon.xml').write_text('<addon id="%s" version="1.0.0"/>' % name)
-        for name in kodis + ['peripheral.joystick']:
-            if name != 'xbmc.python':addon(self.install / 'addons', name)
-        for name in shown + hidden:addon(self.source, name)
+        for name in ('metadata.local', 'skin.estuary', 'peripheral.joystick', 'service.xbmc.versioncheck'):addon(self.install / 'addons', name)
+        for name in ('plugin.googledrive', 'plugin.video.pov', 'repository.elementumorg', 'script.module.requests', 'script.skinvariables'):addon(self.source, name)
         win.stage(self.install, self.source)
-        self.assertIn('plugin.video.pov', path.read_text())                                   # Kodi still has to trust ours
         import os
-        import sys
         import types
+        names = os.listdir(self.install / 'addons')
         kodi = types.SimpleNamespace(executeJSONRPC=lambda text: json.dumps({'result': {'addons': [
-            {'addonid': n, 'name': n, 'type': 'xbmc.python.pluginsource', 'enabled': True} for n in os.listdir(self.install / 'addons')]}}))
-        built = self.install / 'addons' / win.ID / 'addons_data.py'
-        spec = importlib.util.spec_from_file_location('win_data_built', built)
+            {'addonid': n, 'name': n, 'type': 'xbmc.python.pluginsource', 'enabled': True} for n in names]}}))
+        spec = importlib.util.spec_from_file_location('win_data_built', self.install / 'addons' / win.ID / 'addons_data.py')
         page = importlib.util.module_from_spec(spec);spec.loader.exec_module(page)
-        listed = [a['id'] for a in page.addons(kodi, page.system_from_kodi())]
-        self.assertEqual(sorted(listed), sorted(shown + ['repository.xbmc.org', win.SKIN]))
+        self.assertEqual(page.addons(kodi, page.shipped()), [])
+        self.assertTrue(set(names) <= page.shipped() | {n for n in names if not (self.install / 'addons' / n / 'addon.xml').is_file()})
+        names.append('plugin.video.mine')
+        self.assertEqual([a['id'] for a in page.addons(kodi, page.shipped())], ['plugin.video.mine'])
+
+    def test_the_add_ons_the_build_changed_keep_our_version(self):
+        data = win.addons_data()
+        self.source.parent.joinpath('payload-provenance.json').write_text(json.dumps({'changed': ['script.changed']}))
+        self.addCleanup(self.source.parent.joinpath('payload-provenance.json').unlink)
+        for name in ('script.changed', 'script.plain') + tuple(k for k in data.KEPT if k != win.SKIN):
+            folder = self.source / name;folder.mkdir(parents=True, exist_ok=True)
+            (folder / 'addon.xml').write_text('<addon id="%s" version="1.2.3" name="x"/>' % name)
+        win.stage(self.install, self.source)
+        version = lambda n: ET.parse(self.install / 'addons' / n / 'addon.xml').getroot().get('version')
+        kept = (self.install / 'addons' / win.ID / data.KEPT_FILE).read_text().split()
+        self.assertEqual(set(kept), {'script.changed'} | set(data.KEPT))
+        self.assertTrue(all(version(n).startswith('1:') for n in kept), {n: version(n) for n in kept})
+        self.assertEqual(version('script.plain'), '1.2.3')
 
     def test_the_first_ps4_controller_gets_the_map_of_the_later_one(self):
         folder = self.base / 'add-ons' / win.PADS
@@ -159,12 +165,6 @@ class Startup(unittest.TestCase):
         self.assertFalse(win.first_ps4_pad(self.base / 'add-ons'))
         (folder / win.PS4_FIRST).unlink();(folder / win.PS4_NEW).write_bytes(b'<other/>')
         with self.assertRaises(ValueError):win.first_ps4_pad(self.base / 'add-ons')
-
-    def test_a_package_whose_add_ons_would_not_be_listed_is_not_built(self):
-        (self.source / 'plugin.video.pov').mkdir()
-        (self.source / 'plugin.video.pov/addon.xml').write_text('<addon id="plugin.video.pov" version="1.0.0"/>')
-        (self.install / 'system/addon-manifest.xml').write_text('<addons><addon>plugin.video.pov</addon></addons>')
-        with self.assertRaises(ValueError):win.stage(self.install, self.source)
 
     def test_start_up_takes_the_first_open_cover_off(self):
         calls = []

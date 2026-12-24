@@ -183,7 +183,13 @@ def show(mode='list'):
         # --- data -------------------------------------------------------------------
         def reload(self):
             try:
-                self.items = data.addons(xbmc, data.system_from_kodi())
+                shipped, waiting = data.shipped(), ()
+                if xbmcgui.Window(10000).getProperty('kw.up.count'):
+                    import xbmcvfs
+                    import addon_updates
+                    folders, files = xbmcvfs.listdir(addon_updates.FOLDER)
+                    waiting = addon_updates.mine(list(files) + list(folders), shipped)
+                self.items = data.addons(xbmc, shipped, waiting)
             except Exception as error:
                 xbmc.log('[kodi-windows] My add-ons: reading add-ons failed: %r' % (error,), xbmc.LOGWARNING)
                 self.items = []
@@ -206,17 +212,20 @@ def show(mode='list'):
             counts = data.counts(self.items)
             control = self.getControl(CATS)
             control.reset()
-            for key, name in data.CATEGORIES:
+            for key, name in data.CATEGORIES if self.items else data.CATEGORIES[:1]:      # none installed: All 0 alone (board addon-windows-06 screen 6)
                 item = xbmcgui.ListItem(name, str(counts.get(key, 0)), offscreen=True)
                 item.setProperty('key', key)
                 item.select(key == self.key)
                 control.addItem(item)
-            control.selectItem([k for k, _ in data.CATEGORIES].index(self.key))
+            control.selectItem([k for k, _ in data.CATEGORIES].index(self.key) if self.items else 0)
 
         def fill_list(self):
             self.fill(ADDONS, rows(data.in_category(self.items, self.key), False), CARD_LIST)
             name = data.NAMES.get(self.key, '')
-            self.nothing('No add-ons yet' if self.key == 'all' else 'No %s add-ons yet' % name.lower(), 'Install one from a repository.', 'Install from repository')   # board 8 screen 5
+            if self.items:
+                self.nothing('No %s add-ons yet' % name.lower(), 'Install one from a repository.', 'Browse add-ons')
+            else:
+                self.nothing('You have not installed any add-ons yet', 'Add-ons you install yourself will show up here.', 'Browse add-ons')
 
         def nothing(self, title='', line='', button=''):
             """The words of an empty page. Without a button's word the page draws none of it."""
@@ -227,7 +236,7 @@ def show(mode='list'):
         def offered(self):
             """Add-ons in the repositories on this PC that are not installed: a search finds them too (board 1 "Find an add-on by name")."""
             if self.catalog is None:
-                self.catalog = data.available(xbmc, [a['id'] for a in self.items])
+                self.catalog = data.available(xbmc, [a['id'] for a in self.items] + list(data.shipped()))
             return self.catalog
 
         def fill_results(self, want=''):
@@ -285,10 +294,12 @@ def show(mode='list'):
                 self.focus(RESULTS, SEARCH)
             else:
                 self.leave()
+                if not self.items:
+                    self.key = 'all'
                 self.fill_categories()
                 self.fill_list()
                 if first:
-                    self.focus(ADDONS, CATS)
+                    self.focus(ADDONS, LIST_EMPTY)
 
         def focus(self, *ids):
             for ident in ids:
@@ -363,6 +374,8 @@ def show(mode='list'):
             if target.size() and position < target.size() or control == ADDONS and target.size():
                 target.selectItem(min(position, target.size() - 1))
                 self.setFocusId(control)
+            elif control == ADDONS:
+                self.focus(LIST_EMPTY)               # the last one was removed
 
     query = ''
     if mode == 'search':
