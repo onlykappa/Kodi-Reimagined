@@ -575,7 +575,12 @@ def play_on_tv(folder, size, port):
             time.sleep(1)
         time.sleep(1)
         shot(folder, 'tv-searching.png')
-        time.sleep(11)
+        ended = time.monotonic() + 45
+        while not said(b'Kodi iOS Play on TV: search 2') and time.monotonic() < ended:       # it looks twice, and stops as soon as it has found one
+            if said(b'Kodi iOS Play on TV: search 1') > said(b'Kodi iOS Play on TV: search 1 found 0'):
+                break
+            time.sleep(1)
+        time.sleep(2)
         shot(folder, 'tv-sheet.png')
         tap(size[::-1], .5, .582)          # the second row, below This phone
         ended = time.monotonic() + 20

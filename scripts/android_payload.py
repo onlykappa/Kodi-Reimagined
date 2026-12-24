@@ -76,6 +76,9 @@ TV = (
     ('cast.py', "NONE_FOUND=('No other TV answered on this Wi-Fi. Check the TV is on the same network. On a Roku: Settings › System › '\n            'Advanced system settings › Control by mobile apps › Network access: Default.')",
      "NONE_FOUND='No TV found. Check that it is on and on the same Wi-Fi.'"),
     ('cast.py', "props={'subtitle':subtitle,'note':note,", "props={'subtitle':subtitle,'note':SEARCHING if searching else note if tvs else NONE_FOUND,"),
+    # Each address is asked once, for two seconds: one late answer and the sheet said "No TV found" (Android 11, run 51523374699).
+    ('cast.py', "  try:found['tvs']=cast.find_tvs(phone,cast.http_get)\n", "  try:\n   for turn in (1,2):\n    found['tvs']=cast.find_tvs(phone,cast.http_get)\n"
+     "    xbmc.log('Kodi iOS Play on TV: search %d found %d'%(turn,len(found['tvs'])),xbmc.LOGINFO)\n    if found['tvs']:break\n"),
     ('cast.py', ' if not slow_on_airplay_ok(xbmc,dialog,playing):return\n', ''),
     ('cast.py', " url,needs_phone=cast.stream_url(playing,phone)\n", " url,needs_phone=cast.stream_url(playing,phone)\n import android_tv\n"
      " url,needs_phone=android_tv.address(playing,url,needs_phone,home.getProperty(android_tv.CHANNEL))\n if needs_phone:dialog.ok('Play on TV',android_tv.PHONE_ONLY);return\n"),

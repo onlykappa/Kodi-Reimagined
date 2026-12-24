@@ -51,6 +51,8 @@ Add new issues at the bottom: what happened, the build, how to reproduce it, the
 | ID | Issue | Next step |
 | --- | --- | --- |
 | AND-1 | On Android 14, Play on TV did not open: "[Errno 38] Function not implemented" (rig run 51515274318; 11 and 16 passed). Cause: Android 14's shared storage, where Kodi keeps the profile, refuses `flock`. The same lock guards Drive saves, watched episodes and the sports collection. Fix: Android's lock files go to the app's internal storage (`android_lock.py`), and the Android copy refuses to build with a lock left on shared storage. Host test passes. The iPhone is not affected. | Retested: Play on TV passed on Android 14 (run 51519026460). Drive saves and watched episodes not tried on Android yet. |
+| AND-2 | Kodi can crash as a video turns the screen: once on Android 12 (run 51523374699, "Scudo ERROR: invalid chunk state", a double free). Cause: Android's main thread ("the display changed") and Kodi's own thread (the turn) rebuilt the list of screen sizes in the same millisecond. | On phones both now run on Kodi's own thread (`patch_source.py`, search `ApplyDisplayModes`). Not retested. The race is rare, so a few good runs do not prove it gone. |
+| AND-3 | Play on TV said "No TV found" once on Android 11 though the pretend TV was there (run 51523374699). Likely cause, not proven: each address is asked once for 2 seconds, and the slow emulator answered later. | A search that finds nothing runs a second time (`android_payload.py`). Not retested. |
 
 ### Handover: found on Android, for the main team later
 

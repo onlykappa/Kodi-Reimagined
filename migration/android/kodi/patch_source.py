@@ -84,6 +84,13 @@ void ApplyTurnedScreen(void*)
   if (winSystem)
     winSystem->ScreenTurned(s_viewWidth, s_viewHeight);
 }
+
+void ApplyDisplayModes(void*)
+{
+  auto* winSystem = dynamic_cast<CWinSystemAndroid*>(CServiceBroker::GetWinSystem());
+  if (winSystem)
+    winSystem->UpdateDisplayModes();
+}
 } // namespace
 
 std::shared_ptr<CNativeWindow>'''),
@@ -117,6 +124,24 @@ std::shared_ptr<CNativeWindow>'''),
   static KODI::MESSAGING::ThreadMessageCallback callback = {ApplyTurnedScreen, nullptr};
   messenger->PostMsg(TMSG_CALLBACK, -1, -1, static_cast<void*>(&callback));
 '''),
+    # A turn also reaches Kodi as "the display changed", on Android's main thread, which then rebuilt the list of screen sizes while the application
+    # thread did the same for the turn: Android 12 crashed on a double free as a video opened (run 51523374699). On a phone both now run on the
+    # application thread. A TV keeps Kodi's own way: there that thread waits for this one while the picture mode changes.
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''  if (winSystemAndroid)
+    winSystemAndroid->UpdateDisplayModes();
+''', '''  const auto messenger = CServiceBroker::GetAppMessenger();
+  if (winSystemAndroid && (CAndroidUtils::HasModes() || !messenger))
+    winSystemAndroid->UpdateDisplayModes();
+  else if (winSystemAndroid)
+  {
+    static KODI::MESSAGING::ThreadMessageCallback callback = {ApplyDisplayModes, nullptr};
+    messenger->PostMsg(TMSG_CALLBACK, -1, -1, static_cast<void*>(&callback));
+  }
+'''),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '#include "windowing/android/WinSystemAndroid.h"\n', '#include "windowing/android/AndroidUtils.h"\n#include "windowing/android/WinSystemAndroid.h"\n'),
+    ('xbmc/windowing/android/WinSystemAndroid.cpp', '  // re-fetch display modes\n', '  if (!m_android)\n    return;\n\n  // re-fetch display modes\n'),
+    ('xbmc/windowing/android/AndroidUtils.h', '  bool SetNativeResolution(const RESOLUTION_INFO& res);\n', '  bool SetNativeResolution(const RESOLUTION_INFO& res);\n  /*! \\brief Does the screen have its own list of picture modes (a TV)? A phone does not. */\n  static bool HasModes();\n'),
+    ('xbmc/windowing/android/AndroidUtils.cpp', 'bool CAndroidUtils::SetNativeResolution(const RESOLUTION_INFO& res)\n', 'bool CAndroidUtils::HasModes()\n{\n  return s_hasModeApi;\n}\n\nbool CAndroidUtils::SetNativeResolution(const RESOLUTION_INFO& res)\n'),
     # Android 11: the first touch brought the phone's own buttons out, over the tab bar, and was lost to the app (runs 51497732150 and 51502330512).
     # Kodi asks for "only by a swipe" in the way that came with Android 11, and there the older flag for the same thing decides (Android 12 dropped
     # "by a touch"). Both are said, each time the app has come to the front; this runs after Kodi's own Java.
