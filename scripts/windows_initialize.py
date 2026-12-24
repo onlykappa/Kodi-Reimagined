@@ -38,6 +38,22 @@ def closure(addons, roots):
     return found
 
 
+def save_official(manifest, addons, shipped):
+    """Kodi's own list of add-ons, before ours go into it, for My add-ons (addons_data.py). Every video add-on and repository we ship must be listed there:
+    in beta 3 all of them were hidden and the page said 0."""
+    spec = importlib.util.spec_from_file_location('windows_addons_data', str(ROOT / 'migration/windows' / ID / 'addons_data.py'))
+    data = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(data)
+    official = {(node.text or '').strip() for node in manifest.iter('addon')} - {''}
+    ours = official & {name for name in shipped if name.startswith(('plugin.', 'repository.'))}
+    if ours:raise ValueError('The Kodi add-on list already holds ours: ' + ', '.join(sorted(ours)))
+    (addons / ID / data.OFFICIAL).write_text('\n'.join(sorted(official)) + '\n', encoding='utf-8')
+    listed = [p.name for p in addons.iterdir() if (p / 'addon.xml').is_file() and not data.is_part(p.name, official)]
+    missing = [name for name in shipped if name.startswith(('plugin.video.', 'repository.')) and name not in data.PARTS and name not in listed]
+    if missing or not listed:raise ValueError('My add-ons would leave out: ' + (', '.join(missing) or 'everything'))
+    return listed
+
+
 def _stage(install, source):
     install, source = Path(install).resolve(), Path(source).resolve()
     if install == ROOT or ROOT in install.parents:raise ValueError('Stage outside checkout')
@@ -75,6 +91,7 @@ def _stage(install, source):
     # Register before Kodi scans add-ons or constructs its first interface.
     path = install / 'system/addon-manifest.xml'
     tree = ET.parse(path)
+    save_official(tree.getroot(), addons, [p.name for p in source.iterdir() if (p / 'addon.xml').is_file()])
     for node in list(tree.getroot()):
         if node.text in required:tree.getroot().remove(node)
     for name in sorted(required):ET.SubElement(tree.getroot(), 'addon').text = name

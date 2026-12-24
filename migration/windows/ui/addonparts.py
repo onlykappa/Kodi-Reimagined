@@ -83,9 +83,11 @@ def line(x, y, w, cond=''):
     return p.image(x, y, w, sp.HAIR, p.MEDIA + 'white.png', sp.SEP_W, '<visible>%s</visible>' % cond if cond else '')
 
 
-def place(xml, container, first='Integer.IsEqual(ListItem.CurrentItem,1)'):
+def place(xml, container, first='Integer.IsEqual(ListItem.CurrentItem,1)', ends=''):
     """Rows without a pos property: the same drawing, told by Kodi's own row number and count."""
     last = 'Integer.IsEqual(ListItem.CurrentItem,Container(%d).NumItems)' % container
+    if ends:                                     # the row at the foot of a scrolled card is its end too
+        last = '[%s | %s]' % (last, ends)
     for edge, cond in (('first', '[[%s] + !%s]' % (first, last)), ('last', '[%s + ![%s]]' % (last, first)), ('only', '[[%s] + %s]' % (first, last)),
                        ('mid', '![[%s] | %s]' % (first, last))):
         xml = xml.replace(sp.POS(edge), cond)

@@ -119,7 +119,9 @@ class Data(unittest.TestCase):
 
     def test_system_addons_come_from_kodis_manifest(self):
         self.assertEqual(data.system_ids('<addons>\n  <addon>xbmc.python</addon>\n  <addon optional="true">peripheral.joystick</addon>\n</addons>'), {'xbmc.python', 'peripheral.joystick'})
-        self.assertIn('xbmc.python', [a['id'] for a in data.addons(FakeKodi())])     # without the manifest it would be listed
+        self.assertIn('metadata.tvshows.themoviedb.org.python', [a['id'] for a in data.addons(FakeKodi())])
+        self.assertNotIn('metadata.tvshows.themoviedb.org.python', [a['id'] for a in data.addons(FakeKodi(), {'metadata.tvshows.themoviedb.org.python'})])
+        self.assertIn('repository.xbmc.org', [a['id'] for a in data.addons(FakeKodi(), {'repository.xbmc.org'})])        # Kodi's own, but one people use
 
     def test_search(self):
         self.assertEqual([a['name'] for a in data.search(self.items, 'tmdb')], ['TMDb Helper', 'TMDb TV Shows'])

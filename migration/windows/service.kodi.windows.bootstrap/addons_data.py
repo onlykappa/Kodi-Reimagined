@@ -1,7 +1,7 @@
 """What the Windows add-on pages (Version 1.2 Set 1) show, read only through Kodi's own APIs. Compatible with Kodi's embedded Python 3.8.
 
 Kodi's JSON-RPC refuses addons:// folders (Files.GetDirectory answers "Invalid params", seen on the test copy 2026-12-22), so "my add-ons" are every installed add-on
-from Addons.GetAddons except Kodi's own system add-ons (named in its system/addon-manifest.xml, read as a plain file) and libraries. Name, version, icon, on/off and type
+from Addons.GetAddons except Kodi's own (hidden_ids: the official list of them, saved when the package is built) and libraries. Name, version, icon, on/off and type
 come from Addons.GetAddons too. Kodi gives no per-add-on update flag this way, so "Update ready" is not set yet; the update count is System.AddonUpdateCount.
 Nothing here reads or writes Kodi's add-on database.
 Pure helpers take an object with executeJSONRPC (xbmc itself, or a test fake).
@@ -32,8 +32,27 @@ FOLDERS = {'video': 'xbmc.addon.video', 'music': 'xbmc.addon.audio', 'programs':
            'subtitles': 'xbmc.subtitle.module', 'info': 'category.infoproviders', 'repos': 'xbmc.addon.repository', 'other': 'all'}
 
 
+# Sir, beta 3: "My add-ons" said 0. Kodi's system/addon-manifest.xml also names every add-on this program ships (windows_initialize.py adds them, so Kodi trusts them),
+# so it cannot tell which are Kodi's own. The package build saves the official list, as it was before ours went in, in this file next to the add-on.
+OFFICIAL = 'kodi_addons.txt'
+SHOWN = ('repository.xbmc.org',)                               # named in the official list, but a repository people use: listed
+# Parts of this program that are no add-ons to a person: its two services, the watch options page and what the skin draws with.
+PARTS = ('service.kodi.ios.bootstrap', 'service.kodi.windows.bootstrap', 'plugin.video.kodi.ios.watch', 'kodi.resource', 'plugin.program.autocompletion',
+         'resource.font.robotocjksc', 'resource.images.arctic.splash', 'resource.images.arctic.weather', 'resource.images.studios.coloured',
+         'resource.images.weathericons.white', 'script.embuary.helper', 'script.image.resource.select', 'script.skinshortcuts', 'script.skinvariables', 'script.texturemaker')
+# Every Kodi has these; they stay hidden when the saved list cannot be read.
+KODI = ('audioencoder.kodi.', 'game.controller.', 'kodi.binary.', 'metadata.common.', 'xbmc.')
+
+
+def is_part(ident, official=()):
+    """True for an add-on My add-ons leaves out: Kodi's own, a library, or a part of this program."""
+    if ident in SHOWN:
+        return False
+    return ident in PARTS or ident in official or ident.startswith(KODI + ('script.module.',))
+
+
 def system_ids(text):
-    """Kodi's own system add-ons, from its addon-manifest.xml (special://xbmc/system/): they are not listed under My add-ons."""
+    """The add-ons an addon-manifest.xml names (the build reads Kodi's official one with it)."""
     import re
     return set(re.findall(r'<addon[^>]*>\s*([^<\s]+)\s*</addon>', text or ''))
 
@@ -41,7 +60,7 @@ def system_ids(text):
 def installed_ids(kodi, system=()):
     """Every installed add-on that is not one of Kodi's system add-ons (JSON-RPC refuses addons:// folders, live check 2026-12-22)."""
     found = rpc(kodi, 'Addons.GetAddons', {'installed': True, 'enabled': 'all'}).get('addons') or []
-    return {a.get('addonid') for a in found if a.get('addonid') and a.get('addonid') not in set(system)}
+    return {a.get('addonid') for a in found if a.get('addonid') and not is_part(a.get('addonid'), set(system))}
 
 
 def outdated_ids(kodi):
@@ -147,10 +166,11 @@ def running(items):
 
 
 def system_from_kodi():
-    import xbmcvfs
+    """Kodi's own add-ons, from the list the build saved. Without it only the fixed names are hidden: too many are better than none."""
+    import os
     try:
-        with open(xbmcvfs.translatePath('special://xbmc/system/addon-manifest.xml'), encoding='utf-8') as handle:
-            return system_ids(handle.read())
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), OFFICIAL), encoding='utf-8') as handle:
+            return set(handle.read().split())
     except (OSError, ValueError):
         return set()
 

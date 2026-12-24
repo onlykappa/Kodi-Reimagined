@@ -465,7 +465,7 @@ class BetaOneFixes(unittest.TestCase):
 
 def kodi_condition(text, atom):
     """Evaluate a Kodi boolean the way Kodi does: '!' binds to the one term after it, '+' is and, '|' is or, [ ] group. atom(name) answers one test."""
-    tokens = re.findall(r'\[|\]|\+|\||!|[A-Za-z][\w.]*(?:\((?:[^()]|\([^()]*\))*\))?', text)
+    tokens = re.findall(r'\[|\]|\+|\||!|[A-Za-z][\w.]*(?:\((?:[^()]|\([^()]*\))*\))?(?:\.\w+(?:\(\d+\))?)*', text)
     pos = [0]
 
     def peek():
@@ -1101,6 +1101,104 @@ class ToastFits(unittest.TestCase):
             if animation.get('effect') == 'slide':
                 farthest = max(int(animation.get(k).split(',')[0]) for k in ('start', 'end'))
                 self.assertLessEqual(right + farthest, 1920, animation.text)
+
+
+class AvailableUpdates(unittest.TestCase):
+    """Sir, beta 3: 11 updates, three shown, nothing to say there were more. The list fills the page down to Automatic updates and every row can be reached."""
+
+    def setUp(self):
+        self.store = load('v12_store_updates', 'migration/windows/ui/addonstore.py')
+        self.root = ET.fromstring(self.store.page().split('\n', 2)[2])
+        self.list = next(c for c in self.root.iter('control') if c.get('id') == '51')
+        self.assertIsNone(self.list.findtext('height'))
+
+    def rows(self, canvas):
+        """Kodi's items on a page (GUIBaseContainer.cpp): whole rows only."""
+        return (canvas - int(self.list.findtext('top')) - int(self.list.findtext('bottom'))) // self.store.ROW_H
+
+    def state(self, updates, offset=0, cursor=0, focus=51, canvas=1080):
+        items = (['addons://update_all/'] if updates else []) + ['a%d' % i for i in range(updates)]
+
+        def atom(name):
+            if name == 'Container(51).ListItemAbsolute(0).FolderPath':
+                return items[0]
+            found = re.match(r'(\w+)\.(\w+)\((.*)\)$', name) or re.match(r'(Container)\(51\)\.(Position)\((\d+)\)$', name)
+            kind, args = found.group(2), found.group(3)
+            if kind == 'Position':
+                return cursor == int(args)
+            if kind == 'HasFocus':
+                return focus == int(args)
+            left, right = args.rsplit(',', 1)
+            left = {'Skin.AspectRatio': {1080: '16:9', 1200: '16:10', 1280: '3:2'}[canvas], 'Container.NumItems': len(items), 'Container(60).NumItems': 2, 'Container.FolderPath': 'addons://outdated/',
+                    'Container(51).ListItemAbsolute(0).FolderPath': items[0] if items else '',
+                    'Container(51).ListItem.FolderPath': items[offset + cursor] if items else ''}[left]
+            return {'IsEqual': lambda: str(left) == right, 'IsGreater': lambda: left > int(right), 'StartsWith': lambda: left.startswith(right)}[kind]()
+        return items, lambda text: kodi_condition(text, atom)
+
+    def moved(self, control, true):
+        return sum(int(a.get('end').split(',')[1]) for a in control.findall('animation') if a.get('effect') == 'slide' and true(a.get('condition')))
+
+    def around(self, ident):
+        """The groups a control is in, outermost first, and itself."""
+        parents = {child: parent for parent in self.root.iter() for child in parent}
+        here = [next(c for c in self.root.iter('control') if c.get('id') == str(ident))]
+        while here[0] in parents:
+            here.insert(0, parents[here[0]])
+        return [c for c in here if c.tag == 'control']
+
+    def test_every_update_can_be_reached_and_is_seen(self):
+        for updates, canvas in [(n, c) for n in (1, 2, 3, 5, 6, 7, 8, 11, 40) for c in (1080, 1200, 1280)]:
+            top, rows = self.store.UPDATES_TOP, self.rows(canvas)
+            self.assertEqual(rows, 6 if canvas == 1080 else 7)
+            foot = top + (rows - 1) * self.store.ROW_H
+            offset, cursor, seen = 0, 1, set()
+            path = ['down'] * updates + ['up'] * (updates + 1)
+            for step in [None] + path:
+                items = updates + 1
+                if step == 'down' and offset + cursor + 1 < items:
+                    offset, cursor = (offset, cursor + 1) if cursor + 1 < rows else (offset + 1, cursor)
+                elif step == 'up':
+                    offset, cursor = (offset, cursor - 1) if cursor else (max(0, offset - 1), cursor)
+                names, true = self.state(updates, offset, cursor, canvas=canvas)
+                if names[offset + cursor].startswith('addons://'):
+                    continue                                                       # Update all: the pill in the header is lit
+                y = int(self.list.findtext('top')) + self.moved(self.list, true) + cursor * self.store.ROW_H
+                self.assertTrue(top <= y and y + self.store.ROW_H <= foot, (updates, step, offset, cursor, y))
+                seen.add(names[offset + cursor])
+            self.assertEqual(len(seen), updates)
+
+    def test_automatic_updates_is_at_the_foot_and_moves_up_under_a_short_list(self):
+        for updates, canvas in [(n, c) for n in (0, 1, 2, 3, 4, 5, 6, 7, 11) for c in (1080, 1200, 1280)]:
+            _names, true = self.state(updates, canvas=canvas)
+            groups = self.around(self.store.AUTO)
+            y = int(groups[-1].findtext('top')) + sum(self.moved(g, true) for g in groups)
+            under = self.store.UPDATES_TOP + min(updates, 5 if canvas == 1080 else 6) * self.store.ROW_H
+            if updates:
+                self.assertEqual(y - under, 18)
+            self.assertLessEqual(y + int(groups[-1].findtext('height')), canvas - 24)
+            recent = self.around(self.store.RECENT)
+            shown = all(true(v.text) for g in recent for v in g.findall('visible'))
+            self.assertEqual(shown, updates <= (2 if canvas == 1080 else 3), updates)
+            if shown:
+                low = int(recent[-1].findtext('top')) + int(recent[-1].findtext('height')) + sum(self.moved(g, true) for g in recent)
+                self.assertLessEqual(low, canvas - 24)
+
+    def test_the_scroll_bar_and_the_round_ends_show_when_there_is_more(self):
+        self.assertEqual(self.list.findtext('pagecontrol'), str(self.store.UPDATES_BAR))
+        bar = self.around(self.store.UPDATES_BAR)
+        cuts = [c for c in self.root.iter('control') if 'st_cut.png' in (c.findtext('texture') or '')]
+        for canvas, fits in ((1080, 5), (1200, 6), (1280, 6)):
+            for updates in (0, 1, 5, 6, 7, 11):
+                _names, true = self.state(updates, canvas=canvas)
+                shown = [int(c.findtext('height')) for c in cuts if true(c.findtext('visible'))]
+                self.assertEqual((true(bar[-1].findtext('visible')), shown), (updates > fits, [fits * self.store.ROW_H] if updates > fits else []), (canvas, updates))
+
+    def test_the_taller_screens_keep_these_sizes(self):
+        shape = load('v12_store_shape', 'migration/windows/ui/screenshape.py')
+        root = ET.fromstring(shape.pin_page(self.store.page())[0].split('\n', 2)[2])
+        bar = next(c for c in root.iter('control') if c.get('id') == str(self.store.UPDATES_BAR))
+        self.assertEqual(bar.findtext('height'), '630')
+        self.assertEqual([c.findtext('height') for c in root.iter('control') if 'st_cut.png' in (c.findtext('texture') or '')], ['630', '756'])
 
 
 class StoreListFillsThePage(unittest.TestCase):

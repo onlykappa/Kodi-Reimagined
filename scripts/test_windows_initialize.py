@@ -118,6 +118,40 @@ class Startup(unittest.TestCase):
         (self.source / win.SKIN / '1080i').mkdir()
         (self.source / win.SKIN / '1080i/Home.xml').write_text('<window/>')
 
+    def test_my_add_ons_lists_what_we_ship_and_not_kodis_own(self):
+        """Beta 3 said 0: Kodi's add-on list also names ours, once the package is built."""
+        spec = importlib.util.spec_from_file_location('win_data', win.ROOT / 'migration/windows/service.kodi.windows.bootstrap/addons_data.py')
+        data = importlib.util.module_from_spec(spec);spec.loader.exec_module(data)
+        kodis = ['kodi.binary.global.main', 'metadata.local', 'repository.xbmc.org', 'skin.estuary', 'xbmc.python']
+        path = self.install / 'system/addon-manifest.xml'
+        path.write_text('<addons>%s<addon optional="true">peripheral.joystick</addon></addons>' % ''.join('<addon>%s</addon>' % n for n in kodis))
+        shown = ['plugin.googledrive', 'plugin.video.elementum', 'plugin.video.pov', 'repository.elementumorg', 'script.trakt']
+        hidden = ['plugin.video.kodi.ios.watch', 'script.module.requests', 'script.skinvariables']
+        def addon(base, name):
+            folder = base / name;folder.mkdir(parents=True)
+            (folder / 'addon.xml').write_text('<addon id="%s" version="1.0.0"/>' % name)
+        for name in kodis + ['peripheral.joystick']:
+            if name != 'xbmc.python':addon(self.install / 'addons', name)
+        for name in shown + hidden:addon(self.source, name)
+        win.stage(self.install, self.source)
+        self.assertIn('plugin.video.pov', path.read_text())                                   # Kodi still has to trust ours
+        import os
+        import sys
+        import types
+        kodi = types.SimpleNamespace(executeJSONRPC=lambda text: json.dumps({'result': {'addons': [
+            {'addonid': n, 'name': n, 'type': 'xbmc.python.pluginsource', 'enabled': True} for n in os.listdir(self.install / 'addons')]}}))
+        built = self.install / 'addons' / win.ID / 'addons_data.py'
+        spec = importlib.util.spec_from_file_location('win_data_built', built)
+        page = importlib.util.module_from_spec(spec);spec.loader.exec_module(page)
+        listed = [a['id'] for a in page.addons(kodi, page.system_from_kodi())]
+        self.assertEqual(sorted(listed), sorted(shown + ['repository.xbmc.org', win.SKIN]))
+
+    def test_a_package_whose_add_ons_would_not_be_listed_is_not_built(self):
+        (self.source / 'plugin.video.pov').mkdir()
+        (self.source / 'plugin.video.pov/addon.xml').write_text('<addon id="plugin.video.pov" version="1.0.0"/>')
+        (self.install / 'system/addon-manifest.xml').write_text('<addons><addon>plugin.video.pov</addon></addons>')
+        with self.assertRaises(ValueError):win.stage(self.install, self.source)
+
     def test_start_up_takes_the_first_open_cover_off(self):
         calls = []
         class Window:
