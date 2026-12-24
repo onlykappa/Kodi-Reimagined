@@ -161,7 +161,7 @@ def run_watch(env, ident, update=False, log=None):
             return None
         if not found:
             return None
-        if found['reason'] == why.DOWNLOAD and not retried and not update:
+        if found['reason'] == why.DOWNLOAD and not retried and not update and not env.playing():
             retried, log = True, env.new_log()
             env.kodi_install(ident)
             continue
@@ -169,7 +169,10 @@ def run_watch(env, ident, update=False, log=None):
         title, text = line_for(name, found, update)
         env.remember(ident, found, update, title, text)
         log = env.new_log()
-        if env.playing() or not present(env, ident, name, found, update):
+        if env.playing():
+            env.close_kodis_box(name)          # our retry was an InstallAddon: Kodi's own "failed" box would sit over the film. The Notifications line says it.
+            return found
+        if not present(env, ident, name, found, update):
             return found
         retried = False
 

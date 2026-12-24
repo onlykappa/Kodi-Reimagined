@@ -69,12 +69,27 @@ class Held:
         return 'clear'
 
 
+FAILED = 16026          # Kodi's "Playback failed", which it can put up after the person's own Back on a starting film
+QUIET = 8.0
+
+
+def close_failed_box(xbmc):
+    """True when that box was there and is closed. Only that one: it is told by its heading."""
+    if not xbmc.getCondVisibility('Window.IsActive(okdialog)') or xbmc.getInfoLabel('Control.GetLabel(1)') != xbmc.getLocalizedString(FAILED):
+        return False
+    xbmc.executebuiltin('Dialog.Close(okdialog,true)')
+    return True
+
+
 def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
     """Never raises."""
     home, held = xbmcgui.Window(10000), Held()
     home.clearProperty(PROPERTY)
+    quiet = 0.0
     while not monitor.waitForAbort(0.1):
         try:
+            if clock() < quiet and close_failed_box(xbmc):
+                quiet = 0.0
             pressed = bool(home.getProperty(PROPERTY))
             busy = bool(xbmc.getCondVisibility(BUSY))
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
@@ -90,6 +105,8 @@ def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
             log('Kodi Windows held Back: %s' % action)
             if action != 'leave':
                 home.clearProperty(PROPERTY)
+            if action == 'cancel' and not loads:
+                quiet = clock() + QUIET
             if action != 'clear':
                 xbmc.executebuiltin('Action(Back)')
         except Exception as error:

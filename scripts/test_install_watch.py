@@ -92,6 +92,17 @@ class Watch(unittest.TestCase):
     def go(self, env, update=False):
         return watcher.run_watch(env, 'plugin.video.a', update)
 
+    def test_a_failure_during_a_film_closes_kodis_box_and_shows_no_card(self):
+        env = Env()
+        env.playing = lambda: True
+        found = {'reason': watcher.why.OTHER, 'addon': 'plugin.video.a', 'part': '', 'version': '', 'at': 'x'}
+        old, watcher.watch = watcher.watch, lambda *args: found
+        try:
+            self.assertEqual(self.go(env), found)
+        finally:
+            watcher.watch = old
+        self.assertEqual((env.boxes, env.shown), (1, []))
+
     def test_a_good_install_gets_nothing_from_us(self):
         env = Env()
         env.installs_after = env.now + 2

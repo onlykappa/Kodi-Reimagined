@@ -83,5 +83,29 @@ class Cover(unittest.TestCase):
             self.assertEqual(heldback.place(new, under), new)
 
 
+class FailedBox(unittest.TestCase):
+    class Kodi:
+        def __init__(self, heading):
+            self.heading, self.ran = heading, []
+
+        def getCondVisibility(self, condition):
+            return True
+
+        def getInfoLabel(self, label):
+            return self.heading
+
+        def getLocalizedString(self, ident):
+            return 'Playback failed'
+
+        def executebuiltin(self, command):
+            self.ran.append(command)
+
+    def test_only_playback_failed_is_closed(self):
+        other, failed = self.Kodi('Warning!'), self.Kodi('Playback failed')
+        self.assertFalse(held_back.close_failed_box(other))
+        self.assertTrue(held_back.close_failed_box(failed))
+        self.assertEqual((other.ran, failed.ran), ([], ['Dialog.Close(okdialog,true)']))
+
+
 if __name__ == '__main__':
     unittest.main()
