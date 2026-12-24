@@ -313,6 +313,8 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 
 **Test build 4 (2026-12-24):** the owner's first private test app, made in `onlykappa/kodi-reimagined-builds` from commit 94ed435, after the owner's go-ahead for that one build. It has AND-9 and AND-10. The owner's phone results are pending.
 
+**Test build 5 (2026-12-24):** the owner's second private test app, from commit db5986d, after the owner's go-ahead for that one build. Compared file by file with Test build 4: only the Kodi library (AND-9 and AND-10 repaired), the build stamp and the signature's own files differ; same signing key and same version. Installing over build 4 and the phone results are pending.
+
 **AND-9 and AND-10 repaired (2026-12-24, Kodi build 51641376182; rig evidence).**
 
 - **Black channel (AND-9):** the repaired Kodi showed 193 videos on Android 11, 12, 14 and 16, none black or frozen, and put a wrong video window right on all four (run 51643837443). The old one left the window wrong on 12, 14 and 16 (run 51638839589).
