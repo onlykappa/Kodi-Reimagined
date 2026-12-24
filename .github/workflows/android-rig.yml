@@ -30,6 +30,8 @@ jobs:
           - {name: android14-arm64-portrait, api: 34, image: x86_64, abi: arm64-v8a, command: run, flags: '--portrait --source base'}
           - {name: android11-pages, api: 30, image: x86, abi: x86, command: pages, flags: '--assets payload/assets'}
           - {name: android14-arm64-pages, api: 34, image: x86_64, abi: arm64-v8a, command: pages, flags: '--assets payload/assets'}
+          - {name: android11-play, api: 30, image: x86, abi: x86, command: play, flags: '--assets payload/assets --clips clips'}
+          - {name: android14-arm64-play, api: 34, image: x86_64, abi: arm64-v8a, command: play, flags: '--assets payload/assets --clips clips'}
     name: ${{ matrix.name }}
     env:
       ANDROID_RIG_HOME: ${{ github.workspace }}/rig
@@ -45,12 +47,21 @@ jobs:
         with:
           python-version: '3.11'      # as Kodi's own
       - name: The 1.1 app's files for Android (public pinned sources, no accounts)
-        if: matrix.command == 'pages'
+        if: matrix.command != 'run'
         run: |
           apk="$(python3 -B scripts/android_rig.py fetch ${{ matrix.abi }} | tail -1)"
           python3 -B scripts/android_payload.py --source base --apk "$apk" --output "$RUNNER_TEMP/payload"
           mkdir payload && mv "$RUNNER_TEMP/payload"/* payload/
           cat payload/android-payload.json
+      - name: Test videos (made here, nobody's film)
+        if: matrix.command == 'play'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir clips
+          make() { ffmpeg -v error -f lavfi -i testsrc2=size=1920x1080:rate=24:duration=90 -f lavfi -i sine=frequency=440:duration=90 "$@"; }
+          make -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart clips/h264.mp4
+          make -c:v libx265 -x265-params log-level=error -preset ultrafast -pix_fmt yuv420p10le -c:a ac3 clips/hevc10.mkv
+          ls -l clips
       - name: Emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

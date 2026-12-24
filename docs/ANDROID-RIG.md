@@ -52,6 +52,16 @@ The last two decide how the P2P engine can run on Android.
 
 `result.json` also lists the distinct errors in Kodi's log.
 
+## Playback (`play`)
+
+`android_rig.py play` starts the app like `pages`, then plays video in it:
+
+- Two test videos made on the runner (H.264 with AAC, 10-bit HEVC with AC-3, both 1080p), over HTTP with byte ranges, as a debrid link comes. Each must open, move and land a seek.
+- A free news channel, opened with a tap on the Live page, and a free sports channel, opened with taps on Sports > Live channels. No accounts. A second channel is tried when the first is off the air.
+- `result.json` has the time to open, the speed (1 is real time), the codecs and the decoder. Kodi's own clock is read twice, because a frozen first picture also looks like playback.
+
+An emulator decodes in software. It shows that video gets through, not how smooth it is, and nothing about 4K, HDR or surround sound. That needs a phone.
+
 ## Our own Kodi library
 
 `.github/workflows/android-kodi.yml` builds `libkodi.so` for arm64-v8a and x86 (DEC-AND-004) and keeps it as an Actions artifact for 90 days.

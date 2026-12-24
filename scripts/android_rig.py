@@ -9,12 +9,16 @@ Needs adb and a running emulator (or a test phone); .github/workflows/android-ri
                                            (copying the probe needs adb root: an emulator image without Play Store)
   android_rig.py pages ABI --assets DIR [--library libkodi.so]   the 1.1 app (DIR = assets from android_payload.py) in a test APK: first start, then a picture
                                            of every page in PAGES -> ANDROID_RIG_HOME/evidence
+  android_rig.py play ABI --assets DIR --clips DIR   the same start, then: do the videos in --clips play and seek, and does a free Live TV
+                                           and a free sports channel open from a tap on the app's own pages
 
 It installs over nothing: run it only on a device without Kodi. DIR is a checkout of the base commit in foundation.json.
 """
 import argparse
 import base64
+import functools
 import hashlib
+import http.server
 import json
 import os
 from pathlib import Path
@@ -24,6 +28,7 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import zipfile
@@ -336,7 +341,174 @@ def problems(log):
     return sorted(found.items(), key=lambda item: -item[1])[:80]
 
 
-def pages(abi, assets, library=None):
+def tour(folder, result, size):
+    """Every page in PAGES: a picture, its drags, Android's Back; then a sign-in link."""
+    for name, commands, seconds in PAGES:
+        try:
+            builtins('Dialog.Close(all,true)', *commands)
+            time.sleep(seconds)
+            shot(folder, 'page-%s.png' % name)
+            labels = rpc('XBMC.GetInfoLabels', {'labels': ['System.CurrentWindow', 'Window.Property(xmlfile)']})
+            result['pages'][name] = labels
+            swipe(folder, name, size)
+            if not on_home():          # leave with Android's own Back key; never from Home, which leaves the app
+                adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                time.sleep(4)
+                labels['home after Back'] = on_home()
+                if not labels['home after Back']:
+                    shot(folder, 'back-%s.png' % name)
+        except Exception as error:
+            result['pages'][name] = 'failed: %s' % error
+            if not alive():
+                raise Died('Kodi died on page %s' % name)
+    builtins('Dialog.Close(all,true)', 'RunScript(%s,open_url,url=https://example.com/)' % BOOT)     # a sign-in link opens the browser
+    time.sleep(12)
+    shot(folder, 'link.png')
+    result['link_opened_in'] = front(adb('shell', 'dumpsys', 'activity', 'activities', check=False).decode(errors='replace'))
+    adb('shell', 'am', 'start', '-n', PACKAGE + '/.Splash', check=False)      # back to the app, as a person returns to it
+    time.sleep(10)
+    shot(folder, 'returned.png')
+    result['failed'] = [n for n, value in result['pages'].items() if isinstance(value, str)]
+
+
+class Clips(http.server.SimpleHTTPRequestHandler):
+    """The test videos, with the byte ranges a player seeks by (Python's own handler has none)."""
+    protocol_version = 'HTTP/1.1'
+
+    def do_GET(self):
+        path = Path(self.translate_path(self.path))
+        if not path.is_file():
+            return self.send_error(404)
+        size, wanted = path.stat().st_size, re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('Range', ''))
+        first, last = (int(wanted[1]), min(int(wanted[2] or size - 1), size - 1)) if wanted else (0, size - 1)
+        if first > last:
+            return self.send_error(416)
+        self.send_response(206 if wanted else 200)
+        for name, value in (('Content-Type', self.guess_type(str(path))), ('Content-Length', last - first + 1), ('Accept-Ranges', 'bytes'),
+                            *([('Content-Range', 'bytes %d-%d/%d' % (first, last, size))] if wanted else [])):
+            self.send_header(name, str(value))
+        self.end_headers()
+        with open(path, 'rb') as stream:
+            stream.seek(first)
+            left = last - first + 1
+            while left > 0 and (part := stream.read(min(left, 1 << 18))):
+                try:
+                    self.wfile.write(part)
+                except OSError:                # the player went elsewhere in the file
+                    self.close_connection = True
+                    return
+                left -= len(part)
+
+    def log_message(self, *_):
+        pass
+
+
+def seconds_in(player):
+    at = rpc('Player.GetProperties', {'playerid': player, 'properties': ['time']})['time']
+    return at['hours'] * 3600 + at['minutes'] * 60 + at['seconds'] + at['milliseconds'] / 1000
+
+
+def video():
+    return next((p['playerid'] for p in rpc('Player.GetActivePlayers') if p['type'] == 'video'), None)
+
+
+ABOUT = ['VideoPlayer.Title', 'VideoPlayer.VideoCodec', 'VideoPlayer.AudioCodec', 'Player.Process(videodecoder)', 'Player.Process(videohwdecoder)',
+         'Player.Process(videowidth)', 'Player.Process(videoheight)', 'Player.Process(videofps)', 'System.CurrentWindow']
+
+
+def played(folder, name, seconds, seek=None):
+    """Wait for a video, then ask twice where it is: a picture alone could be a frozen first frame. Raises when it does not start or does not move."""
+    began = time.monotonic()
+
+    def moving():
+        if not alive():
+            raise Died('Kodi died opening ' + name)
+        player = video()
+        if player is None or seconds_in(player) <= 0:
+            raise RuntimeError('no picture yet')
+        return player
+    player = wait(moving, seconds, name)
+    out = {'opened_seconds': round(time.monotonic() - began, 1)}
+    time.sleep(4)
+    first, asked = seconds_in(player), time.monotonic()
+    shot(folder, 'play-%s-1.png' % name)
+    time.sleep(10)
+    out['speed'] = round((seconds_in(player) - first) / (time.monotonic() - asked), 2)      # 1 = plays in real time
+    shot(folder, 'play-%s-2.png' % name)
+    out.update((k, v) for k, v in rpc('XBMC.GetInfoLabels', {'labels': ABOUT}).items() if v)
+    if out['speed'] < .5:
+        raise RuntimeError('opened, but does not play on: %s' % out)
+    if seek:
+        rpc('Player.Seek', {'playerid': player, 'value': {'time': {'hours': 0, 'minutes': seek // 60, 'seconds': seek % 60, 'milliseconds': 0}}})
+        time.sleep(8)
+        out['seek'] = {'to': seek, 'then_at': round(seconds_in(player), 1)}
+        shot(folder, 'play-%s-seek.png' % name)
+        if not seek - 3 <= out['seek']['then_at'] <= seek + 15:
+            raise RuntimeError('the seek did not land: %s' % out)
+    return out
+
+
+def tap(size, x, y):
+    adb('shell', 'input', 'tap', *(str(round(part * side)) for part, side in zip((x, y), size)))
+
+
+# Free channels the app offers without any account, opened by a finger's tap: how to reach the list, where its first two channels are.
+CHANNELS = {
+    'live': (lambda size: builtins('RunScript(%s,live)' % BOOT), 25, [(.25, .61), (.70, .61)]),
+    'sports': (lambda size: tap(size, .30, .459), 25, [(.26, .33), (.71, .33)]),        # from the Sports page: its Live channels row
+}
+
+
+def playback(folder, result, size, clips):
+    """Does video get through? The rig's own test videos over HTTP (as a debrid link comes), then a free Live TV and a free sports channel."""
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Clips, directory=str(clips)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb('reverse', 'tcp:8099', 'tcp:%d' % server.server_port)
+    done = result['playback'] = {}
+
+    def attempt(name, open_it, seconds, seek=None):
+        try:
+            open_it()
+            done[name] = played(folder, name, seconds, seek)
+        except Exception as error:
+            done[name] = 'failed: %s' % error
+            shot(folder, 'play-%s-failed.png' % name)
+            if not alive():
+                raise Died('Kodi died playing ' + name)
+        return isinstance(done[name], dict)
+
+    def stop():
+        if video() is not None:
+            rpc('Player.Stop', {'playerid': video()})
+        time.sleep(5)
+        builtins('Dialog.Close(all,true)', 'ActivateWindow(home)')
+        time.sleep(5)
+    for path in sorted(Path(clips).iterdir()):
+        attempt(path.stem, lambda: builtins('PlayMedia(http://127.0.0.1:8099/%s)' % path.name), 60, 40)
+        if path.stem == 'h264' and video() is not None:        # Back during a video: what a person sees
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            time.sleep(4)
+            shot(folder, 'play-back.png')
+            result['back_in_video'] = {'window': rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow'], 'still_playing': video() is not None}
+        stop()
+    for name, (reach, seconds, cards) in CHANNELS.items():
+        for number, card in enumerate(cards, 1):
+            if name == 'sports':
+                builtins('RunScript(%s,sports)' % BOOT)
+                time.sleep(30)
+            reach(size)
+            time.sleep(seconds)
+            shot(folder, 'play-%s-list.png' % name)
+            ok = attempt('%s-%d' % (name, number), lambda: tap(size, *card), 75)
+            stop()
+            if ok:              # a free channel can be off the air: the second is tried only then
+                break
+    result['failed'] = [n for n, value in done.items() if isinstance(value, str) and not n.startswith(('live', 'sports'))] + \
+        [n for n in CHANNELS if not any(isinstance(value, dict) for key, value in done.items() if key.startswith(n))]
+
+
+def pages(abi, assets, library=None, clips=None):
+    """The app's first start, then either its pages (tour) or, with a folder of test videos, playback."""
     folder = HOME / 'evidence'
     folder.mkdir(parents=True, exist_ok=True)
     result = {'abi': abi, 'passed': False, 'stages': [], 'pages': {}}
@@ -384,33 +556,9 @@ def pages(abi, assets, library=None):
             time.sleep(10)
         result['first_lists_seconds'] = round(time.monotonic() - began, 1)
         size = tuple(int(n) for n in re.findall(rb'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
-        for name, commands, seconds in PAGES:
-            try:
-                builtins('Dialog.Close(all,true)', *commands)
-                time.sleep(seconds)
-                shot(folder, 'page-%s.png' % name)
-                labels = rpc('XBMC.GetInfoLabels', {'labels': ['System.CurrentWindow', 'Window.Property(xmlfile)']})
-                result['pages'][name] = labels
-                swipe(folder, name, size)
-                if not on_home():          # leave with Android's own Back key; never from Home, which leaves the app
-                    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-                    time.sleep(4)
-                    labels['home after Back'] = on_home()
-                    if not labels['home after Back']:
-                        shot(folder, 'back-%s.png' % name)
-            except Exception as error:
-                result['pages'][name] = 'failed: %s' % error
-                if not alive():
-                    raise Died('Kodi died on page %s' % name)
-        builtins('Dialog.Close(all,true)', 'RunScript(%s,open_url,url=https://example.com/)' % BOOT)     # a sign-in link opens the browser
-        time.sleep(12)
-        shot(folder, 'link.png')
-        result['link_opened_in'] = front(adb('shell', 'dumpsys', 'activity', 'activities', check=False).decode(errors='replace'))
-        adb('shell', 'am', 'start', '-n', PACKAGE + '/.Splash', check=False)      # back to the app, as a person returns to it
-        time.sleep(10)
-        shot(folder, 'returned.png')
+        (playback if clips else tour)(folder, result, size, *((clips,) if clips else ()))
         rpc('JSONRPC.Ping')
-        result['passed'] = not [n for n, value in result['pages'].items() if isinstance(value, str)]
+        result['passed'] = not result['failed']
     except Exception as error:
         result['error'] = str(error)
         try:
@@ -476,17 +624,22 @@ def run(abi, upright_copy, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('fetch', 'portrait', 'run', 'pages'))
+    parser.add_argument('command', choices=('fetch', 'portrait', 'run', 'pages', 'play'))
     parser.add_argument('abi', choices=sorted(SPEC['kodi']['apks']))
     parser.add_argument('--portrait', action='store_true')
     parser.add_argument('--source')
     parser.add_argument('--assets', type=Path)
     parser.add_argument('--library', type=Path)
+    parser.add_argument('--clips', type=Path)
     args = parser.parse_args()
     if args.command == 'pages':
         if not args.assets:
             parser.error('pages needs --assets')
         return pages(args.abi, args.assets, args.library)
+    if args.command == 'play':
+        if not args.assets or not args.clips:
+            parser.error('play needs --assets and --clips')
+        return pages(args.abi, args.assets, args.library, args.clips)
     if args.command == 'run':
         if not args.source:
             parser.error('run needs --source')

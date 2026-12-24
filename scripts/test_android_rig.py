@@ -153,6 +153,35 @@ class Payload(unittest.TestCase):
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
 
+    def test_the_test_videos_can_be_seeked(self):
+        import functools
+        import http.server
+        import threading
+        import urllib.request
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / 'a.mp4').write_bytes(bytes(range(200)))
+            server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(rig.Clips, directory=home))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            url = 'http://127.0.0.1:%d/a.mp4' % server.server_port
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(url) as whole, opener.open(urllib.request.Request(url, headers={'Range': 'bytes=190-'})) as part:
+                self.assertEqual((whole.status, len(whole.read())), (200, 200))
+                self.assertEqual((part.status, part.read(), part.headers['Content-Range']), (206, bytes(range(190, 200)), 'bytes 190-199/200'))
+            server.shutdown()
+            server.server_close()
+
+    def test_a_frozen_picture_is_not_playback(self):
+        for places, plays in (([1, 2, 12, 12], True), ([1, 2, 2, 2], False)):
+            clock, left = iter(range(0, 1000, 10)), iter(places)
+            with mock.patch.object(rig, 'alive', lambda: True), mock.patch.object(rig, 'video', lambda: 1), mock.patch.object(rig, 'shot'), \
+                    mock.patch.object(rig, 'seconds_in', lambda player: next(left)), mock.patch.object(rig, 'rpc', lambda *a: {}), \
+                    mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
+                if plays:
+                    self.assertEqual(rig.played(Path('x'), 'x', 60)['speed'], 1)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        rig.played(Path('x'), 'x', 60)
+
     def test_android_gets_the_iphones_shared_kodi_changes(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('patch_source', rig.ROOT / 'migration/android/kodi/patch_source.py')
