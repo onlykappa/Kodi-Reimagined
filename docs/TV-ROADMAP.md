@@ -12,7 +12,7 @@
 
 - **The biggest problem is seeing what is selected, not reaching it.** On 29 of 61 pages the selected thing only turned a slightly lighter grey. The four round buttons at the top of Home showed nothing at all. Every page now gets a clear outline.
 - **Reaching things: 19 of 61 pages had no fault at first, 39 after the first fixes.** The worst were phone pages where the remote was stuck on the first row (Add-on Updates, Customise rows, AI Upscale). These work now; a full new count follows.
-- **The TV version needs no Kodi build of our own.** The wide pages run on the unchanged official Kodi 21.3, which exists for 32-bit and 64-bit Android. Most Fire TV devices need the 32-bit one.
+- **The pages need no Kodi build of our own, but Live TV may.** The wide pages run on the unchanged official Kodi 21.3, which exists for 32-bit and 64-bit Android. Most Fire TV devices need the 32-bit one. The official Kodi can freeze a live channel at an ad break (see Risks).
 - **One interface covers Android TV, Google TV, older Fire TV, Windows boxes and small PCs.** LG and Apple TV can follow with the same pages. Samsung, Roku and the newest Fire TV sticks cannot run Kodi at all.
 
 ## What the owner has asked for
@@ -127,6 +127,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 
 ## Risks
 
+- **Live channels can freeze at ad breaks (BOTH-6).** Found by the phone track; the cause is in the official Kodi, which the TV version uses. The phone's own Kodi has a fix (`ContinueTracks` in `migration/android/kodi/patch_source.py`), built for 64-bit ARM and x86 only, not for the 32-bit ARM that most Fire TV devices need. Not tested on the TV rig yet. In phase 4: run the phone track's ad-break test here, then either find a way around it in the app or ask the owner for a TV Kodi build with this fix.
 - **Speed on cheap TVs.** Our Home holds many rows. An emulator says nothing about a stick with 1 GB of memory. This is the largest unknown.
 - **Joining the branches.** The phone and TV tracks change the same base in different places. The TV changes stay in their own files for that reason.
 - **Kodi 22.** LG has no 21.3 package, so LG means testing on Kodi 22.
