@@ -378,6 +378,23 @@ class SteadyLive(unittest.TestCase):
         pids = [live_steady.pid_of(data, at) for at in range(0, len(data), 188)]
         return [t[:2] for t in found.tracks], {p: pids.count(p) for p in set(pids) if p not in (0, found.table_pid)}
 
+    def test_it_hears_when_kodi_gives_up_on_a_channel(self):
+        class Kodi:
+            closed = []
+            executebuiltin = closed.append
+            Player = type('Player', (), {'busy': False, 'isPlaying': lambda self: self.busy})
+        live_steady.listen(Kodi)
+        self.assertFalse(live_steady.gave_up(Kodi))
+        live_steady.EAR.onPlayBackStopped()
+        self.assertTrue(live_steady.gave_up(Kodi))
+        self.assertEqual(Kodi.closed, ['Dialog.Close(okdialog,true)'])
+        live_steady.listen(Kodi)            # the next source starts with a clean slate
+        self.assertFalse(live_steady.gave_up(Kodi))
+        Kodi.Player.busy = True             # another video ends because this one starts
+        live_steady.listen(Kodi)
+        live_steady.EAR.onPlayBackStopped()
+        self.assertFalse(live_steady.gave_up(Kodi))
+
     def test_the_show_and_an_ad_on_its_own_tracks_are_left_alone(self):
         channel = live_steady.Channel()
         for data in (self.SHOW, self.SHOW, piece(4096, [(256, 0x1B), (257, 0x0F)], 5), b'ID3 raw sound', b'\0\0\0 ftypiso5'):

@@ -164,6 +164,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Back from a channel led to "For you" at the top of Live, whatever tab you came from | The page always opened on its first tab. It now returns to the tab and the channel. The outline of a channel also went round its name; it now fits the card, white as on every picture |
 | 2026-12-24 | The desktop rig froze every video after 8 s, also without adverts | It had no sound device, so Kodi's sound never drained. It has a silent one now. Video results from before that do not count |
 | 2026-12-24 | The small next-episode card (shown while the player's controls are up) had nothing selected, and Cancel could not be reached | The watcher waited 4 s for a row to fill, of the card's 20 s. It now switches at once there. Outlines round buttons on seven pages had square corners; now round |
+| 2026-12-24 | When a channel's first source was dead, the app waited 12 to 16 s before the next one, and Kodi's own "Playback failed" window lay over it for 10 s and took the remote's keys | Kodi says no after half a second, but tells an app only that playback "stopped". The app now listens for that, closes Kodi's window and goes on at once: 16.5 s became 0.8 s (desktop rig, own test address). With every source dead its own "Try again" card is there in 2 s |
 
 ## Sources
 

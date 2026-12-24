@@ -543,6 +543,33 @@ class Relay:
             request.close_connection = before
 
 
+EAR = None
+
+
+def listen(xbmc):
+    """Before a channel is started: hear it when Kodi gives up on it. The Live page waited 12 to 16 s for a picture also when Kodi had said no after half a second."""
+    global EAR
+
+    class Ear(xbmc.Player):
+        wrong, other = False, False
+
+        def onPlayBackStopped(self):        # Kodi says only this to an app, also when it could not open a thing (onPlayBackError never comes)
+            self.wrong = not self.other
+    try:
+        EAR = Ear()
+        EAR.other = bool(EAR.isPlaying())           # the end of another video that still plays is no answer: then it waits, as before
+    except Exception:       # then it waits, as before
+        EAR = None
+
+
+def gave_up(xbmc):
+    """True when Kodi could not open it. Kodi's own "Playback failed" window goes: it lay over the next source for 10 s and took the remote's keys, and the page has a card for this."""
+    if not (EAR and EAR.wrong):
+        return False
+    xbmc.executebuiltin('Dialog.Close(okdialog,true)')
+    return True
+
+
 def run(xbmcgui, log, folder):
     """Start the relay and tell the pages where it is."""
     relay = Relay(log, folder)

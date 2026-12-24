@@ -457,9 +457,12 @@ def steady(addons):
     shutil.copyfile(Path(__file__).resolve().parents[2] / 'windows/service.kodi.windows.bootstrap/live_steady.py', boot / 'resources/lib/live_steady.py')
     change(boot / 'live.py',
            ("    item = xbmcgui.ListItem(card['label'], path=picked or card['url'])\n",
-            "    import live_steady\n    picked = live_steady.through(picked or card['url'], xbmcgui.Window(10000), live=True) or picked\n"
+            "    import live_steady\n    live_steady.listen(xbmc)\n    picked = live_steady.through(picked or card['url'], xbmcgui.Window(10000), live=True) or picked\n"
             "    item = xbmcgui.ListItem(card['label'], path=picked or card['url'])\n    if live_steady.OPEN in (picked or ''):item.setMimeType('application/vnd.apple.mpegurl')\n"),
-           ("            xbmc.Player().play(url, item)\n", "            import live_steady\n            again = '' if card.get('picked') and n == 1 else live_steady.through(url, xbmcgui.Window(10000), live=True)\n            if again:item.setMimeType('application/vnd.apple.mpegurl')\n            xbmc.Player().play(again or url, item)\n"))
+           ("            xbmc.Player().play(url, item)\n", "            live_steady.listen(xbmc)\n            again = '' if card.get('picked') and n == 1 else live_steady.through(url, xbmcgui.Window(10000), live=True)\n            if again:item.setMimeType('application/vnd.apple.mpegurl')\n            xbmc.Player().play(again or url, item)\n"))
+    change(boot / 'live.py',
+           ("    import live_opening_ring\n    monitor = xbmc.Monitor()\n    urls = [card['url']]", "    import live_opening_ring\n    import live_steady\n    monitor = xbmc.Monitor()\n    urls = [card['url']]"),
+           ("                return 'played'\n        if n == 0 and card.get('picked'):", "                return 'played'\n            if live_steady.gave_up(xbmc):      # Kodi said no: the next source now, not after the whole wait\n                break\n        if n == 0 and card.get('picked'):"))
     change(boot / 'resources/lib/sports_jet.py',
            ("            address = link['address']   # a plain playlist address", "            import live_steady\n            address = live_steady.through(link['address'], xbmcgui.Window(10000)) or link['address']   # a plain playlist address"),
            ("            _play_session.opening.stage('Opening your game')\n        xbmc.Player().play(address)\n",
