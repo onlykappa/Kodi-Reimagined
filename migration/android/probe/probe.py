@@ -17,6 +17,35 @@ if sys.argv[1:2] == ['builtins']:       # android_rig.builtins: run these Kodi c
         xbmc.executebuiltin(command, not command.startswith('PlayMedia(plugin://'))
     raise SystemExit
 
+if sys.argv[1:2] == ['labels']:         # android_rig.labels_during_reload: AND-10, the app's own look at Kodi's hidden box, as often as it can
+    import threading
+    import time
+    done, seen = threading.Event(), {'read': 0, 'not there': 0}
+
+    def look():
+        while not done.is_set():
+            if xbmc.getCondVisibility('Window.IsVisible(10151)'):
+                try:
+                    page = xbmcgui.Window(10151)
+                    page.getControl(30).getLabel(), page.getControl(31).getLabel(), page.getControl(32).getPercent()
+                    seen['read'] += 1
+                except Exception:
+                    seen['not there'] += 1
+            xbmc.sleep(1)
+    lookers = [threading.Thread(target=look, daemon=True) for _ in range(3)]
+    [looker.start() for looker in lookers]
+    for number in range(12):
+        box = xbmcgui.DialogProgressBG()
+        box.create('Box %d' % number, 'Text')
+        xbmc.sleep(400)
+        xbmc.executebuiltin('ReloadSkin()')
+        xbmc.sleep(2600)
+        box.close()
+    done.set()
+    [looker.join(20) for looker in lookers]
+    xbmc.log('LABELS done: read %(read)d, not there %(not there)d' % seen, xbmc.LOGINFO)
+    raise SystemExit
+
 out = {'finished': False}
 
 

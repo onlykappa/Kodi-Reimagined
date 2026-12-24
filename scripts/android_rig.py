@@ -878,6 +878,7 @@ def window_put_right():
     """A paused video brings no new picture, like a decoder that is stuck. The screen's size is changed under it: Android gives the video's window a wrong
     size, and Kodi has to notice by itself (AND-9). The answer: the window's sizes before, after the change, and whether it is right again."""
     window = lambda: tuple(int(n) for n in re.findall(rb'XBMCVideoView: Changed, format:-?\d+, width:(\d+), height:(\d+)', adb('logcat', '-d', check=False))[-1])
+    adb('logcat', '-G', '16M', check=False)     # Android 11 keeps a few seconds only, and the window's lines were gone (run 51638858814)
     builtins('PlayMedia(http://127.0.0.1:8099/h264.mp4)')
 
     def running():
@@ -901,6 +902,20 @@ def window_put_right():
         rpc('Player.Stop', {'playerid': video()}) if video() is not None else None
         time.sleep(4)
     return out
+
+
+def labels_during_reload():
+    """Pages are loaded again while a script reads a label from one of them (AND-10): Kodi must live on. Answers what the script saw."""
+    builtins('RunScript(%s,labels)' % PROBE)
+
+    def finished():
+        if not alive():
+            raise Died('Kodi died while a label was read')
+        found = re.findall(rb'LABELS done: read (\d+), not there (\d+)', adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False))
+        if not found:
+            raise RuntimeError('not yet')
+        return {'read': int(found[-1][0]), 'not_there': int(found[-1][1])}
+    return wait(finished, 150, 'the script that reads labels')
 
 
 def many_turns(folder, result, size, clips):
@@ -946,6 +961,7 @@ def many_turns(folder, result, size, clips):
         result['window'] = window_put_right()
     except Exception as error:
         result['window'] = {'right': False, 'error': str(error)}
+    result['labels'] = labels_during_reload()
     result['failed'] = ([] if result['window']['right'] else ['a wrong video window stayed: %s' % result['window']]) + ['black: ' + name for name in out['black']] + \
         ['still: ' + name for name in out['still'] if 'crashed' not in name]        # the emulator's own decoder crashes now and then (AND-8)
 
