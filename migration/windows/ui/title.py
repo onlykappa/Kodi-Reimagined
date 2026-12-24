@@ -184,6 +184,9 @@ def row(n, key, title, landscape, up='', down='', movie=False, ident=None, sourc
     # A movie shows only its own rows and every other title only the shared ones: a hidden row is never asked for, so a title never loads its cast twice.
     shown = '[%s] + %s' % (shown, where or (MOVIE if movie else NOT_MOVIE))
     gap = 24 if not person else 36
+    # A video in the row plays in the skin's trailer window, on top of this page: left to Kodi it played underneath the page, sound and no picture (2026-12-23).
+    opens = ('<onclick>SetProperty(PlayTrailer,$ESCINFO[ListItem.FileNameAndPath],Home)</onclick><onclick>SetProperty(PlayTrailerTitle,$ESCINFO[ListItem.Label],Home)</onclick>'
+             '<onclick>ActivateWindow(1123)</onclick>') if key == 'videos' else ''
     rows_h = h + 8 + 64 + 8 + (30 if person else 0)
     return ('<control type="group"><visible>%s</visible><height>%d</height>' % (shown, 54 + rows_h) +
             # The heading shows only once the row has items: the group stays shown while the row loads (Kodi must keep loading it), and "Starring" over an empty row
@@ -193,10 +196,10 @@ def row(n, key, title, landscape, up='', down='', movie=False, ident=None, sourc
              # Owner 2026-12-21: the page is kept in memory, so a row showed the last title's cast for ~5 s while this title's loaded (Dune after Night of the Living Dead).
              # A fade, not <visible>: Kodi does not load a hidden list.
              '<animation effect="fade" start="100" end="0" time="0" condition="Container(%d).IsUpdating">Conditional</animation>'
-             '%s<scrolltime tween="cubic" easing="out">300</scrolltime>'
+             '%s%s<scrolltime tween="cubic" easing="out">300</scrolltime>'
              '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout>'
              '<content target="videos">$VAR[%s]</content></control>') % (
-                 ident, LEFT, W - LEFT, rows_h, ident, up + down, w + gap, rows_h, item(False), w + gap, rows_h, item(True), source or 'Portrait_Info_%s' % key) +
+                 ident, LEFT, W - LEFT, rows_h, ident, up + down, opens, w + gap, rows_h, item(False), w + gap, rows_h, item(True), source or 'Portrait_Info_%s' % key) +
             '</control>')
 
 
