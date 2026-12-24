@@ -14,7 +14,8 @@ SHOW = 'plugin://plugin.video.themoviedb.helper/?info=seasons'
 class Held(unittest.TestCase):
     def held(self, before=''):
         h = held_back.Held()
-        self.assertIsNone(h.step(False, False, True, False, before, 0.0))
+        for at in (-2.0, 0.0):
+            self.assertIsNone(h.step(False, False, True, False, before, at))
         return h
 
     def test_held_until_the_list_is_there_then_left_and_the_cover_goes_with_the_page(self):
@@ -48,6 +49,12 @@ class Held(unittest.TestCase):
         h.step(True, True, True, True, '', 1.0)
         self.assertIsNone(h.step(True, False, True, True, '', 2.0))
         self.assertEqual(h.step(True, False, True, True, SHOW, 2.1), 'leave')
+
+    def test_kodi_naming_the_new_list_before_it_is_there_does_not_hide_its_arrival(self):
+        h = self.held()
+        h.step(False, False, True, False, SHOW, 0.5, rows=False)                    # the target's address, before the busy box
+        h.step(True, True, True, True, SHOW, 1.0, rows=False)
+        self.assertEqual(h.step(True, False, True, True, SHOW, 2.0), 'leave')
 
     def test_the_next_list_is_never_left_by_an_old_press(self):
         h = self.held()

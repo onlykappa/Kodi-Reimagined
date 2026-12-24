@@ -19,16 +19,29 @@ class Held:
 
     def __init__(self):
         self.reset()
-        self.before = ''          # the list on screen the last time nothing was loading
+        self.before = ''          # the list the person was looking at in this window before the load
+        self.candidate, self.stable = '', 0.0
+
+    def seen(self, path, rows, now):
+        """Kodi names the NEW list as soon as its load begins (seen in the test copy: the arrived list then looked like the old one). A list only counts as looked at once it
+        has had rows for a second with nothing loading."""
+        if not rows:
+            self.candidate = ''
+            if path in ROOTS:
+                self.before = ''
+        elif path != self.candidate:
+            self.candidate, self.stable = path, now
+        elif now - self.stable >= 1.0:
+            self.before = path
 
     def reset(self):
         self.since, self.left, self.shown, self.gone = None, None, '', None
 
-    def step(self, pressed, busy, media, loads_list, path, now):
+    def step(self, pressed, busy, media, loads_list, path, now, rows=True):
         if not pressed:
             self.reset()
             if not busy:
-                self.before = path
+                self.seen(path, rows, now)
             return None
         if self.left is not None:                             # leaving: wait for the page to change
             if not media or path != self.shown or now - self.left >= SETTLE:
@@ -46,7 +59,7 @@ class Held:
                 self.reset()
                 return 'cancel'
             return None
-        if media and path not in ROOTS and path != self.before:
+        if media and rows and path not in ROOTS and path != self.before:
             self.left, self.shown = now, path
             return 'leave'
         self.gone = now if self.gone is None else self.gone
@@ -66,11 +79,12 @@ def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
             busy = bool(xbmc.getCondVisibility(BUSY))
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             media, loads = False, False
+            rows = xbmc.getInfoLabel('Container.NumItems') not in ('', '0')
             if pressed:
                 media = bool(xbmc.getCondVisibility(MEDIA))
                 # A film or episode starting from a list leaves a file under the cursor; a list that is loading has a folder there, or no rows yet.
-                loads = xbmc.getInfoLabel('Container.NumItems') in ('', '0') or bool(xbmc.getCondVisibility('ListItem.IsFolder'))
-            action = held.step(pressed, busy, media, loads, path, clock())
+                loads = not rows or bool(xbmc.getCondVisibility('ListItem.IsFolder'))
+            action = held.step(pressed, busy, media, loads, path, clock(), rows)
             if action is None:
                 continue
             log('Kodi Windows held Back: %s' % action)
