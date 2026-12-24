@@ -201,6 +201,8 @@ void CXBMCApp::onGainFocus()
   CDisplaySettings::GetInstance().GetResolutionInfo(RES_DESKTOP) = res;
   GetGfxContext().SetVideoResolution(RES_DESKTOP, true);
   CLog::Log(LOGINFO, "Screen turned: {} x {}", GetGfxContext().GetWidth(), GetGfxContext().GetHeight());
+  if (width < height && ADDON::CSkinInfo::TakeWaitingReload())
+    CServiceBroker::GetAppMessenger()->PostMsg(TMSG_EXECUTE_BUILT_IN, -1, -1, nullptr, "ReloadSkin");
 }
 
 bool CWinSystemAndroid::Minimize()
@@ -224,6 +226,7 @@ bool CAndroidUtils::UpdateDisplayModes()
     # what belongs to a video (the player's own windows and every dialog) follows the screen as before.
     ('xbmc/windowing/android/WinSystemAndroid.cpp', '#include "ServiceBroker.h"\n#include "WinEventsAndroid.h"\n',
      '#include "ServiceBroker.h"\n#include "WinEventsAndroid.h"\n#include "addons/Skin.h"\n'),
+    ('xbmc/windowing/android/WinSystemAndroid.cpp', '#include "guilib/DispResource.h"\n', '#include "guilib/DispResource.h"\n#include "messaging/ApplicationMessenger.h"\n'),
     ('xbmc/addons/Skin.h', '''                          RESOLUTION_INFO* res = nullptr,
                           const std::string& baseDir = "") const;
 ''', '''                          RESOLUTION_INFO* res = nullptr,
@@ -232,17 +235,37 @@ bool CAndroidUtils::UpdateDisplayModes()
 
   /*! \\brief The phone was turned sideways for a video, or stands upright again: pages keep their upright layout. */
   static void SetPhoneSideways(bool sideways);
+
+  /*! \\brief Whether the phone is sideways now. If it is, the skin's reload is kept until it stands upright. */
+  static bool ReloadWhenUpright();
+
+  /*! \\brief Whether a reload was kept. Answers true once. */
+  static bool TakeWaitingReload();
 '''),
     ('xbmc/addons/Skin.cpp', '''std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *res, const std::string& strBaseDir /* = "" */) const
 {
 ''', '''namespace
 {
 std::atomic<bool> s_phoneSideways{false};
+std::atomic<bool> s_reloadWaits{false};
 }
 
 void CSkinInfo::SetPhoneSideways(bool sideways)
 {
   s_phoneSideways = sideways;
+}
+
+bool CSkinInfo::ReloadWhenUpright()
+{
+  if (!s_phoneSideways)
+    return false;
+  s_reloadWaits = true;
+  return true;
+}
+
+bool CSkinInfo::TakeWaitingReload()
+{
+  return s_reloadWaits.exchange(false);
 }
 
 std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *res, const std::string& strBaseDir /* = "" */, bool page /* = false */) const
@@ -257,6 +280,63 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
   *res = '''),
     ('xbmc/addons/Skin.cpp', 'CSpecialProtocol::TranslatePathConvertCase(GetSkinPath("Includes.xml"));',
      'CSpecialProtocol::TranslatePathConvertCase(GetSkinPath("Includes.xml", nullptr, "", true));'),
+    # A skin loaded while a video plays sideways took the sideways fonts and top menu, and kept them: every page then had small text, and a second
+    # menu lay over Home (5 of 15 rig runs, AND-5). The app reloads the skin itself when its menus are built. That now waits for the upright phone.
+    ('xbmc/application/ApplicationSkinHandling.cpp', '''    return; // Don't allow reload before skin is loaded by system
+''', '''    return; // Don't allow reload before skin is loaded by system
+
+  if (ADDON::CSkinInfo::ReloadWhenUpright())
+  {
+    CLog::Log(LOGINFO, "The skin's reload waits until the phone is upright");
+    return;
+  }
+'''),
+    # Kodi's own fault: its remote-control server deletes a closed connection while the announcement thread may still be sending to it. That thread
+    # then stops for good, and with it everything that follows a video's start and stop, the turn included (AND-6), or Kodi crashes.
+    ('xbmc/network/TCPServer.h', '    std::vector<CTCPClient*> m_connections;\n', '''    // Only the server's own thread changes the list, so it reads it without the lock. Announce() runs on another thread.
+    CCriticalSection m_connectionsSection;
+    std::vector<CTCPClient*> m_connections;
+'''),
+    ('xbmc/network/TCPServer.cpp', '''                delete m_connections[i];
+                m_connections.erase(m_connections.begin() + i);
+                m_connections.insert(''', '''                std::unique_lock<CCriticalSection> lock(m_connectionsSection);
+                delete m_connections[i];
+                m_connections.erase(m_connections.begin() + i);
+                m_connections.insert('''),
+    ('xbmc/network/TCPServer.cpp', '''            m_connections[i]->Disconnect();
+            delete m_connections[i];
+''', '''            std::unique_lock<CCriticalSection> lock(m_connectionsSection);
+            m_connections[i]->Disconnect();
+            delete m_connections[i];
+'''),
+    ('xbmc/network/TCPServer.cpp', '''            m_connections.push_back(newconnection);
+''', '''            std::unique_lock<CCriticalSection> lock(m_connectionsSection);
+            m_connections.push_back(newconnection);
+'''),
+    ('xbmc/network/TCPServer.cpp', '''  if (m_connections.empty())
+    return;
+''', '''  std::unique_lock<CCriticalSection> connections(m_connectionsSection);
+  if (m_connections.empty())
+    return;
+'''),
+    ('xbmc/network/TCPServer.cpp', '''  for (unsigned int i = 0; i < m_connections.size(); i++)
+  {
+    m_connections[i]->Disconnect();
+    delete m_connections[i];
+  }
+
+  m_connections.clear();
+''', '''  {
+    std::unique_lock<CCriticalSection> lock(m_connectionsSection);
+    for (unsigned int i = 0; i < m_connections.size(); i++)
+    {
+      m_connections[i]->Disconnect();
+      delete m_connections[i];
+    }
+
+    m_connections.clear();
+  }
+'''),
     ('xbmc/addons/Skin.cpp', '#include "Skin.h"\n', '#include "Skin.h"\n\n#include <atomic>\n#include <utility>\n'),
     ('xbmc/guilib/GUIWindow.cpp', '#include "ServiceBroker.h"\n#include "addons/Skin.h"\n', '#include "ServiceBroker.h"\n#include "WindowIDs.h"\n#include "addons/Skin.h"\n'),
     ('xbmc/guilib/GUIWindow.cpp', '''    strLowerPath =  g_SkinInfo->GetSkinPath(strFileNameLower, &m_coordsRes);

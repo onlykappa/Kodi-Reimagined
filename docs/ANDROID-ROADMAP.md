@@ -214,7 +214,15 @@ In this order:
 
 **Run 51530226562 (2026-12-24, with the crash fix and the lighter TV search): all ten jobs passed on Android 11, 12, 14 and 16.**
 
-- The logs still showed a fault the rig did not test for: after real ads on AWSN the sound fell behind the picture (AND-4). Fixed in `patch_source.py`, not retested.
+- The logs still showed a fault the rig did not test for: after real ads on AWSN the sound fell behind the picture (AND-4). Fixed in `patch_source.py`, retested in run 51542281064.
+- Its Android 14 pictures also show AND-5 (small text and a second menu over Home after a video). The rig did not look for it.
+
+**Run 51542281064 (2026-12-24, the Kodi with every ad fix): nine of ten jobs passed, but not clean.**
+
+- All three kinds of ad, Play on TV, Live, sports and the pretend debrid played on Android 11, 12, 14 and 16.
+- Android 12 stopped turning the screen for the last two videos (AND-6).
+- Android 12 and 16 kept sideways fonts and a second menu after a video (AND-5). Found by eye, not by the rig.
+- Both are fixed in `patch_source.py` and the rig now provokes both. Not retested.
 
 **P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
 

@@ -689,12 +689,80 @@ CHANNELS = {
 }
 
 
+def heard(words, seconds=10):
+    """Does an announcement still reach a client that listens? Kodi has one thread for them, and a video's turn hangs on it too."""
+    with socket.create_connection(('127.0.0.1', 9090), timeout=5) as link:
+        link.settimeout(1)
+        time.sleep(.5)
+        rpc('JSONRPC.NotifyAll', {'sender': 'rig', 'message': words})
+        text, end = b'', time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                part = link.recv(65536)
+            except TimeoutError:
+                continue
+            if not part:
+                break
+            text += part
+            if ('Other.' + words).encode() in text:
+                return True
+    return False
+
+
+def knocks(seconds=10):
+    """Connections that open and close at once, while announcements go out: the rig's own quick questions did this and stopped Kodi's announcement
+    thread (run 51542281064, AND-6). A desktop Kodi 20.5 crashed within 35 of them."""
+    end, made = time.monotonic() + seconds, []
+
+    def knock():
+        while time.monotonic() < end:
+            try:
+                socket.create_connection(('127.0.0.1', 9090), timeout=5).close()
+                made.append(1)
+            except OSError:
+                time.sleep(.1)
+
+    def shout():
+        while time.monotonic() < end:
+            try:
+                rpc('JSONRPC.NotifyAll', {'sender': 'rig', 'message': 'knock'})
+            except (OSError, RuntimeError):
+                time.sleep(.1)
+    threads = [threading.Thread(target=work) for work in (knock, knock, shout, shout)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    time.sleep(2)
+    if not alive():
+        raise Died('Kodi died under %d quick connections' % len(made))
+    return {'connections': len(made), 'still_announces': heard('knocked')}
+
+
+KEPT, LOADED, SIDEWAYS_FONTS = b"The skin's reload waits", b'load skin from', b"1080i/Font.xml'"
+
+
+def reload_in_video(stop):
+    """The app builds its menus and then reloads the skin. During a video that took the sideways fonts and top menu for good (AND-5)."""
+    kept, loaded = said(KEPT), said(LOADED)
+    builtins('ReloadSkin()')
+    time.sleep(6)
+    out = {'kept': said(KEPT) > kept, 'video_left_alone': said(LOADED) == loaded and video() is not None}
+    stop()
+    end = time.monotonic() + 20
+    while said(LOADED) == loaded and time.monotonic() < end:
+        time.sleep(2)
+    out['reloaded_after'] = said(LOADED) > loaded
+    return out
+
+
 def playback(folder, result, size, clips):
     """Does video get through? The rig's own test videos over HTTP (as a debrid link comes), then a free Live TV and a free sports channel."""
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Clips, directory=str(clips)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     adb('reverse', 'tcp:8099', 'tcp:%d' % server.server_port)
     done = result['playback'] = {}
+    result['knocks'] = knocks()
 
     def attempt(name, open_it, seconds, seek=None):
         try:
@@ -720,7 +788,10 @@ def playback(folder, result, size, clips):
         if width > height:
             result['stayed_sideways'] = True
     for path in sorted(p for p in Path(clips).iterdir() if p.is_file()):
-        attempt(path.stem, lambda: builtins('PlayMedia(http://127.0.0.1:8099/%s)' % path.name), 60, 40)
+        plays = attempt(path.stem, lambda: builtins('PlayMedia(http://127.0.0.1:8099/%s)' % path.name), 60, 40)
+        if path.stem == 'hevc10' and plays and result['kodi_library'] != 'official':
+            result['reload_in_video'] = reload_in_video(stop)
+            continue
         if path.stem == 'h264' and video() is not None:        # Back during a video: what a person sees
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             time.sleep(4)
@@ -785,6 +856,13 @@ def playback(folder, result, size, clips):
         result['failed'].append('Back does not stop the video')
     if result['kodi_library'] != 'official':       # only our own Kodi turns the screen (DEC-AND-005)
         result['failed'] += ['upright: ' + n for n, value in done.items() if isinstance(value, dict) and not value['sideways']]
+        if not result['debrid'].get('play', {}).get('sideways', True):
+            result['failed'].append('upright: debrid')
+        result['failed'] += ['skin reload in a video: not ' + n for n, value in result.get('reload_in_video', {}).items() if not value]
+        if said(SIDEWAYS_FONTS):
+            result['failed'].append('the pages took the sideways fonts')
+        if not result['knocks']['still_announces'] or not heard('done'):
+            result['failed'].append('Kodi stopped announcing')
         if result.get('stayed_sideways'):
             result['failed'].append('the pages stayed sideways after a video')
 
