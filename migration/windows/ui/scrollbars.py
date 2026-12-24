@@ -84,6 +84,13 @@ def bar(ident, x, top, size, seen, back):
                back, ''.join(seen)))
 
 
+def paged(node):
+    """A list that fits one page has no bar (Kodi drew one for a single row, seen 2026-12-24). Only lists answer NumPages; a grouplist keeps Kodi's own rule."""
+    if node.kind not in ('list', 'panel', 'fixedlist', 'wraplist'):
+        return []
+    return ['<visible>Integer.IsGreater(Container(%s).NumPages,1)</visible>' % node.ident]
+
+
 def add(text):
     """The page with its bars; (text, number added)."""
     puts, used = [], set(int(n) for n in re.findall(r'\bid="(\d+)"', text))
@@ -100,7 +107,7 @@ def add(text):
         size = '<height>%d</height>' % number(node, 'height') if number(node, 'height') else '<bottom>%d</bottom>' % max(number(place, 'bottom'), FOOT)
         ident = next(n for n in range(FIRST, FIRST + 500) if n not in used)
         used.add(ident)
-        puts.append((place.end, bar(ident, x, number(place, 'top'), size, node.seen if place is node else place.seen, node.ident)))
+        puts.append((place.end, bar(ident, x, number(place, 'top'), size, (node.seen if place is node else place.seen) + paged(node), node.ident)))
         own = re.compile(r'<pagecontrol>[^<]*</pagecontrol>').search(text, node.inside, node.end) if 'pagecontrol' in node.values else None
         puts.append((own.start(), own.end(), '<pagecontrol>%d</pagecontrol>' % ident) if own else (node.inside, '<pagecontrol>%d</pagecontrol>' % ident))
     for put in sorted(puts, key=lambda p: p[0], reverse=True):

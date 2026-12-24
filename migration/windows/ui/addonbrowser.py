@@ -49,6 +49,11 @@ def _layout(focused):
             p.icon(W - 62, (ROW - 28) // 2, 28, 'chevron-right.png', p.DIM) + '</control>')
 
 
+def root_cover():
+    """The browser's start page (My add-ons, updates, repository, Kodi's own zip install) is never seen: black until back_guard has gone to our Add-ons page."""
+    return p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', 'FF000000', '<visible>String.IsEqual(Container.FolderPath,addons://)</visible>')
+
+
 def page():
     none = 'Integer.IsEqual(Container(50).NumItems,0)'
     chips = ''
@@ -76,7 +81,7 @@ def page():
     head = (p.label(MARGIN + 100, 40, 1200, 108, '[B]Add-ons[/B]', 'wd_page', p.WHITE, 'left', '<scroll>false</scroll><visible>String.IsEmpty(Container.FolderName) | String.StartsWith(Container.FolderPath,addons://user) | String.IsEqual(Container.FolderPath,addons://)</visible>') +
             p.label(MARGIN + 100, 40, 1200, 108, title, 'wd_page', p.WHITE, 'left', '<scroll>false</scroll><visible>!String.IsEmpty(Container.FolderName) + ![String.StartsWith(Container.FolderPath,addons://user)] + ![String.IsEqual(Container.FolderPath,addons://)]</visible>'))
     arrow = p.nav_button(9001, MARGIN - 18, 40, 'chevron-left.png', [(ONUSER, 'Close'), ('!' + ONUSER, 'Action(Back)')], '<ondown>9041</ondown>')
-    body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG) + lst + empty + p.image(0, 0, 1920, 262, p.MEDIA + 'white.png', p.BG) + chips + head + arrow
+    body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG) + lst + empty + p.image(0, 0, 1920, 262, p.MEDIA + 'white.png', p.BG) + chips + head + arrow + root_cover()
     root = ET.fromstring('<window><defaultcontrol always="true">50</defaultcontrol><views>50</views>'
                          '<onload condition="String.IsEmpty(Container.FolderPath) | String.IsEqual(Container.FolderPath,addons://)">Container.Update(addons://user/,replace)</onload>'
                          '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation><controls>%s</controls></window>' % body)

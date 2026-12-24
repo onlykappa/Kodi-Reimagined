@@ -32,6 +32,18 @@ class VideoRoot(unittest.TestCase):
         self.assertIsNone(guard.step(True, 'addons://user/all/', 2.0, items=3))
 
 
+class BrowserRoot(unittest.TestCase):
+    def test_the_start_page_goes_to_our_add_ons_page(self):
+        guard = back_guard.Guard()
+        self.assertEqual(guard.step(False, 'addons://', 5.0, items=4, browser=True), ('addons', None, 'add-on'))
+
+    def test_the_browsers_other_lists_are_left_alone(self):
+        guard = back_guard.Guard()
+        for path in ('addons://user/all', 'addons://repos/', 'addons://repository.x/'):
+            self.assertIsNone(guard.step(False, path, 5.0, items=4, browser=True))
+        self.assertIsNone(guard.step(False, 'addons://', 6.0, items=4, loading=True, browser=True))
+
+
 class HelperRoot(unittest.TestCase):
     def test_back_to_the_page_before(self):
         guard = back_guard.Guard()

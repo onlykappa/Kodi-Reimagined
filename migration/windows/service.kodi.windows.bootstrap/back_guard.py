@@ -16,6 +16,7 @@ HOLD = 1.5                                          # seconds before a second re
 # Kodi's own root of the Videos window (Files, Playlists, Video add-ons): never a page of ours (Sir, 2026-12-24: "this page gotta go"). Kodi gets there when Back follows a parent
 # or the window history into Videos without a path.
 VIDEO_ROOT = ('', 'library://video', 'library://video/')
+BROWSER_ROOT = ('addons://',)                        # the add-on browser's start page, the same case (Advisor 2026-12-24): it holds Kodi's own "Install from zip file"
 SETTLE = 1.0                                        # an empty path with no rows and nothing loading must last this long: a normal page has one for a moment while it loads
 
 
@@ -27,17 +28,23 @@ class Guard:
         self.last_redirect = -HOLD
         self.empty_since = None
 
-    def root(self, videos, path, now, items, loading):
-        """True when Kodi's video root is really on screen: its path and either its rows, or nothing at all coming for SETTLE seconds."""
-        if not videos or path not in VIDEO_ROOT or loading:
+    def root(self, on, path, now, items, loading, roots=VIDEO_ROOT):
+        """True when one of Kodi's root pages is really on screen: its path and either its rows, or nothing at all coming for SETTLE seconds."""
+        if not on or path not in roots or loading:
             self.empty_since = None
             return False
         if self.empty_since is None:
             self.empty_since = now
         return items > 0 or now - self.empty_since >= SETTLE
 
-    def step(self, videos, path, now, items=0, loading=False):
+    def step(self, videos, path, now, items=0, loading=False, browser=False):
         """Returns None, or ('update', folder) / ('home', None) when Back landed on a blocked root or Kodi's video root. Logs nothing itself."""
+        if browser:
+            if not self.root(True, path, now, items, loading, BROWSER_ROOT) or now - self.last_redirect < HOLD:
+                return None
+            self.empty_since, self.last_redirect, self.stack = None, now, []
+            self.redirects += 1
+            return ('addons', None, 'add-on')
         if self.root(videos, path, now, items, loading):
             self.empty_since = None
             if now - self.last_redirect < HOLD:
@@ -78,15 +85,19 @@ def run(xbmc, monitor, log, clock=time.monotonic):
             videos = bool(xbmc.getCondVisibility('Window.IsActive(videos)'))
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             items, loading = 0, False
-            if videos and path in VIDEO_ROOT:          # asked only then
+            browser = not videos and bool(xbmc.getCondVisibility('Window.IsActive(addonbrowser)'))
+            if videos and path in VIDEO_ROOT or browser and path in BROWSER_ROOT:          # asked only then
                 count = xbmc.getInfoLabel('Container.NumItems') or ''
                 items = int(count) if count.isdigit() else 0
                 loading = bool(xbmc.getCondVisibility('Container.IsUpdating | Window.IsActive(busydialog) | Window.IsActive(busydialognocancel)'))
-            action = guard.step(videos, path, clock(), items, loading)
+            action = guard.step(videos, path, clock(), items, loading, browser)
             if action is None:
                 continue
-            log('Kodi Windows back: landed on the %s root menu (redirect %d), %s' % (action[2], guard.redirects, 'returning to the page before' if action[0] == 'update' else 'no page before, going Home'))
-            if action[0] == 'update':
+            log('Kodi Windows back: landed on the %s root menu (redirect %d), %s' % (action[2], guard.redirects, {'update': 'returning to the page before', 'home': 'no page before, going Home', 'addons': 'going to our Add-ons page'}[action[0]]))
+            if action[0] == 'addons':
+                xbmc.executebuiltin('ActivateWindow(home)', True)
+                xbmc.executebuiltin('RunScript(service.kodi.windows.bootstrap,addons)')
+            elif action[0] == 'update':
                 xbmc.executebuiltin('Container.Update(%s,replace)' % action[1])
             else:
                 xbmc.executebuiltin('ActivateWindow(home)')
