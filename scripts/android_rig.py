@@ -445,6 +445,81 @@ class Clips(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+FILM = {'action': 'own_play', 'type': 'movie', 'title': 'Big Buck Bunny', 'year': '2008', 'tmdb': '10378', 'imdb': 'tt1254207'}      # a free, open film
+FOUND = {'provider': 'local', 'site': 'fixture', 'torrent_hash': 'b' * 40, 'magnet': 'magnet:?xt=urn:btih:' + 'b' * 40, 'quality': '1080p', 'size': 1 << 30,
+         'seeders': 30, 'name': 'Big.Buck.Bunny.2008.1080p.WEB-DL.mkv', '_id': 'rig'}
+
+
+class AllDebrid(http.server.BaseHTTPRequestHandler):
+    """A pretend AllDebrid: it holds one film, and that film is the rig's own test video. No account, no real service, no torrent."""
+    asked, video = [], ''
+
+    def answer(self):
+        path = urllib.parse.urlsplit(self.path).path
+        sent = self.rfile.read(int(self.headers.get('Content-Length') or 0)).decode()
+        self.asked.append(path)
+        data = {
+            '/v4/magnet/upload': {'magnets': [{'id': 1, 'hash': h, 'ready': True} for h in urllib.parse.parse_qs(sent).get('magnets[]', [])]},
+            '/v4.1/magnet/status': {'magnets': {'id': 1, 'statusCode': 4, 'status': 'Ready', 'size': 1 << 30, 'downloaded': 1 << 30}},
+            '/v4/magnet/files': {'magnets': [{'id': 1, 'files': [{'n': FOUND['name'], 's': 1 << 30, 'l': 'https://alldebrid.invalid/f/rig'}]}]},
+            '/v4/link/unlock': {'link': self.video, 'filename': FOUND['name'], 'filesize': 1 << 30},
+            '/v4/user': {'user': {'username': 'rig', 'isPremium': True, 'premiumUntil': int(time.time()) + 30 * 86400}},
+        }.get(path)
+        body = json.dumps({'status': 'success', 'data': data} if data else {'status': 'error', 'error': {'code': 'RIG', 'message': 'not in the rig'}}).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = do_POST = answer
+
+    def log_message(self, *_):
+        pass
+
+
+def add_text(path, text):
+    """Add text to a file of the app on the emulator (made if missing), with the owner of its folder."""
+    note = HOME / 'add.txt'
+    note.write_text(text)
+    adb('push', note, '/data/local/tmp/add.txt')
+    adb('shell', 'cat /data/local/tmp/add.txt >> {0} && chown $(stat -c %u:%g $(dirname {0})) {0} && chmod 660 {0}'.format(path))
+
+
+def debrid(folder, result, port):
+    """Stream on a film, as its page asks for it. First without any service: the app must ask for a sign-in and start nothing. Then with the pretend
+    AllDebrid: the app's own search result, quality card, unlock and player. Only the list of sources and the service's address are the rig's."""
+    ask = 'PlayMedia(plugin://plugin.video.kodi.ios.watch/?%s)' % urllib.parse.urlencode(FILM, quote_via=urllib.parse.quote)
+    out = result['debrid'] = {}
+    refused = said(b'no P2P on Android')
+    builtins(ask)
+    time.sleep(12)
+    shot(folder, 'debrid-signed-out.png')
+    out['asks_for_sign_in'] = said(b'no P2P on Android') > refused and video() is None
+    builtins('Dialog.Close(all,true)')
+    time.sleep(3)
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), AllDebrid)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    AllDebrid.video = 'http://10.0.2.2:%d/h264.mp4' % port
+    library = '%s/addons/%s/resources/lib/' % (LOWER, BOOT)
+    add_text(library + 'alldebrid.py', "\nAPI = 'http://10.0.2.2:%d'       # the rig's pretend service\n" % server.server_port)
+    add_text(library + 'independent_sites.py', "\ndef search_all(*_, **__):      # the rig's one source\n    return 'ok', [%r], {'fixture': 'ok'}\n" % FOUND)
+    add_text('%s/userdata/addon_data/%s/alldebrid.token' % (LOWER, BOOT), 'rig')
+    builtins(ask)
+    time.sleep(15)
+    shot(folder, 'debrid-card.png')
+    if video() is None:
+        builtins('SetFocus(9802)')          # the 1080p box of the quality card (stream_quality.py)
+        time.sleep(1)
+        rpc('Input.Select')
+    try:
+        out['play'] = played(folder, 'debrid', 60)
+    finally:
+        out['service_was_asked'] = sorted(set(AllDebrid.asked))
+        server.shutdown()
+        server.server_close()
+
+
 class Roku(http.server.BaseHTTPRequestHandler):
     """A pretend Roku with the free Media Assistant channel: says its name, and keeps what it is asked to play. The emulator sees this computer
     as 10.0.2.2, an address on its own Wi-Fi, so Play on TV's search finds it. It shows that Kodi finds and asks a TV, not that a real one plays."""
@@ -654,10 +729,22 @@ def playback(folder, result, size, clips):
             stop()
             if ok:              # a free channel can be off the air: the second is tried only then
                 break
+    try:
+        debrid(folder, result, server.server_port)
+    except Exception as error:
+        result['debrid']['error'] = str(error)
+        shot(folder, 'debrid-failed.png')
+        if not alive():
+            raise Died('Kodi died playing through debrid')
+    stop()
     result['failed'] = [n for n, value in done.items() if isinstance(value, str) and not n.startswith(('live', 'sports'))] + \
         [n for n in CHANNELS if not any(isinstance(value, dict) for key, value in done.items() if key.startswith(n))]
     if isinstance(result['tv'], str):
         result['failed'].append('Play on TV')
+    if not result['debrid'].get('asks_for_sign_in'):
+        result['failed'].append('debrid: signed out')
+    if 'play' not in result['debrid']:
+        result['failed'].append('debrid: play')
     if result.get('back_in_video', {}).get('still_playing'):
         result['failed'].append('Back does not stop the video')
     if result['kodi_library'] != 'official':       # only our own Kodi turns the screen (DEC-AND-005)

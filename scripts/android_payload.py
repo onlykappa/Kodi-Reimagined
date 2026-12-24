@@ -85,6 +85,23 @@ TV = (
     ('resources/lib/player_osd.py', "icon.endswith('airplay.png')", "icon.endswith('/tv.png')"),
 )
 
+# No P2P on Android yet (owner, DEC-AND-002): every way 1.1 has into it ends in android_debrid.py, which asks for a sign-in or says what happened.
+P2P = (
+    ('resources/lib/own_play.py', "    if 'choose' not in deps and values.get('action') in ('own_play', 'play') and not (",
+     "    import android_debrid\n    if 'pool' not in deps and values.get('action') in ('own_play', 'play') and android_debrid.missing():\n"
+     "        own_pipeline.line(deps.get('log'), 'play result=none why=no_service (no P2P on Android)')\n        done()\n        android_debrid.ask()\n        return None\n"
+     "    if 'choose' not in deps and values.get('action') in ('own_play', 'play') and not ("),
+    ('resources/lib/own_play.py', "        no_service_notice(getattr(result, 'why', ''), state, bool(deps.get('token')))\n",
+     "        done()\n        android_debrid.say(getattr(result, 'why', ''))\n        return result\n"),
+    ('resources/lib/provider_fallback_hooks.py', 'def direct(selected,request,cancel=None):\n',
+     "def direct(selected,request,cancel=None):\n import android_debrid;android_debrid.say();return None\n"),
+    ('resources/lib/provider_fallback_hooks.py', '  return not debrid_pick.usable()', '  return False'),
+    ('resources/lib/elementum_download.py', ' try:\n  import xbmc,xbmcgui,cache_tune,vpn_hint,torrent_prompt\n except ImportError:return\n',
+     " import android_debrid;android_debrid.say();raise Canceled('P2P is in development on Android')\n"),
+    ('resources/lib/peer_download.py', '        return not debrid_pick.services(alldebrid_token=debrid_token.get())\n', '        return False\n'),
+    ('download.py', '   import peer_download\n   if peer_download.wanted():', '   import android_debrid,peer_download\n   if android_debrid.missing():android_debrid.ask();return True\n   if peer_download.wanted():'),
+)
+
 
 def android_copy(source, target):
     """The base checkout with every iPhone-only condition asking for Android instead. Returns {file: count}."""
@@ -111,7 +128,7 @@ def android_copy(source, target):
     if text.count(CHECK) != 1:
         raise ValueError('The update check setting changed: check the Android copy')
     settings.write_text(text.replace(CHECK, CHECK.replace('>true<', '>false<')), encoding='utf-8')
-    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_tv.py', 'android_top.py', 'native_open.py'):
+    for name in ('android_skin.py', 'android_screen.py', 'android_channel.py', 'android_tv.py', 'android_debrid.py', 'android_top.py', 'native_open.py'):
         shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
     live = target / 'migration/bundled-bootstrap/live.py'
     text = live.read_text(encoding='utf-8')
@@ -120,11 +137,11 @@ def android_copy(source, target):
             raise ValueError('live.py changed: check how Android opens a channel')
         text = text.replace(old, new)
     live.write_text(text, encoding='utf-8')
-    for name, old, new in TV:
+    for name, old, new in TV + P2P:
         path = target / 'migration/bundled-bootstrap' / name
         text = path.read_text(encoding='utf-8')
         if text.count(old) != 1:
-            raise ValueError('%s changed: check Play on TV on Android (%s)' % (name, old[:60]))
+            raise ValueError('%s changed: check Play on TV and P2P on Android (%s)' % (name, old[:60]))
         path.write_text(text.replace(old, new), encoding='utf-8')
     text = (library / 'portrait.py').read_text(encoding='utf-8')
     for old, new in SCREEN:

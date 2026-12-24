@@ -188,6 +188,10 @@ In this order:
 
 **Done when:** the owner has streamed one title through a debrid service, watched one Live TV channel and opened one game on an Android phone.
 
+**P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
+
+**Debrid on the rig.** The `play` jobs ask for Big Buck Bunny (an open film), first signed out, then with a pretend AllDebrid whose film is the rig's test video. The search result and the service's address are the rig's; the quality card, unlock and player are the app's. Not run on Android yet. The sign-in pages, the other three services and a real account are not covered.
+
 **First playback results (rig run 51481708471, official Kodi, 2026-12-24).** No accounts. An emulator says nothing about smoothness on a phone.
 
 | | Android 11 | Android 14 (ARM translation) |

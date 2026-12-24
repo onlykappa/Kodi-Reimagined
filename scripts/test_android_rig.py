@@ -140,8 +140,8 @@ class Payload(unittest.TestCase):
             for name in {name for name, _, _ in payload.ARROWS} - {'portrait.py'}:
                 (library / name).write_text(''.join(old for n, old, _ in payload.ARROWS if n == name))
             (service.parent / 'live.py').write_text(''.join(old for old, _ in payload.CHANNEL))
-            for name in {name for name, _, _ in payload.TV}:
-                (service.parent / name).write_text(''.join(old for n, old, _ in payload.TV if n == name))
+            for name in {name for name, _, _ in payload.TV + payload.P2P}:
+                (service.parent / name).write_text(''.join(old for n, old, _ in payload.TV + payload.P2P if n == name))
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             (library / 'portrait.py').write_text(''.join([old for old, _ in payload.SCREEN] + [old for n, old, _ in payload.ARROWS if n == 'portrait.py']))
@@ -158,12 +158,26 @@ class Payload(unittest.TestCase):
                              "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
             self.assertEqual((copied.parents[1] / 'live.py').read_text(), ''.join(new for _, new in payload.CHANNEL))
-            for name, _, new in payload.TV:
+            for name, _, new in payload.TV + payload.P2P:
                 self.assertIn(new, (copied.parents[1] / name).read_text())
             for name, _, new in payload.ARROWS:
                 self.assertIn(new, (copied / name).read_text())
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_no_debrid_asks_for_a_sign_in_and_never_p2p(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_debrid
+        gui, kodi = mock.MagicMock(), mock.MagicMock()
+        with mock.patch.dict(sys.modules, {'xbmcgui': gui, 'xbmc': kodi}), mock.patch.object(android_debrid, 'missing', return_value=True):
+            android_debrid.say('slow_fetch')
+            self.assertIn('in development', gui.Dialog().yesno.call_args[0][1])
+            kodi.executebuiltin.assert_called_once()
+            android_debrid.missing.return_value = False
+            android_debrid.say('slow_fetch')
+            self.assertIn('still fetching', gui.Dialog().ok.call_args[0][1])
+            android_debrid.say('service_refused')
+            self.assertIn('in development', gui.Dialog().ok.call_args[0][1])
 
     def test_a_tv_gets_an_address_it_can_open(self):
         sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
