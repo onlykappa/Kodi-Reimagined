@@ -6,11 +6,15 @@ add-on that was asked for."""
 import json
 import os
 import re
+import shutil
+import tempfile
 import zipfile
 from urllib.parse import quote, urlsplit
 
 LIMIT = 20 * 1024 * 1024       # a repository or helper add-on is far smaller
 TIMEOUT = 20
+HOSTS = ('api.github.com', 'raw.githubusercontent.com')
+ENTRIES, UNPACKED = 3000, 200 * 1024 * 1024       # a zip that unpacks past these is refused before anything reads it
 
 
 def github_repository(address):
@@ -29,46 +33,98 @@ def _number(version):
     return [int(n) for n in re.findall(r'\d+', version)]
 
 
-def newest_zip(paths, part):
-    """The path of <part>-<version>.zip with the highest version among a repository's files, else None."""
+def meets(version, minimum):
+    return not minimum or _number(version) >= _number(minimum)
+
+
+def newest_zip(paths, part, minimum=''):
+    """The path of <part>-<version>.zip with the highest version that meets `minimum` among a repository's files, else None."""
     pattern = re.compile(r'(?:^|/)%s-(\d[\w.+~\-]*)\.zip$' % re.escape(part))
-    found = [(match.group(1), path) for path, match in ((p, pattern.search(p)) for p in paths) if match]
+    found = [(match.group(1), path) for path, match in ((p, pattern.search(p)) for p in paths) if match and meets(match.group(1), minimum)]
     return max(found, key=lambda item: _number(item[0]))[1] if found else None
 
 
+def _allowed(url):
+    parts = urlsplit(url)
+    return parts.scheme == 'https' and parts.hostname in HOSTS
+
+
 def read_https(url):
-    """The bytes at an https address, never more than LIMIT, never by way of plain http."""
+    """The bytes at a GitHub address, never more than LIMIT. A redirect to anywhere else, or to plain http, is refused."""
     from urllib.request import Request, urlopen
-    if urlsplit(url).scheme != 'https':
-        raise ValueError('not https')
+    if not _allowed(url):
+        raise ValueError('not allowed')
     with urlopen(Request(url, headers={'User-Agent': 'Kodi'}), timeout=TIMEOUT) as answer:
-        if urlsplit(answer.geturl()).scheme != 'https':
-            raise ValueError('not https')
+        if not _allowed(answer.geturl()):
+            raise ValueError('not allowed')
         data = answer.read(LIMIT + 1)
     if len(data) > LIMIT:
         raise ValueError('too large')
     return data
 
 
-def locate(address, part, read=read_https):
-    """The https address of the part's zip in the named repository, else None. Raises OSError when the site cannot be reached."""
+def locate(address, part, minimum='', read=read_https):
+    """The https address of the part's zip in the named repository, else None: not there, a list cut short, a refusal (rate limit, 404) or an unclear answer all mean
+    "not found". Raises OSError only when the site cannot be reached."""
+    from urllib.error import HTTPError
     where = github_repository(address)
     if not where:
         return None
-    tree = json.loads(read('https://api.github.com/repos/%s/%s/git/trees/HEAD?recursive=1' % where).decode('utf-8'))
-    path = newest_zip([entry.get('path', '') for entry in tree.get('tree', [])], part)
+    try:
+        tree = json.loads(read('https://api.github.com/repos/%s/%s/git/trees/HEAD?recursive=1' % where).decode('utf-8'))
+        if tree.get('truncated'):
+            return None
+        path = newest_zip([str(entry.get('path', '')) for entry in tree['tree']], part, minimum)
+    except HTTPError:      # the server answered; before OSError, of which it is a kind
+        return None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
     return 'https://raw.githubusercontent.com/%s/%s/HEAD/%s' % (where + (quote(path),)) if path else None
 
 
-def download(url, part, folder, inspect, read=read_https):
-    """The zip saved in `folder`, checked: a single plain add-on whose id is `part`. None when it is not that. inspect: zip_install.inspect."""
+def reasonable(path):
+    """Whether a zip is safe to open further: not too many files, not unpacking to something huge."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            entries = z.infolist()
+    except (OSError, zipfile.BadZipFile):
+        return False
+    return len(entries) <= ENTRIES and sum(e.file_size for e in entries) <= UNPACKED
+
+
+def download(url, part, folder, inspect, minimum='', read=read_https):
+    """The zip saved in `folder`, checked: a single plain add-on of a sensible size whose id is `part` and whose own version meets `minimum`. None when it is not that.
+    inspect: zip_install.inspect."""
     data = read(url)
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, '%s.zip' % re.sub(r'[^\w.\-]', '_', part))
     with open(target, 'wb') as out:
         out.write(data)
-    info = inspect(target)
-    if info.get('ok') and info.get('id') == part and zipfile.is_zipfile(target):
+    info = inspect(target) if reasonable(target) else {}
+    if info.get('ok') and info.get('id') == part and meets(info.get('version', ''), minimum):
         return target
     os.remove(target)
     return None
+
+
+def unpack_whole(path, folder, addons, unpack):
+    """Unpack an add-on zip so that it is there completely or not at all: into a temporary folder beside the add-ons folder, then moved into place. An add-on already
+    installed stays as it was when anything fails. unpack: zip_install.unpack. The add-on's folder."""
+    if not reasonable(path):
+        raise ValueError('zip too large')
+    staging = tempfile.mkdtemp(prefix='kr-install-', dir=os.path.dirname(os.path.normpath(addons)))
+    try:
+        unpacked = unpack(path, folder, os.path.join(staging, 'new'))
+        target, old = os.path.join(addons, folder), os.path.join(staging, 'old')
+        had = os.path.isdir(target)
+        if had:
+            os.rename(target, old)
+        try:
+            os.rename(unpacked, target)
+        except OSError:
+            if had:
+                os.rename(old, target)
+            raise
+        return target
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
