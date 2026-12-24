@@ -150,6 +150,33 @@ class Watch(unittest.TestCase):
             self.assertEqual(env.shown, ['A did not install'])
 
 
+class Card(unittest.TestCase):
+    def test_the_keyboard_pass_adds_no_second_close(self):
+        sys.path.insert(0, str(ROOT / 'migration/windows/ui'))
+        import dpad
+        import installcard
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / '1080i').mkdir()
+            installcard.install(folder)
+            path = Path(folder, '1080i', installcard.NAME)
+            before = path.read_text(encoding='utf-8')
+            dpad.install(folder)
+            self.assertEqual(path.read_text(encoding='utf-8'), before)
+            self.assertEqual([n for n, _ in dpad.problems(folder)], [])
+
+    def test_a_name_from_the_repository_list(self):
+        import sqlite3
+        import install_help
+        with tempfile.TemporaryDirectory() as folder:
+            base = sqlite3.connect(str(Path(folder, 'Addons33.db')))
+            base.execute('create table addons (id integer primary key, addonID text, name text, version text)')
+            base.execute("insert into addons (addonID, name) values ('a.b', 'A B')")
+            base.commit()
+            base.close()
+            self.assertEqual(install_help.repository_name(folder, 'a.b'), 'A B')
+            self.assertEqual(install_help.repository_name(folder, 'c.d'), '')
+
+
 class RealKodi(unittest.TestCase):
     """The real Env over install_help.Kodi, with xbmc stand-ins: a stand-in Env hid an override that broke Choose the file."""
 

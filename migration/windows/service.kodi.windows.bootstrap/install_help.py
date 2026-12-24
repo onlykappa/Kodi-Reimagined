@@ -67,6 +67,22 @@ def from_repositories(database_folder, needs):
     return {ident: repository for ident, repository, version in rows if install_fetch.meets(version or '', minimum[ident])}
 
 
+def repository_name(database_folder, ident):
+    """The name a repository gives an add-on that is not installed yet (Kodi's database, read only), else ''."""
+    found = sorted(glob.glob(os.path.join(database_folder, 'Addons*.db')))
+    if not found:
+        return ''
+    try:
+        base = sqlite3.connect(found[-1])
+        try:
+            row = base.execute('select name from addons where addonID = ? order by id desc', (ident,)).fetchone()
+        finally:
+            base.close()
+    except sqlite3.Error:
+        return ''
+    return (row[0] or '') if row else ''
+
+
 def shown_name(env, ident, asking=''):
     """The words for a part on a card: Kodi's own name for it when it knows one; "<name> Repository" for the repository of the add-on being installed; else its id."""
     if asking and ident.lower() == 'repository.%s' % asking.lower():
@@ -445,7 +461,7 @@ class Kodi:
         return (answer.get('addon') or {}).get(field) or ''
 
     def name_of(self, ident):
-        return self._details(ident, 'name') or ident
+        return self._details(ident, 'name') or repository_name(self.xbmcvfs.translatePath('special://database/'), ident) or ident
 
     def python_version(self):
         """(version, oldest still accepted), from Kodi's own xbmc.python; JSON-RPC does not know that add-on."""

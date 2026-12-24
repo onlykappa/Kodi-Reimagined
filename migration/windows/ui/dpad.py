@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE.parents[1] / 'bundled-bootstrap/resources/lib'))
 FOCUSABLE = {'button', 'radiobutton', 'togglebutton', 'edit', 'slider', 'spincontrol', 'list', 'panel', 'fixedlist', 'wraplist'}
 LISTS = {'list', 'panel', 'fixedlist', 'wraplist'}
 DIRS = ('onup', 'ondown', 'onleft', 'onright')
-SKIP = {'IOSWinConfirm.xml', 'IOSWinPick.xml', 'Home.xml', 'VideoOSD.xml', 'VideoFullScreen.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSSearching.xml',
+SKIP = {'IOSWinConfirm.xml', 'IOSWinPick.xml', 'Home.xml', 'VideoOSD.xml', 'VideoFullScreen.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSSearching.xml', 'IOSInstallCard.xml',     # the install card has its own buttons and Back (2026-12-24: a stray Close was added at its top left)
         'DialogBusy.xml', 'DialogVolumeBar.xml', 'DialogSeekBar.xml', 'PlayerControls.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml'}
 BACK = '9001'
 SCRIMS = {'9098', '9099'}      # click-outside-closes layers, never a d-pad stop
@@ -392,7 +392,7 @@ def install(skin):
     return touched
 
 
-NO_BACK_OK = {'IOSWinConfirm.xml', 'IOSWinPick.xml', 'Home.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml', 'VideoOSD.xml', 'VideoFullScreen.xml'}
+NO_BACK_OK = {'IOSWinConfirm.xml', 'IOSWinPick.xml', 'Home.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml', 'VideoOSD.xml', 'VideoFullScreen.xml', 'IOSInstallCard.xml'}
 # first screens with no earlier page, a loader, read-only banners, the player itself (its own Back is on the overlay) and Home (the top level)
 
 
