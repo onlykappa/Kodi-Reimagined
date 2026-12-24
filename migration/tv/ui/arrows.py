@@ -101,7 +101,9 @@ def fill(text):
             changed += bool(ways) or last is not None
     default = root.findtext('defaultcontrol')
     starts = sorted(places, key=lambda n: (n.get('id') != default, places[n][1] < 130, places[n][1], places[n][0]))      # the page itself before the buttons beside its title
-    return (ET.tostring(root, encoding='unicode') if changed else None), [[int(n.get('id')), places[n][4]] for n in starts]
+    kept = {n.get('id') for n in starts}
+    hidden = sorted({n.get('id') for n, box in boxes.items() if box[4] is None} - kept, key=int)        # a page's script may still select one: the watcher moves on from there
+    return (ET.tostring(root, encoding='unicode') if changed else None), [[int(n.get('id')), places[n][4]] for n in starts] + [[int(i), 'false'] for i in hidden]
 
 
 def pages(addons):
