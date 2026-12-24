@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 import urllib.request
 from pathlib import Path
@@ -872,20 +873,70 @@ class StreamedCast(unittest.TestCase):
             c = st.StreamConverter.__new__(st.StreamConverter)
             c.folder, c.ffmpeg, c.source, c.args, c.kind, c.segment = folder, 'ffmpeg', 'src', ['-c:v', 'h264_qsv'], 'ts', 4
             c.run_from, c.done, c.lock, c.cancelled, c.seekable, c.process = 0, set(), threading.Lock(), threading.Event(), True, Running()
+            c.waits, c.waiting, c.tickets, c.last_asked = threading.Lock(), {}, 0, 0.0
             c.log = lambda text: None
             with mock.patch.object(st.subprocess, 'Popen', lambda line, **kw: started.append(line) or Running()):
                 self.assertTrue(c.piece_ready('seg00001.ts', timeout=0.3))          # made: no new run
                 self.assertTrue(c.piece_ready('seg00004.ts', timeout=0.3) is False)  # near the run: waited for, no new run
                 self.assertEqual(started, [])
-                self.assertFalse(c.piece_ready('seg00050.ts', timeout=0.3))         # far ahead: a run from piece 50
+                self.assertFalse(c.piece_ready('seg00050.ts', timeout=1.0))         # far ahead: a run from piece 50
                 self.assertEqual(len(started), 1)
                 self.assertEqual(started[0][started[0].index('-start_number') + 1], '50')
                 self.assertEqual(c.run_from, 50)
                 Path(folder, 'index.m3u8').write_text('#EXTM3U\n#EXTINF:4.0,\nseg00050.ts\n', encoding='utf-8')
                 self.assertTrue(c.piece_ready('seg00001.ts', timeout=0.3))          # made in the first run: still served, no new run
                 self.assertEqual(len(started), 1)
-                self.assertFalse(c.piece_ready('seg00020.ts', timeout=0.3))         # behind this run and never made: a run from 20
+                self.assertFalse(c.piece_ready('seg00020.ts', timeout=1.0))         # behind this run and never made: a run from 20
                 self.assertEqual(started[-1][started[-1].index('-start_number') + 1], '20')
+
+    def test_quick_skips_make_one_run_at_the_last_place(self):
+        """PC 2026-12-23, 18:34:57: six places waited for at once, each started the run again five times a second; the picture hung until Stop."""
+        import threading
+        from unittest import mock
+        import airplay_stream as st
+        with tempfile.TemporaryDirectory() as folder:
+            started = []
+
+            class Run(object):
+                returncode = None
+
+                def __init__(self, line=()):
+                    self.first = int(line[line.index('-start_number') + 1]) if '-start_number' in line else 0
+                    if line:
+                        started.append(self.first)
+                        self.timer = threading.Timer(0.5, self.make)
+                        self.timer.start()
+
+                def make(self):
+                    if self.returncode is None:
+                        Path(folder, 'index.m3u8').write_text('#EXTM3U\n' + ''.join('#EXTINF:4.0,\nseg%05d.ts\n' % n for n in range(self.first, self.first + 3)), encoding='utf-8')
+
+                def poll(self):
+                    return self.returncode
+
+                def kill(self):
+                    self.returncode = 1
+
+                def wait(self, seconds):
+                    return 1
+            c = st.StreamConverter('src', 'ffmpeg', folder=folder)
+            c.args, c.kind, c.segment, c.run_from, c.done, c.lock, c.seekable, c.process = ['-c:v', 'h264_qsv'], 'ts', 4, 0, set(), threading.Lock(), True, Run()
+            answers = {}
+            left = {11, 14}                      # the TV closed these two requests again
+            with mock.patch.object(st.subprocess, 'Popen', lambda line, **kw: Run(line)), mock.patch.object(st, 'TURN', 1.0):
+                threads = []
+                for n in (11, 14, 16, 19, 24, 29):
+                    ask = lambda n=n: answers.__setitem__(n, c.piece_ready('seg%05d.ts' % n, timeout=8, gone=lambda: n in left))
+                    threads.append(threading.Thread(target=ask))
+                    threads[-1].start()
+                    time.sleep(0.1)
+                threads[-1].join(5)
+                self.assertTrue(answers[29])
+                self.assertEqual(started, [29])
+                [thread.join(9) for thread in threads]
+            self.assertEqual((answers[11], answers[14]), (False, False))
+            self.assertTrue(answers[24] and answers[19] and answers[16])          # still open: each has its turn, once
+            self.assertEqual(started, [29, 24, 19, 16])
 
     def test_an_encoded_stream_has_4_s_pieces_and_the_tv_gets_the_whole_length(self):
         """PC 2026-12-18: 10.7 s pieces (32 s made before the TV was told), and the TV said LIVE with 20 min of a 50 min episode (no duration given)."""
@@ -1704,7 +1755,7 @@ class LiveRemux(unittest.TestCase):
             made = threading.Event()
             asked = []
 
-            def ready(name):
+            def ready(name, gone=None):
                 asked.append(name)
                 return made.wait(3) and os.path.isfile(os.path.join(folder, name))
             server, port = self.st.serve_folder(folder, duration=30.0, ready=ready)

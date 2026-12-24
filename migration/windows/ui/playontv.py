@@ -34,7 +34,7 @@ TRACK_X, TRACK_W = CARD_W - 28, 6
 PIN_CANCEL = 9720
 STOP = 9730
 PRIMARY, SECONDARY = 9741, 9742
-PAUSE, WATCH, END = 9812, 9821, 9822
+PAUSE, HIDE, WATCH, END = 9812, 9820, 9821, 9822
 FILL = 9804                       # the played part of the bar (an image as high as the track, its width set by the script, under the slider)
 ROW = 96
 
@@ -237,7 +237,7 @@ CX = RX + RW // 2
 BAR_Y, TRACK_H = 470, 6          # the bar is a display: a slim track and the played part, nothing to grab (round 3, owner 2026-12-14: the TV remote does the seeking)
 PILL_H, PILL_GAP, MINI_W = 96, 28, 140
 SPORT_DX, SPORT_DY = 960 - CX, 102     # a game's controls: centred on the page (the column's centre moves to 960) and down under the game head
-BUTTONS = {'watch': 440, 'stop': 220, 'watch_busy': 600, 'stop_busy': 420}
+BUTTONS = {'hide': 220, 'watch': 440, 'stop': 220, 'watch_busy': 600, 'stop_busy': 420}
 
 
 def _pause(cy, nav):
@@ -269,14 +269,17 @@ def _pill_face(x, y, w, fill, text, ink, mini='', extra=''):
 
 
 def _buttons(y):
-    """Watch on this PC and Stop, centred as a pair. pt.busy=watch or stop swaps in the busy face at once (the script sets it before any network call); the other one dims."""
+    """Hide, Watch on this PC and Stop in one row (board airplay-01 screen 1); while one of the last two works, those two as a pair. pt.busy=watch or stop swaps in the busy face at once (the script sets it before any network call); the other one dims."""
     def row(left_w, right_w):
         x0 = CX - (left_w + PILL_GAP + right_w) // 2
         return x0, x0 + left_w + PILL_GAP
-    wx, sx = row(BUTTONS['watch'], BUTTONS['stop'])
+    hx = CX - (BUTTONS['hide'] + BUTTONS['watch'] + BUTTONS['stop'] + 2 * PILL_GAP) // 2
+    wx = hx + BUTTONS['hide'] + PILL_GAP
+    sx = wx + BUTTONS['watch'] + PILL_GAP
     out = ''
     for ident, x, w, fill, hot, text, ink_hot, nav in (
-            (WATCH, wx, BUTTONS['watch'], '2EFFFFFF', p.WHITE, 'Watch on this PC', INK, '<onright>%d</onright><onleft>%d</onleft><onup>%d</onup><ondown>%d</ondown>' % (END, WATCH, PAUSE, WATCH)),
+            (HIDE, hx, BUTTONS['hide'], '2EFFFFFF', p.WHITE, 'Hide', INK, '<onright>%d</onright><onleft>%d</onleft><onup>%d</onup><ondown>%d</ondown>' % (WATCH, HIDE, PAUSE, HIDE)),
+            (WATCH, wx, BUTTONS['watch'], '2EFFFFFF', p.WHITE, 'Watch on this PC', INK, '<onright>%d</onright><onleft>%d</onleft><onup>%d</onup><ondown>%d</ondown>' % (END, HIDE, PAUSE, WATCH)),
             (END, sx, BUTTONS['stop'], '38FF453A', RED, 'Stop', p.WHITE, '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (WATCH, END, PAUSE, END))):
         out += ('<control type="button" id="%d"><visible>%s</visible><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>[B]%s[/B]</label><font>wd_action</font>'
                 '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny>'
@@ -376,7 +379,7 @@ def now_window():
     body += '<control type="group">%s%s</control>' % (move, _buttons(820))
     body += p.label(RX, 936, RW, 40, prop('pt.status'), 'wd_body', p.GREY, 'center', '<aligny>center</aligny><visible>!%s + !%s</visible>' % (IDLE, SPORT))
     body += p.label(460, 1030, 1000, 40, prop('pt.status'), 'wd_body', p.GREY, 'center', '<aligny>center</aligny><visible>!%s + %s</visible>' % (IDLE, SPORT))
-    hint = '%s · Esc back'
+    hint = '%s · Esc hide'
     body += p.label(RX, 1010, RW, 40, hint % 'Space pause', 'wd_caption', p.GREY, 'center', '<aligny>center</aligny><visible>%s + !%s + !%s</visible>' % (IDLE, PAUSED, SPORT))
     body += p.label(RX, 1010, RW, 40, hint % 'Space play', 'wd_caption', p.GREY, 'center', '<aligny>center</aligny><visible>%s + %s + !%s</visible>' % (IDLE, PAUSED, SPORT))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s, desktop Play on TV now-playing page (round 3, black) -->\n<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol>'

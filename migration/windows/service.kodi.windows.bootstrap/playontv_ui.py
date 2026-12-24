@@ -21,7 +21,7 @@ SEARCH_CANCEL, CHOOSE_CANCEL, ROWS, PIN_CANCEL, STOP, PRIMARY, SECONDARY = 9701,
 TRACK, THUMB = 9717, 9718      # the scroll bar of the TV list (migration/windows/ui/playontv.py)
 TRACK_TOP, TRACK_HEIGHT, TRACK_X = 180, 5 * 96 - 8, 820 - 28
 WHEEL_UP, WHEEL_DOWN, MOVE_UP, MOVE_DOWN = 104, 105, 3, 4
-PAUSE, WATCH, END = 9812, 9821, 9822
+PAUSE, HIDE, WATCH, END = 9812, 9820, 9821, 9822
 FILL = 9804
 BAR_LEFT, BAR_WIDTH = 820, 940   # migration/windows/ui/playontv.py RX, RW
 CANCELS = (SEARCH_CANCEL, CHOOSE_CANCEL, PIN_CANCEL, STOP, SECONDARY)
@@ -93,6 +93,40 @@ def percent(position, total):
 
 PREPARING = 'Preparing the video for the TV'
 HEARTBEAT = 30      # seconds between two heartbeat lines while a video plays
+
+
+def begin_at(position, total=0):
+    """Where the TV starts: where Kodi is (Sir, 2026-12-23: "if im 50% in the film on my laptop it seems to start from beginning"). 0 in the first seconds and at the very end."""
+    try:
+        position, total = float(position or 0), float(total or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return 0.0 if position < 5 or (total > 0 and position > total - 20) else position
+
+
+# The corner button while the TV plays and the page is hidden (board airplay-01-hide-and-pill; drawn on every page by migration/windows/ui/tvpill.py). All of it lives on Kodi's Home window.
+PILL = 'kw.tv.'
+PILL_TINT = {'playing': 'FF30D158', 'paused': 'FF8E8E93', 'finished': 'FF30D158', 'lost': 'FFFF9F0A', 'gone': 'FFFF453A'}
+PILL_WORDS = {'playing': 'Playing on %s', 'paused': 'Paused on %s', 'finished': 'Finished on %s', 'lost': 'Reconnecting to %s', 'gone': 'Press to see why'}
+ALIVE = 25          # seconds after its last sign a session counts as gone (a script Kodi ended leaves its properties behind)
+LOST_AFTER, GONE_AFTER, FINISHED_FOR = 3, 60, 10
+
+
+def pill_props(state, tv, name, position, total):
+    """The corner button's properties for a state of PILL_TINT; all empty for ''."""
+    if state not in PILL_TINT:
+        return {PILL + key: '' for key in ('state', 'name', 'line', 'tint', 'ring')}
+    step = 20 if state in ('finished', 'lost', 'gone') or not total or position is None else int(round(max(0.0, min(1.0, float(position) / float(total))) * 20))
+    return {PILL + 'state': state, PILL + 'name': 'Lost %s' % tv if state == 'gone' else name or 'Video', PILL + 'line': PILL_WORDS[state].replace('%s', tv), PILL + 'tint': PILL_TINT[state],
+            PILL + 'ring': 'special://skin/extras/portrait/ring_%02d.png' % step}
+
+
+def alive(home, now=None):
+    """True while a film is being played on a TV by another run of this script."""
+    try:
+        return 0 <= (now or time.time()) - float(home.getProperty(PILL + 'beat') or 0) < ALIVE
+    except (TypeError, ValueError):
+        return False
 
 
 def heartbeat_line(since_playing, device_state, kind, now, last, seconds):
@@ -276,8 +310,8 @@ def clear_h264(profile):
         pass
 
 
-def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', length=0, stats=None, kind='', pressed=None, game=None):
-    """Open the card and walk the flow for one video address. Returns when the person is done (the video keeps playing on the TV only while the Now page is open)."""
+def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', length=0, stats=None, kind='', pressed=None, game=None, begin=None):
+    """begin: () -> the second Kodi is at, where the TV starts. Open the card and walk the flow for one video address. Returns when the person is done (the video keeps playing on the TV only while the Now page is open)."""
     import xbmc
     import xbmcgui
     import xbmcaddon
@@ -455,6 +489,16 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
             say(**props)
             log('timeline %s: method %s%s' % (stamp(), props['pt_bolt'] or 'none', (' (%s)' % props['pt_why']) if props['pt_bolt'] == 'slow' else ''))
 
+    def send(device, link):
+        """The TV starts where Kodi is now. A stream whose own time begins at that point (maker.offset) starts at its beginning and is counted from there."""
+        offset = float(getattr(getattr(url, '__self__', None), 'offset', 0) or 0)
+        at = max(0.0, begin_at(begin(), length) - offset) if begin and kind != 'live' else 0.0
+        shown['offset'], shown['at'] = offset, at
+        if at or offset:
+            log('timeline %s: the TV starts at %d s, where this PC is' % (stamp(), at + offset))
+        return helper.call({'cmd': 'start', 'id': device['id'], 'url': link, 'link': web, 'length': max(0, length - offset) if length else length, 'position': at,
+                            'since': time.monotonic() - pressed, 'credentials': keys().get(device['id'])}, wait=60)
+
     def start(device):
         """True when the TV started the video. Pairs first when the TV asks; None when the person backed out."""
         if kind == 'convert':
@@ -487,7 +531,7 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
         if link is None:
             log('start: no address to send')
             return False
-        reply = helper.call({'cmd': 'start', 'id': device['id'], 'url': link, 'link': web, 'length': length, 'since': time.monotonic() - pressed, 'credentials': keys().get(device['id'])}, wait=60)
+        reply = send(device, link)
         tried_pin = False
         while needs_pin(reply):
             if tried_pin and not error('badpin'):
@@ -499,7 +543,7 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
             if not paired:
                 continue
             stage(2, 'Sending to %s' % device['name'], 'Please wait.')
-            reply = helper.call({'cmd': 'start', 'id': device['id'], 'url': link, 'link': web, 'length': length, 'since': time.monotonic() - pressed, 'credentials': keys().get(device['id'])}, wait=60)
+            reply = send(device, link)
         if not reply.get('ok'):
             log('start failed: %s' % reply.get('error'))
             if reply.get('error') == 'WebLink':
@@ -596,30 +640,50 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
         helper.stop()
         return
     del NEVER_PLAYED[:]
-    now_page(helper, device, name, poster, facts, tint, skin_path, log, local, stats, kind, stamp, game)
+    now_page(helper, device, name, poster, facts, tint, skin_path, log, local, stats, kind, stamp, game, shown.get('offset', 0), shown.get('at', 0))
     maker = getattr(url, '__self__', None)
     if NEVER_PLAYED and maker is not None and getattr(maker, 'copied_hevc', False):
         remember_h264(profile, device.get('id'), log)
     helper.stop()
 
 
-def now_page(helper, device, name, poster, facts, tint, skin_path, log, local='', stats=None, kind='', stamp=lambda: '', game=None):
+def now_page(helper, device, name, poster, facts, tint, skin_path, log, local='', stats=None, kind='', stamp=lambda: '', game=None, offset=0, at=0):
     """The Playing on TV page (round 2, boards A-F). Every press is put on a worker thread, so the page answers at once; Watch on this PC and Stop show their busy state before any
-    call to the TV. The PC player is paused while the TV plays and resumed at the TV's position by Watch on this PC."""
+    call to the TV. The PC player is paused while the TV plays and resumed at the TV's position by Watch on this PC.
+    Hide, Back and Esc only close the page (Sir, 2026-12-23): the TV plays on, the corner button (pill_props) opens the page again, and only Stop ends the session.
+    offset: the second of the film the stream begins at; at: the second of the stream the TV was asked to start at."""
     import xbmc
     import xbmcgui
-    state = {'paused': False, 'run': True, 'position': None, 'total': None, 'drag_at': 0.0, 'target': None, 'busy': '', 'reason': 'page closed'}
+    state = {'paused': False, 'run': True, 'position': None, 'total': None, 'drag_at': 0.0, 'target': None, 'busy': '', 'reason': 'page closed', 'hidden': False, 'over': False, 'pill': 'playing'}
     jobs = queue.Queue()
     player = xbmc.Player()
     if player.isPlayingVideo() and not xbmc.getCondVisibility('Player.Paused'):
         player.pause()   # one picture at a time: the PC waits while the TV plays
         log('PC player paused while the TV plays')
 
+    try:
+        home = xbmcgui.Window(10000)
+    except Exception:   # noqa: BLE001
+        home = None
+    pill = {}
+
+    def corner(**props):
+        for key, value in props.items():
+            if home is not None and pill.get(key) != value:
+                pill[key] = value
+                home.setProperty(key, value)
+
+    def beat_now():
+        if home is not None:
+            home.setProperty(PILL + 'beat', '%d' % time.time())
+
     class Now(xbmcgui.WindowXMLDialog):
         def onClick(self, control):
             if state['busy']:
                 return
-            if control == PAUSE:
+            if control == HIDE:
+                hide()
+            elif control == PAUSE:
                 jobs.put(('pause', None))
             elif control == WATCH:
                 busy('watch', 'Opening at %s on this PC' % (clock(state['position']) if state['position'] is not None else 'the same point'))
@@ -631,11 +695,11 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
             if state['busy']:
                 return
             if aid in ACTIONS_BACK:
-                busy('stop', 'Stopping on %s' % device['name'])
+                hide()
             elif aid in ACTIONS_PAUSE:
                 jobs.put(('pause', None))
 
-    page = Now(NOW_FILE, skin_path, 'Default', '1080i')
+    pages = [Now(NOW_FILE, skin_path, 'Default', '1080i')]
     shown_props = {}
     lock = threading.Lock()
 
@@ -644,7 +708,25 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
             for key, value in props.items():
                 if shown_props.get(key) != value:   # a setProperty takes Kodi's graphics lock: write only what changed
                     shown_props[key] = value
-                    page.setProperty(key, value)
+                    pages[0].setProperty(key, value)
+
+    def hide():
+        state['hidden'] = True
+        pages[0].close()
+
+    def finish():
+        """The session is over: the page closes, or the corner button leaves."""
+        state['over'] = True
+        pages[0].close()
+
+    def same_film():
+        """True while this PC still has the film open that went to the TV (after Hide something else may be playing here)."""
+        if not player.isPlayingVideo():
+            return False
+        try:
+            return not local or player.getPlayingFile() == local
+        except Exception:   # noqa: BLE001
+            return True
 
     show({'pt.tv': device['name'], 'pt.name': name, 'pt.poster': poster, 'pt.facts': facts, 'pt.paused': '0', 'pt.at': '', 'pt.left': '', 'pt.bar': '0', 'pt.drag': '0',
           'pt.busy': '', 'pt.status': '', 'pt.target': '',
@@ -665,7 +747,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         stopper.daemon = True
         stopper.start()
         try:
-            if player.isPlayingVideo():
+            if same_film():
                 if position is not None:
                     player.seekTime(float(position))
                 if xbmc.getCondVisibility('Player.Paused'):
@@ -678,7 +760,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
             log('watch on this PC: the PC player resumed in %.1f s' % (time.monotonic() - began))
         except Exception as err:
             log('watch on this PC: %s' % type(err).__name__)
-        page.close()
+        finish()
         stopper.join(STOP_LIMIT)
         log('watch on this PC: the TV was told to stop (%.1f s)' % (time.monotonic() - began))
 
@@ -690,7 +772,20 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         stopper.start()
         stopper.join(STOP_LIMIT)
         log('stop: %s after %.1f s' % ('the TV confirmed' if not stopper.is_alive() else 'closed without the TV', time.monotonic() - began))
-        page.close()
+        keep_place()
+        finish()
+
+    def keep_place():
+        """The paused film on this PC moves to where the TV was, so it goes on from there, here or on the TV, and Continue Watching keeps that place."""
+        position = state['position']
+        if kind == 'live' or not begin_at(position, state['total']):
+            return
+        try:
+            if same_film() and xbmc.getCondVisibility('Player.Paused') and abs(player.getTime() - position) > 2:
+                player.seekTime(float(position))
+                log('this PC keeps the place the TV was at')
+        except Exception as err:   # noqa: BLE001
+            log('keep the place: %s' % type(err).__name__)
 
     def worker():
         while state['run']:
@@ -721,22 +816,41 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                 stop_here()
                 return
             if not state['busy']:
+                beat_now()
                 reply = helper.call({'cmd': 'state'}, wait=10)
                 if state['busy']:
                     continue
+                if reply.get('ok'):
+                    if state.pop('silent', None) and str(shown_props.get('pt.status') or '').startswith('Reconnecting'):
+                        show({'pt.status': ''})
+                else:
+                    first = state.setdefault('silent', time.monotonic())
+                    quiet = time.monotonic() - first
+                    if quiet > LOST_AFTER:
+                        state['pill'] = 'gone' if quiet > GONE_AFTER else 'lost'
+                        show({'pt.status': '%s does not answer. Press Stop, then send the film again.' % device['name'] if quiet > GONE_AFTER else 'Reconnecting to %s' % device['name']})
                 if reply.get('ok') and reply.get('ended'):
                     state['reason'] = 'the TV ended the video'
                     log('the TV ended the video')
-                    page.close()
+                    state['pill'] = 'finished'
+                    finish()
                     return
                 if reply.get('ok'):
                     position, total = reply.get('position'), reply.get('total')
+                    if offset:      # the stream begins at this second of the film
+                        position, total = None if position is None else position + offset, total + offset if total else total
+                    if at and not state.get('placed') and beat['since'] is not None and time.monotonic() - beat['since'] > 4 and position is not None:
+                        state['placed'] = True
+                        if position < at + offset - 20:      # the TV began at the front all the same: moved once
+                            moved = helper.call({'cmd': 'seek', 'position': at}, wait=20)
+                            log('the TV began at %d s instead of %d s: %s' % (position, at + offset, 'moved' if moved.get('ok') else 'it did not move'))
+                            continue
                     state['total'] = None if kind == 'live' else (total or None)
                     state['position'] = position
                     show(now_props(position, total, reply.get('device_state'), facts, live=(kind == 'live')))
                     if total and position is not None:
                         try:
-                            page.getControl(FILL).setWidth(fill_width(position, total))
+                            pages[0].getControl(FILL).setWidth(fill_width(position, total))
                         except Exception:
                             pass
                     now = time.monotonic()
@@ -757,6 +871,9 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                         if paused != state['paused']:
                             state['paused'] = paused
                             show({'pt.paused': '1' if paused else '0'})
+                    state['pill'] = 'gone' if state.get('failed') else 'paused' if state['paused'] else 'playing'
+                if state['hidden'] and not state['over']:
+                    corner(**pill_props(state['pill'], device['name'], name, state['position'], state['total']))
             time.sleep(1)
 
     threads = [threading.Thread(target=worker, name='kodi-windows-play-on-tv-do'), threading.Thread(target=poll, name='kodi-windows-play-on-tv-now')]
@@ -775,13 +892,55 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
     for thread in threads:
         thread.daemon = True
         thread.start()
-    page.doModal()
+    monitor = xbmc.Monitor() if hasattr(xbmc, 'Monitor') else None
+
+    def away():
+        """The page is hidden: wait here until the corner button is pressed (True) or the session is over (False)."""
+        log('timeline %s: hidden, the TV plays on' % stamp())
+        home.clearProperty(PILL + 'open')
+        corner(**pill_props(state['pill'], device['name'], name, state['position'], state['total']))
+        if xbmc.getCondVisibility('Window.IsVisible(videoosd)'):
+            xbmc.executebuiltin('Dialog.Close(videoosd,true)', True)
+        if xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)'):
+            xbmc.executebuiltin('Action(FullScreen)')       # off the paused picture, to the page the film was opened from
+        until = None
+        while not monitor.waitForAbort(0.2):
+            if state['over']:
+                if state['pill'] != 'finished' or state['busy']:
+                    return False
+                corner(**pill_props('finished', device['name'], name, state['position'], state['total']))
+                until = until or time.monotonic() + FINISHED_FOR
+                if time.monotonic() > until or home.getProperty(PILL + 'open'):
+                    return False
+            elif home.getProperty(PILL + 'open'):
+                home.clearProperty(PILL + 'open')
+                return True
+        state['reason'] = 'Kodi is closing'
+        return False
+
+    while True:
+        pages[0].doModal()
+        if state['over'] or not state['hidden'] or home is None or monitor is None:
+            break
+        again = away()
+        corner(**pill_props('', '', '', None, None))
+        if not again:
+            break
+        state['hidden'] = False
+        fresh = Now(NOW_FILE, skin_path, 'Default', '1080i')
+        with lock:
+            pages[0] = fresh
+            for key, value in shown_props.items():
+                fresh.setProperty(key, value)
+        log('timeline %s: the page is open again' % stamp())
     state['run'] = False
+    if home is not None:
+        home.clearProperty(PILL + 'beat')
     threads[0].join(STOP_LIMIT + 1)
     if beat['since'] is None and 'ressed' not in str(state['reason']):      # the person pressing Stop early is not the TV failing
         NEVER_PLAYED.append(1)
     log('timeline %s: ended after %s, reason: %s' % (stamp(), ('%d s of playing' % (time.monotonic() - beat['since'])) if beat['since'] is not None else 'never playing', state['reason']))   # the last line of every send
-    del page
+    del pages[:]
 
 
 def classify(path):
@@ -906,6 +1065,11 @@ def readable_title(name, live=False):
 def start():
     """The player's Play on TV icon: send the video playing now. Without a video playing it is the AirPlay test."""
     import xbmc
+    import xbmcgui
+    home = xbmcgui.Window(10000)
+    if alive(home):      # a film is on the TV already: its page comes up again, never a second one
+        home.setProperty(PILL + 'open', '1')
+        return
     if not xbmc.Player().isPlayingVideo():
         test()
         return
@@ -916,6 +1080,17 @@ def start():
         length = float(xbmc.Player().getTotalTime())   # the TV names no length; Kodi's own player knows the film's
     except Exception:
         length = 0
+    last = [0.0]
+
+    def place():
+        """The second Kodi is at in this film; the last one known when something else plays by then."""
+        try:
+            if xbmc.Player().getPlayingFile() == playing:
+                last[0] = float(xbmc.Player().getTime())
+        except Exception:   # noqa: BLE001
+            pass
+        return last[0]
+    place()
     if kind == 'url' and not live_link(where) and '|' not in where:
         try:      # an ordinary web link goes through this PC when its host answers Range requests: the TV asks the sender to fetch a web link itself (PC #137), a relay it can read
             import airplay_relay
@@ -934,8 +1109,9 @@ def start():
     if kind in ('relay', 'file'):      # a streamed link or a file the TV cannot read as it is (Matroska, AVI, TS) is remuxed into an MP4 first (airplay_convert)
         converter = _converter(where, playing, pressed)
     if converter is not None:
+        converter.begin, converter.place = begin_at(last[0], length), lambda: begin_at(place(), length)
         try:
-            run(converter.start, name, poster, facts, local=playing, length=length, kind='convert', pressed=pressed)
+            run(converter.start, name, poster, facts, local=playing, length=length, kind='convert', pressed=pressed, begin=place)
         finally:
             converter.stop()
         return
@@ -963,14 +1139,14 @@ def start():
         from airplay_spike import serve_file
         server, url = serve_file(where)
         try:
-            run(url, name, poster, facts, local=playing, length=length, kind='file', pressed=pressed)
+            run(url, name, poster, facts, local=playing, length=length, kind='file', pressed=pressed, begin=place)
         finally:
             server.shutdown()
     elif kind == 'relay':
         import airplay_relay
         relay = airplay_relay.Relay(where, log=lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO), since=lambda: time.monotonic() - pressed)
         try:
-            run(relay.start, name, poster, facts, local=playing, length=length, stats=relay.stats, kind='relay', pressed=pressed)
+            run(relay.start, name, poster, facts, local=playing, length=length, stats=relay.stats, kind='relay', pressed=pressed, begin=place)
         finally:
             relay.stop()
     else:

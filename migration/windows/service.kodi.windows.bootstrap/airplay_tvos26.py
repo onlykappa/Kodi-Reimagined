@@ -19,6 +19,7 @@ FALLBACK_SECONDS = 15   # `start` is answered after this long even when the TV s
 
 JUMPS = []   # (when, seconds) of each timeJumped event the TV sent; a seek is confirmed by one that lands near its target
 PRESSED = [None]   # when Play on TV was pressed, on this process's clock (set from the start message), for the timeline lines
+BEGIN = [0.0]     # the second the TV was asked to start at: the count begins there until the TV names a position
 LENGTH = [None]   # the film's length in seconds, from Kodi's own player (PC #139: the TV event carries no length and no position)
 
 
@@ -60,14 +61,14 @@ def start_decision(state, command_error, elapsed, fallback=FALLBACK_SECONDS):
 
 
 def track(active, state, now):
-    """The position counted here when the TV names none (PC #139: no event carried one). It runs from the first 'playing' (from 0, a video is always sent from its start),
+    """The position counted here when the TV names none (PC #139: no event carried one). It runs from the first 'playing' (from where the TV was asked to start),
     stops when the TV stops playing and goes on when it plays again; a position the TV does name replaces it (handle_received)."""
     old, position, at = active.get('state'), active.get('position'), active.get('at')
     if old == 'playing' and position is not None and at is not None:
         position += max(0.0, now - at)
         active['position'] = min(position, active['duration']) if active.get('duration') else position
     elif position is None and state == 'playing':
-        active['position'] = 0.0
+        active['position'] = BEGIN[0]
     if state == 'playing' or active.get('position') is not None:
         active['at'] = now
 

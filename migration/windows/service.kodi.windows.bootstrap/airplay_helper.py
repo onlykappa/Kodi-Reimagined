@@ -206,7 +206,10 @@ async def main():
                     tvos26.reset()   # nothing of an earlier video may answer this start
                     tvos26.LENGTH[0] = float(message.get('length') or 0) or None
                     tvos26.PRESSED[0] = time.monotonic() - float(message.get('since') or 0)   # Kodi knows the film's length; the TV does not say it
-                playing = asyncio.ensure_future(session.stream.play_url(str(message['url'])))
+                at = int(float(message.get('position') or 0))      # where Kodi is in the film; the TV starts there
+                if tvos26 is not None:
+                    tvos26.BEGIN[0] = float(at)
+                playing = asyncio.ensure_future(session.stream.play_url(str(message['url']), **({'position': at} if at else {})))
                 waited = 0.0
                 if tvos26 is not None:
                     # tvOS 26 flow: answer at the first loading / playing event of the TV (about 0.3 s), at once on a refused command or a stop, else after the fallback time

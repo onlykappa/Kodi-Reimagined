@@ -341,6 +341,9 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_tapcircle', ROOT / 'migration/windows/ui/tapcircle.py')
     tapcircle = importlib.util.module_from_spec(spec);spec.loader.exec_module(tapcircle)
     print('Taps answered at once (white circle):', ', '.join(tapcircle.install(skin)) or 'already placed')   # last: it reads the finished pages
+    spec = importlib.util.spec_from_file_location('windows_tvpill', ROOT / 'migration/windows/ui/tvpill.py')
+    tvpill = importlib.util.module_from_spec(spec);spec.loader.exec_module(tvpill)
+    print('The corner button while a film plays on the TV:', len(tvpill.install(skin)), 'pages')   # after the taps: a press on it has no circle
     print('Staged Windows Home; fixture metadata:', bool(args.fixture))
 
 

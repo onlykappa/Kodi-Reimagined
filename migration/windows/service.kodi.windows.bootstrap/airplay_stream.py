@@ -47,7 +47,7 @@ ENCODED_SEGMENT = 4      # seconds per piece when the picture is encoded: ffmpeg
                          # own keyframe spacing (PC 2026-12-18: 10.7 s pieces, 32 s made before the TV was told)
 
 
-def command(ffmpeg, source, args, folder, kind='fmp4', segment=SEGMENT, start=0):
+def command(ffmpeg, source, args, folder, kind='fmp4', segment=SEGMENT, start=0, skip=0):
     """The ffmpeg command line: the source, the picture/sound options of airplay_convert.plan, and the HLS output into `folder`."""
     if kind == 'ts':
         args = [x for n, x in enumerate(args) if x != '-tag:v' and not (n and args[n - 1] == '-tag:v')]
@@ -57,11 +57,22 @@ def command(ffmpeg, source, args, folder, kind='fmp4', segment=SEGMENT, start=0)
     seek, shift = [], []
     if start:      # a run that begins at piece `start` (the TV jumped there): the source is read from that second, the pieces keep their place in the film's time and numbering
         seek, shift = ['-ss', str(start * segment)], ['-output_ts_offset', str(start * segment), '-start_number', str(start)]
+    elif skip:     # a copied picture cannot be cut every few seconds: its stream begins at this second of the film and counts from 0 (StreamConverter.offset)
+        seek = ['-noaccurate_seek', '-ss', '%.3f' % skip]      # sound and picture both from the picture's last whole frame, so neither runs ahead
     return ([ffmpeg, '-y', '-hide_banner', '-loglevel', 'error'] + airplay_convert.input_args(args) + seek + ['-i', source] + args + shift +
             ['-sn', '-dn', '-f', 'hls', '-hls_time', str(segment), '-hls_playlist_type', 'event'] + tail)
 
 
+SETTLE = 0.4     # several skips in a row on the remote become one jump: the last one, this long after it came
+TURN = 3.0       # an older request the TV still holds open gets its turn when nothing newer was asked for this long
 AHEAD = 5        # pieces past the run's newest one that are waited for; a request further ahead (or behind the run's first piece) starts a run there
+
+
+def starting(playlist_text, at):
+    """The playlist with the second the player begins at (EXT-X-START, what the phone's route gives the same TV)."""
+    if not at or at < 1:
+        return playlist_text
+    return playlist_text.replace('#EXTM3U\n', '#EXTM3U\n#EXT-X-START:TIME-OFFSET=%.3f,PRECISE=YES\n' % at, 1)
 
 
 def exact_playlist(duration, segment, suffix):
@@ -235,9 +246,18 @@ def serve_folder(folder, log=lambda text: None, activity=None, duration=None, re
         def target(self):
             name = os.path.basename(self.path.split('?')[0])
             path = os.path.join(folder, name)
-            if duration and ready is not None and name.startswith('seg') and not ready(name):      # a piece listed ahead of ffmpeg: wait for it (or for the end of the run)
+            if duration and ready is not None and name.startswith('seg') and not ready(name, gone=self.gone):      # a piece listed ahead of ffmpeg: wait for it (or for the end of the run)
                 return None
             return path if name and os.path.isfile(path) else None
+
+        def gone(self):
+            """True when the TV closed this request: after a skip it no longer wants what it asked for before."""
+            try:
+                import select
+                import socket
+                return bool(select.select([self.connection], [], [], 0)[0]) and self.connection.recv(1, socket.MSG_PEEK) == b''
+            except (OSError, ValueError):
+                return True
 
         def head(self, path, size, start=0, end=None, ranged=False):
             self.send_response(206 if ranged else 200)
@@ -309,6 +329,22 @@ class StreamConverter(airplay_convert.Converter):
 
     live = True
     kind = 'fmp4'
+    begin = 0.0          # the second of the film Kodi was at when Play on TV was pressed: made from there, so the TV need not wait for what comes before
+    copy_only = False    # True once this PC proved too slow to make the picture anew
+    place = None         # () -> the second Kodi is at now (it plays on while the TVs are searched)
+    offset = 0.0         # the second of the film this stream's own time begins at (a copied picture only)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.waits, self.waiting, self.tickets, self.last_asked = threading.Lock(), {}, 0, 0.0      # the pieces the TV waits for, in the order it asked
+
+    def start_at(self):
+        """Where in this stream the TV begins."""
+        try:
+            now = float(self.place() if self.place else self.begin)
+        except Exception:   # noqa: BLE001
+            now = self.begin
+        return max(0.0, now - self.offset)
 
     def early(self):
         """True when the picture made does not depend on the TV, so it can start at the press, while TVs are searched (TS pieces: HEVC is made H.264 for every TV)."""
@@ -335,6 +371,17 @@ class StreamConverter(airplay_convert.Converter):
             want = airplay_convert.encoder(self.ffmpeg) if (self.h264 or (self.kind == 'ts' and hevc)) else None
             args, self.says, playable = airplay_convert.plan(info, subs='none', h264=want)
             self.encoded, self.copied_hevc = bool(want and hevc), bool(hevc and not want)
+            card = None
+            if self.kind == 'ts' and not want and not self.copy_only and float((info or {}).get('duration') or 0) > 0 and args[args.index('-c:v') + 1:][:1] == ['copy']:
+                # Sir, 2026-12-23: "ensure seeking works properly". A copied picture is cut only where its maker put whole frames, so the TV could go no further than what was made already and
+                # not back past the start. The graphics card makes it anew instead, cut every 4 s, and every place can be jumped to. Without such a card it is copied as before.
+                card = airplay_convert.encoder(self.ffmpeg)
+                card = card if card != 'libx264' else None
+                if card:
+                    at = args.index('-c:v')
+                    args = args[:at] + airplay_convert.video_args(card) + args[at + 2:]
+                    self.says = self.says.replace('copied picture', 'made anew (%s) picture' % card)
+                    want = card
             args = lighter(args)
             segment = SEGMENT
             if want:
@@ -346,7 +393,15 @@ class StreamConverter(airplay_convert.Converter):
             if not playable:
                 return None
             self.args, self.segment, self.run_from, self.done, self.lock = args, segment, 0, set(), threading.Lock()
-            self.process = subprocess.Popen(command(self.ffmpeg, getattr(self, 'local', None) or self.source, args, self.folder, self.kind, segment), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            self.offset = 0.0
+            known = float((info or {}).get('duration') or 0) > 0
+            if self.begin > 0 and self.kind == 'ts' and known:
+                if want:
+                    self.run_from = int(self.begin // segment)
+                else:
+                    self.offset = float(self.begin)
+                self.log('stream: made from %d s, where this PC is' % self.begin)
+            self.process = subprocess.Popen(command(self.ffmpeg, getattr(self, 'local', None) or self.source, args, self.folder, self.kind, segment, self.run_from, self.offset), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                             stderr=subprocess.PIPE, creationflags=NO_WINDOW, cwd=self.folder)
             began = time.monotonic()
             deadline = began + WAIT
@@ -379,6 +434,17 @@ class StreamConverter(airplay_convert.Converter):
                         pass
                 if self.cancelled.is_set():
                     return None
+                if card:      # the picture could have been copied: that is never too slow
+                    self.log('stream: copied after all')
+                    self.copy_only = True
+                    for name in os.listdir(self.folder):
+                        if name.startswith('seg') or name == 'index.m3u8':
+                            try:
+                                os.remove(os.path.join(self.folder, name))
+                            except OSError:
+                                pass
+                    return self.start()
+                self.offset = 0.0
                 self.too_slow = True        # the card's bolt turns to the outline one with its reason
                 # Now that this route is the default (2026-12-18), a picture this PC cannot make in time still plays: the whole-file route (it starts later, without gaps)
                 return airplay_convert.Converter.start(self)
@@ -386,7 +452,7 @@ class StreamConverter(airplay_convert.Converter):
             self.activity = Activity()
             self.duration = 0.0
             try:
-                self.duration = float((info or {}).get('duration') or 0)
+                self.duration = max(0.0, float((info or {}).get('duration') or 0) - self.offset)
             except (TypeError, ValueError):
                 pass
             if self.duration > 0:
@@ -394,7 +460,7 @@ class StreamConverter(airplay_convert.Converter):
             exact = None
             if self.duration > 0 and segment == ENCODED_SEGMENT:
                 suffix = '.ts' if self.kind == 'ts' else '.m4s'
-                exact = lambda: exact_playlist(self.duration, ENCODED_SEGMENT, suffix)
+                exact = lambda: starting(exact_playlist(self.duration, ENCODED_SEGMENT, suffix), self.start_at())
                 self.log('stream: every piece is %d s, a jump is made from where the TV jumps to' % ENCODED_SEGMENT)
             self.seekable = exact is not None and self.kind == 'ts'      # fMP4 pieces share one init file and a run's own timeline: jumps are made only for TS pieces
             self.server, port = serve_folder(self.folder, log=self.log, activity=self.activity, duration=self.duration or None, ready=self.piece_ready,
@@ -422,7 +488,6 @@ class StreamConverter(airplay_convert.Converter):
         with self.lock:
             if self.cancelled.is_set() or self.made('seg%05d.ts' % number) or not self.far(number):
                 return
-            self.done.update(listed(read_playlist(self.folder)))
             old = self.process
             if old is not None and old.poll() is None:
                 try:
@@ -430,28 +495,61 @@ class StreamConverter(airplay_convert.Converter):
                     old.wait(5)
                 except Exception:   # noqa: BLE001
                     pass
+            self.done.update(listed(read_playlist(self.folder)))
+            try:
+                os.remove(os.path.join(self.folder, 'index.m3u8'))      # the old run's list says nothing about the new one
+            except OSError:
+                pass
             self.run_from = number
             self.log('stream: the TV jumped to %d s (piece %d), making from there' % (number * self.segment, number))
             self.process = subprocess.Popen(command(self.ffmpeg, getattr(self, 'local', None) or self.source, self.args, self.folder, self.kind, self.segment, number),
                                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW, cwd=self.folder)
 
-    def piece_ready(self, name, timeout=180):
-        if getattr(self, 'seekable', False):
-            number = piece_number(name)
-            end = time.monotonic() + timeout
-            while not self.cancelled.is_set() and number is not None:
-                if self.made(name):
-                    return True
-                if self.far(number):
-                    self.jump(number)
-                process = self.process
-                if process is not None and process.poll() is not None and process.returncode and not self.made(name):
-                    return False
-                if time.monotonic() > end:
-                    return False
-                time.sleep(0.2)
-            return False
+    def my_turn(self, ticket):
+        """Only the newest piece the TV waits for says where the video is made from. PC 2026-12-23: after a skip the TV waited for six places at once, each of them started the run again
+        (five times a second), and no piece was ever finished: the picture hung until Stop."""
+        now = time.monotonic()
+        with self.waits:
+            newest = max(self.waiting) == ticket if self.waiting else False
+            return newest and now - self.waiting[ticket] >= SETTLE and (ticket == self.tickets or now - self.last_asked >= TURN)
+
+    def piece_ready(self, name, timeout=180, gone=None):
+        if getattr(self, 'seekable', False) and piece_number(name) is not None:
+            if self.made(name):
+                with self.waits:
+                    self.tickets += 1
+                    self.last_asked = time.monotonic()
+                return True
+            with self.waits:
+                self.tickets += 1
+                ticket, self.last_asked = self.tickets, time.monotonic()
+                self.waiting[ticket] = self.last_asked
+            try:
+                return self._wait_piece(name, ticket, timeout, gone)
+            finally:
+                with self.waits:
+                    self.waiting.pop(ticket, None)
         return self._piece_ready(name, timeout)
+
+    def _wait_piece(self, name, ticket, timeout, gone):
+        number = piece_number(name)
+        end = time.monotonic() + timeout
+        while not self.cancelled.is_set():
+            if self.made(name):
+                return True
+            if gone is not None and gone():
+                return False
+            if self.far(number) and self.my_turn(ticket):
+                self.jump(number)
+            with self.lock:      # not in the middle of a jump, whose old run was just ended on purpose
+                process = self.process
+                failed = process is not None and process.poll() is not None and process.returncode
+            if failed and not self.made(name):
+                return False
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.2)
+        return False
 
     def _piece_ready(self, name, timeout=180):
         """True when the piece `name` is whole: listed by ffmpeg's own playlist (it lists a piece when it is finished), or ffmpeg has ended and the file is there. Waits for a piece the TV asked for ahead of ffmpeg."""
