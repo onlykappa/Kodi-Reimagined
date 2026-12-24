@@ -14,12 +14,15 @@ SETTLE = 0.4            # the page's own scroll animation (0.3 s) finishes befor
 SETTLED = 'SetProperty(KodiWinSettled,1,videos)'   # lifts the cover the skin draws over a show page that was left scrolled down (see show.place): no visible bounce
 
 
+PLACED = 'Control.HasFocus(9002) | Control.HasFocus(9003) | Control.HasFocus(9111) | Control.HasFocus(9112) | Control.HasFocus(61)'
+
+
 def focus(ident, xbmc=None):
     """The page's timed focus moves, on a show page only. Asked on any other list, SetFocus of the hidden control left nothing focused: no tile ring, and Enter did nothing."""
     if xbmc is None:
         import xbmc
-    if not xbmc.getCondVisibility(CONTENT):
-        return False
+    if not xbmc.getCondVisibility(CONTENT) or xbmc.getCondVisibility(PLACED):
+        return False               # not a show page, or already on the title block: the timed hop to Back and on would only be seen
     xbmc.executebuiltin('SetFocus(%d)' % int(ident))
     return True
 

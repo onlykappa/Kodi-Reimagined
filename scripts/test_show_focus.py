@@ -8,11 +8,11 @@ import showtop
 
 
 class Kodi:
-    def __init__(self, show):
-        self.show, self.ran = show, []
+    def __init__(self, show, placed=False):
+        self.show, self.placed, self.ran = show, placed, []
 
     def getCondVisibility(self, condition):
-        return self.show
+        return self.placed if condition == showtop.PLACED else self.show
 
     def executebuiltin(self, command):
         self.ran.append(command)
@@ -23,6 +23,11 @@ class TimedFocus(unittest.TestCase):
         kodi = Kodi(True)
         self.assertTrue(showtop.focus('9002', kodi))
         self.assertEqual(kodi.ran, ['SetFocus(9002)'])
+
+    def test_a_page_already_on_play_is_left_alone(self):
+        kodi = Kodi(True, placed=True)
+        self.assertFalse(showtop.focus('9001', kodi))
+        self.assertEqual(kodi.ran, [])
 
     def test_any_other_list_keeps_its_focus(self):
         kodi = Kodi(False)
