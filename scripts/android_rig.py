@@ -775,6 +775,9 @@ def knocks(seconds=10):
 KEPT, LOADED, SIDEWAYS_FONTS = b"The skin's reload waits", b'load skin from', b"1080i/Font.xml'"
 
 
+DECODER = b'AndroidMediaCodec::GetPicture dequeue'       # its lines when the decoder does not answer
+
+
 def reload_in_video(stop):
     """The app builds its menus and then reloads the skin. During a video that took the sideways fonts and top menu for good (AND-5)."""
     kept, loaded = said(KEPT), said(LOADED)
@@ -786,6 +789,32 @@ def reload_in_video(stop):
     while said(LOADED) == loaded and time.monotonic() < end:
         time.sleep(2)
     out['reloaded_after'] = said(LOADED) > loaded
+    return out
+
+
+def decoder_dies(open_it, stop):
+    """Android's own video decoder is a program beside Kodi, and it crashed in run 51620462900. Kodi closed with it (AND-8): it must stay, and play again."""
+    decoders = lambda: adb('shell', "pgrep -f 'media[.]c2'; pgrep -f 'media[.]omx'", check=False).split()      # [.] so that it does not find itself
+
+    def running():
+        if seconds_in(video()) < 3:
+            raise RuntimeError('not yet')
+    open_it()
+    wait(running, 60, 'the video before the decoder dies')
+    time.sleep(8)
+    found, noted = decoders(), said(DECODER)
+    adb('shell', 'kill -9 ' + ' '.join(n.decode() for n in found), check=False)
+    time.sleep(4)
+    out = {'decoder_was_killed': bool(found) and not set(found) & set(decoders()), 'kodi_noticed': said(DECODER) > noted}
+    stop()
+    out['kodi_lives'] = alive()
+    if out['kodi_lives']:
+        open_it()
+        wait(running, 60, 'a video after the decoder died')
+        first = seconds_in(video())
+        time.sleep(4)
+        out['plays_again'] = seconds_in(video()) > first
+        stop()
     return out
 
 
@@ -841,6 +870,13 @@ def playback(folder, result, size, clips):
         elif isinstance(done[name], dict) and said(b'stream change') > anew:
             done[name] = 'failed: Kodi opened the channel anew at the ad: %s' % done[name]
         stop()
+    if result['kodi_library'] != 'official' and isinstance(done.get('h264'), dict):
+        try:
+            result['decoder_dies'] = decoder_dies(lambda: builtins('PlayMedia(http://127.0.0.1:8099/h264.mp4)'), stop)
+        except Exception as error:
+            result['decoder_dies'] = {'the test: %s' % error: False}
+        if not alive():
+            raise Died('Kodi died with the video decoder')
     try:
         result['tv'] = play_on_tv(folder, size, server.server_port)
     except Exception as error:
@@ -891,6 +927,7 @@ def playback(folder, result, size, clips):
         result['failed'] += ['upright: ' + n for n, value in done.items() if isinstance(value, dict) and not value['sideways']]
         if not result['debrid'].get('play', {}).get('sideways', True):
             result['failed'].append('upright: debrid')
+        result['failed'] += ['the video decoder dies: not ' + n for n, value in result.get('decoder_dies', {}).items() if not value]
         result['failed'] += ['skin reload in a video: not ' + n for n, value in result.get('reload_in_video', {}).items() if not value]
         if said(SIDEWAYS_FONTS):
             result['failed'].append('the pages took the sideways fonts')
