@@ -88,10 +88,10 @@ Steps 1 to 3 below were done more simply than planned. The app runs the iPhone's
 
 **Seen in the pictures, still to fix (A2):**
 
-- Everything is about 5 % too tall: the round Accounts picture measures 150 x 158.
+- Everything is about 5 % too tall: the round Accounts picture measures 150 x 158. Kodi's window is 1080 x 2195 there and the pages were drawn 2090 tall. Changed: the pages now take their height from the phone's screen (`migration/android/bootstrap/android_screen.py`); the next pictures have to show it.
 - A wide black band at the top: Android's cut-out strip plus the iPhone's own top margin.
 - The show page opened already scrolled to the first episode, with the back arrow on top of its picture.
-- The Debrid services icon on the Settings set-up card is an empty orange square.
+- The Debrid services icon on the Settings set-up card is an empty orange square. The shared 1.1 source asks for `extras/icons/special://skin/extras/portrait/play.png` (`setup_items.py`), so the iPhone app has probably the same fault; not checked on a phone.
 
 Not compared yet: the approved boards side by side, the quality picker (board G, needs a source), and touch scrolling.
 

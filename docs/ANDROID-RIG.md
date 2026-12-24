@@ -57,6 +57,7 @@ The last two decide how the P2P engine can run on Android.
 | Android can restart Kodi's unpacking screen (`Splash`) half way. The restarted one opens Kodi at once, because the unfinished folder already exists, and Kodi dies: "Unable to load settings definitions". | 51470831812 (Android 14), 51468162770 (landscape) | `upright` lets both activities handle every configuration change. The bigger the app, the longer the unpacking, so a real APK needs this too. |
 | Android refuses to copy a file's security label onto shared storage. Kodi's Python then stops the whole copy with errno 13. | 51470831812 (Android 11) | The payload corrects one line in Kodi's `shutil.py`. |
 | The unpacked app folder is writable, unlike the iPhone's. The skin wrote generated files into it before set-up had copied it, and the copy failed its check. | 51472991379 (Android 14) | `migration/android/bootstrap/android_skin.py` copies the skin from the APK itself. |
+| Kodi's window is the screen less the camera strip (1080 x 2195 on the Pixel 5 emulator), not the iPhone's 1080 x 2090. | 51472991379 (Android 11) | `android_screen.py` gives the pages the phone's own height; they are written at first start, before Kodi loads the skin copy. |
 | Starting a program can hang under the emulator's ARM translation. | 51472991379 (Android 14) | The probe runs those two tests last, with a 20 s limit, and records `STUCK`. |
 
 ## Running it

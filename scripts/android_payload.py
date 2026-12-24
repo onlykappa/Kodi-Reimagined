@@ -19,6 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = ('addons', 'system', 'media')
 OLD, NEW = 'System.Platform.IOS', 'System.Platform.Android'
 SHUTIL = 'python3.11/lib/python3.11/shutil.py'
+# The pages follow the phone's screen shape (android_screen.py), and are written again when that shape changes.
+SCREEN = (
+    ("WIDTH,HEIGHT=1080,2090\n", "import android_screen;WIDTH,HEIGHT=1080,android_screen.height()\n"),
+    ("RES=[('1080:2090',WIDTH,HEIGHT),", "RES=[('1080:%d'%HEIGHT,WIDTH,HEIGHT),"),
+    (" skin=Path(skin);h=hashlib.sha256(REVISION.encode())\n", " skin=Path(skin);h=hashlib.sha256((REVISION+str(HEIGHT)).encode())\n"),
+)
 SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 
 
@@ -36,7 +42,14 @@ def android_copy(source, target):
     if 'migration/bundled-bootstrap/service.py' not in changed:
         raise ValueError('The shared start-up service no longer asks for iOS: check the Android copy')
     library = target / 'migration/bundled-bootstrap/resources/lib'
-    shutil.copy2(ROOT / 'migration/android/bootstrap/android_skin.py', library)
+    for name in ('android_skin.py', 'android_screen.py'):
+        shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
+    text = (library / 'portrait.py').read_text(encoding='utf-8')
+    for old, new in SCREEN:
+        if text.count(old) != 1:
+            raise ValueError('portrait.py changed: check the Android screen height (%s)' % old)
+        text = text.replace(old, new)
+    (library / 'portrait.py').write_text(text, encoding='utf-8')
     with open(library / 'bootstrap.py', 'a') as stream:
         stream.write('\nimport android_skin;android_skin.use(globals())   # added by scripts/android_payload.py\n')
     return changed

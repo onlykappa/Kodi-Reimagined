@@ -9,6 +9,7 @@ import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import threading
+import time
 import zipfile
 
 INSIDE = '/apk/assets/addons/'          # where Kodi unpacks the APK's add-ons (Splash.java: cache/apk/assets)
@@ -48,6 +49,27 @@ def digest(root, entries, destination=None, workers=4):
         return hashlib.sha256('\n'.join(pool.map(one, entries)).encode()).hexdigest()
 
 
+def say(text):
+    try:
+        import xbmc
+        xbmc.log('Kodi Android skin: ' + text, xbmc.LOGINFO)
+    except ImportError:
+        pass
+
+
+def fit(source, copy):
+    """Write the fresh copy's portrait pages for this screen before Kodi loads them: Kodi reads a skin's canvas size only when it loads it."""
+    if Path(source).name != 'skin.arctic.fuse.3':
+        return
+    import portrait
+    if portrait.HEIGHT == 2090:
+        return
+    import xbmcvfs
+    began = time.monotonic()
+    portrait.build(copy, xbmcvfs.translatePath('special://profile/'))
+    say('pages drawn %d tall in %.1f s' % (portrait.HEIGHT, time.monotonic() - began))
+
+
 def use(module):
     """Give bootstrap.py these versions; folders that are not inside the app keep its own."""
     tree_digest, copy_verified = module['tree_digest'], module['copy_verified']
@@ -58,5 +80,12 @@ def use(module):
 
     def android_copy_verified(source, destination, workers=4):
         entries = packaged(source)
-        return copy_verified(source, destination, workers) if entries is None else digest(source, entries, destination, workers)
+        if entries is None:
+            return copy_verified(source, destination, workers)
+        result = digest(source, entries, destination, workers)
+        try:
+            fit(source, destination)
+        except Exception as error:          # the pages still work, a little stretched; the next start writes them again
+            say('pages not fitted to the screen: %r' % error)
+        return result
     module['tree_digest'], module['copy_verified'] = android_tree_digest, android_copy_verified

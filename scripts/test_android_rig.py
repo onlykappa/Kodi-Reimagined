@@ -133,6 +133,7 @@ class Payload(unittest.TestCase):
             library = service.parent / 'resources/lib'
             library.mkdir(parents=True)
             (library / 'bootstrap.py').write_text('')
+            (library / 'portrait.py').write_text(''.join(old for old, _ in payload.SCREEN))
             service.write_text("if not System.Platform.IOS: '!System.Platform.IOS'")
             changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
             self.assertEqual(changed, {'migration/bundled-bootstrap/service.py': 2})
@@ -140,6 +141,21 @@ class Payload(unittest.TestCase):
             self.assertEqual((Path(home) / 'copy/migration/bundled-bootstrap/service.py').read_text(),
                              "if not System.Platform.Android: '!System.Platform.Android'")
 
+            copied = Path(home) / 'copy/migration/bundled-bootstrap/resources/lib'
+            self.assertNotIn('2090', (copied / 'portrait.py').read_text())
+            self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
+
+    def test_the_pages_follow_the_screen_shape(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('android_screen', rig.ROOT / 'migration/android/bootstrap/android_screen.py')
+        screen = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(screen)
+        self.assertEqual(screen.canvas('1080', '2195'), 2195)
+        self.assertEqual(screen.canvas(2400, 1080), 2400)      # held sideways
+        self.assertEqual(screen.canvas(1440, 3120), 2340)
+        for odd in (('', ''), (1200, 1920), (0, 0), (None, 5)):
+            self.assertEqual(screen.canvas(*odd), 2090)
+        self.assertEqual(screen.height(), 2090)                # in the build there is no Kodi
 
     def test_the_skin_is_copied_from_the_apk_not_from_the_changed_folder(self):
         import hashlib
