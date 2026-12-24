@@ -190,6 +190,21 @@ class Locks(unittest.TestCase):
             self.assertEqual(values['place']('/home/x/a.lock', here='/usr/share/kodi/file_lock.py'), '/home/x/a.lock')
 
 
+class NoStrip(unittest.TestCase):
+    def test_a_page_moves_up_into_the_arrows_row(self):
+        page = ET.fromstring('<control type="group"><control type="group"><top>36</top></control><control type="image"><top>0</top><height>190</height></control>'
+                             '<control type="label"><top>36</top><label>$INFO[Window().Property(parent)]</label></control><control type="label"><top>160</top><label>Queue</label></control>'
+                             '<control type="grouplist"><top>365</top><height>700</height></control></control>')
+        tv_ui.move_up(page, page[0])
+        self.assertEqual([n.findtext('top') for n in page], ['36', '0', '36', '40', '245'])
+        self.assertEqual((page[1].findtext('height'), page[2].findtext('visible'), page[4].findtext('height')), ('70', 'false', '820'))
+
+    def test_a_page_with_a_title_there_stays(self):
+        page = ET.fromstring('<control type="group"><control type="group"><top>36</top></control><control type="label"><top>40</top><label>Providers</label></control><control type="grouplist"><top>230</top></control></control>')
+        tv_ui.move_up(page, page[0])
+        self.assertEqual([n.findtext('top') for n in page], ['36', '40', '230'])
+
+
 class Arrows(unittest.TestCase):
     ROW = '<control type="group"><top>%d</top><visible>%s</visible><control type="button" id="%d"><width>900</width><height>80</height>%s</control></control>'
 

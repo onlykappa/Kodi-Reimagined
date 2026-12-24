@@ -282,6 +282,28 @@ def unmoved(node, parents):
     return moved
 
 
+BESIDE = ('$INFO[Window().Property(parent)]', '$INFO[Window().Property(back)]')       # the name of the page the arrow led to
+
+
+def move_up(page, arrow):
+    """Owner, DEC-AND-006: a page whose top row held only the arrow starts higher, so no empty strip is left. The name beside the arrow goes with it."""
+    rest = [n for n in page.findall('control') if n is not arrow and not (n.get('type') == 'image' and number(n, 'top') <= 0)]
+    names = [n for n in rest if (n.findtext('label') or '') in BESIDE]
+    rest = [n for n in rest if n not in names and not (n.get('type') == 'label' and not n.get('id') and not (n.findtext('label') or '').strip())]
+    by = min((number(n, 'top') for n in rest), default=0) - 40
+    if by < 60:
+        return
+    for node in names:
+        ET.SubElement(node, 'visible').text = 'false'
+    for node in page.findall('control'):       # the dark band the list scrolls under
+        if node.get('type') == 'image' and number(node, 'top') <= 0 and by < number(node, 'height') < 300:
+            node.find('height').text = '%d' % (number(node, 'height') - by)
+    for node in rest:
+        node.find('top').text = '%d' % (number(node, 'top') - by)
+        if node.find('height') is not None and node.get('type') in ('grouplist', 'list', 'panel') and number(node, 'height') > 400:
+            node.find('height').text = '%d' % (number(node, 'height') + by)
+
+
 def no_back(text):
     """Owner's rule: no Back button on the screen where the device has its own, and a remote always has one. The arrow goes, the title takes its place.
     Returns the new text, or None when the page has no arrow."""
@@ -302,6 +324,7 @@ def no_back(text):
             shift = min(float(n.findtext('left')) for n in title) - (left + 86 if left < 0 else EDGE)          # a full list counts from the middle of the page: its margin is 86 right of the arrow
             for node in title:
                 node.find('left').text = '%d' % (float(node.findtext('left')) - shift)
+        move_up(around, group)
         first = root.find('defaultcontrol')
         if first is not None and first.text == '9001':
             first.text = button.findtext('ondown') or button.findtext('onright') or first.text
