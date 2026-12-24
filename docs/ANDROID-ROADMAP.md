@@ -239,7 +239,8 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - **One of those passes was wrong:** ABC News Live on Android 11 was black with only its sound. Kodi had found no picture size; the crash fix of build 51497732155 had taken the second check away. Kodi now looks further and, if the size is still missing, opens the stream again. The rig now fails on a video without a picture. Opened 30 times from the cloud container with FFmpeg 5 MB / 5 s, the channel gave its size every time, so the fault is rare and its trigger is not proven.
 - **Channels lose 8 s before they open** (all six in this run): Kodi asks the phone's own playlist address what kind of file it is and gets no answer in time. The app now says what it is, so Kodi does not ask (`CHANNEL` in `scripts/android_payload.py`).
 - **The Android 14 `pages` job passed.** Two fixes of build 51497732155 seen working there: Live scrolls when the swipe starts on a channel card, and the Leagues page opens. Not confirmed on 11 and 16, whose `pages` jobs died at the start.
-- **Open:** Android keeps the app out of the camera strip (136 to 145 of 2340 pixels), upright and sideways. The iPhone's pages also stop below it, but iOS shows its clock there. The owner chooses: artwork up to the edge, or Android's clock and battery. On Android 11 the system's buttons lay over the tab bar right after a video.
+- **The black strip at the top stays** (DEC-AND-007): Android keeps the app out of the camera area (136 to 145 of 2340 pixels), and the owner's iPhone has the same plain strip.
+- **Open:** on Android 11 the system's buttons lay over the tab bar right after a video.
 
 ### A6. Matching the iPhone app, and release
 

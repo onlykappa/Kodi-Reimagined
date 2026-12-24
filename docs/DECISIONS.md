@@ -988,3 +988,8 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Not moved:** pages with a button or a title in that row (Live, Sports, Accounts, Notifications...), as said to the owner. Favourites has its Edit button there once it holds something, so only the empty page moves.
 - **The name beside the arrow** (where it led, on the settings categories and the Favourites manager) goes with the arrow.
 - iPhone and Windows are unchanged. If a page is rebuilt differently, the Android build stops and names it.
+
+## DEC-AND-007: The black strip at the top stays on Android, as on the iPhone (owner, 2026-12-24)
+
+- **Asked:** the pages start below the camera and leave a black strip. A, artwork up to the edge; or B, Android's clock and battery in the strip, "like the iPhone". **Owner:** first "B just ensure it fits properly", then, with a screenshot of the iPhone: "wait iphone has black strip so keep black strip ig lol it doesnt show battery and clock".
+- **The option was described wrongly:** the iPhone app hides the clock and battery; its strip is plain black. Nothing was built.
