@@ -95,7 +95,17 @@ Steps 1 to 3 below were done more simply than planned. The app runs the iPhone's
 - The show page opened already scrolled to the first episode, with the back arrow on top of its picture.
 - The Debrid services icon on the Settings set-up card is an empty orange square. The shared 1.1 source asks for `extras/icons/special://skin/extras/portrait/play.png` (`setup_items.py`), so the iPhone app has probably the same fault; not checked on a phone.
 
-Not compared yet: the approved boards side by side, the quality picker (board G, needs a source), and touch scrolling.
+**Android 14 (same run, arm64):** set-up finished in 185 s, all 13 pages opened, Back and the link worked, nothing froze. Movies, TV and the show page were photographed while their first lists were still loading, so the show page there is not proven.
+
+**What the iPhone's own Kodi changes do that official Android Kodi does not** (read in `kodi-21.3-portrait.patch`; what a finger does on Android is measured in the next run):
+
+- The show page: header and episodes move as one, and focus on an episode does not push the header off the screen. This is why the page opened scrolled down.
+- Rows of posters: a drag up or down that starts on a poster is handed to the page. Without it the page may not move.
+- Long pages keep gliding after the finger lifts, and half-visible rows take taps.
+
+If the pictures confirm it, the choice is between building Kodi for Android from source with these shared parts of the patch, and working around them in the skin. The show page and the poster rows cannot be redrawn (DEC-AND-001), which speaks for building from source.
+
+Not compared yet: the approved boards side by side, and the quality picker (board G, needs a source).
 
 1. **Payload for the rig.** Install the pinned skin (Arctic Fuse 3 and its dependencies) and the 1.1 add-ons on the emulator, taken from the same pinned public sources the Windows payload uses (`scripts/windows_payload.py`, `build_import_review`). Leave out the Apple-only add-ons.
 2. **Android start-up adapter.** Add `migration/android/service.kodi.android.bootstrap`, the counterpart of `migration/windows/service.kodi.windows.bootstrap`. It runs the same set-up the iPhone runs (generate, navigation upgrade, `portrait.run_service`) with the native UI off.

@@ -47,6 +47,7 @@ The last two decide how the P2P engine can run on Android.
 2. **Test APK.** `android_rig.py pages ABI --assets NEW_DIR/assets` puts those files in a portrait copy with the throwaway key and adds the rig's probe add-on.
 3. **First start.** It follows the app's own first-run set-up with a picture every 15 s, and stops with the reason if set-up reports a failure.
 4. **Pages.** It opens each page in `PAGES`, takes `page-<name>.png`, presses Android's Back key and records whether Home came back (`home after Back`; if not, `back-<name>.png` shows what did).
+   On the pages in `SWIPES` it first drags a finger across the screen and photographs what moved (`swipe-<page>-<name>.png`).
 5. **Links.** It opens a web address the way the sign-in pages do and records which app came to the front (`link_opened_in`), then returns to the app.
 
 `result.json` also lists the distinct errors in Kodi's log.

@@ -269,7 +269,7 @@ PAGES = [
     ('home', ['ActivateWindow(home)'], 25),
     ('movies', ['SetProperty(Portrait.Tab,movies,home)'], 15),
     ('tv', ['SetProperty(Portrait.Tab,tv,home)'], 15),
-    ('show', ['ActivateWindow(videos,%s?info=seasons&tmdb_type=tv&tmdb_id=1396,return)' % HELPER], 25),
+    ('show', ['ActivateWindow(videos,%s?info=seasons&tmdb_type=tv&tmdb_id=1396,return)' % HELPER], 60),
     ('library', ['ClearProperty(Portrait.Tab,home)', 'ActivateWindow(home)', 'ReplaceWindow(1103)'], 12),
     ('search', ['ReplaceWindow(1105)'], 12),
     ('settings', ['ActivateWindow(settings)'], 12),
@@ -280,6 +280,25 @@ PAGES = [
     ('sports-leagues', ['RunScript(%s,sports_leagues)' % BOOT], 20),
     ('live', ['RunScript(%s,live)' % BOOT], 20),
 ]
+
+
+# A finger's drag on a page: name, x and y from, x and y to, as parts of the screen. The iPhone's Kodi has its own touch scrolling
+# (kodi-21.3-portrait.patch); the official Android Kodi has not, so each drag is photographed.
+SWIPES = {
+    'home': [('row', .75, .80, .20, .80), ('page', .50, .80, .50, .35)],       # both start on a poster
+    'show': [('down', .50, .40, .50, .80), ('up', .50, .80, .50, .35)],
+    'settings': [('page', .50, .80, .50, .35)],
+    'sports': [('page', .50, .80, .50, .35)],
+    'live': [('row', .75, .60, .20, .60), ('page', .50, .60, .50, .25)],
+}
+
+
+def swipe(folder, page, size):
+    for name, x1, y1, x2, y2 in SWIPES.get(page, []):
+        points = [str(round(part * side)) for part, side in zip((x1, y1, x2, y2), size * 2)]
+        adb('shell', 'input', 'swipe', *points, '500')
+        time.sleep(4)
+        shot(folder, 'swipe-%s-%s.png' % (page, name))
 
 
 def builtins(*commands):
@@ -356,6 +375,11 @@ def pages(abi, assets):
             rpc('Input.Back')
             time.sleep(4)
         shot(folder, 'after-back.png')
+        began = time.monotonic()           # the first lists take minutes under ARM translation (run 51476101445: Movies and TV photographed half loaded)
+        while b'copies made or refreshed' not in log() and time.monotonic() - began < 300:
+            time.sleep(10)
+        result['first_lists_seconds'] = round(time.monotonic() - began, 1)
+        size = tuple(int(n) for n in re.findall(rb'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
         for name, commands, seconds in PAGES:
             try:
                 builtins('Dialog.Close(all,true)', *commands)
@@ -363,6 +387,7 @@ def pages(abi, assets):
                 shot(folder, 'page-%s.png' % name)
                 labels = rpc('XBMC.GetInfoLabels', {'labels': ['System.CurrentWindow', 'Window.Property(xmlfile)']})
                 result['pages'][name] = labels
+                swipe(folder, name, size)
                 if not on_home():          # leave with Android's own Back key; never from Home, which leaves the app
                     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
                     time.sleep(4)
