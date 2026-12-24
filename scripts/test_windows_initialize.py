@@ -77,10 +77,10 @@ class ExitGuard(unittest.TestCase):
         self.assertEqual(threads, ['kodi-windows-exit-guard'])      # Kodi calls onNotification only in the thread that made the Monitor (beta 3's log: the notice never came)
         return calls
 
-    def test_it_ends_kodi_on_the_quit_notice_and_on_the_abort(self):
+    def test_it_ends_kodi_on_the_quit_notice_and_never_on_an_abort_alone(self):
         self.assertEqual(self.watch(notice='{"exitcode":0}'), [(False, False)])
         self.assertEqual(self.watch(notice='{"exitcode":0}', film=True), [(False, True)])
-        self.assertEqual(self.watch(abort_after=2), [(False, False)])
+        self.assertEqual(self.watch(abort_after=2), [])      # Kodi stopping only this service sends no notice: Kodi stays open
 
     def test_a_restart_opens_kodi_again_and_a_power_off_is_left_to_windows(self):
         self.assertEqual(self.watch(notice='{"exitcode":65}'), [(True, False)])
