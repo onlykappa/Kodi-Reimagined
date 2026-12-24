@@ -97,15 +97,16 @@ def upright(manifest):
 
 
 def portrait(abi, assets=None):
-    """The official APK turned upright. With assets (android_payload.py), those folders replace the APK's own of the same name, and the
-    rig's probe add-on is added and registered. Throwaway key: a test copy, never a release."""
+    """The official APK turned upright. With assets (android_payload.py), its addons, system and media replace the APK's own
+    folders, any other file in it replaces that one file, and the rig's probe add-on is added and registered. Throwaway key: a test copy, never a release."""
     source, raw, target = fetch(abi), HOME / 'raw.apk', HOME / ('portrait-%s.apk' % abi)
-    replaced = tuple('assets/%s/' % folder.name for folder in Path(assets).iterdir()) if assets else ()
+    files = {'assets/' + p.relative_to(assets).as_posix(): p for p in sorted(Path(assets).rglob('*')) if p.is_file()} if assets else {}
+    replaced = tuple('assets/%s/' % name for name in ('addons', 'system', 'media')) if assets else ()
     with zipfile.ZipFile(source) as old, zipfile.ZipFile(raw, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as new:
         for item in old.infolist():
             if item.filename.startswith('META-INF/') and item.filename.endswith(('.SF', '.RSA', '.MF')):
                 continue
-            if replaced and item.filename.startswith(replaced):
+            if item.filename in files or replaced and item.filename.startswith(replaced):
                 continue
             data = old.read(item)
             if item.filename == 'AndroidManifest.xml':
@@ -114,10 +115,8 @@ def portrait(abi, assets=None):
                     raise SystemExit('Expected 2 landscape activities, found %d' % changed)
             new.writestr(item, data)
         if assets:
-            for path in sorted(Path(assets).rglob('*')):
-                if path.is_file():
-                    name, data = 'assets/' + path.relative_to(assets).as_posix(), path.read_bytes()
-                    new.writestr(name, with_probe(data) if name == MANIFEST else data)
+            for name, path in files.items():
+                new.writestr(name, with_probe(path.read_bytes()) if name == MANIFEST else path.read_bytes())
             for path in sorted((ROOT / 'migration/android/probe').iterdir()):
                 if path.is_file():
                     new.write(path, 'assets/addons/%s/%s' % (PROBE, path.name))
@@ -335,8 +334,10 @@ def pages(abi, assets):
             shots += 1
             if adb('shell', 'cat', ready, check=False).strip():
                 break
-            if b'Kodi iOS setup failed' in log():
-                raise RuntimeError('first-run set-up failed (kodi.log)')
+            failed = [line for line in log().splitlines() if b'"component":"startup"' in line and b'"event":"failure"' in line]
+            if failed:
+                found = re.search(rb'"message":"([^"]*)"', failed[-1])
+                raise RuntimeError('first-run set-up failed: %s' % (found[1].decode(errors='replace') if found else 'see kodi.log'))
             time.sleep(15)
         else:
             raise RuntimeError('first-run set-up did not finish')

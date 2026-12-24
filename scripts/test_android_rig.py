@@ -101,10 +101,11 @@ class Pages(unittest.TestCase):
             home = Path(home)
             source, assets = home / 'official.apk', home / 'assets'
             with zipfile.ZipFile(source, 'w') as z:
-                for name in ('AndroidManifest.xml', 'assets/addons/old/addon.xml', 'assets/system/addon-manifest.xml', 'assets/python3.11/os.py',
+                for name in ('AndroidManifest.xml', 'assets/addons/old/addon.xml', 'assets/system/addon-manifest.xml', 'assets/python3.11/os.py', 'assets/python3.11/shutil.py',
                              'lib/x86/libkodi.so', 'META-INF/CERT.RSA'):
                     z.writestr(name, 'old')
-            for name, text in (('addons/new/addon.xml', 'new'), ('system/addon-manifest.xml', '<addons><addon>new</addon></addons>')):
+            for name, text in (('addons/new/addon.xml', 'new'), ('system/addon-manifest.xml', '<addons><addon>new</addon></addons>'),
+                               ('python3.11/shutil.py', 'fixed')):
                 (assets / name).parent.mkdir(parents=True, exist_ok=True)
                 (assets / name).write_text(text)
             with mock.patch.object(rig, 'HOME', home), mock.patch.object(rig, 'fetch', lambda abi: source), \
@@ -114,7 +115,9 @@ class Pages(unittest.TestCase):
             with zipfile.ZipFile(home / 'raw.apk') as z:
                 self.assertEqual(sorted(z.namelist()), sorted([
                     'AndroidManifest.xml', 'assets/addons/new/addon.xml', 'assets/addons/script.kodi.android.probe/addon.xml',
-                    'assets/addons/script.kodi.android.probe/probe.py', 'assets/python3.11/os.py', 'assets/system/addon-manifest.xml', 'lib/x86/libkodi.so']))
+                    'assets/addons/script.kodi.android.probe/probe.py', 'assets/python3.11/os.py', 'assets/python3.11/shutil.py',
+                    'assets/system/addon-manifest.xml', 'lib/x86/libkodi.so']))
+                self.assertEqual(z.read('assets/python3.11/shutil.py'), b'fixed')
                 self.assertIn(b'<addon>script.kodi.android.probe</addon></addons>', z.read(rig.MANIFEST))
 
     def test_log_problems_are_counted_without_changing_numbers(self):
@@ -133,6 +136,23 @@ class Payload(unittest.TestCase):
             self.assertIn('System.Platform.IOS', service.read_text())
             self.assertEqual((Path(home) / 'copy/migration/bundled-bootstrap/service.py').read_text(),
                              "if not System.Platform.Android: '!System.Platform.Android'")
+
+
+    def test_a_refused_label_does_not_stop_a_file_copy(self):
+        import inspect
+        import os
+        import shutil
+        text = inspect.getsource(shutil).encode().replace(b'errno.EACCES', b'errno.EPERM')       # newer Pythons already have it
+        old = b'errno.EPERM, errno.ENOTSUP, errno.ENODATA,\n'
+        if text.count(old) != 1:
+            self.skipTest('this Python words the check differently')
+        module = {'__name__': 'copy_fix'}
+        exec(payload.forgiving_copies(text), module)
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(os, 'listxattr', lambda *a, **k: ['security.selinux']), \
+                mock.patch.object(os, 'getxattr', lambda *a, **k: b'x'), mock.patch.object(os, 'setxattr', side_effect=PermissionError(13, 'refused')):
+            (Path(home) / 'a').write_text('kept')
+            module['copy2'](home + '/a', home + '/b')
+            self.assertEqual((Path(home) / 'b').read_text(), 'kept')
 
 
 class Foundation(unittest.TestCase):

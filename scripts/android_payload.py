@@ -3,7 +3,8 @@
   android_payload.py --source BASE --apk OFFICIAL.apk --output NEW_DIR
 
 BASE is a checkout of the base commit in migration/android/foundation.json. It is copied, and only the copy is changed, so the
-iPhone sources stay as they are. NEW_DIR/assets then holds the addons, system and media folders that replace the APK's own.
+iPhone sources stay as they are. NEW_DIR/assets then holds the addons, system and media folders that replace the APK's own,
+and one corrected file of Kodi's Python.
 android_rig.py puts them in a test APK. No accounts, no personal profile, no iOS native files. Guide: docs/ANDROID-RIG.md.
 """
 import argparse
@@ -17,6 +18,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = ('addons', 'system', 'media')
 OLD, NEW = 'System.Platform.IOS', 'System.Platform.Android'
+SHUTIL = 'python3.11/lib/python3.11/shutil.py'
 SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 
 
@@ -34,6 +36,15 @@ def android_copy(source, target):
     if 'migration/bundled-bootstrap/service.py' not in changed:
         raise ValueError('The shared start-up service no longer asks for iOS: check the Android copy')
     return changed
+
+
+def forgiving_copies(text):
+    """Kodi's own Python stops a file copy when Android refuses to copy the security label onto shared storage (errno 13, rig run
+    51470831812, first-run skin copy). Refused labels are skipped, as Python already does for 'not permitted' and 'not supported'."""
+    old = b'errno.EPERM, errno.ENOTSUP, errno.ENODATA,\n'
+    if text.count(old) != 1:
+        raise ValueError("Kodi's shutil.py changed: check the Android copy fix")
+    return text.replace(old, old.replace(b'errno.EPERM,', b'errno.EPERM, errno.EACCES,'))
 
 
 def foundation(apk, app):
@@ -76,6 +87,10 @@ def build(source, apk, output):
     assets.mkdir()
     for folder in FOLDERS:
         shutil.move(str(app / folder), str(assets / folder))
+    with zipfile.ZipFile(apk) as archive:
+        target = assets / SHUTIL
+        target.parent.mkdir(parents=True)
+        target.write_bytes(forgiving_copies(archive.read('assets/' + SHUTIL)))
     native = [p.relative_to(assets).as_posix() for p in assets.rglob('*') if p.suffix in ('.dylib', '.framework')]
     if native:
         raise ValueError('iOS native files in the Android payload: %s' % native[:5])
