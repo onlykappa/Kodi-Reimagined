@@ -960,6 +960,8 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 
 ## DEC-AND-003: No on-screen back arrows on Android (owner, 2026-12-23)
 
+**Superseded by DEC-AND-010 (2026-12-24).**
+
 - **Owner:** "back buttons can be removed on the pages and stuff like that due to android having a back button".
 - **What it means:** the iPhone pages stay as they are (DEC-AND-001), minus the back arrow at the top left, because Android's own Back does that job. The iPhone and Windows apps keep theirs.
 - **Order:** an arrow goes only after Android's Back is shown to do the same thing on that page. Until then the arrow stays, so nobody is stuck.
@@ -977,11 +979,13 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 
 - **Owner:** "we also need to ensure all videos play horizontally:)) and back buttons can be removed from ui pages since there already is one on and".
 - **Video:** the screen turns when a video starts and turns back when it ends, on its own, as on the iPhone. Our own Kodi library asks Android for it (`migration/android/kodi/patch_source.py`); the official one cannot. Either side of the phone may be up.
-- **Arrows:** gone from every page (this carries out DEC-AND-003). Read in the 1.1 source: every page answers the Back key with what its arrow does. The Android rig presses Back on 10 main pages and 21 behind them.
+- **Arrows (superseded by DEC-AND-010):** gone from every page (this carries out DEC-AND-003). Read in the 1.1 source: every page answers the Back key with what its arrow does. The Android rig presses Back on 10 main pages and 21 behind them.
 - **The player keeps its arrow** for now: it is a player control, not a page's.
 - **Back during a video** stops it, as the player's arrow does. Before, it left the picture and the video played on behind Home (rig run 51481708471).
 
 ## DEC-AND-006: On Android, pages move up into the place the back arrow left (owner, 2026-12-24)
+
+**Superseded by DEC-AND-010 (2026-12-24).**
 
 - **Asked:** some pages have an empty strip at the top where the arrow was: move them up, or leave them? **Owner:** "uh jusy fill it yes move pages up:)".
 - **Moved:** the 21 pages where only the arrow stood in that row (list and distances: `UP` in `migration/android/bootstrap/android_top.py`). The large title goes to the arrow's height, the same as the Library tab's title; the rest follows by the same amount. Nothing else on the pages changes.
@@ -1005,3 +1009,10 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Owner:** offered a temporary download on the public repository: "No, Id want it to be a private build would that be doable for a beta?" Offered a private repository for the builds: "Yeah sure thats a great idea".
 - **Decision:** test apps are made in and downloaded from the private repository `onlykappa/kodi-reimagined-builds`, never as an artifact or release of the public one. The code stays here. The signing key is a secret of the private repository, never in Git.
 - Making an app still needs the owner's go-ahead (AGENTS.md).
+
+## DEC-AND-010: The pages' back arrows return on Android (owner, 2026-12-24)
+
+- **Owner, after using Test build 5 on a phone:** "we do need back buttons back it seems as thr on screen one doesnt stay up all the time so bring those back".
+- **Why:** while the app fills the screen, Android's own Back button is hidden until it is swiped in.
+- **What it means:** every page draws the arrow it has on the iPhone, in the same place, and the pages stand where the iPhone's do. This replaces DEC-AND-003, the arrows part of DEC-AND-005, and DEC-AND-006. Android's own Back keeps working beside the arrows.
+- **Kept from before:** the settings pages open on their arrow, so their title is not scrolled off (`AT_TOP` in `android_top.py`).

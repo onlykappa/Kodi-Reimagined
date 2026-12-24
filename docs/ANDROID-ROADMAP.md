@@ -140,7 +140,7 @@ Not compared yet: the approved boards side by side, and the quality picker (boar
 **Evidence: host tests and rig.**
 
 - **Wording (written; no page with these words photographed yet).** The Android copy says "this phone" and "your browser" where the iPhone says "this iPhone" and "Safari" (`WORDS` in `android_payload.py`). The name "Kodi iOS Reimagined" is still to change. The start-up check for new iPhone builds is off.
-- **Back (DEC-AND-003).** Android's Back replaces the pages' own back arrows.
+- **Back (DEC-AND-010).** The pages keep the iPhone's back arrows, and Android's own Back works too. The points below are from the time the arrows were removed (DEC-AND-003, superseded).
   - The portrait pages draw the arrow with one helper, `portrait.nav_button` with `chevron-left.png` (about 34 places, including `pages.back_header`). The adapter can hide them in one place, on Android only.
   - First prove Back on the rig (done for the 10 pages of the `pages` run on Android 11, run 51476101445; not yet for the pages behind them): send Android's Back key on every page and compare it with the arrow. Some arrows do more than close the page: Library closes only when no filter is on, the file browser presses its own Cancel, and several Sports, queue and upscale pages handle the arrow in Python.
   - Then check what is left behind: the empty space at the top left, titles that sit to the right of the arrow, and focus, since page lists point "up" to the arrow's control.
@@ -154,7 +154,7 @@ Not compared yet: the approved boards side by side, and the quality picker (boar
 **Back arrows removed (DEC-AND-003), run 51486743403, Android 11 and 14:** Back left all 31 pages. The run says "failed" for one, the channel chooser behind Live > Edit: there Back goes to the Live page first, as its arrow did, and the rig did not expect that. Seen in the pictures:
 
 - The titles of Skin Settings, Player and System were scrolled off. First diagnosis (the hidden arrow lost the selection) was **wrong**: with the arrow kept beside the screen the titles were still off (run 51490182240). Cause: these pages open with the first row of their card selected before the rows are filled, and Kodi scrolls until the end of the whole card (1,960 tall) is in view, 100 units on this screen. Fix: they open on the arrow beside the screen (`AT_TOP` in `android_top.py`). The code is shared, so the iPhone may do the same; not checked. Retest: next `pages` run after 51493682735.
-- An empty strip was left at the top of pages where only the arrow stood. **Decided (owner):** move them up (DEC-AND-006, `android_top.py`). Pictures: next `pages` run.
+- An empty strip was left at the top of pages where only the arrow stood. **Decided (owner):** move them up (DEC-AND-006, `android_top.py`). Undone when the arrows returned (DEC-AND-010).
 - Premiumize cloud says "Signed in" with no account, and two texts overlap in its "Where downloads go" row. Shared 1.1 page, so probably the iPhone too; not checked.
 
 ### A3. First installable test APK
@@ -313,7 +313,7 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 
 **Test build 4 (2026-12-24):** the owner's first private test app, made in `onlykappa/kodi-reimagined-builds` from commit 94ed435, after the owner's go-ahead for that one build. It has AND-9 and AND-10. The owner's phone results are pending.
 
-**Test build 5 (2026-12-24):** the owner's second private test app, from commit db5986d, after the owner's go-ahead for that one build. Compared file by file with Test build 4: only the Kodi library (AND-9 and AND-10 repaired), the build stamp and the signature's own files differ; same signing key and same version. **First phone result (owner, 2026-12-24):** it starts and its first set-up runs, "so far so good"; the loader sat at 0 % for a while first (AND-12). Videos, channels, debrid and Play on TV on the phone are pending.
+**Test build 5 (2026-12-24):** the owner's second private test app, from commit db5986d, after the owner's go-ahead for that one build. Compared file by file with Test build 4: only the Kodi library (AND-9 and AND-10 repaired), the build stamp and the signature's own files differ; same signing key and same version. **First phone result (owner, 2026-12-24):** it starts and its first set-up runs, "so far so good"; the loader sat at 0 % for a while first (AND-12). It reached Home and a Stranger Things episode played, sideways. Reported: the arrows must return (DEC-AND-010), black for about 15 s after tapping a show (AND-13), videos do not fill the screen (AND-14), Google Drive is not set up in the build (AND-15). Channels and Play on TV on the phone are pending.
 
 **AND-9 and AND-10 repaired (2026-12-24, Kodi build 51641376182; rig evidence).**
 
