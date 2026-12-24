@@ -108,6 +108,14 @@ def fill(text):
     return (ET.tostring(root, encoding='unicode') if changed else None), [[int(n.get('id')), places[n][4]] for n in starts] + [[int(i), 'false'] for i in hidden]
 
 
+def shown_tab(condition):
+    """1.1 keeps Home's other two tabs drawn out of sight ("warm") so that they open fast. Only the tab that is shown counts here."""
+    condition = condition.replace('!String.IsEmpty(Window(Home).Property(Portrait.Warm))', 'false')
+    if 'Portrait.Warm' in condition:
+        raise RuntimeError('Home keeps its tabs drawn in a way this does not know: %s' % condition)
+    return condition
+
+
 def pages(addons):
     skin, starts = addons / 'skin.arctic.fuse.3/1080i', {}
     for path in sorted(skin.glob('IOS*.xml')):
@@ -119,6 +127,7 @@ def pages(addons):
     # Home's rows come in late. Its unseen lists (behind the big picture) and its unseen first stop are never where a person should be.
     _, first = fill((skin / 'Home.xml').read_text(encoding='utf-8'))
     unseen = {4000, 14000, 24000, 9097, 900, 901, 902}
+    first = [(ident, shown_tab(condition)) for ident, condition in first]
     starts['Home.xml'] = [[ident, condition] for ident, condition in first if ident not in unseen] + [[ident, 'false'] for ident in sorted(unseen)]
     (addons / 'service.kodi.ios.bootstrap/tv_focus.json').write_text(json.dumps(starts), encoding='utf-8')
     return len(starts)

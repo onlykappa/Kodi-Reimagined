@@ -328,6 +328,12 @@ class Arrows(unittest.TestCase):
         self.assertIsNone(tv_focus.lost('2', places, lambda c: c == '[b]'))
         self.assertIsNone(tv_focus.lost('77', places, lambda c: False))         # not one of ours: Kodi's own business
 
+    def test_a_tab_kept_ready_out_of_sight_does_not_count_as_shown(self):
+        warm = '!String.IsEmpty(Window(Home).Property(Portrait.Warm))'
+        self.assertEqual(arrows.shown_tab('[tab | [%s + other]] + [%s]' % (warm, warm)), '[tab | [false + other]] + [false]')
+        with self.assertRaises(RuntimeError):
+            arrows.shown_tab('String.IsEqual(Window(Home).Property(Portrait.Warm),1)')
+
 
 class LongLists(unittest.TestCase):
     def test_a_list_grows_only_near_its_end(self):

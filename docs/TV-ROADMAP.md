@@ -156,6 +156,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Desktop Kodi crashed about every second start on a fresh profile, with and without the TV changes | In Kodi's clean-up after a script, with this computer's Python 3.13. Android's Kodi has 3.11. The rig was rebuilt with 3.11 and has not crashed since |
 | 2026-12-24 | Back from a title sometimes chose the first poster of the row, not the one you left. My earlier note that this was fixed was too hopeful | The watcher did not know Home, and remembered only the row, not the place in it. It now knows both; tests added; seen working in the desktop rig |
 | 2026-12-24 | While building the menu: Up and Down did nothing in it, Live's scroll bar ran through "Edit", and a title of three lines ran into the next heading | Kodi does not find the next item for groups in a list; the bar was moved twice; the row was too low. All fixed in `menu.py` |
+| 2026-12-24 | Commit 90aacdcd: on the TV page the selection could land on Movies' Play button, which is out of sight. The walker found it, after the push | 1.1 keeps the other tabs drawn out of sight so that they open fast, and my watcher counted those as on the screen. Only the shown tab counts now; test added |
 
 ## Sources
 
