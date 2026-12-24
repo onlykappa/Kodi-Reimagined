@@ -20,6 +20,19 @@ GRACE = 4                    # seconds the rows get behind the screen before it 
 ROWS_LIMIT, ART_LIMIT = 45, 20     # an offline start must not keep the first-run page waiting for minutes
 
 
+def wanted(xbmc, lists):
+    """The listing cache's lists without Trakt's two "For You" ones while Trakt is not signed in: until then both only fail and log an error."""
+    try:
+        import setup_state
+        import trakt_rows
+        import xbmcaddon
+        if not setup_state.trakt_state(xbmc, xbmcaddon)[0]:
+            return [(key, path) for key, path in lists if not trakt_rows.needs_trakt({'path': path})]
+    except Exception:
+        pass
+    return lists
+
+
 def _quit_guard():
     """quit_guard.py beside this file (also when this module is loaded by its path, as the host tests do)."""
     try:
@@ -678,8 +691,8 @@ def run_listing_cache(xbmc, xbmcgui, monitor, root, profile, log):
         portrait.listing_cache(
             after=warm, cache=cache, store=copies, flags=flags, log=lambda text: log('Kodi Windows listing cache: ' + text),
             seed=lambda current: cache.seed(current, copies, flags, with_unaired(cache.load_seeds(str(watch)))),
-            lists=lambda: cache.targets(*portrait.cache_lists(profile, lambda s: xbmc.getInfoLabel(portrait.spotlight_path(s)),
-                                                              lambda tab: xbmc.getInfoLabel(portrait.page_of(tab)))),
+            lists=lambda: wanted(xbmc, cache.targets(*portrait.cache_lists(profile, lambda s: xbmc.getInfoLabel(portrait.spotlight_path(s)),
+                                                                     lambda tab: xbmc.getInfoLabel(portrait.page_of(tab))))),
             fetch=portrait.bounded(fetch), wait=monitor.waitForAbort,
             busy=lambda: xbmc.getSkinDir() != FUSE or xbmc.getCondVisibility('Player.HasVideo'),
             quick=lambda: state['quick'], first=first)
