@@ -266,6 +266,26 @@ def picture(path, folder, into):
     return ''
 
 
+def tidy(addons):
+    """Folders a quit or a power cut left beside the add-ons folder. An add-on whose only copy is in one is moved back first; a folder that cannot be dealt with
+    is left alone."""
+    home = os.path.dirname(os.path.normpath(addons))
+    for left in glob.glob(os.path.join(home, 'kr-install-*')) + glob.glob(os.path.join(home, 'kr-old-*')):
+        inside = os.path.join(left, 'old') if os.path.basename(left).startswith('kr-install-') else left
+        try:
+            if inside == left:
+                for folder in os.listdir(left):      # the spare copy: needed only when the add-on itself is gone
+                    if not os.path.isdir(os.path.join(addons, folder)):
+                        os.rename(os.path.join(left, folder), os.path.join(addons, folder))
+            elif os.path.isdir(inside):
+                ident = why.parsed(open(os.path.join(inside, 'addon.xml'), 'rb').read(why.XML_LIMIT)).get('id')
+                if ident and not os.path.isdir(os.path.join(addons, ident)):
+                    os.rename(inside, os.path.join(addons, ident))
+        except (OSError, AttributeError):
+            continue
+        shutil.rmtree(left, ignore_errors=True)
+
+
 def keeping_the_old(addons, folder, install, log, rmtree=shutil.rmtree, copytree=shutil.copytree):
     """Run install() for a zip, so that a failure or Stop leaves the add-ons folder as it was: a new add-on's folder goes, an installed one is put back from a copy
     made first. When it cannot be put back the copy stays on disk, its path is logged and the answer is (KEPT, '')."""
@@ -447,6 +467,7 @@ class Kodi:
 
 
 def run(xbmc, xbmcgui, xbmcvfs, xbmcaddon, shared, path):
+    tidy(xbmcvfs.translatePath('special://home/addons/'))
     env = Kodi(xbmc, xbmcgui, xbmcvfs, xbmcaddon, shared)
     try:
         return flow(env, path, shared.zip_install.inspect)

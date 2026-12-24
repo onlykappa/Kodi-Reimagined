@@ -273,6 +273,21 @@ class FullDisk(unittest.TestCase):
         self.assertEqual(env.shown, ['a did not update'])
 
 
+class Leftovers(unittest.TestCase):
+    def test_tidied_and_the_only_copy_brought_back(self):
+        with tempfile.TemporaryDirectory() as root:
+            addons = os.path.join(root, 'addons')
+            os.makedirs(os.path.join(addons, 'kept.one'))
+            os.makedirs(os.path.join(root, 'kr-install-a', 'new'))
+            os.makedirs(os.path.join(root, 'kr-install-b', 'old'))
+            Path(root, 'kr-install-b', 'old', 'addon.xml').write_text('<addon id="lost.one"/>')
+            os.makedirs(os.path.join(root, 'kr-old-c', 'gone.one'))
+            os.makedirs(os.path.join(root, 'kr-old-d', 'kept.one'))
+            helper.tidy(addons)
+            self.assertEqual(sorted(os.listdir(addons)), ['gone.one', 'kept.one', 'lost.one'])
+            self.assertEqual(os.listdir(root), ['addons'])
+
+
 class Picture(unittest.TestCase):
     def test_the_add_ons_own_icon(self):
         with tempfile.TemporaryDirectory() as folder:
