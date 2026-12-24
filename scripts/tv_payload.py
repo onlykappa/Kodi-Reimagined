@@ -63,6 +63,14 @@ PROFILE = """    try:
 # An Apple TV never lets an app write in its own folder. The files the skin makes for itself are ready there (tv_apple.py); waiting for new ones took a minute.
 BUILT = "        if done:return False\n        shared = Path(root) / 'addons/service.kodi.ios.bootstrap'\n"
 CLOSED = "        if not os.access(str(skin / '1080i'), os.W_OK):\n            log('Kodi TV: the skin is ready-made in this app')\n            return False\n"
+# After the first-run page 1.1 opens Home while its own sheet is still on top, and Kodi refuses that. Elsewhere a skin reload brought Home later; on an Apple TV nothing did.
+SHOWN = "            startup_loader.finish(screen, log)\n        except Exception:pass\n"
+HOME = """            startup_loader.finish(screen, log)
+            for _ in range(80):              # Kodi TV: until Home is really there
+                if xbmc.getCondVisibility('Window.IsVisible(home)') or monitor.waitForAbort(.25):break
+                if not xbmc.getCondVisibility('System.HasActiveModalDialog'):xbmc.executebuiltin('ReplaceWindow(Home)')
+        except Exception:pass
+"""
 # What a new profile starts with. A PC gets these from portable_data; Android gives the app an empty profile, so they are Kodi's own defaults here.
 DEFAULTS = {'lookandfeel.skin': ('skin.estuary', 'skin.arctic.fuse.3'), 'general.addonupdates': ('0', '1'),
             'filelists.showparentdiritems': ('true', 'false')}      # Back is on the remote; its hidden ".." left a hole where the first poster belongs
@@ -165,6 +173,7 @@ def tv_copy(source, target):
     service = target / 'migration/windows/service.kodi.windows.bootstrap/service.py'
     text = once(service.read_text(encoding='utf-8'), GATE, '', 'service.py')
     text = once(text, STARTS, STARTS + PROFILE, 'service.py')
+    text = once(text, SHOWN, HOME, 'service.py')
     service.write_text(once(text, BUILT, BUILT + CLOSED, 'service.py'), encoding='utf-8', newline='')
     for path in sorted((ROOT / 'migration/tv/service').glob('*.py')):
         shutil.copy2(path, service.parent)
