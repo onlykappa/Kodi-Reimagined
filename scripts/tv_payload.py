@@ -1,0 +1,185 @@
+"""The Version 1.1 app for a TV: its wide-screen pages (the ones the Windows edition uses) on any Kodi 21.3, driven by a remote.
+
+  tv_payload.py --source BASE --core DIR|OFFICIAL.apk --output NEW_DIR
+
+BASE is a checkout of the base commit in migration/android/foundation.json. It is copied and only the copy is changed, so the phone and
+Windows sources stay as they are. --core is Kodi's own `addons`, `system` and `media` (a folder, or the official Android APK).
+NEW_DIR/app then holds the complete app: Kodi's folders with ours in them, and portable_data (the settings of a new profile).
+
+Not included: accounts, AirPlay, Elementum and the P2P search add-ons (P2P is "in development" outside Windows, DEC-AND-002), and the
+fallback providers. Guide: docs/TV-ROADMAP.md.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = json.loads((ROOT / 'migration/android/foundation.json').read_text())
+FOLDERS = ('addons', 'system', 'media')
+# The shared code asks "is this Windows?" for two different things: "is this the wide page?" (yes on a TV) and "is this the Windows system?" (no).
+# These files, and only these, mean the system: file locks, Windows notices, colour tables, download folders on a PC, P2P and its VPN check.
+SYSTEM_FILES = {
+    'file_lock.py', 'private_file.py', 'own_tls.py', 'windows_toast.py', 'native_notify.py', 'picture.py', 'export_logs.py', 'download_route.py', 'debrid_drive.py',
+    'pc_downloads.py', 'ios_downloaded.py', 'peer_download.py', 'peer_window.py', 'peer_view.py', 'peer_card.py', 'p2p_rules.py', 'torrent_prompt.py', 'engine_progress.py',
+    'provider_fallback_hooks.py', 'drive_cache.py', 'drive_proxy.py', 'scan_calm.py', 'device_words.py', 'addon_zip.py', 'own_sources.py', 'notices.py', 'backup_playback.py',
+}
+YES = re.compile(r"\b(?:os|_os_name)\.name\s*==\s*'nt'")
+NO = re.compile(r"\b(?:os|_os_name)\.name\s*!=\s*'nt'")
+SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
+WORDS = (("'this PC'", "'this TV'"), ('this PC', 'this TV'), ('This PC', 'This TV'), ('this iPhone', 'this TV'), ('This iPhone', 'This TV'))
+GATE = "    if not xbmc.getCondVisibility('System.Platform.Windows'):return\n"
+STARTS = "    monitor = xbmc.Monitor()\n"
+PROFILE = """    try:
+        import tv_profile
+        tv_profile.seed(root, profile, lambda command: xbmc.executebuiltin(command), lambda text: xbmc.log(text, xbmc.LOGINFO))
+    except Exception as error:
+        xbmc.log('Kodi TV: new profile not filled: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
+"""
+# What a new profile starts with. A PC gets these from portable_data; Android gives the app an empty profile, so they are Kodi's own defaults here.
+DEFAULTS = {'lookandfeel.skin': ('skin.estuary', 'skin.arctic.fuse.3'), 'general.addonupdates': ('0', '1')}
+DROPPED = ('plugin.video.elementum', 'script.elementum.burst')
+# Kodi's own version check starts an outside program and froze Android 14 while stopping (rig run 51474661336). Kodi lists it as optional.
+UNUSED = ('service.xbmc.versioncheck',)
+
+
+def once(text, old, new, where):
+    if text.count(old) != 1:
+        raise ValueError('%s changed: check the TV copy (%s)' % (where, old[:60]))
+    return text.replace(old, new)
+
+
+def tv_copy(source, target):
+    """The base checkout with its wide pages switched on. Returns {file: how many questions were answered}."""
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+    changed = {}
+    for folder in SHARED:
+        for path in sorted((target / folder).rglob('*.py')):
+            text = path.read_text(encoding='utf-8')
+            new = text
+            if path.name not in SYSTEM_FILES:
+                new, yes = YES.subn('True', new)
+                new, no = NO.subn('False', new)
+                if yes + no:
+                    changed[path.relative_to(target).as_posix()] = yes + no
+            for old, word in WORDS:
+                new = new.replace(old, word)
+            if new != text:
+                path.write_text(new, encoding='utf-8', newline='')
+    for path in sorted((target / 'migration/windows/ui').glob('*.py')):
+        text = path.read_text(encoding='utf-8')
+        new = text
+        for old, word in WORDS:
+            new = new.replace(old, word)
+        if new != text:
+            path.write_text(new, encoding='utf-8', newline='')
+    # The wide version's own service: it runs wherever the TV version runs. Its Windows-only parts ask for the system themselves.
+    service = target / 'migration/windows/service.kodi.windows.bootstrap/service.py'
+    text = once(service.read_text(encoding='utf-8'), GATE, '', 'service.py')
+    service.write_text(once(text, STARTS, STARTS + PROFILE, 'service.py'), encoding='utf-8', newline='')
+    for path in sorted((ROOT / 'migration/tv/service').glob('*.py')):
+        shutil.copy2(path, service.parent)
+    # A TV has no keyboard: the page's own text box without letters stays on the PC, and the remote's keys replace the PC's.
+    apply = target / 'scripts/windows_apply_ui.py'
+    line = next((l for l in apply.read_text(encoding='utf-8').splitlines(True) if l.lstrip().startswith("print('Text entry (typing on the PC keyboard")), None)
+    if not line:
+        raise ValueError('windows_apply_ui.py changed: check the TV text entry')
+    apply.write_text(once(apply.read_text(encoding='utf-8'), line, line[:len(line) - len(line.lstrip())] + 'keyboard.headings(skin)\n', apply.name), encoding='utf-8', newline='')
+    keyboard = target / 'migration/windows/ui/keyboard.py'
+    with open(keyboard, 'a', encoding='utf-8') as stream:
+        stream.write('\n\ndef headings(skin):   # added by scripts/tv_payload.py: the headings, without removing the on-screen keys\n'
+                     "    return [name for name, ident, heading in SEARCH_EDITS if _add_heading(Path(skin) / '1080i' / name, ident, heading)]\n")
+    shutil.copy2(ROOT / 'migration/tv/keymaps/remote.xml', target / 'migration/windows/keymaps/desktop.xml')
+    shutil.copytree(ROOT / 'migration/tv/ui', target / 'migration/tv/ui', ignore=shutil.ignore_patterns('__pycache__'))
+    return changed
+
+
+def core(origin, app):
+    """Kodi's own files: from a folder, or from the official APK's assets."""
+    app.mkdir(parents=True)
+    origin = Path(origin)
+    if origin.is_dir():
+        for folder in FOLDERS:
+            shutil.copytree(origin / folder, app / folder, symlinks=False)
+    else:
+        with zipfile.ZipFile(origin) as archive:
+            for item in archive.infolist():
+                parts = item.filename.split('/')
+                if parts[0] == 'assets' and len(parts) > 2 and parts[1] in FOLDERS and '..' not in parts and not item.is_dir():
+                    target = app.joinpath(*parts[1:])
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(archive.read(item))
+    for name in UNUSED:
+        shutil.rmtree(app / 'addons' / name, ignore_errors=True)
+    defaults = app / 'system/settings/settings.xml'
+    text = defaults.read_text(encoding='utf-8')
+    for ident, (old, new) in DEFAULTS.items():
+        pattern = re.compile(r'(<setting id="%s"[^>]*>(?:(?!</setting>).)*?<default>)%s(</default>)' % (re.escape(ident), re.escape(old)), re.S)
+        text, count = pattern.subn(r'\g<1>%s\g<2>' % new, text)
+        if count != 1:
+            raise ValueError("Kodi's settings changed: " + ident)
+    defaults.write_text(text, encoding='utf-8', newline='')
+    manifest = app / 'system/addon-manifest.xml'
+    tree = ET.parse(manifest)
+    for node in list(tree.getroot()):
+        if node.text in UNUSED:
+            tree.getroot().remove(node)
+    tree.write(manifest, encoding='utf-8', xml_declaration=True)
+
+
+ASSEMBLE = '''
+import sys
+from pathlib import Path
+source, output = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(source / 'scripts'))
+import provider_addons
+provider_addons.run = lambda inputs: None                    # the fallback providers come from a private store
+provider_addons.install = lambda *a: {'omitted': True}
+import windows_payload, windows_initialize, shutil
+addons = windows_payload.build(output / 'payload')
+for name in %r:
+    shutil.rmtree(addons / name, ignore_errors=True)
+sys.path.insert(0, str(source / 'migration/tv/ui'))
+import apply as tv_ui
+tv_ui.apply(addons)
+app = output / 'app'
+(app / 'kodi.exe').write_bytes(b'')                          # the assembly asks for a Kodi folder; this only marks it as one
+windows_initialize._stage(app, addons)
+for name in ('kodi.exe', 'Start Reimagined.cmd', 'windows-provenance.json'):
+    if (app / name).exists(): (app / name).unlink()
+''' % (DROPPED,)
+
+
+def build(source, origin, output):
+    output = Path(output).resolve()
+    if output.exists() or ROOT in output.parents:
+        raise ValueError('A new folder outside the checkout is required')
+    output.mkdir(parents=True)
+    changed = tv_copy(Path(source).resolve(), output / 'source')
+    core(origin, output / 'app')
+    script = output / 'assemble.py'
+    script.write_text(ASSEMBLE)
+    subprocess.run([sys.executable, '-B', str(script), str(output / 'source'), str(output)], check=True, cwd=output, env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
+    app = output / 'app'
+    native = [p.relative_to(app).as_posix() for p in (app / 'addons').rglob('*') if p.suffix in ('.dylib', '.dll', '.exe')]
+    report = {'base': SPEC['base']['commit'], 'wide_questions': sum(changed.values()), 'files': changed, 'accounts_included': False, 'elementum': False,
+              'fallback_providers': False, 'other_systems_files': native[:20], 'megabytes': round(sum(p.stat().st_size for p in app.rglob('*') if p.is_file()) / 1e6)}
+    (output / 'tv-payload.json').write_text(json.dumps(report, indent=1))
+    for name in ('source', 'payload'):
+        shutil.rmtree(output / name, ignore_errors=True)
+    script.unlink()
+    return app
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ('source', 'core', 'output'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    args = parser.parse_args()
+    print(build(args.source, args.core, args.output))

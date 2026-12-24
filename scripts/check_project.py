@@ -42,7 +42,7 @@ DOC_IMAGE_SUFFIXES = {'.png','.jpg','.jpeg','.webp'}
 DOC_IMAGE_MAX = 1_500_000
 ALLOWED_SUFFIXES = {'.md','.json','.py','.xml','.xsp','.po'}   # .po: Kodi add-on label strings (settings.xml needs numbered labels)
 README_IMAGES = {'docs/images/%s.png' % n for n in ('home', 'live', 'customisation', 'library', 'sports', 'notifications', 'settings', 'setup-checklist', 'setup-drive', 'setup-alldebrid')}
-PORTRAIT_FILES = {'.github/workflows/android-kodi.yml','migration/android/kodi/build-kodi-android.sh',
+PORTRAIT_FILES = {'.github/workflows/tv-rig.yml','.github/workflows/android-kodi.yml','migration/android/kodi/build-kodi-android.sh',
                   '.github/workflows/kodi-ios-portrait.yml','migration/ios-portrait/build-kodi-ios.sh','migration/ios-portrait/kodi-21.3-portrait.patch',
                   '.github/workflows/glassbar-ios.yml','migration/glassbar-ios/build-glassbar.sh',
                   'docs/index.html','docs/privacy.html','docs/.nojekyll','docs/design/settings-mockups.html','docs/design/fuse-pages-mockups.html','docs/design/season-pack-mockups.html','docs/design/video-picture-mockups.html','docs/design/ai-upscale-settings-mockups.html','docs/design/library-files-mockups.html','docs/design/download-problems-mockups.html',
