@@ -105,6 +105,7 @@ def segments_in(playlist_text):
     return sum(1 for line in text.splitlines() if line.strip() and not line.startswith('#')), '#EXT-X-ENDLIST' in text
 
 
+STEADY, STEADY_WAIT = 8, 20      # pieces, and seconds after the first one, a picture that looks too slow gets before it is called so
 MIN_SPEED = 1.15       # a re-encoded picture must be made at least this many times faster than it plays
 
 
@@ -405,9 +406,17 @@ class StreamConverter(airplay_convert.Converter):
                                             stderr=subprocess.PIPE, creationflags=NO_WINDOW, cwd=self.folder)
             began = time.monotonic()
             deadline = began + WAIT
+            encoding = not self.copied_hevc and 'copied' not in self.says
+            first, speed = None, 0.0
             while True:
-                made, ended = segments_in(read_playlist(self.folder))
-                if made >= CUSHION or ended:
+                text, now = read_playlist(self.folder), time.monotonic()
+                (made, ended), seconds = segments_in(text), made_seconds(text)
+                if made and first is None:
+                    first = (now, seconds)
+                # Opening the link and going to the place in the film is not the pace of the picture. PC 2026-12-23: begun at 4:44, the first 12 s took 12.3 s, "0.98x, too slow", and the whole
+                # file (5 GB) was fetched first; the same film ran at 2.5x an hour before. The pace counts from the first piece on, and a slow start gets a few pieces more.
+                speed = max(seconds / max(1.0, now - began), (seconds - first[1]) / (now - first[0]) if first and now - first[0] >= 1 else 0.0)
+                if ended or (made >= CUSHION and (not encoding or speed >= MIN_SPEED or made >= STEADY or now - first[0] > STEADY_WAIT)):
                     break
                 process = self.process
                 if self.cancelled.is_set() or process is None:      # stop() may run on another thread now that this starts at the press (Back while TVs are searched)
@@ -420,9 +429,8 @@ class StreamConverter(airplay_convert.Converter):
                     self.log('stream: no segments after %d s' % WAIT)
                     return None
                 time.sleep(0.25)
-            speed = made_seconds(read_playlist(self.folder)) / max(1.0, time.monotonic() - began)
             self.log('stream: %d segments made at %.2fx the speed of playing' % (made, speed))
-            if speed < MIN_SPEED and not ended and not self.copied_hevc and 'copied' not in self.says:
+            if speed < MIN_SPEED and not ended and encoding:
                 # Owner 2026-12-15 (a 4K AV1 film, 9.8 GB, re-encoded): 3 segments took 77 s, the TV played 12 s, ran out of picture and stopped. A source that has to be re-encoded
                 # more slowly than it plays can never be fed to the TV without gaps: say so instead of starting it.
                 self.log('stream: this video is re-encoded at %.2fx, slower than it plays: the whole file is made first instead' % speed)

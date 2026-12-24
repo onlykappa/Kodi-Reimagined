@@ -567,6 +567,25 @@ def _cache_route(url,resume=None):
   _quiet('ios_watch_dialog:cache_route',error)
   return url
 
+def _say_blocked(link,blocked=None):
+ """Windows: after the link was handed to Kodi, so the open never waits for it: when the debrid service answered with its "VPN not allowed" page, say that instead of a bare
+ "Playback failed", and stop the second try, which would get the same page."""
+ try:
+  import xbmc,xbmcgui,xbmcvfs,ios_library
+  ios_library.boot_path(xbmcvfs)
+  import continue_guard,link_page
+  if (blocked or link_page.blocked)(link)!='vpn':return False
+  home=xbmcgui.Window(10000);home.clearProperty(continue_guard.MARK);home.clearProperty(continue_guard.OPENING)
+  xbmc.log('Kodi iOS watch: the streaming service refuses this VPN',xbmc.LOGINFO)
+  for _ in range(20):
+   if xbmc.getCondVisibility('Window.IsActive(okdialog)'):xbmc.executebuiltin('Dialog.Close(okdialog,true)',True);break
+   xbmc.sleep(100)
+  xbmcgui.Dialog().ok(link_page.TITLE,link_page.TEXT)
+  return True
+ except Exception as error:
+  _quiet('ios_watch_dialog:say_blocked',error)
+  return False
+
 def _declined(reason):
  """Continue went the normal way: say why in the log (build 639 log 9f7b4ab2 showed the normal way with no reason). Always False."""
  try:
@@ -651,6 +670,7 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
     finally:target.close()
    data['current']=item_key;ios_continue.save(data,write)   # the progress tracker follows this title
   except ImportError:pass
+  if __import__('os').name=='nt':_say_blocked(remembered)
   return True
  except Exception as error:
   _quiet('ios_watch_dialog:fast_stream',error)

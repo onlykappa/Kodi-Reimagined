@@ -34,7 +34,7 @@ class Home(object):
 
 
 class Session(unittest.TestCase):
-    def run_session(self, presses, state=None, offset=0, at=0, playing_file='/films/fall.mp4'):
+    def run_session(self, presses, state=None, offset=0, at=0, playing_file='/films/fall.mp4', cond=None, builtin=None):
         """presses: one function per time the page opens (page, home). Returns (calls to the TV, PC player calls, home, log)."""
         home, sent, pc, log, opened = Home(), [], [], [], []
 
@@ -61,12 +61,14 @@ class Session(unittest.TestCase):
                                        getPlayingFile=lambda: playing_file, play=lambda *a: pc.append('play'))
         paused = {'n': 0}
 
+        other = cond
+
         def cond(text):
             if text == 'Player.Paused':
                 paused['n'] += 1
                 return paused['n'] > 1
-            return False
-        xbmc = types.SimpleNamespace(Player=lambda: player, getCondVisibility=cond, getInfoLabel=lambda text: '', executebuiltin=lambda *a: None, log=lambda *a: None, LOGINFO=1,
+            return other(text) if other else False
+        xbmc = types.SimpleNamespace(Player=lambda: player, getCondVisibility=cond, getInfoLabel=lambda text: '', executebuiltin=builtin or (lambda *a: None), log=lambda *a: None, LOGINFO=1,
                                      Monitor=lambda: types.SimpleNamespace(waitForAbort=lambda s: time.sleep(s) or False))
         gui = types.SimpleNamespace(WindowXMLDialog=Dialog, Window=lambda ident: home, ListItem=lambda name: types.SimpleNamespace(setProperty=lambda k, v: None))
         answers = state or (lambda: {'ok': True, 'position': 1200.0, 'total': 6420.0, 'device_state': 'playing'})
@@ -108,6 +110,29 @@ class Session(unittest.TestCase):
             self.assertEqual(opened[1].props['pt.tv'], 'Bedroom')                       # the page is whole again
             self.assertFalse(home.getProperty('kw.tv.state'))
             self.assertFalse(pt.alive(home))
+
+    def test_hide_goes_straight_home_once_the_page_has_faded_out(self):
+        """Sir's TV 2026-12-23: "ignoring action 18, because topmost modal dialog closing animation is running", and the paused film stayed on the screen."""
+        looks = {'fading': 3, 'full': True}
+        done = []
+
+        def cond(text):
+            if text == 'System.HasActiveModalDialog':
+                looks['fading'] -= 1
+                return looks['fading'] >= 0
+            return looks['full'] if text == 'Window.IsVisible(fullscreenvideo)' else False
+
+        def builtin(text, *wait):
+            if text == 'ActivateWindow(home)':
+                done.append(looks['fading'])
+                looks['full'] = False
+        seen = []
+        self.run_session([self.hide_then(lambda page: page.onClick(pt.HIDE), seen), lambda page, home: page.onClick(pt.END)], cond=cond, builtin=builtin)
+        self.assertEqual(done, [-1])
+
+    def test_quit_tells_the_tv_to_stop(self):
+        sent = self.run_session([lambda page, home: home.setProperty('KodiWindows.Quit', 'quit')])[0]
+        self.assertEqual([c for c, _ in sent].count('end'), 1)
 
     def test_stop_keeps_the_tvs_place_on_this_pc(self):
         def press(page, home):

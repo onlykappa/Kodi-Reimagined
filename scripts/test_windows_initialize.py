@@ -1,6 +1,7 @@
 """First boot, restart, interruption, failed dependencies and data preservation."""
 import importlib.util
 import json
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -47,55 +48,44 @@ class SharedSettings(unittest.TestCase):
 
 
 class ExitGuard(unittest.TestCase):
-    def test_command_is_one_plain_string_without_quotes(self):
-        command = service.guard_command(4321, 20)
-        self.assertIsInstance(command, str)
-        self.assertTrue(command.startswith('cmd /c ping -n 21 '))
-        self.assertIn('taskkill /F /T /PID 4321', command)
-        self.assertNotIn('"', command)
-
-    def test_it_arms_when_kodi_starts_closing_and_not_before(self):
-        import threading
-        started = []
-
-        class Closing:
-            def __init__(self):self.calls = 0
-            def waitForAbort(self, seconds):
-                self.calls += 1
-                return self.calls > 2
-
-        class Log:
-            LOGINFO = LOGWARNING = 0
-            def log(self, *a):pass
-        with patch('os.name', 'nt'):
-            thread = service.exit_guard(Log(), Closing(), popen=lambda *a, **k: started.append(a[0]), pid=77)
-            thread.join(5)
-        self.assertEqual(started, [service.guard_command(77)])
-
-    def test_it_arms_at_once_on_kodi_s_quit_notice(self):
-        """PC #125 test 53: Kodi told services to stop 5 s after "Stopping the application"; System.OnQuit comes at the start."""
-        started, made = [], []
+    def watch(self, abort_after=None, notice=None, film=False):
+        """Runs the guard with a fake Kodi; returns the calls to quitter.finish as (restart, film)."""
+        import threading, time
+        calls, made, threads = [], [], []
+        folder = str(win.ROOT / 'migration/windows/service.kodi.windows.bootstrap')
+        if folder not in sys.path:sys.path.insert(0, folder)
 
         class Monitor:
-            def __init__(self):made.append(self)
+            def __init__(self):
+                made.append(self);threads.append(threading.current_thread().name);self.looks = 0
             def onNotification(self, sender, method, data):pass
+            def waitForAbort(self, seconds):
+                self.looks += 1;time.sleep(0.01)
+                if notice and self.looks == 3:self.onNotification('xbmc', 'System.OnQuit', notice)
+                return bool(abort_after and self.looks > abort_after)
 
         class Xbmc:
             LOGINFO = LOGWARNING = 0
             def log(self, *a):pass
+            def Player(self):return type('P', (), {'isPlayingVideo': lambda s: film})()
         Xbmc.Monitor = Monitor
-
-        class Quiet:
-            def waitForAbort(self, seconds):
-                import time
-                time.sleep(min(seconds, 0.05))
-                return False
+        home = type('Home', (), {'getProperty': lambda s, k: ''})()
         with patch('os.name', 'nt'):
-            thread = service.exit_guard(Xbmc(), Quiet(), popen=lambda *a, **k: started.append(a[0]), pid=78)
-            self.assertEqual(started, [])
-            made[0].onNotification('System', 'System.OnQuit', '{}')
-            thread.join(5)
-        self.assertEqual(started, [service.guard_command(78)])
+            thread = service.exit_guard(Xbmc(), None, home, 'root', 'profile', finish=lambda h, r, p, restart, film, log: calls.append((restart, film)))
+            thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(threads, ['kodi-windows-exit-guard'])      # Kodi calls onNotification only in the thread that made the Monitor (beta 3's log: the notice never came)
+        return calls
+
+    def test_it_ends_kodi_on_the_quit_notice_and_on_the_abort(self):
+        self.assertEqual(self.watch(notice='{"exitcode":0}'), [(False, False)])
+        self.assertEqual(self.watch(notice='{"exitcode":0}', film=True), [(False, True)])
+        self.assertEqual(self.watch(abort_after=2), [(False, False)])
+
+    def test_a_restart_opens_kodi_again_and_a_power_off_is_left_to_windows(self):
+        self.assertEqual(self.watch(notice='{"exitcode":65}'), [(True, False)])
+        self.assertEqual(self.watch(notice='{"exitcode":64}'), [])
+        self.assertEqual(self.watch(notice='{"exitcode":66}'), [])
 
     def test_it_does_nothing_off_windows(self):
         with patch('os.name', 'posix'):       # the guard only arms on Windows; this test used to be run on other systems only

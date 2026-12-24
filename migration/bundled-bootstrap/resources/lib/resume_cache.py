@@ -161,13 +161,17 @@ def ready(link, root=None):
     if not root:
         return False
     meta = _meta(_dir(root, link))
-    return bool(meta and meta.get('key') == key(link) and meta.get('size', 0) > 0 and meta.get('blocks') and meta.get('block') == BLOCK)
+    import link_page
+    return bool(meta and meta.get('key') == key(link) and meta.get('size', 0) > 0 and link_page.is_film(meta['size']) and meta.get('blocks') and meta.get('block') == BLOCK)
 
 
 def store(link, size, blocks, fraction=None, root=None, now=time.time):
     """Replace what is kept with these blocks ({index: bytes}) of `link`. Incomplete blocks are not kept. Returns how many were saved."""
     root = root or folder()
     if not root or size <= 0:
+        return 0
+    import link_page
+    if not link_page.is_film(size, blocks.get(0)):      # an error page of the debrid service, not the film
         return 0
     good = {i: b for i, b in blocks.items() if len(b) == min(BLOCK, size - i * BLOCK) and 0 <= i * BLOCK < size}
     if not good:

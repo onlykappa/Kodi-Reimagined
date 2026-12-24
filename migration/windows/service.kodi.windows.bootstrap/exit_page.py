@@ -37,7 +37,7 @@ def decide(action, state, what, busy):
 
 
 def show():
-    import xbmc, xbmcgui, xbmcaddon
+    import xbmc, xbmcgui, xbmcaddon, xbmcvfs
 
     class Card(xbmcgui.WindowXMLDialog):
         state, what, count = 'ask', '', 0
@@ -69,6 +69,10 @@ def show():
             if builtin:
                 if builtin == 'RestartApp':
                     xbmc.sleep(900)   # the "Restarting Kodi" card shows for a moment before the window goes
+                if builtin in ('RestartApp', 'Quit') and xbmc.getCondVisibility('System.Platform.Windows'):
+                    import quitter
+                    quitter.press(xbmcgui.Window(10000), xbmcvfs.translatePath('special://xbmc/'), xbmcvfs.translatePath('special://profile/'), builtin == 'RestartApp',
+                                  xbmc.Player().isPlayingVideo(), lambda text: xbmc.log(text, xbmc.LOGINFO))
                 xbmc.executebuiltin(builtin)
 
         def onAction(self, action):

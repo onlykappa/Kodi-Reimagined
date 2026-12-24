@@ -272,6 +272,14 @@ def saved_tvs(profile):
     return [(ident, names.get(ident) or 'TV') for ident in load('airplay_keys.json')]
 
 
+def keep(path, data):
+    """Writes a small file whole or not at all: Kodi can be ended at any moment on Quit, and a TV's pairing must not be half there."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.tmp', 'w', encoding='utf-8') as handle:
+        json.dump(data, handle)
+    os.replace(path + '.tmp', path)
+
+
 def remember_name(profile, ident, name):
     path = os.path.join(profile, NAMES_FILE)
     try:
@@ -280,9 +288,7 @@ def remember_name(profile, ident, name):
     except (OSError, ValueError):
         names = {}
     names[ident] = name
-    os.makedirs(profile, exist_ok=True)
-    with open(path, 'w', encoding='utf-8') as handle:
-        json.dump(names, handle)
+    keep(path, names)
 
 
 def forget_tv(profile, ident):
@@ -295,8 +301,7 @@ def forget_tv(profile, ident):
         except (OSError, ValueError):
             continue
         data.pop(ident, None)
-        with open(path, 'w', encoding='utf-8') as handle:
-            json.dump(data, handle)
+        keep(path, data)
 
 
 def h264_count(profile):
@@ -340,9 +345,7 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
     def save_key(identifier, credentials):
         found = keys()
         found[identifier] = credentials
-        os.makedirs(profile, exist_ok=True)
-        with open(keys_file, 'w', encoding='utf-8') as handle:
-            json.dump(found, handle)
+        keep(keys_file, found)
 
     class Card(xbmcgui.WindowXMLDialog):
         def onClick(self, control):
@@ -708,7 +711,8 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
             for key, value in props.items():
                 if shown_props.get(key) != value:   # a setProperty takes Kodi's graphics lock: write only what changed
                     shown_props[key] = value
-                    pages[0].setProperty(key, value)
+                    if not state['hidden']:         # a page that closes is left alone; the next one gets everything kept here
+                        pages[0].setProperty(key, value)
 
     def hide():
         state['hidden'] = True
@@ -805,6 +809,9 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                 stop_here()
                 return
 
+    def quitting():
+        return bool(home is not None and home.getProperty('KodiWindows.Quit'))      # quitter.py: Quit was pressed, and Kodi waits a moment for the TV to be told
+
     beat = {'since': None, 'last': 0.0, 'stats': stats() if stats else None}
 
     def poll():
@@ -848,7 +855,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                     state['total'] = None if kind == 'live' else (total or None)
                     state['position'] = position
                     show(now_props(position, total, reply.get('device_state'), facts, live=(kind == 'live')))
-                    if total and position is not None:
+                    if total and position is not None and not state['hidden']:
                         try:
                             pages[0].getControl(FILL).setWidth(fill_width(position, total))
                         except Exception:
@@ -874,7 +881,12 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                     state['pill'] = 'gone' if state.get('failed') else 'paused' if state['paused'] else 'playing'
                 if state['hidden'] and not state['over']:
                     corner(**pill_props(state['pill'], device['name'], name, state['position'], state['total']))
-            time.sleep(1)
+            for _ in range(10):
+                if quitting() and state['run'] and not state['busy'] and not state['over']:
+                    state['reason'] = 'Kodi is closing'
+                    stop_here()
+                    return
+                time.sleep(0.1)
 
     threads = [threading.Thread(target=worker, name='kodi-windows-play-on-tv-do'), threading.Thread(target=poll, name='kodi-windows-play-on-tv-now')]
     if game:      # a live game: the teams, logos, score and clock on the page (sports_now; docs/design/windows-sports-now-mockups.html)
@@ -899,12 +911,15 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         log('timeline %s: hidden, the TV plays on' % stamp())
         home.clearProperty(PILL + 'open')
         corner(**pill_props(state['pill'], device['name'], name, state['position'], state['total']))
-        if xbmc.getCondVisibility('Window.IsVisible(videoosd)'):
-            xbmc.executebuiltin('Dialog.Close(videoosd,true)', True)
-        if xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)'):
-            xbmc.executebuiltin('Action(FullScreen)')       # off the paused picture, to the page the film was opened from
-        until = None
+        until, leave = None, time.monotonic() + 3
         while not monitor.waitForAbort(0.2):
+            if leave:      # off the paused picture, straight to Home (Sir, 2026-12-23). Asked again until it is so: Kodi ignores it while this page still fades out
+                if xbmc.getCondVisibility('Window.IsVisible(videoosd)'):
+                    xbmc.executebuiltin('Dialog.Close(videoosd,true)', True)
+                if time.monotonic() > leave or not xbmc.getCondVisibility('Window.IsVisible(fullscreenvideo)'):
+                    leave = None
+                elif not xbmc.getCondVisibility('System.HasActiveModalDialog'):
+                    xbmc.executebuiltin('ActivateWindow(home)', True)
             if state['over']:
                 if state['pill'] != 'finished' or state['busy']:
                     return False
@@ -1097,6 +1112,16 @@ def start():
             size, _ = airplay_relay.upstream_head(where, timeout=8)
         except Exception:
             size = None
+        if size and size < 1048576:      # no film: the debrid service's own page, most often "VPN not allowed" (PC 2026-12-23; the card only said "The TV did not start the video")
+            try:
+                _shared_paths()
+                import link_page
+                if link_page.blocked(where) == 'vpn':
+                    xbmc.log('Kodi Windows play on TV: the streaming service refuses this VPN', xbmc.LOGINFO)
+                    xbmcgui.Dialog().ok(link_page.TITLE, link_page.TEXT)
+                    return
+            except Exception as err:   # noqa: BLE001
+                xbmc.log('Kodi Windows play on TV: link page not read: %s' % type(err).__name__, xbmc.LOGINFO)
         if size:
             kind = 'relay'
             xbmc.log('Kodi Windows play on TV: web link answers ranges (%d MB): sent through this PC' % (size // 1048576), xbmc.LOGINFO)

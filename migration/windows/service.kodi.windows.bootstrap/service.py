@@ -834,7 +834,7 @@ def run():
         pass   # the card no longer pops up over Home: it is the Private streaming row of Set up Kodi (board signin-home-network, 2026-12-20)
     except Exception as error:
         xbmc.log('Kodi Windows VPN card: not started: ' + type(error).__name__, xbmc.LOGWARNING)
-    exit_guard(xbmc, monitor)
+    exit_guard(xbmc, monitor, xbmcgui.Window(10000), root, profile)
     video_settings_watch(xbmc, monitor)
     try:
         import threading
@@ -929,16 +929,6 @@ def run():
             if monitor.waitForAbort(.25):return
 
 
-EXIT_LIMIT = 3           # seconds Kodi gets to leave after it starts closing
-
-
-def guard_command(pid, seconds=EXIT_LIMIT):
-    """A separate Windows process that waits, then ends that process id. A plain string, not a list: Python's list quoting wrapped the whole `ping ... & taskkill "PID eq N"` text in quotes
-    and escaped the inner ones as \\", which cmd does not understand, so package #101's guard armed but never ended Kodi (the log showed Application stopped 10 s after the quit and kodi.exe still
-    running at 45 s). No quotes are needed in this text."""
-    return 'cmd /c ping -n %d 127.0.0.1 >nul & taskkill /F /T /PID %d' % (seconds + 1, pid)
-
-
 def wait_place(frame, own=2):
     """Where a thread waits, for the exit log: 'selectors.py:314 < drive_proxy.py:1012'. The first is the innermost line (often the standard library); after it come the
     nearest `own` frames from an add-on folder, which say whose thread it is (beta 2: three threads named Thread-N were waited on at quit and the log could not say which)."""
@@ -954,52 +944,37 @@ def wait_place(frame, own=2):
     return first + (' < ' + ' < '.join(m for m in mine if m != first) if [m for m in mine if m != first] else '')
 
 
-def exit_guard(xbmc, monitor, popen=None, pid=None):
-    """PC logs: Kodi hung once after "Application stopped" and another exit took 15 s (PC build 96), and package #98's own probe saw Kodi still running 45 s after Application.Quit. Every
-    loop of ours ends at once when Kodi starts closing (monitor.abortRequested / waitForAbort) and no thread of ours is joined at exit, but other add-ons' scripts are not ours. So when
-    Kodi starts closing, a process outside Kodi's Python ends kodi.exe if it is still there EXIT_LIMIT seconds later. A normal exit takes a few seconds and the helper then finds nothing to end."""
+def exit_guard(xbmc, monitor, home=None, root=None, profile=None, finish=None):
+    """PC logs: Kodi hung once after "Application stopped", another exit took 15 s (PC build 96), and beta 3 needed 8.6 s. When Kodi says it is closing, quitter.finish ends it as soon as its
+    settings are saved. The listener is made inside the watching thread: Kodi calls a Monitor's onNotification only in the Python thread that made it, while that thread waits
+    (beta 3's log: made in the main thread, the notice never came and this began 3 s late, when Kodi told the services to stop)."""
     import os
     import threading
     if os.name != 'nt':return None
 
-    quitting = threading.Event()
-    listener = []
-    try:   # PC #125 test 53: Kodi tells services to stop about 5 s after "Stopping the application", so the guard was armed that late. Kodi announces System.OnQuit at the very start of closing.
-        class QuitListener(xbmc.Monitor):
-            def onNotification(self, sender, method, data):
-                if str(method).endswith('OnQuit'):
-                    quitting.set()
-        listener.append(QuitListener())
-    except Exception:
-        pass
-
     def watch():
-        while not quitting.is_set() and not monitor.waitForAbort(0.25):pass
+        quitting, film = [], False
+        listener = None
         try:
-            began = time.monotonic()
-            def threads_left():
-                import threading as _t
-                names = sorted(t.name for t in _t.enumerate() if t is not _t.current_thread() and not t.name.startswith('Dummy'))
-                xbmc.log('Kodi Windows exit: %.1f s after Kodi began closing, %d threads of this add-on still alive: %s' % (time.monotonic() - began, len(names), ', '.join(names)[:300]), xbmc.LOGINFO)
-                try:   # #122: 11 threads were alive at 3 s and their names were cut off; say where each one waits (file:line:function, no data)
-                    import sys
-                    frames = sys._current_frames()
-                    where = sorted('%s@%s' % (t.name, wait_place(frames[t.ident])) for t in _t.enumerate()
-                                   if t.ident in frames and t is not _t.current_thread() and not t.name.startswith('Dummy'))
-                    xbmc.log('Kodi Windows exit waiting: ' + ' | '.join(where)[:2500], xbmc.LOGINFO)
-                except Exception:
-                    pass
-            for delay in (2, 3):
-                threading.Timer(delay, threads_left).start()
+            class QuitListener(xbmc.Monitor):
+                def onNotification(self, sender, method, data):
+                    if str(method).endswith('OnQuit'):
+                        try:quitting.append(int(json.loads(data or '{}').get('exitcode') or 0))
+                        except (ValueError, TypeError, AttributeError):quitting.append(0)
+            listener = QuitListener()
+            player = xbmc.Player()
         except Exception:
-            pass
+            player = None
+        while not quitting and not (listener or monitor).waitForAbort(0.25):
+            try:film = bool(player and player.isPlayingVideo())      # asked before the end: at the notice Kodi is already closing the player
+            except Exception:pass
         try:
-            import subprocess
-            (popen or subprocess.Popen)(guard_command(pid or os.getpid()), creationflags=0x08000000 | 0x00000008, close_fds=True,
-                                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)   # no window, detached from Kodi
-            xbmc.log('Kodi Windows exit guard: armed (%d s)' % EXIT_LIMIT, xbmc.LOGINFO)
+            import quitter
+            code = quitting[0] if quitting else 0
+            if code in quitter.KEEP_OUT:return
+            (finish or quitter.finish)(home, root, profile, code == quitter.RESTART or home.getProperty(quitter.QUIT) == 'restart', film, lambda text: xbmc.log(text, xbmc.LOGINFO))
         except Exception as error:
-            xbmc.log('Kodi Windows exit guard unavailable: ' + type(error).__name__, xbmc.LOGWARNING)
+            xbmc.log('Kodi Windows quit: Kodi closes in its own time: ' + type(error).__name__, xbmc.LOGWARNING)
     thread = threading.Thread(target=watch, name='kodi-windows-exit-guard', daemon=True)
     thread.start()
     return thread
