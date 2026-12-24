@@ -6,6 +6,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -277,6 +278,31 @@ class ShowWithOnlyHiddenFailures(unittest.TestCase):
         self.assertEqual(li.show_rows(index), [])
         index['videos'].append(entry(episode=3, hidden=False))   # one real problem the owner can act on: the show is listed
         self.assertEqual([r['episodes'] for r in li.show_rows(index)], [1])
+
+
+class ReadWhileWritten(unittest.TestCase):
+    """Sir's log, 2026-12-23: PermissionError on .library-xxxx. Windows does not replace a file another page has open."""
+    def write(self, name, fails):
+        real, tries = li.os.replace, []
+
+        def replace(a, b):
+            tries.append(a)
+            if len(tries) <= fails:
+                raise PermissionError(13, 'Access is denied')
+            real(a, b)
+        with tempfile.TemporaryDirectory() as folder:
+            target = str(Path(folder) / 'x.json')
+            with mock.patch('os.replace', replace), mock.patch('time.sleep'), mock.patch.object(li.os, 'name', name):
+                try:
+                    li._write(target, {'a': 1})
+                except PermissionError:
+                    return None, len(tries), [f.name for f in Path(folder).iterdir()]
+            return li._read(target, {}), len(tries), [f.name for f in Path(folder).iterdir()]
+
+    def test_it_tries_again_on_windows_only(self):
+        self.assertEqual(self.write('nt', 3), ({'a': 1}, 4, ['x.json']))
+        self.assertEqual(self.write('nt', 99), (None, 10, []))
+        self.assertEqual(self.write('posix', 1), (None, 1, []))
 
 
 if __name__ == '__main__':

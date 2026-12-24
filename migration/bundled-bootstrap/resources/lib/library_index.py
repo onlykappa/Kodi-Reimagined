@@ -299,7 +299,15 @@ def _write(target, data):
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             json.dump(data, handle)
-        os.replace(tmp, target)
+        for left in range(9, -1, -1):
+            try:
+                os.replace(tmp, target)
+                break
+            except PermissionError:
+                # Windows refuses for as long as a page is reading the old file (Sir's log, 2026-12-23): a moment later it goes. Without this a press on Delete could be lost.
+                if os.name != 'nt' or not left:
+                    raise
+                time.sleep(.05)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
