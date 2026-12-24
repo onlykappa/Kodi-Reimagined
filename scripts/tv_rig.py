@@ -186,6 +186,9 @@ def walk(abi, app, names, clips=None):
             if not rig.alive():
                 raise rig.Died('Kodi died on ' + name)
         result['wrong'] = early['wrong'] + verdict(pages)
+        result['sign_in'] = tv_walk.sign_in(tv_walk.Device(), folder)
+        print('sign in', json.dumps(result['sign_in']), flush=True)
+        result['wrong'] += ['signing in: %s %s' % pair for pair in result['sign_in'].items() if 'no picture' in pair[1] or 'Back' in pair[1]]       # a service that does not answer is written down only
         if clips:
             tv_ads.serve(clips)
             rig.adb('reverse', 'tcp:%d' % tv_ads.PORT, 'tcp:%d' % tv_ads.PORT)

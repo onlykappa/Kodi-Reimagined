@@ -624,6 +624,66 @@ class Quit(unittest.TestCase):
                 space['next_job'](jobs, .01)
 
 
+class SignIn(unittest.TestCase):
+    """The picture to scan, and Google's sign-in for TVs with an answer made up here."""
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / 'migration/tv/signin'))
+        self.addCleanup(sys.path.remove, str(ROOT / 'migration/tv/signin'))
+
+    def test_the_picture_is_a_png_with_a_white_edge(self):
+        import struct
+        import zlib
+        import tv_code
+        data = tv_code.png([[True, False], [False, True]], edge=4, dot=2)
+        self.assertEqual(struct.unpack('>II', data[16:24]), (20, 20))
+        size = struct.unpack('>I', data[33:37])[0]
+        lines = zlib.decompress(data[41:41 + size])
+        rows = [lines[n * 21 + 1:(n + 1) * 21] for n in range(20)]
+        self.assertEqual(set(rows[0]) | set(rows[7]) | set(rows[19]), {255})
+        self.assertEqual(rows[8], b'\xff' * 8 + b'\0\0\xff\xff' + b'\xff' * 8)
+
+    def google(self):
+        import base64, hashlib, secrets, time
+        space = dict(time=time, secrets=secrets, SESSIONS={}, SCOPE='drive.file', TOKEN='token', ConfigError=RuntimeError, config=lambda: None, log=lambda text: None, _post=None,
+                     b64url=lambda raw: base64.urlsafe_b64encode(raw).decode(), fingerprint=lambda text: hashlib.sha256(text.encode()).hexdigest()[:32], load_state=lambda path: {}, save_state=self.saved.append)
+        space['save_state'] = lambda state, path: self.saved.append(state)
+        exec((ROOT / 'migration/tv/signin/google_code.py').read_text(encoding='utf-8'), space)
+        return space
+
+    def test_google_gives_a_code_and_waits_for_it(self):
+        self.saved = []
+        google, clock, asked = self.google(), [100.0], []
+        answers = [(200, {'device_code': 'D', 'user_code': 'ABCD-EFGH', 'verification_url': 'https://www.google.com/device', 'expires_in': 1800, 'interval': 5}),
+                   (428, {'error': 'authorization_pending'}), (403, {'error': 'slow_down'}), (200, {'access_token': 'a', 'refresh_token': 'r', 'expires_in': 3599})]
+
+        def post(url, fields):
+            asked.append((url, fields))
+            return answers[len(asked) - 1]
+        now = lambda: clock[0]
+        info = google['create_pin'](cfg=('id', 'secret'), now=now, post=post)
+        self.assertEqual((info['user_code'], info['url']), ('ABCD-EFGH', 'https://www.google.com/device'))
+        look = lambda: google['fetch'](info, cfg=('id', 'secret'), now=now, post=post)
+        self.assertEqual(look(), {})
+        self.assertEqual(len(asked), 1)        # not before Google's own pause is over
+        for wait in (5, 5):
+            clock[0] += wait
+            self.assertEqual(look(), {})
+        clock[0] += 5
+        self.assertEqual(look(), {})
+        self.assertEqual(len(asked), 3)        # "slow down" made the pause longer
+        clock[0] += 5
+        self.assertEqual(look()['refresh_token'], 'r')
+        self.assertEqual(len(self.saved), 1)
+        self.assertRaises(RuntimeError, look)
+
+    def test_google_says_no(self):
+        self.saved = []
+        google = self.google()
+        self.assertRaises(RuntimeError, google['create_pin'])      # no client in this version
+        info = google['create_pin'](cfg=('id', 'secret'), now=lambda: 0, post=lambda url, fields: (200, {'device_code': 'D', 'user_code': 'X'}))
+        self.assertRaises(RuntimeError, google['fetch'], info, ('id', 'secret'), lambda url, fields: (403, {'error': 'access_denied'}), lambda: 9)
+
+
 class RoomForLabels(unittest.TestCase):
     def test_more_labels_than_the_step_before_and_all_different(self):
         import types

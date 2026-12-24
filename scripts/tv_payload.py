@@ -205,7 +205,8 @@ def tv_copy(source, target):
         stream.write('\n\ndef headings(skin):   # added by scripts/tv_payload.py: the headings, without removing the on-screen keys\n'
                      "    return [name for name, ident, heading in SEARCH_EDITS if _add_heading(Path(skin) / '1080i' / name, ident, heading)]\n")
     shutil.copy2(ROOT / 'migration/tv/keymaps/remote.xml', target / 'migration/windows/keymaps/desktop.xml')
-    shutil.copytree(ROOT / 'migration/tv/ui', target / 'migration/tv/ui', ignore=shutil.ignore_patterns('__pycache__'))
+    for part in ('ui', 'signin'):
+        shutil.copytree(ROOT / 'migration/tv' / part, target / 'migration/tv' / part, ignore=shutil.ignore_patterns('__pycache__'))
     return changed
 
 
@@ -243,6 +244,8 @@ def core(origin, app):
 
 
 ASSEMBLE = '''
+import json
+import os
 import sys
 from pathlib import Path
 source, output = Path(sys.argv[1]), Path(sys.argv[2])
@@ -257,6 +260,10 @@ for name in %r:
 sys.path.insert(0, str(source / 'migration/tv/ui'))
 import apply as tv_ui
 tv_ui.apply(addons)
+client, secret = (os.environ.get('GOOGLE_TV_CLIENT_' + part, '').strip() for part in ('ID', 'SECRET'))
+if client and secret:                                        # Google's sign-in for TVs (migration/tv/signin/google_code.py); only a private build has them, never Git
+    for folder in ('service.kodi.ios.bootstrap/resources/lib', 'script.module.clouddrive.common/clouddrive/common/remote'):
+        (addons / folder / 'google_direct.json').write_text(json.dumps({'client_id': client, 'client_secret': secret}))
 app = output / 'app'
 (app / 'kodi.exe').write_bytes(b'')                          # the assembly asks for a Kodi folder; this only marks it as one
 windows_initialize._stage(app, addons)

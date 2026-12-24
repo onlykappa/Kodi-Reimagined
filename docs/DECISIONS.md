@@ -1030,3 +1030,8 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Owner:** offered a temporary download on the public repository: "No, Id want it to be a private build would that be doable for a beta?" Offered a private repository for the builds: "Yeah sure thats a great idea".
 - **Decision:** test apps are made in and downloaded from the private repository `onlykappa/kodi-reimagined-builds`, never as an artifact or release of the public one. The code stays here. The signing key is a secret of the private repository, never in Git.
 - Making an app still needs the owner's go-ahead (AGENTS.md).
+
+## DEC-TV-006: Sign in with a QR code and the code under it (owner, 2026-12-24)
+- **Owner:** "maybe include qr codes for sign in for all the providers and stuff and a code under it?", then "the sign in on right side could be centered more".
+- **Decision:** every sign-in page of the TV version has the QR code and the code on the left, and the service, what to do and the buttons in the middle of the right half. The picture is drawn on the TV; the address goes to no other service.
+- **Also:** the owner allows the Live and Sports channels for playback tests, because they need no sign-in.

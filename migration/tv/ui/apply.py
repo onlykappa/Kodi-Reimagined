@@ -702,7 +702,7 @@ def service(folder):
     # Two seconds without episodes and the show page was swapped for the bare page of one season. That is right on a PC; a TV may just be slow, and Kodi says so.
     change(Path(folder) / 'show_watch.py', ('EARLY = 2.0 ', 'EARLY = 6.0 '), ("updating = xbmc.getCondVisibility('Container.IsUpdating')\n",
            "updating = xbmc.getCondVisibility('Container.IsUpdating') or (clock() - (state['since'] or clock()) < 40 and xbmc.getCondVisibility('Container(60).IsUpdating'))\n"))
-    change(Path(folder) / 'subtitle_key.py', ('self.setFocusId(9831)', 'self.setFocusId(9832)'), ("'Paste your SubDL key'", "'Your SubDL key'"))        # key_cards
+    change(Path(folder) / 'subtitle_key.py', ('            self.setFocusId(9831)\n', OUTSIDE % 'KEY_PAGE' + '            self.setFocusId(9832)\n'), ("'Paste your SubDL key'", "'Your SubDL key'"))        # key_cards
     said(Path(folder))
     phone_words(Path(folder))
 
@@ -717,6 +717,13 @@ SAID = (
     ('This build has no iPhone notifications yet. They need the newer Kodi framework (r8). In-app messages still work.', 'A TV shows messages inside Kodi only.'),
     ('iPhone notifications are off for Kodi. Turn them on in iPhone Settings > Notifications > Kodi, then try again.', 'Messages are off.'),
     ('Test notification: iPhone alerts work.', 'Test message: it works.'), ('iOS took the audio from Kodi (a call or another app)', 'Another app took the audio from Kodi'),
+    ('Refused this phone', 'Refused this TV'), ('The site refused this phone', 'The site refused this TV'), ('A notification on this phone.', 'A message on this TV.'),
+    ('Copy your key on that page, then choose Paste key.', 'Find your key on that page, then choose Enter key.'), ("else 'this phone'", "else 'this TV'"),
+    ('Paste the links your provider gave you. They stay on this phone.', 'Type the links your provider gave you. They stay on this TV.'), ('Paste the XMLTV link.', 'The XMLTV link'),
+    ('Opens a code page with an Open link button. Sign in with Google, then come back.', 'Shows a code to use on your phone.'), ('Opens a box to paste the key into.', 'Opens the keyboard.'),
+    ('Copy it again from %s.', 'Find it at %s and type it again.'), ('Copy it from %s and paste it here.', 'Find it at %s and type it here.'),
+    ("'Paste a list', 'detail': 'Paste what you copied from Notes'", "'Type a title', 'detail': 'With the keyboard on the screen'"), ('Copy your list in Notes first, or pick a text file.', 'Type a title, or pick a text file with your list.'),
+    ("'Paste your list'", "'Title of a film or show'"), ("'Paste the list', 'Or choose a text file.", "'Type a title', 'Or choose a text file with your list."),
     ('files on the phone open', 'files on this TV open'), ('or on the phone opens', 'or on this TV opens'), ('stays on the phone.', 'stays on this TV.'), ('So the phone does not', 'So this TV does not'),
     (' is still being tested on the phone.', ' is still being tested.'), ('The original stays for the phone and older TVs.', 'The original stays for older TVs.'), ("'Watching on a TV'", "'Watching on another TV'"),
     ('uses only what is on the phone', 'uses only what is on this TV'), ('crests on the phone', 'crests on this TV'), ('then off the phone', 'then off this TV'), ('reaches the phone slower', 'reaches this TV slower'), ('the phone spent %.1f s', 'this TV spent %.1f s'), ('nothing kept on the phone', 'nothing kept on this TV'),
@@ -735,9 +742,9 @@ SAID = (
     ("notification('Kodi iOS'", "notification('Kodi'"), ("'info':'Kodi iOS'", "'info':'Kodi'"), ("item.get('kind'),'Kodi iOS')", "item.get('kind'),'Kodi')"), ("or 'Kodi iOS'", "or 'Kodi'"),
     ("APP = 'Kodi iOS'", "APP = 'Kodi Reimagined'"), ('Notification(Kodi iOS,', 'Notification(Kodi,'),
 )
-PHONE = re.compile(r'\biPhones?\b|\b(?:on|off|from|and|reaches) the phone\b|\bAirDrop\b|\bFiles app\b|\bthis computer\b|\bCtrl\b|\bthe PC\b|\bThe PC\b|\b[Tt]ap (?:to|a|the|for)\b|\bswipe (?:up|down|left|right)\b')
+PHONE = re.compile(r'\biPhones?\b|\b(?:on|off|from|and|reaches) the phone\b|\bAirDrop\b|\bFiles app\b|\bthis computer\b|\bCtrl\b|\bthe PC\b|\bThe PC\b|\b[Tt]ap (?:to|a|the|for)\b|\bswipe (?:up|down|left|right)\b|\bthis phone\b|\b[Pp]aste (?:a|the|your|what|it|key|from)\b')
 # Sending a video from here to another TV needs the PC's helper, which a TV has not got; the capability notes are for us and on no page.
-NOT_SHOWN = {'cast.py', 'navigation.py', 'library_tools.py', 'airplay_helper.py', 'playontv_ui.py', 'capabilities.py', 'gesture_note.py', 'notice_help.py', 'notices.py', 'vpn_check.py', 'service.py'}
+NOT_SHOWN = {'signin_dialogs.py', 'cast.py', 'navigation.py', 'library_tools.py', 'airplay_helper.py', 'playontv_ui.py', 'capabilities.py', 'gesture_note.py', 'notice_help.py', 'notices.py', 'vpn_check.py', 'service.py'}
 NOT_ON_A_TV = {'cast.py', 'navigation.py'}      # AirPlay from an iPhone; the iPhone's touch keymap
 
 
@@ -1000,6 +1007,21 @@ def key_cards(addons):
                 ET.SubElement(node, tag).text = str(value)
         for control in root.iter('defaultcontrol'):
             control.text = str(first + 1)
+        plate = [n for n in card.findall('control') if n.get('type') == 'image' and number(n, 'width') == 800]
+        if len(plate) != 1 or number(card, 'width') != 800:
+            raise ValueError(name + ' changed: check the key page on a TV')
+        ready = ET.SubElement(card, 'control', {'type': 'group'})       # the key's page, to scan with the phone
+        ET.SubElement(ready, 'visible').text = '!String.IsEmpty(Window().Property(KodiTV.qr))'
+        for tag, value in (('left', 820), ('top', 0), ('width', 440), ('height', 700)):
+            ET.SubElement(ready, tag).text = str(value)
+        for kind, parts in (('image', (('left', 0), ('top', 104), ('width', 400), ('height', 400), ('aspectratio', 'keep'), ('texture', '$INFO[Window().Property(KodiTV.qr)]'))),
+                            ('label', (('left', 0), ('top', 516), ('width', 400), ('height', 66), ('font', 'wd_caption'), ('textcolor', '99EBEBF5'), ('align', 'center'),
+                                       ('label', 'Scan it to open the page on your phone.'), ('wrapmultiline', 'true')))):
+            part = ET.SubElement(ready, 'control', {'type': kind})
+            for tag, value in parts:
+                ET.SubElement(part, tag).text = str(value)
+        for node in (card, plate[0]):
+            node.find('width').text = '1268'
         text = ET.tostring(root, encoding='unicode')
         for old, new in (('Open the key page', 'On your phone or computer'), ('Copy your API key', 'Find your API key'), ('Copy your key', 'Find your key'), ('Paste it here', 'Type it here'),
                          ('Choose Paste key. Ctrl+V works in the box.', 'Choose Enter key, then use the remote.'), ('Paste key', 'Enter key')):
@@ -1007,47 +1029,164 @@ def key_cards(addons):
         if 'aste' in re.sub('<[^>]*>', '', text) or 'Enter key' not in text:
             raise ValueError(name + ' changed: check the key page on a TV')
         path.write_text(text, encoding='utf-8', newline='')
-    change(addons / 'service.kodi.ios.bootstrap/premiumize_key_card.py', ('self.setFocusId(9841)', 'self.setFocusId(9842)'),
+    change(addons / 'service.kodi.ios.bootstrap/premiumize_key_card.py', ('self.setFocusId(9841)', 'import tv_code;tv_code.show(self,ui.KEY_URL);self.setFocusId(9842)'),
            ("'Paste your Premiumize key',type=xbmcgui.INPUT_ALPHANUM,option=xbmcgui.ALPHANUM_HIDE_INPUT", "'Your Premiumize key',type=xbmcgui.INPUT_ALPHANUM"))
 
 
+# In a window of another add-on: the picture of the address that follows (tv_code.py).
+OUTSIDE = ("            try:\n                import os, sys, xbmcaddon\n"
+           "                sys.path.append(os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib'))\n"
+           "                import tv_code\n                tv_code.show(self, %s)\n            except Exception:\n                pass\n")
+PLACES = {'IOSSignInAllDebrid.xml': 'alldebrid.com/pin', 'IOSSignInDrive.xml': 'google.com/device', 'IOSSignInPremiumize.xml': 'premiumize.me/device', 'IOSSignInRealDebrid.xml': 'real-debrid.com/device',
+          'IOSSignInSimkl.xml': 'simkl.com/pin', 'IOSSignInTMDb.xml': 'trakt.tv/activate', 'IOSSignInTorBox.xml': 'tor.box/link', 'IOSSignInTrakt.xml': 'trakt.tv/activate'}
+WIDE, TALL, SIDE = 1440, 800, 680       # the sign-in card, and where its right half starts
+
+
 def sign_in(addons):
-    """TV-08: a TV has no browser and no clipboard. The code on the screen is typed on a phone or a computer, so "Open link" and "Copy code" go, what is below them
-    moves up, and the words say so."""
-    words = 'Type this code on your phone or computer. This page closes by itself when you are signed in.'
-    for path in sorted((addons / 'skin.arctic.fuse.3/1080i').glob('IOSSignIn*.xml')):
+    """TV-08: a TV has no browser and no clipboard, so "Open link" and "Copy code" go. The owner asked for a picture to scan with the code under it (2026-12-24): they
+    stand on the left, as large as the card allows because people sit far away; what to do and the buttons stand on the right."""
+    folder = addons / 'skin.arctic.fuse.3/1080i'
+    if sorted(PLACES) != sorted(p.name for p in folder.glob('IOSSignIn*.xml')):
+        raise ValueError('There is another sign-in page: check signing in on a TV')
+    for name, place in PLACES.items():
+        path = folder / name
         root = ET.fromstring(path.read_text(encoding='utf-8'))
         parents = {child: parent for parent in root.iter() for child in parent}
-        gone = [n for n in root.iter('control') if n.get('type') == 'button' and any(w in (n.findtext('label') or '') for w in ('Open link', 'Copy code'))]
-        cancel = [n for n in root.iter('control') if n.get('type') == 'button' and 'Cancel' in (n.findtext('label') or '')]
-        foot = [n for n in root.iter('control') if n.get('type') == 'label' and 'browser' in (n.findtext('label') or '')]
-        if not gone or len(cancel) != 1 or not foot:
-            raise ValueError(path.name + ' changed: check signing in on a TV')
-        ids = {n.get('id') for n in gone}
-        first, moved = min(number(n, 'top') for n in gone), 0
-        for node in gone:
-            moved += 92        # a button and the space below it
-            for hidden in node.findall('visible'):
-                node.remove(hidden)
-            ET.SubElement(node, 'visible').text = 'false'
-        card = parents[gone[0]]
-        for node in card.findall('control'):
-            if node not in gone and number(node, 'top') > first:
-                node.find('top').text = '%d' % (number(node, 'top') - moved)
-        card.find('height').text = '%d' % (number(card, 'height') - moved)
-        for node in card.findall('control'):       # the card itself is drawn as a picture of the card's size
-            if node.get('type') == 'image' and number(node, 'height') > 600:
-                node.find('height').text = '%d' % (number(node, 'height') - moved)
-        for node in foot:
-            node.find('label').text = words
-        start = root.find('defaultcontrol')
-        if start.text in ids:
-            start.text = cancel[0].get('id')
-        for node in root.iter('control'):
-            for way in ('onup', 'ondown'):
-                for step in [s for s in node.findall(way) if s.text in ids]:
-                    node.remove(step)
+        buttons = [n for n in root.iter('control') if n.get('type') == 'button']
+        gone = {n.get('id') for n in buttons if any(w in (n.findtext('label') or '') for w in ('Open link', 'Copy code'))}
+        kept = sorted((n for n in buttons if n.get('id') not in gone), key=lambda n: number(n, 'top'))
+        cancel = [n for n in kept if 'Cancel' in (n.findtext('label') or '')]
+        if not gone or len(cancel) != 1:
+            raise ValueError(name + ' changed: check signing in on a TV')
+        card, found = parents[cancel[0]], set()
+        nodes = card.findall('control')
+        turn, below = {}, 372          # the buttons, one under the other, from here
+        for node in kept:
+            turn[node.get('id')] = below
+            below += number(node, 'height') + 16
+        foot = below + 16
+        down = (TALL - (foot + 40 - 56)) // 2 - 56          # the right half stands in the middle, whatever the number of buttons (owner, 2026-12-24)
+
+        def at(node, left, top, width, height):
+            for tag, value in (('left', left), ('top', top), ('width', width), ('height', height)):
+                node.find(tag).text = '%d' % value
+
+        def says(node, text):
+            node.find('label').text = text
+
+        for node in nodes:
+            label, top, height, texture = node.findtext('label') or '', number(node, 'top'), number(node, 'height'), node.findtext('texture') or ''
+            owner = re.search(r'HasFocus\((\d+)\)', ' '.join(v.text or '' for v in node.findall('visible')))
+            ident = owner.group(1) if owner else node.get('id')
+            if ident in gone or 'SIGN IN WITH' in label:
+                card.remove(node)
+            elif ident in turn:
+                at(node, SIDE, turn[ident] + down, WIDE - SIDE - 60, height)
+            elif node.get('type') == 'image' and height > 600:
+                at(node, 0, 0, WIDE, TALL), found.add('card')
+            elif node.get('type') == 'image' and top == 280:
+                at(node, 40, 40, 580, TALL - 80), found.add('panel')
+            elif node.get('type') in ('image', 'label') and top < 130:
+                node.find('left').text = '%d' % (number(node, 'left') - 400 + (SIDE + WIDE - 60) // 2)
+                node.find('top').text = '%d' % (top + 28 + down)
+                found.add('tile')
+            elif top == 138:
+                at(node, SIDE, 166 + down, WIDE - SIDE - 60, height), found.add('title')
+            elif top == 196:
+                at(node, SIDE, 232 + down, WIDE - SIDE - 60, 124), found.add('steps')
+                says(node, 'Scan the QR code with your phone, or go to [B]%s[/B] on any phone or computer. Type the code if it asks for it.' % place)
+            elif 'YOUR CODE' in label:
+                at(node, 50, 540, 560, 32), found.add('heading')
+                says(node, '[B]YOUR CODE[/B]')
+                for old in node.findall('visible'):
+                    node.remove(old)
+            elif top == 330:
+                at(node, 50, 576, 560, 84), found.add('code')
+                if name in ('IOSSignInDrive.xml', 'IOSSignInSimkl.xml'):          # nine signs; the others have at most eight
+                    node.find('font').text = 'wd_page'
+            elif top == 426:
+                at(node, 50, 676, 560, 40), found.add('time')
+            elif 'browser' in label or 'Open link opens' in label:
+                if 'foot' in found:
+                    card.remove(node)
+                    continue
+                at(node, SIDE, foot + down, WIDE - SIDE - 60, 40), found.add('foot')
+                says(node, 'This page closes by itself when you are signed in.')
+                for old in node.findall('visible'):
+                    node.remove(old)
+            else:
+                raise ValueError('%s changed: %s at %s' % (name, label or texture or node.get('id'), top))
+        if len(found) != 9:
+            raise ValueError('%s changed: found only %s' % (name, sorted(found)))
+        card.find('width').text, card.find('height').text = str(WIDE), str(TALL)
+        ready = 'String.IsEmpty(Window().Property(KodiTV.qr))'
+        picture = ET.SubElement(card, 'control', {'type': 'image'})
+        for tag, value in (('left', '100'), ('top', '64'), ('width', '460'), ('height', '460'), ('aspectratio', 'keep'), ('texture', '$INFO[Window().Property(KodiTV.qr)]'), ('visible', '!' + ready)):
+            ET.SubElement(picture, tag).text = value
+        instead = ET.SubElement(card, 'control', {'type': 'label'})
+        for tag, value in (('left', '50'), ('top', '64'), ('width', '560'), ('height', '460'), ('font', 'wd_page'), ('textcolor', 'FFFFFFFF'), ('align', 'center'), ('aligny', 'center'),
+                           ('label', 'Go to[CR][B]%s[/B]' % place.replace('/', '[CR]/')), ('wrapmultiline', 'true'), ('visible', ready)):
+            ET.SubElement(instead, tag).text = value
+        root.find('defaultcontrol').text = cancel[0].get('id')
+        ring = [n.get('id') for n in kept]
+        for n, node in enumerate(kept):
+            for way, to in (('onup', ring[n - 1]), ('ondown', ring[(n + 1) % len(ring)])):
+                for old in node.findall(way):
+                    node.remove(old)
+                ET.SubElement(node, way).text = to
         path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
+    codes(addons)
+
+
+def codes(addons):
+    """The addresses for the pictures, no browser anywhere, and Google's own sign-in for TVs."""
+    lib, drive = addons / 'service.kodi.ios.bootstrap/resources/lib', addons / 'script.module.clouddrive.common/clouddrive/common'
+    ours = Path(__file__).resolve().parents[1] / 'signin'
+    shutil.copy2(ours / 'tv_code.py', lib / 'tv_code.py')
+    change(lib / 'native_open.py', ('def library(xbmcvfs=None):return True', 'def library(xbmcvfs=None):return None      # a TV has no browser'),
+           ('    try:os.startfile(str(address));return True\n    except OSError:return False', '    return False'))
+    change(lib.parents[1] / 'more_signin_page.py', ('   import webbrowser;return lambda url:webbrowser.open(url)', '   return None      # a TV has no browser'))
+    # Kodi's own search of add-ons asked twice: Back on the keyboard brought the keyboard again.
+    change(lib.parents[1] / 'addon_search.py', ("  xbmc.executebuiltin('Container.Update(%s,replace)'%addon_search.BASE);return\n",
+                                                "  import urllib.parse\n  text=xbmcgui.Dialog().input('Search add-ons',type=xbmcgui.INPUT_ALPHANUM).strip()\n"
+                                                "  if text:xbmc.executebuiltin('Container.Update(%s%s)'%(addon_search.BASE,urllib.parse.quote(text,safe='')))\n  return\n"))
+    change(lib / 'signin_sheet.py', ("                for key, value in props.items():\n", "                import tv_code\n                tv_code.show(self, block.get('url') or '')\n                for key, value in props.items():\n"),
+           ('self.setFocusId(OPEN if can_open else CANCEL)', 'self.setFocusId(CANCEL)'))
+    for name, line in (('debrid_signin_ui.py', "else PAGE   # AllDebrid's own address for this code, else its pin page\n"), ('torbox_signin_ui.py', "else 'https://torbox.app/oauth/device'\n"),
+                       ('more_signin_ui.py', "else 'https://' + service.PAGE\n")):
+        change(lib / name, (line, line + "        spec['signin']['url'] = where['url']\n"))
+    change(lib / 'simkl_signin_ui.py', ("        picked = choose(pin_spec(pin['user_code'], pin.get('expires_in') or 900, can_open=open_link is not None))\n",
+                                        "        sheet = pin_spec(pin['user_code'], pin.get('expires_in') or 900, can_open=False)\n        sheet['signin']['url'] = url\n        picked = choose(sheet)\n"))
+    for name, service, page in (('debrid_signin_ui.py', 'AllDebrid', 'alldebrid.com/offer'), ('torbox_signin_ui.py', 'TorBox', 'torbox.app/pricing')):
+        text = (lib / name).read_text(encoding='utf-8')
+        text, count = re.subn(r"\{'label': 'Open %s', 'detail': '[^']*'\}" % service, "{'label': 'Check again', 'detail': 'Subscribe at %s on your phone or computer first.'}" % page, text)
+        if count != 1:
+            raise ValueError(name + ' changed: check an account without a subscription on a TV')
+        (lib / name).write_text(text, encoding='utf-8', newline='')
+        change(lib / name, ("        if picked == 0 and open_link is not None:\n            open_link(UPGRADE)\n            opened = True\n            continue\n",
+                            "        if picked == 0:\n            if recheck is not None and recheck():\n                notify('info', '%s is ready', 'Streams can use it now.')\n                return 'signed-in'\n"
+                            "            notify('info', 'No subscription yet', 'It can take a minute after paying.')\n            continue\n" % service))
+    # The phone's build gives TMDb Helper's Trakt sign-in the same page (scripts/tmdb_signin_patch.py); the wide one kept a plain box whose text ran into its bar.
+    change(addons / HELPER / 'tmdbhelper/lib/api/trakt/authenticator.py',
+           ("        auth_dialog = DialogProgress()\n        auth_dialog.create(self.auth_dialog_head, self.auth_dialog_text)\n        return auth_dialog",
+            "        import os, sys, xbmcaddon\n        sys.path.append(os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib'))\n"
+            "        import tmdb_signin\n        return tmdb_signin.progress(self.user_code, self.expires_in)"))
+    change(lib / 'tmdb_signin.py', ("                    self.getControl(204).setLabel(signin_dialogs.spaced(code))\n",
+                                    "                    self.getControl(204).setLabel('[B]%s[/B]' % code)\n                    import tv_code\n                    tv_code.show(self, 'https://trakt.tv/activate/' + str(code))\n"))
+    change(addons / 'script.trakt/resources/lib/deviceAuthDialog.py', ("        authcode.setLabel(self.code)\n", "        authcode.setLabel('[B]%s[/B]' % self.code)\n" + re.sub('(?m)^    ', '', OUTSIDE % "'https://trakt.tv/activate/' + self.code")))
+    dialog = (drive / 'ui/dialog.py').read_text(encoding='utf-8')
+    first, last = dialog.index('        import pyqrcode\n'), dialog.index('        self.update(self.percent, self.line1, self.line2, self.line3)\n')
+    if not 0 < last - first < 1500:
+        raise ValueError("Google Drive's sign-in page changed: check it on a TV")
+    dialog = (dialog[:first] + "        self.getControl(self._heading_control).setLabel(self.heading)\n        self.setProperty('KodiIOS.code', str(getattr(self, 'tv_code', '') or ''))\n"
+              + re.sub('(?m)^    ', '', OUTSIDE % 'self.qr_code') + dialog[last:])
+    (drive / 'ui/dialog.py').write_text(dialog, encoding='utf-8', newline='')
+    # Every second the page gave its new time and also took the selection back to Cancel: the other two buttons could not be reached with a remote.
+    change(drive / 'ui/dialog.py', ("        self.setFocus(self.getControl(self._cancel_btn_control))\n        \n" if "_cancel_btn_control))\n        \n" in dialog else "        self.setFocus(self.getControl(self._cancel_btn_control))\n",
+                                    "        if not getattr(self, 'tv_ready', False):\n            self.tv_ready = True\n            self.setFocus(self.getControl(self._cancel_btn_control))\n"))
+    change(drive / 'ui/signin.py', ("        self.pin_dialog.open_link = pin_info['url']\n", "        self.pin_dialog.tv_code = pin_info.get('user_code')\n"))
+    for path in (lib / 'google_direct.py', drive / 'remote/google_direct.py'):
+        path.write_text(path.read_text(encoding='utf-8').rstrip('\n') + '\n' + (ours / 'google_code.py').read_text(encoding='utf-8'), encoding='utf-8', newline='')
 
 
 def wide_names(addons):

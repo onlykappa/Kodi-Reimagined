@@ -364,6 +364,31 @@ def first_run(device, limit=180):
     raise RuntimeError('the remote did not get from the first start to Home: at %s after %s' % (place(), done[-6:]))
 
 
+SIGN_IN = {'Real-Debrid': 'more_signin_page,realdebrid', 'AllDebrid': 'debrid_signin_page', 'TorBox': 'torbox_signin_page', 'Trakt': 'RunScript(plugin.video.themoviedb.helper,authenticate_trakt)'}
+
+
+def sign_in(device, folder):
+    """Each service's page with a fresh code: is the picture to scan there, and does Back leave? Nobody signs in. {service: 'shown' | 'no picture' | what stood there instead}."""
+    found = {}
+    for name, page in SIGN_IN.items():
+        builtins('Dialog.Close(all,true)', page if '(' in page else 'RunScript(service.kodi.ios.bootstrap,%s)' % page)
+        end = time.monotonic() + 25          # the code comes from the service
+        while time.monotonic() < end and 'SignIn' not in place().window:
+            time.sleep(1)
+        time.sleep(2)
+        here = place().window
+        if 'SignIn' not in here:
+            found[name] = 'did not open: ' + here
+            continue
+        found[name] = 'shown' if labels('Window.Property(KodiTV.qr)')['Window.Property(KodiTV.qr)'].endswith('.png') else 'no picture'
+        device.picture().save(str(folder / ('sign-in-%s.png' % name)))
+        device.key('Back')
+        time.sleep(2)
+        if 'SignIn' in place().window:
+            found[name] += ', Back did not leave'
+    return found
+
+
 def visit(walk, name):
     """Open one page from Home, walk it, and leave with Back."""
     top = name in ('home', 'movies', 'tv')

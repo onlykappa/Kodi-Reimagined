@@ -48,13 +48,13 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 | Settings sections (Player, System, skin settings), How it works | All | Faint selection. A gap at the top where the Back arrow was | Fixed |
 | Kodi's own settings | All | None found | Fine |
 | Files, add-ons, system information, event log | All. Add-ons needs two Backs, one per level | Faint selection | Fixed, re-test |
-| Accounts, sign-in pages, profiles, playlist, watch history | All | "Open link" opened a browser a TV has not got | Fixed: the card shows the code to type on a phone or computer. AllDebrid and TorBox gave a code; nobody signed in. A picture to scan (QR) instead of typing: open |
+| Accounts, sign-in pages, profiles, playlist, watch history | All | "Open link" opened a browser a TV has not got | Fixed: a QR code to scan with the code under it, on every sign-in page and both key pages (DEC-TV-006). Real codes from Real-Debrid, AllDebrid, TorBox, Trakt and Simkl were shown and scanned on the desktop rig; nobody signed in. Google Drive: see "Google Drive on a TV" |
 | Drive accounts, AI Upscale, Add-on Updates, Customise rows, Favourites import | All, since the fix | **Dead ends.** The phone's rows had no Up or Down, so the remote was stuck on the first one | Fixed: missing directions are worked out from where things are on the page |
 | Favourites (empty), AI Upscale, Drive accounts, file browser, change log | Back works | Nothing selected when the page opens, or a hidden button | Fixed: something on the screen is always selected. The file browser and change log are to be re-tested |
 | First start (Welcome, Set up Kodi) | All, on the rig and on the emulators | "Windows may ask to let Kodi use the network" | Fixed |
 | Exit menu, More sign-ins (Real-Debrid, Premiumize, subtitle key) | All; Back leads home | "Open key page" and "Paste key" need a browser. Key pages now have one button, Enter key, and three steps for a phone or computer | Fixed |
 | Tracks, picture, message, library item, AI Upscale copy, Play on TV (small windows) | All | They opened with their X selected, so the first OK closed them | X removed; the first real choice is selected |
-| On-screen keyboard | All keys; Back closes it | It opened on "done", far from the letters | Fixed: it opens on G. Its heading says what to type where the page gives one ("Your Premiumize key"). Voice search: open |
+| On-screen keyboard | All keys; Back closes it | It opened on "done", far from the letters | Fixed: it opens on G. Its heading says what to type where the page gives one ("Your Premiumize key"). Tried on every page where something is typed: search, settings search, add-ons, files, downloads, channels, area, playlist, both keys, favourites import. Search of add-ons asked twice after Back: fixed. Voice search: open |
 | Player | Pause, 10 s back and forward, time bar, picture, speed, audio, subtitles, info. Back closes one thing at a time | The controls hid after 3 s, also while moving through them. Up jumped ten minutes. An arrow at the top left. | Fixed, with a clip of my own. The next-episode and "Still watching?" cards work by remote (the app's own cards, opened over that clip). Free live channels open, play and lead back. Not tested: a real next episode, and debrid streams, which need an account |
 
 "Check by hand" is meant literally: the walker has reported things as unreachable before that could be reached (see Failures).
@@ -73,6 +73,17 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 | **Samsung (Tizen)** | **No** | Kodi has no version for it | An external box or stick is the answer |
 
 From 30 September 2026 Android also asks for verified developers, so far only in four countries and in take-part stores; worldwide in 2027. TVs are not mentioned. Watch it, since it could affect sideloading.
+
+## Google Drive on a TV
+
+On a PC and a phone, Google's page opens in the browser of the same device and comes back to it. A TV has no browser, so Drive could not be signed in at all.
+The TV version now uses Google's own sign-in for TVs (a code at google.com/device, <https://developers.google.com/identity/protocols/oauth2/limited-input-device>), which allows
+the same limited Drive access as today. Tested with made-up answers only.
+
+What is missing is the owner's: a client of the kind "TVs and Limited Input devices" in the Google Cloud project that the phone app uses, stored in the private builds repository as
+variable `GOOGLE_TV_CLIENT_ID` and secret `GOOGLE_TV_CLIENT_SECRET`. Until then the TV says that Drive is not set up. The Library's films and shows are read from Drive
+("Kodi Downloads"), so they come to the TV with this sign-in. Whether Google shows a TV client the files that the phone's client made has to be seen with the owner's account;
+it should, inside one project. Watch history comes with Trakt or Simkl. Favourites that were imported from a list stay on the device they were imported on.
 
 ## Apple TV: the file and its limits
 
@@ -207,6 +218,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Apple TV, tried on the desktop from a folder that cannot be written to: the first start waited a minute for two files the skin wanted to make | They are put in ready-made. The first page is there after about 10 seconds |
 | 2026-12-24 | Every face under Starring and Crew was cut flat at the top and bottom | Kodi cut the circle to the portrait's tall shape. A round mask lies on it now, as on the posters |
 | 2026-12-24 | Pages and messages still spoke of an iPhone, the PC, AirDrop or a tap | Reworded; the build stops when such a sentence comes back |
+| 2026-12-24 | Three sign-in faults found when the owner asked about the login pages; the row above said they were fixed, and that was wrong | The two Trakt pages still said "Open link opens trakt.tv/activate". TMDb Helper's Trakt sign-in kept a plain box whose text ran into its bar: the phone's build replaces it, the wide one never did. Google Drive's page took the selection back to Cancel every second. All fixed; the TV build now stops on sentences with "paste" or "this phone" |
 | 2026-12-24 | Run 51626697582 (dcd2e6c7): Android TV 9 and 14 passed on 12 pages; the four advert tests behave as on the desktop, with a freeze only when the app's relay is left out. The step with the free channel failed on both | My test's keys: Live opened where it had been left, and the test expected the top. It finds the tabs itself now |
 
 ## Sources
