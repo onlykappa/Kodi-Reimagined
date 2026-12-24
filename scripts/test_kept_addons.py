@@ -328,6 +328,35 @@ class Visit(unittest.TestCase):
         self.assertNotIn(store_top.HOLD, home)
         return did, again, home
 
+    def test_a_list_that_closes_slowly_is_not_taken_for_an_opened_add_on(self):
+        """Back without Open on a slow PC: the list goes 0.7 s after our Back. One Back only, and visit() returns (it would wait for Home or Settings)."""
+        clock, sent, state = [0.0], [], {'detail': 0, 'gone': None}
+
+        def builtin(text, wait=False):
+            if text == 'Action(Back,addonbrowser)':
+                sent.append(text); state['gone'] = state['gone'] or clock[0] + 0.7
+
+        def cond(text):
+            if 'addoninformation' in text:
+                state['detail'] -= 1
+                return state['detail'] > 0
+            if 'IsActive(home)' in text:
+                return False
+            return state['gone'] is None or clock[0] < state['gone']
+
+        def wait(seconds):
+            clock[0] += seconds
+            self.assertLess(clock[0], 30, 'visit() never returned')
+            return False
+        xbmc = SimpleNamespace(executebuiltin=builtin, getCondVisibility=cond, log=lambda *a: None, LOGINFO=1, getInfoLabel=lambda text: preintegrated.FOLDER)
+        window = SimpleNamespace(setProperty=lambda *a: None, clearProperty=lambda k: None)
+        real, store_top.go_to = store_top.go_to, lambda *a: state.update(detail=5) or 'page'
+        try:
+            self.assertTrue(preintegrated.visit(xbmc, window, SimpleNamespace(waitForAbort=wait), 'plugin.googledrive'))
+        finally:
+            store_top.go_to = real
+        self.assertEqual(len(sent), 1)
+
     def test_the_page_is_the_real_add_ons_in_two_columns_of_five(self):
         """Sir, 2026-12-23: only the actual add-ons that are built in and set up; no services, no sources group, and not the two that were cut."""
         self.assertLessEqual(len(data.INTEGRATED), 2 * preintegrated.ROWS)

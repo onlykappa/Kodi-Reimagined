@@ -36,7 +36,7 @@ def visit(xbmc, home, monitor, ident, in_store=False, folder=FOLDER, name='Pre-i
             while xbmc.getCondVisibility(store_top.BROWSER) and not monitor.waitForAbort(.25):
                 pass
             return True
-        idle, away = 0, False
+        idle, away, leaving, left = 0, False, 0, ''              # leaving: ticks since we sent Back, in the folder `left`
         while not monitor.waitForAbort(.1):
             if xbmc.getCondVisibility(DETAIL + ' | System.HasActiveModalDialog'):
                 idle = 0
@@ -51,8 +51,15 @@ def visit(xbmc, home, monitor, ident, in_store=False, folder=FOLDER, name='Pre-i
                     xbmc.executebuiltin('Container.Update(%s,replace)' % UPDATES)
                     xbmc.executebuiltin('Container.SetViewMode(%d)' % UPDATES_VIEW)
                     return True
+                here = xbmc.getInfoLabel('Container.FolderPath')
+                if leaving and here == left and leaving < 50:       # our Back is still on its way (a slow PC): a second one could close our own page too
+                    leaving += 1
+                    continue
                 xbmc.executebuiltin('Action(Back,addonbrowser)')
+                leaving, left = 1, here
                 monitor.waitForAbort(.5)
+            elif leaving:
+                break                                               # our Back closed Kodi's list, however long that took
             elif xbmc.getCondVisibility(AWAY_OVER):
                 return False
             elif opened == 'page':
