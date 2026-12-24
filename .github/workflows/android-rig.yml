@@ -33,6 +33,8 @@ jobs:
           - {name: android14-arm64-pages, api: 34, image: x86_64, abi: arm64-v8a, command: pages, flags: '--assets payload/assets'}
           - {name: android11-play, api: 30, image: x86, abi: x86, command: play, flags: '--assets payload/assets --clips clips'}
           - {name: android14-arm64-play, api: 34, image: x86_64, abi: arm64-v8a, command: play, flags: '--assets payload/assets --clips clips'}
+          - {name: android16-arm64-play, api: 36, image: x86_64, abi: arm64-v8a, command: play, flags: '--assets payload/assets --clips clips'}
+          - {name: android16-arm64-pages, api: 36, image: x86_64, abi: arm64-v8a, command: pages, flags: '--assets payload/assets'}
     name: ${{ matrix.name }}
     env:
       ANDROID_RIG_HOME: ${{ github.workspace }}/rig
