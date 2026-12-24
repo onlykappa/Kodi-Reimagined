@@ -1,0 +1,78 @@
+name: TV rig
+# The TV version in an Android TV emulator, driven by a remote's keys only (docs/TV-ROADMAP.md). Evidence only: nothing is packaged for people,
+# released or published. No accounts. Two jobs, because the phone track shares the same runners.
+on:
+  push:
+    branches: ['claude/tv-**']
+    paths:
+      - '.github/workflows/tv-rig.yml'
+      - 'migration/tv/**'
+      - 'scripts/tv_*.py'
+      - 'scripts/test_tv.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tv-rig-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  remote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: android-tv-9, api: 28}        # as old as the Fire TV sticks still in use (Fire OS 7)
+          - {name: android-tv-14, api: 34}
+    name: ${{ matrix.name }}
+    env:
+      ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 0f9c46fe1274c02e207b62fe4bb7e1534e2f6e3b
+          path: base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'      # as Kodi's own
+      - run: pip install -q pillow
+      - run: python3 -B scripts/test_tv.py
+      - name: The TV version's files (public pinned sources, no accounts)
+        run: |
+          apk="$(python3 -B scripts/android_rig.py fetch x86 | tail -1)"
+          python3 -B scripts/tv_payload.py --source base --core "$apk" --output "$RUNNER_TEMP/tv" > payload.txt 2>&1 || { tail -30 payload.txt; exit 1; }
+          cat "$RUNNER_TEMP/tv/tv-payload.json" | head -12
+      - name: Android TV emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)" >> "$GITHUB_PATH"
+          image="system-images;android-${{ matrix.api }};android-tv;x86"
+          (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
+          "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n tv -k "$image" -d tv_1080p --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -partition-size 8192 > emulator.txt 2>&1 &
+          emulator=$!
+          for i in $(seq 1 150); do
+            [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            kill -0 $emulator || break
+            sleep 2
+          done
+          echo "The emulator did not boot:"; tail -40 emulator.txt; exit 1
+      - name: Walk with a remote
+        run: python3 -B scripts/tv_rig.py walk x86 --app "$RUNNER_TEMP/tv/app"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv-rig-${{ matrix.name }}
+          path: |
+            rig/evidence/
+            emulator.txt
+            payload.txt
+          retention-days: 7

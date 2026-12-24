@@ -1,0 +1,75 @@
+<!-- The TV version's keys. A remote sends the same keys as a keyboard: arrows, Return (OK), Backspace (Back), and on Android the play and menu keys.
+     This replaces migration/windows/keymaps/desktop.xml, which is made for a PC (mouse wheel, Tab, and Enter meaning "done" in a text box). -->
+<keymap>
+  <global>
+    <keyboard>
+      <!-- Kodi's own Live TV windows are not used: Live is the app's page. -->
+      <e>noop</e>
+      <h>noop</h>
+      <j>noop</j>
+      <k>noop</k>
+      <b>noop</b>
+      <red>noop</red>
+      <epg>noop</epg>
+      <!-- The remote's menu key opens the same menu as holding OK. -->
+      <menu>ContextMenu</menu>
+    </keyboard>
+    <remote>
+      <guide>noop</guide>
+      <livetv>noop</livetv>
+      <liveradio>noop</liveradio>
+      <recordedtv>noop</recordedtv>
+      <epgsearch>noop</epgsearch>
+      <red>noop</red>
+    </remote>
+  </global>
+  <VirtualKeyboard>
+    <keyboard>
+      <!-- A remote's Back and a keyboard's Backspace are the same key to Kodi on Android. In a text box or on the on-screen keys it leaves, as Back does
+           everywhere else; Kodi's own map deletes a letter, so a remote could not get out. The on-screen keys have their own delete key. -->
+      <backspace>Back</backspace>
+      <browser_back>Back</browser_back>
+    </keyboard>
+  </VirtualKeyboard>
+  <FullscreenVideo>
+    <keyboard>
+      <!-- Back ends the video, as on the phone and the PC. While the controls are up, Back only hides them (they are a window of their own). -->
+      <backspace>Stop</backspace>
+      <browser_back>Stop</browser_back>
+      <escape>Stop</escape>
+    </keyboard>
+  </FullscreenVideo>
+  <Home>
+    <keyboard>
+      <!-- Back on Movies or TV goes to the Home tab. -->
+      <backspace>ClearProperty(Portrait.Tab,home)</backspace>
+      <browser_back>ClearProperty(Portrait.Tab,home)</browser_back>
+      <escape>ClearProperty(Portrait.Tab,home)</escape>
+    </keyboard>
+  </Home>
+  <Videos>
+    <keyboard>
+      <escape>Back</escape>
+    </keyboard>
+  </Videos>
+  <window1103>
+    <keyboard>
+      <backspace>ActivateWindow(home)</backspace>
+      <browser_back>ActivateWindow(home)</browser_back>
+      <escape>ActivateWindow(home)</escape>
+    </keyboard>
+  </window1103>
+  <window1105>
+    <keyboard>
+      <backspace>ActivateWindow(home)</backspace>
+      <browser_back>ActivateWindow(home)</browser_back>
+      <escape>ActivateWindow(home)</escape>
+    </keyboard>
+  </window1105>
+  <FileManager>
+    <keyboard>
+      <backspace>ParentDir</backspace>
+      <browser_back>ParentDir</browser_back>
+    </keyboard>
+  </FileManager>
+</keymap>
