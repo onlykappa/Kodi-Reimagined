@@ -160,10 +160,11 @@ def run_watch(env, ident, update=False, log=None):
         retried = False
 
 
-def reopen(env, ident):
+def reopen(env, ident, release=lambda: None):
     """A press on the Notifications line. It always does something: the card again, or the add-on's own page when nothing is left to fix."""
     entry = saved(env.profile).get(ident)
     if not entry or (env.version(ident) and not entry['update']):
+        release()          # the page stays up as long as the person likes: Install pressed there must get its own watcher
         env.open_page(ident)
         return
     log = env.new_log()
@@ -270,16 +271,21 @@ def main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, words):
             Env().open_page(ident)
         return
     home.setProperty(busy, 'yes')
-    env = None
+    env, held = None, [True]
+
+    def release():
+        held[0] = False
+        home.clearProperty(busy)
     try:
         env = Env()
         if what == 'card':
-            reopen(env, ident)
+            reopen(env, ident, release)
         else:
             run_watch(env, ident, update=what == 'update')
     except Exception as error:      # never a silent failure
         xbmc.log('Kodi Windows install watch: %s' % type(error).__name__, xbmc.LOGWARNING)
     finally:
-        home.clearProperty(busy)
+        if held[0]:          # once let go, the property belongs to whoever holds it now
+            home.clearProperty(busy)
         if env:
             env.close()

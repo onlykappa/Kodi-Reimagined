@@ -140,7 +140,9 @@ class Watch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             env = Env()
             env.profile = folder
-            watcher.reopen(env, 'plugin.video.a')                     # nothing kept: the add-on's page
+            freed = []
+            env.open_page = lambda ident: env.did.append('page') if freed else self.fail('the page opened while still held')
+            watcher.reopen(env, 'plugin.video.a', lambda: freed.append(1))     # nothing kept: the add-on's page
             watcher.keep(folder, 'plugin.video.a', {'found': {'reason': 'other', 'part': ''}, 'update': False})
             env.installs_after = env.now - 1                          # installed since: the page too
             watcher.reopen(env, 'plugin.video.a')
