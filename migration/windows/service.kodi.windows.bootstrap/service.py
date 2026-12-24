@@ -348,6 +348,8 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         if os.name == 'nt':
             import input_feel
             input_feel.run(xbmc, monitor, log)   # gentler trackpad wheel, touch swipes scroll the pages
+        import card_focus
+        threading.Thread(target=card_focus.run, args=(xbmc, monitor, log), name='kodi-windows-card-focus', daemon=True).start()   # a card under the loading spinner gets its keys
         import back_guard
         threading.Thread(target=back_guard.run, args=(xbmc, monitor, log), name='kodi-windows-back-guard', daemon=True).start()   # B: Back never lands on the TMDb Helper root menu
     except Exception as error:
