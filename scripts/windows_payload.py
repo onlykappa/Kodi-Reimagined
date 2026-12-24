@@ -63,6 +63,17 @@ def open_resources(addons):
     (addons/'script.module.clouddrive.common/resources/__init__.py').unlink(missing_ok=True)
 
 
+def claimed_names(addons):
+    """Shipped libraries that would hide an installed add-on's own `resources` or `lib` package: every add-on that needs a library has its folder on the path."""
+    out=[]
+    for xml in sorted(addons.glob('*/addon.xml')):
+        for point in ET.parse(xml).getroot().findall('extension'):
+            if point.get('point')!='xbmc.python.module':continue
+            root=xml.parent/(point.get('library') or '.')
+            out+=['%s: %s'%(xml.parent.name,name) for name in ('resources','lib') if (root/name/'__init__.py').exists() or (root/(name+'.py')).exists()]
+    return out
+
+
 def add_burst(addons,receipts):
     """The pinned Burst zip (sha256 checked, plain Python only), with the app's own source-check patches."""
     spec=json.loads((ROOT/'migration/elementum-ios/source-lock.json').read_text())['burst']
@@ -382,6 +393,8 @@ def build(output):
     provider_adapter(provider_addons)
     inputs=output / 'provider-inputs';provider_addons.run(inputs)
     provider_receipt=provider_addons.install(inputs,addons,boot)
+    claimed=claimed_names(addons)
+    if claimed:raise ValueError('A library would hide installed add-ons\' own folders: '+', '.join(claimed))
     # Only generator configuration from the sanitized checked-in seed is consumed.
     seed=output / 'generator-seed'
     for name in (SKIN,'script.skinvariables'):

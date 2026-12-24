@@ -47,6 +47,16 @@ class OpenResources(unittest.TestCase):
                 fix(temp)                                       # twice is fine
                 self.assertTrue(self.found(ours, theirs))
 
+    def test_the_build_refuses_a_library_that_claims_a_name_add_ons_use(self):
+        with tempfile.TemporaryDirectory() as temp:
+            module = Path(temp) / 'script.module.x'
+            (module / 'lib/resources').mkdir(parents=True)
+            (module / 'lib/resources/__init__.py').write_text('')
+            (module / 'addon.xml').write_text('<addon><extension point="xbmc.python.module" library="lib"/></addon>')
+            self.assertEqual(windows_payload.claimed_names(Path(temp)), ['script.module.x: resources'])
+            (module / 'lib/resources/__init__.py').unlink()
+            self.assertEqual(windows_payload.claimed_names(Path(temp)), [])
+
 
 if __name__ == '__main__':
     unittest.main()

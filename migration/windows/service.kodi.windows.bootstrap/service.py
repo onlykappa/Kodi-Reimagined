@@ -328,8 +328,17 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         if ready is not None:ready.set()
     start_search_watch(xbmc, xbmcgui, monitor, root, profile)
     start_library_watch(xbmc, monitor, root, profile)
+    import threading
+
+    def missed(what, error):
+        """Each part starts on its own: one that fails takes nothing else with it (2026-12-23: one wrong module stopped everything after it)."""
+        step = error.__traceback__
+        while step is not None and step.tb_next is not None:
+            step = step.tb_next
+        where = '%s line %d' % (os.path.basename(step.tb_frame.f_code.co_filename), step.tb_lineno) if step else '?'
+        xbmc.log('Kodi Windows start-up: %s not started: %s at %s' % (what, type(error).__name__, where), xbmc.LOGWARNING)
+    gentle = monitor
     try:
-        import threading
         import trail
         import give_way
         gentle = give_way.Monitor(monitor, xbmcgui.Window(10000))      # the warm-ups below step aside while a page is opening
@@ -341,10 +350,16 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             input_feel.run(xbmc, monitor, log)   # gentler trackpad wheel, touch swipes scroll the pages
         import back_guard
         threading.Thread(target=back_guard.run, args=(xbmc, monitor, log), name='kodi-windows-back-guard', daemon=True).start()   # B: Back never lands on the TMDb Helper root menu
+    except Exception as error:
+        missed('the page helpers', error)
+    try:
         import addon_browse
         threading.Thread(target=addon_browse.run, args=(xbmc, monitor, log), name='kodi-windows-addon-pages', daemon=True).start()   # pages inside outside add-ons
         import addon_meta
         threading.Thread(target=addon_meta.run, args=(xbmc, xbmcgui, monitor, log, Path(profile) / 'addon_data' / ID), name='kodi-windows-addon-titles', daemon=True).start()   # TMDb fills what an outside add-on leaves out
+    except Exception as error:
+        missed('the add-on page helpers', error)
+    try:
         import store_top
         import addon_icons
         icons = addon_icons.Pictures(xbmc, os.path.join(str(profile), 'addon_data', ID, 'addon_icons'), __import__('xbmcvfs').translatePath, log)
@@ -352,6 +367,9 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         updates = windows_updates.Watch(xbmc, xbmcgui.Window(10000), __import__('xbmcvfs').listdir,
                                       lambda n: xbmcgui.Dialog().notification('Add-ons', windows_updates.words(n), 'special://skin/extras/icons/arrows-rotate.png', 5000), log)
         threading.Thread(target=store_top.run, args=(xbmc, monitor, log, icons, updates), name='kodi-windows-store-top', daemon=True).start()   # the Add-ons browser opens each folder at its first row
+    except Exception as error:
+        missed('the add-on store helpers', error)
+    try:
         import episode_start
         threading.Thread(target=episode_start.run, args=(xbmc, monitor, log), name='kodi-windows-episode-start', daemon=True).start()   # D: the list opens on the first unwatched episode
         import tab_rows
@@ -360,13 +378,23 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         import xbmcvfs as _vfs
         threading.Thread(target=tab_art.run, args=(xbmc, _vfs, gentle, os.path.join(str(root), 'addons', SKIN, '1080i'), str(profile), log),
                          name='kodi-windows-tab-pictures', daemon=True).start()   # and their pictures go in the picture cache once Home is quiet (fresh profile: no slow first Movies / TV page)
+    except Exception as error:
+        missed('the list helpers', error)
+    try:
         import pvr_guard
         threading.Thread(target=pvr_guard.run, args=(xbmc, monitor, log), name='kodi-windows-pvr-guard', daemon=True).start()   # F: no stock PVR box
+    except Exception as error:
+        missed('the live TV guard', error)
+    try:
         import sports_answer
         threading.Thread(target=sports_answer.run, args=(xbmc, xbmcgui, gentle, root, log), name='kodi-windows-sports-answer', daemon=True).start()   # the Sports pages' ESPN answer is saved within the first minute
         import sports_prefetch
         threading.Thread(target=sports_prefetch.run, args=(xbmc, xbmcgui, gentle, root, log), name='kodi-windows-sports-prefetch', daemon=True).start()   # live games' sources are found before the page is opened
+    except Exception as error:
+        missed('the sports warm-ups', error)
+    try:
         import airplay_prewarm
+        import xbmcvfs
 
         def prewarm_maker(source):
             import playontv_ui
@@ -383,8 +411,14 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             import os as _os
             airplay_client.warm(_os.path.dirname(_os.path.abspath(__file__)), lambda text: log('Kodi Windows play on TV: ' + text))
         threading.Thread(target=warm_airplay, name='kodi-windows-airplay-warm', daemon=True).start()
+    except Exception as error:
+        missed('Play on TV warm-ups', error)
+    try:
         import gpu_probe
         threading.Thread(target=gpu_probe.run, args=(xbmc, gentle, log), name='kodi-windows-gpu-probe', daemon=True).start()   # does the card decode AV1: the ranking's codec rule
+    except Exception as error:
+        missed('the graphics check', error)
+    try:
         import show_warm
         import importlib.util
         spec = importlib.util.spec_from_file_location('showcache_forget', os.path.join(str(root), 'addons', 'plugin.video.themoviedb.helper', 'resources', 'showcache.py'))
@@ -404,13 +438,25 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         threading.Thread(target=show_warm.search_warm, args=(xbmc, gentle, str(profile), lambda path: (json.loads(xbmc.executeJSONRPC(json.dumps({
             'jsonrpc': '2.0', 'id': 1, 'method': 'Files.GetDirectory', 'params': {'directory': path, 'media': 'video', 'properties': ['season', 'episode'], 'limits': {'start': 0, 'end': 60}}}))).get('result') or {}).get('files') or [],
             log), name='kodi-windows-search-warm-watch', daemon=True).start()   # the first TV results of a search are warmed before they are tapped
+    except Exception as error:
+        missed('the page warm-ups', error)
+    try:
         import xbmcvfs
         import players_dir
         players_dir.ensure(xbmcvfs.translatePath('special://home/'), log)   # E: no 'Error getting ...resources/players/' on every play
+    except Exception as error:
+        missed('the players folder', error)
+    try:
         import windows_alerts
         threading.Thread(target=windows_alerts.run, args=(xbmc, xbmcvfs, monitor, root, log), name='kodi-windows-alerts', daemon=True).start()
+    except Exception as error:
+        missed('the alerts', error)
+    try:
         import queued_box
         threading.Thread(target=queued_box.run, args=(xbmc, xbmcgui, monitor, log), name='kodi-windows-queued-box', daemon=True).start()
+    except Exception as error:
+        missed('the queued box', error)
+    try:
         try:
             import buffer_win
             buffer_win.apply(xbmc, str(profile / 'addon_data/service.kodi.windows.bootstrap'), log)   # 96 MB at 10x, never over a choice the person made (Version 1.2)
@@ -421,10 +467,13 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             upscale_win.apply(str(profile), log, str(Path(root) / 'addons/service.kodi.ios.bootstrap/resources/lib'))   # Version 1.2 board 12: no AI Upscale row on the PC, so upscaling is kept off
         except Exception as error:
             log('[kodi-windows] upscale not checked: %s' % type(error).__name__)
+    except Exception as error:
+        missed('the buffer and upscale settings', error)
+    try:
         import precompile
         threading.Thread(target=precompile.run, args=(os.path.join(str(root), 'addons'), gentle.rest, log), kwargs={'marker': str(profile / 'addon_data/service.kodi.windows.bootstrap/precompile.json')}, name='kodi-windows-precompile', daemon=True).start()
     except Exception as error:
-        xbmc.log('Kodi Windows trail not started: ' + type(error).__name__, xbmc.LOGWARNING)
+        missed('the compile step', error)
     start_home_watch(xbmc, monitor, xbmcgui)   # before welcome(): that page is modal and holds this thread until it is closed (owner log, 2026-12-11: nothing after it was logged)
     if not first_run:welcome(xbmc, xbmcgui, root, profile, monitor)   # a first run opens the sheet from early_welcome, once set-up is done
     # Fuse's generated views and shortcuts used to be built behind the cover at first launch (a skin reload). Now that nothing covers Home, it waits until the app has been up a while and

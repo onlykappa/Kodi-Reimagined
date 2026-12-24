@@ -5,6 +5,7 @@ put_back()  an online copy of one that an earlier version let Kodi install lies 
 turn_on()   the ones on the Pre-integrated add-ons page are always on: there is no switch for them, so one that was off before is turned on. Elementum's engine is shut in its settings
             file first (engine_net.LOCK): Kodi starts its service the moment it is on.
 """
+import glob
 import os
 import time
 import xml.etree.ElementTree as ET
@@ -50,14 +51,15 @@ def rescan(kodi, moved, root, log, wait, tries=40):
 
 def open_resources(root, log):
     """An install over 1.1 keeps the old empty file that hid an installed add-on's own `resources` package (windows_payload.open_resources)."""
-    path = os.path.join(root, 'addons', 'script.module.clouddrive.common', 'resources', '__init__.py')
-    try:
-        os.remove(path)
-        log('Kodi Windows add-ons: an old file that hid other add-ons\' own folders is gone')
-    except FileNotFoundError:
-        pass
-    except OSError as error:
-        log('Kodi Windows add-ons: an old library file stays (%s)' % type(error).__name__)
+    folder = os.path.join(root, 'addons', 'script.module.clouddrive.common', 'resources')
+    for path in [os.path.join(folder, '__init__.py')] + glob.glob(os.path.join(glob.escape(folder), '__pycache__', '__init__.*.pyc')):
+        try:
+            os.remove(path)
+            log('Kodi Windows add-ons: an old file that hid other add-ons\' own folders is gone')
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            log('Kodi Windows add-ons: an old library file stays (%s)' % type(error).__name__)
 
 
 def quiet_youtube(addon, log):
