@@ -1,0 +1,80 @@
+"""Back pressed while a list loads is held, not passed on (2026-12-24): cancelling the load stops the add-on's script, and Kodi crashes on that (c0000409, TMDb Helper season lists).
+keymaps/desktop.xml sets kr.backheld on the busy box instead of Back. The press counts: the cover says "Going back…" at once, and when the list is there this leaves it, which is
+where the person was. A list that never comes is cancelled as Kodi would, LIMIT seconds after the press. Anything that is not a list loading in a browsing window (a film or
+trailer starting, settings, an install) is cancelled at once, as before. A remote-control app's Input.Back goes past the keymap: a known limit.
+"""
+import time
+
+PROPERTY = 'kr.backheld'
+LIMIT = 8.0             # a list that never comes must not trap anybody
+SETTLE = 1.5            # after leaving, the cover stays until the window shows something else, at most this long
+ROOTS = ('', 'library://video', 'library://video/', 'addons://')
+BUSY = 'Window.IsActive(busydialog) | Window.IsActive(busydialognocancel)'
+MEDIA = 'Window.IsActive(videos) | Window.IsActive(music) | Window.IsActive(programs) | Window.IsActive(pictures) | Window.IsActive(addonbrowser)'
+
+
+class Held:
+    """step() returns None, 'cancel' (the Back Kodi would have had), 'leave' (the list is there: Back from it) or 'clear' (take the cover away)."""
+
+    def __init__(self):
+        self.reset()
+        self.before = ''          # the list on screen the last time nothing was loading
+
+    def reset(self):
+        self.since, self.left, self.shown = None, None, ''
+
+    def step(self, pressed, busy, media, loads_list, path, now):
+        if not pressed:
+            self.reset()
+            if not busy:
+                self.before = path
+            return None
+        if self.left is not None:                             # leaving: wait for the page to change
+            if not media or path != self.shown or now - self.left >= SETTLE:
+                self.reset()
+                return 'clear'
+            return None
+        if self.since is None:
+            if not media or busy and not loads_list:          # not ours to hold
+                self.reset()
+                return 'cancel' if busy else 'clear'
+            self.since = now
+        if busy:
+            if now - self.since >= LIMIT:
+                self.reset()
+                return 'cancel'
+            return None
+        if media and path not in ROOTS and path != self.before:
+            self.left, self.shown = now, path
+            return 'leave'
+        self.reset()                                          # it failed, or the window is gone
+        return 'clear'
+
+
+def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
+    """Never raises."""
+    home, held = xbmcgui.Window(10000), Held()
+    home.clearProperty(PROPERTY)
+    while not monitor.waitForAbort(0.1):
+        try:
+            pressed = bool(home.getProperty(PROPERTY))
+            busy = bool(xbmc.getCondVisibility(BUSY))
+            path = xbmc.getInfoLabel('Container.FolderPath') or ''
+            media, loads = False, False
+            if pressed:
+                media = bool(xbmc.getCondVisibility(MEDIA))
+                # A film or episode starting from a list leaves a file under the cursor; a list that is loading has a folder there, or no rows yet.
+                loads = xbmc.getInfoLabel('Container.NumItems') in ('', '0') or bool(xbmc.getCondVisibility('ListItem.IsFolder'))
+            action = held.step(pressed, busy, media, loads, path, clock())
+            if action is None:
+                continue
+            log('Kodi Windows held Back: %s' % action)
+            if action != 'leave':
+                home.clearProperty(PROPERTY)
+            if action != 'clear':
+                xbmc.executebuiltin('Action(Back)')
+        except Exception as error:
+            log('Kodi Windows held Back: ' + type(error).__name__)
+            home.clearProperty(PROPERTY)
+            monitor.waitForAbort(5)
+    home.clearProperty(PROPERTY)

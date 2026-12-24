@@ -359,6 +359,9 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_scrollbars', ROOT / 'migration/windows/ui/scrollbars.py')
     scrollbars = importlib.util.module_from_spec(spec);spec.loader.exec_module(scrollbars)
     print('Scroll bars on every list that can run on:', len(scrollbars.install(skin)), 'pages')   # after every page is written
+    spec = importlib.util.spec_from_file_location('windows_heldback', ROOT / 'migration/windows/ui/heldback.py')
+    heldback = importlib.util.module_from_spec(spec);spec.loader.exec_module(heldback)
+    print('Back during a load (the cover):', ', '.join(heldback.install(skin)) or 'already placed')
     spec = importlib.util.spec_from_file_location('windows_tapcircle', ROOT / 'migration/windows/ui/tapcircle.py')
     tapcircle = importlib.util.module_from_spec(spec);spec.loader.exec_module(tapcircle)
     print('Taps answered at once (white circle):', ', '.join(tapcircle.install(skin)) or 'already placed')   # last: it reads the finished pages

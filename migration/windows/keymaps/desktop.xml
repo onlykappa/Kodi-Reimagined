@@ -157,4 +157,31 @@
       <escape>ActivateWindow(home)</escape>
     </keyboard>
   </window1105>
+  <!-- Back while something loads: cancelling a list stops the add-on's script and Kodi crashes on it (2026-12-24). The press only sets a property; held_back.py does the rest. -->
+  <busydialog>
+    <keyboard>
+      <backspace>SetProperty(kr.backheld,1,home)</backspace>
+      <escape>SetProperty(kr.backheld,1,home)</escape>
+      <browser_back>SetProperty(kr.backheld,1,home)</browser_back>
+    </keyboard>
+    <remote>
+      <back>SetProperty(kr.backheld,1,home)</back>
+    </remote>
+    <joystick profile="game.controller.default">
+      <b>SetProperty(kr.backheld,1,home)</b>
+    </joystick>
+  </busydialog>
+  <busydialognocancel>
+    <keyboard>
+      <backspace>SetProperty(kr.backheld,1,home)</backspace>
+      <escape>SetProperty(kr.backheld,1,home)</escape>
+      <browser_back>SetProperty(kr.backheld,1,home)</browser_back>
+    </keyboard>
+    <remote>
+      <back>SetProperty(kr.backheld,1,home)</back>
+    </remote>
+    <joystick profile="game.controller.default">
+      <b>SetProperty(kr.backheld,1,home)</b>
+    </joystick>
+  </busydialognocancel>
 </keymap>

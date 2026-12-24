@@ -1,0 +1,71 @@
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / 'migration' / 'windows'
+sys.path[:0] = [str(ROOT / 'service.kodi.windows.bootstrap'), str(ROOT / 'ui')]
+import held_back
+import heldback
+
+SHOW = 'plugin://plugin.video.themoviedb.helper/?info=seasons'
+
+
+class Held(unittest.TestCase):
+    def held(self, before=''):
+        h = held_back.Held()
+        self.assertIsNone(h.step(False, False, True, False, before, 0.0))
+        return h
+
+    def test_held_until_the_list_is_there_then_left_and_the_cover_goes_with_the_page(self):
+        h = self.held()
+        self.assertIsNone(h.step(True, True, True, True, '', 1.0))
+        self.assertIsNone(h.step(True, True, True, True, '', 3.0))                 # a second press changes nothing
+        self.assertEqual(h.step(True, False, True, True, SHOW, 4.0), 'leave')
+        self.assertIsNone(h.step(True, False, True, True, SHOW, 4.1))              # no flash: covered until the page changes
+        self.assertEqual(h.step(True, False, True, True, 'plugin://x/?info=search', 4.2), 'clear')
+
+    def test_a_list_that_never_comes_is_cancelled_after_eight_seconds(self):
+        h = self.held()
+        self.assertIsNone(h.step(True, True, True, True, '', 1.0))
+        self.assertIsNone(h.step(True, True, True, True, '', 8.9))
+        self.assertEqual(h.step(True, True, True, True, '', 9.0), 'cancel')
+
+    def test_a_film_starting_or_another_window_is_cancelled_at_once(self):
+        self.assertEqual(self.held(SHOW).step(True, True, True, False, SHOW, 1.0), 'cancel')
+        self.assertEqual(self.held().step(True, True, False, True, '', 1.0), 'cancel')
+
+    def test_a_failed_or_closed_list_only_takes_the_cover_away(self):
+        for media, path in ((True, ''), (True, SHOW), (False, 'plugin://x/')):
+            h = self.held(SHOW)
+            h.step(True, True, True, True, SHOW, 1.0)
+            self.assertEqual(h.step(True, False, media, True, path, 2.0), 'clear', (media, path))
+
+    def test_the_next_list_is_never_left_by_an_old_press(self):
+        h = self.held()
+        h.step(True, True, True, True, '', 1.0)
+        h.step(True, True, True, True, '', 9.5)                                     # cancelled
+        self.assertIsNone(h.step(False, True, True, True, '', 10.0))
+        self.assertIsNone(h.step(False, False, True, True, SHOW, 11.0))
+
+
+class Keys(unittest.TestCase):
+    def test_every_back_on_the_busy_box_only_sets_the_property(self):
+        root = ET.parse(str(ROOT / 'keymaps' / 'desktop.xml')).getroot()
+        for name in ('busydialog', 'busydialognocancel'):
+            keys = {k.tag: k.text for k in root.find(name).iter() if k.text and k.text.strip()}
+            self.assertEqual(set(keys), {'backspace', 'escape', 'browser_back', 'back', 'b'})
+            self.assertEqual(set(keys.values()), {'SetProperty(%s,1,home)' % held_back.PROPERTY})
+
+
+class Cover(unittest.TestCase):
+    def test_under_the_spinner_and_over_the_page_once(self):
+        page = '<window><controls><control type="image"/></controls></window>'
+        for under, index in ((True, 0), (False, 1)):
+            new = heldback.place(page, under)
+            self.assertEqual(ET.fromstring(new).find('controls').findall('control')[index].get('type'), 'group')
+            self.assertEqual(heldback.place(new, under), new)
+
+
+if __name__ == '__main__':
+    unittest.main()

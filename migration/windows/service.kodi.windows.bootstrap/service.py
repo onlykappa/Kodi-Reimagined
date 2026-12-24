@@ -352,6 +352,9 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         threading.Thread(target=card_focus.run, args=(xbmc, monitor, log), name='kodi-windows-card-focus', daemon=True).start()   # a card under the loading spinner gets its keys
         import back_guard
         threading.Thread(target=back_guard.run, args=(xbmc, monitor, log), name='kodi-windows-back-guard', daemon=True).start()   # B: Back never lands on the TMDb Helper root menu
+        import held_back
+        import xbmcgui
+        threading.Thread(target=held_back.run, args=(xbmc, xbmcgui, monitor, log), name='kodi-windows-held-back', daemon=True).start()   # Back during a load waits for the list: cancelling it crashes Kodi
     except Exception as error:
         missed('the page helpers', error)
     try:
