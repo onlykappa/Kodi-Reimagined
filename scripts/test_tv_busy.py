@@ -139,6 +139,20 @@ class PlayPressedHere(unittest.TestCase):
             self.assertLess(text.index('tv_busy.blocks('), text.index(before), name)
 
 
+class TheKey(unittest.TestCase):
+    def test_v_goes_to_the_button_and_back_only_while_a_film_is_on_the_tv(self):
+        import tvpill
+        self.assertEqual(pt.PILL_ID, tvpill.ID)
+        for beat, focused, did in ((time.time(), False, ['SetFocus(9890)']), (time.time(), True, ['Action(Back)']), (0, False, [])):
+            home, ran = Home(), []
+            home.props['kw.tv.beat'] = '%d' % beat
+            with mock.patch.dict(sys.modules, {'xbmc': types.SimpleNamespace(executebuiltin=ran.append, getCondVisibility=lambda c: focused),
+                                               'xbmcgui': types.SimpleNamespace(Window=lambda n: home)}):
+                pt.pill_key()
+            self.assertEqual(ran, did)
+        self.assertIn('<v>RunScript(service.kodi.windows.bootstrap,pillkey)</v>', (ROOT / 'migration/windows/keymaps/desktop.xml').read_text(encoding='utf-8'))
+
+
 class ExitCard(unittest.TestCase):
     def test_one_note_and_one_question(self):
         film = ('Fall', 'Bedroom')

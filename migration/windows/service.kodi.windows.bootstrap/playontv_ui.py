@@ -136,6 +136,18 @@ def busy_words(film, tv, wanted=''):
 TITLE_FITS = 38
 
 
+PILL_ID = 9890      # the corner button (tvpill.ID)
+
+
+def pill_key():
+    """V: to the corner button, and from it back to the page. Without a film on the TV the key does nothing."""
+    import xbmc
+    import xbmcgui
+    if not alive(xbmcgui.Window(10000)):
+        return
+    xbmc.executebuiltin('Action(Back)' if xbmc.getCondVisibility('Control.HasFocus(%d)' % PILL_ID) else 'SetFocus(%d)' % PILL_ID)
+
+
 def busy_card():
     """Play was pressed on this PC while the TV plays. Nothing here ends the film: the card only leads to the page where Stop is."""
     import xbmc

@@ -18,6 +18,8 @@ import shutil
 import subprocess
 import tempfile
 import threading
+
+import cast_space
 import time
 
 MP4_BOXES = (b'ftyp', b'moov', b'mdat', b'free', b'wide', b'skip')   # the first box of an MP4 / MOV
@@ -189,6 +191,7 @@ class Converter(object):
         if folder:
             os.makedirs(folder, exist_ok=True)
         self.folder = adopt or folder or tempfile.mkdtemp(prefix='kodi-windows-cast-')
+        cast_space.claim(self.folder)
         self.process = self.server = None
         self.says = ''
         self.cancelled = threading.Event()
@@ -314,6 +317,11 @@ class Converter(object):
         self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
         deadline = time.monotonic() + LIMIT
         while self.process.poll() is None:
+            if cast_space.full(self.folder):
+                self.log('convert: stopped, under 5 GB are free')
+                self.process.kill()
+                cast_space.tell()
+                return False
             if self.cancelled.is_set() or time.monotonic() > deadline:
                 self.log('convert: %s' % ('cancelled' if self.cancelled.is_set() else 'gave up after %d s' % LIMIT))
                 return False

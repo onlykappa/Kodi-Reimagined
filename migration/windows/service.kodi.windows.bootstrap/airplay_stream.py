@@ -13,6 +13,7 @@ import threading
 import time
 
 import airplay_convert
+import cast_space
 
 FLAG = 'cast_live_remux.on'
 SEGMENT = 6              # seconds per segment
@@ -364,6 +365,10 @@ class StreamConverter(airplay_convert.Converter):
     def start(self):
         if self.adopt:
             return super().start()      # the service already made (or is making) the whole file: wait for that, as before
+        if cast_space.full(self.folder):
+            self.log('stream: not started, under 5 GB are free')
+            cast_space.tell()
+            return None
         import airplay_prewarm
         unmark = airplay_prewarm.tap_mark(self.source)      # the background run keeps off this source while this one reads it
         try:
@@ -495,7 +500,7 @@ class StreamConverter(airplay_convert.Converter):
     def jump(self, number):
         """A new run from piece `number` (the TV jumped there). The pieces made so far are kept for a jump back."""
         with self.lock:
-            if self.cancelled.is_set() or self.made('seg%05d.ts' % number) or not self.far(number):
+            if self.cancelled.is_set() or self.made('seg%05d.ts' % number) or not self.far(number) or cast_space.full(self.folder):
                 return
             old = self.process
             if old is not None and old.poll() is None:
@@ -583,6 +588,11 @@ class StreamConverter(airplay_convert.Converter):
             alive = process.poll() is None
             self.log('stream: %d segments, %.0f s made, %s, ffmpeg %s; %s' % (made, made_seconds(text), 'ended' if ended else 'growing', 'running' if alive else 'stopped (code %s)' % process.returncode,
                                                                                 getattr(self, 'activity', None) and self.activity.say() or 'TV not asked yet'))
+            if alive and cast_space.full(self.folder):
+                self.log('stream: stopped making, under 5 GB are free')
+                process.kill()
+                cast_space.tell()
+                return
             if not alive:
                 if self.process is not process and self.process is not None:      # a jump started a new run
                     process = self.process

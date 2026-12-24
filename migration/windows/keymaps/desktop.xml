@@ -17,6 +17,8 @@
       <k>noop</k>
       <b>noop</b>
       <m>noop</m>
+      <!-- V (view TV): to the round Play on TV button and back again, while a film plays on the TV (Sir, 2026-12-23). Kodi's teletext has no use here. -->
+      <v>RunScript(service.kodi.windows.bootstrap,pillkey)</v>
       <red>noop</red>
       <epg>noop</epg>
       <g mod="ctrl">noop</g>

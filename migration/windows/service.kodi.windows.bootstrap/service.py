@@ -816,6 +816,13 @@ def run():
     except Exception as error:
         xbmc.log('Kodi Windows Elementum: download folder not set: ' + type(error).__name__, xbmc.LOGWARNING)
     shut_engine(xbmc, xbmcgui, root, monitor)
+    try:   # film folders a closed or crashed Kodi left in the temp folder (cast_space.py); in its own thread, gigabytes take a while
+        import threading
+        import cast_space
+        import quitter
+        threading.Thread(target=cast_space.sweep, args=(quitter.Windows().running, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-windows-cast-sweep', daemon=True).start()
+    except Exception as error:
+        xbmc.log('Kodi Windows play on TV: old film folders not checked: ' + type(error).__name__, xbmc.LOGWARNING)
     try:   # after the lock, never before it: our own add-ons stay ours and on (kept_addons.py)
         import sys
         lib = str(root / 'addons/service.kodi.ios.bootstrap/resources/lib')
@@ -824,7 +831,9 @@ def run():
         import engine_net, kept_addons
         note = lambda text: xbmc.log(text, xbmc.LOGINFO)
         payload = root / 'addons/service.kodi.ios.bootstrap/payload'
-        kept_addons.put_back(xbmcvfs.translatePath('special://home/'), note, bundled=[p.name for p in payload.iterdir()] if payload.is_dir() else ())
+        moved = kept_addons.put_back(xbmcvfs.translatePath('special://home/'), note, bundled=[p.name for p in payload.iterdir()] if payload.is_dir() else ())
+        if moved:      # Kodi had already read the copy that just left: it reads again before anything is turned on
+            kept_addons.rescan(xbmc, moved, str(root), note, monitor.waitForAbort)
         if kept_addons.ENGINE in kept_addons.turn_on(xbmc, str(profile), engine_net.LOCK, note):
             shut_engine(xbmc, xbmcgui, root, monitor)
     except Exception as error:
@@ -970,6 +979,8 @@ def exit_guard(xbmc, monitor, home=None, root=None, profile=None, finish=None):
             except Exception:pass
         try:
             import quitter
+            if not quitting and not home.getProperty(quitter.QUIT):
+                return      # no quit notice: Kodi only stops this service (switched off, or reloaded), and stays open
             code = quitting[0] if quitting else 0
             if code in quitter.KEEP_OUT:return
             (finish or quitter.finish)(home, root, profile, code == quitter.RESTART or home.getProperty(quitter.QUIT) == 'restart', film, lambda text: xbmc.log(text, xbmc.LOGINFO))
@@ -1072,6 +1083,10 @@ def main(argv):
     if len(argv) > 1 and argv[1] == 'playontv':
         import playontv_ui
         playontv_ui.start()   # the corner button of the player and Tools > AirPlay test
+        return
+    if len(argv) > 1 and argv[1] == 'pillkey':
+        import playontv_ui
+        playontv_ui.pill_key()
         return
     if len(argv) > 1 and argv[1] == 'tvbusy':
         import playontv_ui

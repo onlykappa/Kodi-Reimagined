@@ -34,6 +34,20 @@ def put_back(home, log, kept=None, bundled=(), stamp=lambda: time.strftime('%Y-%
     return moved
 
 
+def rescan(kodi, moved, root, log, wait, tries=40):
+    """After put_back: Kodi reads its add-on folders again, and this waits until each moved add-on is known from the app's own folder."""
+    kodi.executebuiltin('UpdateLocalAddons')
+    own = os.path.normcase(os.path.join(os.path.abspath(root), 'addons', ''))      # portable_data/addons, where the online copy was, lies beside it
+    left = list(moved)
+    for _ in range(tries):
+        left = [i for i in left if not os.path.normcase(os.path.abspath((data.rpc(kodi, 'Addons.GetAddonDetails', {'addonid': i, 'properties': ['path']}).get('addon') or {}).get('path') or '.')).startswith(own)]
+        if not left or wait(.25):
+            break
+    if left:
+        log('Kodi Windows add-ons: Kodi does not show our copy of %s yet' % ', '.join(left))
+    return left
+
+
 def shut_file(path, lock):
     """Elementum's settings file with the engine shut, for when Kodi cannot do it because the add-on is off. True when every value is in it."""
     try:
