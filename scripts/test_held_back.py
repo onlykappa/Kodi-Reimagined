@@ -39,7 +39,15 @@ class Held(unittest.TestCase):
         for media, path in ((True, ''), (True, SHOW), (False, 'plugin://x/')):
             h = self.held(SHOW)
             h.step(True, True, True, True, SHOW, 1.0)
-            self.assertEqual(h.step(True, False, media, True, path, 2.0), 'clear', (media, path))
+            if media:
+                self.assertIsNone(h.step(True, False, media, True, path, 2.0))
+            self.assertEqual(h.step(True, False, media, True, path, 3.1), 'clear', (media, path))
+
+    def test_the_busy_box_closing_before_the_list_is_named_does_not_forget_the_press(self):
+        h = self.held()
+        h.step(True, True, True, True, '', 1.0)
+        self.assertIsNone(h.step(True, False, True, True, '', 2.0))
+        self.assertEqual(h.step(True, False, True, True, SHOW, 2.1), 'leave')
 
     def test_the_next_list_is_never_left_by_an_old_press(self):
         h = self.held()

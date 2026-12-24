@@ -8,6 +8,7 @@ import time
 PROPERTY = 'kr.backheld'
 LIMIT = 8.0             # a list that never comes must not trap anybody
 SETTLE = 1.5            # after leaving, the cover stays until the window shows something else, at most this long
+GRACE = 1.0             # the busy box can close a moment before the window names the new list (seen in the test copy: the press was forgotten)
 ROOTS = ('', 'library://video', 'library://video/', 'addons://')
 BUSY = 'Window.IsActive(busydialog)'          # busydialognocancel is left alone: Back never did anything there
 MEDIA = 'Window.IsActive(videos) | Window.IsActive(music) | Window.IsActive(programs) | Window.IsActive(pictures) | Window.IsActive(addonbrowser)'
@@ -21,7 +22,7 @@ class Held:
         self.before = ''          # the list on screen the last time nothing was loading
 
     def reset(self):
-        self.since, self.left, self.shown = None, None, ''
+        self.since, self.left, self.shown, self.gone = None, None, '', None
 
     def step(self, pressed, busy, media, loads_list, path, now):
         if not pressed:
@@ -40,6 +41,7 @@ class Held:
                 return 'cancel' if busy else 'clear'
             self.since = now
         if busy:
+            self.gone = None
             if now - self.since >= LIMIT:
                 self.reset()
                 return 'cancel'
@@ -47,6 +49,9 @@ class Held:
         if media and path not in ROOTS and path != self.before:
             self.left, self.shown = now, path
             return 'leave'
+        self.gone = now if self.gone is None else self.gone
+        if media and now - self.gone < GRACE:
+            return None
         self.reset()                                          # it failed, or the window is gone
         return 'clear'
 
