@@ -538,12 +538,15 @@ def tour(folder, result, size):
 class Clips(http.server.SimpleHTTPRequestHandler):
     """The test videos, with the byte ranges a player seeks by (Python's own handler has none)."""
     protocol_version = 'HTTP/1.1'
+    asked = []
 
     def do_GET(self):
         live = re.fullmatch(r'/live/(\w+)-(\d+)-(\d+)(?:\.m3u8|/(\d+)\.ts)', self.path)
         if live:
             return self.live(live[1], int(live[2]), int(live[3]), live[4])
         path = Path(self.translate_path(self.path))
+        if self.path.startswith('/ad/'):                    # which pieces of a channel were asked for, and when: an ad ended 50 s early once (run 51667015467)
+            self.asked.append((time.strftime('%H:%M:%S', time.gmtime()), self.path[4:], self.headers.get('Range', '')))
         if not path.is_file():
             return self.send_error(404)
         size, wanted = path.stat().st_size, re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('Range', ''))
@@ -1177,7 +1180,9 @@ def playback(folder, result, size, clips):
         if not (Path(clips) / 'ad' / (playlist + '.m3u8')).is_file():
             continue
         new, anew = said(b'Live: new track'), said(b'stream change')
+        Clips.asked.clear()
         attempt(name, lambda: builtins('PlayMedia(http://127.0.0.1:8099/ad/%s.m3u8)' % playlist), 60)
+        result.setdefault('ad_pieces', {})[name] = [' '.join(piece).strip() for piece in Clips.asked]
         if isinstance(done[name], dict) and said(b'Live: new track') == new:
             done[name] = 'failed: the ad did not come as new tracks, so nothing was tested'
         elif isinstance(done[name], dict) and said(b'stream change') > anew:
