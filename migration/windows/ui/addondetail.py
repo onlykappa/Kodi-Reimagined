@@ -331,13 +331,6 @@ def fact_moves(facts, up_to_buttons):
     return facts
 
 
-def first_focus():
-    """Kodi remembers which button of the row had the focus, also when that button is hidden on the next add-on: nothing looked chosen and Select did nothing, or
-    did the hidden button's job. So the page puts the focus on the first button it shows."""
-    shown = [(i, c) for name in ('turn_on', 'open', 'install') for i, c in _variants(name)] + [(OPEN + KEPT_IDS, '%s + %s' % (KEPT, CAN_OPEN))]
-    return ''.join('<onload condition="%s">AlarmClock(ad.f%d,SetFocus(%d),00:00,silent)</onload>' % (p.e(c), i, i) for i, c in shown)
-
-
 def page():
     up_to_buttons = '<onup condition="%s">%d</onup><onup condition="![%s]">%d</onup>' % (ANY_BUTTON, BUTTONS, ANY_BUTTON, BACK)
     shown = dict(ROW_BUTTONS)
@@ -380,8 +373,8 @@ def page():
     body = (''.join(carrier(i) for i in CARRIERS) + '<control type="group"><visible>!String.IsEqual(Window(Home).Property(kw.up.press),quiet)</visible>' + p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) +
             '<control type="group"><left>0</left><centertop>50%%</centertop><width>%d</width><height>%d</height>%s</control>' % (W, H, page_) + back + _log_sheet() + '</control>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n%s\n' % MARKER +
-            '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload><onload>AlarmClock(ad.first,SetFocus(%d),00:00,silent)</onload>%s'
-            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus(), body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
+            '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload><onload>AlarmClock(ad.first,SetFocus(%d),00:00,silent)</onload>'
+            '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
 
 
 def install(skin):
