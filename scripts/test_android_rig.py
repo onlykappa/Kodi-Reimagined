@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/android/kodi'))      # patch_source.py reads android_keyboard.py beside it
 import android_payload as payload
 import android_rig as rig
 
@@ -382,6 +383,20 @@ class Payload(unittest.TestCase):
             self.assertTrue(changed.startswith('#if defined(TARGET_DARWIN_EMBEDDED)\nother'))
             with self.assertRaises(ValueError):
                 source.android(changed, comment)
+
+    def test_the_phones_own_keyboard_is_built_in(self):
+        import android_keyboard
+        import patch_source
+        code = android_keyboard.FILES['AndroidKeyboard.cpp']
+        self.assertNotIn('CJNIContext::getContext', code)                  # Kodi's Android library has no such call (build 51661825495)
+        self.assertIn('app->CJNIContext::get_raw()', code)
+        for name in android_keyboard.FILES:
+            self.assertIn(name, Path(patch_source.__file__).read_text())
+
+    def test_the_arrow_of_live_edit_goes_back_once(self):
+        old, new = next((old, new) for name, old, new in payload.FIXES if name == 'live_edit.py')
+        self.assertIn('self.back()', old)
+        self.assertNotIn('self.back()', new)                               # its Close button already arrives as Back (AND-18)
 
     def test_faults_found_with_our_own_kodi_stay_fixed(self):
         import importlib.util
