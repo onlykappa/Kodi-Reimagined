@@ -1,0 +1,129 @@
+# TV roadmap
+
+*Started 2026-12-24 on branch `claude/tv-version`. Base: Version 1.1 (release `windows-223`, commit `0f9c46fe1274c02e207b62fe4bb7e1534e2f6e3b`).*
+
+**Goal (owner, 2026-12-24):** one interface for as many TVs as possible, not only Android TV, and above all "dpad usability everywhere for remotes".
+
+**The rule for every page:** it works with Up, Down, Left, Right, OK and Back alone. Nothing needs a mouse or touch, focus is never lost, and you can see from the sofa what is selected.
+
+**Evidence so far:** the desktop Kodi rig and an Android TV emulator. **Nothing has run on a real TV.** No app is merged, released or published without the owner's approval.
+
+## In short
+
+- **The biggest problem is seeing what is selected, not reaching it.** On 29 of 61 pages the selected thing only turned a slightly lighter grey. The four round buttons at the top of Home showed nothing at all. Every page now gets a clear outline.
+- **Reaching things mostly works.** 61 pages were walked by key: 19 had no fault, 37 had at least one, 5 did not open in the test. Most of the 37 are the faint selection. Home, Movies, TV, Library and Settings had no dead ends.
+- **The TV version needs no Kodi build of our own.** The wide pages run on the unchanged official Kodi 21.3, which exists for 32-bit and 64-bit Android. Most Fire TV devices need the 32-bit one.
+- **One interface covers Android TV, Google TV, older Fire TV, Windows boxes and small PCs.** LG and Apple TV can follow with the same pages. Samsung, Roku and the newest Fire TV sticks cannot run Kodi at all.
+
+## What the owner has asked for
+
+| Date | Request | State |
+| --- | --- | --- |
+| 2026-12-24 | "a UI for all TVs, so main one being dpad usability everywhere for remotes", base 1.1 | In work |
+| 2026-12-24 | "ensure rows pages fit properly instead of it saying "next page"" | Done on the rig: rows end on a real title, full pages grow by themselves, no poster is cut at the edge |
+| Standing (DEC-AND-002) | Debrid, Live TV and Sports before P2P | P2P is not in the TV version yet and counts as in development |
+| Standing (DEC-AND-003, 005, 006) | No Back button on the screen where the device has its own | Done; the empty strip it leaves on some settings pages is open |
+
+## The remote audit
+
+Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow keys, OK and Back only. "Reached" means the walker (`scripts/tv_walk.py`) selected it with the remote.
+
+| Page | Works | Where it goes wrong | State |
+| --- | --- | --- | --- |
+| Home, Movies, TV | All tabs, buttons, Play, Info and rows, about 200 presses a page | Selection invisible on the round buttons, weak on tabs and posters. "Next page" at the end of every row. Last poster cut off. Back at the top level does nothing | First three fixed; Back open |
+| Full list (See all) | Every poster | Hole where the first poster belongs, focus starts on it. "Next page". Selected poster only 4 % bigger | Fixed |
+| Film page | All | On-screen Back arrow | Fixed |
+| Show page | All seasons and episodes, 206 presses | On-screen Back arrow, faint selection | Fixed, re-test |
+| Library, Library Manager (3 views), Library Status, Notifications | All | Faint selection, except on Library itself | Fixed, re-test |
+| Live | All 26 controls | 20 moves where nothing visibly changes. Focus starts on an unseen stop, which draws a ring around the title | Open |
+| Live, Sports view | Most | The channel grid at the bottom (9531) was not reached | Open, check by hand |
+| Channel editor | All, but 133 presses and two Backs | Long | Open |
+| Sports | All | "Tap to see them all" | Fixed: "Press OK to see them all", as everywhere |
+| Leagues, Upcoming, Live now, League selection | The top of the page | Later rows were not reached (23, 32, 1 and 23 controls). Some of these are empty cells the walker counted by mistake | Open, check by hand |
+| Search | Letters, results, tabs | The search field (5102) and two hidden tabs were not reached | Open, check by hand |
+| Settings, Settings search | All | None found | Re-test |
+| Settings sections (Player, System, skin settings), How it works | All | Faint selection. A gap at the top where the Back arrow was | Selection fixed; gap open |
+| Kodi's own settings | All | None found | Fine |
+| Files, add-ons, system information, event log | All. Add-ons needs two Backs, one per level | Faint selection | Fixed, re-test |
+| Accounts, sign-in pages, profiles, playlist, watch history | All | Faint selection on the sign-in pages. They tell people to use "your browser" | Selection fixed; signing in with a code on the phone is open |
+| Drive accounts, picture upscaling, add-on updates, Customise rows, Favourites import | The first controls | Later rows not reached (1, 5, 8, 43 and 1 controls) | Open, check by hand |
+| Favourites (empty), file browser, change log | Back works | Nothing is selected when the page opens | Open |
+| First start (Welcome, Set up Kodi) | All, and the ring is clear | "Windows may ask to let Kodi use the network" | Wording |
+| Exit menu, More sign-ins, Navigation menu, two tool pages | Not measured | They did not open in the test | Open |
+| On-screen keyboard | Not measured | On a remote, Back deleted a letter instead of closing it | Changed in the keymap, not tested |
+| Player | Not measured | The rig needs a sound device first | Open |
+
+"Check by hand" is meant literally: the walker has reported things as unreachable before that could be reached (see Failures).
+
+## Platforms
+
+| Platform | Can it run? | How | Limits |
+| --- | --- | --- | --- |
+| **Android TV, Google TV** (first target) | Yes | Official Kodi 21.3 APK plus our pages | Google wants a 64-bit version next to 32-bit in its store from August 2026. We ship both |
+| **Fire TV, Android models** | Yes | Same APK, 32-bit | 1 to 2.5 GB of memory, so speed needs a real device |
+| **Fire TV, Vega OS models** (4K Select 2025, HD 2026, 4K 3rd generation 2026) | **No** | They do not run Android apps | None of our work can change this |
+| **Windows boxes, small PCs** | Yes | The Windows edition of 1.1 with the TV keymap and pages | Smallest step after Android TV |
+| **LG (webOS)** | Later | Kodi publishes packages for LG: 21.0 and 22 release candidates, but no 21.3 | Developer Mode, which reportedly has to be renewed every 50 hours. Our pages must first be tested on Kodi 22 |
+| **Apple TV** | Later | Kodi 21.3 exists for tvOS | Needs a Mac to sign. With a free Apple ID it reportedly stops after 7 days |
+| **Samsung (Tizen), Roku** | **No** | Kodi has no version for either | An external box or stick is the answer |
+
+From 30 September 2026 Android also asks for verified developers, so far only in four countries and in take-part stores; worldwide in 2027. TVs are not mentioned. Watch it, since it could affect sideloading.
+
+## How it is built
+
+- `scripts/tv_payload.py` takes the wide pages of 1.1, applies the TV changes and puts them on the official Kodi.
+- `migration/tv/ui/apply.py` holds every page change. It stops the build when 1.1 changes underneath it.
+- `migration/tv/keymaps/remote.xml` is the remote. `migration/tv/service/` fills a new profile and lets long lists grow.
+- `scripts/tv_walk.py` is the key-only walker, `scripts/tv_rig.py` and `.github/workflows/tv-rig.yml` run it on Android TV 9 and 14 emulators.
+- The phone track's own Kodi build (touch scrolling, turning the screen for videos) is not used, so none of it can act on a TV.
+- **Shared files edited:** one line in `scripts/check_project.py`, which now knows `tv-rig.yml`.
+
+## Home and navigation: the owner's choice
+
+Three options were drawn on 2026-12-24 (mockups, sent to the owner in the session; they hold film posters, so they are not in Git):
+
+- **A. Keep the row at the top.** Today's 1.1 look with a clear outline and posters that fit. Built and running on the rig.
+- **B. The selected title fills the top.** The same row at the top, but whatever is selected shows its picture and story. Bigger posters and text.
+- **C. A menu at the left** that opens with Left, as on many TV apps.
+
+Recommended: **B**. It keeps the approved row and is the easiest to read from the sofa. C needs new navigation on every page. Until the owner picks, only A is in the code.
+
+## Phases
+
+| Phase | Done when | Evidence needed | Size |
+| --- | --- | --- | --- |
+| **1. Audit and rig** | Every page is in the table with nothing left on "check by hand". The emulator walks every page by itself and fails on lost focus, unreachable controls or a wrong Back | Desktop rig and both emulators | Mostly done |
+| **2. Remote everywhere** | All "open" rows above are fixed. Keyboard, sign-in with a code on the phone and TV wording are done | Walker green on every page, pictures looked at | Medium: the Live, Sports and Customise pages are the bulk |
+| **3. The look** | The owner has picked one of the options for Home and navigation, and it is on every page. Text readable at 3 m, nothing in the outer 5 % | Owner's choice, then pictures | Depends on the choice |
+| **4. Player and streams** | Seek, pause, subtitles, audio and next episode by remote. Debrid, Live TV and Sports start | Free legal channels and own clips on the emulator | Medium, and the least known part |
+| **5. Real TVs** | An installable test APK runs on the owner's Android TV or Fire TV, including a cheap one | **The owner's TV**, photos and log | Unknown until the first try |
+| **6. More TVs** | Windows boxes, then LG and Apple TV | One real device each | Later |
+
+Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and phase 5 for a real TV.
+
+## Risks
+
+- **Speed on cheap TVs.** Our Home holds many rows. An emulator says nothing about a stick with 1 GB of memory. This is the largest unknown.
+- **Joining the branches.** The phone and TV tracks change the same base in different places. The TV changes stay in their own files for that reason.
+- **Kodi 22.** LG has no 21.3 package, so LG means testing on Kodi 22.
+- **Bluetooth keyboards.** Back on a remote and Backspace on a keyboard are the same key to Kodi. In the on-screen keyboard it now closes; letters are deleted with the delete key on the screen.
+
+## Failures and corrections
+
+| Date | What went wrong | Cause and fix |
+| --- | --- | --- |
+| 2026-12-24 | I reported that Home's tabs could not be reached by remote. **That was wrong** | I read only the last of several navigation rules in the page. The live test showed that Up reaches them. The unneeded fix was removed |
+| 2026-12-24 | The walker reported controls as unreachable that could be reached | It read the selection too early and stopped at places it did not know. Fixed; doubtful pages are checked by hand |
+| 2026-12-24 | Run 51506245976, Android TV 14: "adbd is not root" | That emulator gives no root access. The rig no longer needs it |
+| 2026-12-24 | Run 51506245976, Android TV 9: "Getting Kodi ready" stayed at 81 % on Home, Movies, TV, Library, Search and Settings | My rig force-closed the Welcome page and then measured the cover behind it. The app was not stuck. The rig now goes through the first start with the remote |
+| 2026-12-24 | Run 51511831574: both emulators stopped at the Welcome page | My script pressed "Return"; on the remote that key is "OK". Fixed, with a test for the key names |
+| 2026-12-24 | Desktop Kodi crashed about every second start on a fresh profile, with and without the TV changes | In Kodi's clean-up after a script, with this computer's Python 3.13. Android's Kodi has 3.11. The rig was rebuilt with 3.11 and has not crashed since |
+
+## Sources
+
+- Fire TV devices, memory and systems: <https://developer.amazon.com/docs/device-specs/device-specifications-fire-tv-streaming-media-player.html>
+- 64-bit rule: <https://android-developers.googleblog.com/2025/08/64-bit-app-compatibility-for-google-tv-android-tv.html>
+- Developer verification: <https://developer.android.com/developer-verification>
+- TV design (safe margins, focus, Back): <https://developer.android.com/design/ui/tv>
+- Kodi for LG: <https://mirrors.kodi.tv/releases/webos/>, for Apple TV: <https://mirrors.kodi.tv/releases/darwin/tvos/>
+- The 50 hours (LG) and 7 days (Apple) come from forums and guides, not from LG or Apple.

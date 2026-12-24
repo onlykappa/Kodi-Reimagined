@@ -141,6 +141,11 @@ class Pages(unittest.TestCase):
         inside = page.replace('<g>', '<control type="grouplist">').replace('</g>', '</control>') % '22FFFFFF'
         self.assertEqual(len(ET.fromstring(tv_ui.outlines(inside)).findall('control')), 1)          # a group list must not get another item
 
+    def test_a_tv_is_not_tapped(self):
+        for old, new in (('Tap to see them all', 'Press OK to see them all'), ('Tap a quality to play', 'Select a quality to play'), ('%s · tap to show %s', '%s · press OK to show %s'),
+                         ('checked only when you tap Check.', 'checked only when you select Check.'), ('extra tap ignored', 'extra tap ignored')):
+            self.assertEqual(tv_ui.reword(old), new)
+
     def test_a_changed_base_stops_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'a.py'

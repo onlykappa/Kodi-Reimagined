@@ -1,8 +1,10 @@
 """What a remote and a TV need on the wide pages, applied to the assembled add-ons (scripts/tv_payload.py) after the Windows steps.
 Each function names the finding of the remote audit or the owner's request it answers (docs/TV-ROADMAP.md)."""
+import io
 import json
 from pathlib import Path
 import re
+import tokenize
 import xml.etree.ElementTree as ET
 
 HELPER = 'plugin.video.themoviedb.helper/resources'
@@ -82,7 +84,7 @@ def draw_outlines(folder):
     """The outlines as pictures Kodi can stretch: tv_ring_<radius>.png, white (coloured where they are used), clear inside."""
     from PIL import Image, ImageDraw
     for radius in RADII:
-        size, big = 2 * (radius + 4), 8
+        size, big = 2 * radius, 8
         picture = Image.new('L', (size * big, size * big), 0)
         ImageDraw.Draw(picture).rounded_rectangle((0, 0, size * big - 1, size * big - 1), radius * big, fill=255)
         ImageDraw.Draw(picture).rounded_rectangle((LINE * big, LINE * big, (size - LINE) * big - 1, (size - LINE) * big - 1), max(radius - LINE, 2) * big, fill=0)
@@ -107,8 +109,8 @@ def outline(left, top, width, height, shape, visible=''):
         round_ = 20
     else:
         round_ = 12
-    radius = max(r for r in RADII if r <= max(min(round_, min(width, height) / 2 - 4), RADII[0]))
-    return ET.fromstring(OUTLINE % (left, top, width, height, radius + 4, radius, visible and '<visible>%s</visible>' % visible))
+    radius = max(r for r in RADII if r <= max(min(round_, min(width, height) / 2), RADII[0]))
+    return ET.fromstring(OUTLINE % (left, top, width, height, radius, radius, visible and '<visible>%s</visible>' % visible))
 
 
 def look_of(node, tag):
@@ -303,9 +305,51 @@ def service(folder):
         path.write_text(text.replace('(9001)', '(9019)'), encoding='utf-8', newline='')
 
 
+WORDS = ((re.compile(r'\bTap to '), 'Press OK to '), (re.compile(r'\b[Tt]ap \(or hold\) '), 'Select '), (re.compile(r'(?<=· )tap to '), 'press OK to '), (re.compile(r'\bTap (?!at )(?=[a-z])'), 'Select '),
+         (re.compile(r'(?<=you )tap (?=[a-zA-Z])'), 'select '), (re.compile(r'(?<=, )tap (?=it )'), 'select '))
+NOT_ON_A_TV = {'cast.py', 'navigation.py'}      # AirPlay from an iPhone; the iPhone's touch keymap
+
+
+def reword(text):
+    for pattern, new in WORDS:
+        text = pattern.sub(new, text)
+    return text
+
+
+def words(addons):
+    """TV-04: nobody taps a TV. Only words on the screen: text and labels in the pages, and the scripts' own strings (never comments, descriptions or names)."""
+    count = 0
+    for path in sorted((addons / 'skin.arctic.fuse.3/1080i').glob('*.xml')):
+        text = path.read_text(encoding='utf-8')
+        new = re.sub(r'(?<=>)[^<>]*\b[Tt]ap\b[^<>]*(?=<)', lambda found: reword(found.group()), text)
+        if new != text:
+            path.write_text(new, encoding='utf-8', newline='')
+            count += 1
+    for path in sorted((addons / 'service.kodi.ios.bootstrap').rglob('*.py')):
+        text = path.read_text(encoding='utf-8')
+        if path.name in NOT_ON_A_TV or not re.search(r'\b[Tt]ap\b', text):
+            continue
+        lines, edits = text.splitlines(keepends=True), []
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.STRING and token.start[0] == token.end[0] and not token.string.lstrip('rbfuRBFU').startswith(('"""', "'''")):
+                new = reword(token.string)
+                if new != token.string:
+                    edits.append((token.start, token.end, new))
+        for (row, start), (_, end), new in reversed(edits):
+            line = lines[row - 1]
+            lines[row - 1] = line[:start] + new + line[end:]
+        if edits:
+            new = ''.join(lines)
+            compile(new, str(path), 'exec')
+            path.write_text(new, encoding='utf-8', newline='')
+            count += 1
+    return count
+
+
 def look(addons):
     pages(addons)
     rows(addons)
+    words(addons)
 
 
 def apply(addons):
