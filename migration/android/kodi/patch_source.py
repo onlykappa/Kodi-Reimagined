@@ -96,6 +96,28 @@ bool PinchVideo(const XBMC_TouchEvent& touch)
         break;
 #endif
 """),
+    # Android names the first finger in every movement, whichever one moved. Kodi's pinch therefore never saw the second finger, and with the first one at
+    # rest the touch ended as a two-finger tap, which opens the playlist over the video (run 51679774348). Now the pinch measures both.
+    ('xbmc/input/touch/generic/GenericTouchPinchDetector.h', '  bool OnTouchMove(unsigned int index, const Pointer& pointer) override;\n', """  bool OnTouchMove(unsigned int index, const Pointer& pointer) override;
+  bool OnTouchUpdate(unsigned int index, const Pointer& pointer) override
+  {
+    if (index >= MAX_POINTERS || m_done || !pointer.valid())
+      return false;
+    m_pointers[index] = pointer;
+    return true;
+  }
+"""),
+    ('xbmc/input/touch/generic/GenericTouchInputHandler.cpp', '    case TouchInputMove:\n    {\n      // unexpected event => abort\n', """    case TouchInputMove:
+    {
+      if (pointer == 0 && m_gestureState == TouchGestureMultiTouchStart &&
+          !m_pointers[0].moving && m_pointers[1].valid() && m_pointers[1].moving)
+      {
+        pointer = 1; // the first finger rests, the second one moves
+        x = m_pointers[1].current.x;
+        y = m_pointers[1].current.y;
+      }
+      // unexpected event => abort
+"""),
     # Kodi keeps the picture settings of a video that had its own; on the phone the last pinch counts for every video.
     ('xbmc/application/ApplicationPlayerCallback.cpp', '      vs = CMediaSettings::GetInstance().GetDefaultVideoSettings();\n\n    auto& components', """      vs = CMediaSettings::GetInstance().GetDefaultVideoSettings();
 #if defined(TARGET_ANDROID)
