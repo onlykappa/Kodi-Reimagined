@@ -261,9 +261,14 @@ def environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon):
             return bool(self.token) and xbmcgui.Window(10000).getProperty(self.busy) != self.token
 
         def close_kodis_box(self, name):
-            words = xbmc.getInfoLabel('Control.GetLabel(1)') + xbmc.getInfoLabel('Control.GetLabel(9)')
-            if xbmc.getCondVisibility('Window.IsActive(okdialog)') and name and name in words:
-                xbmc.executebuiltin('Dialog.Close(okdialog,true)')
+            for look in range(100):          # it comes a moment after the line in the log, when Kodi's progress box goes
+                words = xbmc.getInfoLabel('Control.GetLabel(1)') + xbmc.getInfoLabel('Control.GetLabel(9)')
+                if xbmc.getCondVisibility('Window.IsActive(okdialog)') and name and name in words:
+                    xbmc.executebuiltin('Dialog.Close(okdialog,true)')
+                    return
+                if look >= 20 and not xbmc.getCondVisibility('Window.IsActive(progressdialog)'):
+                    return
+                xbmc.sleep(100)
 
         def playing(self):
             return xbmc.getCondVisibility('Player.HasVideo')
