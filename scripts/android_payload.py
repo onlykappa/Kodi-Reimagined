@@ -1,0 +1,95 @@
+"""The Version 1.1 app for Android: the iPhone build's own assembly, laid over Kodi's official Android files.
+
+  android_payload.py --source BASE --apk OFFICIAL.apk --output NEW_DIR
+
+BASE is a checkout of the base commit in migration/android/foundation.json. It is copied, and only the copy is changed, so the
+iPhone sources stay as they are. NEW_DIR/assets then holds the addons, system and media folders that replace the APK's own.
+android_rig.py puts them in a test APK. No accounts, no personal profile, no iOS native files. Guide: docs/ANDROID-RIG.md.
+"""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+FOLDERS = ('addons', 'system', 'media')
+OLD, NEW = 'System.Platform.IOS', 'System.Platform.Android'
+SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
+
+
+def android_copy(source, target):
+    """The base checkout with every iPhone-only condition asking for Android instead. Returns {file: count}."""
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+    changed = {}
+    for folder in SHARED:
+        for path in sorted((target / folder).rglob('*')):
+            if path.suffix in ('.py', '.xml') and path.is_file():
+                data = path.read_bytes()
+                if OLD.encode() in data:
+                    path.write_bytes(data.replace(OLD.encode(), NEW.encode()))
+                    changed[path.relative_to(target).as_posix()] = data.count(OLD.encode())
+    if 'migration/bundled-bootstrap/service.py' not in changed:
+        raise ValueError('The shared start-up service no longer asks for iOS: check the Android copy')
+    return changed
+
+
+def foundation(apk, app):
+    """Kodi's own files from the official APK, in the place the iPhone assembly expects them. Returns the add-ons Kodi supplies."""
+    app.mkdir(parents=True)
+    with zipfile.ZipFile(apk) as archive:
+        for item in archive.infolist():
+            parts = item.filename.split('/')
+            if parts[0] == 'assets' and len(parts) > 2 and parts[1] in FOLDERS and '..' not in parts and not item.is_dir():
+                target = app.joinpath(*parts[1:])
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(archive.read(item))
+    found = {}
+    for descriptor in sorted((app / 'addons').glob('*/addon.xml')):
+        node = ET.parse(descriptor).getroot()
+        found[node.get('id')] = [{'version': node.get('version')}]
+    return found
+
+
+def build(source, apk, output):
+    output = Path(output).resolve()
+    if output.exists() or ROOT in output.parents:
+        raise ValueError('A new folder outside the checkout is required')
+    output.mkdir(parents=True)
+    changed = android_copy(Path(source), output / 'source')
+    found = foundation(apk, output / 'foundation/Kodi.app')
+    (output / 'foundation.json').write_text(json.dumps({'found': found}))
+    sys.path.insert(0, str(output / 'source/scripts'))
+    import build_import_review as review
+    import build_customized_ipa as ipa
+    review.build(output / 'bundle', output / 'foundation.json')
+    bundle = output / 'bundle/Kodi-iOS-Customized-Import.zip'
+    # The four steps of the iPhone assembly that touch iOS itself. Everything else runs unchanged.
+    ipa.allow_local_network = lambda app: None                 # Info.plist permissions
+    ipa.ios_portrait.allow_portrait = lambda app: None         # Info.plist orientations (Android: android_rig.upright)
+    ipa.ios_portrait.black_launch_screen = lambda app: None    # iOS launch pictures
+    # No glass bar, Kodi executable, Elementum or fallback providers are given: the skin draws its own tab bar.
+    app, details = ipa.prepare(output / 'foundation/Kodi.app', bundle, ipa.digest(bundle.read_bytes()), output / 'work')
+    assets = output / 'assets'
+    assets.mkdir()
+    for folder in FOLDERS:
+        shutil.move(str(app / folder), str(assets / folder))
+    native = [p.relative_to(assets).as_posix() for p in assets.rglob('*') if p.suffix in ('.dylib', '.framework')]
+    if native:
+        raise ValueError('iOS native files in the Android payload: %s' % native[:5])
+    report = {'platform_conditions': changed, 'addons': details['addon_ids'], 'pruned': details['pruned_addons'],
+              'accounts_included': False, 'elementum': False, 'fallback_providers': False}
+    (output / 'android-payload.json').write_text(json.dumps(report, indent=1, default=str))
+    for folder in ('source', 'foundation', 'work', 'bundle'):
+        shutil.rmtree(output / folder, ignore_errors=True)
+    return assets
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ('source', 'apk', 'output'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    args = parser.parse_args()
+    print(build(args.source, args.apk, args.output))

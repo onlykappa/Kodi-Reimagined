@@ -10,6 +10,12 @@ import xbmc
 import xbmcgui
 import xbmcvfs
 
+if sys.argv[1:2] == ['builtins']:       # android_rig.builtins: run these Kodi commands and stop
+    import base64
+    for command in json.loads(base64.urlsafe_b64decode(sys.argv[2] + '=' * (-len(sys.argv[2]) % 4))):
+        xbmc.executebuiltin(command, True)
+    raise SystemExit
+
 out = {'finished': False}
 
 

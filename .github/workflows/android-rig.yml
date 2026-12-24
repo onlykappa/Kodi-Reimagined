@@ -1,5 +1,5 @@
 name: Android rig
-# Official Kodi 21.3 for Android in a disposable emulator, with the shared 1.1 source tried inside it.
+# Official Kodi 21.3 for Android in a disposable emulator: the shared 1.1 source tried inside it (probe), and the 1.1 app's pages (pages).
 # Evidence only: nothing is packaged for people, released or published. No accounts.
 on:
   push:
@@ -8,6 +8,7 @@ on:
       - '.github/workflows/android-rig.yml'
       - 'migration/android/**'
       - 'scripts/android_rig.py'
+      - 'scripts/android_payload.py'
       - 'scripts/test_android_rig.py'
   workflow_dispatch:
 permissions:
@@ -18,14 +19,16 @@ concurrency:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
           # No landscape job: stock Kodi crashes when the turn to landscape interrupts its first unpacking (docs/ANDROID-RIG.md), and the app is portrait.
-          - {name: android11-portrait, api: 30, image: x86, abi: x86, flags: '--portrait'}
-          - {name: android14-arm64-portrait, api: 34, image: x86_64, abi: arm64-v8a, flags: '--portrait'}
+          - {name: android11-portrait, api: 30, image: x86, abi: x86, command: run, flags: '--portrait --source base'}
+          - {name: android14-arm64-portrait, api: 34, image: x86_64, abi: arm64-v8a, command: run, flags: '--portrait --source base'}
+          - {name: android11-pages, api: 30, image: x86, abi: x86, command: pages, flags: '--assets payload/assets'}
+          - {name: android14-arm64-pages, api: 34, image: x86_64, abi: arm64-v8a, command: pages, flags: '--assets payload/assets'}
     name: ${{ matrix.name }}
     env:
       ANDROID_RIG_HOME: ${{ github.workspace }}/rig
@@ -37,6 +40,16 @@ jobs:
           ref: 0f9c46fe1274c02e207b62fe4bb7e1534e2f6e3b
           path: base
       - run: python3 -B scripts/test_android_rig.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'      # as Kodi's own
+      - name: The 1.1 app's files for Android (public pinned sources, no accounts)
+        if: matrix.command == 'pages'
+        run: |
+          apk="$(python3 -B scripts/android_rig.py fetch ${{ matrix.abi }} | tail -1)"
+          python3 -B scripts/android_payload.py --source base --apk "$apk" --output "$RUNNER_TEMP/payload"
+          mkdir payload && mv "$RUNNER_TEMP/payload"/* payload/
+          cat payload/android-payload.json
       - name: Emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -50,7 +63,7 @@ jobs:
           "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n rig -k "$image" -d pixel_5 --force
-          nohup "$ANDROID_HOME/emulator/emulator" -avd rig -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.txt 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd rig -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 > emulator.txt 2>&1 &
           emulator=$!
           for i in $(seq 1 150); do
             [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
@@ -59,7 +72,7 @@ jobs:
           done
           echo "The emulator did not boot:"; tail -40 emulator.txt; exit 1
       - name: Kodi
-        run: python3 -B scripts/android_rig.py run ${{ matrix.abi }} ${{ matrix.flags }} --source base
+        run: python3 -B scripts/android_rig.py ${{ matrix.command }} ${{ matrix.abi }} ${{ matrix.flags }}
       - name: Kodi log (errors, and what it says about the screen)
         if: always()
         run: grep -aE "resolution|error|CAndroidUtils" rig/evidence/kodi.log | head -60 || true

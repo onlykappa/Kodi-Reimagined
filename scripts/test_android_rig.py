@@ -1,12 +1,17 @@
 """The Android rig's manifest change and its pinned inputs (host test, no emulator)."""
+import base64
+import json
 import struct
 import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
+import android_payload as payload
 import android_rig as rig
 
 
@@ -75,6 +80,54 @@ class Probe(unittest.TestCase):
     def test_dropped_request_is_asked_once_more_and_recorded(self):
         result, asked = self.run_probe([])
         self.assertEqual((asked, result['probe_requests'], result['error']), (2, 2, 'probe stopped at: never started'))
+
+
+class Pages(unittest.TestCase):
+    def test_builtins_survive_kodis_comma_splitting(self):
+        with mock.patch.object(rig, 'rpc') as rpc:
+            rig.builtins('ActivateWindow(videos,a?b=1&c=2,return)', 'Dialog.Close(all,true)')
+        kind, text = rpc.call_args[0][1]['params']
+        self.assertRegex(text, r'^[A-Za-z0-9_-]+$')
+        self.assertEqual(kind, 'builtins')
+        self.assertEqual(json.loads(base64.urlsafe_b64decode(text + '=' * (-len(text) % 4)))[0], 'ActivateWindow(videos,a?b=1&c=2,return)')
+
+    def test_payload_replaces_kodis_folders_and_registers_the_probe(self):
+        with tempfile.TemporaryDirectory() as home:
+            home = Path(home)
+            source, assets = home / 'official.apk', home / 'assets'
+            with zipfile.ZipFile(source, 'w') as z:
+                for name in ('AndroidManifest.xml', 'assets/addons/old/addon.xml', 'assets/system/addon-manifest.xml', 'assets/python3.11/os.py',
+                             'lib/x86/libkodi.so', 'META-INF/CERT.RSA'):
+                    z.writestr(name, 'old')
+            for name, text in (('addons/new/addon.xml', 'new'), ('system/addon-manifest.xml', '<addons><addon>new</addon></addons>')):
+                (assets / name).parent.mkdir(parents=True, exist_ok=True)
+                (assets / name).write_text(text)
+            with mock.patch.object(rig, 'HOME', home), mock.patch.object(rig, 'fetch', lambda abi: source), \
+                    mock.patch.object(rig, 'upright', lambda data: (data, 2)), mock.patch.object(rig.subprocess, 'run'), \
+                    mock.patch.object(Path, 'unlink'):
+                rig.portrait('x86', assets)
+            with zipfile.ZipFile(home / 'raw.apk') as z:
+                self.assertEqual(sorted(z.namelist()), sorted([
+                    'AndroidManifest.xml', 'assets/addons/new/addon.xml', 'assets/addons/script.kodi.android.probe/addon.xml',
+                    'assets/addons/script.kodi.android.probe/probe.py', 'assets/python3.11/os.py', 'assets/system/addon-manifest.xml', 'lib/x86/libkodi.so']))
+                self.assertIn(b'<addon>script.kodi.android.probe</addon></addons>', z.read(rig.MANIFEST))
+
+    def test_log_problems_are_counted_without_changing_numbers(self):
+        log = b'2026-12-24 10:00:00.1 T:11   error <general>: lost 1234\n2026-12-24 10:00:01.1 T:12   error <general>: lost 5678\n x info <general>: ok'
+        self.assertEqual(rig.problems(log), [('lost N', 2)])
+
+
+class Payload(unittest.TestCase):
+    def test_only_the_copy_asks_for_android(self):
+        with tempfile.TemporaryDirectory() as home:
+            service = Path(home) / 'base/migration/bundled-bootstrap/service.py'
+            service.parent.mkdir(parents=True)
+            service.write_text("if not System.Platform.IOS: '!System.Platform.IOS'")
+            changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
+            self.assertEqual(changed, {'migration/bundled-bootstrap/service.py': 2})
+            self.assertIn('System.Platform.IOS', service.read_text())
+            self.assertEqual((Path(home) / 'copy/migration/bundled-bootstrap/service.py').read_text(),
+                             "if not System.Platform.Android: '!System.Platform.Android'")
 
 
 class Foundation(unittest.TestCase):

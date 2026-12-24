@@ -7,14 +7,18 @@ Needs adb and a running emulator (or a test phone); .github/workflows/android-ri
   android_rig.py portrait ABI              a test copy that may turn upright, signed with a throwaway key (needs zipalign, apksigner)
   android_rig.py run ABI [--portrait] --source DIR   install, start, probe, screenshot -> ANDROID_RIG_HOME/evidence
                                            (copying the probe needs adb root: an emulator image without Play Store)
+  android_rig.py pages ABI --assets DIR    the 1.1 app (DIR = assets from android_payload.py) in a test APK: first start, then a picture
+                                           of every page in PAGES -> ANDROID_RIG_HOME/evidence
 
 It installs over nothing: run it only on a device without Kodi. DIR is a checkout of the base commit in foundation.json.
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import struct
@@ -30,6 +34,9 @@ HOME = Path(os.environ.get('ANDROID_RIG_HOME', Path.home() / '.cache/android-rig
 PACKAGE = SPEC['kodi']['package']
 DATA = '/sdcard/Android/data/%s/files/.kodi' % PACKAGE
 LOWER = '/data/media/0/Android/data/%s/files/.kodi' % PACKAGE    # the same folder below the storage layer (root only)
+PROBE = 'script.kodi.android.probe'
+MANIFEST = 'assets/system/addon-manifest.xml'
+BOOT = 'service.kodi.ios.bootstrap'
 SCREEN_ORIENTATION = 0x0101001e        # android:screenOrientation
 SENSOR_LANDSCAPE, SENSOR_PORTRAIT = 6, 7
 
@@ -51,6 +58,14 @@ def fetch(abi):
         target.unlink(missing_ok=True)
         raise SystemExit('No mirror gave the pinned APK for ' + abi)
     return target
+
+
+def with_probe(manifest):
+    """Kodi's add-on list with the rig's probe in it, so Kodi trusts it without a question."""
+    end = b'</addons>'
+    if manifest.count(end) != 1:
+        raise ValueError('Unexpected add-on manifest')
+    return manifest.replace(end, b'<addon>%s</addon>%s' % (PROBE.encode(), end))
 
 
 def upright(manifest):
@@ -75,11 +90,16 @@ def upright(manifest):
     return bytes(data), changed
 
 
-def portrait(abi):
+def portrait(abi, assets=None):
+    """The official APK turned upright. With assets (android_payload.py), those folders replace the APK's own of the same name, and the
+    rig's probe add-on is added and registered. Throwaway key: a test copy, never a release."""
     source, raw, target = fetch(abi), HOME / 'raw.apk', HOME / ('portrait-%s.apk' % abi)
-    with zipfile.ZipFile(source) as old, zipfile.ZipFile(raw, 'w') as new:
+    replaced = tuple('assets/%s/' % folder.name for folder in Path(assets).iterdir()) if assets else ()
+    with zipfile.ZipFile(source) as old, zipfile.ZipFile(raw, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as new:
         for item in old.infolist():
             if item.filename.startswith('META-INF/') and item.filename.endswith(('.SF', '.RSA', '.MF')):
+                continue
+            if replaced and item.filename.startswith(replaced):
                 continue
             data = old.read(item)
             if item.filename == 'AndroidManifest.xml':
@@ -87,6 +107,14 @@ def portrait(abi):
                 if changed != 2:
                     raise SystemExit('Expected 2 landscape activities, found %d' % changed)
             new.writestr(item, data)
+        if assets:
+            for path in sorted(Path(assets).rglob('*')):
+                if path.is_file():
+                    name, data = 'assets/' + path.relative_to(assets).as_posix(), path.read_bytes()
+                    new.writestr(name, with_probe(data) if name == MANIFEST else data)
+            for path in sorted((ROOT / 'migration/android/probe').iterdir()):
+                if path.is_file():
+                    new.write(path, 'assets/addons/%s/%s' % (PROBE, path.name))
     key = HOME / 'throwaway.jks'
     if not key.exists():
         subprocess.run(['keytool', '-genkeypair', '-keystore', key, '-storepass', 'rigrig', '-alias', 'rig', '-keyalg', 'RSA',
@@ -156,7 +184,7 @@ def launch(tries=4, seconds=15):
     raise RuntimeError('Kodi process never appeared: %s' % replies)
 
 
-def start(result, name):
+def start(result, name, seconds=150):
     attempt, replies = launch()
     if attempt > 1:
         result[name + '_launch_retries'] = replies
@@ -166,7 +194,7 @@ def start(result, name):
         if not adb('shell', 'pidof', PACKAGE, check=False).strip():
             raise Died('Kodi started and then died')
         return rpc('Application.GetProperties', {'properties': ['version']})
-    return wait(ready, 150, 'Kodi start')
+    return wait(ready, seconds, 'Kodi start')
 
 
 def shot(folder, name):
@@ -230,6 +258,122 @@ def probe(result, quiet=30, limit=240):
         raise RuntimeError('probe stopped at: %s' % result.get('probe', {}).get('running', 'never started'))
 
 
+HELPER = 'plugin://plugin.video.themoviedb.helper/'
+# name, what to run, seconds to let the page fill (no real GPU: the emulator is slow)
+PAGES = [
+    ('home', ['ActivateWindow(home)'], 25),
+    ('movies', ['SetProperty(Portrait.Tab,movies,home)'], 15),
+    ('tv', ['SetProperty(Portrait.Tab,tv,home)'], 15),
+    ('show', ['ActivateWindow(videos,%s?info=seasons&tmdb_type=tv&tmdb_id=1396,return)' % HELPER], 25),
+    ('library', ['ClearProperty(Portrait.Tab,home)', 'ActivateWindow(home)', 'ReplaceWindow(1103)'], 12),
+    ('search', ['ReplaceWindow(1105)'], 12),
+    ('settings', ['ActivateWindow(settings)'], 12),
+    ('library-status', ['RunScript(%s,library_status)' % BOOT], 15),
+    ('notifications', ['RunScript(%s,notifications)' % BOOT], 15),
+    ('accounts', ['RunScript(%s,accounts_page)' % BOOT], 15),
+    ('sports', ['RunScript(%s,sports)' % BOOT], 30),
+    ('sports-leagues', ['RunScript(%s,sports_leagues)' % BOOT], 20),
+    ('live', ['RunScript(%s,live)' % BOOT], 20),
+]
+
+
+def builtins(*commands):
+    """Run Kodi builtins inside Kodi (JSON-RPC has no general one). Encoded, because Kodi splits arguments at commas."""
+    text = base64.urlsafe_b64encode(json.dumps(commands).encode()).decode().rstrip('=')
+    rpc('Addons.ExecuteAddon', {'addonid': PROBE, 'params': ['builtins', text]})
+
+
+def on_home():
+    return rpc('XBMC.GetInfoBooleans', {'booleans': ['Window.IsActive(home)']})['Window.IsActive(home)']
+
+
+def alive():
+    return bool(adb('shell', 'pidof', PACKAGE, check=False).strip())
+
+
+def problems(log):
+    """The distinct errors in Kodi's log, with how often each came."""
+    found = {}
+    for line in log.decode(errors='replace').splitlines():
+        match = re.search(r' (error|fatal) <[^>]*>: (.*)', line)
+        if match:
+            text = re.sub(r'0x[0-9a-f]+|\d{3,}', 'N', match[2])[:220]
+            found[text] = found.get(text, 0) + 1
+    return sorted(found.items(), key=lambda item: -item[1])[:80]
+
+
+def pages(abi, assets):
+    folder = HOME / 'evidence'
+    folder.mkdir(parents=True, exist_ok=True)
+    result = {'abi': abi, 'passed': False, 'stages': [], 'pages': {}}
+    log = lambda: adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False)
+    try:
+        result['android'] = adb('shell', 'getprop', 'ro.build.version.sdk').decode().strip()
+        as_root()
+        if PACKAGE in adb('shell', 'pm', 'list', 'packages', PACKAGE).decode():
+            raise RuntimeError('Kodi is already installed: use a clean emulator')
+        apk = portrait(abi, assets)
+        result['apk_mb'] = round(apk.stat().st_size / 1e6)
+        adb('install', '-g', apk, timeout=600)
+        adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed', check=False)
+        adb('shell', 'appops', 'set', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow', check=False)
+        began = time.monotonic()
+        result['application'] = start(result, 'first', 420)
+        result['first_start_seconds'] = round(time.monotonic() - began, 1)
+        # First-run set-up copies the skin, writes the pages and loads the first rows. Pictures on the way show where it stops if it does.
+        ready, shots = '%s/userdata/addon_data/%s/startup-ready.json' % (LOWER, BOOT), 0
+        while time.monotonic() - began < 540:
+            if not alive():
+                raise Died('Kodi died during first-run set-up')
+            shot(folder, 'setup-%02d.png' % shots)
+            shots += 1
+            if adb('shell', 'cat', ready, check=False).strip():
+                break
+            if b'Kodi iOS setup failed' in log():
+                raise RuntimeError('first-run set-up failed (kodi.log)')
+            time.sleep(15)
+        else:
+            raise RuntimeError('first-run set-up did not finish')
+        result['setup_seconds'] = round(time.monotonic() - began, 1)
+        for number in range(4):            # the rows, the one skin reload, then the Welcome page
+            time.sleep(15)
+            shot(folder, 'welcome-%d.png' % number)
+        if not on_home():
+            rpc('Input.Back')
+            time.sleep(4)
+        shot(folder, 'after-back.png')
+        for name, commands, seconds in PAGES:
+            try:
+                builtins('Dialog.Close(all,true)', *commands)
+                time.sleep(seconds)
+                shot(folder, 'page-%s.png' % name)
+                labels = rpc('XBMC.GetInfoLabels', {'labels': ['System.CurrentWindow', 'Window.Property(xmlfile)']})
+                result['pages'][name] = labels
+                if not on_home():          # leave the way a person does; never Back from Home, which leaves the app
+                    rpc('Input.Back')
+                    time.sleep(3)
+                    labels['home after Back'] = on_home()
+            except Exception as error:
+                result['pages'][name] = 'failed: %s' % error
+                if not alive():
+                    raise Died('Kodi died on page %s' % name)
+        rpc('JSONRPC.Ping')
+        result['passed'] = not [n for n, value in result['pages'].items() if isinstance(value, str)]
+    except Exception as error:
+        result['error'] = str(error)
+        try:
+            shot(folder, 'failure.png')
+        except Exception:
+            pass
+    text = log()
+    (folder / 'kodi.log').write_bytes(text)
+    (folder / 'logcat.txt').write_bytes(adb('logcat', '-d', check=False))
+    result['problems'] = problems(text)
+    (folder / 'result.json').write_text(json.dumps(result, indent=1))
+    print(json.dumps(result, indent=1))
+    return 0 if result['passed'] else 1
+
+
 def run(abi, upright_copy, source):
     folder = HOME / 'evidence'
     folder.mkdir(parents=True, exist_ok=True)
@@ -280,11 +424,16 @@ def run(abi, upright_copy, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('fetch', 'portrait', 'run'))
+    parser.add_argument('command', choices=('fetch', 'portrait', 'run', 'pages'))
     parser.add_argument('abi', choices=sorted(SPEC['kodi']['apks']))
     parser.add_argument('--portrait', action='store_true')
     parser.add_argument('--source')
+    parser.add_argument('--assets', type=Path)
     args = parser.parse_args()
+    if args.command == 'pages':
+        if not args.assets:
+            parser.error('pages needs --assets')
+        return pages(args.abi, args.assets)
     if args.command == 'run':
         if not args.source:
             parser.error('run needs --source')
