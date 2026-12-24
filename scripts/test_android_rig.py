@@ -130,6 +130,9 @@ class Payload(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             service = Path(home) / 'base/migration/bundled-bootstrap/service.py'
             service.parent.mkdir(parents=True)
+            library = service.parent / 'resources/lib'
+            library.mkdir(parents=True)
+            (library / 'bootstrap.py').write_text('')
             service.write_text("if not System.Platform.IOS: '!System.Platform.IOS'")
             changed = payload.android_copy(Path(home) / 'base', Path(home) / 'copy')
             self.assertEqual(changed, {'migration/bundled-bootstrap/service.py': 2})
@@ -137,6 +140,36 @@ class Payload(unittest.TestCase):
             self.assertEqual((Path(home) / 'copy/migration/bundled-bootstrap/service.py').read_text(),
                              "if not System.Platform.Android: '!System.Platform.Android'")
 
+
+    def test_the_skin_is_copied_from_the_apk_not_from_the_changed_folder(self):
+        import hashlib
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('android_skin', rig.ROOT / 'migration/android/bootstrap/android_skin.py')
+        skin = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(skin)
+        files = {'addon.xml': b'1', 'a/b.xml': b'2', 'a-b/c.xml': b'3', 'a.xml': b'4'}
+        with tempfile.TemporaryDirectory() as home:
+            home = Path(home).resolve()
+            unpacked = home / 'cache/apk/assets/addons/skin.x'
+            for name, data in files.items():
+                (unpacked / name).parent.mkdir(parents=True, exist_ok=True)
+                (unpacked / name).write_bytes(data)
+            parts = ['%s %s' % (p.relative_to(unpacked).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())     # as bootstrap.tree_digest
+                     for p in sorted(unpacked.rglob('*')) if p.is_file()]
+            expected = hashlib.sha256('\n'.join(parts).encode()).hexdigest()
+            with zipfile.ZipFile(home / 'base.apk', 'w') as z:
+                for name, data in files.items():
+                    z.writestr('assets/addons/skin.x/' + name, data)
+                z.writestr('assets/addons/skin.x.other/no.xml', 'no')
+            (unpacked / 'a/generated.xml').write_text('written by the skin')
+            (unpacked / 'a.xml').write_text('changed')
+            module = {'tree_digest': lambda root: 'own', 'copy_verified': lambda *a: 'own'}
+            skin.use(module)
+            with mock.patch.dict('os.environ', {'KODI_ANDROID_APK': str(home / 'base.apk')}):
+                self.assertEqual(module['tree_digest'](unpacked), expected)
+                self.assertEqual(module['copy_verified'](unpacked, home / 'copy'), expected)
+                self.assertEqual(module['tree_digest'](home / 'copy'), 'own')
+            self.assertEqual({p.relative_to(home / 'copy').as_posix(): p.read_bytes() for p in (home / 'copy').rglob('*') if p.is_file()}, files)
 
     def test_a_refused_label_does_not_stop_a_file_copy(self):
         import inspect

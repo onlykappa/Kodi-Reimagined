@@ -36,6 +36,22 @@ def check(name, action):
         out[name] = 'FAILED %s: %s' % (type(error).__name__, str(error)[:300])
 
 
+def limited(action, seconds=20):
+    """Starting a program can hang under the emulator's ARM translation (run 51472991379): say so instead of hanging with it."""
+    import threading
+    answer = []
+
+    def work():
+        try:
+            answer.append(action())
+        except BaseException as error:
+            answer.append('FAILED %s: %s' % (type(error).__name__, str(error)[:300]))
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return answer[0] if answer else 'STUCK after %d s' % seconds
+
+
 def native(kind):
     """Android refuses to execute files an app wrote itself (target SDK 29+). Loading them as a library is a separate rule: test both."""
     import ctypes
@@ -87,10 +103,10 @@ check('sqlite', lambda: __import__('sqlite3').sqlite_version)
 check('fcntl', lambda: bool(__import__('fcntl').flock))
 check('home', lambda: xbmcvfs.translatePath('special://home/'))
 check('https', lambda: __import__('urllib.request').request.urlopen('https://github.com/robots.txt', timeout=15).status)
-check('exec_system_file', lambda: subprocess.run(['/system/bin/toybox', 'true'], timeout=10).returncode)
-check('exec_own_file', lambda: native('exec'))
 check('load_own_library', lambda: native('load'))
 check('shared_modules', modules)
+check('exec_system_file', lambda: limited(lambda: subprocess.run(['/system/bin/toybox', 'true'], timeout=10).returncode))
+check('exec_own_file', lambda: limited(lambda: native('exec')))
 out['finished'] = True
 out.pop('running', None)
 save()

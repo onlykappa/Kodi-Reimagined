@@ -35,6 +35,10 @@ def android_copy(source, target):
                     changed[path.relative_to(target).as_posix()] = data.count(OLD.encode())
     if 'migration/bundled-bootstrap/service.py' not in changed:
         raise ValueError('The shared start-up service no longer asks for iOS: check the Android copy')
+    library = target / 'migration/bundled-bootstrap/resources/lib'
+    shutil.copy2(ROOT / 'migration/android/bootstrap/android_skin.py', library)
+    with open(library / 'bootstrap.py', 'a') as stream:
+        stream.write('\nimport android_skin;android_skin.use(globals())   # added by scripts/android_payload.py\n')
     return changed
 
 

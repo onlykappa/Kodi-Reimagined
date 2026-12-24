@@ -1,0 +1,62 @@
+"""Android only: the packaged skin is read from the installed APK, which nothing can change.
+
+On the iPhone the app's own folder is read-only. On Android, Kodi unpacks the app into a folder it can also write to, and the skin wrote
+its generated files there before first-run set-up copied it, so the copy no longer matched (rig run 51472991379, Android 14).
+android_payload.py puts this file in the bootstrap's library folder and makes bootstrap.py use these two functions.
+"""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import os
+from pathlib import Path, PurePosixPath
+import threading
+import zipfile
+
+INSIDE = '/apk/assets/addons/'          # where Kodi unpacks the APK's add-ons (Splash.java: cache/apk/assets)
+
+
+def packaged(root):
+    """[(path inside the add-on, name in the APK)] in the order the digest was made in, or None for a folder that is not the app's own."""
+    place, _, addon = Path(root).resolve().as_posix().rpartition(INSIDE)
+    apk = os.environ.get('KODI_ANDROID_APK', '')
+    if not place or not addon or '/' in addon or not apk:
+        return None
+    prefix = 'assets/addons/%s/' % addon
+    with zipfile.ZipFile(apk) as archive:
+        names = [n for n in archive.namelist() if n.startswith(prefix) and not n.endswith('/')]
+    if any('..' in n.split('/') for n in names):
+        raise ValueError('Unsafe packaged path')
+    return sorted(((n[len(prefix):], n) for n in names), key=lambda item: PurePosixPath(item[0]))
+
+
+def digest(root, entries, destination=None, workers=4):
+    """The add-on's tree digest from the APK's own bytes; with a destination, those same bytes are written there."""
+    local, apk = threading.local(), os.environ['KODI_ANDROID_APK']
+    if destination is not None:
+        Path(destination).mkdir(parents=True)
+        for folder in sorted({(Path(destination) / relative).parent for relative, _ in entries}):
+            folder.mkdir(parents=True, exist_ok=True)
+
+    def one(item):
+        relative, name = item
+        if not hasattr(local, 'archive'):
+            local.archive = zipfile.ZipFile(apk)
+        data = local.archive.read(name)
+        if destination is not None:
+            (Path(destination) / relative).write_bytes(data)
+        return relative + ' ' + hashlib.sha256(data).hexdigest()
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return hashlib.sha256('\n'.join(pool.map(one, entries)).encode()).hexdigest()
+
+
+def use(module):
+    """Give bootstrap.py these versions; folders that are not inside the app keep its own."""
+    tree_digest, copy_verified = module['tree_digest'], module['copy_verified']
+
+    def android_tree_digest(root):
+        entries = packaged(root)
+        return tree_digest(root) if entries is None else digest(root, entries)
+
+    def android_copy_verified(source, destination, workers=4):
+        entries = packaged(source)
+        return copy_verified(source, destination, workers) if entries is None else digest(source, entries, destination, workers)
+    module['tree_digest'], module['copy_verified'] = android_tree_digest, android_copy_verified
