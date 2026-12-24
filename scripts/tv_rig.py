@@ -21,7 +21,9 @@ import android_payload
 import android_rig as rig
 import tv_walk
 
-READY = '/userdata/addon_data/service.kodi.windows.bootstrap/startup.json'
+SHARED = '/sdcard/Download/tvrig'
+# Android 14's TV image has no root (run 51506245976), and Android keeps an app's folder from adb: Kodi copies its own log where adb can read it.
+COPY = "import xbmcvfs\nfor name in ('kodi.log', 'kodi.old.log'):\n    xbmcvfs.copy('special://logpath/' + name, '%s/' + name)\n" % SHARED
 # The pages the emulator walks unless others are named: the main ones, and one of each kind of page behind them.
 DEFAULT = ['home', 'movies', 'tv', 'library', 'search', 'settings', 'notifications', 'accounts_page', 'live', 'sports', 'library_status', 'exit-menu']
 
@@ -87,11 +89,20 @@ def walk(abi, app, names):
     folder = rig.HOME / 'evidence'
     folder.mkdir(parents=True, exist_ok=True)
     result = {'abi': abi, 'passed': False, 'device': 'Android TV emulator'}
-    log = lambda: rig.adb('shell', 'cat', rig.LOWER + '/temp/kodi.log', check=False)
+
+    def log():
+        try:
+            tv_walk.builtins('RunScript(%s/copy.py)' % SHARED)
+            time.sleep(3)
+        except Exception:
+            pass
+        return rig.adb('shell', 'cat', SHARED + '/kodi.log', check=False)
     try:
         result['android'] = rig.adb('shell', 'getprop', 'ro.build.version.sdk').decode().strip()
         result['television'] = b'android.software.leanback' in rig.adb('shell', 'pm', 'list', 'features')
-        rig.as_root()
+        (rig.HOME / 'copy.py').write_text(COPY)
+        rig.adb('shell', 'mkdir', '-p', SHARED)
+        rig.adb('push', rig.HOME / 'copy.py', SHARED + '/copy.py')
         if rig.PACKAGE in rig.adb('shell', 'pm', 'list', 'packages', rig.PACKAGE).decode():
             raise RuntimeError('Kodi is already installed: use a clean emulator')
         package = apk(abi, app)
@@ -108,15 +119,18 @@ def walk(abi, app, names):
             if not rig.alive():
                 raise rig.Died('Kodi died during first-run set-up')
             rig.shot(folder, 'setup-%02d.png' % number)
-            if b'"completed"' in rig.adb('shell', 'cat', rig.LOWER + READY, check=False):
+            if tv_walk.labels('Window(home).Property(KodiWindows.Initialized)').popitem()[1] == 'true':
                 break
             time.sleep(10)
         else:
             raise RuntimeError('first-run set-up did not finish')
         result['setup_seconds'] = round(time.monotonic() - began, 1)
-        time.sleep(45)          # the first rows and the one skin reload
+        result['first_run'] = tv_walk.first_run(tv_walk.Device())
+        time.sleep(30)          # the first rows and the one skin reload
         result['screenshot_size'] = rig.shot(folder, 'after-setup.png')
         result['first_screen'] = tv_walk.place()._asdict()
+        if result['first_screen']['window'] != 'Home.xml':
+            raise RuntimeError('Home did not stay after the first start: %s' % result['first_screen'])
         walker = tv_walk.Walk(tv_walk.Device(), Path(app) / 'addons/skin.arctic.fuse.3', folder, presses=60, seconds=150)
         pages = result['pages'] = {}
         for name in names or DEFAULT:

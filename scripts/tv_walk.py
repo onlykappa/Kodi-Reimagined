@@ -5,7 +5,7 @@
 For each page it presses Up, Down, Left and Right from every place it gets to until nothing is untried, then Back. It reports:
   unreached   controls that are on screen and can take focus, but no key press got there
   lost        presses after which nothing on screen had focus
-  unseen      presses that moved the focus while the picture did not change: nobody could tell what is selected
+  unseen      presses that moved the focus while the picture hardly changed: nobody on a sofa could tell what is selected
   trapped     places from which Back does not leave the page, or leaves more than one step
 What it cannot judge: whether the highlight is clear enough from the sofa, and pages that need an account. Pictures are saved for that.
 """
@@ -28,11 +28,14 @@ PROBE = 'script.kodi.android.probe'
 ARROWS = ('Up', 'Down', 'Left', 'Right')
 FOCUSABLE = {'button', 'togglebutton', 'radiobutton', 'spincontrol', 'spincontrolex', 'slider', 'sliderex', 'edit', 'list', 'fixedlist', 'panel', 'wraplist', 'scrollbar', 'colorbutton'}
 LISTS = {'list', 'fixedlist', 'panel', 'wraplist'}
-PLACES_PER_LIST = 7           # of a long list only this many positions are tried in every direction
+PLACES_PER_LIST = 3           # of a long list only this many positions are tried in every direction
 
 
-def rpc(method, params=None, port=9090):
-    with socket.create_connection(('127.0.0.1', port), timeout=8) as link:
+PORT = int(os.environ.get('TV_WALK_PORT', 9090))
+
+
+def rpc(method, params=None):
+    with socket.create_connection(('127.0.0.1', PORT), timeout=8) as link:
         link.sendall(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params or {}}).encode())
         text, decoder = '', json.JSONDecoder()
         while True:
@@ -68,7 +71,7 @@ def builtins(*commands):
 class Desk:
     """The desktop rig: real key presses through X, which reach Kodi the same way the remote's do on Android (as keyboard keys)."""
     KEYS = {'Up': 'Up', 'Down': 'Down', 'Left': 'Left', 'Right': 'Right', 'OK': 'Return', 'Back': 'BackSpace', 'Play': 'XF86AudioPlay', 'Menu': 'Menu'}
-    settle = .16
+    settle = .15
 
     def __init__(self):
         self.display = os.environ.get('DISPLAY', ':99')
@@ -105,13 +108,16 @@ Place = collections.namedtuple('Place', 'window control position')
 def place():
     """What has the focus now."""
     first = labels('System.CurrentControlID', 'Window.Property(xmlfile)')
-    window = rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']
     control = first['System.CurrentControlID']
-    name = Path(first['Window.Property(xmlfile)'].replace('\\', '/')).name or str(window['id'])
+    name = Path(first['Window.Property(xmlfile)'].replace('\\', '/')).name or 'window %s' % rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id']
     position = ''
     if control and control != '0':
         position = labels('Container(%s).CurrentItem' % control)['Container(%s).CurrentItem' % control]
     return Place(name, control, position)
+
+
+def number(ident):
+    return (int(ident), '') if ident.isdigit() else (0, ident)
 
 
 def changed(before, after):
@@ -146,8 +152,16 @@ def controls(skin, window):
     return found
 
 
+def hidden_tab(window, ident):
+    """Home loads its Movies and TV pages in advance behind the tab that is shown."""
+    if window != 'Home.xml' or not ident.isdigit():
+        return False
+    tab = labels('Window(home).Property(Portrait.Tab)').popitem()[1]
+    return {14: 'movies', 15: 'movies', 24: 'tv', 25: 'tv', 4: '', 5: ''}.get(int(ident) // 1000, tab) != tab or int(ident) % 10000 == 4000
+
+
 # layers that close a sheet when a mouse clicks beside it, and the wheel's scroll bars: never something a remote needs
-NOT_FOR_KEYS = {'9098', '9099'}
+NOT_FOR_KEYS = {'9097', '9098', '9099', '900', '901', '902'}      # 9097 and 900 to 902 are Home's one-pixel starting point and scroll strips
 
 
 def on_screen(skin, window):
@@ -155,20 +169,13 @@ def on_screen(skin, window):
     listed = controls(skin, window)
     if listed is None:
         return None
-    wanted = sorted({c for _, conditions in listed.values() for c in conditions if '$' not in c})
-    values = {}
-    for start in range(0, len(wanted), 40):
-        values.update(true(*wanted[start:start + 40]))
-    out = {}
-    for ident, (kind, conditions) in listed.items():
-        if ident in NOT_FOR_KEYS or kind == 'scrollbar' or any(values.get(c) is False for c in conditions):
-            continue
-        if not true('Control.IsVisible(%s)' % ident)['Control.IsVisible(%s)' % ident]:
-            continue
-        if kind in LISTS and labels('Container(%s).NumItems' % ident)['Container(%s).NumItems' % ident] in ('', '0'):
-            continue
-        out[ident] = kind
-    return out
+    ask = {c for _, conditions in listed.values() for c in conditions if '$' not in c} | {'Control.IsVisible(%s)' % i for i in listed}
+    values = true(*sorted(ask))
+    items = labels(*['Container(%s).NumItems' % i for i, (kind, _) in listed.items() if kind in LISTS] or ['System.CurrentWindow'])
+    return {ident: kind for ident, (kind, conditions) in listed.items()
+            if ident not in NOT_FOR_KEYS and kind != 'scrollbar' and not hidden_tab(window, ident) and values.get('Control.IsVisible(%s)' % ident)
+            and not any(values.get(c) is False for c in conditions)
+            and not (kind in LISTS and items['Container(%s).NumItems' % ident] in ('', '0'))}
 
 
 class Walk:
@@ -179,15 +186,14 @@ class Walk:
     def press(self, key, before=None):
         """Press, wait until the focus stands still, and say where it is."""
         self.box.key(key)
-        time.sleep(self.box.settle)
-        now = place()
-        for _ in range(4):
-            again = place()
-            if again == now and now != before:
-                break
-            now = again
+        end = time.monotonic() + self.box.settle * 6      # a slow frame can hold a press back: "nothing moved" is only believed after this long
+        now = before
+        while True:
             time.sleep(self.box.settle / 2)
-        return now
+            again = place()
+            if again == now and (now != before or time.monotonic() >= end):
+                return now
+            now = again
 
     def page(self, name):
         """Try every arrow from every place. The page must be open."""
@@ -195,14 +201,16 @@ class Walk:
         start = here = place()
         self.box.picture().save(self.out / (name + '.png'))
         graph, report = {}, {'window': start.window, 'starts_on': start.control, 'lost': [], 'unseen': [], 'left_by_arrow': []}
-        shown = dict(on_screen(self.skin, start.window) or {})
-        listable = on_screen(self.skin, start.window) is not None
+        shown = on_screen(self.skin, start.window)
         if start.control in ('', '0'):
             report['lost'].append('at the start')
         picture = self.box.picture()
         while count < self.limit and time.monotonic() - begun < self.seconds:
             edges = graph.setdefault(here, {})
-            key = next((k for k in ARROWS if k not in edges and self.worth(graph, here)), None) or self.toward(graph, here)
+            untried = next((k for k in ARROWS if k not in edges), None)
+            key = (untried if self.worth(graph, here) else None) or self.toward(graph, here)
+            if key is None and untried and self.left(graph):
+                key = untried          # no known way from here to what is left: find one
             if key is None:
                 break
             fresh = key not in edges
@@ -222,26 +230,35 @@ class Walk:
             edges[key] = there
             if fresh and there.control in ('', '0') and here.control not in ('', '0'):
                 report['lost'].append('%s from %s' % (key, here.control))
-            if fresh:
+            if fresh and there != here:
+                time.sleep(self.box.settle)
                 after = self.box.picture()
-                if there != here and there.control not in ('', '0') and changed(picture, after) < 150:
+                if there.control not in ('', '0') and changed(picture, after) < 150:
                     report['unseen'].append('%s from %s to %s%s' % (key, here.control, there.control, ' item ' + there.position if there.position else ''))
                 picture = after
-                if there.control != here.control:
-                    shown.update(on_screen(self.skin, start.window) or {})
             here = there
         reached = {p.control for p in graph} | {p.control for edges in graph.values() for p in edges.values()}
         # A page that scrolls or changes shows other controls later: only what is still on screen at the end can count as missed.
         still = on_screen(self.skin, start.window) or {}
-        report.update(presses=count, finished=key is None if count else False, places=len(graph), controls=len(shown) if listable else 'not listable (includes)',
-                      reached=sorted(reached, key=lambda c: int(c or 0)), unreached=sorted((i for i in still if i not in reached), key=int))
-        report['one_way'] = self.one_way(graph, start)
+        finished = count > 0 and key is None
+        report.update(presses=count, finished=finished, places=len(graph), controls='not listable (includes)' if shown is None else len(shown),
+                      reached=sorted(reached, key=number), unreached=[], one_way=[])
+        missing = sorted((i for i in still if i not in reached), key=number)
+        if finished:
+            report.update(unreached=missing, one_way=self.one_way(graph, start))
+        else:
+            report['not_tried'] = missing          # it ran out of presses or time: this says nothing about the page
         return report
 
     @staticmethod
     def worth(graph, here):
         tried = [p for p in graph if p.control == here.control and p.window == here.window and graph[p]]
         return here in tried or len(tried) < PLACES_PER_LIST
+
+    def left(self, graph):
+        """Whether any place seen so far still has something untried."""
+        seen = set(graph) | {to for edges in graph.values() for to in edges.values()}
+        return any(self.worth(graph, at) and any(k not in graph.get(at, {}) for k in ARROWS) for at in seen)
 
     def toward(self, graph, here):
         """The first key on the shortest known way to a place with something untried."""
@@ -269,7 +286,7 @@ class Walk:
                 if before not in seen:
                     seen.add(before)
                     queue.append(before)
-        return sorted({p.control for p in graph} - seen, key=lambda c: int(c or 0))
+        return sorted({p.control for p in graph} - seen, key=number)
 
 
 # name: what opens it. Nothing here signs in, scans, downloads or changes a setting by opening.
@@ -315,6 +332,26 @@ def home():
     return rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id'] == 10000
 
 
+def first_run(device, limit=180):
+    """Through the first start with the remote alone: OK on Welcome, "Skip for now" on the set-up page, until Home is there. Returns [(window, key)...]."""
+    done, end = [], time.monotonic() + limit
+    while time.monotonic() < end:
+        here = place()
+        if here.window == 'IOSWelcome.xml':
+            key = 'Return'
+        elif here.window == 'IOSOnboarding.xml':
+            key = 'Return' if here.control == '9201' else 'Down'        # 9201: Skip for now
+        elif here.window == 'Home.xml' and done:
+            return done
+        else:
+            time.sleep(2)
+            continue
+        device.key(key)
+        done.append((here.window, here.control, key))
+        time.sleep(1.5)
+    raise RuntimeError('the remote did not get from the first start to Home: at %s after %s' % (place(), done[-6:]))
+
+
 def visit(walk, name):
     """Open one page from Home, walk it, and leave with Back."""
     top = name in ('home', 'movies', 'tv')
@@ -343,7 +380,7 @@ def main():
     parser.add_argument('pages', nargs='*')
     args = parser.parse_args()
     box = Device() if args.adb else Desk()
-    walk = Walk(box, args.skin, args.out, args.presses)
+    walk = Walk(box, args.skin, args.out, args.presses, int(os.environ.get('TV_WALK_SECONDS', 100)))
     results = args.out / 'walk.json'
     done = json.loads(results.read_text()) if results.is_file() else {}
     for name in args.pages or PAGES:

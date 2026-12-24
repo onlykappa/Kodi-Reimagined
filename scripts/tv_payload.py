@@ -41,9 +41,16 @@ PROFILE = """    try:
         tv_profile.seed(root, profile, lambda command: xbmc.executebuiltin(command), lambda text: xbmc.log(text, xbmc.LOGINFO))
     except Exception as error:
         xbmc.log('Kodi TV: new profile not filled: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
+    try:
+        import threading
+        import tv_more
+        threading.Thread(target=tv_more.run, args=(xbmc, xbmcgui, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-tv-more', daemon=True).start()
+    except Exception as error:
+        xbmc.log('Kodi TV: long lists will not grow: ' + type(error).__name__ + where(error), xbmc.LOGWARNING)
 """
 # What a new profile starts with. A PC gets these from portable_data; Android gives the app an empty profile, so they are Kodi's own defaults here.
-DEFAULTS = {'lookandfeel.skin': ('skin.estuary', 'skin.arctic.fuse.3'), 'general.addonupdates': ('0', '1')}
+DEFAULTS = {'lookandfeel.skin': ('skin.estuary', 'skin.arctic.fuse.3'), 'general.addonupdates': ('0', '1'),
+            'filelists.showparentdiritems': ('true', 'false')}      # Back is on the remote; its hidden ".." left a hole where the first poster belongs
 DROPPED = ('plugin.video.elementum', 'script.elementum.burst')
 # Kodi's own version check starts an outside program and froze Android 14 while stopping (rig run 51474661336). Kodi lists it as optional.
 UNUSED = ('service.xbmc.versioncheck',)
@@ -85,6 +92,9 @@ def tv_copy(source, target):
     service.write_text(once(text, STARTS, STARTS + PROFILE, 'service.py'), encoding='utf-8', newline='')
     for path in sorted((ROOT / 'migration/tv/service').glob('*.py')):
         shutil.copy2(path, service.parent)
+    sys.path.insert(0, str(ROOT / 'migration/tv/ui'))
+    import apply as tv_ui
+    tv_ui.service(service.parent)
     # A TV has no keyboard: the page's own text box without letters stays on the PC, and the remote's keys replace the PC's.
     apply = target / 'scripts/windows_apply_ui.py'
     line = next((l for l in apply.read_text(encoding='utf-8').splitlines(True) if l.lstrip().startswith("print('Text entry (typing on the PC keyboard")), None)

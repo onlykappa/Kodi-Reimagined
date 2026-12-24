@@ -4,10 +4,13 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/tv/service')]
+sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/tv/service'), str(ROOT / 'migration/tv/ui')]
+import apply as tv_ui
+import tv_more
 import tv_payload
 import tv_profile
 import tv_rig
@@ -57,6 +60,10 @@ class Walker(unittest.TestCase):
     def test_a_dead_end(self):
         self.assertEqual(walk({'1': {'Down': '2'}, '2': {}}, '1', '12')['one_way'], ['2'])
 
+    def test_a_way_back_that_is_not_known_yet(self):
+        row = {'r%d' % i: {'Left': 'r%d' % max(i - 1, 0), 'Up': 'top'} for i in range(4)}
+        self.assertEqual(walk(dict(row, top={'Down': 'r3', 'Right': 'end'}, end={'Left': 'top'}), 'r3', ['top', 'end'])['unreached'], [])
+
     def test_the_verdict(self):
         good = {'lost': [], 'unreached': [], 'back': ['IOSLive.xml', 'Home.xml']}
         self.assertEqual(tv_rig.verdict({'live': good}), [])
@@ -98,6 +105,69 @@ class Profile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / 'portable_data/userdata').mkdir(parents=True)
             self.assertFalse(tv_profile.seed(folder, Path(folder) / 'portable_data/userdata', None, None))
+
+
+class Pages(unittest.TestCase):
+    """migration/tv/ui/apply.py, on small pages shaped like the real ones."""
+    ARROW = ('<window><defaultcontrol>9001</defaultcontrol><controls><control type="group"><left>80</left><top>16</top><control type="button" id="9001"><left>-21</left><top>-21</top>'
+             '<width>150</width><height>150</height><ondown>9300</ondown></control></control><control type="label"><left>162</left><top>32</top><width>800</width></control>'
+             '<control type="group"><left>1698</left><top>16</top></control></controls></window>')
+
+    def test_no_back_arrow_and_the_title_takes_its_place(self):
+        root = ET.fromstring(tv_ui.no_back(self.ARROW))
+        self.assertEqual(root.find('controls/control[1]/visible').text, 'false')
+        self.assertEqual([n.findtext('left') for n in root.findall('controls/control')], ['80', '72', '1698'])
+        self.assertEqual(root.findtext('defaultcontrol'), '9300')            # focus never starts on something that is gone
+        self.assertIsNone(tv_ui.no_back('<window><controls /></window>'))
+
+    def test_a_row_shows_whole_posters_only(self):
+        row = '<window><control type="list"><left>72</left><width>1848</width><orientation>horizontal</orientation><itemlayout width="256" /></control></window>'
+        width = int(ET.fromstring(tv_ui.fit(row)).findtext('control/width'))
+        self.assertEqual(width, 7 * 256)
+        self.assertLessEqual(72 + width - 24, 1920 - 72)
+
+    def test_every_stop_in_the_top_row_shows_when_it_is_selected(self):
+        top = '<group>%s</group>' % ''.join('<control type="button" id="%s"><left>0</left><top>0</top><width>96</width><height>%d</height><texturefocus>a.png</texturefocus></control>'
+                                            % (i, 72 if len(i) == 3 else 96) for i in tv_ui.TOP_ROW)
+        new = tv_ui.rings(top)
+        for ident in tv_ui.TOP_ROW:
+            self.assertEqual(new.count('Control.HasFocus(%s)' % ident), 2, ident)
+
+    def test_a_changed_base_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'a.py'
+            path.write_text('x = 1\n')
+            with self.assertRaises(ValueError):
+                tv_ui.change(path, ('y = 1', 'y = 2'))
+
+
+class FirstRun(unittest.TestCase):
+    def test_only_keys_lead_from_welcome_to_home(self):
+        """Run 51506245976 force-closed Welcome and then measured the loading cover for 14 minutes."""
+        where = ['IOSGettingReady.xml/', 'IOSWelcome.xml/9200', 'IOSOnboarding.xml/9100', 'IOSOnboarding.xml/9201', 'Home.xml/4001']
+        pressed = []
+
+        class Remote:
+            def key(self, key):
+                pressed.append(key)
+                where.pop(0)
+
+        def place():
+            if where[0].startswith('IOSGetting'):
+                return tv_walk.Place(*where.pop(0).split('/'), '')
+            return tv_walk.Place(*where[0].split('/'), '')
+        with mock.patch.object(tv_walk, 'place', place), mock.patch.object(tv_walk.time, 'sleep', lambda s: None):
+            tv_walk.first_run(Remote())
+        self.assertEqual(pressed, ['Return', 'Down', 'Return'])
+
+
+class LongLists(unittest.TestCase):
+    def test_a_list_grows_only_near_its_end(self):
+        self.assertEqual(tv_more.wanted('1', '30', '40', '2'), 5)
+        self.assertEqual(tv_more.wanted('1', '5', '40', '2'), 0)
+        self.assertEqual(tv_more.wanted('', '40', '40', '2'), 0)          # the source has no more
+        self.assertEqual(tv_more.wanted('1', '490', '500', '24'), 25)
+        self.assertEqual(tv_more.wanted('1', '500', '500', '25'), 0)
 
 
 class Payload(unittest.TestCase):
