@@ -206,6 +206,12 @@ In this order:
 - Play on TV passed on 14 and 16, found no TV on 11 (AND-3).
 - Android 12 crashed as the first video turned the screen (AND-2), so nothing else was tested there.
 
+**Run 51526814575 (2026-12-24, with the ad-break fix).**
+
+- Android 12, 14 and 16: every playback test passed (test videos, ad break, Play on TV, Live, sports, pretend debrid).
+- Android 11: the same, except Play on TV, which found no TV (AND-3).
+- `android11-portrait` failed: that job runs the official Kodi, which still opens before its files are unpacked. Our own Kodi waits for them (since run 51502330512).
+
 **P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
 
 **Debrid on the rig.** The `play` jobs ask for Big Buck Bunny (an open film), first signed out, then with a pretend AllDebrid whose film is the rig's test video. The search result and the service's address are the rig's; the quality card, unlock and player are the app's. Not run on Android yet. It signs in with a code, as a person does. TorBox, Real-Debrid, Premiumize and a real account are not covered.

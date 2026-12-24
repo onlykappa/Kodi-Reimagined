@@ -208,6 +208,33 @@ class Payload(unittest.TestCase):
         self.assertEqual(android_tv.address('https://debrid.example/film.mkv', 'https://debrid.example/film.mkv', False, ''), ('https://debrid.example/film.mkv', False))
         self.assertIn(android_tv.CHANNEL, ''.join(new for _, new in payload.CHANNEL))
 
+    def test_play_on_tv_talks_only_to_addresses_that_answer(self):
+        sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
+        import android_tv
+        import http.server
+        import threading
+        import types
+        tv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), rig.Roku)
+        threading.Thread(target=tv.serve_forever, daemon=True).start()
+        self.addCleanup(tv.server_close)
+        self.addCleanup(tv.shutdown)
+        self.assertEqual(android_tv.answering([('127.0.0.1', tv.server_port), ('127.0.0.2', tv.server_port)], 3), {('127.0.0.1', tv.server_port)})
+        asked, said, answers = [], [], iter([[], [{'name': 'TV'}]])
+        there = iter([set(), {('10.0.0.2', 8060)}])
+
+        def find_tvs(phone, get, workers, locations):
+            for host in ('10.0.0.2', '10.0.0.3'):
+                try:
+                    get('http://%s:8060/query/device-info' % host, 2)
+                except OSError:
+                    pass
+            return next(answers)
+        cast = types.SimpleNamespace(network_hosts=lambda phone: ['10.0.0.2', '10.0.0.3'], http_get=lambda url, timeout: asked.append(url), find_tvs=find_tvs,
+                                     ssdp_locations=lambda hosts, wait: {})
+        with mock.patch.object(android_tv, 'answering', lambda *_: next(there)):
+            self.assertEqual(android_tv.find(cast, '10.0.0.9', said.append), [{'name': 'TV'}])
+        self.assertEqual((asked, len(said)), (['http://10.0.0.2:8060/query/device-info'], 2))
+
     def test_a_channel_is_served_to_this_phone_only_and_not_for_ever(self):
         import urllib.error
         import urllib.request
