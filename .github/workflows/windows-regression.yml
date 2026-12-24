@@ -43,6 +43,7 @@ jobs:
       - run: python -B scripts/test_popup_motion.py
       - run: python -B scripts/test_closed_pages.py
       - run: python -B scripts/test_lookup_guard.py
+      - run: python -B scripts/test_windows_page_loop.py
       - run: python -B scripts/test_pc_dpad_reach.py
       - run: python -B scripts/test_windows_package.py
       - run: python -B scripts/test_windows_installer.py
