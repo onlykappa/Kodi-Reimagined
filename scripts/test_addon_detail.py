@@ -39,7 +39,7 @@ class Page(unittest.TestCase):
         click = lambda i: [t.text for t in self.ids[str(i)].findall('onclick')]
         self.assertEqual(click(ui.OPEN), ['SendClick(12)', 'SendClick(6)']);   # 6 only while not installed: the focus may be left on a hidden Open
         self.assertEqual(click(ui.TURN_ON_ID), ['SendClick(7)'])
-        self.assertEqual(click(ui.CONFIGURE), ['SendClick(9)']);self.assertEqual(click(ui.UPDATE), ['SendClick(8)'])
+        self.assertEqual(click(ui.CONFIGURE), ['SendClick(9)']);self.assertEqual(click(ui.UPDATE), ['RunScript(service.kodi.windows.bootstrap,watch_update,$INFO[ListItem.Property(Addon.ID)])', 'SendClick(8)'])   # the watcher, then Kodi
         self.assertEqual(click(ui.ENABLED), ['SendClick(7)']);self.assertEqual(click(ui.UNINSTALL), ['SendClick(6)'])
         self.assertEqual(click(ui.DEPS), ['SendClick(10)']);self.assertEqual(click(ui.VERSIONS), ['SendClick(14)'])
         self.assertEqual(click(ui.LOG), ['SetProperty(ad.sheet,log)', 'SetFocus(%d)' % ui.DONE])

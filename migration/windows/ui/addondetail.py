@@ -317,6 +317,11 @@ def action_moves(buttons, down):
     opens = _variants('open') + [(OPEN + KEPT_IDS, '%s + %s' % (KEPT, CAN_OPEN))]
     buttons = buttons.replace(press, '<onclick condition="%s">SendClick(6)</onclick>' % p.e(NOT_INSTALLED) +
                               ''.join('<onclick condition="%s">SetFocus(%d)</onclick>' % (p.e('%s + %s' % (INSTALLED, shown)), ident) for ident, shown in opens))
+    # Kodi says nothing to Python when its install or update fails: the watcher (install_watch.py) starts with the press, ahead of Kodi's button
+    watch = lambda what: 'RunScript(service.kodi.windows.bootstrap,watch_%s,$INFO[ListItem.Property(Addon.ID)])' % what
+    install_press = '<onclick condition="%s">SendClick(6)</onclick>' % p.e(NOT_INSTALLED)
+    buttons = buttons.replace(install_press, '<onclick condition="%s">%s</onclick>' % (p.e(NOT_INSTALLED), watch('install')) + install_press)
+    buttons = buttons.replace('<onclick>SendClick(8)</onclick>', '<onclick>%s</onclick><onclick>SendClick(8)</onclick>' % watch('update'))
     for ident, _ in _variants('open'):
         start = buttons.index('<control type="button" id="%d">' % ident)
         end = buttons.index('</control>', start)

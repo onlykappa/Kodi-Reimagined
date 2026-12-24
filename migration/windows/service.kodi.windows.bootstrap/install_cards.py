@@ -106,6 +106,10 @@ def failed(name, added=(), had=False):
     return card('%s did not %s' % (name, 'update' if had else 'install'), body, ['Try again', 'Close'], foot=kept_line(added, name, had), tile='warn')
 
 
+def update_failed(name):
+    return card('%s did not update' % name, '%s was not updated. You still have the version you had.' % name, ['Close'], tile='warn')
+
+
 def too_old(name, part):
     return card('%s did not install' % name, 'It needs a newer version of %s. Update %s, then try again.' % (part, part), ['Close'], foot=NOTHING, tile='warn')
 

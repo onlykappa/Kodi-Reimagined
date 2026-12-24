@@ -1084,6 +1084,11 @@ def main(argv):
             import xbmc, xbmcgui, xbmcaddon, xbmcvfs
             subtitle_key.publish(xbmc, xbmcgui, xbmcaddon, xbmcvfs)
         return
+    if len(argv) > 2 and argv[1] in ('watch_install', 'watch_update', 'install_card'):
+        import install_watch
+        import xbmc, xbmcgui, xbmcvfs, xbmcaddon
+        install_watch.main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, [{'watch_install': 'watch', 'watch_update': 'update', 'install_card': 'card'}[argv[1]], argv[2]])
+        return
     if len(argv) > 1 and argv[1] == 'exit':
         import exit_page
         exit_page.show()
