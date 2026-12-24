@@ -93,7 +93,7 @@ LINE2, NO_LINE2 = '!String.IsEmpty(ListItem.Label2)', 'String.IsEmpty(ListItem.L
 
 
 def _slides(steps):
-    return ''.join('<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>' % (dy, dy, cond) for dy, cond in steps if dy)
+    return ''.join('<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (dy, cond) for dy, cond in steps if dy)
 
 
 # ---- a row ----------------------------------------------------------------------------------------------------------------------------------------------
@@ -169,7 +169,7 @@ def _list(ident):
     if ident == PLAIN:
         # Card A's bar stands beside its narrower rows; card B shows five rows where the list has room for a sixth, so its bar is shorter and the rest is covered.
         dx = A.rx + A.rw - WIDE.rx - WIDE.rw
-        moves = '<animation effect="slide" start="%d,0" end="%d,0" time="0" condition="%s">Conditional</animation>' % (dx, dx, A.on)
+        moves = '<animation effect="slide" start="0,0" end="%d,0" time="0" condition="%s">Conditional</animation>' % (dx, A.on)
         moves += ('<animation effect="zoom" start="%d,%d,10,%d" end="%d,%d,10,%d" time="0" condition="%s">Conditional</animation>'
                   % (x, R0, h, x, R0, B.most * B.pitch - GAP, B.on))
         top = R0 + B.most * B.pitch - INSET

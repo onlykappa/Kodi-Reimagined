@@ -77,7 +77,7 @@ def page():
            % (BAR, CX + CW - PAD_X - 10, TOP + TEXT_Y, box_h, hm.GREY, p.MEDIA, p.MEDIA, hm.BLUE, p.MEDIA,
               ''.join('<ondown condition="%s">%d</ondown>' % (IS_LINES(n), close_id(n)) for n in shapes), V(LONG)))
     body = cards + title + text + bar + ''.join(_close(n) for n in shapes)
-    moves = ''.join('<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>' % (slide(n), slide(n), IS_LINES(n))
+    moves = ''.join('<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (slide(n), IS_LINES(n))
                     for n in shapes if slide(n))
     dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', hm.DIM)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows text reader (Version 1.2 board popups-04) -->\n'

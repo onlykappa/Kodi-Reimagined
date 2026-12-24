@@ -123,7 +123,7 @@ def page():
     head = (p.label(CX + PAD, TOP + TITLE_Y, RW, TITLE_H, '[B]%s[/B]' % PROP('hm.title'), TITLE_FONT, p.WHITE, 'center', '<aligny>center</aligny><scroll>false</scroll>') +
             p.label(CX + PAD, TOP + SUB_Y, RW, SUB_H, PROP('hm.sub'), SUB_FONT, SUB, 'center', '<aligny>center</aligny><scroll>false</scroll>'))
     body = cards + head + ''.join(_row(n) for n in range(MAX)) + ''.join(_close(c) for c in range(1, MAX + 1))
-    moves = ''.join('<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>' % (slide(c), slide(c), IS_COUNT(c))
+    moves = ''.join('<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (slide(c), IS_COUNT(c))
                     for c in range(1, MAX) if slide(c))
     dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', DIM)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows hold menu (Version 1.2 board popups-01) -->\n'

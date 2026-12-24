@@ -102,6 +102,30 @@ def closers(root, ids):
     return found
 
 
+WAY_OUT = CLOSE_WORDS + ('go back', 'keep it', '$info[window().property(sa.b1)]')      # the last: IOSAsk's own answer, whose words the caller gives
+
+
+def drawn_closers(root, ids):
+    """The page's own Close, Cancel or Done when the words (or the round cross) are drawn over an empty button and the press is handled by its script. Such a
+    page has its way out already: it never gets a second one (Sir, 2026-12-23: "remove the top cancel button and then keep bottom ones")."""
+    buttons, marks = [], []
+
+    def walk(node, ox, oy):
+        for child in node.findall('control'):
+            left, top = ox + num(child, 'left'), oy + num(child, 'top')
+            kind, ident = child.get('type'), child.get('id')
+            if kind in ('group', 'grouplist'):
+                walk(child, left, top)
+            elif kind == 'button' and ident in ids:
+                buttons.append((ident, left, top, num(child, 'width'), num(child, 'height')))
+            else:
+                words = re.sub(r'\[/?[a-z]+\]', '', (child.findtext('label') or '').lower()).strip()
+                if words in WAY_OUT or (child.findtext('texture') or '').strip().endswith('close_cross.png'):
+                    marks.append((left + num(child, 'width') / 2.0, top + num(child, 'height') / 2.0))
+    walk(root.find('controls'), 0.0, 0.0)
+    return [i for i, x, y, w, h in buttons if any(x <= mx <= x + w and y <= my <= y + h for mx, my in marks)]
+
+
 def geometry(root):
     """Absolute rectangles (canvas units) and the visibility conditions in force, for every focusable control."""
     rects, visible = {}, {}
@@ -259,7 +283,7 @@ def fix(window_xml, name=''):
             if dc is not None:
                 dc.text = first
     # 3. no Back or Close at all: add one
-    if not close and window_ctrl is not None:
+    if not close and not drawn_closers(root, ids) and window_ctrl is not None:
         page_wide = rects and min(r[0] for r in rects.values()) < 600 and max(r[0] + r[2] for r in rects.values()) > 1300
         if page_wide:
             import portrait
@@ -340,7 +364,7 @@ def problems(skin):
         if name in NO_BACK_OK:
             continue
         root = ET.fromstring(text)
-        close = closers(root, ids)
+        close = closers(root, ids) or drawn_closers(root, ids)
         if not close:
             out.append((name, 'no Back or Close button'))
             continue

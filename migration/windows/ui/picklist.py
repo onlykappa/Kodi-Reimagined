@@ -112,7 +112,7 @@ def page():
     title = p.label(CX + PAD, TOP + hm.TITLE_Y, RW, hm.TITLE_H, '[B]$INFO[Window().Property(pl.title)][/B]', hm.TITLE_FONT, p.WHITE, 'center',
                     '<aligny>center</aligny><scroll>false</scroll>')
     body = cards + title + _list(0) + _list(1) + ''.join(_close(lines, n) for lines, n in SHAPES)
-    moves = ''.join('<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>' % (slide(*s), slide(*s), IS_SHAPE(*s))
+    moves = ''.join('<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (slide(*s), IS_SHAPE(*s))
                     for s in SHAPES if slide(*s))
     dim = p.image(0, 0, W, H, p.MEDIA + 'white.png', hm.DIM)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Windows pick list (Version 1.2 board popups-02) -->\n'

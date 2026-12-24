@@ -95,7 +95,7 @@ def _button(ident, label, click, cond):
 
 
 def _slide(dy, cond):
-    return '<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>\n' % (dy, dy, cond) if dy else ''
+    return '<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>\n' % (dy, cond) if dy else ''
 
 
 def _words(tall, ident='', colour=INK, label='$INFO[Control.GetLabel(%d)]' % WORDS_ID, extra=''):

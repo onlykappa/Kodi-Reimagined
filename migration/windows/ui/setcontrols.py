@@ -76,8 +76,9 @@ def surface(x, y, w, h, cond):
 
 
 def move_to(steps):
-    """A group's place for each (condition, down by): the shorter cards slide to the middle of the screen, the buttons up to the last row."""
-    return ''.join('<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>' % (dy, dy, cond) for cond, dy in steps if dy)
+    """A group's place for each (condition, down by): the shorter cards slide to the middle of the screen, the buttons up to the last row.
+    It starts at 0,0: when the condition ends Kodi plays a slide backwards and leaves the group at its start."""
+    return ''.join('<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (dy, cond) for cond, dy in steps if dy)
 
 
 ROW_H, MAX_ROWS = 90, 6

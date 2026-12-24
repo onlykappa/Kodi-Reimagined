@@ -267,8 +267,8 @@ def view(ident, kind, view_type, name, x, y, w, item, visible, up, height=None):
                layout('focusedlayout', w, 96, NONE, go_back(W // 2 - x - 100, 12, FOCUS(ident))) + layout('focusedlayout', iw, ih, '!' + NONE, lit))
     return ('<control type="%s" id="%d"><left>%d</left><top>%d</top><width>%d</width>%s<orientation>vertical</orientation><viewtype label="%s">%s</viewtype>'
             '<pagecontrol>%d</pagecontrol><scrolltime tween="cubic" easing="out">250</scrolltime><preloaditems>1</preloaditems><onup condition="%s">%d</onup><onup>%d</onup>%s'
-            '<animation effect="slide" start="0,%d" end="0,%d" time="0" condition="%s">Conditional</animation>%s</control>'
-            % (kind, ident, x, y, w, '<height>%d</height>' % height if height else '<bottom>0</bottom>', name, view_type, BAR(ident), NONE, SORT, up, V(visible), drop, drop, NONE, layouts))
+            '<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>%s</control>'
+            % (kind, ident, x, y, w, '<height>%d</height>' % height if height else '<bottom>0</bottom>', name, view_type, BAR(ident), NONE, SORT, up, V(visible), drop, NONE, layouts))
 
 
 def bar(ident, y, size):
@@ -442,7 +442,7 @@ def panel():
     rows += option(SORT_BY, by, name(by, '$INFO[Container.SortMethod]') + still(OX + OW - 72, by, 40, OH, '[B]\u203a[/B]', 'wd_heading', NOTE, 'right'), [],
                    [('', ROW_LIST)], [(HAS_ORDER, SORT_ORDER), ('', CLOSE)], extra=V(HAS_SORT))
     ascending = 'Container.SortDirection(ascending)'
-    lift = '<animation effect="slide" start="0,-100" end="0,-100" time="0" condition="!%s">Conditional</animation>' % HAS_SORT
+    lift = '<animation effect="slide" start="0,0" end="0,-100" time="0" condition="!%s">Conditional</animation>' % HAS_SORT
     rows += option(SORT_ORDER, order, name(order, 'Order: A to Z, low to high', ascending) + name(order, 'Order: Z to A, high to low', '!' + ascending), [],
                    [(HAS_SORT, SORT_BY), ('', ROW_LIST)], [('', CLOSE)], extra=V(HAS_ORDER) + lift)
     head = (still(OX, 72, OW, 60, 'View and sort', 'wd_v12_title', p.WHITE) + small(172, 'VIEW') + small(540, 'SORT BY') +
