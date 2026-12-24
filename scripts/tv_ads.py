@@ -143,10 +143,16 @@ def channel(box, save=None):
     """A real free channel by remote alone: Live, the third tab, its first channel, and Back. It must lead back to that channel in that tab."""
     walk.builtins('Dialog.Close(all,true)', 'RunScript(service.kodi.ios.bootstrap,live)')
     began = time.monotonic()
-    while time.monotonic() - began < 90 and walk.place()[:2] != ('IOSLive.xml', '9210'):       # the first list also fetches the TV guide
+    while time.monotonic() - began < 90 and walk.place().window != 'IOSLive.xml':
         time.sleep(1)
-    time.sleep(5)
-    for key in ('Right', 'Right', 'OK'):
+    time.sleep(12)              # the first list also fetches the TV guide
+    for _ in range(15):         # Live opens where it was left (run 51626697582): up to the tabs first
+        if walk.place().control == '9210':
+            break
+        box.key('Up')
+        time.sleep(.7)
+    at = int(walk.place().position or 1)
+    for key in ['Right' if at < 3 else 'Left'] * abs(3 - at) + ['OK']:
         box.key(key)
         time.sleep(1)
     time.sleep(2)

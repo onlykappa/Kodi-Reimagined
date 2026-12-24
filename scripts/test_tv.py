@@ -70,9 +70,9 @@ class Walker(unittest.TestCase):
         self.assertEqual(walk(dict(row, top={'Down': 'r3', 'Right': 'end'}, end={'Left': 'top'}), 'r3', ['top', 'end'])['unreached'], [])
 
     def test_the_verdict(self):
-        good = {'lost': [], 'unreached': [], 'back': ['IOSLive.xml', 'Home.xml']}
+        good = {'lost': [], 'unseen': [], 'unreached': [], 'back': ['IOSLive.xml', 'Home.xml']}
         self.assertEqual(tv_rig.verdict({'live': good}), [])
-        self.assertEqual(len(tv_rig.verdict({'a': dict(good, unreached=['5']), 'b': dict(good, back=['X.xml', 'X.xml']), 'c': {'did_not_open': True}})), 3)
+        self.assertEqual(len(tv_rig.verdict({'a': dict(good, unreached=['5']), 'b': dict(good, back=['X.xml', 'X.xml']), 'c': {'did_not_open': True}, 'd': dict(good, unseen=['Down from 60'])})), 4)
 
 
 class Remote(unittest.TestCase):
@@ -164,6 +164,86 @@ class Pages(unittest.TestCase):
             path.write_text('x = 1\n')
             with self.assertRaises(ValueError):
                 tv_ui.change(path, ('y = 1', 'y = 2'))
+
+
+class ShowPage(unittest.TestCase):
+    """The three faults a season had on a TV: episodes out of sight, a page without a way up, and faces cut flat."""
+    page = """<window><controls><control type="grouplist" id="9900"><control type="group"><control type="button" id="9002"><ondown>61</ondown></control></control>
+      <control type="group"><control type="list" id="61"><focusedlayout><control type="group"><control type="image"><left>0</left><texture colordiffuse="FFFFFFFF">a.png</texture></control>
+      <control type="image"><left>-4</left><texture colordiffuse="FFFFFFFF">a.png</texture></control></control></focusedlayout></control>
+      <control type="button" id="9005"><left>1408</left><top>0</top><width>440</width><height>56</height><label /><texturefocus /><texturenofocus /><onclick>x</onclick></control></control>
+      <control type="list" id="50" /><control type="list" id="52"><height>960</height><onup>9002</onup></control>
+      <control type="group"><control type="list" id="5304"><itemlayout><control type="group"><control type="image"><width>210</width><aspectratio>scale</aspectratio>
+      <texture diffuse="avatar_s.png">$INFO[ListItem.Art(poster)]</texture></control></control></itemlayout></control></control></control></controls></window>"""
+
+    def test_the_selected_episode_stays_in_sight(self):
+        root = ET.fromstring(self.page)
+        tv_ui.show_end(root)
+        last = root.find('controls/control').findall('control')[-1]
+        self.assertEqual([n.get('id') for n in last.iter('control')][1:], ['9018'])     # Kodi scrolls to the end for the last thing: that is never an episode
+
+    def test_the_page_of_one_season_has_a_way_up(self):
+        root = ET.fromstring(self.page)
+        tv_ui.season_page(root)
+        page = root.find('controls/control')
+        self.assertNotIn('52', [n.get('id') for n in page.findall('control')])
+        episodes, menu, play = (next(n for n in root.iter('control') if n.get('id') == ident) for ident in ('52', '9005', '9002'))
+        self.assertEqual([n.text for n in episodes.findall('onup')], ['9005', '9002'])
+        self.assertEqual((menu.findtext('label'), menu.findtext('onup'), menu.findtext('ondown'), play.findtext('ondown')), ('Seasons', '9002', '52', '9005'))
+
+    def test_a_selected_season_is_blue_around_and_a_face_is_round(self):
+        root = ET.fromstring(self.page)
+        tv_ui.season_ring(root)
+        first = next(n for n in root.iter('control') if n.get('id') == '61').find('focusedlayout/control/control')
+        self.assertEqual(first.find('texture').get('colordiffuse'), tv_ui.BLUE)
+        self.assertEqual(tv_ui.faces(root), 1)
+        self.assertIn('tv_face_mask', ET.tostring(root, encoding='unicode'))
+
+
+class SmallWindows(unittest.TestCase):
+    def test_the_x_goes_and_the_rest_stays(self):
+        page = ('<window><controls><control type="group"><control type="button" id="9700" /><control type="image"><texture>x/close_cross.png</texture></control>'
+                '<control type="button" id="9701" /></control></controls></window>')
+        hidden = [n.get('id') or 'picture' for n in ET.fromstring(tv_ui.no_x('IOSNoticeDetail.xml', page)).iter('control') if n.findtext('visible') == 'false']
+        self.assertEqual(hidden, ['9700', 'picture'])
+        with self.assertRaises(ValueError):
+            tv_ui.no_x('IOSNoticeDetail.xml', page.replace('close_cross', 'other'))
+
+
+    def test_a_phone_sheet_stands_in_the_middle_of_the_screen(self):
+        page = ('<window><controls><control type="image"><texture colordiffuse="FF000000">x/white.png</texture></control><control type="group"><left>420</left><top>0</top>'
+                '<control type="button" id="9099"><width>1080</width><height>2090</height></control><control type="group"><top>%d</top><control type="image"><top>0</top><height>1526</height>'
+                '<texture>x/sheet_bg.png</texture></control><control type="button" id="9771"><top>300</top><height>150</height></control></control></control></controls></window>')
+        tall, short = (ET.fromstring(tv_ui.fit_window('IOSBellSheet.xml', page % top)).find('controls').findall('control')[1] for top in (704, 1150))
+        zoom = tall.find('animation')
+        scale, still = float(zoom.get('end')) / 100, float(zoom.get('center').split(',')[1])
+        for y, on_screen in ((704, 30), (2090, 1050)):
+            self.assertAlmostEqual(still + scale * (y - still), on_screen, delta=2)
+        self.assertEqual(tall.find('control').findtext('visible'), 'false')        # the finger's place to close it
+        self.assertEqual((short.findtext('top'), short.find('animation')), ('-1080', None))
+        with self.assertRaises(ValueError):
+            tv_ui.fit_window('IOSBellSheet.xml', (page % 704).replace('<top>300', '<top>1300'))
+
+    def test_the_lower_rows_of_the_channel_editor_come_into_view(self):
+        page = ET.fromstring('<window><controls><control type="group"><control type="image"><height>2090</height><texture>x/white.png</texture></control><control type="button" id="9010" />'
+                             '<control type="grouplist" id="9304"><top>390</top><bottom>0</bottom><control type="group"><control type="button" id="9311"><top>380</top><height>250</height></control>'
+                             '<control type="button" id="9312"><top>630</top><height>250</height></control></control></control></control></controls></window>')
+        tv_ui.rows_into_view(page)
+        first, rows, cover, search = page.find('controls/control').findall('control')
+        self.assertEqual((rows.get('id'), rows.get('type'), cover.findtext('height'), search.get('id')), ('9304', 'group', '390', '9010'))
+        self.assertEqual([(a.get('end'), a.get('condition')) for a in rows.find('control').findall('animation')], [('0,-230', 'Control.HasFocus(9312)')])
+
+
+class Wording(unittest.TestCase):
+    def test_a_sentence_about_a_phone_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / 'page.py'
+            page.write_text("A = 'Kodi on your iPhone is the server'\n")
+            with self.assertRaises(ValueError):
+                tv_ui.phone_words(Path(folder))
+            tv_ui.said(Path(folder))
+            self.assertIn('Kodi on this TV is the server', page.read_text())
+            tv_ui.phone_words(Path(folder))
 
 
 class FirstRun(unittest.TestCase):

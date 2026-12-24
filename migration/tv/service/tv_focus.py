@@ -6,7 +6,8 @@ from pathlib import Path
 
 EVERY = 0.25
 PATIENCE = 2        # looks in a row before stepping in: a page that is still being filled gets its own chance first
-AT_ONCE = ('IOSUpNext.xml',)      # no rows to wait for, and there for seconds only: its buttons are others while the player's controls are up
+# No rows to wait for. The next-episode card is there for seconds only; the others opened on an X that a TV does not show.
+AT_ONCE = ('IOSUpNext.xml', 'IOSTrackMenu.xml', 'IOSPictureMenu.xml', 'IOSNoticeDetail.xml', 'IOSLibraryItem.xml', 'IOSUpscaleCopy.xml', 'IOSPlayOnTV.xml')
 RETURN = 16         # looks to wait for the row that was selected before the page was left
 
 

@@ -1009,6 +1009,11 @@ Supersedes the "later" in DEC-103: with no debrid service signed in, Download st
 - **Asked:** A, keep the row at the top; B, the selected title fills the top; C, a menu at the left that opens with Left. **Owner:** "i like C! nice job", then "allow 6 posters to show when C is open not the 5 and black spot:)".
 - **What it means:** icons at the left edge, names when opened, the page moves over, and six whole posters fill the row beside the open menu. TV version only.
 
+## DEC-TV-005: Android TV first, then an Apple TV file (owner, 2026-12-24)
+
+- **Owner:** "question since we have a tv model would getting a apple tv file be hard? to sideload onto apple tv box", then "finish android tv first then make the apple tv file".
+- **What it means:** the Apple TV file is the unchanged official Kodi 21.3 for Apple TV with our pages, unsigned, for the owner's own box. It is not published. It can only be tested on the owner's box.
+
 ## DEC-AND-007: The black strip at the top stays on Android, as on the iPhone (owner, 2026-12-24)
 
 - **Asked:** the pages start below the camera and leave a black strip. A, artwork up to the edge; or B, Android's clock and battery in the strip, "like the iPhone". **Owner:** first "B just ensure it fits properly", then, with a screenshot of the iPhone: "wait iphone has black strip so keep black strip ig lol it doesnt show battery and clock".

@@ -22,8 +22,9 @@
 | 2026-12-24 | "a UI for all TVs, so main one being dpad usability everywhere for remotes", base 1.1 | In work |
 | 2026-12-24 | "ensure rows pages fit properly instead of it saying "next page"" | Done on the rig: rows end on a real title, full pages grow by themselves, no poster is cut at the edge |
 | 2026-12-24 | Android TV first ("we can focus andriod tv next, thats fine"), Roku later (DEC-TV-002) | Roku has its own section below; nothing is built for it |
+| 2026-12-24 | "finish android tv first then make the apple tv file" (DEC-TV-005) | Android TV in work; the Apple TV file comes next |
 | Standing (DEC-AND-002) | Debrid, Live TV and Sports before P2P | P2P is not in the TV version yet and counts as in development |
-| Standing (DEC-AND-003, 005, 006) | No Back button on the screen where the device has its own | Done; the empty strip it leaves on some settings pages is open |
+| Standing (DEC-AND-003, 005, 006) | No Back button on the screen where the device has its own | Done. The X on six small windows is gone too |
 
 ## The remote audit
 
@@ -34,24 +35,26 @@ Desktop Kodi rig, 2026-12-24, Version 1.1 before any TV change, 61 pages, arrow 
 | Home, Movies, TV | All tabs, buttons, Play, Info and rows, about 200 presses a page | Selection invisible on the round buttons, weak on tabs and posters. "Next page" at the end of every row. Last poster cut off. Back at the top level does nothing | First three fixed; Back open |
 | Full list (See all) | Every poster | Hole where the first poster belongs, focus starts on it. "Next page". Selected poster only 4 % bigger | Fixed |
 | Film page | All | Its X lay on top of Play and the titles. Selected people and trailers had no outline | Fixed |
-| Show page | All seasons and episodes, about 200 presses | Without a Download button, Right from Play went nowhere and the star could not be reached. Several rows looked selected at once (my first outline) | Fixed. After a long season it is still many presses to the rows below: open |
+| Show page | All seasons and episodes, about 200 presses | Without a Download button, Right from Play went nowhere and the star could not be reached. Several rows looked selected at once (my first outline). **Going down to the episodes threw the page to its end, with the selected episode out of sight.** On a slow start the page was swapped for one season with no way up | Fixed (see Failures). To pass a long season, hold Down |
 | Library, Library Manager (3 views), Library Status, Notifications | All | Faint selection, except on Library itself | Fixed, re-test |
 | Live | All | The selected tab looked like any other. Focus starts on an unseen stop, which draws a ring around the title | Tabs fixed; the start is open |
 | Live, Sports view | All 113 controls | None left | Fine |
-| Channel editor | All, but 133 presses and two Backs | Long | Open |
+| Channel editor | All; two Backs, one per page | The third row was half and the fourth wholly under the screen, and nothing scrolled | Fixed: rows move into view |
+| Bell of a show, sports reminder, message window, title in the library, playlist, end of the first start | All | Drawn for a phone 2090 high: partly or wholly under the screen | Fixed: they stand in the middle, made smaller where needed. Looked at mostly without real contents |
 | Sports | All | "Tap to see them all" | Fixed: "Press OK to see them all", as everywhere |
 | Leagues, Upcoming, Live now, League selection | All | The "unreached" ones are empty cells, seen on pictures | Fine |
 | Search | Letters, results, tabs | Up from the search box went to Home, not to the Search tab | Fixed |
 | Settings, Settings search | All | None found | Re-test |
-| Settings sections (Player, System, skin settings), How it works | All | Faint selection. A gap at the top where the Back arrow was | Selection fixed; gap open |
+| Settings sections (Player, System, skin settings), How it works | All | Faint selection. A gap at the top where the Back arrow was | Fixed |
 | Kodi's own settings | All | None found | Fine |
 | Files, add-ons, system information, event log | All. Add-ons needs two Backs, one per level | Faint selection | Fixed, re-test |
 | Accounts, sign-in pages, profiles, playlist, watch history | All | "Open link" opened a browser a TV has not got | Fixed: the card shows the code to type on a phone or computer. AllDebrid and TorBox gave a code; nobody signed in. A picture to scan (QR) instead of typing: open |
 | Drive accounts, AI Upscale, Add-on Updates, Customise rows, Favourites import | All, since the fix | **Dead ends.** The phone's rows had no Up or Down, so the remote was stuck on the first one | Fixed: missing directions are worked out from where things are on the page |
 | Favourites (empty), AI Upscale, Drive accounts, file browser, change log | Back works | Nothing selected when the page opens, or a hidden button | Fixed: something on the screen is always selected. The file browser and change log are to be re-tested |
 | First start (Welcome, Set up Kodi) | All, on the rig and on the emulators | "Windows may ask to let Kodi use the network" | Fixed |
-| Exit menu, More sign-ins, Navigation menu, two tool pages | Not measured | They did not open in the test | Open |
-| On-screen keyboard | All keys; Back closes it | It opened on "done", far from the letters | Fixed: it opens on G. Its heading says "Enter value": open. Voice search: open |
+| Exit menu, More sign-ins (Real-Debrid, Premiumize, subtitle key) | All; Back leads home | "Open key page" and "Paste key" need a browser. Key pages now have one button, Enter key, and three steps for a phone or computer | Fixed |
+| Tracks, picture, message, library item, AI Upscale copy, Play on TV (small windows) | All | They opened with their X selected, so the first OK closed them | X removed; the first real choice is selected |
+| On-screen keyboard | All keys; Back closes it | It opened on "done", far from the letters | Fixed: it opens on G. Its heading says what to type where the page gives one ("Your Premiumize key"). Voice search: open |
 | Player | Pause, 10 s back and forward, time bar, picture, speed, audio, subtitles, info. Back closes one thing at a time | The controls hid after 3 s, also while moving through them. Up jumped ten minutes. An arrow at the top left. | Fixed, with a clip of my own. The next-episode and "Still watching?" cards work by remote (the app's own cards, opened over that clip). Free live channels open, play and lead back. Not tested: a real next episode, and debrid streams, which need an account |
 
 "Check by hand" is meant literally: the walker has reported things as unreachable before that could be reached (see Failures).
@@ -165,6 +168,12 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | The desktop rig froze every video after 8 s, also without adverts | It had no sound device, so Kodi's sound never drained. It has a silent one now. Video results from before that do not count |
 | 2026-12-24 | The small next-episode card (shown while the player's controls are up) had nothing selected, and Cancel could not be reached | The watcher waited 4 s for a row to fill, of the card's 20 s. It now switches at once there. Outlines round buttons on seven pages had square corners; now round |
 | 2026-12-24 | When a channel's first source was dead, the app waited 12 to 16 s before the next one, and Kodi's own "Playback failed" window lay over it for 10 s and took the remote's keys | Kodi says no after half a second, but tells an app only that playback "stopped". The app now listens for that, closes Kodi's window and goes on at once: 16.5 s became 0.8 s (desktop rig, own test address). With every source dead its own "Try again" card is there in 2 s |
+| 2026-12-24 | On a show page the selected episode was out of sight from the first Down. My walker had written it down ("hardly changed"), and I had not read that line | The rows below the episodes are not drawn while the title is selected, so the episodes were the last thing to select, and Kodi scrolls to the end for the last thing. Something unseen comes last now. The walker looks twice and counts a selection nobody can see as a fault, on the emulators too |
+| 2026-12-24 | After a slow start a show opened as a bare list of season 1: Up did nothing, no Play, no other season | 1.1 swaps the page when no episodes came within 2 s, which is a rescue for fast PCs. It now waits while Kodi says it is still loading (up to 40 s). The bare page itself also works now: Kodi gives a list that stands directly in a scrolling page its neighbours as Up and Down, so it has a group around it, and a Seasons button opens the season menu |
+| 2026-12-24 | About 25 small windows stood partly or wholly under the edge of the screen, and the channel editor did not scroll to its lower rows. The walker called them reachable, because Kodi selects things nobody can see | 1.1 draws them for a phone and never fitted them to a wide screen. They are fitted now, the build stops when a button would lie below a window's last line, and a selection nobody can see counts as a fault |
+| 2026-12-24 | Every face under Starring and Crew was cut flat at the top and bottom | Kodi cut the circle to the portrait's tall shape. A round mask lies on it now, as on the posters |
+| 2026-12-24 | Pages and messages still spoke of an iPhone, the PC, AirDrop or a tap | Reworded; the build stops when such a sentence comes back |
+| 2026-12-24 | Run 51626697582 (dcd2e6c7): Android TV 9 and 14 passed on 12 pages; the four advert tests behave as on the desktop, with a freeze only when the app's relay is left out. The step with the free channel failed on both | My test's keys: Live opened where it had been left, and the test expected the top. It finds the tabs itself now |
 
 ## Sources
 

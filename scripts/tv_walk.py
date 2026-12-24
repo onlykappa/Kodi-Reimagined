@@ -218,6 +218,9 @@ class Walk:
             if key is None:
                 break
             fresh = key not in edges
+            if fresh and picture is None:       # it came here on known ways: what was on the screen before this press is needed
+                time.sleep(self.box.settle)
+                picture = self.box.picture()
             there = self.press(key, here)
             count += 1
             if there.window != start.window:
@@ -238,8 +241,13 @@ class Walk:
                 time.sleep(self.box.settle)
                 after = self.box.picture()
                 if there.control not in ('', '0') and changed(picture, after) < 150:
+                    time.sleep(1)       # a slow frame is no fault of the page
+                    after = self.box.picture()
+                if there.control not in ('', '0') and changed(picture, after) < 150:
                     report['unseen'].append('%s from %s to %s%s' % (key, here.control, there.control, ' item ' + there.position if there.position else ''))
                 picture = after
+            elif there != here:
+                picture = None
             here = there
         reached = {p.control for p in graph} | {p.control for edges in graph.values() for p in edges.values()}
         # A page that scrolls or changes shows other controls later: only what is still on screen at the end can count as missed.
@@ -296,9 +304,9 @@ class Walk:
 # name: what opens it. Nothing here signs in, scans, downloads or changes a setting by opening.
 SCRIPTS = ['library_status', 'notifications', 'accounts_page', 'sports', 'sports_leagues', 'sports_upcoming', 'sports_live', 'sports_edit', 'live', 'live_edit', 'live,sports', 'library_manager',
            'library_manager,tv', 'library_manager,freeup', 'favourites_page', 'favourites_import_page', 'profiles_page', 'skin_settings_page', 'section_page,player', 'section_page,system',
-           'watch_history_page', 'download_route_page', 'debrid_choose_page', 'debrid_signin_page', 'torbox_signin_page', 'more_signin_page', 'trakt_page', 'simkl_page', 'upscale_settings', 'drive_accounts_page',
-           'addon_updates', 'premiumize_cloud_page', 'how_it_works_page', 'providers_page', 'settings_search', 'customise_rows', 'reimagined_values', 'addon_changelog', 'playlist_page', 'tool_pages',
-           'navigation_menu', 'files_browser', 'onboarding', 'cast', 'airplay_settings', 'recover']
+           'watch_history_page', 'download_route_page', 'debrid_choose_page', 'debrid_signin_page', 'torbox_signin_page', 'more_signin_page,realdebrid', 'more_signin_page,premiumize', 'trakt_page', 'simkl_page', 'upscale_settings', 'drive_accounts_page',
+           'addon_updates', 'premiumize_cloud_page', 'how_it_works_page', 'providers_page', 'settings_search', 'customise_rows', 'playlist_page', 'tool_pages',
+           'files_browser,Files,special%3A%2F%2Fskin%2F', 'onboarding', 'cast', 'airplay_settings']      # reimagined_values, recover and navigation_menu are no pages
 HELPER = 'plugin://plugin.video.themoviedb.helper/'
 PAGES = collections.OrderedDict([
     ('home', ['ActivateWindow(home)']),

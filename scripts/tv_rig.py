@@ -81,7 +81,7 @@ def verdict(pages):
             wrong.append('%s: %s' % (name, page.get('failed', 'did not open')))
             continue
         wrong += ['%s: %s' % (name, text) for text in
-                  (['nothing selected: ' + x for x in page['lost']] + ['cannot be reached: ' + x for x in page['unreached']] +
+                  (['nothing selected: ' + x for x in page['lost']] + ['nobody could see it: ' + x for x in page['unseen']] + ['cannot be reached: ' + x for x in page['unreached']] +
                    (['Back does not lead home'] if page['back'] and page['back'][-1] != 'Home.xml' else []))]
     return wrong
 

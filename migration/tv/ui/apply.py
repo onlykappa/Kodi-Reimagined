@@ -88,7 +88,7 @@ OUTLINE = ('<control type="image"><left>%d</left><top>%d</top><width>%d</width><
 
 def draw_outlines(folder):
     """The outlines as pictures Kodi can stretch: tv_ring_<radius>.png, white (coloured where they are used), clear inside."""
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageChops, ImageDraw
     for radius in RADII:
         size, big = 2 * radius, 8
         picture = Image.new('L', (size * big, size * big), 0)
@@ -98,6 +98,14 @@ def draw_outlines(folder):
         white = Image.new('RGBA', (size, size), (255, 255, 255, 0))
         white.putalpha(alpha)
         white.save(Path(folder) / ('tv_ring_%d.png' % radius))
+    size, big = 420, 4          # a face is 210 wide; a 4K screen shows it at 420
+    circle, inner = Image.new('L', (size * big, size * big), 0), Image.new('L', (size * big, size * big), 0)
+    ImageDraw.Draw(circle).ellipse((0, 0, size * big - 1, size * big - 1), fill=255)
+    ImageDraw.Draw(inner).ellipse((16 * big, 16 * big, (size - 16) * big - 1, (size - 16) * big - 1), fill=255)
+    for name, colour, alpha in (('tv_face_mask', 0, circle.point(lambda v: 255 - v)), ('tv_face_ring', 255, ImageChops.subtract(circle, inner))):
+        picture = Image.new('RGBA', (size, size), (colour, colour, colour, 0))
+        picture.putalpha(alpha.resize((size, size), Image.LANCZOS))
+        picture.save(Path(folder) / (name + '.png'))
 
 
 def number(node, tag, default=0.0):
@@ -283,6 +291,93 @@ def poster_focus(text):
 HOP = ('<control type="button" id="9019"><left>-60</left><top>-60</top><width>1</width><height>1</height><texturefocus /><texturenofocus /></control>')
 
 
+def faces(root):
+    """Starring and Crew: a portrait is taller than the circle, and Kodi cut the circle to the portrait's shape, so every face was flat at its top and bottom. The
+    portrait is now drawn whole and a black picture with a round hole lies on it, as the posters have it; the pages behind are black. Selected, it has a white ring."""
+    done = 0
+    for node in root.iter('control'):
+        for layout in (node.find('itemlayout'), node.find('focusedlayout')):
+            for group in layout.iter('control') if layout is not None else ():
+                portraits = [n for n in group.findall('control') if n.get('type') == 'image' and n.findtext('aspectratio') == 'scale' and
+                             (n.findtext('texture') or '').startswith('$INFO[ListItem.Art(') and 'avatar_s' in n.find('texture').get('diffuse', '')]
+                if not portraits or not node.get('id'):
+                    continue
+                for old in portraits:
+                    if number(old, 'width') < 210:
+                        group.remove(old)
+                        continue
+                    del old.find('texture').attrib['diffuse']
+                    for condition in [n for n in old.findall('visible') if 'HasFocus' in (n.text or '')]:
+                        old.remove(condition)
+                last = max(list(group).index(n) for n in portraits if n in list(group))
+                for name, when in (('tv_face_mask', ''), ('tv_face_ring', '<visible>Control.HasFocus(%s)</visible>' % node.get('id')))[:2 if layout.tag == 'focusedlayout' else 1]:
+                    last += 1
+                    group.insert(last, ET.fromstring('<control type="image"><left>0</left><top>0</top><width>210</width><height>210</height><texture>special://skin/extras/'
+                                                     'portrait/%s.png</texture>%s</control>' % (name, when)))
+                done += 1
+    return done
+
+
+def season_ring(root):
+    """The season that is open is white, and selecting it only made it a hair bigger. The outline of a selected season is blue now, as on the white buttons above it."""
+    for node in root.iter('control'):
+        if node.get('id') != '61' or node.find('focusedlayout') is None:
+            continue
+        for group in node.find('focusedlayout').findall('control'):
+            rings = [n for n in group.findall('control') if n.get('type') == 'image' and number(n, 'left') == -4]
+            if len(rings) == 1:
+                rings[0].find('texture').set('colordiffuse', BLUE)
+                group.remove(rings[0])
+                group.insert([n.tag == 'control' for n in group].index(True), rings[0])
+                return
+    raise ValueError('MyVideoNav.xml changed: check the outline of a selected season')
+
+
+def season_page(root):
+    """The page of one season (Kodi's list 52) was a dead end: Up from the first episode did nothing, so Play and the other seasons were out of reach. A list that stands
+    directly in a scrolling page loses its own Up and Down (Kodi puts its neighbours there, here a hidden list), so it gets a group around it. And the season menu, on the
+    PC an unseen place to click, is a button like the seasons of a show."""
+    parents = {child: parent for parent in root.iter() for child in parent}
+    episodes, menu = (next(n for n in root.iter('control') if n.get('id') == ident) for ident in ('52', '9005'))
+    page = parents[episodes]
+    if page.get('type') != 'grouplist' or episodes.findtext('onup') != '9002' or menu.findtext('texturefocus'):
+        raise ValueError('MyVideoNav.xml changed: check the page of one season')
+    group = ET.fromstring('<control type="group"><height>928</height><visible>Container.Content(episodes)</visible></control>')
+    episodes.find('height').text = '928'         # four episodes under the heading, as on the page of a show: with more, the page scrolled the heading half away
+    page.insert(list(page).index(episodes), group)
+    page.remove(episodes)
+    group.append(episodes)
+    episodes.insert(list(episodes).index(episodes.find('onup')), ET.fromstring('<onup condition="Control.IsVisible(9005)">9005</onup>'))
+    for tag in ('left', 'top', 'width', 'height', 'label', 'texturefocus', 'texturenofocus', 'onup', 'ondown'):
+        for old in menu.findall(tag):
+            menu.remove(old)
+    pill = '<texture%s border="26" colordiffuse="FF2C2C2E">special://skin/extras/portrait/round_s.png</texture%s>'
+    look = ('<a><left>72</left><top>70</top><width>190</width><height>52</height><font>wd_caption</font><align>center</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor>'
+            '<focusedcolor>FFFFFFFF</focusedcolor><label>Seasons</label>' + pill % ('focus', 'focus') + pill % ('nofocus', 'nofocus') + '<onup>9002</onup><ondown>52</ondown></a>')
+    for n, new in enumerate(ET.fromstring(look)):
+        menu.insert(n, new)
+    parents[menu].insert(list(parents[menu]).index(menu), ET.fromstring(
+        '<control type="image"><left>68</left><top>66</top><width>198</width><height>60</height><texture border="26" colordiffuse="%s">special://skin/extras/portrait/round_s.png'
+        '</texture><visible>Control.HasFocus(9005)</visible></control>' % BLUE))
+    for button in root.iter('control'):
+        if button.get('id') in ('9002', '9003', '9111', '9112') and button.find('ondown') is not None:
+            button.insert(list(button).index(button.find('ondown')), ET.fromstring('<ondown condition="Control.IsVisible(9005)">9005</ondown>'))
+
+
+def show_end(root):
+    """Down to the episodes threw a show page to its very end, with the selected episode out of sight. The rows below them are not drawn while the title or the seasons are
+    selected (1.1 does that for speed), so the episodes were the last thing that can be selected at that moment, and Kodi scrolls to the end for the last thing. Now
+    something unseen always comes last."""
+    page = next(n for n in root.iter('control') if n.get('id') == '9900')
+    last = [n for n in page.iter('control') if n.get('id') == '5304']
+    if len(last) != 1 or last[0].find('ondown') is not None and last[0].findtext('ondown'):
+        raise ValueError('MyVideoNav.xml changed: check the end of a show page')
+    for old in last[0].findall('ondown'):
+        last[0].remove(old)
+    ET.SubElement(last[0], 'ondown').text = '5304'
+    page.append(ET.fromstring('<control type="group"><height>1</height>' + HOP.replace('9019', '9018').replace('-60', '0') + '</control>'))
+
+
 def unmoved(node, parents):
     """How far the groups around a control move it from its own numbers (0: it is where it says)."""
     moved, group = 0, parents.get(node)
@@ -352,6 +447,120 @@ def no_close(text):
     return ET.tostring(root, encoding='unicode')
 
 
+# Windows drawn for a phone, 2090 high, that 1.1 never fitted to a wide screen: where their contents begin and end, counted from the top of the screen.
+TOO_TALL = {'IOSPlaylistSheet.xml': (-160, 1020), 'IOSSportsRemind.xml': (1060, 2060), 'IOSUpscaleCopy.xml': (300, 1600), 'IOSLibraryItem2.xml': (-860, 770),
+            'IOSNoticeDetail.xml': (-700, 1080), 'IOSAllSet.xml': (112, 1148)}
+ROOM = 1020         # what 1.1 gives a card on a screen that is 1080 high (sheets.MAX_HEIGHT)
+
+
+def fit_window(name, text):
+    """Some windows opened partly or wholly under the edge of the screen: the message window, the bell, a sports reminder, a title in the library, the button that ends the
+    first start. A finger drags a sheet up; a remote cannot. They stand in the middle now, made smaller where they are too tall, as 1.1 does with its download sheets."""
+    root = ET.fromstring(text)
+    controls = root.find('controls')
+    column = max(controls.findall('control'), key=lambda n: len(list(n.iter('control'))))
+    sheets = [n for n in column.iter('control') if (n.findtext('texture') or '').endswith('sheet_bg.png')]
+    if name in TOO_TALL:
+        top, bottom = TOO_TALL[name]
+    else:
+        parents = {child: parent for parent in root.iter() for child in parent}
+        top, bottom, node = 0, 2090, sheets[0] if len(sheets) == 1 else None
+        while node is not None:
+            top, node = top + number(node, 'top'), parents.get(node)
+        if not top:
+            raise ValueError(name + ' changed: check where its sheet begins')
+    if not (number(column, 'left') in (420, 36) or name == 'IOSAllSet.xml') or bottom - top < 500:
+        raise ValueError(name + ' changed: check where it stands on the screen')
+
+    def lowest(node, y):
+        found = []
+        for child in node.findall('control'):
+            here = y + (number(child, 'top') if child.find('top') is not None or number(child, 'height') != 2090 or child.find('bottom') is None else 1080 - 2090 - number(child, 'bottom'))
+            if child.get('type') == 'button' and number(child, 'height') != 2090:
+                found.append(here + number(child, 'height'))
+            found += lowest(child, here)
+        return found
+    if max(lowest(column, number(column, 'top')) or [0]) > bottom:
+        raise ValueError(name + ' has a button below its last line: check TOO_TALL')
+    for node in list(column.iter('control')):
+        phone = (number(node, 'width'), number(node, 'height')) == (1080, 2090)
+        if phone and node.get('type') in ('button', 'image') and node not in sheets:          # the unseen place beside a sheet that a finger touches to close it; the phone's own dimming
+            for old in node.findall('visible'):
+                node.remove(old)
+            ET.SubElement(node, 'visible').text = 'false'
+        elif node.get('type') == 'image' and (node.findtext('texture') or '').rsplit('/', 1)[-1] in ('sheet_bg.png', 'r27.png') and number(node, 'height') > bottom - top:
+            node.find('height').text = str(int(bottom - top))           # a card, round at its foot too
+            node.find('texture').text = 'special://skin/extras/portrait/round.png'
+            node.find('texture').set('border', '64')
+    scale, middle = min(1.0, ROOM / (bottom - top)), (top + bottom) / 2
+    if scale == 1:
+        for old in column.findall('top'):
+            column.remove(old)
+        column.insert(0, ET.fromstring('<top>%d</top>' % (540 - middle + (80 if name == 'IOSAllSet.xml' else 0))))
+    else:       # the point that stays where it is while the rest shrinks: the middle of the card ends in the middle of the screen
+        column.append(ET.fromstring('<animation effect="zoom" start="%.2f" end="%.2f" time="0" center="960,%d" condition="true">Conditional</animation>'
+                                    % (scale * 100, scale * 100, (540 - scale * middle) / (1 - scale))))
+    if name != 'IOSAllSet.xml':
+        dim = [n for n in controls.findall('control') if n.get('type') == 'image' and (n.findtext('texture') or '').endswith('white.png')]
+        if len(dim) != 1:
+            raise ValueError(name + ' changed: check what lies behind it')
+        dim[0].find('texture').set('colordiffuse', 'CC000000')
+    return ET.tostring(root, encoding='unicode')
+
+
+def rows_into_view(root):
+    """The channel editor: its third row was half and its fourth wholly under the edge, and stayed there. Kodi scrolls to the next part of a page, but all rows are one part.
+    The rows now move up far enough for the one that is selected, under the search box and the tabs. (Inside Kodi's own scrolling part they would be cut off first and moved
+    after that, so that part is a plain group now.)"""
+    parents, moved = {child: parent for parent in root.iter() for child in parent}, 0
+    for page in [n for n in root.iter('control') if n.get('id') in ('9304', '9305') and n.get('type') == 'grouplist']:
+        rows, view = page.find('control'), number(page, 'height') or 1080 - number(page, 'top') - number(page, 'bottom')
+        needed = {}
+        for button in [n for n in rows.findall('control') if n.get('type') == 'button' and n.get('id')]:
+            below = number(button, 'top') + number(button, 'height') - view
+            if below > 0:
+                needed.setdefault(int(below + 40), []).append('Control.HasFocus(%s)' % button.get('id'))
+        for way, condition in needed.items():
+            rows.append(ET.fromstring('<animation effect="slide" end="0,%d" time="200" tween="cubic" easing="out" condition="%s">Conditional</animation>' % (-way, ' | '.join(condition))))
+            moved += 1
+        home, top = parents[page], number(page, 'top')
+        ground = next(n for n in home.findall('control') if n.get('type') == 'image' and number(n, 'height') >= 1080)
+        for tag in ('orientation', 'usecontrolcoords', 'bottom'):
+            for old in page.findall(tag):
+                page.remove(old)
+        page.set('type', 'group')
+        home.remove(page)
+        home.insert(list(home).index(ground) + 1, page)
+        if moved == len(needed):        # once: what the rows disappear under
+            cover = ET.fromstring(ET.tostring(ground, encoding='unicode'))
+            cover.find('height').text = '%d' % top
+            home.insert(list(home).index(page) + 1, cover)
+    if not moved:
+        raise ValueError('IOSLiveEdit.xml changed: check that its lower rows come into view')
+
+
+CLOSED_BY_X = {'IOSTrackMenu.xml': '9500', 'IOSPictureMenu.xml': '9500', 'IOSNoticeDetail.xml': '9700', 'IOSLibraryItem.xml': '9200', 'IOSLibraryItem2.xml': '9001',
+               'IOSUpscaleCopy.xml': '9200', 'IOSPlayOnTV.xml': '9500'}
+
+
+def no_x(name, text):
+    """Six small windows opened with their X selected: the first press of OK closed them again. A remote has Back for that, so the X goes, and the first real choice is
+    selected."""
+    root = ET.fromstring(text)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    button = [n for n in root.iter('control') if n.get('type') == 'button' and n.get('id') == CLOSED_BY_X[name]]
+    group = parents[button[0]] if len(button) == 1 else ()
+    drawn = [n for n in group if re.search(r'(close_disc|close_cross|xmark)\.png$', n.findtext('texture') or '')]
+    if not drawn:
+        raise ValueError(name + ' changed: check its X')
+    loose = [n for n in root.iter('control') if n.get('id') == '9097' and n.findtext('label') == 'Close']       # 1.1 adds one for the mouse, in the corner of the screen
+    for node in button + drawn + loose:
+        for old in node.findall('visible'):
+            node.remove(old)
+        ET.SubElement(node, 'visible').text = 'false'
+    return ET.tostring(root, encoding='unicode')
+
+
 def show_buttons(text):
     """Without a Download button, a show page kept its place empty with a loose arrow in it, and Right from Play went nowhere, so the star could not be reached."""
     root = ET.fromstring(text)
@@ -386,29 +595,74 @@ def pages(addons):
             new = new.replace('(9001)', '(9019)')
             root = ET.fromstring(new)
             root.find('controls').append(ET.fromstring(HOP))
+            show_end(root)
+            season_ring(root)
+            season_page(root)
             new = ET.tostring(root, encoding='unicode')
+        if path.name in TOO_TALL or path.name.startswith('IOSBell'):
+            new = fit_window(path.name, new or text)
+        if path.name == 'IOSLiveEdit.xml':
+            root = ET.fromstring(new or text)
+            rows_into_view(root)
+            new = ET.tostring(root, encoding='unicode')
+        if path.name in CLOSED_BY_X:
+            new = no_x(path.name, new or text)
         new = outlines(new or text) or new
         new = (poster_focus(new or text) if any(shape in text for shape in PICTURE_SHAPES) else None) or new
         if path.name == 'MyVideoNav.xml':
             new = show_buttons(new)
         if path.name == 'DialogVideoInfo.xml':
             new = no_close(new)
+        if path.name in ('MyVideoNav.xml', 'DialogVideoInfo.xml'):
+            root = ET.fromstring(new)
+            if faces(root) != 4:
+                raise ValueError('%s changed: check its Starring and Crew rows' % path.name)
+            new = ET.tostring(root, encoding='unicode')
         if new:
             path.write_text(new, encoding='utf-8', newline='')
 
 
 def service(folder):
-    """The two watchers that scroll a show page to its top use the unseen stop instead of the Back button (pages)."""
+    """The wide version's own service. The two watchers that scroll a show page to its top use the unseen stop instead of the Back button (pages)."""
     for name in ('show_watch.py', 'showtop.py'):
         path = Path(folder) / name
         text = path.read_text(encoding='utf-8')
         if '(9001)' not in text:
             raise ValueError(name + ' changed: check how a show page scrolls to its top')
         path.write_text(text.replace('(9001)', '(9019)'), encoding='utf-8', newline='')
+    # Two seconds without episodes and the show page was swapped for the bare page of one season. That is right on a PC; a TV may just be slow, and Kodi says so.
+    change(Path(folder) / 'show_watch.py', ('EARLY = 2.0 ', 'EARLY = 6.0 '), ("updating = xbmc.getCondVisibility('Container.IsUpdating')\n",
+           "updating = xbmc.getCondVisibility('Container.IsUpdating') or (clock() - (state['since'] or clock()) < 40 and xbmc.getCondVisibility('Container(60).IsUpdating'))\n"))
+    change(Path(folder) / 'subtitle_key.py', ('self.setFocusId(9831)', 'self.setFocusId(9832)'), ("'Paste your SubDL key'", "'Your SubDL key'"))        # key_cards
+    said(Path(folder))
+    phone_words(Path(folder))
 
 
 WORDS = ((re.compile(r'\bHold a poster\b'), 'Hold OK on a poster'), (re.compile(r'\bin one tap\b'), 'at once'), (re.compile(r'\bTAP A LINE\b'), 'SELECT A LINE'), (re.compile(r'\bTap to '), 'Press OK to '), (re.compile(r'\b[Tt]ap \(or hold\) '), 'Select '), (re.compile(r'(?<=· )tap to '), 'press OK to '), (re.compile(r'\bTap (?!at )(?=[a-z])'), 'Select '),
          (re.compile(r'(?<=you )tap (?=[a-zA-Z])'), 'select '), (re.compile(r'(?<=, )tap (?=it )'), 'select '))
+# Sentences that named the phone, the PC or a tap. A new one stops the build (phone_words).
+SAID = (
+    ('Zips sent with Share or AirDrop and ones copied into the Kodi folder are', 'Zips in the Kodi folder are'), ('Sent with Share or AirDrop', 'Files sent to Kodi'),
+    ('A .txt file from the Files app', 'A .txt file on this TV'), ('Download it to the Files app', 'Download it'), ('Off in iPhone Settings', 'Off'), ('refused in iPhone Settings', 'refused'),
+    ('This build has no iPhone notifications yet. They need the newer Kodi framework (r8). In-app messages still work.', 'A TV shows messages inside Kodi only.'),
+    ('iPhone notifications are off for Kodi. Turn them on in iPhone Settings > Notifications > Kodi, then try again.', 'Messages are off.'),
+    ('Test notification: iPhone alerts work.', 'Test message: it works.'), ('iOS took the audio from Kodi (a call or another app)', 'Another app took the audio from Kodi'),
+    ('=== Kodi iOS support log ===', '=== Kodi Reimagined for TV support log ==='), ('Kodi on your iPhone is the server', 'Kodi on this TV is the server'),
+    ('Ready on iPhone and Apple TV', 'Ready on this TV'), ('Plays on iPhone already · TV after this', 'Plays on this TV already'), ('it still plays on this iPhone', 'it still plays on this TV'),
+    ("'iPhone); Library status", "'TV); Library status"), ('iPhone navigation / recovery', 'Navigation / recovery'),
+    ('iPhone and Google Drive', 'This TV and Google Drive'), ('not available on iPhone yet', 'not available on a TV yet'), ('Restart Kodi iOS to', 'Restart Kodi to'), ('THIS IPHONE', 'THIS TV'),
+    ("Apple's AI super resolution needs iOS 26. Videos", 'Not on a TV yet. Videos'), ("Apple's AI super resolution · iOS 26", 'AI super resolution'),
+    ('AI Upscale needs iOS 26 (not available on this device)', 'AI Upscale is not available on this TV'), ('memory than iOS gives an app', 'memory than an app gets'),
+    ('No AI upscaler on Windows', 'No AI upscaler on a TV'), ('The PC could not check', 'This TV could not check'), ('The PC still sends', 'This TV still sends'),
+    ('Check Settings › Privacy & Security › Local Network › Kodi, and that the TV and iPhone are on the same Wi-Fi.', 'Check that both are on the same Wi-Fi.'),
+    ('Tap Check Now to', 'Select Check Now to'), ('Not this title: tap to see', 'Not this title: press OK to see'), ('tap for why', 'press OK for why'), ('then tap Apply', 'then select Apply'),
+    ('Tap Continue to', 'Select Continue to'), ('Tap Remind me', 'Select Remind me'), ('Tap a quality, it', 'Select a quality, it'),
+    ("notification('Kodi iOS'", "notification('Kodi'"), ("'info':'Kodi iOS'", "'info':'Kodi'"), ("item.get('kind'),'Kodi iOS')", "item.get('kind'),'Kodi')"), ("or 'Kodi iOS'", "or 'Kodi'"),
+    ("APP = 'Kodi iOS'", "APP = 'Kodi Reimagined'"), ('Notification(Kodi iOS,', 'Notification(Kodi,'),
+)
+PHONE = re.compile(r'\biPhones?\b|\bAirDrop\b|\bFiles app\b|\bthis computer\b|\bCtrl\b|\bthe PC\b|\bThe PC\b|\b[Tt]ap (?:to|a|the|for)\b|\bswipe (?:up|down|left|right)\b')
+# Sending a video from here to another TV needs the PC's helper, which a TV has not got; the capability notes are for us and on no page.
+NOT_SHOWN = {'cast.py', 'navigation.py', 'library_tools.py', 'airplay_helper.py', 'playontv_ui.py', 'capabilities.py', 'gesture_note.py', 'notice_help.py', 'notices.py', 'vpn_check.py', 'service.py'}
 NOT_ON_A_TV = {'cast.py', 'navigation.py'}      # AirPlay from an iPhone; the iPhone's touch keymap
 
 
@@ -416,6 +670,37 @@ def reword(text):
     for pattern, new in WORDS:
         text = pattern.sub(new, text)
     return text
+
+
+def said(*folders):
+    """The exact sentences of SAID, in the pages and the scripts."""
+    for path in [p for folder in folders for p in sorted(folder.rglob('*.py')) + sorted(folder.glob('*.xml'))]:
+        text = new = path.read_text(encoding='utf-8')
+        for old, better in SAID:
+            new = new.replace(old, better)
+        if new != text:
+            path.write_text(new, encoding='utf-8', newline='')
+
+
+def phone_words(*folders):
+    """Sentences on a page that still speak of a phone, a PC or a tap."""
+    import ast
+    found = []
+    for folder in folders:
+        for path in sorted(folder.rglob('*.py')):
+            if path.name in NOT_SHOWN:
+                continue
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            skip = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+                    skip.add(id(node.value))
+                elif isinstance(node, ast.Call) and 'log' in ast.unparse(node.func).lower():
+                    skip.update(id(child) for child in ast.walk(node))
+            found += ['%s: %s' % (path.name, node.value[:120]) for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip
+                      and ' ' in node.value and not node.value.startswith('Mozilla/') and PHONE.search(node.value)]
+    if found:
+        raise ValueError('These sentences still speak of a phone, a PC or a tap (SAID in migration/tv/ui/apply.py):\n' + '\n'.join(found))
 
 
 def words(addons):
@@ -486,9 +771,11 @@ def live_back(addons):
 
 
 def look(addons):
+    key_cards(addons)          # before the outlines are drawn
     pages(addons)
     rows(addons)
     words(addons)
+    said(addons / 'service.kodi.ios.bootstrap', addons / WATCH, addons / 'skin.arctic.fuse.3/1080i')
     wide_names(addons)
     typing(addons)
     sign_in(addons)
@@ -499,6 +786,7 @@ def look(addons):
     live_back(addons)
     arrows.pages(addons)
     player(addons)
+    phone_words(addons / 'service.kodi.ios.bootstrap', addons / WATCH)
 
 
 NEXT_EPISODE = '!String.IsEmpty(VideoPlayer.TVShowTitle) + !String.IsEmpty(VideoPlayer.Episode) + ![VideoPlayer.Content(movies)]'       # when that button is there
@@ -599,6 +887,43 @@ def exit_card(addons):
         raise ValueError('the Exit card changed')
     line[0].text = 'Close keeps Kodi ready for next time. Quit ends it.'
     path.write_text(ET.tostring(root, encoding='unicode'), encoding='utf-8', newline='')
+
+
+def key_cards(addons):
+    """The Premiumize and the subtitle key: "Open key page" and Ctrl+V are for a PC. A TV has no browser and nothing to paste, so the steps are for the phone and one button
+    opens the keyboard. What is typed can be seen: a long key typed blind with a remote goes wrong."""
+    for name, first in (('IOSPremiumizeKey.xml', 9841), ('IOSSubtitleKey.xml', 9831)):
+        path = addons / 'skin.arctic.fuse.3/1080i' / name
+        root = ET.fromstring(path.read_text(encoding='utf-8'))
+        by = {n.get('id'): n for n in root.iter('control') if n.get('id')}
+        top, key, later = (by[str(first + n)] for n in range(3))
+        card = next(p for p in root.iter('control') if top in p.findall('control'))
+        moved = int(number(key, 'top') - number(top, 'top'))
+        for tag in ('textcolor', 'focusedcolor', 'texturefocus', 'texturenofocus'):        # the white button is the one that is left
+            key.remove(key.find(tag))
+            key.append(top.find(tag))
+        card.remove(top)
+        for node in card.findall('control'):
+            if number(node, 'top') >= number(top, 'top'):
+                node.find('top').text = '%d' % (number(node, 'top') - moved)
+        for node in [card] + [n for n in card.findall('control') if n.get('type') == 'image' and number(n, 'height') > 600]:
+            node.find('height').text = '%d' % (number(node, 'height') - moved)
+        for node, up, down in ((key, first + 2, first + 2), (later, first + 1, first + 1)):
+            for tag, value in (('onup', up), ('ondown', down)):
+                for old in node.findall(tag):
+                    node.remove(old)
+                ET.SubElement(node, tag).text = str(value)
+        for control in root.iter('defaultcontrol'):
+            control.text = str(first + 1)
+        text = ET.tostring(root, encoding='unicode')
+        for old, new in (('Open the key page', 'On your phone or computer'), ('Copy your API key', 'Find your API key'), ('Copy your key', 'Find your key'), ('Paste it here', 'Type it here'),
+                         ('Choose Paste key. Ctrl+V works in the box.', 'Choose Enter key, then use the remote.'), ('Paste key', 'Enter key')):
+            text = text.replace(old, new)
+        if 'aste' in re.sub('<[^>]*>', '', text) or 'Enter key' not in text:
+            raise ValueError(name + ' changed: check the key page on a TV')
+        path.write_text(text, encoding='utf-8', newline='')
+    change(addons / 'service.kodi.ios.bootstrap/premiumize_key_card.py', ('self.setFocusId(9841)', 'self.setFocusId(9842)'),
+           ("'Paste your Premiumize key',type=xbmcgui.INPUT_ALPHANUM,option=xbmcgui.ALPHANUM_HIDE_INPUT", "'Your Premiumize key',type=xbmcgui.INPUT_ALPHANUM"))
 
 
 def sign_in(addons):
