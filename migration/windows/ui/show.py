@@ -516,7 +516,7 @@ def place(page_xml):
     new = show_list(column)
     # PC hot-edit (round 5): the grouplist only scrolls to Play when focus MOVES INTO it from outside; a SetFocus made while the page loads does not scroll it, and Kodi
     # puts focus on the episode list after the folder has loaded. So at 3 s focus goes to Back (outside the list), at 4 s to Play: the page jumps to its title block.
-    for text in ('AlarmClock(KodiWinTopA,SetFocus(9001),00:03,silent)', 'AlarmClock(KodiWinTopB,SetFocus(9002),00:04,silent)',
+    for text in ('AlarmClock(KodiWinTopA,RunScript(service.kodi.windows.bootstrap,showfocus,9001),00:03,silent)', 'AlarmClock(KodiWinTopB,RunScript(service.kodi.windows.bootstrap,showfocus,9002),00:04,silent)',
                  'RunScript(service.kodi.windows.bootstrap,showtop)'):   # the script waits for the page to load: from Home it loads after 4 s (PC 2026-12-12)
         # Item E (log 2026-12-14 08:22:04: focus 52, 9002, 52, 9002 in 2.4 s): the window loads again when a video stops, and these ran again 3 and 4 s later over the person's own focus.
         # They are for opening the page only, so they are skipped when the page comes back from the player.

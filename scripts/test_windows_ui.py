@@ -381,8 +381,8 @@ class TapTargets(unittest.TestCase):
         self.assertNotIn('p_btn', ET.tostring(nodes['9002'], encoding='unicode'))  # desktop fonts only in the new capsules
         # PC hot-edit (round 5): the grouplist scrolls to Play only when focus moves into it from outside, so the page sends focus to Back, then Play, after the folder loaded
         loads = ' '.join(o.text for o in wide.findall('onload'))
-        self.assertIn('SetFocus(9001),00:03', loads)
-        self.assertIn('SetFocus(9002),00:04', loads)
+        self.assertIn('showfocus,9001),00:03', loads)
+        self.assertIn('showfocus,9002),00:04', loads)
         self.assertLess(int(nodes['52'].findtext('height')), 1080)      # slack for the grouplist's whole-child mouse rule
         self.assertLess(int(nodes['60'].findtext('height')), 1080)   # the whole list fits the window (928, four rows): Kodi showed the bottom of a taller list whenever it took focus; longer seasons scroll inside the list
         self.assertEqual(nodes['9900'].findtext('width'), '1920')
@@ -397,7 +397,7 @@ class TapTargets(unittest.TestCase):
         self.assertEqual(nodes['9900'].findtext('height'), '1080')
         self.assertEqual(nodes['60'].findtext('height'), '1080')
         self.assertEqual(out.findtext('defaultcontrol'), '50')                     # a grid still opens as it always did
-        self.assertIn('SetFocus(9002)', out.findtext('onload'))                    # Play takes focus after the page loads
+        self.assertIn('showfocus,9002)', out.findtext('onload'))                    # Play takes focus after the page loads
 
 
 class Toasts(unittest.TestCase):

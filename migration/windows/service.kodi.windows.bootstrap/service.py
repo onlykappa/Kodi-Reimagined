@@ -1182,6 +1182,10 @@ def main(argv):
         import hometop
         hometop.tabkey()
         return
+    if len(argv) > 2 and argv[1] == 'showfocus':
+        import showtop
+        showtop.focus(argv[2])
+        return
     if len(argv) > 1 and argv[1] == 'showtop':
         import showtop
         showtop.run()

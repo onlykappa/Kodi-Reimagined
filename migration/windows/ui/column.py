@@ -37,7 +37,7 @@ def wrap(xml, fit=False, heights=None, top=None):
         # Kodi puts first focus on the episode list, which scrolls the header out of sight. A second after the page
         # opens (asked sooner, the move raced the page's own first focus) Play takes the focus. On a page where that
         # control is hidden (a grid, a plain list) the move does nothing.
-        root.insert(0, ET.fromstring('<onload>AlarmClock(KodiWindowsTop,SetFocus(%d),00:01,silent)</onload>' % top))
+        root.insert(0, ET.fromstring('<onload>AlarmClock(KodiWindowsTop,RunScript(service.kodi.windows.bootstrap,showfocus,%d),00:01,silent)</onload>' % top))
     for ident, height in (heights or {}).items():
         for node in root.iter('control'):
             if node.get('id') == str(ident):
