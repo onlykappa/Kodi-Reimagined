@@ -32,6 +32,7 @@ SYSTEM_FILES = {
 }
 YES = re.compile(r"\b(?:os|_os_name)\.name\s*==\s*'nt'")
 NO = re.compile(r"\b(?:os|_os_name)\.name\s*!=\s*'nt'")
+from android_payload import CHECK      # the phone track's: the shared updater's start-up check
 SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 WORDS = (("'this PC'", "'this TV'"), ('this PC', 'this TV'), ('This PC', 'This TV'), ('this iPhone', 'this TV'), ('This iPhone', 'This TV'))
 GATE = "    if not xbmc.getCondVisibility('System.Platform.Windows'):return\n"
@@ -130,6 +131,9 @@ def tv_copy(source, target):
     sys.path.insert(0, str(ROOT / 'migration/tv/ui'))
     import apply as tv_ui
     tv_ui.service(service.parent)
+    # migration/tv/service/updater.py has replaced the PC's updater; the shared one looks for iPhone builds.
+    settings = target / 'migration/bundled-bootstrap/resources/settings.xml'
+    settings.write_text(once(settings.read_text(encoding='utf-8'), CHECK, CHECK.replace('>true<', '>false<'), 'settings.xml'), encoding='utf-8', newline='')
     # A TV has no keyboard: the page's own text box without letters stays on the PC, and the remote's keys replace the PC's.
     apply = target / 'scripts/windows_apply_ui.py'
     line = next((l for l in apply.read_text(encoding='utf-8').splitlines(True) if l.lstrip().startswith("print('Text entry (typing on the PC keyboard")), None)

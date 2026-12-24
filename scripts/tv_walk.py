@@ -59,6 +59,10 @@ def labels(*names):
     return rpc('XBMC.GetInfoLabels', {'labels': list(names)})
 
 
+# Extra areas of a card for a finger or a mouse: they do what the card itself does, so a remote needs only the card. A notification: 9500 + n is the card.
+SAME = {'IOSNotifications.xml': lambda ident, reached: 9700 < ident < 9900 and str(9500 + ident % 100) in reached}
+
+
 def true(*conditions):
     return rpc('XBMC.GetInfoBooleans', {'booleans': list(conditions)}) if conditions else {}
 
@@ -243,7 +247,7 @@ class Walk:
         finished = count > 0 and key is None
         report.update(presses=count, finished=finished, places=len(graph), controls='not listable (includes)' if shown is None else len(shown),
                       reached=sorted(reached, key=number), unreached=[], one_way=[])
-        missing = sorted((i for i in still if i not in reached), key=number)
+        missing = sorted((i for i in still if i not in reached and not (start.window in SAME and SAME[start.window](int(i), reached))), key=number)
         if finished:
             report.update(unreached=missing, one_way=self.one_way(graph, start))
         else:
