@@ -54,11 +54,17 @@ if sys.argv[1:2] == ['labels']:         # android_rig.labels_during_reload: AND-
         label, bar = page.getControl(30), page.getControl(32)
         xbmc.executebuiltin('ReloadSkin()')
         xbmc.sleep(5000)
+        box.close()        # a reload leaves the box closed and its labels empty (run 51643837443): open it again with other words
+        box.create('Anew %d' % number, 'Text')
+        xbmc.sleep(1500)
         xbmc.log('LABELS reading one from before a reload', xbmc.LOGINFO)
         label.setVisible(True)
         bar.getPercent(), label.isVisible()
-        held.append(label.getLabel() == 'Held %d' % number)
+        words = [label.getLabel(), xbmcgui.Window(10151).getControl(30).getLabel()]
+        xbmc.log('LABELS held %r, looked up now %r' % tuple(words), xbmc.LOGINFO)
+        held.append(words == ['Anew %d' % number] * 2)
         box.close()
+        xbmc.sleep(500)
     seen['held'] = sum(held)
     xbmc.log('LABELS done: read %(read)d, not there %(not there)d, right after a reload %(held)d' % seen, xbmc.LOGINFO)
     raise SystemExit
