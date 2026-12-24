@@ -240,7 +240,7 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - **Channels lose 8 s before they open** (all six in this run): Kodi asks the phone's own playlist address what kind of file it is and gets no answer in time. The app now says what it is, so Kodi does not ask (`CHANNEL` in `scripts/android_payload.py`).
 - **The Android 14 `pages` job passed.** Two fixes of build 51497732155 seen working there: Live scrolls when the swipe starts on a channel card, and the Leagues page opens. Not confirmed on 11 and 16, whose `pages` jobs died at the start.
 - **The black strip at the top stays** (DEC-AND-007): Android keeps the app out of the camera area (136 to 145 of 2340 pixels), and the owner's iPhone has the same plain strip.
-- **Android 11: the first touch is lost and the phone's buttons stay over the tab bar.** One fault, not two, and not caused by videos as first written: in the pictures the buttons are away on Home and there from the first swipe on (runs 51497732150 and 51502330512). Reading: Android 11 goes back to "show the buttons on a touch". Kodi now asks for "only by a swipe" each time the app comes to the front. Not tested yet.
+- **Android 11: the first touch is lost and the phone's buttons stay over the tab bar.** One fault, not two, and not caused by videos as first written: in the pictures the buttons are away on Home and there from the first swipe on (runs 51497732150 and 51502330512). Reading: Android 11 goes back to "show the buttons on a touch". Kodi now asks for "only by a swipe" each time the app comes to the front. Works in run 51511979648.
 
 **Run 51508788945 (Kodi build 51505133513, first-start and channel fixes): `play` passed on 11 and 16, failed on 14; the other jobs passed: `pages` on 11, 14 and 16, `portrait` on 11 and 14.**
 
@@ -250,6 +250,13 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - **Live scrolls from a channel card and the Leagues page shows its list on 11 and 16 too** (seen in the rig's screenshots). The phone's buttons still lay over the tab bar on 11: its fix came after this build.
 - **ABC News Live shows its picture on 11** (seen in the rig's screenshots). One run; the fault did not come every time.
 - **Crash 4, on 14:** Kodi died 0.13 s after a tap on a channel, while the page redrew itself with new logos. Cause and fix: BOTH-5 in ISSUES.md. The rig's crash report has no function names, so the link rests on the timing, the thread and the reproduction on desktop Kodi.
+
+**Run 51511979648 (Kodi build 51506503696, the buttons fix, and the lock for Crash 4): all 8 jobs passed, for the first time.** No crash of Kodi on 11, 14 or 16.
+
+- **Android 11's buttons stay away from the tab bar**, on Home, after videos and on the pages, and the first tap after a video worked (one tap each for both channels).
+- **Crash 4 did not come back on 14.** One run; it needs a tap and a redraw at the same moment.
+- **First start and ABC News Live on 11 worked a second time.**
+- **To watch:** AWSN ran at 0.55 of its speed on 11 (1.0 the run before, 0.94 and 0.99 on 16 and 14). The limit for a pass is 0.5.
 
 ### A6. Matching the iPhone app, and release
 
