@@ -228,6 +228,8 @@ In this order:
 
 - The same tests on the Kodi before it (control run 51550913190) failed on Android 11, 12 and 14 with AND-5 and AND-6. On 16 the rig stopped too early: it took one empty answer for a dead Kodi (`alive()` now asks three times).
 
+**Run 51555068538 (2026-12-24, the same Kodi again): all ten jobs passed again, 72 more turns without a crash.** ABC News Live took 30 s to open on Android 16 (about 10 s elsewhere).
+
 **P2P switched off (2026-12-24).** Every way 1.1 has into P2P ends in `android_debrid.py` (list: `P2P` in `scripts/android_payload.py`): signed out, Stream and Download ask for a sign-in before anything is searched; signed in, the app says what happened. Both say P2P is in development.
 
 **Debrid on the rig.** The `play` jobs ask for Big Buck Bunny (an open film), first signed out, then with a pretend AllDebrid whose film is the rig's test video. The search result and the service's address are the rig's; the quality card, unlock and player are the app's. Not run on Android yet. It signs in with a code, as a person does. TorBox, Real-Debrid, Premiumize and a real account are not covered.
