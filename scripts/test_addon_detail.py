@@ -45,7 +45,7 @@ class Page(unittest.TestCase):
         self.assertEqual(click(ui.DONE), ['ClearProperty(ad.sheet)', 'SetFocus(%d)' % ui.LOG])
 
     def test_board_words_and_art(self):
-        for word in ('$INFO[ListItem.Art(fanart)]', '$INFO[ListItem.Icon]', 'tile_mask.png', '[B]Update ready[/B]', '[B]Off[/B]', '[B]Turn on[/B]',
+        for word in ('$INFO[ListItem.Art(fanart)]', '$VAR[Windows_Addon_Picture]', 'tile_mask.png', '[B]Update ready[/B]', '[B]Off[/B]', '[B]Turn on[/B]',
                      '[B]Configure[/B]', '[B]Update[/B]', '[B]Enabled[/B]', '[B]Auto-update[/B]', '[B]Uninstall[/B]', '[B]Dependencies[/B]', '[B]Changelog[/B]',
                      '[B]Versions[/B]', 'What changed', '$INFO[ListItem.AddonDescription]', '$INFO[ListItem.AddonNews]', '[B]Done[/B]', ui.RED):
             self.assertIn(word, self.text)
