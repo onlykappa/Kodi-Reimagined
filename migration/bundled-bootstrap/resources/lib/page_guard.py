@@ -32,6 +32,8 @@ WINDOWS_PAGES = frozenset(('subtitlekey', 'exit', 'addons', 'addons_list', 'setp
                            'update'))
 # Behind the app lock (Settings > Interface > Lock, board settings-06: it "keeps others out of settings and profiles"): every page of ours that shows an account or changes a
 # setting. The settings list itself is Kodi's window and only holds the names of these pages.
+BOXES = ('input', 'yesno', 'yesnocustom', 'ok', 'select', 'multiselect', 'contextmenu', 'browse', 'browseSingle', 'browseMultiple', 'numeric', 'textviewer', 'info', 'colorpicker')
+PLAIN_WORDS = ('setpage', 'custom', 'addons_list')      # the words after these are names of our own sections, never something typed
 LOCKED = frozenset(('setpage', 'addons', 'addons_list', 'addons_zip', 'addons_repo_search', 'files', 'custom', 'videosettings', 'subtitlekey',
                     'accounts_page', 'profiles_page', 'drive_accounts_page', 'debrid_choose_page', 'debrid_signin_page', 'torbox_signin_page', 'more_signin_page',
                     'simkl_signin_page', 'simkl_page', 'trakt_page', 'watch_history_page', 'download_route_page', 'providers_page', 'playlist_page',
@@ -56,6 +58,7 @@ class Guard:
         self.token = '%s-%d' % (id(self), int(clock() * 1000) % 100000000)
         self.state, self.began, self.took = 'opening', clock(), 0.0
         self.over = threading.Event()
+        self.why = ''            # begin() said no: the reason, for the log
 
     def _write(self):
         self.home.setProperty(self.mark, '%s|%.2f|%s|%.2f' % (self.token, self.clock(), self.state, self.took))
@@ -71,12 +74,14 @@ class Guard:
         """True when this script may open its page; False when the page is already opening (or has only just come)."""
         token, age, state, late = self._read()
         if token and (state == 'opening' and 0 <= age < STALE or state == 'shown' and 0 <= age < late):
+            self.why = '%s, mark %.1f s old' % ('it is still opening' if state == 'opening' else 'it is on the screen and came just now', age)
             if state == 'shown':
                 self.home.clearProperty(PROPERTY)
             return False
         self._write()
         self.sleep(.03)                       # two taps in the same instant: the one that wrote last opens the page
         if self._read()[0] != self.token:
+            self.why = 'another press of the same instant opens it'
             return False
         self.home.setProperty(PROPERTY, self.page)
         if beat:
@@ -131,10 +136,35 @@ def settled_window(base, shown, clock=time.monotonic):
     return Settled
 
 
+def telling(real, names, shown):
+    """`real` (xbmcgui.Dialog, xbmcgui.DialogProgress or xbmc.Keyboard) whose methods in `names`, which put a box on the screen, tell `shown` first."""
+    class Box:
+        def __init__(self, *args, **kwargs):
+            self._real = real(*args, **kwargs)
+
+        def __getattr__(self, name):
+            found = getattr(self._real, name)
+            if name not in names:
+                return found
+
+            def call(*args, **kwargs):
+                try:
+                    shown()
+                except Exception:
+                    pass
+                return found(*args, **kwargs)
+            return call
+    return Box
+
+
 def install(xbmc, xbmcgui, guard):
-    """In this script only: its windows are settled windows, and a RunScript that opens one of our pages puts the circle on at once."""
+    """In this script only: its windows are settled windows, Kodi's own boxes (the keyboard, a question, a list) count as its page being there too, so the circle never lies
+    over them (Sir's PC, 2026-12-23: 8 seconds over the keyboard), and a RunScript that opens one of our pages puts the circle on at once."""
     for name in ('WindowXMLDialog', 'WindowXML'):
         setattr(xbmcgui, name, settled_window(getattr(xbmcgui, name), guard.shown))
+    for module, name, methods in ((xbmcgui, 'Dialog', BOXES), (xbmcgui, 'DialogProgress', ('create',)), (xbmc, 'Keyboard', ('doModal',))):
+        if hasattr(module, name):
+            setattr(module, name, telling(getattr(module, name), methods, guard.shown))
     run = xbmc.executebuiltin
 
     def executebuiltin(command, *rest):
@@ -173,12 +203,14 @@ def start(xbmc, xbmcgui, page, words=(), pages=IOS_PAGES):
     try:
         guard = Guard(xbmcgui.Window(10000), page, words)
         if not guard.begin():
+            _refused(xbmc, page, words, guard.why)
             return False
     except Exception as error:
         guard = _without(xbmc, guard, error)
     if page in LOCKED:
         if not unlocked(xbmc, guard and guard.home, lambda title, text: xbmcgui.Dialog().notification(title, text)):
             if guard:
+                _refused(xbmc, page, words, 'it is behind the lock')
                 _without(xbmc, guard)               # nothing was opened, so the row that was pressed still has the focus
             return False
         if guard:
@@ -189,6 +221,15 @@ def start(xbmc, xbmcgui, page, words=(), pages=IOS_PAGES):
     except Exception as error:
         guard = _without(xbmc, guard, error)
     return guard
+
+
+def _refused(xbmc, page, words, why):
+    """One line that says why a press opened nothing. Words that a person may have typed stay out of the log."""
+    named = ' '.join(str(w) for w in words) if page in PLAIN_WORDS else ''
+    try:
+        xbmc.log('Kodi Windows page: %s not opened: %s' % (' '.join(filter(None, (page, named))), why), xbmc.LOGINFO)
+    except Exception:
+        pass
 
 
 def _without(xbmc, guard, error=None):

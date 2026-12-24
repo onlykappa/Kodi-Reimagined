@@ -218,5 +218,35 @@ class StoreTop(unittest.TestCase):
         self.assertEqual((kodi.row, kodi.home), (150, {}))
 
 
+class RepositorySearch(unittest.TestCase):
+    """Sir's PC, 2026-12-23: after the search nothing came. addons://repos/<id>/ is only the list of repositories again; the page of one is addons://<id>/."""
+    def search(self, typed, browser=True, again=()):
+        import sys
+        import types
+        from unittest import mock
+        ran, asked, typed, again = [], [], list(typed), list(again)
+        boxes = types.SimpleNamespace(input=lambda *a: typed.pop(0), select=lambda *a: 0)
+        gui = types.SimpleNamespace(Dialog=lambda: boxes)
+        kodi = types.SimpleNamespace(executebuiltin=ran.append, sleep=lambda ms: None, getCondVisibility=lambda text: browser and 'addonbrowser' in text)
+        repos = {'addons': [{'addonid': 'repository.one', 'name': 'First'}, {'addonid': 'repository.two', 'name': 'Second'}]}
+        folder = str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap')
+        ui = types.SimpleNamespace(ask=lambda title, text, *buttons: asked.append(title) or again.pop(0))
+        with mock.patch.object(sys, 'path', [folder] + sys.path), mock.patch.dict(sys.modules, {'xbmc': kodi, 'xbmcgui': gui, 'set_controls': ui}):
+            sys.modules.pop('addons_store', None)
+            import addons_store
+            with mock.patch.object(addons_store.data, 'rpc', lambda *a: repos), mock.patch.object(addons_store, 'pick_list', lambda: None):
+                addons_store.repo_search()
+        return ran, asked
+
+    def test_one_match_opens_that_repository(self):
+        self.assertEqual(self.search(['sec']), (['Container.Update(addons://repository.two/)'], []))
+        self.assertEqual(self.search(['sec'], browser=False)[0], ['ActivateWindow(addonbrowser,addons://repository.two/,return)'])
+
+    def test_nothing_found_is_said_and_can_be_tried_again(self):
+        self.assertEqual(self.search(['zzz', 'first'], again=[True]), (['Container.Update(addons://repository.one/)'], ['Nothing found']))
+        self.assertEqual(self.search(['zzz'], again=[False]), ([], ['Nothing found']))
+        self.assertEqual(self.search(['']), ([], []))
+
+
 if __name__ == '__main__':
     unittest.main()

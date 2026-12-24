@@ -1,7 +1,7 @@
 """Version 1.2 Set 1, the small steps of the Add-ons browser (AddonBrowser.xml, migration/windows/ui/addonstore.py).
 
 repo_search(): board 5 screen 2B, Search repositories. The keyboard opens; repositories already on this PC whose name or id holds the words are offered,
-and the one picked opens in the browser (addons://repos/<id>/). With one match it opens straight away.
+and the one picked opens in the browser (addons://<id>/). With one match it opens straight away; with none a card says so and offers another try.
 
 auto(): board 7 screen 3, Automatic updates: Kodi's own setting general.addonupdates (0 install them, 1 notify, 2 never) in plain words, read and written
 through JSON-RPC. auto('label') only writes the current choice to the Home property kw.addons.auto for the row's grey value.
@@ -47,15 +47,18 @@ def matching(repos, text):
 def repo_search():
     import xbmc
     import xbmcgui
-    text = xbmcgui.Dialog().input('Search repositories')
-    if not text:
-        return
+    import set_controls as ui
     listed = data.rpc(xbmc, 'Addons.GetAddons', {'type': 'xbmc.addon.repository', 'enabled': True, 'properties': ['name']}).get('addons') or []
     repos = sorted(listed, key=lambda r: (r.get('name') or r.get('addonid', '')).lower())
-    found = matching(repos, text)
-    if not found:
-        xbmcgui.Dialog().notification('Search repositories', 'Nothing found for "%s"' % text, xbmcgui.NOTIFICATION_INFO, 3000)
-        return
+    text, found = '', []
+    while not found:
+        text = xbmcgui.Dialog().input('Search repositories', text)
+        if not text.strip():
+            return
+        found = matching(repos, text)
+        if not found and not ui.ask('Nothing found', 'No repository on this PC is called \u201c%s\u201d. To look for an add-on, use Search add-ons on the Add-ons page.' % text.strip(),
+                                    'Close', 'Search again'):
+            return
     if len(found) > 1:
         names = [r.get('name') or r['addonid'] for r in found]
         heading = '%d repositories found' % len(found)
@@ -64,7 +67,21 @@ def repo_search():
         if pick < 0:
             return
         found = [found[pick]]
-    xbmc.executebuiltin('Container.Update(addons://repos/%s/)' % found[0]['addonid'])
+    open_repo(xbmc, found[0]['addonid'])
+
+
+def open_repo(xbmc, addonid):
+    """The repository's page. Kodi's address for it is addons://<id>/; addons://repos/<id>/ is the list of repositories again. Container.Update reaches only the window on
+    the screen, so it waits until the boxes are gone and the add-on browser is there again; without the browser the page opens in a new one."""
+    folder = 'addons://%s/' % addonid
+    for _ in range(20):
+        if not xbmc.getCondVisibility('System.HasActiveModalDialog'):
+            break
+        xbmc.sleep(100)
+    if xbmc.getCondVisibility('Window.IsActive(addonbrowser)'):
+        xbmc.executebuiltin('Container.Update(%s)' % folder)
+    else:
+        xbmc.executebuiltin('ActivateWindow(addonbrowser,%s,return)' % folder)
 
 
 def current(kodi):

@@ -180,6 +180,55 @@ class Windows(unittest.TestCase):
         self.assertEqual(len(ran), 2)
 
 
+class Boxes(unittest.TestCase):
+    """Kodi's own boxes count as the page being there: the circle never lies over the keyboard (Sir's PC, 2026-12-23)."""
+    def test_the_circle_goes_before_each_kind_of_box(self):
+        for owner, name, methods in (('gui', 'Dialog', page_guard.BOXES), ('gui', 'DialogProgress', ('create',)), ('xbmc', 'Keyboard', ('doModal',))):
+            for method in methods:
+                home, seen = Home(), []
+
+                class Real:
+                    def notification(self, *args):
+                        seen.append(home.getProperty(page_guard.PROPERTY))
+
+                    def __getattr__(self, asked):
+                        return lambda *args, **kwargs: seen.append(home.getProperty(page_guard.PROPERTY)) or 'answer'
+                gui = types.SimpleNamespace(WindowXMLDialog=object, WindowXML=object)
+                kodi = types.SimpleNamespace(executebuiltin=lambda *a: None)
+                setattr(gui if owner == 'gui' else kodi, name, Real)
+                guard = page_guard.Guard(home, 'addons_repo_search', (), Clock(), lambda s: None)
+                self.assertTrue(guard.begin(beat=False))
+                page_guard.install(kodi, gui, guard)
+                box = getattr(gui if owner == 'gui' else kodi, name)()
+                if name == 'Dialog':
+                    box.notification('a', 'b')              # a message in the corner is no page: the circle stays
+                    self.assertEqual(seen, ['addons_repo_search'])
+                    seen.clear()
+                self.assertEqual(getattr(box, method)('x'), 'answer')
+                self.assertEqual((method, seen, guard.state), (method, [''], 'shown'))
+                guard.end()
+
+
+class Refused(unittest.TestCase):
+    """A press is dropped only while its page is opening or on the screen, and the log says why."""
+    def test_every_reason_is_logged_without_typed_words(self):
+        lines, home, clock = [], Home(), Clock()
+        kodi = types.SimpleNamespace(log=lambda text, level: lines.append(text), LOGINFO=1)
+        first = page_guard.Guard(home, 'addons_list', ('search',), clock, lambda s: None)
+        self.assertTrue(first.begin(beat=False))
+        again = page_guard.Guard(home, 'addons_list', ('search',), clock, lambda s: None)
+        self.assertFalse(again.begin(beat=False))
+        self.assertIn('still opening', again.why)
+        first.shown()
+        self.assertFalse(again.begin(beat=False))
+        self.assertIn('on the screen', again.why)
+        first.end()
+        self.assertTrue(again.begin(beat=False))
+        page_guard._refused(kodi, 'addons_list', ('search',), 'x')
+        page_guard._refused(kodi, 'settings_search', ('something typed',), 'x')
+        self.assertEqual(lines, ['Kodi Windows page: addons_list search not opened: x', 'Kodi Windows page: settings_search not opened: x'])
+
+
 class SignIns(unittest.TestCase):
     def gate(self):
         self.home, self.dialog, self.now = Home(), 9000, [50.0]

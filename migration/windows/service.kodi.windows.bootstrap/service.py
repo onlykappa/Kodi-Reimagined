@@ -1111,8 +1111,7 @@ def guarded(argv):
                 sys.path.append(lib)
             import page_guard
             guard = page_guard.start(xbmc, xbmcgui, argv[1], argv[2:], page_guard.WINDOWS_PAGES)
-            if guard is False:
-                xbmc.log('Kodi Windows page: %s not opened again (already opening) or locked' % argv[1], xbmc.LOGINFO)
+            if guard is False:      # page_guard has logged why
                 return
         except Exception:      # page_guard.py itself did not load (start() handles its own failures). A page must open without the tap guard too, but never past the lock
             guard = None

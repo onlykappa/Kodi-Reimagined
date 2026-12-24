@@ -47,7 +47,8 @@ if __name__=='__main__':
    guard=None;write('Kodi iOS page: tap guard not used (%s)'%type(error).__name__)
    try:twice=bool(xbmc.getCondVisibility('System.HasLocks') and not xbmc.getCondVisibility('System.IsMaster'))
    except Exception:twice=True
- if twice:write('Kodi iOS page: %s not opened again (already opening) or locked'%page)
+ if twice:
+  if guard is not False:write('Kodi iOS page: %s not opened again (already opening) or locked'%page)   # page_guard has logged its own reason
  else:
   counted=page.startswith('sports') and page not in ('sports_jet_run','sports_remind')   # a Sports page: source searching runs only while one is open (sports_presence)
   if counted:
