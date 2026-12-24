@@ -885,6 +885,8 @@ def run():
                 import sys
                 sys.path.insert(0,str(root/'addons/service.kodi.ios.bootstrap/resources/lib'))
                 import file_lock
+                import lookup_guard
+                lookup_guard.install(lambda text: xbmc.log(text, xbmc.LOGINFO))   # a lookup Windows never answers after sleep no longer stops the workers
                 import runtime
                 with file_lock.exclusive(str(profile/'addon_data'/ID/'runtime.lock'),blocking=False):
                     runtime.run(root,profile,monitor,lambda workers:atomic(profile/'addon_data'/ID/'workers.json',
