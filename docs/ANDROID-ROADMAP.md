@@ -235,6 +235,11 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - **Android 11:** Android restarted Kodi's unpacking screen half way. The restarted one took the unfinished folder for done and opened Kodi, which found no settings files. Seen once before (run 51470831812) and thought fixed by the manifest's `configChanges`; that does not cover every restart. It could happen on a phone at the first start. Our Kodi now waits until the files are unpacked.
 - **Android 16:** the same instruction as "Crash 3" (static start-up code of talloc, a library Kodi uses, reading the 16 random bytes the system provides). The address comes from Android 16's ARM translation on the emulator. Reading: an emulator fault, 2 of 6 starts; a real ARM phone does not use that translation. Not proven on a phone. The rig starts Kodi again for this one crash only and counts it (`emulator_load_crashes`).
 
+- **The three `play` jobs passed (11, 14, 16) with no crash:** both test videos, ABC News Live and AWSN, all sideways, and Home upright afterwards. Pictures looked at.
+- **One of those passes was wrong:** ABC News Live on Android 11 was black with only its sound. Kodi had found no picture size; the crash fix of build 51497732155 had taken the second check away. Kodi now looks further and, if the size is still missing, opens the stream again. The rig now fails on a video without a picture. Opened 30 times from the cloud container with FFmpeg 5 MB / 5 s, the channel gave its size every time, so the fault is rare and its trigger is not proven.
+- **Channels lose 8 s before they open** (all six in this run): Kodi asks the phone's own playlist address what kind of file it is and gets no answer in time. The app now says what it is, so Kodi does not ask (`CHANNEL` in `scripts/android_payload.py`).
+- **Open:** Android keeps the app out of the camera strip (136 to 145 of 2340 pixels), upright and sideways. The iPhone's pages also stop below it, but iOS shows its clock there. The owner chooses: artwork up to the edge, or Android's clock and battery. On Android 11 the system's buttons lay over the tab bar right after a video.
+
 ### A6. Matching the iPhone app, and release
 
 - Everything the iPhone has that Android can have: AirPlay stays Apple-only; Google Cast is a separate decision.

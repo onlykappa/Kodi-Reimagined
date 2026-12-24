@@ -205,13 +205,34 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
     strPath = g_SkinInfo->GetSkinPath(strFileName, &m_coordsRes, "", page);
 '''),
     # The iPhone change checks a network stream with short limits, then a second time when that found no picture size. FFmpeg has thrown away by
-    # then what the check needs (it reads a null pointer): ABC News Live and AWSN closed the app in run 51493682735. Network streams are checked
-    # once, with FFmpeg's own limits, as the official Kodi does.
+    # then what the check needs (it reads a null pointer): ABC News Live and AWSN closed the app in run 51493682735. Checking only once, as the
+    # official Kodi does, left ABC News Live black with its sound playing (Android 11, run 51502330512). So the check looks further (that channel's
+    # sound starts 5 s after its picture, and FFmpeg stops looking after 5 s), and when the size is still missing the stream is closed and opened
+    # again from the start, up to two times. Films and shows (plain files) keep FFmpeg's own limits and are checked once.
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp',
      '    const bool probeShortened = probeRemote && !isBluray && !m_pInput->IsStreamType(DVDSTREAM_TYPE_DVD);\n',
-     '    const bool probeShortened = false;\n'),
-    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'probeRemote ? 3 * 1024 * 1024 : 20 * 1024 * 1024;', 'probeRemote ? 5000000 : 20 * 1024 * 1024;'),
-    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'probeRemote ? 3000000 : 10000000;', 'probeRemote ? 5000000 : 10000000;'),
+     '    const bool probeShortened = probeRemote && m_pInput->IsStreamType(DVDSTREAM_TYPE_FFMPEG);\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'probeRemote ? 3 * 1024 * 1024 : 20 * 1024 * 1024;', 'probeShortened ? 10000000 : probeRemote ? 5000000 : 20 * 1024 * 1024;'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'probeRemote ? 3000000 : 10000000;', 'probeShortened ? 12000000 : probeRemote ? 5000000 : 10000000;'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '''      if (incomplete)
+      {
+        CLog::Log(LOGINFO, "{} - short probe was not enough, probing again with FFmpeg's limits", __FUNCTION__);
+        av_opt_set_int(m_pFormatContext, "probesize", 5000000, 0);
+        av_opt_set_int(m_pFormatContext, "analyzeduration", 5000000, 0);
+        iErr = avformat_find_stream_info(m_pFormatContext, NULL);
+      }
+''', '''      if (incomplete && m_sizeTries < 2 && !m_timeout.IsTimePast())
+      {
+        ++m_sizeTries;
+        CLog::Log(LOGINFO, "{} - no picture size, opening the stream again ({})", __FUNCTION__, m_sizeTries);
+        const std::shared_ptr<CDVDInputStream> again = pInput;
+        Dispose();
+        const bool opened = Open(again, fileinfo);
+        m_sizeTries = 0;
+        return opened;
+      }
+'''),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  bool m_streaminfo;', '  int m_sizeTries = 0;\n  bool m_streaminfo;'),
     # Android can restart Kodi's unpacking screen (Splash) half way through the first start. The new one sees the unfinished folder, takes it for
     # done and opens Kodi, which then dies without its settings files (Android 11, run 51502330512). Splash gives the folder the app file's own
     # date as its last step, so Kodi waits for that. The screen opens Kodi a second time when it is done: that call came before Kodi had a log.

@@ -486,6 +486,8 @@ def played(folder, name, seconds, seek=None, began=None):
     out.update((k, v) for k, v in rpc('XBMC.GetInfoLabels', {'labels': ABOUT}).items() if v)
     if out['speed'] < .5:
         raise RuntimeError('opened, but does not play on: %s' % out)
+    if out.get('Player.Process(videowidth)', '0') == '0':       # sound alone moves the clock: ABC News Live passed with a black screen (run 51502330512)
+        raise RuntimeError('plays sound without a picture: %s' % out)
     if seek:
         rpc('Player.Seek', {'playerid': player, 'value': {'time': {'hours': 0, 'minutes': seek // 60, 'seconds': seek % 60, 'milliseconds': 0}}})
         time.sleep(8)

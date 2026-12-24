@@ -43,6 +43,9 @@ SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 CHANNEL = (
     ("if not picked and os.name == 'nt' and seen:", 'if not picked and seen:'),
     ('        return path\n    except Exception as err:', '        import android_channel\n        return android_channel.serve(path)\n    except Exception as err:'),
+    # Kodi asked our own address what kind of file it is and waited 8 s for the answer, on every channel in run 51502330512 (the same address
+    # answers in 0.01 s outside Kodi; why not inside is not known). Told the kind, it does not ask.
+    ("        xbmc.Player().play(picked or card['url'], item)", "        if str(picked).startswith('http://127.0.0.1:'):\n            item.setMimeType('application/vnd.apple.mpegurl')\n            item.setContentLookup(False)\n        xbmc.Player().play(picked or card['url'], item)"),
 )
 # Android has its own Back, so the pages draw no back arrow (owner, DEC-AND-003). In 1.1 every page answers the Back key with what its arrow does.
 # The button itself stays, beside the screen: most pages start with it selected, and Kodi cannot select a hidden one. The player keeps its arrow.

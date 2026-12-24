@@ -197,10 +197,10 @@ class Payload(unittest.TestCase):
             server.server_close()
 
     def test_a_frozen_picture_is_not_playback(self):
-        for places, plays in (([1, 2, 12, 12], True), ([1, 2, 2, 2], False)):
+        for places, width, plays in (([1, 2, 12, 12], '1,280', True), ([1, 2, 2, 2], '1,280', False), ([1, 2, 12, 12], '0', False)):       # the last: sound only
             clock, left = iter(range(0, 1000, 10)), iter(places)
             with mock.patch.object(rig, 'alive', lambda: True), mock.patch.object(rig, 'video', lambda: 1), mock.patch.object(rig, 'shot', lambda *a: [2340, 1080]), \
-                    mock.patch.object(rig, 'seconds_in', lambda player: next(left)), mock.patch.object(rig, 'rpc', lambda *a: {}), \
+                    mock.patch.object(rig, 'seconds_in', lambda player: next(left)), mock.patch.object(rig, 'rpc', lambda *a: {'Player.Process(videowidth)': width}), \
                     mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
                 if plays:
                     self.assertEqual(rig.played(Path('x'), 'x', 60)['speed'], 1)
@@ -264,7 +264,8 @@ class Payload(unittest.TestCase):
         spec.loader.exec_module(source)
         new = lambda name: ''.join(after for path, _, after in source.EDITS if path.endswith(name))
         self.assertIn('folder.st_mtime == file.st_mtime', new('activity/XBMCApp.cpp'))    # Kodi waits for its files
-        self.assertIn('probeShortened = false', new('DVDDemuxFFmpeg.cpp'))                # FFmpeg checks a stream only once
+        self.assertIn('Dispose();\n        const bool opened = Open(again', new('DVDDemuxFFmpeg.cpp'))    # FFmpeg never checks one opened stream twice
+        self.assertIn('setContentLookup(False)', ''.join(after for _, after in payload.CHANNEL))       # Kodi does not wait 8 s for a channel's type
         self.assertIn('GetWindow(id) != cguiwindow', new('legacy/Window.cpp'))            # a script cannot reach a closed window
         self.assertIn('&m_coordsRes, "", page)', new('GUIWindow.cpp'))                    # Home stays upright after a video
         self.assertIn('GetRows()) <= m_itemsPerPage', new('GUIBaseContainer.cpp'))        # Live scrolls from a channel card
