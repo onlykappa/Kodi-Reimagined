@@ -911,10 +911,10 @@ def labels_during_reload():
     def finished():
         if not alive():
             raise Died('Kodi died while a label was read')
-        found = re.findall(rb'LABELS done: read (\d+), not there (\d+)', adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False))
+        found = re.findall(rb'LABELS done: read (\d+), not there (\d+), right after a reload (\d+)', adb('shell', 'cat', LOWER + '/temp/kodi.log', check=False))
         if not found:
             raise RuntimeError('not yet')
-        return {'read': int(found[-1][0]), 'not_there': int(found[-1][1])}
+        return {'read': int(found[-1][0]), 'not_there': int(found[-1][1]), 'right_after_reload': int(found[-1][2])}
     return wait(finished, 150, 'the script that reads labels')
 
 
@@ -962,7 +962,8 @@ def many_turns(folder, result, size, clips):
     except Exception as error:
         result['window'] = {'right': False, 'error': str(error)}
     result['labels'] = labels_during_reload()
-    result['failed'] = ([] if result['window']['right'] else ['a wrong video window stayed: %s' % result['window']]) + ['black: ' + name for name in out['black']] + \
+    result['failed'] = ([] if result['window']['right'] else ['a wrong video window stayed: %s' % result['window']]) + \
+        ([] if result['labels']['right_after_reload'] == 4 else ['a label from before a reload was wrong: %s' % result['labels']]) + ['black: ' + name for name in out['black']] + \
         ['still: ' + name for name in out['still'] if 'crashed' not in name]        # the emulator's own decoder crashes now and then (AND-8)
 
 

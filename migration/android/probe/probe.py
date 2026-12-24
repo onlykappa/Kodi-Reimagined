@@ -43,7 +43,24 @@ if sys.argv[1:2] == ['labels']:         # android_rig.labels_during_reload: AND-
         box.close()
     done.set()
     [looker.join(20) for looker in lookers]
-    xbmc.log('LABELS done: read %(read)d, not there %(not there)d' % seen, xbmc.LOGINFO)
+    # The sure way: that race needs the freed memory to be used again at once (Android 11 and 12 lived through it, run 51641375779). A label and a bar
+    # held from before a reload are always gone after it, and closed desktop Kodi 20.5 three times out of three.
+    box = xbmcgui.DialogProgressBG()
+    held = []
+    for number in range(4):
+        box.create('Held %d' % number, 'Text')
+        xbmc.sleep(1000)
+        page = xbmcgui.Window(10151)
+        label, bar = page.getControl(30), page.getControl(32)
+        xbmc.executebuiltin('ReloadSkin()')
+        xbmc.sleep(5000)
+        xbmc.log('LABELS reading one from before a reload', xbmc.LOGINFO)
+        label.setVisible(True)
+        bar.getPercent(), label.isVisible()
+        held.append(label.getLabel() == 'Held %d' % number)
+        box.close()
+    seen['held'] = sum(held)
+    xbmc.log('LABELS done: read %(read)d, not there %(not there)d, right after a reload %(held)d' % seen, xbmc.LOGINFO)
     raise SystemExit
 
 out = {'finished': False}
