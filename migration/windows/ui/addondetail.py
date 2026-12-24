@@ -309,6 +309,11 @@ def action_moves(buttons, down):
             for ident, _ in button:
                 out[ident] = ('<onup>%d</onup>' % BACK + down + move('onleft', row[:at][::-1]) + '<onleft>%d</onleft>' % ident +
                               move('onright', row[at + 1:]) + '<onright>%d</onright>' % FACTS)
+    # Install presses Kodi's button 6, which reads Uninstall once the add-on is in. A page opened just after an install can leave the focus on the hidden Install
+    # while Open looks chosen: Select then asked to uninstall (clean copy, 2026-12-24, Twitch). So it installs only what is not installed, else goes to Open.
+    press = '<onclick>SendClick(6)</onclick>'
+    buttons = buttons.replace(press, '<onclick condition="%s">SendClick(6)</onclick>' % p.e(NOT_INSTALLED) +
+                              ''.join('<onclick condition="%s">SetFocus(%d)</onclick>' % (p.e('%s + %s' % (INSTALLED, shown)), ident) for ident, shown in _variants('open')))
     for ident, moves in out.items():
         opening = '<control type="button" id="%d">' % ident
         buttons = buttons.replace(opening, opening + moves)
