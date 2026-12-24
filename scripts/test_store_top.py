@@ -247,21 +247,73 @@ class Icons(unittest.TestCase):
         self.icons.keep(kodi, str(kept))
         self.assertEqual((kept / 'a.png').read_bytes(), b'two, longer')
 
-    def test_rows_count_as_seen_once_they_were_on_the_screen(self):
-        rows = self.icons.Rows()
-        self.assertEqual(rows.step('addons://a/', 1, 0, 7), ('addons://a/', 8))
-        self.assertIsNone(rows.step('addons://a/', 7, 6, 7))
-        self.assertEqual(rows.step('addons://a/', 20, 6, 7), ('addons://a/', 21))
-        self.assertIsNone(rows.step('addons://a/', 1, 0, 7))
-        self.assertEqual(rows.step('addons://b/', 1, 0, 7), ('addons://b/', 8))       # another folder starts again
-        self.assertIsNone(rows.step('', 1, 0, 7))
+    def browser(self, count):
+        """The add-ons browser with `count` offered add-ons; what it is told is in .home."""
+        home = {}
+
+        def told(text):
+            name, value = text[len('SetProperty('):-len(',home)')].split(',', 1)
+            home[name] = value
+
+        def label(text):
+            n = int(text.split('ListItemAbsolute(')[1].split(')')[0])
+            return '' if n >= count else 'plugin.%d' % n if text.endswith('Property(Addon.ID)') else 'image://https%%3a%%2f%%2fweb%%2f%d.png/' % n
+        kodi = self.kodi()
+        kodi.getInfoLabel, kodi.executebuiltin, kodi.home = label, told, home
+        kodi.getCondVisibility = lambda text: text == 'Control.IsVisible(50)'
+        return kodi
+
+    def wait_for(self, pictures, count):
+        import time
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            pictures.publish()
+            if len(pictures.ready) + len(pictures.failed) >= count and not pictures.workers:
+                return
+            time.sleep(.01)
+        self.fail('no pictures')
+
+    def test_offered_pictures_are_fetched_ahead_and_there_at_once_the_next_time(self):
+        asked = []
+
+        def load(address):
+            asked.append(address)
+            return b'' if address.endswith('/3.png') else b'\x89PNG'
+        kodi = self.browser(100)
+        pictures = self.icons.Pictures(kodi, str(self.home), lambda p: p, self.fail, load)
+        pictures.step(True, 'addons://a/', 100, 1)
+        self.wait_for(pictures, 1 + self.icons.AHEAD)
+        self.assertEqual(sorted(asked), sorted('https://web/%d.png' % n for n in range(1 + self.icons.AHEAD)))
+        self.assertIn('|plugin.0|', kodi.home[self.icons.HAVE])
+        self.assertEqual(kodi.home[self.icons.FAIL], '|plugin.3|')
+        pictures.step(True, 'addons://a/', 100, 1)
+        self.assertEqual(len(asked), 1 + self.icons.AHEAD)                             # each one once
+        again = self.icons.Pictures(kodi, str(self.home), lambda p: p, self.fail, lambda address: b'')
+        kodi.home.clear()
+        again.step(True, 'addons://a/', 100, 1)
+        self.assertIn('|plugin.0|', kodi.home[self.icons.HAVE])                        # after the first look, nothing to wait for
+
+    def test_a_kept_picture_is_not_fetched_again_until_it_is_old(self):
+        import time
+        asked = []
+        load = lambda address: asked.append(address) or b'\xff\xd8\xff'
+        folder = str(self.home)
+        first = self.icons.get(folder, 'a', ['one', 'two'], load)
+        self.assertEqual((first, self.icons.get(folder, 'a', ['one'], load), asked), (str(self.home / 'a.png'),) * 2 + (['one'],))
+        def offline(address):
+            raise OSError
+        later = lambda: time.time() + self.icons.OLD + 9
+        self.assertEqual(self.icons.get(folder, 'a', ['one'], offline, later), first)      # an old one is better than none
+        self.assertEqual(self.icons.get(folder, 'b', ['one'], offline), '')
+        self.assertEqual(self.icons.get(folder, '../b', ['one'], load), '')
+        self.assertEqual([p.name for p in self.home.iterdir()], ['a.png'])
 
     def test_a_fault_never_stops_the_watcher(self):
         said = []
         def broken(*args):
             raise RuntimeError
         pictures = self.icons.Pictures(SimpleNamespace(getCondVisibility=broken, executeJSONRPC=broken, getInfoLabel=broken, executebuiltin=broken), str(self.home), lambda p: p, said.append)
-        pictures.step(True, 'addons://a/', 1, st.number)
+        pictures.step(True, 'addons://a/', 9, 1)
         self.assertEqual(said, ['Kodi Windows add-on pictures: RuntimeError'] * 2)
 
 

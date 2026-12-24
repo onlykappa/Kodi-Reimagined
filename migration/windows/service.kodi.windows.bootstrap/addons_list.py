@@ -2,7 +2,7 @@
 embedded Python 3.8.
 
 Search shows the installed matches at once. What the repositories offer is read by a second thread (Finder) while the white circle turns, and its matches are added below; only when
-both are done can the page say Nothing found. The pictures of the offered add-ons are looked up for the rows on the screen only; a puzzle piece stands there until one is found.
+both are done can the page say Nothing found. The pictures of the offered add-ons are fetched for the rows on the screen, several at once, and kept; a puzzle piece stands there until one is found.
 
 Opened from the Add-ons home: My add-ons (RunScript(service.kodi.windows.bootstrap,addons_list)) and Search (...,addons_list,search). Every add-on shows its own icon
 (Kodi's thumbnail for it). Moving up and down the categories changes the list at once; pressing an add-on opens its page (addon_detail.py, board 3) and the list is read
@@ -53,28 +53,16 @@ def card_height(n):
 
 
 NEAR = 9               # rows above and below the chosen one that can be on the screen (a 3:2 screen shows eight)
-PICTURE_WAIT = 4       # seconds for one picture's address
+AT_ONCE = 6            # pictures looked for at the same time
 
 
-def there(address):
-    """True when the web has a picture at this address."""
-    import urllib.request
-    request = urllib.request.Request(address, method='HEAD', headers={'User-Agent': 'Kodi'})
-    with urllib.request.urlopen(request, timeout=PICTURE_WAIT) as answer:
-        return answer.status == 200
-
-
-def picture_of(addon, known, exists=there):
-    """The address of an offered add-on's picture, or ''. known: what was found before, by add-on id."""
+def picture_of(addon, known, find):
+    """An offered add-on's picture, or ''. known: what was found before, by add-on id. find(id, addresses): addon_icons.get, which keeps it on this PC."""
     if addon['id'] not in known:
-        known[addon['id']] = ''
-        for address in addon.get('pictures') or ():
-            try:
-                if exists(address):
-                    known[addon['id']] = address
-                    break
-            except Exception:
-                continue            # not there, or no internet: the puzzle piece stays
+        try:
+            known[addon['id']] = find(addon['id'], addon.get('pictures') or ()) or ''
+        except Exception:
+            known[addon['id']] = ''            # the puzzle piece stays
     return known[addon['id']]
 
 
@@ -82,8 +70,10 @@ class Finder:
     """One search in the repositories, away from the page's own thread. stop() ends it: nothing it finds after that reaches the page.
     read() -> the add-ons offered; done(found, failed) and paint(row, address) are the page's; near() -> the chosen row."""
 
-    def __init__(self, read, done, paint, near, first, known, wait, exists=there):
-        self.read, self.done, self.paint, self.near, self.first, self.known, self.wait, self.exists = read, done, paint, near, first, known, wait, exists
+    def __init__(self, read, done, paint, near, first, known, wait, find, at_once=AT_ONCE):
+        self.read, self.done, self.paint, self.near, self.first, self.known, self.wait, self.find = read, done, paint, near, first, known, wait, find
+        self.at_once = at_once
+        self.picking = threading.Lock()
         self.stopped = threading.Event()
         self.lock = threading.RLock()          # held while the page is touched, and by stop(): the page never goes in the middle of a change
 
@@ -116,19 +106,33 @@ class Finder:
                 raise
 
     def pictures(self, found):
+        """Several at a time, the rows nearest the chosen one first."""
         left = set(range(len(found)))
+
+        def more():
+            try:
+                self.some(found, left)
+            except Exception:
+                if not self.stopped.is_set():
+                    raise
+        for _ in range(min(self.at_once, len(left)) - 1):
+            threading.Thread(target=more, name='kodi-windows-addon-search-picture', daemon=True).start()
+        self.some(found, left)
+
+    def some(self, found, left):
         while left and not self.stopped.is_set():
             at = self.touch(self.near)
             if at is None:
                 return
             at -= self.first
-            seen = sorted((n for n in left if abs(n - at) <= NEAR), key=lambda n: abs(n - at))
+            with self.picking:
+                seen = sorted((n for n in left if abs(n - at) <= NEAR), key=lambda n: abs(n - at))[:1]
+                left.difference_update(seen)
             if not seen:
                 if self.wait(.3):
                     return
                 continue
-            left.discard(seen[0])
-            address = picture_of(found[seen[0]], self.known, self.exists)
+            address = picture_of(found[seen[0]], self.known, self.find)
             if address:
                 self.touch(self.paint, self.first + seen[0], address)
 
@@ -156,6 +160,7 @@ def visit(xbmc, home, folder, addonid):
 
 def show(mode='list'):
     import xbmc, xbmcgui, xbmcaddon
+    import addon_icons
 
     class Page(xbmcgui.WindowXML):
         items, key, query, catalog = [], 'all', '', None   # catalog: what the repositories offer, read once on the first search
@@ -234,6 +239,8 @@ def show(mode='list'):
             self.setProperty('al.results', results_line(len(mine)))
             self.setProperty('al.wait', 'true')
             self.touched = False
+            import xbmcvfs
+            kept = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/addon_icons')
             monitor = xbmc.Monitor()
             if self.looked is None:
                 self.looked = {}
@@ -260,7 +267,8 @@ def show(mode='list'):
 
             def paint(row, address):
                 self.getControl(RESULTS).getListItem(row).setArt({'icon': address, 'thumb': address})
-            self.finder = Finder(read, done, paint, lambda: self.getControl(RESULTS).getSelectedPosition(), len(mine), self.looked, monitor.waitForAbort).start()
+            self.finder = Finder(read, done, paint, lambda: self.getControl(RESULTS).getSelectedPosition(), len(mine), self.looked, monitor.waitForAbort,
+                                 lambda ident, addresses: addon_icons.get(kept, ident, addresses)).start()
 
         def leave(self):
             """The search under way stops: another one starts, or the page goes."""

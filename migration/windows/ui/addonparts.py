@@ -69,14 +69,12 @@ def puzzle(x, y, size, info):
 
 
 # One picture control per add-on: Kodi leaves a control's old picture until the new one is loaded, so the puzzle piece it starts with stays that long, and nothing shows through
-# a picture with clear parts. The Home properties are addon_icons.py's (which rows were seen, which add-ons have their picture on this PC).
+# a picture with clear parts. The Home properties are addon_icons.py's (which pictures are on this PC, which it could not fetch).
 PIECE = p.ICONS + 'puzzle-piece.png'
 KEPT = 'special://profile/addon_data/service.kodi.windows.bootstrap/addon_icons/'
 INCLUDE = 'Includes_Windows_AddonPictures.xml'
-ON_PC = ('[String.IsEqual(ListItem.Property(Addon.IsInstalled),true) | String.IsEqual(ListItem.Property(Addon.IsUpdate),true)]'
-         ' + String.Contains(Window(Home).Property(kw.icons.have),ListItem.Property(Addon.ID))')
-NOT_SEEN = ('!String.IsEqual(Window(Home).Property(kw.icons.folder),Container.FolderPath) | '
-            'Integer.IsGreater(ListItem.CurrentItem,Window(Home).Property(kw.icons.to))')
+ON_PC = '!String.IsEmpty(ListItem.Property(Addon.ID)) + String.Contains(Window(Home).Property(kw.icons.have),ListItem.Property(Addon.ID))'
+NOT_YET = '!String.Contains(Window(Home).Property(kw.icons.fail),ListItem.Property(Addon.ID))'
 
 
 def variables():
@@ -84,7 +82,7 @@ def variables():
     mine = value(ON_PC, '$INFO[ListItem.Property(Addon.ID),%s,.png]' % KEPT)
     none = value(no_art('ListItem.Icon'), PIECE)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<includes><variable name="Windows_Addon_Picture">%s</variable><variable name="Windows_Addon_Row_Picture">%s</variable></includes>\n'
-            % (mine + none + '<value>$INFO[ListItem.Icon]</value>', mine + none + value(NOT_SEEN, PIECE) + '<value>$INFO[ListItem.Icon]</value>'))
+            % (mine + none + '<value>$INFO[ListItem.Icon]</value>', mine + none + value(NOT_YET, PIECE) + '<value>$INFO[ListItem.Icon]</value>'))
 
 
 def picture(x, y, size, source, colour=p.WHITE, visible=''):

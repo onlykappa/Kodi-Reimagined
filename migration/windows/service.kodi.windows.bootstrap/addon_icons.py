@@ -1,20 +1,25 @@
-"""The add-on pages' pictures (Sir, 2026-12-23: "slow"). Compatible with Kodi's embedded Python 3.8.
+"""The add-on pages' pictures, there quickly (Sir, 2026-12-23: "ensure the logos populate quickly"). Compatible with Kodi's embedded Python 3.8.
 
-Kodi gives an add-on that has an update, or that a repository lists, the repository's picture, so the picture of an add-on already on this PC came from the web. keep() saves
-every installed add-on's own picture under its id in this add-on's folder and names the ids on the Home window (HAVE); the pages take it from there (addonparts.variables).
-
-The others do come from the web. Kodi draws nothing in a row until its picture is loaded, but when a row's picture changes it leaves the old one until the new one is ready. So a row
-starts with the puzzle piece, and Rows tells the pages which rows have been on the screen (FOLDER, TO): those get their picture. Kodi saves it for the next time.
+Kodi gives an add-on that has an update, or that a repository lists, the repository's picture and fetches them a few at a time as rows come on the screen. Here every picture is
+kept in one folder under its add-on's id: keep() saves the installed add-ons' own, from this PC, and Pictures fetches the others, several at once and ahead of the rows on the
+screen. The next time they are there at once. The pages take a picture from the folder as soon as HAVE on the Home window names its id (addonparts.variables) and show the puzzle
+piece until then; FAIL names the ones only Kodi can still try.
 """
 import json
 import os
 import shutil
+import threading
+import time
 import urllib.parse
+import urllib.request
 
-FOLDER, TO, HAVE = 'kw.icons.folder', 'kw.icons.to', 'kw.icons.have'      # on the Home window
-KEEP_AGAIN = 20            # looks (5 seconds) between two times keep() runs while the browser is open: an add-on installed there gets its picture too
-# rows of each list that fit on the screen (migration/windows/ui/addonstore.py), by the skin's shape, and the one that shows partly
-FIT = {'16:9': {50: 7, 52: 5, 51: 6}, '16:10': {50: 8, 52: 6, 51: 7}, '3:2': {50: 8, 52: 7, 51: 7}}
+HAVE, FAIL = 'kw.icons.have', 'kw.icons.fail'      # on the Home window
+KEEP_AGAIN = 50            # looks (5 seconds) between two times keep() runs while the browser is open: an add-on installed there gets its picture too
+AT_ONCE = 6                # pictures fetched at the same time
+BEHIND, AHEAD = 9, 24      # rows round the chosen one that are fetched: the screen and the next two
+FETCH_WAIT = 6             # seconds for one picture
+BIGGEST = 4 * 1024 * 1024
+OLD = 30 * 86400           # a repository's picture is fetched again after a month
 
 
 def on_disk(thumbnail):
@@ -49,51 +54,128 @@ def keep(kodi, folder, translate=lambda path: path):
     return have
 
 
-class Rows:
-    """Which rows of the folder on the screen have been seen: (folder, last row) when that changed, else None."""
-    def __init__(self):
-        self.path, self.to = '', 0
+def web_address(thumbnail):
+    """The web address of a picture as Kodi names it, or ''."""
+    text = thumbnail or ''
+    if text.startswith('image://'):
+        text = urllib.parse.unquote(text[len('image://'):].rstrip('/'))
+    text = text.partition('|')[0]
+    return text if text.lower().startswith(('http://', 'https://')) else ''
 
-    def step(self, path, current, position, fit):
-        """current: the chosen row, from 1; position: its place on the screen, from 0."""
-        if not path:
-            return None
-        if path != self.path:
-            self.path, self.to = path, 0
-        bottom = max(1, current - position) + fit
-        if bottom <= self.to:
-            return None
-        self.to = bottom
-        return path, bottom
+
+def fetch(address):
+    """The picture at this address, or b'' when there is none."""
+    request = urllib.request.Request(address, headers={'User-Agent': 'Kodi'})
+    with urllib.request.urlopen(request, timeout=FETCH_WAIT) as answer:
+        data = answer.read(BIGGEST + 1)
+    return data if len(data) <= BIGGEST and (data[:4] == b'\x89PNG' or data[:3] == b'\xff\xd8\xff') else b''
+
+
+def saved(folder, ident):
+    path = os.path.join(folder, ident + '.png')
+    return path if os.path.isfile(path) else ''
+
+
+def get(folder, ident, addresses, load=fetch, now=time.time):
+    """The kept picture of an add-on, fetched first when there is none (or an old one); '' when none of the addresses has it."""
+    path = saved(folder, ident)
+    try:
+        if path and now() - os.stat(path).st_mtime < OLD:
+            return path
+    except OSError:
+        pass
+    if not ident or os.path.basename(ident) != ident:       # an id is a plain folder name
+        return ''
+    for address in addresses:
+        try:
+            data = load(address)
+            if data:
+                os.makedirs(folder, exist_ok=True)
+                target = os.path.join(folder, ident + '.png')
+                part = '%s.%d.part' % (target, threading.get_ident())
+                with open(part, 'wb') as handle:
+                    handle.write(data)
+                os.replace(part, target)
+                return target
+        except Exception:
+            continue                                       # not there, or no internet
+    return path
 
 
 class Pictures:
     """Called by the store's watcher (store_top.run) at every look; never raises."""
-    def __init__(self, xbmc, folder, translate, log):
-        self.xbmc, self.folder, self.translate, self.log = xbmc, folder, translate, log
-        self.rows, self.wait, self.had = Rows(), 0, None
+    def __init__(self, xbmc, folder, translate, log, load=fetch):
+        self.xbmc, self.folder, self.translate, self.log, self.load = xbmc, folder, translate, log, load
+        self.lock = threading.Lock()
+        self.path, self.wait, self.workers, self.said = '', 0, 0, {}
+        self.mine, self.ready, self.failed, self.asked, self.queue = [], set(), set(), set(), []
 
     def save(self):
         try:
-            have = keep(self.xbmc, self.folder, self.translate)
-            if have != self.had:
-                self.had = have
-                self.xbmc.executebuiltin('SetProperty(%s,|%s|,home)' % (HAVE, '|'.join(have)))
+            self.mine = keep(self.xbmc, self.folder, self.translate)
+            self.publish()
         except Exception as error:
             self.log('Kodi Windows add-on pictures: ' + type(error).__name__)
 
-    def step(self, active, path, current, number):
+    def publish(self):
+        with self.lock:
+            now = {HAVE: sorted(set(self.mine) | self.ready), FAIL: sorted(self.failed)}
+        for name, ids in now.items():
+            if self.said.get(name) != ids:
+                self.said[name] = ids
+                self.xbmc.executebuiltin('SetProperty(%s,|%s|,home)' % (name, '|'.join(ids)))
+
+    def work(self):
+        while True:
+            with self.lock:
+                if not self.queue:
+                    self.workers -= 1
+                    return
+                path, ident, address = self.queue.pop(0)
+            found = get(self.folder, ident, [address], self.load)
+            with self.lock:
+                if path == self.path:
+                    (self.ready if found else self.failed).add(ident)
+
+    def look(self, path, rows, current):
+        """Ask for the pictures of the rows round the chosen one, nearest first."""
+        with self.lock:
+            if path != self.path:
+                self.path, self.queue = path, []
+                self.ready, self.failed, self.asked = set(), set(), set()
+        view = next((n for n in (50, 51, 52) if self.xbmc.getCondVisibility('Control.IsVisible(%d)' % n)), 0)
+        if not view or not path:
+            return
+        new = []
+        for n in range(max(0, current - BEHIND), min(rows + 1, current + AHEAD)):     # + 1: Kodi may put a ".." row, which it does not count, first
+            if n in self.asked:
+                continue
+            item = 'Container(%d).ListItemAbsolute(%d)' % (view, n)
+            ident = self.xbmc.getInfoLabel(item + '.Property(Addon.ID)')
+            self.asked.add(n)
+            if not ident or ident in self.mine:
+                continue
+            address = web_address(self.xbmc.getInfoLabel(item + '.Icon'))
+            if saved(self.folder, ident) or not address:
+                with self.lock:
+                    (self.ready if address or saved(self.folder, ident) else self.failed).add(ident)
+                if not address:
+                    continue                                # an old picture is still fetched again below
+            new.append((abs(n - current), path, ident, address))
+        with self.lock:
+            self.queue = [job[1:] for job in sorted(new)] + self.queue            # where the person is now comes first
+            start = min(AT_ONCE - self.workers, len(self.queue))
+            self.workers += max(0, start)
+        for _ in range(start):
+            threading.Thread(target=self.work, name='kodi-windows-addon-picture', daemon=True).start()
+
+    def step(self, active, path, rows, current):
         if not active:
             self.wait = 0
             return
         try:
-            view = next((n for n in (50, 51, 52) if self.xbmc.getCondVisibility('Control.IsVisible(%d)' % n)), 0)
-            if view:
-                shape = FIT.get(self.xbmc.getInfoLabel('Skin.AspectRatio'), FIT['16:9'])
-                seen = self.rows.step(path, current, number(self.xbmc.getInfoLabel('Container(%d).Position' % view)), shape[view])
-                if seen:
-                    self.xbmc.executebuiltin('SetProperty(%s,%d,home)' % (TO, seen[1]))
-                    self.xbmc.executebuiltin('SetProperty(%s,"%s",home)' % (FOLDER, seen[0]))
+            self.look(path, rows, current)
+            self.publish()
         except Exception as error:
             self.log('Kodi Windows add-on pictures: ' + type(error).__name__)
         if self.wait <= 0:

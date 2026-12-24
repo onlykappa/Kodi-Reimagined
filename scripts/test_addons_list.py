@@ -272,9 +272,9 @@ class Search(unittest.TestCase):
         gui = types.SimpleNamespace(WindowXML=Base, ListItem=Item, Dialog=lambda: types.SimpleNamespace(input=lambda *a: query), Window=lambda n: None)
         addon = types.SimpleNamespace(Addon=lambda i: types.SimpleNamespace(getAddonInfo=lambda k: ''))
         real = data.available
-        with mock.patch.dict(sys.modules, {'xbmc': xbmc, 'xbmcgui': gui, 'xbmcaddon': addon}), mock.patch.object(script.data, 'system_from_kodi', return_value=SYSTEM_IDS), \
+        with mock.patch.dict(sys.modules, {'xbmc': xbmc, 'xbmcgui': gui, 'xbmcaddon': addon, 'xbmcvfs': types.SimpleNamespace(translatePath=lambda p: p)}), mock.patch.object(script.data, 'system_from_kodi', return_value=SYSTEM_IDS), \
                 mock.patch.object(script.data, 'available', side_effect=lambda kodi, have: (read() if read else None, real(kodi, have))[1]), \
-                mock.patch.object(script, 'there', side_effect=lambda a: self.fail('the web in a test')):
+                mock.patch('addon_icons.get', side_effect=lambda *a: ''):
             script.show(mode)
 
     def names(self):
@@ -338,14 +338,15 @@ class Search(unittest.TestCase):
         self.open('youtube', lambda: go.wait(60))
         self.assertEqual(self.names(), [])                              # what came after is not put on a page that is gone
 
-    def finder(self, count, exists, near=lambda: 0):
+    def finder(self, count, exists, near=lambda: 0, at_once=1):
         painted, finder = [], None
         offered = [{'id': 'a%d' % n, 'pictures': ['one%d' % n, 'two%d' % n]} for n in range(count)]
 
         def wait(seconds):
             finder.stop()                                               # nothing left on the screen: the test ends here
             return True
-        finder = script.Finder(lambda: offered, lambda found, failed: None, lambda row, address: painted.append((row, address)), near, 2, {}, wait, exists)
+        finder = script.Finder(lambda: offered, lambda found, failed: None, lambda row, address: painted.append((row, address)), near, 2, {}, wait,
+                               lambda ident, addresses: next((a for a in addresses if exists(a)), ''), at_once)
         finder.run()
         return painted
 
@@ -362,7 +363,7 @@ class Search(unittest.TestCase):
                     late.append(name)
                 return answer
             finder = script.Finder(lambda: [{'id': 'a%d' % n, 'pictures': ['p']} for n in range(4)], lambda found, failed: touch('done'),
-                                   lambda row, address: touch('paint'), lambda: touch('near', 0), 0, {}, lambda s: True, lambda a: True).start()
+                                   lambda row, address: touch('paint'), lambda: touch('near', 0), 0, {}, lambda s: True, lambda ident, addresses: 'p').start()
             self.assertTrue(started.wait(5))
             finder.stop()
             alive[0] = False                                            # the page closes now
@@ -379,6 +380,27 @@ class Search(unittest.TestCase):
         def offline(address):
             raise OSError
         self.assertEqual(self.finder(3, offline), [])                   # the puzzle piece stays
+
+    def test_several_pictures_are_fetched_at_once_and_each_only_once(self):
+        busy, most, asked, lock = [0], [0], [], threading.Lock()
+
+        def slow(ident, addresses):
+            with lock:
+                busy[0] += 1
+                asked.append(ident)
+                most[0] = max(most[0], busy[0])
+            time.sleep(.03)
+            with lock:
+                busy[0] -= 1
+            return 'kept/' + ident
+        painted, offered = [], [{'id': 'a%d' % n, 'pictures': ['p']} for n in range(9)]
+        finder = script.Finder(lambda: offered, lambda found, failed: None, lambda row, address: painted.append(row), lambda: 0, 0, {}, lambda s: False, slow).start()
+        end = time.monotonic() + 5
+        while len(painted) < 9 and time.monotonic() < end:
+            time.sleep(.01)
+        finder.stop()
+        self.assertEqual((sorted(painted), sorted(asked)), (list(range(9)), ['a%d' % n for n in range(9)]))
+        self.assertGreater(most[0], 1)
 
     def test_the_page_never_shows_an_empty_button(self):
         for ident in ('9210', '9310'):

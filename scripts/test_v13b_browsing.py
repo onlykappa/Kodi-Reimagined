@@ -518,10 +518,8 @@ class NoGreySquares(unittest.TestCase):
         parts = load('addonparts')
         kinds = {v.get('name'): v for v in ET.fromstring(parts.variables().split('\n', 1)[1])}
 
-        def shown(name, installed='', update='', have='', icon='https://web/icon.png', folder='addons://repos/x/', row=3, to=9):
-            known = {'ListItem.Property(Addon.IsInstalled)': installed, 'ListItem.Property(Addon.IsUpdate)': update, 'Window(Home).Property(kw.icons.have)': have,
-                     'ListItem.Property(Addon.ID)': 'plugin.video.a', 'ListItem.Icon': icon, 'Window(Home).Property(kw.icons.folder)': folder, 'Container.FolderPath': 'addons://repos/x/',
-                     'ListItem.CurrentItem': row, 'Window(Home).Property(kw.icons.to)': to}
+        def shown(name, have='', fail='', icon='https://web/icon.png', ident='plugin.video.a'):
+            known = {'Window(Home).Property(kw.icons.have)': have, 'Window(Home).Property(kw.icons.fail)': fail, 'ListItem.Property(Addon.ID)': ident, 'ListItem.Icon': icon}
 
             def true(text):
                 def one(m):
@@ -534,13 +532,11 @@ class NoGreySquares(unittest.TestCase):
             return next(v.text for v in kinds[name] if not v.get('condition') or true(v.get('condition')))
         mine = '$INFO[ListItem.Property(Addon.ID),%s,.png]' % parts.KEPT
         for name in kinds:
-            self.assertEqual(shown(name, installed='true', have='|plugin.video.a|'), mine)
-            self.assertEqual(shown(name, update='true', have='|plugin.video.a|'), mine)               # an update waits: never the repository's picture
-            self.assertEqual(shown(name, installed='true'), '$INFO[ListItem.Icon]')                   # not saved yet
+            self.assertEqual(shown(name, have='|plugin.video.a|'), mine)                              # on this PC: never the repository's picture
             self.assertEqual(shown(name, icon='DefaultAddon.png'), parts.PIECE)
-            self.assertEqual(shown(name), '$INFO[ListItem.Icon]')
-        row = 'Windows_Addon_Row_Picture'
-        self.assertEqual([shown(row, row=10), shown(row, folder='addons://repos/')], [parts.PIECE] * 2)    # not seen yet, another folder's count
+            self.assertEqual(shown(name, fail='|plugin.video.a|'), '$INFO[ListItem.Icon]')            # Kodi's own try is still left
+            self.assertEqual(shown(name, have='|plugin.video.a|', ident='', icon=''), parts.PIECE)
+        self.assertEqual(shown('Windows_Addon_Row_Picture'), parts.PIECE)                             # on its way
 
     def test_lists_of_outside_add_ons(self):
         for focused in (False, True):
