@@ -14,6 +14,7 @@ import install_reason as why
 
 INSTALLED, CLOSED, ANOTHER, STOPPED = 'installed', 'closed', 'another', 'stopped'
 KEPT = 'kept'                     # an install failed and the earlier copy could not be put back: it is kept on disk
+FULL = 'full'                     # no room even for the spare copy of the installed add-on: nothing was touched
 DEP_WAIT = 180                    # seconds each part from a repository may take
 BUILT_IN = ('xbmc.', 'kodi.')
 
@@ -209,7 +210,7 @@ def _put(env, path, info, name, added):
             ok, _reason = env.install(path, info)
             if ok is True:
                 return None
-            if ok == KEPT or ok is None:
+            if ok in (KEPT, FULL) or ok is None:
                 break
         if ok == KEPT:
             env.ask(cards.earlier_kept(name))
@@ -220,7 +221,10 @@ def _put(env, path, info, name, added):
             env.again()
             continue
         kind = why.download_reason(env.free_bytes(), env.reachable())
-        if kind == why.NO_SPACE:
+        if ok == FULL:
+            free = env.free_bytes() // 2 ** 20
+            spec = cards.no_space(name, max(why.DISK_FLOOR // 2 ** 20, free + 1), free, env.drive(), added)
+        elif kind == why.NO_SPACE:
             spec = cards.no_space(name, why.DISK_FLOOR // 2 ** 20, env.free_bytes() // 2 ** 20, env.drive(), added)
         elif kind == why.NO_NET:
             spec = cards.no_internet(name, added)
@@ -257,7 +261,12 @@ def keeping_the_old(addons, folder, install, log, rmtree=shutil.rmtree, copytree
     if had:
         spare = tempfile.mkdtemp(prefix='kr-old-', dir=os.path.dirname(os.path.normpath(addons)))
         old = os.path.join(spare, folder)
-        copytree(target, old)
+        try:
+            copytree(target, old)
+        except OSError as error:          # shutil.Error too: the disk is full, or a file is held
+            log('no spare copy of %s could be made: %s' % (folder, type(error).__name__))
+            shutil.rmtree(spare, ignore_errors=True)
+            return FULL, ''
     result = (False, '')
     try:
         result = install()

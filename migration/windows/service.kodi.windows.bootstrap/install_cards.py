@@ -105,10 +105,10 @@ def too_old(name, part):
 
 
 def also_needs(name, part, added=(), older=False):
-    body = ('It needs a newer version of %s.' % part) if older else 'It also needs %s, which is not in any of your repositories.' % part
+    body = ('It needs a newer version of %s.' % part) if older else 'It also needs %s, which is not in any of your repositories. Install %s first, then try again.' % (part, part)
     return card('%s did not install' % name, body, ['Close'], foot=kept_line(added, name), tile='warn')
 
 
 def earlier_kept(name):
-    return card('%s did not install' % name, 'The version you had could not be put back. It was not deleted: it is kept on this PC, beside the add-ons folder.',
-                ['Close'], tile='warn')
+    return card('%s did not install' % name, 'The version you had could not be put back. Restart Kodi, then install %s again.' % name,
+                ['Close'], foot='Your settings for it were not touched.', tile='warn')

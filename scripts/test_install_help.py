@@ -238,6 +238,25 @@ class Route(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(self.addons, 'a.b')), ['old.txt'])
 
 
+class FullDisk(unittest.TestCase):
+    def test_no_room_for_the_spare_copy(self):
+        with tempfile.TemporaryDirectory() as root:
+            addons = os.path.join(root, 'addons')
+            os.makedirs(os.path.join(addons, 'a.b'))
+
+            def copy(a, b):
+                os.makedirs(b)
+                raise OSError(28, 'No space left')
+
+            self.assertEqual(helper.keeping_the_old(addons, 'a.b', lambda: self.fail('installed'), lambda w: None, copytree=copy), (helper.FULL, ''))
+            self.assertEqual(os.listdir(root), ['addons'])
+            self.assertEqual(os.listdir(addons), ['a.b'])
+        env = Env('', results=[helper.FULL])
+        env.free_bytes = lambda: 12 * 2 ** 20
+        self.assertEqual(helper._put(env, 'x', {}, 'a', []), helper.CLOSED)
+        self.assertEqual(env.shown, ['Not enough space on C:'])
+
+
 class Picture(unittest.TestCase):
     def test_the_add_ons_own_icon(self):
         with tempfile.TemporaryDirectory() as folder:
