@@ -169,7 +169,10 @@ FIXES = (
     # extra taps on the Sports pages only; here on every page. A tap counts as extra while the same page with the same words is less than 6 s old and still open.
     ('default.py', " twice=False\n if page.startswith('sports') and page not in ('sports_jet_run','sports_remind'):\n",
      " twice=False;guarded=page not in %r;mark='KodiIOS.Opening.'+'.'.join([page]+sys.argv[1:])\n if guarded:\n" % (AGAIN,)),
-    ('default.py', "home=xbmcgui.Window(10000);mark='KodiIOS.Opening.'+page;began_at=home.getProperty(mark)", "home=xbmcgui.Window(10000);began_at=home.getProperty(mark)"),
+    # Looking and marking under one lock: two of three taps looked in the same instant, both saw nothing, and both opened (run 51671567508, Android 12).
+    ('default.py', "   import xbmcgui;home=xbmcgui.Window(10000);mark='KodiIOS.Opening.'+page;began_at=home.getProperty(mark)\n   if began_at and time.time()-float(began_at)<6:twice=True\n   else:home.setProperty(mark,str(time.time()))\n",
+     "   import file_lock,xbmcgui;home=xbmcgui.Window(10000)\n   with file_lock.exclusive(xbmcvfs.translatePath('special://temp/kodi-ios-opening.lock')):\n    began_at=home.getProperty(mark)\n"
+     "    if began_at and time.time()-float(began_at)<6:twice=True\n    else:home.setProperty(mark,str(time.time()))\n"),
     ('default.py', "   if page.startswith('sports'):\n    try:import xbmcgui;xbmcgui.Window(10000).clearProperty('KodiIOS.Opening.'+page)\n",
      "   if guarded:\n    try:import xbmcgui;xbmcgui.Window(10000).clearProperty(mark)\n"),
     # Live > Edit: its arrow is a Close button, which Kodi hands to the page as Back, and the page went back once more for the tap itself. So Live opened twice,

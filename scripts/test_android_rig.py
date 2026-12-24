@@ -529,6 +529,11 @@ class Foundation(unittest.TestCase):
         with self.assertRaises(ValueError):
             payload.built_once('something else')
 
+    def test_extra_taps_look_and_mark_under_one_lock(self):
+        new = next(new for name, old, new in payload.FIXES if name == 'default.py' and 'file_lock' in new)
+        self.assertLess(new.index('file_lock.exclusive'), new.index('getProperty(mark)'))
+        self.assertIn('\n    else:home.setProperty(mark', new)            # still inside the lock
+
     def test_back_leaves_a_page_with_a_text_field(self):
         text = '<keymap><global><backspace>Back</backspace></global><VirtualKeyboard><keyboard>\n<backspace>Backspace</backspace>\n</keyboard></VirtualKeyboard></keymap>'
         self.assertNotIn('>Backspace<', payload.back_leaves(text))

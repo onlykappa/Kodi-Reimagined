@@ -413,15 +413,24 @@ def google_answers():
     if not found:
         return 'STILL no one-time page'
     port, state = (part.decode() for part in found[-1])
-    local = int(adb('forward', 'tcp:0', 'tcp:' + port))
-    try:
-        with urllib.request.urlopen('http://127.0.0.1:%d/?%s' % (local, urllib.parse.urlencode({'state': state, 'code': 'rig'})), timeout=20) as answer:
-            page = answer.read()
-    except OSError as error:
-        return 'STILL no answer behind the browser: %s' % error
-    finally:
-        adb('forward', '--remove', 'tcp:%d' % local, check=False)
-    return 'answered behind the browser' if b'You are signed in' in page else 'STILL a wrong answer: %r' % page[-200:]
+    local, page = int(adb('forward', 'tcp:0', 'tcp:' + port)), []
+
+    def browser():
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:%d/?%s' % (local, urllib.parse.urlencode({'state': state, 'code': 'rig'})), timeout=60) as answer:
+                page.append(answer.read())
+        except OSError as error:
+            page.append(str(error).encode())
+    waiting = threading.Thread(target=browser, daemon=True)
+    waiting.start()
+    waiting.join(15)
+    how = 'answered behind the browser'
+    if not page:        # Android 16 paused the app after 72 s behind the browser (run 51671567508): a person goes back to it, and then the answer must come
+        how = 'answered after going back to the app'
+        adb('shell', 'am', 'start', '-n', PACKAGE + '/.Splash', check=False)
+        waiting.join(40)
+    adb('forward', '--remove', 'tcp:%d' % local, check=False)
+    return how if page and b'You are signed in' in page[0] else 'STILL no right answer: %r' % (page[0][-200:] if page else 'timed out')
 
 
 def keyboard(folder, size):
