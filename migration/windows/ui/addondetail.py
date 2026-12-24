@@ -230,7 +230,8 @@ def _grouplist(ident, x, y, w, h, orientation, body, extra=''):
 def _hero():
     chip = lambda w, fill, text, ink, cond: (capsule.pill(W - M - w, 205, w, 66, fill, '<visible>%s</visible>' % cond) +
                                             p.label(W - M - w, 205, w, 66, '[B]%s[/B]' % text, ap.STATE_FONT, ink, 'center', '<visible>%s</visible>' % cond))
-    return (p.image(0, -LIFT, W, HERO_H + LIFT, '$INFO[ListItem.Art(fanart)]', 'B3FFFFFF', '', '>scale') +
+    return (p.image(0, -LIFT, W, HERO_H + LIFT, '$INFO[ListItem.Art(fanart)]', '80FFFFFF', '', '>scale') +
+            p.image(0, -LIFT, W, HERO_H + LIFT, p.MEDIA + 'fade_up.png', 'FF000000') +      # twice: many add-on banners carry their own words, behind the name
             p.image(0, -LIFT, W, HERO_H + LIFT, p.MEDIA + 'fade_up.png', 'FF000000') +
             ap.picture(M, 147, ICON, '$VAR[Windows_Addon_Picture]') +
             p.label(M + ICON + 36, 160, 1200, 84, '[B]$INFO[ListItem.Label][/B]', 'wd_v12_head', p.WHITE, 'left', '<scroll>false</scroll>') +
