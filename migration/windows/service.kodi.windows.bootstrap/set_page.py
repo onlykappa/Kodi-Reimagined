@@ -450,8 +450,9 @@ def show(key):
                 return
             if setting['options']:
                 names = row.get('names') or {}
-                choices = [(names.get(v, set_values.option_name(row['setting'], label)), '') for v, label in setting['options']]
-                values = [v for v, _ in setting['options']]
+                plain = set_values.plain_choices(row['setting'], setting['options'])
+                choices = [(names.get(v, words), '') for v, words in plain]
+                values = [v for v, _ in plain]
                 if row['setting'] == set_values.RESOLUTION:
                     sizes = set_values.resolution_choices(setting['options'])
                     choices, values = [(words, '') for _, words in sizes], [v for v, _ in sizes]

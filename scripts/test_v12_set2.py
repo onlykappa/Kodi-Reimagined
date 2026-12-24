@@ -2179,9 +2179,22 @@ class PlainValues(unittest.TestCase):
         self.assertEqual([set_values.saver_words(i, lambda ident: 'Flip board') for i in ('', 'screensaver.xbmc.builtin.dim', 'screensaver.flip')], ['Off', 'Dim', 'Flip board'])
 
     def test_choices_of_one_list_never_read_the_same(self):
-        patterns = ['Regional (h:mm:ss a)', 'H:mm:ss', 'HH:mm:ss', 'h:mm:ss a', 'hh:mm:ss a']
-        names = [set_values.option_name('locale.timeformat', p) for p in patterns]
-        self.assertEqual(names, ['As the region (12-hour, 9:05)', '24-hour, 9:05', '24-hour, 09:05', '12-hour, 9:05', '12-hour, 09:05'])
+        clock = lambda *patterns: [name for _, name in set_values.plain_choices('locale.timeformat', [(str(n), p) for n, p in enumerate(patterns)])]
+        self.assertEqual(clock('Regional (9:05:11 PM (h:mm:ss a))', '9:05:11 (h:mm:ss)', '09:05:11 (hh:mm:ss)', '9:05:11 PM (h:mm:ss a)', '09:05:11 PM (hh:mm:ss a)'),
+                         ['As the region (12-hour, 9:05 AM/PM)', '12-hour, 9:05', '12-hour, 09:05', '12-hour, 9:05 AM/PM', '12-hour, 09:05 AM/PM'])
+        self.assertEqual(clock('Regional (21:05:11 (HH:mm:ss))', '21:05:11 (H:mm:ss)', '21:05:11 (HH:mm:ss)'), ['As the region (24-hour, 09:05)', '24-hour, 9:05', '24-hour, 09:05'])
+        regions = ['Australia (12h)', 'Canada', 'UK (12h)', 'UK (24h)', 'USA (12h)', 'USA (24h)']
+        self.assertEqual([name for _, name in set_values.plain_choices('locale.country', [(r, r) for r in regions])],
+                         ['Australia, 12-hour', 'Canada', 'UK, 12-hour', 'UK, 24-hour', 'USA, 12-hour', 'USA, 24-hour'])
+        self.assertEqual([name for _, name in set_values.plain_choices('x', [('a', 'Same'), ('b', 'Same'), ('c', 'Other')])], ['Same', 'Same', 'Other'])    # Kodi's own words: nothing better to say
+
+    def test_the_units_people_use_come_first(self):
+        units = [('regional', 'Regional (\u00b0F)'), ('f', '\u00b0F'), ('k', 'K'), ('c', '\u00b0C'), ('re', '\u00b0R\u00e9'), ('n', '\u00b0N')]
+        rows = set_values.plain_choices('locale.temperatureunit', units)
+        self.assertEqual([v for v, _ in rows], ['regional', 'f', 'c', 'k', 're', 'n'])
+        self.assertEqual(rows[0][1], 'As the region (\u00b0F)')
+        self.assertEqual([v for v, _ in set_values.plain_choices('locale.speedunit', [('regional', 'Regional (mph)'), ('kmh', 'km/h'), ('fth', 'ft/h'), ('mph', 'mph')])],
+                         ['regional', 'mph', 'kmh', 'fth'])
 
     def test_hide_details_is_one_switch(self):
         row = next(r for _, body in specs.PAGES['media']['sections'] if isinstance(body, list) for r in body if r.get('hides'))

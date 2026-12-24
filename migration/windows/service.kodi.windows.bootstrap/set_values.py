@@ -154,15 +154,29 @@ def option_name(setting, label):
     """One of Kodi's own choices in plain words, for the list a row opens."""
     import re
     if setting == REGION:
-        return re.sub(r'\s*\((?:12|24)h\)\s*$', '', label or '')
+        return re.sub(r'\s*\((12|24)h\)\s*$', r', \1-hour', label or '')
     inside = _inside(label)
     if setting == CLOCK:
-        pattern = inside or label or ''
+        pattern = inside or label or ''                          # "9:05:11 PM (h:mm:ss a)": the time now, then the pattern
+        found = re.findall(r'\(([^()]*)\)', pattern)
+        pattern = found[-1] if found else pattern
         words = clock_words(pattern)
         if words:
-            words = '%s, %s' % (words, '09:05' if 'hh' in pattern.lower() else '9:05')
+            words = '%s, %s%s' % (words, '09:05' if 'hh' in pattern.lower() else '9:05', ' AM/PM' if re.search(r'a|x', pattern) else '')
             return 'As the region (%s)' % words if inside else words
     return 'As the region (%s)' % inside if inside else label
+
+
+COMMON = {'locale.temperatureunit': ('regional', 'f', 'c'), 'locale.speedunit': ('regional', 'mph', 'kmh')}
+
+
+def plain_choices(setting, options):
+    """[(value, words)] of the list a row opens: what most people use first, and no two rows that read the same (Sir, beta 3: Clock and Region said things twice)."""
+    first = COMMON.get(setting, ())
+    ordered = [o for ident in first for o in options if o[0] == ident] + [o for o in options if o[0] not in first]
+    rows = [(value, option_name(setting, label)) for value, label in ordered]
+    names = [name for _, name in rows]
+    return [(value, label if names.count(name) > 1 and label else name) for (value, name), (_, label) in zip(rows, ordered)]
 
 
 def plain_words(setting, value, options):
@@ -176,7 +190,8 @@ def plain_words(setting, value, options):
     if setting in NONE_WORDS:
         return NONE_WORDS[setting] if not value else label if label and not label.strip().isdigit() else AMOUNT[setting] % value
     if setting == REGION and label:
-        return option_name(setting, label)
+        import re
+        return re.sub(r'\s*\((?:12|24)h\)\s*$', '', label)
     if setting == CLOCK and label:
         return clock_words(_inside(label) or label) or None
     if label and _inside(label):
