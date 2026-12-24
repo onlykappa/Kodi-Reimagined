@@ -103,6 +103,8 @@ jobs:
           part() { ffmpeg -v error -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=$2,$3" -f lavfi -i "sine=frequency=$4:duration=$2" ${8:-} -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -keyint_min 60 -sc_threshold 0 -c:a aac -ar 48000 -ac 2 -output_ts_offset $5 -f segment -segment_time 2 -segment_format mpegts -segment_format_options "mpegts_start_pid=$6:mpegts_pmt_start_pid=$7" "clips/ad/$1%02d.ts"; }
           part show 10 null 440 100 256 4096
           part ad 60 negate 880 5000 512 4200
+          # one live channel, for the test in which its data stands still (live_hiccup)
+          ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=30:duration=180 -f lavfi -i sine=frequency=440:duration=180 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 60 -keyint_min 60 -sc_threshold 0 -c:a aac -ar 48000 -ac 2 -f segment -segment_time 2 -segment_format mpegts clips/ad/feed%03d.ts
           # the sound in a playlist of its own, and an ad that has it in both (as AWSN's ads do)
           part picture 10 null 440 100 256 4096 '-map 0:v'
           part sound 10 null 440 100 256 4096 '-map 1:a'

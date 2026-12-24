@@ -449,6 +449,9 @@ class Clips(http.server.SimpleHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
     def do_GET(self):
+        live = re.fullmatch(r'/live/(\w+)-(\d+)-(\d+)(?:\.m3u8|/(\d+)\.ts)', self.path)
+        if live:
+            return self.live(live[1], int(live[2]), int(live[3]), live[4])
         path = Path(self.translate_path(self.path))
         if not path.is_file():
             return self.send_error(404)
@@ -472,10 +475,38 @@ class Clips(http.server.SimpleHTTPRequestHandler):
                     return
                 left -= len(part)
 
+    def live(self, name, after, hold, number):
+        """A live channel of two-second pieces whose data stands still once: from the piece `after` on, for `hold` seconds. Its list goes on meanwhile."""
+        state = LIVE.setdefault(name, {'began': time.monotonic(), 'first': None, 'until': None})
+        if number is None:
+            newest = 6 + int((time.monotonic() - state['began']) / 2)
+            text = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:%d\n' % (newest - 5)
+            data = (text + ''.join('#EXTINF:2.0,\n%s-%d-%d/%d.ts\n' % (name, after, hold, n) for n in range(newest - 5, newest + 1))).encode()
+        else:
+            number = int(number)
+            if state['first'] is None:
+                state['first'] = number
+            if number >= state['first'] + after:
+                state['until'] = state['until'] or time.monotonic() + hold
+                time.sleep(max(0, state['until'] - time.monotonic()))
+            path = Path(self.directory) / 'ad' / ('feed%03d.ts' % number)
+            if not path.is_file():
+                return self.send_error(404)
+            data = path.read_bytes()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/vnd.apple.mpegurl' if number is None else 'video/mp2t')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except OSError:
+            self.close_connection = True
+
     def log_message(self, *_):
         pass
 
 
+LIVE = {}
 FILM = {'action': 'own_play', 'type': 'movie', 'title': 'Big Buck Bunny', 'year': '2008', 'tmdb': '10378', 'imdb': 'tt1254207'}      # a free, open film
 FOUND = {'provider': 'local', 'site': 'fixture', 'torrent_hash': 'b' * 40, 'magnet': 'magnet:?xt=urn:btih:' + 'b' * 40, 'quality': '1080p', 'size': 1 << 30,
          'seeders': 30, 'name': 'Big.Buck.Bunny.2008.1080p.WEB-DL.mkv', '_id': 'rig'}
@@ -628,6 +659,15 @@ def play_on_tv(folder, size, port):
         tv.server_close()
 
 
+def look():
+    """The middle of the screen's lower half, as it is: (its bytes, whether it is black). The clock ran on while ABC News Live was black (AND-9)."""
+    raw = adb('exec-out', 'screencap')
+    width, height = struct.unpack('<II', raw[:8])
+    pixels = raw[len(raw) - width * height * 4:]
+    part = b''.join(pixels[(y * width + width // 4) * 4:(y * width + width * 3 // 4) * 4] for y in range(height // 2, height * 3 // 4, 8))
+    return part, max(max(part[colour::4]) for colour in (0, 1, 2)) < 24
+
+
 def seconds_in(player):
     at = rpc('Player.GetProperties', {'playerid': player, 'properties': ['time']})['time']
     return at['hours'] * 3600 + at['minutes'] * 60 + at['seconds'] + at['milliseconds'] / 1000
@@ -663,6 +703,7 @@ def played(folder, name, seconds, seek=None, began=None):
     out['sideways'] = width > height
     if out['sideways']:
         out['sideways_seconds'] = round(time.monotonic() - began, 1)
+    before = look()
     first, asked = seconds_in(player), time.monotonic()
     time.sleep(10)
     out['speed'] = round((seconds_in(player) - first) / (time.monotonic() - asked), 2)      # 1 = plays in real time
@@ -672,6 +713,10 @@ def played(folder, name, seconds, seek=None, began=None):
         raise RuntimeError('opened, but does not play on: %s' % out)
     if out.get('Player.Process(videowidth)', '0') == '0':       # sound alone moves the clock: ABC News Live passed with a black screen (run 51502330512)
         raise RuntimeError('plays sound without a picture: %s' % out)
+    after = look()
+    if before[1] and after[1]:
+        raise RuntimeError('the clock runs, the screen is black: %s' % out)
+    out['picture_moves'] = before[0] != after[0]
     if seek:
         rpc('Player.Seek', {'playerid': player, 'value': {'time': {'hours': 0, 'minutes': seek // 60, 'seconds': seek % 60, 'milliseconds': 0}}})
         time.sleep(8)
@@ -792,6 +837,42 @@ def reload_in_video(stop):
     return out
 
 
+def live_hiccup(folder, stop):
+    """A live channel whose data stands still for some seconds, as over a weak connection: the picture must come back (AND-9). Early, while the screen
+    turns, and later. The answer is the seconds from the data's return to a moving picture."""
+    out = {}
+    rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': True})      # its writing is at the top; look() reads the lower half
+    try:
+        for name, after, hold in (('early', 3, 8), ('early2', 2, 6), ('later', 6, 10), ('long', 5, 16)):
+            LIVE.pop(name, None)
+            builtins('PlayMedia(http://127.0.0.1:8099/live/%s-%d-%d.m3u8)' % (name, after, hold))
+            end = time.monotonic() + 60
+            while time.monotonic() < end and not LIVE.get(name, {}).get('until'):
+                time.sleep(.5)
+            until = LIVE.get(name, {}).get('until')
+            if not until:
+                out[name] = 'the data never stood still: nothing tested'
+                stop()
+                continue
+            time.sleep(max(0, until - time.monotonic()))
+            last, out[name] = look(), 'no picture'
+            while time.monotonic() < until + 40:
+                time.sleep(1.5)
+                now = look()
+                if not now[1] and now[0] != last[0] and video() is not None:
+                    out[name] = round(time.monotonic() - until, 1)
+                    break
+                last = now
+            shot(folder, 'hiccup-%s.png' % name)
+            time.sleep(3)
+            stop()
+            if not alive():
+                raise Died('Kodi died after a live channel stood still')
+    finally:
+        rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': False})
+    return out
+
+
 def decoder_dies(open_it, stop):
     """Android's own video decoder is a program beside Kodi, and it crashed in run 51620462900. Kodi closed with it (AND-8): it must stay, and play again."""
     decoders = lambda: adb('shell', "pgrep -f 'media[.]c2'; pgrep -f 'media[.]omx'", check=False).split()      # [.] so that it does not find itself
@@ -878,6 +959,12 @@ def playback(folder, result, size, clips):
         if not alive():
             raise Died('Kodi died with the video decoder')
     try:
+        result['live_hiccup'] = live_hiccup(folder, stop)
+    except Exception as error:
+        result['live_hiccup'] = {'the test': str(error)}
+        if not alive():
+            raise Died('Kodi died after a live channel stood still')
+    try:
         result['tv'] = play_on_tv(folder, size, server.server_port)
     except Exception as error:
         result['tv'] = 'failed: %s' % error
@@ -928,6 +1015,7 @@ def playback(folder, result, size, clips):
         if not result['debrid'].get('play', {}).get('sideways', True):
             result['failed'].append('upright: debrid')
         result['failed'] += ['the video decoder dies: not ' + n for n, value in result.get('decoder_dies', {}).items() if not value]
+        result['failed'] += ['live hiccup, %s: %s' % (n, value) for n, value in result['live_hiccup'].items() if not isinstance(value, float)]
         result['failed'] += ['skin reload in a video: not ' + n for n, value in result.get('reload_in_video', {}).items() if not value]
         if said(SIDEWAYS_FONTS):
             result['failed'].append('the pages took the sideways fonts')

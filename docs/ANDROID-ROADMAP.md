@@ -304,6 +304,13 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - **First start and ABC News Live on 11 worked a second time.**
 - **To watch:** AWSN ran at 0.55 of its speed on 11 (1.0 the run before, 0.94 and 0.99 on 16 and 14). The limit for a pass is 0.5.
 
+**Runs 51620462900, 51626327344 and 51626325006 (2026-12-24, the three faults the owner wanted fixed first, then the decoder crash).**
+
+- **AND-7 fixed:** the Debrid services icon, the Premiumize cloud page and the words that said iOS are right on Android 11, 12, 14 and 16.
+- **AND-8 found and fixed:** Kodi closed when Android's video decoder stopped. The rig now kills the decoder during a video. The old Kodi closed on all four Androids, the new one (build 51622824407) stayed and played again on all four.
+- All eight jobs with our own Kodi passed in run 51626327344. `android11-portrait` failed: it runs the official Kodi, which can open before its files are unpacked.
+- **AND-9 found, open:** one live channel stayed black on Android 16 after its data stood still, and the rig had passed it. It looks at the screen now.
+
 ### A6. Matching the iPhone app, and release
 
 - Everything the iPhone has that Android can have: Play on TV instead of AirPlay, in beta 1 (DEC-AND-008).

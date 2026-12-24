@@ -288,7 +288,7 @@ class Payload(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             (Path(home) / 'a.mp4').write_bytes(bytes(range(200)))
             server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(rig.Clips, directory=home))
-            threading.Thread(target=server.serve_forever, daemon=True).start()
+            rig.threading.Thread(target=server.serve_forever, daemon=True).start()
             url = 'http://127.0.0.1:%d/a.mp4' % server.server_port
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             with opener.open(url) as whole, opener.open(urllib.request.Request(url, headers={'Range': 'bytes=190-'})) as part:
@@ -298,16 +298,44 @@ class Payload(unittest.TestCase):
             server.server_close()
 
     def test_a_frozen_picture_is_not_playback(self):
-        for places, width, plays in (([1, 2, 12, 12], '1,280', True), ([1, 2, 2, 2], '1,280', False), ([1, 2, 12, 12], '0', False)):       # the last: sound only
+        for places, width, plays, black in (([1, 2, 12, 12], '1,280', True, False), ([1, 2, 2, 2], '1,280', False, False), ([1, 2, 12, 12], '0', False, False),
+                                            ([1, 2, 12, 12], '1,280', False, True)):       # the third: sound only; the last: the clock runs, the screen is black
+            looks = iter([(b'a', black), (b'b', black)])
             clock, left = iter(range(0, 1000, 10)), iter(places)
             with mock.patch.object(rig, 'alive', lambda: True), mock.patch.object(rig, 'video', lambda: 1), mock.patch.object(rig, 'shot', lambda *a: [2340, 1080]), \
                     mock.patch.object(rig, 'seconds_in', lambda player: next(left)), mock.patch.object(rig, 'rpc', lambda *a: {'Player.Process(videowidth)': width}), \
-                    mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
+                    mock.patch.object(rig, 'look', lambda: next(looks)), mock.patch.object(rig.time, 'sleep'), mock.patch.object(rig.time, 'monotonic', lambda: next(clock)):
                 if plays:
                     self.assertEqual(rig.played(Path('x'), 'x', 60)['speed'], 1)
                 else:
                     with self.assertRaises(RuntimeError):
                         rig.played(Path('x'), 'x', 60)
+
+    def test_look_reads_the_lower_half_and_knows_black(self):
+        for colour, black in ((b'\0\0\0\xff', True), (b'\x10\x80\0\xff', False)):
+            raw = struct.pack('<IIII', 40, 80, 1, 0) + b'\xff' * 40 * 40 * 4 + colour * 40 * 40      # the upper half is white: Kodi's debug lines stand there
+            with mock.patch.object(rig, 'adb', lambda *a, **_: raw):
+                self.assertEqual(rig.look()[1], black)
+
+    def test_the_live_channel_stands_still_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'ad').mkdir()
+            for number in range(20):
+                (Path(folder) / 'ad' / ('feed%03d.ts' % number)).write_bytes(b'%d' % number)
+            server = rig.http.server.ThreadingHTTPServer(("127.0.0.1", 0), rig.functools.partial(rig.Clips, directory=folder))
+            rig.threading.Thread(target=server.serve_forever, daemon=True).start()
+            get = lambda path: rig.urllib.request.urlopen('http://127.0.0.1:%d/live/%s' % (server.server_port, path), timeout=20).read()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            rig.LIVE.clear()
+            pieces = [line for line in get('t-2-1.m3u8').decode().splitlines() if line.endswith('.ts')]
+            self.assertEqual([p.split('/')[1] for p in pieces], ['%d.ts' % n for n in range(1, 7)])
+            took = []
+            for piece in pieces[-4:]:
+                began = time.monotonic()
+                self.assertEqual(get(piece), piece.split('/')[1][:-3].encode())
+                took.append(time.monotonic() - began > .8)
+            self.assertEqual(took, [False, False, True, False])
 
     def test_pages_move_up_into_the_arrows_place(self):
         sys.path.insert(0, str(rig.ROOT / 'migration/android/bootstrap'))
