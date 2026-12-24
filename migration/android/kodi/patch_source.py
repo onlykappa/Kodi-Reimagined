@@ -300,6 +300,7 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
     # froze until the ads were over (rig run 51519026460; shown in stock desktop Kodi with a self-made channel). A new track of the same kind now
     # goes on as the track that is playing, as it does when the ads keep the same PIDs. Ads can bring their sound twice (in the picture's playlist
     # too, or as a second track): only one may play on, or the sound falls behind (AWSN, run 51530226562: 3 s after 20 s).
+    # Others bring only a new picture and a track of notes (timed ID3), seen on AWSN on 2026-12-24.
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  void CreateStreams(unsigned int program = UINT_MAX);\n', '  void CreateStreams(unsigned int program = UINT_MAX);\n  bool ContinueTracks(AVPacket* pkt);\n  unsigned int TracksInProgram(unsigned int program) const;\n'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  std::map<int, std::unique_ptr<CDemuxParserFFmpeg>> m_parsers;\n', '  std::map<int, std::unique_ptr<CDemuxParserFFmpeg>> m_parsers;\n  std::map<int, int> m_continues; // a live track that came later -> the playing track it goes on with, -1: not used\n  std::map<int, int> m_sameSound; // tracks that came together for one playing track -> the first of them\n  std::map<int, int> m_feeds; // the first of them -> the one that is used\n  unsigned int m_knownTracks = 0;\n  int m_playingVideo = -1;\n  int m_playingAudio = -1;\n'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '      else\n      {\n        ParsePacket(&m_pkt.pkt);\n', '      else if (!ContinueTracks(&m_pkt.pkt))\n      {\n        bReturnEmpty = true;\n        m_pkt.result = -1;\n        av_packet_unref(&m_pkt.pkt);\n      }\n      else\n      {\n        ParsePacket(&m_pkt.pkt);\n'),
@@ -335,6 +336,11 @@ bool CDVDDemuxFFmpeg::ContinueTracks(AVPacket* pkt)
     const int track = static_cast<int>(m_knownTracks);
     const AVStream* added = m_pFormatContext->streams[track];
     const AVMediaType type = added->codecpar->codec_type;
+    if (type == AVMEDIA_TYPE_DATA && m_playingVideo >= 0)
+    {
+      m_continues[track] = -1; // an ad's notes for the broadcaster's own player: no reason to open the channel anew
+      continue;
+    }
     const int playing = type == AVMEDIA_TYPE_VIDEO   ? m_playingVideo
                         : type == AVMEDIA_TYPE_AUDIO ? m_playingAudio
                                                      : -1;
