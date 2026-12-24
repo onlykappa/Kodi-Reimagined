@@ -25,6 +25,10 @@ class Words(unittest.TestCase):
         self.assertEqual(cards.stopped('vStream')['foot'], 'Nothing was changed.')
         self.assertEqual(cards.stopped('vStream', ['vStream Repository'])['foot'], 'vStream Repository was added. vStream was not installed.')
 
+    def test_a_stopped_update_keeps_the_old_version(self):
+        self.assertEqual(cards.stopped('a', had=True)['body'], 'a was not updated. You still have the version you had.')
+        self.assertIn('a was not updated.', cards.stopped('a', ['b'], True)['foot'])
+
     def test_the_turn_on_warning_keeps_cancel(self):
         self.assertEqual(install_card.focus_of(cards.zips_off()), install_card.LEFT)
 

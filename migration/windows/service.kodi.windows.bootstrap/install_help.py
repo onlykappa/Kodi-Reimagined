@@ -221,6 +221,7 @@ def _by_hand(env, path, inspect, check, name, need, site):
 
 def _put(env, path, info, name, added):
     """Install one zip, with one retry by itself. None when it is in; else how it ended, after its card."""
+    had = info.get('id') in env.installed()      # an update: the cards say the old version is still there
     while True:
         for _ in (1, 2):
             ok, _reason = env.install(path, info)
@@ -232,20 +233,17 @@ def _put(env, path, info, name, added):
             env.ask(cards.earlier_kept(name))
             return CLOSED
         if ok is None:
-            if env.ask(cards.stopped(name, added)) != 0:
+            if env.ask(cards.stopped(name, added, had)) != 0:
                 return STOPPED
             env.again()
             continue
         kind = why.download_reason(env.free_bytes(), env.reachable())
-        if ok == FULL:
-            free = env.free_bytes() // 2 ** 20
-            spec = cards.no_space(name, max(why.DISK_FLOOR // 2 ** 20, free + 1), free, env.drive(), added)
-        elif kind == why.NO_SPACE:
+        if kind == why.NO_SPACE:      # the space card only when space really is short (a held file also stops the spare copy)
             spec = cards.no_space(name, why.DISK_FLOOR // 2 ** 20, env.free_bytes() // 2 ** 20, env.drive(), added)
-        elif kind == why.NO_NET:
-            spec = cards.no_internet(name, added)
+        elif kind == why.NO_NET and ok != FULL:
+            spec = cards.no_internet(name, added, had)
         else:
-            spec = cards.failed(name, added)
+            spec = cards.failed(name, added, had)
         if env.ask(spec) != 0:
             return CLOSED
 

@@ -12,11 +12,16 @@ def card(title, body, buttons, rows=(), foot='', focus=0, tile='addon', letter='
     return {'title': title, 'body': body, 'buttons': list(buttons), 'rows': list(rows)[:MAX_ROWS], 'foot': foot, 'focus': focus, 'tile': tile, 'letter': letter[:1]}
 
 
-def kept_line(added, name):
+def not_done(name, had):
+    """What did not happen; an update leaves the person with what they had."""
+    return ('%s was not updated. You still have the version you had.' if had else '%s was not installed.') % name
+
+
+def kept_line(added, name, had=False):
     """'Nothing was changed.' only when that is true; else what was kept."""
     if not added:
         return NOTHING
-    return '%s %s added. %s was not installed.' % (' and '.join(added), 'was' if len(added) == 1 else 'were', name)
+    return '%s %s added. %s was not %s.' % (' and '.join(added), 'was' if len(added) == 1 else 'were', name, 'updated' if had else 'installed')
 
 
 def needs(name, new, automatic=(), present=()):
@@ -57,9 +62,9 @@ def not_found(name, part, site=''):
                 foot='%s After you choose it, the %s install carries on by itself.' % (NOTHING, name), letter=name)
 
 
-def no_internet(name, added=()):
-    return card('No internet connection', '%s was not installed. We tried twice. Check the connection, then try again.' % name, ['Try again', 'Close'],
-                foot=kept_line(added, name), tile='wifi')
+def no_internet(name, added=(), had=False):
+    body = '%s We tried twice. Check the connection, then try again.' % not_done(name, had)
+    return card('No internet connection', body, ['Try again', 'Close'], foot=kept_line(added, name, had), tile='wifi')
 
 
 def no_space(name, need_mb, free_mb, drive, added=()):
@@ -92,12 +97,13 @@ def zips_off():
                 foot='You can turn it off again in System settings, under Add-ons.', tile='lock')
 
 
-def stopped(name, added=()):
-    return card('Installation stopped', '%s was not installed.' % name, ['Install again', 'Close'], foot=kept_line(added, name), tile='stop')
+def stopped(name, added=(), had=False):
+    return card('Installation stopped', not_done(name, had), ['Install again', 'Close'], foot=kept_line(added, name, had), tile='stop')
 
 
-def failed(name, added=()):
-    return card('%s did not install' % name, 'Kodi did not say why. You can try again.', ['Try again', 'Close'], foot=kept_line(added, name), tile='warn')
+def failed(name, added=(), had=False):
+    body = ('%s Kodi did not say why. You can try again.' % not_done(name, True)) if had else 'Kodi did not say why. You can try again.'
+    return card('%s did not %s' % (name, 'update' if had else 'install'), body, ['Try again', 'Close'], foot=kept_line(added, name, had), tile='warn')
 
 
 def too_old(name, part):

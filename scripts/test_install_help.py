@@ -267,6 +267,10 @@ class FullDisk(unittest.TestCase):
         env.free_bytes = lambda: 12 * 2 ** 20
         self.assertEqual(helper._put(env, 'x', {}, 'a', []), helper.CLOSED)
         self.assertEqual(env.shown, ['Not enough space on C:'])
+        env = Env('', results=[helper.FULL])
+        env.have['x'] = ('1.0', True)
+        self.assertEqual(helper._put(env, 'x', {'id': 'x'}, 'a', []), helper.CLOSED)
+        self.assertEqual(env.shown, ['a did not update'])
 
 
 class Picture(unittest.TestCase):
