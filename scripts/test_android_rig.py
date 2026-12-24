@@ -135,6 +135,7 @@ class Payload(unittest.TestCase):
             library = service.parent / 'resources/lib'
             library.mkdir(parents=True)
             (library / 'bootstrap.py').write_text('')
+            (service.parent / 'live.py').write_text('    %s\n' % payload.CHANNEL)
             (service.parent / 'resources/settings.xml').write_text(payload.CHECK)
             (library / 'words.py').write_text("'Plays on this iPhone', 'Opens TorBox in Safari.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             (library / 'portrait.py').write_text(''.join(old for old, _ in payload.SCREEN))
@@ -150,6 +151,7 @@ class Payload(unittest.TestCase):
             self.assertEqual((copied / 'words.py').read_text(),
                              "'Plays on this phone', 'Opens TorBox in your browser.', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'")
             self.assertIn('<default>false</default>', (copied.parent / 'settings.xml').read_text())
+            self.assertEqual((copied.parents[1] / 'live.py').read_text(), '    if not picked and seen:\n')
             self.assertIn('StartAndroidActivity', (copied / 'native_open.py').read_text())
             self.assertTrue((copied / 'android_screen.py').is_file() and (copied / 'android_skin.py').is_file())
 

@@ -416,9 +416,10 @@ ABOUT = ['VideoPlayer.Title', 'VideoPlayer.VideoCodec', 'VideoPlayer.AudioCodec'
          'Player.Process(videowidth)', 'Player.Process(videoheight)', 'Player.Process(videofps)', 'System.CurrentWindow']
 
 
-def played(folder, name, seconds, seek=None):
-    """Wait for a video, then ask twice where it is: a picture alone could be a frozen first frame. Raises when it does not start or does not move."""
-    began = time.monotonic()
+def played(folder, name, seconds, seek=None, began=None):
+    """Wait for a video, then ask twice where it is: a picture alone could be a frozen first frame. Raises when it does not start or does not move.
+    began: when it was asked for, if that was earlier."""
+    began = began or time.monotonic()
 
     def moving():
         if not alive():
@@ -452,6 +453,21 @@ def tap(size, x, y):
     adb('shell', 'input', 'tap', *(str(round(part * side)) for part, side in zip((x, y), size)))
 
 
+def tap_channel(size, card, taps):
+    """A tap closes the channel list at once. Android 11 used the first touch after a video to bring its buttons back (run 51481708471), so a list that is
+    still there is tapped again, and the number of taps is kept. Returns when the tap that worked was made."""
+    page = rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id']
+    for number in (1, 2, 3):
+        taps.append(number)
+        asked = time.monotonic()
+        tap(size, *card)
+        while time.monotonic() < asked + 6:
+            time.sleep(.5)
+            if rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow']['id'] != page:
+                return asked
+    raise RuntimeError('three taps did not open the channel')
+
+
 # Free channels the app offers without any account, opened by a finger's tap: how to reach the list, where its first two channels are.
 CHANNELS = {
     'live': (lambda size: builtins('RunScript(%s,live)' % BOOT), 25, [(.25, .61), (.70, .61)]),
@@ -468,8 +484,7 @@ def playback(folder, result, size, clips):
 
     def attempt(name, open_it, seconds, seek=None):
         try:
-            open_it()
-            done[name] = played(folder, name, seconds, seek)
+            done[name] = played(folder, name, seconds, seek, open_it())
         except Exception as error:
             done[name] = 'failed: %s' % error
             shot(folder, 'play-%s-failed.png' % name)
@@ -499,7 +514,10 @@ def playback(folder, result, size, clips):
             reach(size)
             time.sleep(seconds)
             shot(folder, 'play-%s-list.png' % name)
-            ok = attempt('%s-%d' % (name, number), lambda: tap(size, *card), 75)
+            taps, key = [], '%s-%d' % (name, number)
+            ok = attempt(key, lambda: tap_channel(size, card, taps), 75)
+            if ok:
+                done[key]['taps'] = len(taps)
             stop()
             if ok:              # a free channel can be off the air: the second is tried only then
                 break

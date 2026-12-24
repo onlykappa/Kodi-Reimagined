@@ -37,6 +37,11 @@ UNUSED = ('service.xbmc.versioncheck',)
 SHARED = ('migration/bundled-bootstrap', 'migration/import-overlays')
 
 
+# A free channel is a menu of eight playlists that Kodi opens one after another: 8 to 26 s in rig run 51481708471, and one gave up at the app's 30 s limit.
+# The Windows app already cuts it to one quality and its sound track (live.py _trimmed); Android gets the same.
+CHANNEL = "if not picked and os.name == 'nt' and seen:"
+
+
 def android_copy(source, target):
     """The base checkout with every iPhone-only condition asking for Android instead. Returns {file: count}."""
     shutil.copytree(source, target, ignore=shutil.ignore_patterns('.git', '__pycache__'))
@@ -64,6 +69,11 @@ def android_copy(source, target):
     settings.write_text(text.replace(CHECK, CHECK.replace('>true<', '>false<')), encoding='utf-8')
     for name in ('android_skin.py', 'android_screen.py', 'native_open.py'):
         shutil.copy2(ROOT / 'migration/android/bootstrap' / name, library)
+    live = target / 'migration/bundled-bootstrap/live.py'
+    text = live.read_text(encoding='utf-8')
+    if text.count(CHANNEL) != 1:
+        raise ValueError('live.py changed: check how Android opens a channel')
+    live.write_text(text.replace(CHANNEL, 'if not picked and seen:'), encoding='utf-8')
     text = (library / 'portrait.py').read_text(encoding='utf-8')
     for old, new in SCREEN:
         if text.count(old) != 1:

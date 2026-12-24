@@ -182,6 +182,21 @@ In this order:
 
 **Done when:** the owner has streamed one title through a debrid service, watched one Live TV channel and opened one game on an Android phone.
 
+**First playback results (rig run 51481708471, official Kodi, 2026-12-24).** No accounts. An emulator says nothing about smoothness on a phone.
+
+| | Android 11 | Android 14 (ARM translation) |
+|---|---|---|
+| H.264 1080p test video over HTTP | opens in 2.1 s, plays, seeks | same |
+| 10-bit HEVC 1080p test video | opens in 2.2 s, plays, seeks (software decoder) | same |
+| Live TV, tapped on the Live page | BBC News played, 24 s to open | ABC News Live played, 26 s to open |
+| Sports > Live channels, tapped | AWSN played, 8.5 s to open | **failed** (below) |
+
+- **Android 14 sports, first channel (AWSN):** the app's 30 s limit ran out in the same second the stream was ready. Cause: these channels are a menu of eight playlists (5 qualities, 2 sound tracks, subtitles) and Kodi opens them one after another. The Windows app already plays a copy cut to one quality and its sound track; the phone version does not. Fix: the Android copy now does the same (`CHANNEL` in `android_payload.py`). Retest: next `play` run.
+- **Android 14 sports, second channel (Bellator MMA):** opened in 12 s, then half speed and a black picture. Cause not known; the app was searching for sports streams at the same time. Watch it in the next run.
+- **Android 11, first channel tried (ABC News Live):** the tap did nothing. It was the first touch after a video, and Android's buttons came up instead (the same as the first drag in A1). The rig now taps again and counts the taps. Real fix in A2, with the buttons.
+- **Back while a video plays** goes to Home and the video goes on behind it. The Windows app stops a live channel there. To settle in A2.
+- **Not tried:** debrid, sports streams from the person's own sources, sound (the clock runs; nobody has heard it).
+
 ### A5. Video in landscape
 
 **Evidence: rig, then phone.**
