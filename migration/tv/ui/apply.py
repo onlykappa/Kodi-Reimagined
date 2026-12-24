@@ -32,6 +32,8 @@ def titles(addons):
     """Owner, 2026-12-24: rows and pages fit the screen instead of ending in "Next page". Rows hold two pages of titles (40) and end on a title; a full
     page of posters grows by itself (service: tv_more.py)."""
     lists = addons / HELPER / 'tmdbhelper/lib/items'
+    # A title that is not out yet came in dark red italics, which is hard to read from the sofa. Its date is on the page already.
+    change(lists / 'listitem.py', ("label_format_unaired = '[COLOR=ffcc0000][I]{}[/I][/COLOR]'", "label_format_unaired = '{}'  # TV: plain, like every other title"))
     change(lists / 'container.py',
            ('        self.params = kwargs  # paramstring dictionary\n',
             '''        # TV version: how many pages this list has grown to (service: tv_more.py)

@@ -107,7 +107,7 @@ Three options were drawn on 2026-12-24 (mockups, sent to the owner in the sessio
 - **B. The selected title fills the top.** The same row at the top, but whatever is selected shows its picture and story. Bigger posters and text.
 - **C. A menu at the left** that opens with Left, as on many TV apps.
 
-**The owner chose C** on 2026-12-24 (DEC-TV-004), with six whole posters beside the open menu. It is built in `migration/tv/ui/menu.py` and runs on Home, Movies, TV, Live, Library and Search in the desktop rig. Not yet seen on an emulator or a real TV.
+**The owner chose C** on 2026-12-24 (DEC-TV-004), with six whole posters beside the open menu. It is built in `migration/tv/ui/menu.py` and runs on Home, Movies, TV, Live, Library and Search in the desktop rig and on both Android TV emulators. Not yet seen on a real TV.
 
 - Refresh and Exit were round buttons in the old top row. The approved picture does not show them, so they are not in the menu. Back on Home still leaves the app.
 - With the menu open, the sixth poster ends 24 pixels from the right edge. A TV that cuts off its edges may trim it while the menu is open.
@@ -158,6 +158,7 @@ Phases 1 and 2 do not wait for anyone. Phase 3 waits for the owner's choice and 
 | 2026-12-24 | Back from a title sometimes chose the first poster of the row, not the one you left. My earlier note that this was fixed was too hopeful | The watcher did not know Home, and remembered only the row, not the place in it. It now knows both; tests added; seen working in the desktop rig |
 | 2026-12-24 | While building the menu: Up and Down did nothing in it, Live's scroll bar ran through "Edit", and a title of three lines ran into the next heading | Kodi does not find the next item for groups in a list; the bar was moved twice; the row was too low. All fixed in `menu.py` |
 | 2026-12-24 | Commit 90aacdcd: on the TV page the selection could land on Movies' Play button, which is out of sight. The walker found it, after the push | 1.1 keeps the other tabs drawn out of sight so that they open fast, and my watcher counted those as on the screen. Only the shown tab counts now; test added |
+| 2026-12-24 | Run 51529738092 (c45bdec3, the menu): Android TV 9 and 14 passed on all 12 pages with 60 presses a page, so the long pages were walked only in part. Pictures looked at: the menu is as on the desktop. Titles that are not out yet were dark red italics | The title add-on paints them. They are plain white on the TV version now; checked in the desktop rig |
 
 ## Sources
 
