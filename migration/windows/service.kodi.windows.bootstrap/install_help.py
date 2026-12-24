@@ -90,8 +90,8 @@ def short_of(env, needs):
     return None
 
 
-def flow(env, path, inspect):
-    """One press on a zip. env: the stand-in in the tests lists what it must do. Returns INSTALLED, STOPPED, CLOSED, or ANOTHER (choose a different file)."""
+def flow(env, path, inspect, before=()):
+    """One press on a zip. before: names already added for it (a part chosen by hand). env: the stand-in in the tests lists what it must do. Returns INSTALLED, STOPPED, CLOSED, or ANOTHER (choose a different file)."""
     def check(file):      # a zip that would unpack to something huge is refused before anything reads it
         return inspect(file) if install_fetch.reasonable(file) else {'ok': False}
 
@@ -116,7 +116,7 @@ def flow(env, path, inspect):
             return CLOSED
     automatic = [(i, env.name_of(offered[i])) for i, _ in lacking if i in offered]
     new = [(i, v) for i, v in lacking if i not in offered]
-    added, urls, site = [], {}, None
+    added, urls, site = list(before), {}, None
     if new:
         site = why.proven_site(data)
         if site:
@@ -137,8 +137,8 @@ def flow(env, path, inspect):
     for ident in asleep:
         env.enable(ident, True)
     try:
-        names = [shown_name(env, i, name) for i, _ in new] + [name]
-        for step, (ident, version) in enumerate(new, 1):
+        names = list(before) + [shown_name(env, i, name) for i, _ in new] + [name]
+        for step, (ident, version) in enumerate(new, len(before) + 1):
             env.progress(cards.working(step, names))
             outcome, part = _fetch(env, check, urls[ident], ident, version, name, added)
             if not outcome:
@@ -151,7 +151,7 @@ def flow(env, path, inspect):
             if outcome:
                 return outcome
             added.append(shown_name(env, ident, name))
-        if new or lacking:
+        if new or lacking or before:
             env.progress(cards.working(len(names), names))
         outcome = _put(env, path, info, name, added)
         if outcome:
@@ -214,7 +214,9 @@ def _by_hand(env, path, inspect, check, name, need, site):
     if short:
         env.ask(cards.also_needs(name, shown_name(env, short[0]), (), short[1]))
         return CLOSED
-    return _put(env, chosen, part, name, []) or flow(env, path, inspect)
+    label = shown_name(env, ident, name)
+    env.progress(cards.working(1, [label, name]))
+    return _put(env, chosen, part, name, []) or flow(env, path, inspect, (label,))
 
 
 def _put(env, path, info, name, added):

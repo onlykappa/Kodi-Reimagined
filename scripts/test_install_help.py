@@ -129,7 +129,8 @@ class Flow(unittest.TestCase):
         env = Env(self.tmp, answers=[0])
         env.picked = make(self.tmp, 'repository.v')
         self.assertEqual(self.go(env), helper.INSTALLED)
-        self.assertEqual(env.done, ['repository.v', 'plugin.video.v', 'note'])
+        self.assertEqual(env.done, ['repository.v', 'plugin.video.v'])
+        self.assertEqual(env.shown[-3:], ['STEP 1 OF 2', 'STEP 2 OF 2', 'plugin.video.v is ready'])
 
     def test_the_wrong_file(self):
         env = Env(self.tmp, answers=[0, 0])
