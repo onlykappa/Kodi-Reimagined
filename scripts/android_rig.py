@@ -197,6 +197,11 @@ def launch(tries=4, seconds=15):
     raise RuntimeError('Kodi process never appeared: %s' % replies)
 
 
+def translator_crash(log):
+    """Whether the last crash came while Android's own loader ran the library's constructors under ARM translation."""
+    return b'call_constructors' in log and b'/linker64' in log and b'libnative_bridge' in log
+
+
 def start(result, name, seconds=150):
     attempt, replies = launch()
     if attempt > 1:
@@ -207,7 +212,17 @@ def start(result, name, seconds=150):
         if not adb('shell', 'pidof', PACKAGE, check=False).strip():
             raise Died('Kodi started and then died')
         return rpc('Application.GetProperties', {'properties': ['version']})
-    return wait(ready, seconds, 'Kodi start')
+    for crashes in range(3):
+        try:
+            return wait(ready, seconds, 'Kodi start')
+        except Died:
+            # Android 16's ARM translation sometimes gives the program a bad address for its random bytes, and Kodi's library dies as it is loaded,
+            # before any code of ours or a log (runs 51493682735 and 51502330512, the same instruction). Only that is started again, and counted.
+            if crashes == 2 or not translator_crash(adb('logcat', '-b', 'crash', '-d', check=False)):
+                raise
+            result['emulator_load_crashes'] = crashes + 1
+            adb('logcat', '-b', 'crash', '-c', check=False)
+            launch()
 
 
 def shot(folder, name):
@@ -595,7 +610,7 @@ def pages(abi, assets, library=None, clips=None):
         apk = portrait(abi, assets, library)
         result['kodi_library'] = hashlib.sha256(Path(library).read_bytes()).hexdigest() if library else 'official'
         result['apk_mb'] = round(apk.stat().st_size / 1e6)
-        adb('install', '--no-incremental', '-g', apk, timeout=600)       # without: Kodi's library could not be read from the half-sent file (SIGBUS, Android 16, run 51493682735)
+        adb('install', '--no-incremental', '-g', apk, timeout=600)       # one thing less to go wrong; it did not cause Android 16's crash at the start (docs/ANDROID-ROADMAP.md A5)
         adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed', check=False)
         adb('shell', 'appops', 'set', PACKAGE, 'MANAGE_EXTERNAL_STORAGE', 'allow', check=False)
         began = time.monotonic()

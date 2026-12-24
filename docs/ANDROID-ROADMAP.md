@@ -221,7 +221,7 @@ The iPhone app hides the turn behind a black cover. Android has none yet; look a
 - **Works:** both test videos turned the screen sideways on 11 and 14 and the pages stood upright again after; ABC News Live played sideways on 14. Home, the show page, Sports and Settings follow a swipe now (they did not on the official Kodi). The moved-up pages show their whole titles.
 - **Crash 1, a channel opens and the app closes** (ABC News Live on 11, AWSN on 14). The iPhone change checks a network stream with short limits and, if no picture size was found, checks it a second time; FFmpeg has already freed what that check reads (null pointer in `avformat_find_stream_info`). Android now checks once with FFmpeg's own limits, as the official Kodi does. The iPhone app has the same code and could crash the same way; not seen or checked there.
 - **Crash 2, leaving the leagues page on 16.** A background part of the app read a property from a window that had just closed; the official Kodi has the same weakness. The script now gets Kodi's ordinary error instead.
-- **Crash 3, at the very start on 16** (SIGBUS while Android loaded Kodi's library). Android had installed the app "incrementally" and the file could not be read. Judged to be the rig, not the app: it now installs with `--no-incremental`.
+- **Crash 3, at the very start on 16** (SIGBUS while Android loaded Kodi's library). Android had installed the app "incrementally" and the file could not be read. First judged to be the rig's incremental install; **wrong**, see run 51502330512 below.
 - **Home in the sideways layout after a video.** Kodi loads Home again as a video closes, while the phone is still sideways. Pages now always load their upright layout; only the player's windows and dialogs follow the screen.
 - **Live did not scroll when the finger started on a channel.** Its channels are grids inside the page, and a grid with nothing to scroll kept the drag. It now leaves the drag to the page. Probably the same on the iPhone; not checked.
 - **Rig mistakes:** `transfers` is not a page that can be opened by name (it started the app's recovery instead, which also spoiled the next page); the sideways check looked once, too early for a slow emulator, and now waits up to 30 s.
@@ -229,6 +229,11 @@ The iPhone app hides the turn behind a black cover. Android has none yet; look a
 Retest: next Kodi build, then `pages` and `play` on all three.
 
 **Run 51497732150 (page and rig fixes, Kodi still the first build): 7 of 8 jobs passed.** The three `pages` jobs passed, every section page with its whole title. `play` passed on 11 and, for the first time sideways, on 16: both test videos, ABC News Live and AWSN. On 14 Kodi crashed as the screen turned upright after the second video. The thread that crashed was the app's background script, jumping to an address that is not code, as happens when an object has been freed. Probably Crash 2 again; the report does not name the function, so this is not proven. The crash fixes are in build 51497732155.
+
+**Run 51502330512 (Kodi build 51497732155 with the crash fixes): two `pages` jobs died at the very start.**
+
+- **Android 11:** Android restarted Kodi's unpacking screen half way. The restarted one took the unfinished folder for done and opened Kodi, which found no settings files. Seen once before (run 51470831812) and thought fixed by the manifest's `configChanges`; that does not cover every restart. It could happen on a phone at the first start. Our Kodi now waits until the files are unpacked.
+- **Android 16:** the same instruction as "Crash 3" (static start-up code of talloc, a library Kodi uses, reading the 16 random bytes the system provides). The address comes from Android 16's ARM translation on the emulator. Reading: an emulator fault, 2 of 6 starts; a real ARM phone does not use that translation. Not proven on a phone. The rig starts Kodi again for this one crash only and counts it (`emulator_load_crashes`).
 
 ### A6. Matching the iPhone app, and release
 

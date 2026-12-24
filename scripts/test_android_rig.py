@@ -263,6 +263,7 @@ class Payload(unittest.TestCase):
         source = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(source)
         new = lambda name: ''.join(after for path, _, after in source.EDITS if path.endswith(name))
+        self.assertIn('folder.st_mtime == file.st_mtime', new('activity/XBMCApp.cpp'))    # Kodi waits for its files
         self.assertIn('probeShortened = false', new('DVDDemuxFFmpeg.cpp'))                # FFmpeg checks a stream only once
         self.assertIn('GetWindow(id) != cguiwindow', new('legacy/Window.cpp'))            # a script cannot reach a closed window
         self.assertIn('&m_coordsRes, "", page)', new('GUIWindow.cpp'))                    # Home stays upright after a video
@@ -276,6 +277,13 @@ class Payload(unittest.TestCase):
                     z.writestr('assets/addons/%s/addon.xml' % name, '<addon id="%s" version="1"/>' % name)
                 z.writestr('assets/other/x', '')
             self.assertEqual(payload.foundation(home / 'k.apk', home / 'app'), {'metadata.x': [{'version': '1'}]})
+
+    def test_only_the_emulators_own_crash_is_started_again(self):
+        ours = b'#00 pc 1 /data/app/x/lib/arm64/libkodi.so (CXBMCApp::onNewIntent)'
+        loader = b'#01 pc 9 /system/bin/arm64/linker64 (__dl__ZN6soinfo17call_constructorsEv+432)\n#05 /system/lib64/arm64/libnative_bridge_vdso.so'
+        self.assertFalse(rig.translator_crash(ours))
+        self.assertTrue(rig.translator_crash(loader))
+        self.assertFalse(rig.translator_crash(b''))
 
     def test_the_app_on_screen_is_read(self):
         self.assertEqual(rig.front('  topResumedActivity=ActivityRecord{5a u0 com.android.chrome/com.google.X t9}'), 'com.android.chrome')

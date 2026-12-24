@@ -212,6 +212,44 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
      '    const bool probeShortened = false;\n'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'probeRemote ? 3 * 1024 * 1024 : 20 * 1024 * 1024;', 'probeRemote ? 5000000 : 20 * 1024 * 1024;'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'probeRemote ? 3000000 : 10000000;', 'probeRemote ? 5000000 : 10000000;'),
+    # Android can restart Kodi's unpacking screen (Splash) half way through the first start. The new one sees the unfinished folder, takes it for
+    # done and opens Kodi, which then dies without its settings files (Android 11, run 51502330512). Splash gives the folder the app file's own
+    # date as its last step, so Kodi waits for that. The screen opens Kodi a second time when it is done: that call came before Kodi had a log.
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '#include <dlfcn.h>\n#include <jni.h>\n', '#include <chrono>\n#include <dlfcn.h>\n#include <jni.h>\n#include <sys/stat.h>\n#include <thread>\n'),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''  SetupEnv();
+
+  // Wait for main window
+''', '''  SetupEnv();
+
+  const std::string unpacked = getCacheDir().getAbsolutePath() + "/apk";
+  const std::string package = getPackageResourcePath();
+  for (int i = 0; i < 600 && !m_exiting && CJNISystem::getProperty("xbmc.home", "").empty(); ++i)
+  {
+    struct stat folder = {};
+    struct stat file = {};
+    if (stat(package.c_str(), &file) != 0 ||
+        (stat(unpacked.c_str(), &folder) == 0 && folder.st_mtime == file.st_mtime))
+      break;
+    if (i == 0)
+      android_printf(" => waiting for the app's files to be unpacked");
+    std::this_thread::sleep_for(200ms);
+  }
+
+  // Wait for main window
+'''),
+    # Leaving the app and coming back during that wait must not start Kodi's thread a second time.
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''  if (m_firstrun)
+  {
+''', '''  if (m_firstrun && !m_thread.joinable())
+  {
+'''),
+    ('xbmc/platform/android/activity/XBMCApp.cpp', '''void CXBMCApp::onNewIntent(CJNIIntent intent)
+{
+''', '''void CXBMCApp::onNewIntent(CJNIIntent intent)
+{
+  if (m_firstrun || !CServiceBroker::IsLoggingUp() || !CServiceBroker::GetAppMessenger())
+    return; // Kodi is still starting
+'''),
     # Live's channels stand in grids inside the page. A grid that shows all it has took the drag and nothing moved (runs 51486743403 to 51493682735):
     # it leaves the drag to the page around it.
     ('xbmc/guilib/GUIBaseContainer.cpp', '''      return EVENT_RESULT_UNHANDLED;
