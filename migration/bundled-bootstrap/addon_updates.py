@@ -53,6 +53,10 @@ def write_stamp(xbmc,xbmcvfs,now):
 
 def run():
  import xbmc,xbmcgui,xbmcvfs
+ # Windows has its own updates page, which leaves out what comes with the app; this one listed those too (reached by tapping an updates notice). The phone: as before.
+ if os.name=='nt':
+  xbmc.executebuiltin(OPEN_LIST)
+  return
 
  class Updates(xbmcgui.WindowXMLDialog):
   def onInit(self):
