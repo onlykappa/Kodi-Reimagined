@@ -164,7 +164,7 @@ def _kept_buttons():
             capsule.words(EDGE, EDGE, 233, BTN_H, 'Update', p.WHITE) + '</control>')
     itself = 'String.StartsWith(ListItem.AddonVersion,1:)'
     lines = ''
-    for shown, words in ((itself, ('Updates with', 'Kodi Reimagined')), ('!' + itself, ('Updates', 'by itself'))):
+    for shown, words in ((itself, ('Updates with', 'Kodi Reimagined')), ('!' + itself, ('Updates', 'separately'))):
         lines += ''.join(p.label(EDGE + 62, EDGE + 7 + n * 38, 290, 38, '[B]%s[/B]' % text, ap.SUB_FONT, 'FFD1D1D6', 'left',
                                  '<scroll>false</scroll><visible>%s</visible>' % shown) for n, text in enumerate(words))
     return (out + '<control type="group"><width>372</width><height>%d</height><visible>%s + ![%s]</visible>' % (BTN_H + 2 * EDGE, KEPT, update) +
