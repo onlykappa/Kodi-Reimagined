@@ -76,13 +76,20 @@ class Finder:
     def __init__(self, read, done, paint, near, first, known, wait, exists=there):
         self.read, self.done, self.paint, self.near, self.first, self.known, self.wait, self.exists = read, done, paint, near, first, known, wait, exists
         self.stopped = threading.Event()
+        self.lock = threading.RLock()          # held while the page is touched, and by stop(): the page never goes in the middle of a change
+
+    def touch(self, change, *args):
+        """change(*args) on the page, or None when the search was stopped."""
+        with self.lock:
+            return None if self.stopped.is_set() else change(*args)
 
     def start(self):
         threading.Thread(target=self.run, name='kodi-windows-addon-search', daemon=True).start()
         return self
 
     def stop(self):
-        self.stopped.set()
+        with self.lock:
+            self.stopped.set()
 
     def run(self):
         found, failed = [], False
@@ -93,7 +100,7 @@ class Finder:
         if self.stopped.is_set():
             return
         try:
-            self.done(found, failed)
+            self.touch(self.done, found, failed)
             self.pictures(found)
         except Exception:                   # the page went while its rows were being changed
             if not self.stopped.is_set():
@@ -102,7 +109,10 @@ class Finder:
     def pictures(self, found):
         left = set(range(len(found)))
         while left and not self.stopped.is_set():
-            at = self.near() - self.first
+            at = self.touch(self.near)
+            if at is None:
+                return
+            at -= self.first
             seen = sorted((n for n in left if abs(n - at) <= NEAR), key=lambda n: abs(n - at))
             if not seen:
                 if self.wait(.3):
@@ -110,8 +120,8 @@ class Finder:
                 continue
             left.discard(seen[0])
             address = picture_of(found[seen[0]], self.known, self.exists)
-            if address and not self.stopped.is_set():
-                self.paint(self.first + seen[0], address)
+            if address:
+                self.touch(self.paint, self.first + seen[0], address)
 
 
 def visit(xbmc, home, folder, addonid):

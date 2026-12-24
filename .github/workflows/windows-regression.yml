@@ -41,6 +41,7 @@ jobs:
       - run: python -B scripts/test_addon_detail.py
       - run: python -B scripts/test_v12_set2.py
       - run: python -B scripts/test_popup_motion.py
+      - run: python -B scripts/test_closed_pages.py
       - run: python -B scripts/test_pc_dpad_reach.py
       - run: python -B scripts/test_windows_package.py
       - run: python -B scripts/test_windows_installer.py

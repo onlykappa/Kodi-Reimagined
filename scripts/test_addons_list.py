@@ -346,6 +346,26 @@ class Search(unittest.TestCase):
         finder.run()
         return painted
 
+    def test_the_page_is_never_touched_after_the_search_was_stopped(self):
+        """Back in the middle of a change waits until it is over; nothing comes after it."""
+        for kind in ('done', 'near', 'paint'):
+            alive, late, started = [True], [], threading.Event()
+
+            def touch(name, answer=None):
+                if name == kind:
+                    started.set()
+                    time.sleep(.05)
+                if not alive[0]:
+                    late.append(name)
+                return answer
+            finder = script.Finder(lambda: [{'id': 'a%d' % n, 'pictures': ['p']} for n in range(4)], lambda found, failed: touch('done'),
+                                   lambda row, address: touch('paint'), lambda: touch('near', 0), 0, {}, lambda s: True, lambda a: True).start()
+            self.assertTrue(started.wait(5))
+            finder.stop()
+            alive[0] = False                                            # the page closes now
+            time.sleep(.15)
+            self.assertEqual((kind, late), (kind, []))
+
     def test_pictures_only_for_the_rows_on_the_screen(self):
         asked = []
         painted = self.finder(100, lambda a: asked.append(a) or a.startswith('two'), lambda: 42)

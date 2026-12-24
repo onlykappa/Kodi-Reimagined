@@ -500,14 +500,15 @@ def show(key):
         def keep_or_undo(self, setting, old):
             """Board 7 screen 1: "Keep these screen settings?" Going back unless Keep is pressed within 10 seconds."""
             import threading
-            answered = {'keep': False}
+            answered = {'keep': False, 'over': False}
 
             def undo_later():
                 xbmc.Monitor().waitForAbort(10)
-                if not answered['keep']:
+                if not answered['over']:             # still asking: nothing else is ever closed
                     xbmc.executebuiltin('Dialog.Close(all,true)')
             threading.Thread(target=undo_later, daemon=True).start()
             answered['keep'] = ui.ask('Keep these screen settings?', 'Going back in 10 seconds.', 'Go back', 'Keep')
+            answered['over'] = True
             if not answered['keep']:
                 self.set_value(setting, old)
 

@@ -198,6 +198,72 @@ def plain_helper_settings(addons):
     words.write_bytes(strings.encode('utf-8'))
 
 
+SCRIPT_PAGES = '''
+
+def is_script_page(window_id):
+    """KODI-WINDOWS: a page a script opened (13000-13099). Kodi frees it when it closes, and xbmcgui.Window(id) keeps a bare pointer to it: read from
+    another thread at that moment, Kodi crashed (Sir's PC, 2026-12-23). Kodi's own windows are never freed."""
+    try:
+        return 13000 <= int(window_id) < 13100
+    except (TypeError, ValueError):
+        return False
+
+
+def read_script_page(window_id, name):
+    """Its property, asked from Kodi by number: no window is held. The question is asked under Kodi's screen lock; a page without it is never read."""
+    path = f'Window({int(window_id)}).Property({name})'
+    return xbmc.getInfoLabel(path) if xbmc.getCondVisibility(f'!String.IsEmpty({path})') else ''
+
+
+class NoWindow():
+    """Stands in for a page that is left alone."""
+    def getProperty(self, name):
+        return ''
+
+    def setProperty(self, name, value):
+        return
+
+    def clearProperty(self, name):
+        return
+'''
+
+
+def leave_script_pages(addons):
+    """The crash of beta 3: TMDb Helper's two background threads (list items, pictures) ask five times a second for a property of the page on screen through
+    xbmcgui.Window(id), with an id they read a moment earlier. No page of ours uses their data, so script pages are asked by number only, never opened."""
+    words = addons / 'script.module.jurialmunkey/resources/modules/jurialmunkey/window.py'
+    tools = addons / 'plugin.video.themoviedb.helper/resources/tmdbhelper/lib/monitor/listitemtools.py'
+    changes = ((words, (
+        ('DIALOG_ID_EXCLUDELIST = (9999, None, )\n', 'DIALOG_ID_EXCLUDELIST = (9999, None, )\n' + SCRIPT_PAGES),
+        ("    def get_window_property(self, key, is_type=None, is_home=False, is_id=0):\n",
+         "    def get_window_property(self, key, is_type=None, is_home=False, is_id=0):\n"
+         "        page = 0 if is_home and not is_id else is_id or self.current_window\n"
+         "        if is_script_page(page):\n"
+         "            return try_type(read_script_page(page, f'TMDbHelper.{key}'), is_type or str)\n"),
+        ("        window_id = get_current_window()\n    try:\n",
+         "        window_id = get_current_window()\n        if is_script_page(window_id):\n            return\n    try:\n"),
+        ("    def get_window(self, use_current_window=False, get_dialog=False):\n        try:\n"
+         "            return xbmcgui.Window(get_current_window(get_dialog=get_dialog) if use_current_window else self.window_id)\n",
+         "    def get_window(self, use_current_window=False, get_dialog=False):\n"
+         "        window_id = get_current_window(get_dialog=get_dialog) if use_current_window else self.window_id\n"
+         "        if use_current_window and is_script_page(window_id):\n            return NoWindow()\n        try:\n"
+         "            return xbmcgui.Window(window_id)\n"))),
+        (tools, (("    def add_item_listcontainer(self, listitem, window_id=None, container_id=None):\n",
+                  "    def add_item_listcontainer(self, listitem, window_id=None, container_id=None):\n"
+                  "        if 13000 <= int(window_id or self.cur_window or 0) < 13100:\n            return  # KODI-WINDOWS: a script's page, freed when it closes\n"),)))
+    done = []
+    for path, pairs in changes:                         # everything is checked before a file is written
+        text = path.read_bytes().decode('utf-8')
+        for before, after in pairs:
+            if text.count(before) != 1:
+                raise ValueError('%s changed: look at leave_script_pages in windows_payload.py (%s)' % (path.name, before.strip().splitlines()[0]))
+            text = text.replace(before, after)
+        compile(text, path.name, 'exec')
+        done.append((path, text))
+    for path, text in done:
+        path.write_bytes(text.encode('utf-8'))
+
+
 def helper_settings(text):
     """Every setting with all that decides what is saved: its place, id, type, default and rules; without its name, its heading and the two flags."""
     import xml.etree.ElementTree as ET
@@ -248,6 +314,7 @@ def build(output):
     patch_trakt(addons)
     add_showcache(addons)
     plain_helper_settings(addons)
+    leave_script_pages(addons)
     shutil.copy2(ROOT/'migration/windows/native_open.py',boot/'resources/lib/native_open.py')
     shutil.copy2(ROOT/'migration/windows/app_state.py',boot/'resources/lib/app_state.py')   # DEC-WIN-003: no UIKit state on Windows
     shutil.copy2(ROOT/'migration/windows/file_pick.py',boot/'resources/lib/file_pick.py')   # answers Elementum's Files: list (patch_file_pick)
