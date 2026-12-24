@@ -535,6 +535,22 @@ class Foundation(unittest.TestCase):
         with self.assertRaises(ValueError):
             payload.back_leaves(payload.back_leaves(text))
 
+    def test_two_fingers_on_the_first_screen(self):
+        one = 'add device %d: /dev/input/event%d\n  name:     "%s"\n  events:\n    ABS (0003): ABS_MT_SLOT : value 0, min 0, max 10\n%s'
+        sides = '      ABS_MT_POSITION_X     : value 0, min 0, max 32767, fuzz 0\n      ABS_MT_POSITION_Y     : value 0, min 0, max 32767, fuzz 0\n'
+        listing = one % (1, 5, 'virtio_input_multi_touch_10', sides) + one % (2, 4, 'virtio_input_multi_touch_2', sides) + one % (3, 1, 'gpio-keys', '') + one % (4, 3, 'virtio_input_multi_touch_1', sides)
+        self.assertEqual(rig.touch_screen(listing), ('/dev/input/event3', 32767, 32767))
+        script = rig.pinch_script(('/dev/input/event3', 1000, 1000), (.3, .3), (.4, .8), steps=2)
+        self.assertEqual([line.split()[-1] for line in script.split('; ') if ' 3 54 ' in line], ['300', '400', '600', '800'])       # the still finger is told once
+        self.assertEqual(script.count(' 3 57 -1'), 2)                      # both are lifted
+
+    def test_a_pinch_counts_for_every_video(self):
+        import patch_source
+        new = lambda name: ''.join(after for path, _, after in patch_source.EDITS if path.endswith(name))
+        self.assertIn('WINDOW_DIALOG_VIDEO_OSD', new('InputManager.cpp'))
+        self.assertIn('return pinched;', new('InputManager.cpp'))          # a pinch is never taken for a two-finger swipe, which means Back
+        self.assertIn('vs.m_ViewMode = all.m_ViewMode;', new('ApplicationPlayerCallback.cpp'))
+
     def test_workflow_checks_out_the_pinned_base(self):
         text = (rig.ROOT / '.github/workflows/android-rig.yml').read_text()
         self.assertIn(rig.SPEC['base']['commit'], text)

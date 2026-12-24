@@ -817,6 +817,81 @@ def filling(folder, stop):
     return out
 
 
+def touch_screen(listing):
+    """The first display's touch screen in what `getevent -pl` says: its file, and the largest X and Y."""
+    for part in listing.split('add device')[1:]:
+        file, name = re.search(r'/dev/input/event\d+', part), re.search(r'name:\s+"([^"]*)"', part)
+        sides = [re.search(r'%s\s.*?max (\d+)' % side, part) for side in ('ABS_MT_POSITION_X', 'ABS_MT_POSITION_Y')]
+        if file and all(sides) and (not name or not re.search(r'multi_touch_([2-9]|1\d)$', name[1])):
+            return file[0], int(sides[0][1]), int(sides[1][1])
+    raise RuntimeError('no touch screen found')
+
+
+def pinch_script(screen, first, second, steps=6):
+    """Two fingers as Android's kernel reports them. first and second: where each starts and ends on the phone's long side, 0 to 1."""
+    file, width, height = screen
+    lines, send = [], lambda *event: lines.append('sendevent %s %d %d %d' % (file, *event))
+    for step in range(steps + 1):
+        for slot, (start, end) in enumerate((first, second)):
+            if step and start == end:
+                continue
+            send(3, 47, slot)
+            if not step:
+                send(3, 57, 700 + slot)
+                send(3, 53, width // 2)
+                send(3, 58, 80)
+            send(3, 54, round(height * (start + (end - start) * step / steps)))
+        if not step:
+            send(1, 330, 1)
+        send(0, 0, 0)
+    for slot in (1, 0):
+        send(3, 47, slot)
+        send(3, 57, -1)
+        if not slot:
+            send(1, 330, 0)
+        send(0, 0, 0)
+    return '; '.join(lines)
+
+
+def pinching(folder, stop):
+    """Two fingers apart fill the screen, together show the whole video again; the choice stays for the next video (DEC-AND-011). Returns {what: True or what went wrong}."""
+    out, screen = {}, touch_screen(adb('shell', 'getevent', '-pl').decode(errors='replace'))
+    apart, together = ((.44, .22), (.56, .78)), ((.22, .44), (.78, .56))
+    mode = lambda: rpc('Player.GetViewMode')['viewmode'] if video() is not None else 'the video is closed'
+
+    def pinch(what, fingers, wanted):
+        adb('shell', pinch_script(screen, *fingers))
+        time.sleep(4)
+        found = mode()
+        out[what] = found == wanted or 'STILL ' + found
+    try:
+        builtins('PlayMedia(http://127.0.0.1:8099/more/bars.mp4)')
+        played(folder, 'pinch', 60)
+        pinch('apart fills', apart, 'zoom')
+        shot(folder, 'pinch-apart.png')
+        left, top, right, bottom = lit(adb('exec-out', 'screencap'))
+        out['picture'] = right - left > .9 and bottom - top > .9 or 'STILL small: %.2f x %.2f' % (right - left, bottom - top)
+        saved = adb('shell', 'cat', LOWER + '/userdata/guisettings.xml', check=False)
+        out['on disk'] = b'<viewmode>1</viewmode>' in saved or 'STILL not saved'
+        stop()
+        builtins('PlayMedia(http://127.0.0.1:8099/h264.mp4)')
+        played(folder, 'pinch-next', 60)
+        out['next video'] = mode() == 'zoom' or 'STILL ' + mode()
+        pinch('together shows all', together, 'normal')
+        builtins('ActivateWindow(videoosd)')
+        time.sleep(2)
+        pinch('with the controls', apart, 'zoom')
+        shot(folder, 'pinch-controls.png')
+        builtins('Dialog.Close(videoosd,true)')
+        time.sleep(1)
+        pinch('one finger still, together', ((.3, .3), (.8, .45)), 'normal')      # a quick one looks like a two-finger swipe, which means Back
+        pinch('one finger still, apart', ((.3, .3), (.45, .8)), 'zoom')
+        pinch('at the end', together, 'normal')
+    finally:
+        stop()
+    return out
+
+
 def seconds_in(player):
     at = rpc('Player.GetProperties', {'playerid': player, 'properties': ['time']})['time']
     return at['hours'] * 3600 + at['minutes'] * 60 + at['seconds'] + at['milliseconds'] / 1000
@@ -1210,6 +1285,13 @@ def playback(folder, result, size, clips):
             result['filling'] = 'failed: %s' % error
             if not alive():
                 raise Died('Kodi died filling the screen')
+        if result['kodi_library'] != 'official':
+            try:
+                result['pinch'] = pinching(folder, stop)
+            except Exception as error:
+                result['pinch'] = {'the test: %s' % error: False}
+                if not alive():
+                    raise Died('Kodi died at a pinch')
     try:
         result['live_hiccup'] = live_hiccup(folder, stop)
     except Exception as error:
@@ -1273,6 +1355,7 @@ def playback(folder, result, size, clips):
             result['failed'].append('the pages took the sideways fonts')
         if not result['knocks']['still_announces'] or not heard('done'):
             result['failed'].append('Kodi stopped announcing')
+        result['failed'] += ['pinch, %s: %s' % (what, went) for what, went in result.get('pinch', {}).items() if went is not True]
         if isinstance(result.get('filling'), str):
             result['failed'].append('filling the screen: ' + result['filling'])
         if result.get('stayed_sideways'):
