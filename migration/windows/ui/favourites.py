@@ -204,6 +204,7 @@ def place(page_xml):
             _set(button, 'left', W - M - 240)
     column.append(ET.fromstring('<control type="label"><left>%d</left><top>36</top><width>900</width><height>108</height><font>wd_page</font>'
                                 '<textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label>Favourites</label></control>' % (M + 100)))
+    _empty_page(root)
     count = sum(1 for i in range(FIRST, LAST + 1) if _ctl(root, i) is not None)
     _navigation(root, count)
     chip_links = {'onup': [(None, 9001)], 'ondown': [(HAS(1), FIRST), ('String.IsEmpty(Window().Property(count)) | String.IsEqual(Window().Property(count),0)', 9032)]}
@@ -220,7 +221,31 @@ def place(page_xml):
     return ET.tostring(root, encoding='unicode')
 
 
+EMPTY_H = 124
+IMPORT_EMPTY = 9032       # the empty page's "Import a List"
+
+
+def _empty_page(root):
+    """With nothing saved the page's first focus (Edit, 9010) is hidden, so nothing was chosen and Import a List could not be reached (2026-12-24). The script chooses
+    the button (favourites_page.py); here it gets its way up and back and the title page's blue outline: both its textures are the same white pill."""
+    button = _ctl(root, IMPORT_EMPTY)
+    _links(button, onup=[(None, 9001)], ondown=[(None, IMPORT_EMPTY)], onleft=[(None, 9001)], onright=[(None, IMPORT_EMPTY)])
+    holder = next(node for node in root.iter('control') if button in list(node))
+    ring = ET.SubElement(holder, 'control', {'type': 'image'})
+    for tag in ('left', 'top', 'width', 'height'):
+        ET.SubElement(ring, tag).text = button.findtext(tag) or '0'
+    ET.SubElement(ring, 'texture', {'border': str(EMPTY_H // 2)}).text = 'special://skin/extras/portrait/wd_focus_%d.png' % EMPTY_H
+    ET.SubElement(ring, 'visible').text = 'Control.HasFocus(%d)' % IMPORT_EMPTY
+
+
 def install(skin):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('windows_title_ring', Path(__file__).resolve().parent / 'title.py')
+    title = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(title)
+    media = Path(skin) / 'extras' / 'portrait'
+    media.mkdir(parents=True, exist_ok=True)
+    (media / ('wd_focus_%d.png' % EMPTY_H)).write_bytes(title.ring_picture(EMPTY_H))
     target = Path(skin) / '1080i' / 'IOSFavourites.xml'
     if not target.is_file():
         raise ValueError('Place the shared page first (column.install): IOSFavourites.xml')

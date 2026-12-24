@@ -180,6 +180,9 @@ def hero(shared):
         extra = ('<visible>%s</visible>' % shown) if shown else ''
         node = parse(p.circle_button(ident, X + 346 + 300 + 16 + n * 88, 368, 72, glyph, action, extra).replace('p_btn', 'wd_button'))[0]
         group.append(node)
+    # The title page's blue outline (tester 2026-12-24: nothing showed which button of a show page had the keys).
+    for ident, x, width in [(9002, X, 330), (9003, X + 346, 300)] + [(i, X + 662 + n * 88, 72) for n, i in enumerate(ROUND_IDS)]:
+        group.append(parse(p.image(x, 368, width, 72, p.MEDIA + title.RING, p.WHITE, '<visible>Control.HasFocus(%d)</visible>' % ident, border=36))[0])
     order = [9002, 9003] + ROUND_IDS
     # Owner 2026-12-20 (#193): once a season is opened as the page itself (show_watch's fallback, or a tapped season) the page shows episodes in list 52 and both 61 and
     # 60 are hidden, so Down from Play went nowhere. Kodi takes the first ondown whose condition holds.
@@ -219,6 +222,7 @@ LIST_SLACK = 120
 DOOR_ID = 9910
 BACK_X = -14
 CHIP_H = 52
+CHIP_RING = 'wd_focus_52.png'     # the title page's blue outline at a season chip's height
 
 
 def season_row(shared):
@@ -237,12 +241,11 @@ def season_row(shared):
         '<control type="group"><left>0</left><top>0</top><visible>String.IsEqual(ListItem.DBType,season) + [' + SAME_SHOW % (CHIP_ID, CHIP_ID) + ']</visible>' +
         p.surface(0, 0, 190, CHIP_H, 'round_s.png', 'FFFFFFFF', 26, '<visible>%s</visible>' % on) +
         p.surface(0, 0, 190, CHIP_H, 'round_s.png', p.SURFACE2, 26, '<visible>!%s</visible>' % on) +
-        (p.surface(-4, -4, 198, CHIP_H + 8, 'round_s.png', 'FFFFFFFF', 26, '<visible>%s</visible>' % 'Control.HasFocus(%d)' % CHIP_ID) if focused else '') +
-        (p.surface(0, 0, 190, CHIP_H, 'round_s.png', p.SURFACE2, 26, '<visible>Control.HasFocus(%d) + !%s</visible>' % (CHIP_ID, on)) if focused else '') +
         '<control type="label"><left>0</left><top>0</top><width>190</width><height>%d</height><font>wd_caption</font><align>center</align><aligny>center</aligny>'
         '<textcolor>FF000000</textcolor><label>$VAR[Windows_Season_Chip]</label><visible>%s</visible></control>' % (CHIP_H, on) +
         '<control type="label"><left>0</left><top>0</top><width>190</width><height>%d</height><font>wd_caption</font><align>center</align><aligny>center</aligny>'
-        '<textcolor>FFFFFFFF</textcolor><label>$VAR[Windows_Season_Chip]</label><visible>!%s</visible></control>' % (CHIP_H, on) + '</control>')
+        '<textcolor>FFFFFFFF</textcolor><label>$VAR[Windows_Season_Chip]</label><visible>!%s</visible></control>' % (CHIP_H, on) +
+        (p.image(0, 0, 190, CHIP_H, p.MEDIA + CHIP_RING, p.WHITE, '<visible>Control.HasFocus(%d)</visible>' % CHIP_ID, border=CHIP_H // 2) if focused else '') + '</control>')
     xml = ('<control type="group"><width>%d</width><height>150</height>' % W +
            p.label(X, 0, 700, 56, 'Episodes', 'wd_heading', p.WHITE, 'left', '<scroll>false</scroll><visible>!Container.Content(seasons)</visible>') +
            p.label(X, 0, 700, 56, 'Episodes', 'wd_heading', p.WHITE, 'left', '<scroll>false</scroll><visible>Container.Content(seasons)</visible>') +
@@ -386,7 +389,15 @@ def show_list(shared_page):
             node = group
         lists.append(node)
     lists.extend(below())
+    lists.append(page_end())
     return lists
+
+
+def page_end():
+    """A page list scrolls to its very end when the focused part is its last one that can take focus. While the keys are in the title block the rows under the episodes are not drawn
+    (late_rows), so the episode list counted as the last: Down to the first episode threw the page to the bottom (tester 2026-12-24). This 2 px button, which nothing leads to,
+    is the last one instead; Kodi then only brings the episodes into view."""
+    return ET.fromstring('<control type="button"><width>2</width><height>2</height><label></label><texturefocus /><texturenofocus /></control>')
 
 
 HEADER_FOCUS = ' | '.join('Control.HasFocus(%d)' % n for n in (9001, 9002, 9003, 9111, 9112, 9005, CHIP_ID))
@@ -532,6 +543,10 @@ def install(skin):
     if not target.is_file():
         raise ValueError('Place the shared MyVideoNav page first (column.install)')
     target.write_text(place(target.read_text(encoding='utf-8')), encoding='utf-8')
+    media = skin / 'extras' / 'portrait'
+    media.mkdir(parents=True, exist_ok=True)
+    (media / CHIP_RING).write_bytes(title.ring_picture(CHIP_H))
+    (media / title.RING).write_bytes(title.ring_picture())
     (skin / '1080i' / 'Includes_WindowsShow.xml').write_text(variables(), encoding='utf-8')
     includes = ET.parse(skin / '1080i' / 'Includes.xml')
     root = includes.getroot()

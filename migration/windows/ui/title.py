@@ -128,9 +128,9 @@ def keys(xml, ident, left=(), right=()):
     return xml[:last] + ring + xml[last:]
 
 
-def ring_picture():
-    """A 72 px capsule's focus: 6 px blue, 6 px black, clear inside. Stretched with border 36 it stays a capsule at any width."""
-    size, gap, blue = 72, 6, (0x0A, 0x84, 0xFF)
+def ring_picture(size=72):
+    """A capsule's focus (72 px unless a control is another height): 6 px blue, 6 px black, clear inside. Stretched with border 36 it stays a capsule at any width."""
+    gap, blue = 6, (0x0A, 0x84, 0xFF)
 
     def pixel(x, y):
         outer, middle, inner = (p.coverage(x, y, size, size, size / 2, inset) for inset in (0, gap, 2 * gap))

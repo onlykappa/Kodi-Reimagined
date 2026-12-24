@@ -94,6 +94,17 @@ def run():
             for key, value in props.items():
                 self.setProperty(key, value)
             self.setProperty('editing', 'true' if self.editing and self.rows else '')
+            self.give_keys()
+
+        def give_keys(self):
+            """Windows: the page's first focus (Edit) is not drawn yet, or never with nothing saved, and Edit and Done hide each other: then nothing had the keys."""
+            if not xbmc.getCondVisibility('System.Platform.Windows'):
+                return
+            xbmc.sleep(100)                                     # a button is drawn a frame after its property is set
+            if not self.all:
+                self.setFocusId(IMPORT_EMPTY)
+            elif not xbmc.getInfoLabel('System.CurrentControlID'):
+                self.setFocusId(DONE if self.editing and self.rows else EDIT)
 
         def onAction(self, action):
             import gesture_note
