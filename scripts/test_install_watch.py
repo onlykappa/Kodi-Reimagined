@@ -197,8 +197,20 @@ class RealKodi(unittest.TestCase):
     def test_the_zip_routes_install_is_not_replaced(self):
         env, install_help, ran = self.env()
         self.assertIs(type(env).install, install_help.Kodi.install)
+        asked = []
+        env.install_addon = asked.append
         env.kodi_install('plugin.video.a')
-        self.assertEqual(ran, ['InstallAddon(plugin.video.a)'])
+        self.assertEqual(asked, ['plugin.video.a'])
+
+    def test_kodis_download_box_is_answered_only_when_it_is_about_this_add_on(self):
+        import types
+        import install_help
+        for text, clicks in (('you must download an add-on:\nA B', ['SendClick(10100,11)']), ('Delete Something Else?', [])):
+            ran = []
+            xbmc = types.SimpleNamespace(executebuiltin=ran.append, getInfoLabel=lambda label: text, sleep=lambda ms: None,
+                                         getCondVisibility=lambda condition: condition == 'Window.IsActive(yesnodialog)')
+            install_help.install_from_repository(xbmc, 'a.b', 'A B')
+            self.assertEqual(ran, ['InstallAddon(a.b)'] + clicks)
 
     def test_a_chosen_file_is_checked_before_it_is_opened(self):
         env, _, _ = self.env()

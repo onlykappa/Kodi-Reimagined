@@ -83,6 +83,19 @@ def repository_name(database_folder, ident):
     return (row[0] or '') if row else ''
 
 
+def install_from_repository(xbmc, ident, name):
+    """Kodi's InstallAddon, without its "Add-on required, download it?" box on top of ours: the person has already said yes (pressed Install, or chose the file). Only that
+    box is answered: the yes/no one that names this add-on, in the seconds after we asked for it."""
+    xbmc.executebuiltin('InstallAddon(%s)' % ident)
+    for _ in range(50):
+        if xbmc.getCondVisibility('Window.IsActive(yesnodialog)') and name and name in xbmc.getInfoLabel('Control.GetLabel(9)'):
+            xbmc.executebuiltin('SendClick(10100,11)')
+            return
+        if xbmc.getCondVisibility('System.HasAddon(%s)' % ident):
+            return
+        xbmc.sleep(100)
+
+
 def shown_name(env, ident, asking=''):
     """The words for a part on a card: Kodi's own name for it when it knows one; "<name> Repository" for the repository of the add-on being installed; else its id."""
     if asking and ident.lower() == 'repository.%s' % asking.lower():
@@ -488,9 +501,12 @@ class Kodi:
         return install_zip(self.xbmcvfs.translatePath('special://home/addons/'), path, info, self.shared.zip_install,
                            lambda: self.xbmc.executebuiltin('UpdateLocalAddons'),
                            lambda condition, seconds, cancelled=lambda: False: self.shared.wait_for(self.xbmc, condition, seconds, cancelled),
-                           lambda: self.shared.installed_ids(self.xbmc), lambda part: self.xbmc.executebuiltin('InstallAddon(%s)' % part),
+                           lambda: self.shared.installed_ids(self.xbmc), self.install_addon,
                            lambda ident: self.enable(ident, True), self.stopped,
                            lambda words: self.xbmc.log('Kodi Windows install help: %s' % words, self.xbmc.LOGWARNING))
+
+    def install_addon(self, ident):
+        install_from_repository(self.xbmc, ident, self.name_of(ident))
 
     def free_bytes(self):
         return shutil.disk_usage(self.xbmcvfs.translatePath('special://home/')).free

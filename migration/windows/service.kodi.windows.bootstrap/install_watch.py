@@ -223,11 +223,15 @@ def environment(xbmc, xbmcgui, xbmcvfs, xbmcaddon):
             return self.installed().get(ident, ('', False))[0]
 
         def kodi_install(self, ident):          # not named install: that is the zip route's, and flow() calls it
-            xbmc.executebuiltin('InstallAddon(%s)' % ident)
+            self.install_addon(ident)
 
         def open_page(self, ident):
+            import addons_data
             import addons_list
-            addons_list.visit(xbmc, xbmcgui.Window(10000), 'addons://%s/all/' % ('user' if self.version(ident) else 'all'), ident)
+            folder = 'addons://user/all/'
+            if not self.version(ident):          # not installed: the repositories' list of its kind (their "all" list is empty)
+                folder = next((a['folder'] for a in addons_data.available(xbmc) if a['id'] == ident), 'addons://all/xbmc.python.script/')
+            addons_list.visit(xbmc, xbmcgui.Window(10000), folder, ident)
 
         def install_file(self, path):
             return install_help.flow(self, path, shared.zip_install.inspect) == install_help.INSTALLED
