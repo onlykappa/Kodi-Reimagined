@@ -97,13 +97,27 @@ Steps 1 to 3 below were done more simply than planned. The app runs the iPhone's
 
 **Android 14 (same run, arm64):** set-up finished in 185 s, all 13 pages opened, Back and the link worked, nothing froze. Movies, TV and the show page were photographed while their first lists were still loading, so the show page there is not proven.
 
-**What the iPhone's own Kodi changes do that official Android Kodi does not** (read in `kodi-21.3-portrait.patch`; what a finger does on Android is measured in the next run):
+**What the iPhone's own Kodi changes do that official Android Kodi does not** (read in `kodi-21.3-portrait.patch`):
 
 - The show page: header and episodes move as one, and focus on an episode does not push the header off the screen. This is why the page opened scrolled down.
-- Rows of posters: a drag up or down that starts on a poster is handed to the page. Without it the page may not move.
+- Rows of posters: a drag up or down that starts on a poster is handed to the page. Without it the page does not move (measured, below).
 - Long pages keep gliding after the finger lifts, and half-visible rows take taps.
 
-If the pictures confirm it, the choice is between building Kodi for Android from source with these shared parts of the patch, and working around them in the skin. The show page and the poster rows cannot be redrawn (DEC-AND-001), which speaks for building from source.
+**Finger drags (run 51478295096, Android 11):**
+
+| Drag | Result |
+| --- | --- |
+| Settings, up | Scrolls |
+| Sports, up | Scrolls |
+| Show page, up | The episodes scroll |
+| Show page, down from the first episode | Nothing: the title, picture and season choice above the episodes cannot be reached |
+| Home, up, starting on a poster | Nothing: the page stays where it is |
+| Live, up, starting on a channel | Nothing |
+| Home and Live, sideways along a row | Nothing. The cause is not known: on Home this was the first touch of the run, which may only have brought up Android's buttons |
+
+Android's three navigation buttons came up with the first touch and stayed, on top of the app's own tab bar.
+
+So the choice is between building Kodi for Android from source with these shared parts of the patch, and working around them in the skin. The show page and the poster rows cannot be redrawn (DEC-AND-001), which speaks for building from source.
 
 Not compared yet: the approved boards side by side, and the quality picker (board G, needs a source).
 
