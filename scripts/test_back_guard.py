@@ -53,6 +53,26 @@ class BrowserRoot(unittest.TestCase):
         self.assertIsNone(guard.step(False, 'addons://', 6.0, items=4, loading=True, browser=True))
 
 
+class AddonsLists(unittest.TestCase):
+    """Kodi's own "Add-ons" list is never a page."""
+
+    def test_each_is_left_in_its_window(self):
+        for path in ('addons://sources/video/', 'addons://sources/video', 'addons://sources/audio/', 'addons://sources/image/', 'addons://sources/executable/', 'addons://sources/game/'):
+            guard = back_guard.Guard()
+            self.assertEqual(guard.step(False, path, 10.0, items=9, media=True), ('leave', None, 'add-ons list'), path)
+
+    def test_the_add_on_just_left_is_never_opened_again(self):
+        guard = back_guard.Guard()
+        self.assertIsNone(guard.step(True, 'plugin://plugin.video.dailymotion_com/', 1.0, items=5))
+        self.assertEqual(guard.step(True, 'addons://sources/video/', 3.0, items=9), ('leave', None, 'add-ons list'))
+        self.assertEqual(guard.step(True, 'addons://sources/video/', 5.0, items=9), ('addons', None, 'add-ons list'))
+
+    def test_a_loading_one_and_other_windows_are_left_alone(self):
+        guard = back_guard.Guard()
+        self.assertIsNone(guard.step(False, 'addons://sources/video/', 1.0, items=9, loading=True, media=True))
+        self.assertIsNone(guard.step(False, 'addons://sources/video/', 2.0, items=9))
+
+
 class NeverSeen(unittest.TestCase):
     def test_a_list_that_never_came_is_not_opened_again(self):
         guard = back_guard.Guard()

@@ -7,6 +7,11 @@ COVER = ('<!-- %s --><control type="group"><visible>%s</visible>'
          '<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="FF000000">special://skin/extras/portrait/white.png</texture></control>'
          '<control type="label"><left>0</left><top>640</top><width>1920</width><height>60</height><font>font_mini</font><align>center</align><textcolor>FFEBEBF5</textcolor>'
          '<label>Going back…</label></control></control>') % (MARK, SHOWN)
+SOURCES_MARK = 'windows-no-addons-list'
+# Kodi's own "Add-ons" lists are never seen (back_guard.py leaves them): black over them meanwhile.
+SOURCES_COVER = ('<!-- %s --><control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="FF000000">special://skin/extras/portrait/white.png</texture>'
+                 '<visible>String.StartsWith(Container.FolderPath,addons://sources)</visible></control>') % SOURCES_MARK
+MEDIA_PAGES = ('MyVideoNav.xml', 'MyMusicNav.xml', 'MyPrograms.xml', 'MyPics.xml')
 PAGES = ('MyVideoNav.xml', 'MyMusicNav.xml', 'MyPrograms.xml', 'MyPics.xml', 'AddonBrowser.xml')     # over the page
 BUSY = ('DialogBusy.xml',)                                                                          # under the spinner
 
@@ -29,6 +34,9 @@ def install(skin):
             continue
         text = path.read_bytes().decode('utf-8')
         new = place(text, name in BUSY)
+        if name in MEDIA_PAGES and SOURCES_MARK not in new:
+            at = new.rfind('</controls>')
+            new = new[:at] + SOURCES_COVER + new[at:]
         if new != text:
             path.write_bytes(new.encode('utf-8'))
             done.append(name)

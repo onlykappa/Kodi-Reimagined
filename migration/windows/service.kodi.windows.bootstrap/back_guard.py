@@ -17,6 +17,10 @@ HOLD = 1.5                                          # seconds before a second re
 # or the window history into Videos without a path.
 VIDEO_ROOT = ('', 'library://video', 'library://video/')
 BROWSER_ROOT = ('addons://',)                        # the add-on browser's start page, the same case (Advisor 2026-12-24): it holds Kodi's own "Install from zip file"
+# Kodi's own "Add-ons" lists (addons://sources/video and the like), our helpers among them: never a page (Sir's photo, 2026-12-24). Kodi gets there as the parent of an
+# add-on's front page. The list before it is the add-on just left, so this is only ever left for the window before, never 'update' (that would go round and round).
+SOURCES = 'addons://sources'
+MEDIA = 'Window.IsActive(videos) | Window.IsActive(music) | Window.IsActive(programs) | Window.IsActive(pictures)'
 SETTLE = 1.0                                        # an empty path with no rows and nothing loading must last this long: a normal page has one for a moment while it loads
 
 
@@ -29,6 +33,7 @@ class Guard:
         self.empty_since = None
         self.tried = []          # ways off the video root already taken for this arrival
         self.candidate, self.since = None, 0.0
+        self.last_sources = -5.0
 
     def shown(self, path, rows, loading, now):
         """A list the person really saw: rows and nothing loading for a second. Kodi names a new list as soon as its load begins, so one that never came used to count as
@@ -64,8 +69,15 @@ class Guard:
             self.empty_since = now
         return items > 0 or now - self.empty_since >= SETTLE
 
-    def step(self, videos, path, now, items=0, loading=False, browser=False, seen=True):
+    def step(self, videos, path, now, items=0, loading=False, browser=False, seen=True, media=False):
         """Returns None, or (what, folder, whose root) - what: 'update', 'leave', 'home' or 'addons' - when Back landed on a blocked root or Kodi's video root. Logs nothing itself."""
+        if (videos or media) and path.startswith(SOURCES):
+            if not self.root(True, path, now, items, loading, (path,)) or now - self.last_redirect < HOLD:
+                return None
+            self.empty_since, self.last_redirect = None, now
+            self.redirects += 1
+            again, self.last_sources = now - self.last_sources < 5, now
+            return ('addons' if again else 'leave', None, 'add-ons list')          # still there after leaving: our Add-ons page
         if browser:
             if not self.root(True, path, now, items, loading, BROWSER_ROOT) or now - self.last_redirect < HOLD:
                 return None
@@ -114,12 +126,13 @@ def run(xbmc, monitor, log, clock=time.monotonic):
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             items, loading = 0, False
             browser = not videos and bool(xbmc.getCondVisibility('Window.IsActive(addonbrowser)'))
-            if videos or browser and path in BROWSER_ROOT:
+            media = path.startswith(SOURCES) and bool(xbmc.getCondVisibility(MEDIA))
+            if videos or media or browser and path in BROWSER_ROOT:
                 count = xbmc.getInfoLabel('Container.NumItems') or ''
                 items = int(count) if count.isdigit() else 0
                 loading = bool(xbmc.getCondVisibility('Container.IsUpdating | Window.IsActive(busydialog) | Window.IsActive(busydialognocancel)'))
             now = clock()
-            action = guard.step(videos, path, now, items, loading, browser, guard.shown(path, items, loading, now))
+            action = guard.step(videos, path, now, items, loading, browser, guard.shown(path, items, loading, now), media)
             if action is None:
                 continue
             log('Kodi Windows back: landed on the %s root menu (redirect %d), %s' % (action[2], guard.redirects, {'update': 'returning to the page before', 'leave': 'leaving for the window before', 'home': 'going Home', 'addons': 'going to our Add-ons page'}[action[0]]))
