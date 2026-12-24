@@ -75,6 +75,19 @@ def crumb(path, root, root_name):
     return ' › '.join(['This PC', root_name] + parts)
 
 
+def turn_on_unknown_sources(kodi):
+    """Turns "Unknown sources" on. Kodi puts its own yes / no box over it: True only when the setting is really on afterwards (seen 2026-12-24: No, and installing went on)."""
+    data.rpc(kodi, 'Settings.SetSettingValue', {'setting': 'addons.unknownsources', 'value': True})
+    asked = False
+    for look in range(3000):                    # five minutes; the box waits for the person
+        kodi.sleep(100)
+        if kodi.getCondVisibility('Window.IsActive(yesnodialog)'):
+            asked = True
+        elif asked or look >= 10:               # it has been answered, or Kodi never asked
+            break
+    return unknown_sources_on(kodi)
+
+
 def unknown_sources_on(kodi):
     value = data.rpc(kodi, 'Settings.GetSettingValue', {'setting': 'addons.unknownsources'}).get('value')
     return value is None or bool(value)
@@ -177,7 +190,9 @@ def show():
             elif ident == CANCEL:
                 self.close()
             elif ident == TURN_ON:
-                data.rpc(xbmc, 'Settings.SetSettingValue', {'setting': 'addons.unknownsources', 'value': True})
+                if not turn_on_unknown_sources(xbmc):
+                    self.setFocusId(CANCEL)           # No: the warning stays, nothing can be chosen
+                    return
                 self.clearProperty('az.warn')
                 self.setFocusId(FOLDERS if self.folders else DRIVES)
             elif ident in (FOLDERS, DRIVES):
@@ -207,6 +222,10 @@ def show():
         def install(self, path, position):
             """install_help.py: the shared zip route, with a card for anything it needs or cannot do (board addon-windows-07)."""
             import install_help
+            if not unknown_sources_on(xbmc):              # whatever led here, No means nothing is installed
+                self.setProperty('az.warn', 'true')
+                self.setFocusId(CANCEL)
+                return
             shared = shared_zip_module(xbmcvfs)
             row = self.getControl(FILES).getListItem(position) if position is not None else None
             if row is not None:
