@@ -48,11 +48,35 @@ def parse(line):
     return None
 
 
+XML_LIMIT = 256 * 1024
+_OWNER = re.compile(r'^[A-Za-z0-9-]{1,39}$')
+_HOST = re.compile(r'^[a-z0-9.-]{3,60}$')
+DISK_FLOOR = 50 * 1024 * 1024
+NO_NET, NO_SPACE = 'no_net', 'no_space'
+
+
+def download_reason(free_bytes, reachable, need_bytes=0):
+    """A failed download is a full disk, no way to the server, or neither (card H)."""
+    if free_bytes < max(need_bytes, DISK_FLOOR):
+        return NO_SPACE
+    return OTHER if reachable else NO_NET
+
+
+def parsed(addon_xml):
+    """A stranger's addon.xml as a tree, else None: nothing unreasonably large, nothing that declares a DOCTYPE or an entity."""
+    data = addon_xml.encode('utf-8') if isinstance(addon_xml, str) else addon_xml
+    if len(data) > XML_LIMIT or b'\0' in data or b'<!DOCTYPE' in data.upper() or b'<!ENTITY' in data.upper():
+        return None
+    try:
+        return ET.fromstring(data)
+    except (ET.ParseError, ValueError, LookupError):
+        return None
+
+
 def proven_site(addon_xml):
     """(https address, words for the card such as 'github.com/Kodi-vStream') from the add-on's own <source> or <website> line, else None. Nothing is guessed."""
-    try:
-        root = ET.fromstring(addon_xml)
-    except ET.ParseError:
+    root = parsed(addon_xml)
+    if root is None:
         return None
     for tag in ('source', 'website'):
         for node in root.iter(tag):
@@ -62,12 +86,12 @@ def proven_site(addon_xml):
                 host, port = (parts.hostname or ''), parts.port
             except ValueError:
                 continue
-            if parts.scheme != 'https' or '.' not in host or parts.username or parts.password or port not in (None, 443):
+            if parts.scheme != 'https' or '.' not in host or not _HOST.match(host) or parts.username or parts.password or port not in (None, 443):
                 continue
             words = host[4:] if host.startswith('www.') else host
             owner = parts.path.strip('/').split('/')[0]
             if words in ('github.com', 'gitlab.com'):     # a shared site: its name alone says nothing about who
-                if not owner:
+                if not _OWNER.match(owner):      # the words go into a Kodi label: nothing that could be formatting
                     continue
                 words = '%s/%s' % (words, owner)
             return address, words

@@ -53,6 +53,20 @@ class Site(unittest.TestCase):
             self.assertIsNone(why.proven_site(self.xml('source', address)), address)
         self.assertIsNone(why.proven_site('<addon>'))
 
+    def test_no_formatting_or_tricks_in_the_words(self):
+        for address in ('https://github.com/[COLOR red]x/a', 'https://github.com/a%20b/c', 'https://github.com/' + 'a' * 40 + '/c', 'https://ex[ample.org/', 'https://' + 'a' * 70 + '.org/'):
+            self.assertIsNone(why.proven_site(self.xml('source', address)), address)
+
+    def test_a_strangers_xml_with_declarations_is_refused(self):
+        good = self.xml('source', 'https://example.org/')
+        self.assertIsNone(why.proven_site('<!DOCTYPE a [<!ENTITY b "c">]>' + good))
+        self.assertIsNone(why.proven_site(good + ' ' * why.XML_LIMIT))
+
+    def test_a_failed_download(self):
+        self.assertEqual(why.download_reason(10 ** 10, False), why.NO_NET)
+        self.assertEqual(why.download_reason(1024, False), why.NO_SPACE)
+        self.assertEqual(why.download_reason(10 ** 10, True), why.OTHER)
+
 
 if __name__ == '__main__':
     unittest.main()
