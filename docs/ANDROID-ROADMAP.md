@@ -242,11 +242,12 @@ Retest: next Kodi build, then `pages` and `play` on all three.
 - **The black strip at the top stays** (DEC-AND-007): Android keeps the app out of the camera area (136 to 145 of 2340 pixels), and the owner's iPhone has the same plain strip.
 - **Android 11: the first touch is lost and the phone's buttons stay over the tab bar.** One fault, not two, and not caused by videos as first written: in the pictures the buttons are away on Home and there from the first swipe on (runs 51497732150 and 51502330512). Reading: Android 11 goes back to "show the buttons on a touch". Kodi now asks for "only by a swipe" each time the app comes to the front. Not tested yet.
 
-**Run 51508788945 (Kodi build 51505133513, first-start and channel fixes): `play` passed on 11 and 16, failed on 14; both `portrait` jobs and `pages` on 11 passed.** `pages` on 14 and 16 were not finished when this was written.
+**Run 51508788945 (Kodi build 51505133513, first-start and channel fixes): `play` passed on 11 and 16, failed on 14; the other jobs passed: `pages` on 11, 14 and 16, `portrait` on 11 and 14.**
 
 - **The first start on 11 worked** in all three of its jobs; one run, and the fault did not come every time.
 
 - **Channels open sooner:** first picture 8.4 and 9.4 s after the tap (ABC News Live) and 3.6 and 2.7 s (AWSN) by the app's own clock, on 11 and 16. The run before needed 12 to 19 s by the test's clock, which reads 10.3, 10.5, 5.1 and 3.3 s here. Kodi no longer waits for the channel's type before it starts.
+- **Live scrolls from a channel card and the Leagues page shows its list on 11 and 16 too** (seen in the rig's screenshots). The phone's buttons still lay over the tab bar on 11: its fix came after this build.
 - **ABC News Live shows its picture on 11** (seen in the rig's screenshots). One run; the fault did not come every time.
 - **Crash 4, on 14:** Kodi died 0.13 s after a tap on a channel, while the page redrew itself with new logos. Cause and fix: BOTH-5 in ISSUES.md. The rig's crash report has no function names, so the link rests on the timing, the thread and the reproduction on desktop Kodi.
 
