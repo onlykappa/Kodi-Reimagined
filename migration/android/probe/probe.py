@@ -60,8 +60,11 @@ if sys.argv[1:2] == ['labels']:         # android_rig.labels_during_reload: AND-
         xbmc.log('LABELS reading one from before a reload', xbmc.LOGINFO)
         label.setVisible(True)
         bar.getPercent(), label.isVisible()
-        words = [label.getLabel(), xbmcgui.Window(10151).getControl(30).getLabel()]
-        xbmc.log('LABELS held %r, looked up now %r' % tuple(words), xbmc.LOGINFO)
+        words = [label.getLabel()]
+        xbmc.log('LABELS held %r' % words[0], xbmc.LOGINFO)
+        anew = xbmcgui.Window(10151)        # kept on purpose: Kodi frees a control with its window object, so Window(..).getControl(..).getLabel()
+        words.append(anew.getControl(30).getLabel())        # in one go closes any Kodi, reload or not (AND-11)
+        xbmc.log('LABELS looked up now %r' % words[1], xbmc.LOGINFO)
         held.append(words == ['Anew %d' % number] * 2)
         box.close()
         xbmc.sleep(500)
