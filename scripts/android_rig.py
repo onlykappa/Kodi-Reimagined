@@ -826,6 +826,26 @@ def filling(folder, stop):
     return out
 
 
+def skip_in_ad(folder, stop):
+    """A skip after an ad that brought its own clock. Kodi does the same by itself when the sound runs dry (AND-19): the channel must play on, not
+    race to its end."""
+    builtins('PlayMedia(http://127.0.0.1:8099/ad/channel.m3u8)')
+    try:
+        played(folder, 'ad-skip', 60)       # sixteen seconds or more: the ad began after ten
+        rpc('Player.Seek', {'playerid': video(), 'value': {'seconds': -5}})
+        time.sleep(10)
+        if video() is None:
+            return 'STILL ends the channel'
+        first = seconds_in(video())
+        time.sleep(6)
+        shot(folder, 'ad-skip.png')
+        if video() is None:
+            return 'STILL ends the channel'
+        return True if seconds_in(video()) - first > 2 else 'STILL stands still'
+    finally:
+        stop()
+
+
 def touch_screen(listing):
     """The first display's touch screen in what `getevent -pl` says: its file, and the largest X and Y."""
     for part in listing.split('add device')[1:]:
@@ -1318,6 +1338,13 @@ def playback(folder, result, size, clips):
                 if not alive():
                     raise Died('Kodi died at a pinch')
     try:
+        if result['kodi_library'] != 'official' and 'ad-break' in done:
+            result['skip_in_ad'] = skip_in_ad(folder, stop)
+    except Exception as error:
+        result['skip_in_ad'] = 'failed: %s' % error
+        if not alive():
+            raise Died('Kodi died skipping after an ad')
+    try:
         result['live_hiccup'] = live_hiccup(folder, stop)
     except Exception as error:
         result['live_hiccup'] = {'the test': str(error)}
@@ -1345,7 +1372,12 @@ def playback(folder, result, size, clips):
             time.sleep(seconds)
             shot(folder, 'play-%s-list.png' % name)
             taps, key = [], '%s-%d' % (name, number)
-            ok = attempt(key, lambda: tap_channel(size, card, taps), 75)
+            rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': True})        # what the player does when the sound falls behind (AND-22)
+            try:
+                ok = attempt(key, lambda: tap_channel(size, card, taps), 75)
+            finally:
+                if alive():
+                    rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': False})
             if ok:
                 done[key]['taps'] = len(taps)
             stop()
@@ -1381,6 +1413,8 @@ def playback(folder, result, size, clips):
         if not result['knocks']['still_announces'] or not heard('done'):
             result['failed'].append('Kodi stopped announcing')
         result['failed'] += ['pinch, %s: %s' % (what, went) for what, went in result.get('pinch', {}).items() if went is not True]
+        if result.get('skip_in_ad', True) is not True:
+            result['failed'].append('a skip after an ad: ' + result['skip_in_ad'])
         if isinstance(result.get('filling'), str):
             result['failed'].append('filling the screen: ' + result['filling'])
         if result.get('stayed_sideways'):

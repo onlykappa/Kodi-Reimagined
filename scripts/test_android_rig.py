@@ -549,6 +549,14 @@ class Foundation(unittest.TestCase):
         self.assertEqual([line.split()[-1] for line in script.split('; ') if ' 3 54 ' in line], ['300', '400', '600', '800'])       # the still finger is told once
         self.assertEqual(script.count(' 3 57 -1'), 2)                      # both are lifted
 
+    def test_no_seek_after_an_ad_with_its_own_clock(self):
+        import patch_source
+        new = [after for path, _, after in patch_source.EDITS if path.endswith('DVDDemuxFFmpeg.cpp')]
+        seek = next(after for after in new if 'SeekTime' in after)
+        self.assertLess(seek.index('if (m_clockJumped)'), seek.index('m_lastDts.clear()'))
+        self.assertTrue(any('m_clockJumped = true;' in after for after in new))
+        self.assertTrue(any('m_clockJumped = false;' in after for after in new))        # a new video may seek again
+
     def test_a_pinch_counts_for_every_video(self):
         import patch_source
         new = lambda name: ''.join(after for path, _, after in patch_source.EDITS if path.endswith(name))
