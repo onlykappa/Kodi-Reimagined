@@ -826,6 +826,11 @@ def filling(folder, stop):
     return out
 
 
+def detailed(on):
+    """Kodi's detailed log."""
+    rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': on})
+
+
 def skip_in_ad(folder, stop):
     """A skip after an ad that brought its own clock. Kodi does the same by itself when the sound runs dry (AND-19): the channel must play on, not
     race to its end."""
@@ -1310,7 +1315,11 @@ def playback(folder, result, size, clips):
         expected = b'the clock steps back' if playlist == 'low' else b'Live: new track'
         new, anew = said(expected), said(b'stream change')
         Clips.asked.clear()
+        if playlist == 'low':           # Kodi writes FFmpeg's own lines only into its detailed log
+            detailed(True)
         attempt(name, lambda: builtins('PlayMedia(http://127.0.0.1:8099/ad/%s.m3u8)' % playlist), 60)
+        if playlist == 'low':
+            detailed(False)
         result.setdefault('ad_pieces', {})[name] = [' '.join(piece).strip() for piece in Clips.asked]
         if isinstance(done[name], dict) and said(expected) == new:
             done[name] = 'failed: the ad did not come as it should, so nothing was tested'
@@ -1373,12 +1382,12 @@ def playback(folder, result, size, clips):
             time.sleep(seconds)
             shot(folder, 'play-%s-list.png' % name)
             taps, key = [], '%s-%d' % (name, number)
-            rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': True})        # what the player does when the sound falls behind (AND-22)
+            detailed(True)        # what the player does when the sound falls behind (AND-22)
             try:
                 ok = attempt(key, lambda: tap_channel(size, card, taps), 75)
             finally:
                 if alive():
-                    rpc('Settings.SetSettingValue', {'setting': 'debug.showloginfo', 'value': False})
+                    detailed(False)
             if ok:
                 done[key]['taps'] = len(taps)
             stop()
