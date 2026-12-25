@@ -894,9 +894,14 @@ def pinching(folder, stop):
         builtins('ActivateWindow(videoosd)')
         time.sleep(1.5)         # they hide by themselves after some seconds: a picture of them first, and they must still be there as the fingers land
         shot(folder, 'pinch-controls.png')
-        builtins('ActivateWindow(videoosd)')
-        time.sleep(1)
-        before = in_front()
+        for _ in range(4):      # opening them again while they are up, or just hiding, does not start their time anew (run 51689092343, Android 12)
+            builtins('Dialog.Close(videoosd,true)')
+            time.sleep(1)
+            builtins('ActivateWindow(videoosd)')
+            time.sleep(.7)
+            before = in_front()
+            if before['id'] == 12901:
+                break
         pinch('with the controls', apart, 'zoom')
         if before['id'] != 12901:
             out['with the controls'] = 'STILL not tested: %(label)s %(id)s was in front' % before
