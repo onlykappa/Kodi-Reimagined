@@ -1,16 +1,16 @@
 {
   "framework_release": {
+    "tag": "kodi-airplay-r84",
+    "asset": "KodiAirPlay.framework.zip",
+    "sha256": "PENDING"
+  },
+  "previous": {
     "tag": "kodi-airplay-r83",
     "asset": "KodiAirPlay.framework.zip",
     "sha256": "97de8aa3e59c2648d855164e2d6401de14f61d34e7efe8ba866b6245f83b87f8"
   },
-  "previous": {
-    "tag": "kodi-airplay-r82",
-    "asset": "KodiAirPlay.framework.zip",
-    "sha256": "23393d92dc9cc7552878830d28d17cd423eac3aaa531579b50fb69e6670c675a"
-  },
   "source_commit": "acf5d642616cb023fdec7a7c907e5491123dacd0",
   "verified_run": 50679398704,
   "verified_host_run": 50681797598,
-  "pin_note": "r83 built and pinned (owner request 2026-12-20, build 1371 log): an HDR10 film is offered to every receiver as H.264 SDR (setting airplay_sdr_copy_for_hdr, default on); the video init's boxes and the master text are logged for each send. Release asset digest from the framework run 50679398704 (airplay-ios.yml, acf5d64); host tests green in run 50681797598 (airplay-remux.yml, 277e248, test-only changes after the framework commit). r82 kept as previous; device acceptance pending."
+  "pin_note": "r84 (owner request 2026-12-25, build 1373 logs): a damaged audio packet is dropped instead of failing the whole audio segment (gm_stream.c, logged as skipped_invalid); sha256 pending the framework build. r83 kept as previous."
 }
