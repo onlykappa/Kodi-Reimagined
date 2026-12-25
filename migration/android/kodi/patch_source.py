@@ -490,6 +490,32 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
     # goes on as the track that is playing, as it does when the ads keep the same PIDs. Ads can bring their sound twice (in the picture's playlist
     # too, or as a second track): only one may play on, or the sound falls behind (AWSN, run 51530226562: 3 s after 20 s).
     # Others bring only a new picture and a track of notes (timed ID3), seen on AWSN on 2026-12-24.
+    # When the sound runs dry while pictures wait, Kodi seeks to the present moment. After an ad with its own clock that moment is nowhere in the
+    # stream: everything was read and thrown away until the end, and the channel closed (AND-19, run 51693111141). Told that it cannot seek there, Kodi
+    # fills up again and plays on.
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', """bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
+{
+  bool hitEnd = false;
+
+  if (!m_pInput)
+    return false;
+""", """bool CDVDDemuxFFmpeg::SeekTime(double time, bool backwards, double* startpts)
+{
+  bool hitEnd = false;
+
+  if (!m_pInput)
+    return false;
+
+  if (m_clockJumped)
+  {
+    CLog::Log(LOGINFO, "Live: a seek after an ad is not done, playing on");
+    return false;
+  }
+  m_lastDts.clear();
+"""),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  bool m_streaminfo;', """  std::map<int, int64_t> m_lastDts; // of every playing live track
+  bool m_clockJumped = false; // an ad brought its own clock
+  bool m_streaminfo;"""),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  void CreateStreams(unsigned int program = UINT_MAX);\n', '  void CreateStreams(unsigned int program = UINT_MAX);\n  bool ContinueTracks(AVPacket* pkt);\n  unsigned int TracksInProgram(unsigned int program) const;\n'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.h', '  std::map<int, std::unique_ptr<CDemuxParserFFmpeg>> m_parsers;\n', '  std::map<int, std::unique_ptr<CDemuxParserFFmpeg>> m_parsers;\n  std::map<int, int> m_continues; // a live track that came later -> the playing track it goes on with, -1: not used\n  std::map<int, int> m_sameSound; // tracks that came together for one playing track -> the first of them\n  std::map<int, int> m_feeds; // the first of them -> the one that is used\n  unsigned int m_knownTracks = 0;\n  int m_playingVideo = -1;\n  int m_playingAudio = -1;\n'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '      else\n      {\n        ParsePacket(&m_pkt.pkt);\n', '      else if (!ContinueTracks(&m_pkt.pkt))\n      {\n        bReturnEmpty = true;\n        m_pkt.result = -1;\n        av_packet_unref(&m_pkt.pkt);\n      }\n      else\n      {\n        ParsePacket(&m_pkt.pkt);\n'),
@@ -498,7 +524,7 @@ std::string CSkinInfo::GetSkinPath(const std::string& strFile, RESOLUTION_INFO *
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '        m_pFormatContext->streams[streamIdx]->discard = AVDISCARD_NONE;\n        AddStream(streamIdx);\n', '        m_pFormatContext->streams[streamIdx]->discard = AVDISCARD_NONE;\n        if (m_continues.count(streamIdx) == 0)\n          AddStream(streamIdx);\n'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '        if (GetStream(i) == nullptr)\n          m_pFormatContext->streams[i]->discard = AVDISCARD_ALL;\n', '        if (GetStream(i) == nullptr && m_continues.count(i) == 0)\n          m_pFormatContext->streams[i]->discard = AVDISCARD_ALL;\n'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '    int idx = m_pFormatContext->programs[m_program]->stream_index[i];\n    if (m_pFormatContext->streams[idx]->discard >= AVDISCARD_ALL)\n', '    int idx = m_pFormatContext->programs[m_program]->stream_index[i];\n    if (m_continues.count(idx) != 0 || m_pFormatContext->streams[idx]->discard >= AVDISCARD_ALL)\n'),
-    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '  m_speed = DVD_PLAYSPEED_NORMAL;\n\n  DisposeStreams();\n', '  m_speed = DVD_PLAYSPEED_NORMAL;\n  m_continues.clear();\n  m_sameSound.clear();\n  m_feeds.clear();\n  m_knownTracks = 0;\n  m_playingVideo = m_playingAudio = -1;\n\n  DisposeStreams();\n'),
+    ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', '  m_speed = DVD_PLAYSPEED_NORMAL;\n\n  DisposeStreams();\n', '  m_speed = DVD_PLAYSPEED_NORMAL;\n  m_continues.clear();\n  m_lastDts.clear();\n  m_clockJumped = false;\n  m_sameSound.clear();\n  m_feeds.clear();\n  m_knownTracks = 0;\n  m_playingVideo = m_playingAudio = -1;\n\n  DisposeStreams();\n'),
     ('xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp', 'void CDVDDemuxFFmpeg::ParsePacket(AVPacket* pkt)\n', '''unsigned int CDVDDemuxFFmpeg::TracksInProgram(unsigned int program) const
 {
   const AVProgram* chosen = m_pFormatContext->programs[program];
@@ -561,6 +587,20 @@ bool CDVDDemuxFFmpeg::ContinueTracks(AVPacket* pkt)
         m_feeds.emplace(m_sameSound[same->first], same->first).first->second != same->first)
       return false;
     pkt->stream_index = same->second;
+  }
+
+  if (pkt->dts != AV_NOPTS_VALUE)
+  {
+    const AVRational base = m_pFormatContext->streams[pkt->stream_index]->time_base;
+    const auto last = m_lastDts.find(pkt->stream_index);
+    if (!m_clockJumped && last != m_lastDts.end() &&
+        std::abs((pkt->dts - last->second) * av_q2d(base)) > 10.0)
+    {
+      m_clockJumped = true;
+      CLog::Log(LOGINFO, "Live: track {} jumps {:.1f} s, no seeking from here on", pkt->stream_index,
+                (pkt->dts - last->second) * av_q2d(base));
+    }
+    m_lastDts[pkt->stream_index] = pkt->dts;
   }
 
   const AVMediaType type = m_pFormatContext->streams[pkt->stream_index]->codecpar->codec_type;
