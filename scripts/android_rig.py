@@ -1304,15 +1304,16 @@ def playback(folder, result, size, clips):
             shot(folder, 'play-back.png')
             result['back_in_video'] = {'window': rpc('GUI.GetProperties', {'properties': ['currentwindow']})['currentwindow'], 'still_playing': video() is not None}
         stop()
-    for name, playlist in (('ad-break', 'channel'), ('ad-two-sounds', 'two'), ('ad-notes', 'notes')):       # ten seconds of show, then an ad as new tracks: it must play on
+    for name, playlist in (('ad-break', 'channel'), ('ad-two-sounds', 'two'), ('ad-notes', 'notes'), ('ad-low-clock', 'low')):       # ten seconds of show, then an ad as new tracks: it must play on
         if not (Path(clips) / 'ad' / (playlist + '.m3u8')).is_file():
             continue
-        new, anew = said(b'Live: new track'), said(b'stream change')
+        expected = b'the clock steps back' if playlist == 'low' else b'Live: new track'
+        new, anew = said(expected), said(b'stream change')
         Clips.asked.clear()
         attempt(name, lambda: builtins('PlayMedia(http://127.0.0.1:8099/ad/%s.m3u8)' % playlist), 60)
         result.setdefault('ad_pieces', {})[name] = [' '.join(piece).strip() for piece in Clips.asked]
-        if isinstance(done[name], dict) and said(b'Live: new track') == new:
-            done[name] = 'failed: the ad did not come as new tracks, so nothing was tested'
+        if isinstance(done[name], dict) and said(expected) == new:
+            done[name] = 'failed: the ad did not come as it should, so nothing was tested'
         elif isinstance(done[name], dict) and said(b'stream change') > anew:
             done[name] = 'failed: Kodi opened the channel anew at the ad: %s' % done[name]
         stop()

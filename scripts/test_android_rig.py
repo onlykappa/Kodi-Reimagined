@@ -549,6 +549,14 @@ class Foundation(unittest.TestCase):
         self.assertEqual([line.split()[-1] for line in script.split('; ') if ' 3 54 ' in line], ['300', '400', '600', '800'])       # the still finger is told once
         self.assertEqual(script.count(' 3 57 -1'), 2)                      # both are lifted
 
+    def test_ffmpeg_change_is_built_and_kept(self):
+        import patch_ffmpeg
+        with self.assertRaises(SystemExit):
+            patch_ffmpeg.patched('another FFmpeg')
+        build = (rig.ROOT / 'migration/android/kodi/build-kodi-android.sh').read_text()
+        self.assertIn('patch_ffmpeg.py $(PLATFORM)/libavformat/hls.c'.replace('$', '\\$'), build)
+        self.assertIn('FFmpeg was built without our change', build)
+
     def test_no_seek_after_an_ad_with_its_own_clock(self):
         import patch_source
         new = [after for path, _, after in patch_source.EDITS if path.endswith('DVDDemuxFFmpeg.cpp')]

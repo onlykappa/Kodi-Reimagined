@@ -142,17 +142,21 @@ jobs:
           head -c 60 /dev/zero | tr '\0' x > note.bin
           part notes 60 negate 880 5000 512 4200 '-f data -i note.bin -map 0:v -map 2 -c:d copy'
           part tone 60 null 880 5000 256 4096 '-map 1:a'
+          # an ad whose clock is lower, with sound and picture in their own playlists (Pluto's sports channels, AND-23)
+          part lowpicture 60 negate 880 10 256 4096 '-map 0:v'
+          part lowsound 60 null 880 10 256 4096 '-map 1:a'
           python3 - <<'EOF'
           from pathlib import Path
           lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:3', '#EXT-X-MEDIA-SEQUENCE:0']
-          for playlist, show, ad in (('channel', 'show', 'ad'), ('picture', 'picture', 'ad'), ('sound', 'sound', 'ad'), ('picture2', 'picture', 'notes'), ('sound2', 'sound', 'tone')):
+          for playlist, show, ad in (('channel', 'show', 'ad'), ('picture', 'picture', 'ad'), ('sound', 'sound', 'ad'), ('picture2', 'picture', 'notes'), ('sound2', 'sound', 'tone'),
+                                     ('picture3', 'picture', 'lowpicture'), ('sound3', 'sound', 'lowsound')):
               out = list(lines)
               for name in (show, ad):
                   for path in sorted(Path('clips/ad').glob(name + '[0-9]*.ts')):
                       out += ['#EXTINF:2.0,', path.name]
                   out += ['#EXT-X-DISCONTINUITY'] if name == show else ['#EXT-X-ENDLIST', '']
               Path('clips/ad/%s.m3u8' % playlist).write_text('\n'.join(out))
-          for name, end in (('two', ''), ('notes', '2')):
+          for name, end in (('two', ''), ('notes', '2'), ('low', '3')):
               Path('clips/ad/%s.m3u8' % name).write_text('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="Sound",DEFAULT=YES,URI="sound%s.m3u8"\n'
                                                          '#EXT-X-STREAM-INF:BANDWIDTH=4000000,AUDIO="sound"\npicture%s.m3u8\n' % (end, end))
           EOF
