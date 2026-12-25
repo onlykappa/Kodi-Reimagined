@@ -749,7 +749,9 @@ class QuietPlayOnTV(unittest.TestCase):
   self.assertTrue(controller.QUIET_PROGRESS);self.assertFalse(controller.DIRECT_AIRPLAY)   # owner: Media Assistant stays for now
   src=(BOOT/'cast.py').read_text()
   self.assertIn("if QUIET_PROGRESS and hasattr(lib,'kodi_airplay_open'):lib.kodi_airplay_open()",src)
-  self.assertLess(src.index("lib.kodi_airplay_play(source.encode('utf-8')"),src.index("lib.kodi_airplay_open()"))
+  self.assertEqual(src.count("lib.kodi_airplay_open()"),1)
+  self.assertLess(src.index("lib.kodi_airplay_open()"),src.index("cast_cache.wait_for_cushion("))      # build 1379: not after the 20 s cushion wait
+  self.assertLess(src.index("lib.kodi_airplay_open()"),src.index("lib.kodi_airplay_play(source.encode('utf-8')"))
   self.assertIn("if DIRECT_AIRPLAY and extra:",src)
   self.assertIn("if not DIRECT_AIRPLAY and hasattr(lib,'kodi_airplay_serve_copy')",src)
   ui=controller.FlowUI.__new__(controller.FlowUI);ui.win=None;ui.box=None

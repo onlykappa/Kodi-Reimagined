@@ -597,6 +597,10 @@ def _send_airplay(xbmc,dialog,player,library,url,title,playing,lib=None,source_o
   ui.stage(phase)
   diagnostics.event(lambda message:xbmc.log(message,xbmc.LOGINFO),'airplay','phase',phase=phase)
  try:
+  # ISSUE-251: Apple's AirPlay list at once, while the stream is made (the TV starts when it is ready). The framework opens the list again when the stream is ready only if no AirPlay
+  # device was chosen. Owner logs 2026-12-24 (build 1379, a slow Drive film): the list opened only after the 20 s cushion wait below, the card said "connecting" with nothing to do, and
+  # the person pressed Stop, which cancels. So the list opens here, before the wait: kodi_airplay_open only presents Apple's picker and needs no stream.
+  if QUIET_PROGRESS and hasattr(lib,'kodi_airplay_open'):lib.kodi_airplay_open()
   # owner log f93a3233 (build 657): the TV started after one segment and starved at 40 s. A Drive file is filled from where Kodi is and the start waits
   # (at most cast_cache.CUSHION_LIMIT seconds) until about 25 s of it are on the phone; any problem starts the TV at once, as before.
   try:
@@ -619,9 +623,6 @@ def _send_airplay(xbmc,dialog,player,library,url,title,playing,lib=None,source_o
    except Exception:lib.kodi_airplay_sdr_for_hdr(1)
   airplay.remember_play(home,source,title)   # so a stalled cast can be started again from where the TV was (airplay_recover.py)
   lib.kodi_airplay_play(source.encode('utf-8'),(title or '').encode('utf-8'))
-  # ISSUE-251: Apple's AirPlay list at once, while the stream is made (the TV starts when it is ready). The framework
-  # opens the list again when the stream is ready only if no AirPlay device was chosen.
-  if QUIET_PROGRESS and hasattr(lib,'kodi_airplay_open'):lib.kodi_airplay_open()
   def tick(group,seconds,phase):
    if QUIET_PROGRESS and _BANNER[0]:_BANNER[0].progress(group,seconds,phase)
   outcome=cast.airplay_outcome(lib.kodi_airplay_state,wait,60 if converting else 25,network=network,stage=stage,startup_limit=budget,tick=tick)
