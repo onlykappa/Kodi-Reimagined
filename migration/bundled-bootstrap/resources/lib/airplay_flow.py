@@ -69,7 +69,8 @@ def busy_words(model):
 
 STREAM_SIGNS = ('-19601', 'could not open the stream', 'position_slip')
 CONNECTION_SIGNS = ('-1004', '-1009', '-1001', 'could not connect to the server', 'the internet connection appears to be offline',
-                    'timed out', 'receiver closed', 'connection reset', 'network connection was lost', 'went to sleep')
+                    'timed out', 'receiver closed', 'connection reset', 'network connection was lost', 'went to sleep',
+                    'no usable wi-fi', 'needs wi-fi', 'not on wi-fi')   # build 1373 log: the phone had no Wi-Fi address for 5 s and the card offered another version
 
 
 def failure_kind(lines, net=None, outcome=''):

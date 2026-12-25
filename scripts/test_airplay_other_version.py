@@ -26,6 +26,9 @@ class Kind(unittest.TestCase):
  def test_a_lost_connection_is_the_connection(self):
   for line in ('Code=-1004 Could not connect to the server','Code=-1009 offline','Code=-1001 timed out','The network connection was lost'):
    self.assertEqual(flow.failure_kind([line])[0],'connection',line)
+ def test_no_wifi_on_the_phone_is_the_connection_not_the_version(self):
+  # Build 1373 log, 2026-12-24: "network: no usable Wi-Fi en0 IPv4 (looked for 5 s)" then "AirPlay needs Wi-Fi": a different version cannot help.
+  self.assertEqual(flow.failure_kind(['network: no usable Wi-Fi en0 IPv4 (looked for 5 s)','start result -1: AirPlay needs Wi-Fi: the TV fetches the video'])[0],'connection')
  def test_the_streams_signs_win_over_the_connections(self):
   self.assertEqual(flow.failure_kind(['timed out','error -19601'])[0],'stream')
 
