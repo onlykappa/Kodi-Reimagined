@@ -891,6 +891,7 @@ def pinching(folder, stop):
         played(folder, 'pinch-next', 60)
         out['next video'] = mode() == 'zoom' or 'STILL ' + mode()
         pinch('together shows all', together, 'normal')
+        rpc('Player.Seek', {'playerid': video(), 'value': {'percentage': 0}})      # a slow emulator needs most of the clip's 90 s for what follows
         builtins('ActivateWindow(videoosd)')
         time.sleep(1.5)         # they hide by themselves after some seconds: a picture of them first, and they must still be there as the fingers land
         shot(folder, 'pinch-controls.png')
