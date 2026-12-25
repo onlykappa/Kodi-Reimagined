@@ -17,10 +17,13 @@ SRC=$WORK/xbmc; DEPS=$WORK/depends; BUILD=$WORK/build
 JOBS=$(getconf _NPROCESSORS_ONLN)
 [ -d "$SRC/.git" ] || git clone --quiet --depth 1 --branch 21.3-Omega https://github.com/xbmc/xbmc.git "$SRC"
 test "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" || { echo "Kodi's tag moved"; exit 1; }
-git -C "$SRC" checkout --quiet -- xbmc
+git -C "$SRC" checkout --quiet -- xbmc tools/depends/target/ffmpeg
 git -C "$SRC" clean -fdq xbmc
 python3 -B "$HERE/patch_source.py" "$SRC" "$PATCH"
 python3 -B "$BASE/scripts/test_seek_release.py" --source-tree "$SRC"
+# FFmpeg's own build unpacks its source anew: our change follows right after
+sed -i "s#^\tcd \$(PLATFORM); cp ../CMakeLists.txt ./\$#&\n\tpython3 -B $HERE/patch_ffmpeg.py \$(PLATFORM)/libavformat/hls.c#" "$SRC/tools/depends/target/ffmpeg/Makefile"
+grep -q patch_ffmpeg.py "$SRC/tools/depends/target/ffmpeg/Makefile"
 cd "$SRC/tools/depends"
 ./bootstrap > "$WORK/bootstrap.log" 2>&1 || { tail -30 "$WORK/bootstrap.log"; exit 1; }
 ./configure --host=$HOST --disable-debug --with-sdk-path="$SDK" --with-ndk-path="$NDK" --with-tarballs="$WORK/tarballs" --prefix="$DEPS" > "$WORK/configure.log" 2>&1 || { tail -50 "$WORK/configure.log"; exit 1; }
@@ -31,7 +34,14 @@ if [ ! -f "$DEPS/.depends-built" ]; then
     make -j1 > "$WORK/depends-j1.log" 2>&1 || { tail -120 "$WORK/depends-j1.log"; exit 1; }
   fi
   touch "$DEPS/.depends-built"
+  cp "$HERE/patch_ffmpeg.py" "$DEPS/.ffmpeg-change"
+elif ! cmp -s "$HERE/patch_ffmpeg.py" "$DEPS/.ffmpeg-change"; then
+  # The stored libraries hold FFmpeg without this change: build that one again.
+  make -C target/ffmpeg distclean > /dev/null
+  make -C target/ffmpeg -j"$JOBS" > "$WORK/ffmpeg.log" 2>&1 || { tail -60 "$WORK/ffmpeg.log"; exit 1; }
+  cp "$HERE/patch_ffmpeg.py" "$DEPS/.ffmpeg-change"
 fi
+grep -q "the clock steps back" "$(find "$DEPS" -name libavformat.a | head -1)" || { echo "FFmpeg was built without our change"; exit 1; }
 make -C "$SRC/tools/depends/target/cmakebuildsys" BUILD_DIR="$BUILD" > "$WORK/cmake.log" 2>&1 || { tail -80 "$WORK/cmake.log"; exit 1; }
 # -k: every file that does not compile is named in one run
 if ! make -k -C "$BUILD" -j"$JOBS" kodi > "$WORK/kodi.log" 2>&1; then

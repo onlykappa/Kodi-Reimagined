@@ -589,7 +589,8 @@ bool CDVDDemuxFFmpeg::ContinueTracks(AVPacket* pkt)
     pkt->stream_index = same->second;
   }
 
-  if (pkt->dts != AV_NOPTS_VALUE)
+  if (pkt->dts != AV_NOPTS_VALUE &&
+      m_pFormatContext->streams[pkt->stream_index]->codecpar->codec_type != AVMEDIA_TYPE_DATA)
   {
     const AVRational base = m_pFormatContext->streams[pkt->stream_index]->time_base;
     const auto last = m_lastDts.find(pkt->stream_index);

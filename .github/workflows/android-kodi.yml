@@ -45,7 +45,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/kodi/depends
-          key: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1
+          key: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1-${{ hashFiles('migration/android/kodi/patch_ffmpeg.py') }}
+          restore-keys: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1
       - uses: actions/cache/restore@v4
         with:
           path: ccache
@@ -55,12 +56,12 @@ jobs:
         run: bash migration/android/kodi/build-kodi-android.sh "$RUNNER_TEMP/kodi" "$RUNNER_TEMP/out" ${{ matrix.abi }} base "$ANDROID_HOME" "$ANDROID_HOME/ndk/$NDK"
       - id: built
         if: always()
-        run: test -f "$RUNNER_TEMP/kodi/depends/.depends-built" && echo "ok=true" >> "$GITHUB_OUTPUT" || true
+        run: test -f "$RUNNER_TEMP/kodi/depends/.ffmpeg-change" && echo "ok=true" >> "$GITHUB_OUTPUT" || true
       - if: always() && steps.depends.outputs.cache-hit != 'true' && steps.built.outputs.ok == 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/kodi/depends
-          key: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1
+          key: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1-${{ hashFiles('migration/android/kodi/patch_ffmpeg.py') }}
       - if: always()
         uses: actions/cache/save@v4
         with:
