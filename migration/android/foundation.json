@@ -25,5 +25,5 @@
       "x86": {"path": "x86/kodi-21.3-Omega-x86.apk", "sha256": "cf53a43522743f937ec0644991c625da0796d5705fb2081bd005430927fe7755"}
     }
   },
-  "status": "rig foundation only; no customized Android package exists"
+  "status": "private test apps only (DEC-AND-009); nothing released"
 }

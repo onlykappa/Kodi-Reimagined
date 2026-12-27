@@ -31,7 +31,7 @@ The `windows-N` and `build-N` tags stay because the apps' updaters read them. Re
 2. **Known Windows issues** (below), starting with Escape from Search and the slow first screens.
 3. **P2P on iPhone.**
 4. **New sign-in screens** that show P2P and "no account needed" on Windows.
-5. **Android** (started 2026-12-23): the iPhone portrait pages on Android, from Version 1.1. Only an emulator rig exists so far, no app. Plan: [docs/ANDROID-ROADMAP.md](docs/ANDROID-ROADMAP.md).
+5. **Android** (started 2026-12-23): the iPhone portrait pages on Android, from Version 1.1. Private test apps run on the owner's phone; nothing is released. Review handoff: [docs/ANDROID-HANDOFF.md](docs/ANDROID-HANDOFF.md). Plan: [docs/ANDROID-ROADMAP.md](docs/ANDROID-ROADMAP.md).
 6. **Platforms coming next:** Fire TV, Apple TV, Google TV and Miracast (in development or coming soon).
 
 ## Known issues

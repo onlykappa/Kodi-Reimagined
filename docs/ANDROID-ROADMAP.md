@@ -6,7 +6,7 @@
 
 **Order of work (owner, 2026-12-23, DEC-AND-002):** debrid streaming and downloading, Live TV and Sports work first. P2P is separate, later development and shows as "in development" until then.
 
-**Evidence so far: the Android emulator rig only.** Nothing has run on a real Android phone, and no customized APK exists. Never merge, release or publish an Android build without the owner's explicit approval (AGENTS.md).
+**Evidence so far (2026-12-27):** the emulator rig, and Test build 5 on the owner's Android 12 phone. What came after that build has passed in the rig only. Overview for a reviewer: [ANDROID-HANDOFF.md](ANDROID-HANDOFF.md). Never merge, release or publish an Android build without the owner's explicit approval (AGENTS.md).
 
 ## Where we are
 
@@ -161,7 +161,7 @@ Not compared yet: the approved boards side by side, and the quality picker (boar
 
 **Evidence: rig, then one test phone.**
 
-- **Status (2026-12-24):** script and private workflow written. No app made yet.
+- **Status (2026-12-27):** Test build 5 runs on the owner's phone; its faults are AND-12 to AND-17 in [ISSUES.md](ISSUES.md). The next test app waits for the owner's yes.
 - **Build.** `scripts/android_package.py` takes the pinned official APK and:
   - applies the portrait manifest change;
   - adds the payload (A1) so Kodi installs it on first start;
@@ -360,5 +360,8 @@ From the previous session's look at the source:
 
 ## Next
 
-1. A1: Android 14 pages, then the side-by-side with the approved boards.
-2. A2: the 5 % stretch and the top band, then Android's Back on every page before the arrows go.
+1. The next private test app, after the owner's yes: back arrows, pinch, keyboard, show page, both ad fixes.
+2. AND-24, the pause of 5 s on live channels.
+3. Google Drive on the phone, once both secrets are in the private builds repository (AND-15).
+4. Version 1.2's shared code, if the owner wants it. Its new pages have no phone designs.
+5. The side-by-side with the approved boards (A1).

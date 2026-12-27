@@ -1,5 +1,9 @@
 # Persistent progress
 
+## Android phone app, 2026-12-27 (branch claude/focused-ride-x70jgj)
+
+Test build 5 (private) runs on the owner's Android 12 phone. Later work has passed in the rig only: run 51711202929, all 11 jobs, Android 11, 12, 14 and 16. Everything done, open and not approved: [ANDROID-HANDOFF.md](ANDROID-HANDOFF.md).
+
 ## Android foundation and rig, 2026-12-23 (branch claude/focused-ride-x70jgj, from claude/quirky-gates-ej8dnk; emulator rig only, nothing on a phone, no customized APK)
 
 Plan: [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md). Rig guide: [ANDROID-RIG.md](ANDROID-RIG.md). Decision: DEC-AND-001 (iPhone portrait pages, base Version 1.1 `0f9c46fe`).
