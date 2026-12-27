@@ -1,6 +1,7 @@
 """Owner-approved build-442 sheets on the backend's data (docs/design/build442-mockups.html N2 and Q2,
 docs/design/unified-status-mockups.html board B): ISSUE-318 Build Season chips, ISSUE-319 notification timeline,
 ISSUE-320 the copy sheet. Host checks of the models and the generated XML; the desktop rig and the phone are separate."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,types,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

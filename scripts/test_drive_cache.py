@@ -1,5 +1,6 @@
 """The playback cache (owner, 2026-11-20: instant seeking for Drive videos, cleaned up when the video is exited): blocks on the phone's temporary
 folder, a Wi-Fi-only background filler, wipe on stop."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os,sys,tempfile,time,unittest,urllib.request
 from pathlib import Path
 sys.dont_write_bytecode=True

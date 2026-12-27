@@ -1,6 +1,7 @@
 """Exercise pinned upstream refresh/resume code with mocked Kodi and synthetic state.
 Requires the verified private upstream source cache; makes no network requests.
 """
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import argparse,hashlib,json,sys,unittest
 from pathlib import Path
 from unittest import mock

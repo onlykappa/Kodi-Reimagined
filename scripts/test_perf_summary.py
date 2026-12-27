@@ -1,4 +1,5 @@
 """Roadmap 3.5: one performance line a minute: list runs, opens, Drive proxy requests and seeks."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path

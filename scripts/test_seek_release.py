@@ -3,6 +3,7 @@
 Default: fetch three files from the pinned Kodi commit and apply the slider patch.
 --source-tree: use the already-patched native build tree (no network).
 """
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import argparse,json,shutil,subprocess,tempfile,urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

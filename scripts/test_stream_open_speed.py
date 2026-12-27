@@ -1,5 +1,6 @@
 """Stream open speed (owner log 2026-12-14, two Black Clover Continue opens and a Punisher open): the cache hand-over decides by how long the first block took,
 the blocks Kodi really read are kept for the next Continue, the opening card names the title after the quality is chosen, and a failed warm-up says why."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import os
 import sys
@@ -47,7 +48,7 @@ class FirstBlockMemory(unittest.TestCase):
         home = Home()
         rm.note_first_block(home, LINK, 2.3)
         asked = []
-        with mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, '_endpoint', lambda h: asked.append('endpoint') or 'http://127.0.0.1:9'), \
+        with mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, 'DIRECT_ONLY', False), mock.patch.object(rm, '_endpoint', lambda h: asked.append('endpoint') or 'http://127.0.0.1:9'), \
                 mock.patch.object(rm, '_kept', lambda s: False), mock.patch.object(rm, '_direct', lambda s, h, proven=False: s + '#direct'):
             self.assertEqual(rm.for_kodi(LINK, home, bare=True), LINK + '#direct')
         self.assertEqual(asked, ['endpoint'])   # the cache service was looked up, then not asked to open the link

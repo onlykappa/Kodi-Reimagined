@@ -1,4 +1,5 @@
 """ISSUE-750: the Live page opened slowly (a guide read twice per opening, provider guides fetched before the first draw) and a Samsung channel name came out as '..." ,Name'."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import gzip, os, sys, tempfile, time, unittest
 from pathlib import Path
 sys.dont_write_bytecode = True

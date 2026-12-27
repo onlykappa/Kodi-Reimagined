@@ -1,5 +1,6 @@
 """Runs the Favourites import flow, the Favourites page and the bell sheet end to end against fake Kodi modules (no rig here).
 Covers what the pure tests cannot: the screens' sequence, what each tap does, and that nothing raises."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import json
 import sys

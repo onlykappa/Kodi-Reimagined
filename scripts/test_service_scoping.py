@@ -1,6 +1,7 @@
 """Build 232 (owner log eabc204b): `import airplay` inside drive_uploads made `airplay` local to the whole function, so
 its earlier use raised UnboundLocalError and the upload and AllDebrid copy thread never ran. No function in the
 service may import a name it also uses before that import."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,unittest
 from pathlib import Path
 

@@ -4,6 +4,7 @@ iPhone 7 fresh install, build 925 (owner log, 2026-12-02): service.py showed the
 watcher and the set-up that gives TMDb Helper its source routes, so on a fresh install none of them ran (19 minutes, no start-up stage in the log): Sports found no sources, a searched show's
 download opened only TMDb Helper. The same log showed 244 skin reloads: the patched Fuse Home schedules ReloadSkin() on every load while Home.FirstRun is unset unless KodiIOS.Activating is set,
 and the lock was only set after the page. This test pins the order in the source."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re
 import sys
 import unittest
@@ -69,7 +70,7 @@ class Order(unittest.TestCase):
         self.assertLess(at("trakt_rows.sync(profile,setup_state.trakt_state"), at('generate(skin,xbmc.getSkinDir'))
 
     def test_an_interrupted_set_up_is_retried_once_without_a_dialog(self):
-        self.assertLess(at("result=='IN PROGRESS'"), at("choice_sheet.choose({'heading':'Kodi iOS Reimagined'"))
+        self.assertLess(at("result=='IN PROGRESS'"), at("choice_sheet.choose({'heading':t('Kodi iOS Reimagined')"))
         self.assertIn('retry_initialization(profile,api);continue', RUN)
 
     def test_the_log_says_what_the_first_open_is_doing(self):

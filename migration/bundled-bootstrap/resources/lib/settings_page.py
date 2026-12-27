@@ -8,7 +8,11 @@ of Fuse's landscape Settings window shrunk into the middle of the screen, plus t
 
 Leaf pages (Kodi's own categories, add-on settings) still open their windows. portrait.py passes its helpers in `p`.
 """
+import os, sys   # this file is also loaded straight from disk (another add-on, the page builders)
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import os,importlib.util as _iu
+from reimagined_words import t
 _spec=_iu.spec_from_file_location('accounts',os.path.join(os.path.dirname(os.path.abspath(__file__)),'accounts.py'))
 accounts=_iu.module_from_spec(_spec);_spec.loader.exec_module(accounts)
 
@@ -21,6 +25,7 @@ PAGE='Window(%s).Property(Settings.Page)'%WINDOW
 ON_ROOT='String.IsEmpty(%s)'%PAGE
 ON_CUSTOM='String.IsEqual(%s,custom)'%PAGE
 ON_LIBRARY='String.IsEqual(%s,library)'%PAGE
+ON_REIMAGINED='String.IsEqual(%s,reimagined)'%PAGE
 ON_BADGES='String.IsEqual(%s,badges)'%PAGE
 ON_OSD='String.IsEqual(%s,osd)'%PAGE
 ON_TABS='String.IsEqual(%s,tabs)'%PAGE
@@ -29,7 +34,7 @@ ON_VIEWS='String.IsEqual(%s,views)'%PAGE
 ON_STREAM='String.IsEqual(%s,streaming)'%PAGE
 # Customisation's own pages: (page, condition, first row, the Customisation row it came from, title).
 SUBPAGES=(('badges',ON_BADGES,9501,9414,'Poster Badges'),('osd',ON_OSD,9531,9411,'Video Controls'),('tabs',ON_TABS,9551,9401,'Tabs'),
-          ('info',ON_INFO,9561,9412,'Info Page'),('views',ON_VIEWS,9581,9413,'View Types'),('streaming',ON_STREAM,9601,9119,'Streaming'))   # owner 2026-12-13: Streaming is its own row on the Settings home (9119), not in Customisation
+          ('info',ON_INFO,9561,9412,'Info Page'),('views',ON_VIEWS,9581,9413,'View Types'),('streaming',ON_STREAM,9601,9119,'Streaming'))   # Streaming is on the Reimagined settings card (9119), not in Customisation (owner 2026-12-13); Back goes to the Settings home
 ON_SUBPAGE=' | '.join('[%s]'%c for _,c,_,_,_ in SUBPAGES)
 ON_CUSTOMSUB=' | '.join('[%s]'%c for n,c,_,_,_ in SUBPAGES if n!='streaming')   # the pages that go back to Customisation
 HOME_SUBPAGES=('streaming',)                                              # the pages that go back to the Settings home
@@ -64,42 +69,25 @@ def textures(p):
 def R(id,text,actions,glyph='',tint=SILVER,value='',badge=''):return (id,text,actions,glyph,tint,value,badge)
 CUSTOM_PAGE='SetProperty(Settings.Page,custom,%s)\x00SetFocus(9401)\x00RunScript(service.kodi.ios.bootstrap,customise_counts)\x00RunScript(service.kodi.ios.bootstrap,tabs_sync)'%WINDOW   # tabs_sync: the Live row's playlist name and the bar's tab count
 LIBRARY_PAGE='SetProperty(Settings.Page,library,%s)\x00SetFocus(9453)'%WINDOW
-STREAM_HOME='SetProperty(Settings.Page,streaming,%s)\x00SetFocus(9601)'%WINDOW   # same as subpage('streaming'), defined before ROOT
 LIBRARY_SCAN='RunScript(service.kodi.ios.bootstrap,library_scan)'
 LIBRARY_STATUS='RunScript(service.kodi.ios.bootstrap,library_status)'
 LIBRARY_REFRESH='RunPlugin(plugin://plugin.video.kodi.ios.watch/?action=library_refresh&all=1)'
+REIMAGINED_PAGE='SetProperty(Settings.Page,reimagined,%s)\x00SetFocus(9701)\x00RunScript(service.kodi.ios.bootstrap,reimagined_values)'%WINDOW
+# Settings home (Version 1.1, owner-approved board reimagined-settings-mockups.html, Option A): the Reimagined settings card where the Tools and help rows were, then Kodi's own pages.
+# Everything else moved onto the Reimagined settings page (reimagined_settings.GROUPS); nothing was dropped (reimagined_settings.MOVES).
 ROOT=[
+ [R(9119,'Reimagined settings',REIMAGINED_PAGE,'wand-magic-sparkles.png',PURPLE,'',badge=('NEW',BLUE))],
  [R(9111,'Skin','RunScript(service.kodi.ios.bootstrap,skin_settings_page)','paintbrush.png',PURPLE),
   R(9112,'Interface','RunScript(service.kodi.ios.bootstrap,section_page,interface)','palette.png',BLUE),
   R(9113,'Customisation',CUSTOM_PAGE,'sliders.png','FFD1D1D6'),
   R(9114,'Player','RunScript(service.kodi.ios.bootstrap,section_page,player)','circle-play.png',GREEN),
-  R(9119,'Streaming',STREAM_HOME,'film.png',TEAL),
   R(9115,'Media','RunScript(service.kodi.ios.bootstrap,section_page,media)','film.png',ORANGE),
-  R(9118,'Providers','RunScript(service.kodi.ios.bootstrap,providers_page)','tower-broadcast.png',TEAL),
-  R(9116,'Library',LIBRARY_PAGE,'folder.png',BLUE),
-  # Settings › AI Upscale (ai-upscale-settings-mockups.html board A, DEC-042): right under Library, a purple wand.
-  R(9117,'AI Upscale','RunScript(service.kodi.ios.bootstrap,upscale_settings)','wand-magic-sparkles.png',PURPLE,
-    '$INFO[Window(Home).Property(KodiIOS.UpscaleSummary)]')],
- # What the profile button's More menu held (round 5: the gear in the header opens Settings instead).
- [R(9171,'Google Drive','RunScript(service.kodi.ios.bootstrap,drive_accounts_page)','cloud.png',BLUE),
-  R(9172,'Favourites','RunScript(service.kodi.ios.bootstrap,favourites_manager)','star.png',ORANGE),
-  # Settings > Notifications (owner, 2026-11-29: "I'm not seeing a notifications tab"): asks iOS for permission if needed and sends a test notification; the value is what iOS answered.
-  R(9175,'Notifications','RunScript(service.kodi.ios.bootstrap,notify_test)','bell.png',RED,'$INFO[Window(Home).Property(KodiIOS.NotifyStatus)]'),
-  R(9173,'Check for updates','RunScript(service.kodi.ios.bootstrap,check_updates)','cloud-arrow-down.png',GREEN),
-  R(9176,'How it works','RunScript(service.kodi.ios.bootstrap,how_it_works_page)','circle-info.png',SILVER),
-  R(9174,'iPhone navigation / recovery','RunScript(service.kodi.ios.bootstrap,navigation_menu)','life-ring.png',RED)],
- # PVR & Live TV and Games are gone (owner, 2026-11-12): the app ships without the PVR clients and game cores
- # (build_customized_ipa.prune_unused_addons), so those pages had nothing to set.
- [R(9131,'System','RunScript(service.kodi.ios.bootstrap,section_page,system)','gear.png',SILVER),
+  R(9131,'System','RunScript(service.kodi.ios.bootstrap,section_page,system)','gear.png',SILVER),
   R(9132,'Services','RunScript(service.kodi.ios.bootstrap,section_page,services)','sitemap.png',TEAL),
-  R(9133,'Profiles','RunScript(service.kodi.ios.bootstrap,profiles_page)','user.png',BLUE)],
- [R(9141,'Add-ons','ActivateWindow(addonbrowser)','puzzle-piece.png',ORANGE,badge=UPDATES),
-  R(9142,'File Manager','ActivateWindow(filemanager)','folder.png',TEAL),
-  R(9143,'Event Log','ActivateWindow(eventlog)','list.png',SILVER),
-  R(9145,'Export diagnostic log','RunScript(service.kodi.ios.bootstrap,export_logs)','list.png',BLUE),
-  R(9144,'Activity','Addon.OpenSettings(service.kodi.ios.bootstrap)','bars-progress.png',BLUE)],
- [R(9151,'Information','ActivateWindow(systeminfo)','circle-info.png',SILVER)],
+  R(9133,'Profiles','RunScript(service.kodi.ios.bootstrap,profiles_page)','user.png',BLUE),
+  R(9141,'Add-ons','ActivateWindow(addonbrowser)','puzzle-piece.png',ORANGE,badge=UPDATES)],
 ]
+ROOT_HEADINGS={1:'Kodi'}      # the heading over a ROOT group
 # Fuse's Customisation list (1080i/Settings.xml), same actions.
 def fuse_dialog(items,title):
  return 'SetProperty(CustomDialogSettingsItems,%s,Home)\x00SetProperty(CustomDialogSettingsTitle,%s,Home)\x00ActivateWindow(1118)'%(items,title)
@@ -107,6 +95,14 @@ def subpage(name):
  first=[f for n,_,f,_,_ in SUBPAGES if n==name][0]
  return 'SetProperty(Settings.Page,%s,%s)\x00SetFocus(%d)'%(name,WINDOW,first)+('\x00SetFocus(%d)'%(first+40) if name=='tabs' else '')   # the Tabs page has a variant without Live, whose ids sit 40 higher
 BADGES_PAGE,OSD_PAGE,TABS_PAGE,INFO_PAGE,VIEWS_PAGE,STREAM_PAGE=(subpage(n) for n in ('badges','osd','tabs','info','views','streaming'))
+# The phone's action of each Reimagined settings row (key: reimagined_settings.ITEMS), and the id of its row on the page.
+BOOT='RunScript(service.kodi.ios.bootstrap,%s)'
+REIMAGINED_ACTION={
+ 'debrid':BOOT%'debrid_choose_page','streaming':STREAM_PAGE, 'providers':BOOT%'providers_page','upscale':BOOT%'upscale_settings','library_status':LIBRARY_STATUS,
+ 'where':BOOT%'download_route_page','drive':BOOT%'drive_accounts_page','premiumize':BOOT%'reimagined_values,premiumize','library':LIBRARY_PAGE,
+ 'favourites':BOOT%'favourites_manager','notifications':BOOT%'notify_test','updates':BOOT%'check_updates','how':BOOT%'how_it_works_page',
+ 'export':BOOT%'export_logs','files':'ActivateWindow(filemanager)','events':'ActivateWindow(eventlog)','info':'ActivateWindow(systeminfo)',
+ 'recovery':BOOT%'navigation_menu','activity':'Addon.OpenSettings(service.kodi.ios.bootstrap)'}
 COUNT=lambda key:'$INFO[Window(%s).Property(custom.%s)]'%(WINDOW,key)
 CUSTOM=[
  ('Home Screen',[R(9401,'Tabs',TABS_PAGE,'table-cells-large.png',BLUE,COUNT('rows'))],
@@ -197,6 +193,13 @@ INFO=[
   S(9565,'More Like This','KodiIOS.Info.Recommendations'),S(9566,'Videos & Trailers','KodiIOS.Info.Videos')],
   'The rows on a movie or show page, from TMDb Helper. Starring, Crew, More Like This and Videos & Trailers are off until you turn them on. Seasons and Collection always show.'),
 ]
+# The Windows Info page: there every row is on until switched off (ui/title.py and ui/show.py read the Disable switches).
+INFO_PC=[
+ ('Sections',[S(9561,'Starring','VideoInfo.Widgets.DisableStarring',True),S(9562,'Crew','VideoInfo.Widgets.DisableCrew',True),
+  S(9563,'Seasons','VideoInfo.Widgets.DisableSeasons',True),S(9564,'Collection','VideoInfo.Widgets.DisableCollection',True),
+  S(9565,'Recommendations','VideoInfo.Widgets.DisableRecommendations',True),S(9566,'Videos & Trailers','VideoInfo.Widgets.DisableVideos',True)],
+  'The rows under the plot on a movie or show page, from TMDb Helper. Seasons shows on shows, Collection on movies.'),
+]
 GRID='Skin.String(Portrait.Grid)'
 VIEWS=[
  ('Movies & TV Shows',[('radio',R(9581,'Poster Grid · 3 across','Skin.Reset(Portrait.Grid)'),'String.IsEmpty(%s)'%GRID),
@@ -249,7 +252,10 @@ def row_xml(p,r,y,first,moves,w,height=ROW,check=''):
  xml+=p.label(x,y,w-x-300,height,text,'p_body')
  right=w-PAD-34
  if value:xml+=p.label(right-420+(0 if actions else 34),y,400,height,value,'p_body',p.GREY,'right')
- if badge:
+ if isinstance(badge,tuple):      # a word on a coloured pill (the NEW of the Reimagined settings card)
+  xml+=('<control type="group"><left>%d</left><top>%d</top>'%(right-190,y+(height-60)//2)+p.surface(0,0,150,60,'badge6.png','330A84FF',6)+
+        p.label(0,0,150,60,'[B]%s[/B]'%badge[0],'p_foot_b','FF64B5FF','center')+'</control>')
+ elif badge:
   xml+=('<control type="group"><left>%d</left><top>%d</top><visible>%s</visible>'%(right-100,y+(height-60)//2,badge)+
         p.surface(0,0,80,60,'pill_56.png',RED,28)+p.label(0,0,80,60,'$INFO[System.AddonUpdateCount]','p_foot_b',p.WHITE,'center')+'</control>')
  if check:xml+=p.icon(right-10,y+(height-50)//2,50,'check.png',BLUE,'<visible>%s</visible>'%check)
@@ -288,8 +294,8 @@ def profile_card(p,moves):
    %(w,h,highlight(p,w,h),clicks(p,ACCOUNTS),nav_xml(p,moves))+
   p.surface(PAD,ay,a,a,'avatar_s.png','FF7B88C4')+p.icon(PAD+(a-80)//2,ay+(a-80)//2,80,'user.png',p.WHITE,'<visible>![%s]</visible>'%thumb)+
   p.image(PAD,ay,a,a,'$INFO[System.ProfileThumb]',p.WHITE,'<visible>%s</visible>'%thumb,'',p.MEDIA+'avatar_s.png')+
-  p.label(PAD+a+40,40,w-PAD-a-140,70,'$INFO[System.ProfileName]','p_h3')+
-  p.label(PAD+a+40,108,w-PAD-a-140,60,'Trakt, Drive, Elementum & more','p_foot',p.GREY)+
+  p.label(PAD+a+40,40,w-PAD-a-140,70,'Accounts','p_h3')+
+  p.label(PAD+a+40,108,w-PAD-a-140,60,'Debrid services & more','p_foot',p.GREY)+
   p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.GREY)+'</control></control>')
 
 def updates_banner(p,moves):
@@ -432,7 +438,7 @@ def custom_ids():
 def root_list(p):
  moves=setup_moves(nav(root_ids()))
  body=search_field(p,moves[9100])+spacer(40)+profile_card(p,moves[9101])+setup_cards(p,moves)+spacer(40,UPDATES)+updates_banner(p,moves)+spacer(GAP)
- for group in ROOT:body+=card(p,group,moves)+spacer(GAP)
+ for n,group in enumerate(ROOT):body+=(section(p,ROOT_HEADINGS[n]) if n in ROOT_HEADINGS else '')+card(p,group,moves)+spacer(GAP)
  body+=('<control type="group"><width>%d</width><height>120</height>'%p.WIDTH+
         p.label(p.SIDE,0,p.WIDTH-2*p.SIDE,60,'Kodi $INFO[System.BuildVersionShort]$INFO[Window(Home).Property(KodiIOS.Build), (build ,)]'
                 '  ·  $INFO[System.AddonTitle(%s)] $INFO[System.AddonVersion(%s)]'%(FUSE,FUSE),
@@ -444,6 +450,38 @@ def custom_list(p):
  for title,rows,note in CUSTOM:
   body+=(section(p,title) if title else '')+card(p,rows,moves)+(footer(p,note) if note else spacer(20))+spacer(GAP-30)
  return body+spacer(160)
+
+REIMAGINED_FIRST=9701
+def reimagined_groups(windows=False):
+ """[(heading, [(id, key)])] of the Reimagined settings page: ids from 9701 in screen order."""
+ import reimagined_settings as rs
+ out=[];n=REIMAGINED_FIRST
+ for heading,keys in rs.rows('win' if windows else 'phone'):
+  items=[]
+  for key in keys:items.append((n,key));n+=1
+  out.append((heading,items))
+ return out
+
+def reimagined_rows_of(items):
+ import reimagined_settings as rs
+ return [R(n,t(rs.label(key)),REIMAGINED_ACTION[key],rs.ITEMS[key][2],rs.ITEMS[key][3],t(rs.VALUE_LABEL.get(key,''))) for n,key in items]
+
+def reimagined_list(p):
+ """Reimagined settings (board reimagined-settings-mockups.html, Option A): Watching, Library & storage, App, Help; values on the right are live (reimagined_values.py)."""
+ groups=reimagined_groups();moves=nav([(n,'') for _,items in groups for n,_ in items]);body=''
+ for heading,items in groups:body+=section(p,heading)+card(p,reimagined_rows_of(items),moves)+spacer(GAP-30)
+ return body+spacer(160)
+
+def reimagined_entries(windows=False):
+ """[(label, 'Reimagined settings › group', action)] for the search: every row of the page in its new place."""
+ import reimagined_settings as rs,settings_find
+ out=[]
+ for heading,keys in rs.rows('win' if windows else 'phone'):
+  for key in keys:
+   where,action=settings_find.crumb(t(rs.TITLE),t(heading)),rs.WINDOWS_ACTION[key] if windows else REIMAGINED_ACTION[key]
+   out.append((t(rs.label(key,'win' if windows else 'phone')),where,action))
+   if windows:out+=[(t(name),where,action) for name in rs.FOUND_AS.get(key,())]   # Windows 1.2 board 12: 'Import favourites list' is found as Favourites too
+ return out
 
 def library_list(p):
  moves=nav([(r[0],'') for _,rows,_ in LIBRARY for r in rows]);body=''
@@ -473,24 +511,27 @@ def settings_window(p,original):
  lst=lambda id,cond,body,top:('<control type="grouplist" id="%d"><left>0</left><top>%d</top><width>%d</width><bottom>0</bottom>'
   '<orientation>vertical</orientation><itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><visible>%s</visible>%s</control>')%(id,top,p.WIDTH,cond,body)
  back=[(ON_CUSTOM,'ClearProperty(Settings.Page,%s)'%WINDOW),(ON_CUSTOM,'SetFocus(9113)'),
-       (ON_LIBRARY,'ClearProperty(Settings.Page,%s)'%WINDOW),(ON_LIBRARY,'SetFocus(9116)'),
+       (ON_REIMAGINED,'ClearProperty(Settings.Page,%s)'%WINDOW),(ON_REIMAGINED,'SetFocus(9119)'),
+       (ON_LIBRARY,'SetProperty(Settings.Page,reimagined,%s)'%WINDOW),(ON_LIBRARY,'SetFocus(9709)'),
        # A Customisation page goes back to Customisation (its rows' values counted again).
        # Kodi checks every condition first and then runs the actions in order, so the page changes before the focus.
        (ON_CUSTOMSUB,'SetProperty(Settings.Page,custom,%s)'%WINDOW),(ON_STREAM,'ClearProperty(Settings.Page,%s)'%WINDOW)]+[(c,'SetFocus(%d)'%row) for _,c,_,row,_ in SUBPAGES]+[
        (ON_CUSTOMSUB,COUNTS),(ON_ROOT,'Action(Back)')]
  body=('<controls>'+p.backdrop()+lst(9300,ON_ROOT,root_list(p),SETTINGS_TOP)+lst(9310,ON_CUSTOM,custom_list(p),SETTINGS_TOP)+
-       lst(9320,ON_LIBRARY,library_list(p),SETTINGS_TOP)+
+       lst(9320,ON_LIBRARY,library_list(p),SETTINGS_TOP)+lst(9390,ON_REIMAGINED,reimagined_list(p),SETTINGS_TOP)+
        lst(9330,ON_BADGES,switch_list(p,BADGES,top=badges_preview(p)),SETTINGS_TOP)+lst(9340,ON_OSD,switch_list(p,OSD),SETTINGS_TOP)+
        lst(9350,ON_TABS,when(switch_list(p,TABS_PAGE_ROWS),HAS_LIVE)+when(switch_list(p,TABS_PAGE_NO_LIVE),'!'+HAS_LIVE),SETTINGS_TOP)+lst(9360,ON_INFO,switch_list(p,INFO),SETTINGS_TOP)+
        lst(9370,ON_VIEWS,switch_list(p,VIEWS),SETTINGS_TOP)+lst(9380,ON_STREAM,switch_list(p,STREAM),SETTINGS_TOP)+
-       header(p,back,[('Settings',ON_ROOT),('Customisation',ON_CUSTOM),('Library',ON_LIBRARY)]+[(t,c) for _,c,_,_,t in SUBPAGES],SETTINGS_Y,
-              '<ondown condition="%s">9300</ondown><ondown condition="%s">9401</ondown><ondown condition="%s">9453</ondown>'%(ON_ROOT,ON_CUSTOM,ON_LIBRARY)+
+       header(p,back,[('Settings',ON_ROOT),('Customisation',ON_CUSTOM),('Library',ON_LIBRARY),('Reimagined settings',ON_REIMAGINED)]+[(t,c) for _,c,_,_,t in SUBPAGES],SETTINGS_Y,
+              '<ondown condition="%s">9300</ondown><ondown condition="%s">9401</ondown><ondown condition="%s">9453</ondown><ondown condition="%s">9701</ondown>'%(ON_ROOT,ON_CUSTOM,ON_LIBRARY,ON_REIMAGINED)+
               ''.join('<ondown condition="%s">%d</ondown>'%(c,f) for _,c,f,_,_ in SUBPAGES))+'</controls>')
  extra=('<onload condition="Window.Previous(home)">ClearProperty(Settings.Page,%s)</onload>'%WINDOW+
         '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>')
  # Back from a category opened on the Customisation page: the home rows are hidden, so focus that page instead.
  extra+='<onload condition="%s">SetFocus(9401)</onload>'%ON_CUSTOM
  extra+='<onload condition="%s">SetFocus(9453)</onload>'%ON_LIBRARY
+ extra+='<onload condition="%s">SetFocus(9701)</onload>'%ON_REIMAGINED
+ extra+='<onload>RunScript(service.kodi.ios.bootstrap,reimagined_values)</onload>'
  extra+='<onload condition="%s">%s</onload>'%(ON_CUSTOM,COUNTS)
  extra+=''.join('<onload condition="%s">SetFocus(%d)</onload>'%(c,f) for _,c,f,_,_ in SUBPAGES)
  extra+='<onload condition="%s">%s</onload>'%(ON_TABS,COUNTS)   # back from a tab's rows: its count again
@@ -546,20 +587,32 @@ def account_row(p,n,y,first,moves,w):
  attention='!String.IsEmpty(Window().Property(acct.%d.attention))'%n   # signed in once, but needs the person again (Google Drive after Google refused the saved sign-in): yellow
  button='!String.IsEmpty(Window().Property(acct.%d.button))'%n
  h=ROW2;tile=100;right=w-PAD
- xml=('<control type="button" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><label></label>%s%s</control>'
-      %(9600+n,y,w,h,highlight(p,w,h),nav_xml(p,moves)))
+ watch=accounts.SERVICES[n-1]['section']==accounts.WATCH      # Watch history is one at a time: a switch on each signed-in service (acct.N.pill 'on' | 'off', '' when not signed in)
+ pill='!String.IsEmpty(Window().Property(acct.%d.pill))'%n;nopill='String.IsEmpty(Window().Property(acct.%d.pill))'%n
+ xml=('<control type="button" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><label></label>%s%s%s</control>'
+      %(9600+n,y,w,h,highlight(p,w,h),nav_xml(p,moves),'<onright condition="%s">%d</onright>'%(pill,PILL_BASE+n) if watch else ''))
  if not first:xml+=p.image(PAD+tile+38,y,w-PAD-tile-38,2,p.MEDIA+'white.png',p.SEP)
  x=PAD+tile+38
- xml+=(p.surface(PAD,y+(h-tile)//2,tile,tile,'tile100.png',P('tint'),28)+p.icon(PAD+15,y+(h-70)//2,70,icon_path(p,P('icon')),p.WHITE)+
+ letter=accounts.SERVICES[n-1].get('letter','')
+ mark=(p.label(PAD,y+(h-tile)//2,tile,tile,'[B]%s[/B]'%letter,'p_h3','FF000000','center','<scroll>false</scroll>') if letter else p.icon(PAD+15,y+(h-70)//2,70,icon_path(p,P('icon')),p.WHITE))
+ logo=accounts.SERVICES[n-1].get('logo','')
+ xml+=((p.image(PAD,y+(h-tile)//2,tile,tile,p.MEDIA+logo) if logo else p.surface(PAD,y+(h-tile)//2,tile,tile,'tile100.png',P('tint'),28)+mark)+
        p.label(x,y+24,w-x-300,64,P('name'),'p_body')+
        p.image(x,y+106,22,22,p.MEDIA+'dot.png',GREEN,'<visible>%s</visible>'%signed)+
        p.label(x+34,y+88,w-x-334,56,P('text'),'p_foot',GREEN,'left','<visible>%s</visible>'%signed)+
        p.image(x,y+106,22,22,p.MEDIA+'dot.png',YELLOW,'<visible>%s</visible>'%attention)+
        p.label(x+34,y+88,w-x-334,56,P('text'),'p_foot',YELLOW,'left','<visible>%s</visible>'%attention)+
        p.label(x,y+88,w-x-300,56,P('text'),'p_foot',p.GREY,'left','<visible>![%s | %s]</visible>'%(signed,attention))+
-       p.icon(right-34,y+(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>%s | %s</visible>'%(signed,attention))+
+       p.icon(right-34,y+(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>[%s | %s]%s</visible>'%(signed,attention,' + '+nopill if watch else ''))+
        '<control type="group"><left>%d</left><top>%d</top><visible>%s</visible>'%(right-230,y+(h-72)//2,button)+
        p.surface(0,0,230,72,'pill_72.png',BLUE,36)+p.label(0,0,230,72,P('button'),'p_foot_b',p.WHITE,'center')+'</control>')
+ if watch:
+  is_=lambda v:'String.IsEqual(Window().Property(acct.%d.pill),%s)'%(n,v)
+  xml+=(p.image(right-130,y+(h-58)//2,130,58,p.MEDIA+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%is_('on'))+
+        p.image(right-130,y+(h-58)//2,130,58,p.MEDIA+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%is_('off'))+
+        '<control type="button" id="%d"><left>%d</left><top>%d</top><width>240</width><height>%d</height><label></label><visible>%s</visible>%s'
+        '<texturefocus border="44" colordiffuse="1FFFFFFF">%shl.png</texturefocus><texturenofocus /><onleft>%d</onleft></control>'
+        %(PILL_BASE+n,w-240,y,h,pill,nav_xml(p,moves),p.MEDIA,9600+n))
  return xml
 
 def icon_path(p,prop):return p.ICONS+prop
@@ -622,6 +675,236 @@ def stream_row(p,n,w,moves):
  inner=pos_back(p,w,'acct.%d'%n)+'<control type="group"><left>%d</left>%s</control>'%(p.SIDE,content)
  return '<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>%s</control>'%(p.WIDTH,ROW2,shown,inner)
 
+DEBRID_TONES=(('ok',GREEN),('grey','FFEBEBF5'),('dim','99EBEBF5'))    # green In use, light grey Signed in, dim grey Not signed in
+def tone_label(p,x,y,w,h,prop,align='right',font='p_foot_b'):
+ """The word in window property `prop`, in the colour its tone property (<prop minus .status>.tone, or tone for the Accounts row) names."""
+ base=prop.rsplit('.',1)[0]+'.tone'
+ return ''.join(p.label(x,y,w,h,'$INFO[Window().Property(%s)]'%prop,font,color,align,'<visible>String.IsEqual(Window().Property(%s),%s)</visible><scroll>false</scroll>'%(base,tone))
+                for tone,color in DEBRID_TONES)
+
+def debrid_row(p,button,w,moves,cond):
+ """The one Debrid services row of Accounts (owner-approved board docs/design/debrid-services-mockups.html, Windows 3a): a tile, the name, the grey line of the four services and, on the right,
+ which one is in use ("Real-Debrid in use", "None in use" or "Not signed in") and a chevron. Properties debrid.line / debrid.status / debrid.tone."""
+ x=PAD+TILE+38;tile=100
+ inner=(pos_back(p,w,'add')+'<control type="group"><left>%d</left>'%p.SIDE+
+        '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(button,w,ROW2,highlight(p,w,ROW2),nav_xml(p,moves))+
+        p.surface(PAD,(ROW2-tile)//2,tile,tile,'tile100.png',BLUE,28)+p.icon(PAD+15,(ROW2-70)//2,70,'cloud-arrow-down.png',p.WHITE)+
+        p.label(x,24,w-x-440,64,'Debrid services','p_body',p.WHITE)+
+        tone_label(p,w-PAD-34-30-420,24,420,64,'debrid.status')+
+        p.label(x,88,w-x-90,56,'$INFO[Window().Property(debrid.line)]','p_foot',p.GREY,'left','<scroll>false</scroll>')+
+        p.icon(w-PAD-34,(ROW2-34)//2,34,'chevron-right.png',p.DIM)+'</control>')
+ return '<control type="group"><width>%d</width><height>%d</height><visible>%s</visible>%s</control>'%(p.WIDTH,ROW2,cond,inner)
+
+DEBRID_BASE,DEBRID_SWITCH=9610,9640     # the Debrid services page: row n is button 9610+n, its switch 9640+n
+def debrid_services_page(p):
+ """portrait/IOSDebridServices.xml for debrid_choose_page.py (owner-approved board docs/design/debrid-services-mockups.html, screen 2, with the on/off switch of 2026-12-22): one full-width
+ page, a row per service in a fixed order (AllDebrid, TorBox, Real-Debrid, Premiumize). Properties for service n (1-4): svc.n.name / sub / status / tone / tint / icon / switch (on | off | none)
+ / signin (true when not signed in), and note. Buttons: 9611-9614 a row (Sign in, or the service's own sheet), 9641-9644 its switch, 9001 back."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(svc.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ ids=[DEBRID_BASE+n for n in range(1,5)];moves=nav([(i,'') for i in ids])
+ def row(n):
+  tex={1:'row_first.png',4:'row_last.png'}.get(n)
+  back=p.image(S,0,w,h,M+tex,p.SURFACE,border=43) if tex else p.image(S,0,w,h,M+'white.png',p.SURFACE)
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n>1 else ''
+  has='!String.IsEmpty(Window().Property(svc.%d.switch))'%n;sw=lambda v:'String.IsEqual(Window().Property(svc.%d.switch),%s)'%(n,v)
+  right=nav_xml(p,moves[DEBRID_BASE+n])+'<onright condition="%s">%d</onright>'%(has,DEBRID_SWITCH+n)
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+back+sep+
+          '<control type="group"><left>%d</left>'%S+
+          '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(DEBRID_BASE+n,w,h,highlight(p,w,h),right)+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE)+p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.image(PAD,(h-tile)//2,tile,tile,M+P(n,'logo'),p.WHITE,'<visible>!String.IsEmpty(Window().Property(svc.%d.logo))</visible>'%n)+
+          tone_label(p,w-PAD-300,14,300,60,'svc.%d.status'%n)+
+          p.label(w-PAD-300,86,300,64,'Sign in','p_foot_b',p.ACCENT,'right','<visible>!%s</visible>'%has)+
+          p.image(w-PAD-130,96,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%sw('on'))+
+          p.image(w-PAD-130,96,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%sw('off'))+'</control>'+
+          '<control type="button" id="%d"><left>%d</left><top>%d</top><width>230</width><height>%d</height><label></label><visible>%s</visible>%s'
+          '<texturefocus border="44" colordiffuse="1FFFFFFF">%shl.png</texturefocus><texturenofocus /><onleft>%d</onleft></control>'
+          %(DEBRID_SWITCH+n,S+w-230,0,h,has,nav_xml(p,moves[DEBRID_BASE+n]),M,DEBRID_BASE+n)+'</control>')
+ note=('<control type="group"><width>%d</width><height>200</height>'%p.WIDTH+
+       p.label(S+PAD,10,w-2*PAD,180,'$INFO[Window().Property(note)]','p_foot',p.GREY,'left','<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>')+'</control>')
+ body=section(p,'Services')+''.join(row(n) for n in range(1,5))+note+spacer(160)
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Debrid services','')],down='<ondown>%d</ondown>'%ids[0])+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
+
+
+ROUTE_PC,ROUTE_DRIVE,ROUTE_PM,ROUTE_SWITCH,ROUTE_FILMS,ROUTE_SHOWS,ROUTE_CHANGE=9611,9612,9613,9620,9621,9622,9651     # the Where downloads go page
+def route_radio(p,x,y,n,size=48):
+ """A radio button for place n (window property rt.n.radio = on | off; nothing when it is empty): a blue disc with a white dot, or a grey ring. They fade back while Advanced: per type is on (pt.dim)."""
+ R=lambda v:'String.IsEqual(Window().Property(rt.%d.radio),%s)'%(n,v);inner=size*38//48;dot=size*18//48
+ dim='<animation effect="fade" start="100" end="35" time="0" condition="!String.IsEmpty(Window().Property(pt.dim))">Conditional</animation>'
+ return ('<control type="group"><left>%d</left><top>%d</top><width>%d</width><height>%d</height>%s'%(x,y,size,size,dim)+
+         '<control type="group"><visible>%s</visible>'%R('on')+p.surface(0,0,size,size,'avatar_s.png',BLUE)+p.surface((size-dot)//2,(size-dot)//2,dot,dot,'avatar_s.png',p.WHITE)+'</control>'+
+         '<control type="group"><visible>%s</visible>'%R('off')+p.surface(0,0,size,size,'avatar_s.png','FF636366')+p.surface((size-inner)//2,(size-inner)//2,inner,inner,'avatar_s.png',p.SURFACE)+'</control></control>')
+
+def route_tile(p,x,y,n,tile,glyph,radius,tex):
+ """The tile of place n: its ready-made logo (rt.n.logo, Google Drive's) when there is one, else a coloured square with a glyph."""
+ logo='!String.IsEmpty(Window().Property(rt.%d.logo))'%n;P=lambda k:'$INFO[Window().Property(rt.%d.%s)]'%(n,k)
+ return (p.surface(x,y,tile,tile,tex,P('tint'),radius,'<visible>!%s</visible>'%logo)+p.icon(x+(tile-glyph)//2,y+(tile-glyph)//2,glyph,icon_path(p,P('icon')),p.WHITE,'<visible>!%s</visible>'%logo)+
+         p.image(x,y,tile,tile,p.MEDIA+P('logo'),p.WHITE,'<visible>%s</visible>'%logo))
+
+def download_route_page(p):
+ """portrait/IOSDownloadRoute.xml for download_route_page.py (owner-approved board docs/design/where-downloads-go-page-mockups.html, 2026-12-22; no This PC row on the phone): a row per place
+ (Google Drive 9612, Premiumize cloud 9613) with a tile, its folder and free space, and a radio button, or Sign in and the row greyed when it is not signed in; MORE: Advanced: per type
+ (switch 9620), and with it on Films 9621 and TV shows 9622, each with its place. Properties: download_route_ui.py. Back is 9001."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(rt.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ more='String.IsEqual(Window().Property(pt.on),on)'
+ ids=[(ROUTE_DRIVE,''),(ROUTE_PM,''),(ROUTE_SWITCH,''),(ROUTE_FILMS,more),(ROUTE_SHOWS,more)];moves=nav(ids)
+ button=lambda rid,left=0,width=w:('<control type="button" id="%d"><left>%d</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'
+                                  %(rid,left,width,h,highlight(p,w,h),nav_xml(p,moves[rid])))
+ def place(n,rid,tex):
+  dim='<animation effect="fade" start="100" end="45" time="0" condition="!String.IsEmpty(Window().Property(rt.%d.dim))">Conditional</animation>'%n
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n==3 else ''
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.image(S,0,w,h,M+tex,p.SURFACE,border=43)+sep+
+          '<control type="group"><left>%d</left>'%S+button(rid)+                # the row and its Sign in stay at full strength; only the tile, the words and the radio step back
+          '<control type="group">%s'%dim+route_tile(p,PAD,(h-tile)//2,n,tile,70,28,'tile100.png')+
+          p.label(x,24,w-x-200,64,P(n,'name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+p.label(x,88,w-x-200,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          route_radio(p,w-PAD-48,(h-48)//2,n)+'</control>'+
+          p.label(w-PAD-220,0,220,h,'Sign in','p_foot_b',p.ACCENT,'right','<visible>!String.IsEmpty(Window().Property(rt.%d.dim))</visible><scroll>false</scroll>'%n)+'</control></control>')
+ toggle=lambda v:'String.IsEqual(Window().Property(pt.on),%s)'%v
+ def per_type():
+  shape=(p.image(S,0,w,h,M+'row_first.png',p.SURFACE,'<visible>%s</visible>'%toggle('on'),border=43)+p.image(S,0,w,h,M+'row_only.png',p.SURFACE,'<visible>%s</visible>'%toggle('off'),border=43))
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+shape+'<control type="group"><left>%d</left>'%S+button(ROUTE_SWITCH)+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png','FF636366',28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,'sliders.png'),p.WHITE)+
+          p.label(x,24,w-x-200,64,'Advanced: per type','p_body',p.WHITE,'left','<scroll>false</scroll>')+p.label(x,88,w-x-200,56,'$INFO[Window().Property(pt.sub)]','p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%toggle('on'))+p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%toggle('off'))+'</control></control>')
+ def kind(rid,tex,name,prop):
+  return ('<control type="group"><visible>%s</visible><width>%d</width><height>%d</height>'%(more,p.WIDTH,h)+p.image(S,0,w,h,M+tex,p.SURFACE,border=43)+p.image(S+x,0,w-x,2,M+'white.png',p.SEP)+
+          '<control type="group"><left>%d</left>'%S+button(rid)+p.label(x,0,w-x-420,h,name,'p_body',p.WHITE,'left','<scroll>false</scroll>')+
+          p.label(w-PAD-34-420,0,400,h,'$INFO[Window().Property(%s)]'%prop,'p_body',p.GREY,'right','<scroll>false</scroll>')+p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.DIM)+'</control></control>')
+ foot=('<control type="group"><width>%d</width><height>200</height>'%p.WIDTH+
+       p.label(S+PAD,10,w-2*PAD,180,'$INFO[Window().Property(foot)]','p_foot',p.GREY,'left','<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>')+'</control>')
+ body=(section(p,'NEW DOWNLOADS GO TO')+place(2,ROUTE_DRIVE,'row_first.png')+place(3,ROUTE_PM,'row_last.png')+foot+section(p,'MORE')+per_type()+
+       kind(ROUTE_FILMS,'white.png','Films','pt.films')+kind(ROUTE_SHOWS,'row_last.png','TV shows','pt.shows')+spacer(160))
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Where downloads go','')],down='<ondown>%d</ondown>'%ROUTE_DRIVE)+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ROUTE_DRIVE,page)
+
+
+PREMIUMIZE_BASE=9610     # the Premiumize cloud page: row n is button 9610+n
+def premiumize_cloud_page(p):
+ """portrait/IOSPremiumizeCloud.xml for premiumize_cloud_page.py: a storage card (cloud tile, card.name, card.line in green, card.until in grey) over a grouped list of four rows, each one
+ button 9611-9614 (tile, row.n.name / sub, then by row.n.kind: switch = toggle by row.n.on, chevron = row.n.value and a chevron, danger = the name in red). Back is 9001."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(row.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ ids=[PREMIUMIZE_BASE+n for n in range(1,5)];moves=nav([(i,'') for i in ids])
+ kind=lambda n,v:'String.IsEqual(Window().Property(row.%d.kind),%s)'%(n,v)
+ def row(n):
+  tex={1:'row_first.png',4:'row_last.png'}.get(n)
+  back=p.image(S,0,w,h,M+tex,p.SURFACE,border=43) if tex else p.image(S,0,w,h,M+'white.png',p.SURFACE)
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n>1 else ''
+  on=lambda v:'%s + String.IsEqual(Window().Property(row.%d.on),%s)'%(kind(n,'switch'),n,v)
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+back+sep+
+          '<control type="group"><left>%d</left>'%S+
+          '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(PREMIUMIZE_BASE+n,w,h,highlight(p,w,h),nav_xml(p,moves[PREMIUMIZE_BASE+n]))+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE,'left','<visible>!%s</visible>'%kind(n,'danger'))+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',RED,'left','<visible>%s</visible>'%kind(n,'danger'))+
+          p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.label(w-PAD-34-20-300,0,300,h,P(n,'value'),'p_foot',p.GREY,'right','<aligny>center</aligny><scroll>false</scroll><visible>%s</visible>'%kind(n,'chevron'))+
+          p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>%s</visible>'%kind(n,'chevron'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%on('on'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%on('off'))+'</control></control>')
+ ct=160;cx=PAD+ct+38;C=lambda k:'$INFO[Window().Property(card.%s)]'%k
+ card=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,ct+2*PAD)+p.image(S,0,w,ct+2*PAD,M+'white.png',p.SURFACE,border=43)+
+       '<control type="group"><left>%d</left>'%S+p.surface(PAD,PAD,ct,ct,'tile100.png','FFFF375F',28)+p.icon(PAD+30,PAD+30,ct-60,icon_path(p,'cloud.png'),p.WHITE)+
+       p.label(cx,PAD+6,w-cx-PAD,64,C('name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+
+       p.label(cx,PAD+6+64,w-cx-PAD,48,C('line'),'p_foot',GREEN,'left','<scroll>false</scroll>')+
+       p.label(cx,PAD+6+64+48,w-cx-PAD,48,C('until'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+'</control></control>')
+ body=card+spacer(40)+''.join(row(n) for n in range(1,5))+spacer(160)
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Premiumize cloud','')],down='<ondown>%d</ondown>'%ids[0])+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
+
+
+SIMKL_BASE=9610     # the Simkl page: row n is button 9610+n (1-4 the switches, 5 Sync now, 6 Sign out)
+SIMKL_ROWS=7
+SIMKL_TEX={1:'row_only.png',2:'row_first.png',5:'row_last.png',6:'row_first.png',7:'row_last.png'}
+def simkl_page(p):
+ """portrait/IOSSimkl.xml for simkl_page.py (owner-approved board docs/design/simkl-mockups.html, screen 3, 2026-12-22): an account card (S tile, card.name, card.line in green), a Watch history group with the
+ Use Simkl switch (one service at a time: Trakt or Simkl), a SYNC group of four switches (dimmed while Simkl is paused) and a group of Sync now and Sign out. Row n is button 9611-9617 (tile, row.n.name / sub, then by row.n.kind: switch = toggle by row.n.on, chevron = a chevron, danger = the name in red). Back is 9001."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(row.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ ids=[SIMKL_BASE+n for n in range(1,SIMKL_ROWS+1)];moves=nav([(i,'') for i in ids])
+ kind=lambda n,v:'String.IsEqual(Window().Property(row.%d.kind),%s)'%(n,v)
+ def row(n):
+  tex=SIMKL_TEX.get(n)
+  back=p.image(S,0,w,h,M+tex,p.SURFACE,border=43) if tex else p.image(S,0,w,h,M+'white.png',p.SURFACE)
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n not in (1,2,6) else ''
+  dim='<animation effect="fade" start="100" end="38" time="0" condition="!String.IsEmpty(Window().Property(row.%d.dim))">Conditional</animation>'%n
+  on=lambda v:'%s + String.IsEqual(Window().Property(row.%d.on),%s)'%(kind(n,'switch'),n,v)
+  return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+back+sep+
+          '<control type="group"><left>%d</left>'%S+
+          '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(SIMKL_BASE+n,w,h,highlight(p,w,h),nav_xml(p,moves[SIMKL_BASE+n]))+
+          '<control type="group">'+dim+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE,'left','<scroll>false</scroll><visible>!%s</visible>'%kind(n,'danger'))+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',RED,'left','<scroll>false</scroll><visible>%s</visible>'%kind(n,'danger'))+
+          p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>%s</visible>'%kind(n,'chevron'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%on('on'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%on('off'))+'</control></control></control>')
+ ct=160;cx=PAD+ct+38;C=lambda k:'$INFO[Window().Property(card.%s)]'%k
+ card=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,ct+2*PAD)+p.image(S,0,w,ct+2*PAD,M+'white.png',p.SURFACE,border=43)+
+       '<control type="group"><left>%d</left>'%S+p.image(PAD,PAD,ct,ct,M+'brand_simkl.png')+
+       p.label(cx,PAD+30,w-cx-PAD,64,C('name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+
+       p.label(cx,PAD+30+64,w-cx-PAD,48,C('line'),'p_foot',GREEN,'left','<scroll>false</scroll>')+'</control></control>')
+ body=card+spacer(40)+section(p,'Watch history')+row(1)+spacer(GAP-30)+section(p,'Sync')+''.join(row(n) for n in range(2,6))+spacer(GAP-30)+''.join(row(n) for n in (6,7))+spacer(160)
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Simkl','')],down='<ondown>%d</ondown>'%ids[0])+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[0],page)
+
+
+TRAKT_BASE=9610     # the Trakt page: row n is button 9610+n (1 Use Trakt, only while paused; 2-5 the switches, 6 Sync now, 7 Sign out)
+TRAKT_SHOW='!String.IsEmpty(Window().Property(row.1.show))'      # Use Trakt is there only while Trakt is paused (board docs/design/trakt-page-mockups.html, B)
+def trakt_page(p):
+ """portrait/IOSTrakt.xml for trakt_page.py (owner-approved board docs/design/trakt-page-mockups.html, 2026-12-22), built like simkl_page: an account card (the app's Trakt logo tile brand_trakt.png, card.name,
+ card.line: green when in use, grey when paused), the Use Trakt switch (row 1, only while paused), a SYNC group of four switches (sync.head says "Sync" or "Sync . when in use") and a group of Sync now and Sign out. Row n is button 9611-9617
+ (tile, row.n.name / sub, then by row.n.kind: switch = toggle by row.n.on, chevron = a chevron, danger = the name in red). Back is 9001."""
+ w=p.WIDTH-2*p.SIDE;h=ROW2;tile=100;x=PAD+tile+38;P=lambda n,k:'$INFO[Window().Property(row.%d.%s)]'%(n,k);S,M=p.SIDE,p.MEDIA
+ ids=[TRAKT_BASE+n for n in range(1,SIMKL_ROWS+1)];moves=nav([(i,TRAKT_SHOW if i==ids[0] else '') for i in ids])
+ moves[ids[1]]=(moves[ids[1]][0]+[('![%s]'%TRAKT_SHOW,9001)],moves[ids[1]][1])      # with Use Trakt hidden, up from the first switch is the back button
+ kind=lambda n,v:'String.IsEqual(Window().Property(row.%d.kind),%s)'%(n,v)
+ def row(n,vis=''):
+  tex=SIMKL_TEX.get(n)
+  back=p.image(S,0,w,h,M+tex,p.SURFACE,border=43) if tex else p.image(S,0,w,h,M+'white.png',p.SURFACE)
+  sep=p.image(S+x,0,w-x,2,M+'white.png',p.SEP) if n not in (1,2,6) else ''
+  dim='<animation effect="fade" start="100" end="38" time="0" condition="!String.IsEmpty(Window().Property(row.%d.dim))">Conditional</animation>'%n
+  on=lambda v:'%s + String.IsEqual(Window().Property(row.%d.on),%s)'%(kind(n,'switch'),n,v)
+  return ('<control type="group"><width>%d</width><height>%d</height>%s'%(p.WIDTH,h,'<visible>%s</visible>'%vis if vis else '')+back+sep+
+          '<control type="group"><left>%d</left>'%S+
+          '<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height><label></label>%s%s</control>'%(TRAKT_BASE+n,w,h,highlight(p,w,h),nav_xml(p,moves[TRAKT_BASE+n]))+
+          '<control type="group">'+dim+
+          p.surface(PAD,(h-tile)//2,tile,tile,'tile100.png',P(n,'tint'),28)+p.icon(PAD+15,(h-70)//2,70,icon_path(p,P(n,'icon')),p.WHITE)+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',p.WHITE,'left','<scroll>false</scroll><visible>!%s</visible>'%kind(n,'danger'))+
+          p.label(x,24,w-x-330,64,P(n,'name'),'p_body',RED,'left','<scroll>false</scroll><visible>%s</visible>'%kind(n,'danger'))+
+          p.label(x,88,w-x-330,56,P(n,'sub'),'p_foot',p.GREY,'left','<scroll>false</scroll>')+
+          p.icon(w-PAD-34,(h-34)//2,34,'chevron-right.png',p.DIM,'<visible>%s</visible>'%kind(n,'chevron'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_on.png',p.WHITE,'<visible>%s</visible>'%on('on'))+
+          p.image(w-PAD-130,(h-58)//2,130,58,M+'toggle_off.png',p.WHITE,'<visible>%s</visible>'%on('off'))+'</control></control></control>')
+ ct=160;cx=PAD+ct+38;C=lambda k:'$INFO[Window().Property(card.%s)]'%k;paused='String.IsEqual(Window().Property(card.state),paused)'
+ card=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,ct+2*PAD)+p.image(S,0,w,ct+2*PAD,M+'white.png',p.SURFACE,border=43)+
+       '<control type="group"><left>%d</left>'%S+p.image(PAD,PAD,ct,ct,M+'brand_trakt.png','FFFFFFFF')+      # the app's Trakt tile (brand_icons.py)
+       p.label(cx,PAD+30,w-cx-PAD,64,C('name'),'p_body',p.WHITE,'left','<scroll>false</scroll>')+
+       p.label(cx,PAD+30+64,w-cx-PAD,48,C('line'),'p_foot',GREEN,'left','<scroll>false</scroll><visible>!%s</visible>'%paused)+
+       p.label(cx,PAD+30+64,w-cx-PAD,48,C('line'),'p_foot',p.GREY,'left','<scroll>false</scroll><visible>%s</visible>'%paused)+'</control></control>')
+ head=('<control type="group"><width>%d</width><height>80</height>'%p.WIDTH+p.label(p.SIDE+PAD,0,p.WIDTH-2*(p.SIDE+PAD),70,'$INFO[Window().Property(sync.head)]','p_h3',p.GREY)+'</control>')
+ body=(card+spacer(40,TRAKT_SHOW)+row(1,TRAKT_SHOW)+spacer(GAP-30,TRAKT_SHOW)+head+''.join(row(n) for n in range(2,6))+spacer(GAP-30)+''.join(row(n) for n in (6,7))+spacer(160))
+ lst=('<control type="grouplist" id="9300"><left>0</left><top>200</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
+      '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><onup>9001</onup>%s</control>')%(p.WIDTH,body)
+ down='<ondown condition="%s">%d</ondown><ondown>%d</ondown>'%(p.e(TRAKT_SHOW),ids[0],ids[1])
+ page='<controls>'+p.backdrop()+lst+header(p,[('','Close')],[('Trakt','')],down=down)+'</controls>'
+ return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s -->\n<window><defaultcontrol always="true">%d</defaultcontrol>'
+         '<animation effect="fade" start="0" end="100" time="180">WindowOpen</animation>%s</window>\n')%(p.MARKER,ids[1],page)
+
+
 def accounts_page(p):
  """portrait/IOSAccounts.xml (owner-approved mockup docs/design/live-tv-mockups.html, boards 1-2): the profile card, then Streaming (only the services signed in, Add a service,
  and the backup line), Your sources (playlists, Add a playlist) and Storage & History (Google Drive, Trakt)."""
@@ -629,10 +912,11 @@ def accounts_page(p):
  services=accounts.SERVICES;links=accounts.LINKS
  stream=[n for n,svc in enumerate(services,1) if svc['section']==accounts.STREAM]
  storage=[n for n,svc in enumerate(services,1) if svc['section']==accounts.STORAGE]
+ watch=[n for n,svc in enumerate(services,1) if svc['section']==accounts.WATCH]      # Trakt and Simkl (board docs/design/simkl-mockups.html, screen 1)
  order=[(9600+n,'[!String.IsEmpty(Window().Property(acct.%d.signed)) | !String.IsEmpty(Window().Property(acct.%d.attention))]'%(n,n)) for n in stream]
  order+=[(ADD_SERVICE_ID,'!String.IsEmpty(Window().Property(stream.add))')]
  order+=[(PLAYLIST_BASE+i,'!String.IsEmpty(Window().Property(src.%d.name))'%i) for i in range(1,accounts.PLAYLISTS+1)]+[(ADD_PLAYLIST_ID,'')]
- order+=[(9600+n,'') for n in storage]+[(9611+i,'') for i in range(len(links))]
+ order+=[(9600+n,'') for n in storage+watch]+[(9611+i,'') for i in range(len(links))]
  moves=nav(order)
  thumb='!String.IsEmpty(Window().Property(thumb))';a=300;ax=(p.WIDTH-a)//2
  ay=70   # clear of the header's fade
@@ -643,7 +927,7 @@ def accounts_page(p):
   p.label(p.SIDE,ay+430,w,60,P('summary'),'p_sub',p.GREY,'center')+'</control>')
  body=head+section(p,accounts.SECTIONS[0])
  body+=''.join(stream_row(p,n,w,moves[9600+n]) for n in stream)
- body+=action_row(p,ADD_SERVICE_ID,w,'add','Add a service',moves[ADD_SERVICE_ID],'!String.IsEmpty(Window().Property(stream.add))')
+ body+=debrid_row(p,ADD_SERVICE_ID,w,moves[ADD_SERVICE_ID],'!String.IsEmpty(Window().Property(stream.add))')
  note=lambda prop,color:('<control type="group"><width>%d</width><height>110</height><visible>!String.IsEmpty(Window().Property(%s))</visible>'%(p.WIDTH,prop)+
    p.label(p.SIDE+PAD,0,w-2*PAD,110,P(prop),'p_foot',color,'left','<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>')+'</control>')
  body+=note('stream.note.ok',GREEN)+note('stream.note',p.GREY)+spacer(GAP-30)
@@ -655,6 +939,11 @@ def accounts_page(p):
  inner=''.join(account_row(p,n,i*ROW2,i==0,moves[9600+n],w) for i,n in enumerate(storage))
  body+=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.surface(p.SIDE,0,w,h,'group.png',p.SURFACE,RADIUS)+
         '<control type="group"><left>%d</left>%s</control></control>'%(p.SIDE,inner)+spacer(GAP-30))
+ body+=section(p,accounts.SECTIONS[3])
+ h=ROW2*len(watch)
+ inner=''.join(account_row(p,n,i*ROW2,i==0,moves[9600+n],w) for i,n in enumerate(watch))
+ body+=('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.surface(p.SIDE,0,w,h,'group.png',p.SURFACE,RADIUS)+
+        '<control type="group"><left>%d</left>%s</control></control>'%(p.SIDE,inner)+footer(p,'Trakt and Simkl can both be on. What you watch is marked on each one that is signed in.',110)+spacer(GAP-30))
  link_rows=[R(9611+i,t,a_,g,c) for i,(t,g,c,a_) in enumerate(links)]
  # Link rows are handled by accounts_page.py (onClick), so they carry no onclick of their own.
  link_rows=[(r[0],r[1],'',r[3],r[4],'','') for r in link_rows]
@@ -1116,12 +1405,13 @@ def drive_account_page(p):
           '<control type="group"><visible>%s</visible>'%here+p.label(PAD,26,w-2*PAD-160,64,'Downloads go here','p_body')+
           p.label(PAD,92,w-2*PAD-160,56,'New downloads upload to this account','p_foot',p.GREY,'left')+p.icon(w-PAD-50,(ROW2-50)//2,50,'check.png',GREEN)+'</control>'))
  browse=nav_row(9612,0,True,'folder.png',BLUE,'My Drive')+nav_row(9613,ROW2,False,'magnifying-glass.png','FF636366','Search')
+ where=nav_row(9614,0,True,'circle-down.png',BLUE,'Where downloads go')
  def card_of(inner,h):
   return ('<control type="group"><width>%d</width><height>%d</height>'%(p.WIDTH,h)+p.surface(p.SIDE,0,w,h,'group.png',p.SURFACE,RADIUS)+
           '<control type="group"><left>%d</left>%s</control></control>'%(p.SIDE,inner))
  body=(head+'<control type="group"><visible>%s</visible><width>%d</width><height>80</height>%s</control>'%(multi,p.WIDTH,section(p,'Downloads'))+
        '<control type="group"><visible>%s</visible><width>%d</width><height>%d</height>%s</control>'%(multi,p.WIDTH,ROW2,card_of(use,ROW2))+
-       spacer(GAP-30,multi)+section(p,'Browse')+card_of(browse,2*ROW2)+footer(p,'Exports and Remove account are under the ··· button.',110)+spacer(160))
+       spacer(GAP-30,multi)+section(p,'Browse')+card_of(browse,2*ROW2)+spacer(GAP-30)+card_of(where,ROW2)+footer(p,'Exports and Remove account are under the ··· button.',110)+spacer(160))
  lst=('<control type="grouplist" id="9300"><left>0</left><top>170</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
       '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords>%s</control>')%(p.WIDTH,body)
  more=p.circle_button(9002,p.WIDTH-p.SIDE-108,36,108,'ellipsis.png','SetFocus(9002)')
@@ -1143,8 +1433,8 @@ def status_mark(p,x,y,w,key,align='right'):
 
 def providers_page(p):
  """portrait/IOSProviders.xml for providers_page.py. Properties: tab (streaming|sports), lead, n.total / n.working / n.attention / n.unchecked, foot, running, run.title / run.note / run.bar (0-10),
- count, and for each slot N (1-%d) prov.N.head (a group heading, no row) or prov.N.name / .sub / .initial / .tint / .status / .tone / .pos (only|first|mid|last). Buttons: 9101/9102 the tabs, 9611+ a provider, 9620 Check all,
- 9621 Stop checking, 9001 back. Nothing is drawn for a value that is not set."""%PROV_SLOTS
+ count, and for each slot N (1-%d) prov.N.head (a group heading, no row) or prov.N.name / .sub / .initial / .tint / .status / .tone / .pos (only|first|mid|last). Buttons: 9101/9102 the tabs, 9611+ a provider, 9690 Check all,
+ 9691 Stop checking, 9001 back. Nothing is drawn for a value that is not set."""%PROV_SLOTS
  w=p.WIDTH-2*p.SIDE;h=PROV_ROW;P=lambda k:'$INFO[Window().Property(%s)]'%k;M=p.MEDIA;tile=100;x=p.SIDE+PAD+tile+34
  running='!String.IsEmpty(Window().Property(running))';idle='String.IsEmpty(Window().Property(running))'
  def shape(cond_pos):
@@ -1173,8 +1463,8 @@ def providers_page(p):
             p.image(p.SIDE+PAD,104,max(16,(w-2*PAD)*k//10),8,M+'white.png',p.ACCENT,'<visible>String.IsEqual(Window().Property(run.bar),%d)</visible>'%k) for k in range(1,11))+
            p.textbox(p.SIDE+PAD,134,w-2*PAD,130,P('run.note'),'p_cap',p.GREY)+'</control>')
  go=('<control type="group"><width>%d</width><height>180</height>'%p.WIDTH+
-     p.pill_button(9620,p.SIDE,16,w,128,'Check all',[('','noop')],'primary',extra='<visible>%s</visible>'%idle)+
-     p.pill_button(9621,p.SIDE,16,w,128,'Stop checking',[('','noop')],'glass',extra='<visible>%s</visible>'%running)+'</control>')
+     p.pill_button(9690,p.SIDE,16,w,128,'Check all',[('','noop')],'primary',extra='<visible>%s</visible>'%idle)+
+     p.pill_button(9691,p.SIDE,16,w,128,'Stop checking',[('','noop')],'glass',extra='<visible>%s</visible>'%running)+'</control>')
  head=('<control type="group"><width>%d</width><height>230</height>'%p.WIDTH+p.label(p.SIDE+PAD,0,p.WIDTH-2*(p.SIDE+PAD),130,'Providers','p_large',p.WHITE,'left','<scroll>false</scroll>')+
        p.label(p.SIDE+PAD,120,p.WIDTH-2*(p.SIDE+PAD),70,P('lead'),'p_sub',p.GREY,'left','<scroll>false</scroll>')+'</control>')
  built=('<control type="group"><width>%d</width><height>80</height>'%p.WIDTH+p.label(p.SIDE+PAD,0,w,70,P('list.title'),'p_cap',p.GREY,'left')+
@@ -1263,6 +1553,11 @@ def files(p,read):
  out={p.FOLDER+'/Settings.xml':settings_window(p,read('Settings.xml')).encode(),
       p.FOLDER+'/IOSAccounts.xml':accounts_page(p).encode(),
       p.FOLDER+'/IOSDriveAccounts.xml':drive_accounts_page(p).encode(),
+      p.FOLDER+'/IOSDebridServices.xml':debrid_services_page(p).encode(),
+      p.FOLDER+'/IOSPremiumizeCloud.xml':premiumize_cloud_page(p).encode(),
+      p.FOLDER+'/IOSDownloadRoute.xml':download_route_page(p).encode(),
+      p.FOLDER+'/IOSSimkl.xml':simkl_page(p).encode(),
+      p.FOLDER+'/IOSTrakt.xml':trakt_page(p).encode(),
       p.FOLDER+'/IOSDriveAccount.xml':drive_account_page(p).encode(),
       p.FOLDER+'/IOSSection.xml':section_page(p).encode(),
       p.FOLDER+'/IOSSkinList.xml':skin_list_page(p).encode(),

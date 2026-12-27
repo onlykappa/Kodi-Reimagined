@@ -2,6 +2,7 @@
 RunScript(service.kodi.ios.bootstrap,drive_attention). Signing in again starts the Drive add-on's own add-account page, whose dialog has an "Open link" button (patched in at build time)."""
 import os
 import sys
+from reimagined_words import t
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources', 'lib'))
 
@@ -9,10 +10,10 @@ SIGN_IN = 'RunPlugin(plugin://plugin.googledrive/?action=_add_account&content_ty
 
 
 def spec():
-    return {'heading': 'Google Drive', 'sub': 'Sign in required', 'button': 'Close',
-            'rows': [{'label': 'Sign in again', 'detail': 'Opens a code page with an Open link button. Sign in with Google, then come back.', 'glyph': 'cloud.png', 'tint': 'FF1A9E5C'},
-                     {'label': 'What happened', 'inert': True, 'glyph': 'circle-info.png',
-                      'detail': 'Google stopped accepting the saved sign-in. Drive videos and uploads wait until you sign in again.'}]}
+    return {'heading': 'Google Drive', 'sub': t('Sign in required'), 'button': t('Close'),
+            'rows': [{'label': t('Sign in again'), 'detail': t('Opens a code page with an Open link button. Sign in with Google, then come back.'), 'glyph': 'cloud.png', 'tint': 'FF1A9E5C'},
+                     {'label': t('What happened'), 'inert': True, 'glyph': 'circle-info.png',
+                      'detail': t('Google stopped accepting the saved sign-in. Drive videos and uploads wait until you sign in again.')}]}
 
 
 def run(xbmc=None, xbmcgui=None):

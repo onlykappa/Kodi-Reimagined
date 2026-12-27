@@ -1,6 +1,7 @@
 """Owner (build-187 log: Fall 2 at ~0.1 MB/s): Python's socket timeout limits the whole upload request, so a 32 MB
 piece had to finish in 45 s; on a ~0.43 MB/s line 399 of 649 big pieces were cut off and sent again. The limit grows
 with the piece; small and read-only requests keep their short limits."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
 from unittest import mock

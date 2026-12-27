@@ -1,6 +1,7 @@
 """F2 (PR #24 roadmap): several re-packages at once. Build-356 log 7249de4d: 27 jobs waited behind one re-package that
 read Drive at 3-7 MB/s. Known re-packages (the picture is copied) now run in extra lanes beside the main one; the native
 side is proven by test_remux.c's test_preparation_parallel (three at once keep their packets and validate)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, tempfile, threading, time, types, unittest
 from pathlib import Path
 

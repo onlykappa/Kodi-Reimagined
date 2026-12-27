@@ -16,6 +16,7 @@ State (addon_data/service.kodi.ios.bootstrap/quality-choices.json, on the phone,
 import json
 import os
 import time
+from reimagined_words import t
 
 FILE = 'quality-choices.json'
 LOOK_AGAIN = 24 * 3600
@@ -158,7 +159,7 @@ QUALITY_WORDS = {'4k': '4K', '1440p': '1440p', '1080p': '1080p', '720p': '720p',
 
 
 def word(quality):
-    return QUALITY_WORDS.get(str(quality or '').lower(), str(quality or '') or 'a lower quality')
+    return QUALITY_WORDS.get(str(quality or '').lower(), str(quality or '') or t('a lower quality'))
 
 
 def short(name, show=''):
@@ -187,13 +188,13 @@ def short(name, show=''):
 def notice(record, season):
     """Board A: (title, text) of the one notice for the season."""
     best = record.get('best') or {}
-    title = 'No real %s for season %s' % (word(record.get('quality')), season)
+    title = t('No real %s for season %s') % (word(record.get('quality')), season)
     found = next(iter((record.get('found') or {}).values()), '')
     if not best.get('quality') and found:   # from a refused copy (ISSUE-267): the best is not known yet
-        return title, '%s \u00b7 the version named %s is really %s. Tap to choose.' % (
-            record.get('title') or 'This show', word(record.get('quality')), found.replace('x', '\u00d7'))
-    text = '%s · the best is %s%s. Tap to choose.' % (
-        record.get('title') or 'This show', word(best.get('quality')),
+        return title, t('%s \u00b7 the version named %s is really %s. Tap to choose.') % (
+            record.get('title') or t('This show'), word(record.get('quality')), found.replace('x', '\u00d7'))
+    text = t('%s · the best is %s%s. Tap to choose.') % (
+        record.get('title') or t('This show'), word(best.get('quality')),
         (' (%s)' % short(best.get('name'), record.get('title'))) if best.get('name') else '')
     return title, text
 
@@ -208,19 +209,19 @@ def sheet(record, season):
     asked = word(record.get('quality'))
     best = record.get('best') or {}
     found = next(iter((record.get('found') or {}).values()), '')
-    why = 'You chose %s.' % asked
+    why = t('You chose %s.') % asked
     if found:
-        why += ' A version named %s turned out to be %s.' % (asked, found.replace('x', '×'))
-    why += ' The best real version is %s.' % word(best.get('quality')) if best.get('quality') else ' No real %s version exists.' % asked
+        why += t(' A version named %s turned out to be %s.') % (asked, found.replace('x', '×'))
+    why += t(' The best real version is %s.') % word(best.get('quality')) if best.get('quality') else t(' No real %s version exists.') % asked
     n = len(record.get('episodes') or [])
-    rows = [{'label': 'Use the Best · %s' % word(best.get('quality')) if best.get('quality') else 'Use the Best Available',
-             'detail': ' · '.join(x for x in ('%d episode%s waiting' % (n, '' if n == 1 else 's') if n else '',
+    rows = [{'label': t('Use the Best · %s') % word(best.get('quality')) if best.get('quality') else t('Use the Best Available'),
+             'detail': ' · '.join(x for x in (t('%d episode waiting' if n == 1 else '%d episodes waiting') % n if n else '',
                                                short(best.get('name'), record.get('title'))) if x),
              'tint': 'FF0A84FF', 'glyph': 'check.png'},
-            {'label': 'Choose Another Version', 'detail': 'Every version, with its real picture size', 'tint': 'FF636366', 'glyph': 'list.png'},
-            {'label': 'Keep Looking for %s' % asked, 'detail': 'Asks again tomorrow · nothing downloads', 'tint': 'FF636366', 'glyph': 'arrow-rotate-right.png'},
-            {'label': 'Always Use the Best', 'detail': 'Every season of this show', 'tint': 'FF636366', 'glyph': 'star.png'}]
-    spec = {'heading': 'Season %s isn’t in real %s' % (season, asked), 'sub': why, 'rows': rows}
+            {'label': t('Choose Another Version'), 'detail': t('Every version, with its real picture size'), 'tint': 'FF636366', 'glyph': 'list.png'},
+            {'label': t('Keep Looking for %s') % asked, 'detail': t('Asks again tomorrow · nothing downloads'), 'tint': 'FF636366', 'glyph': 'arrow-rotate-right.png'},
+            {'label': t('Always Use the Best'), 'detail': t('Every season of this show'), 'tint': 'FF636366', 'glyph': 'star.png'}]
+    spec = {'heading': t('Season %s isn’t in real %s') % (season, asked), 'sub': why, 'rows': rows}
     return spec, ['best', 'versions', 'looking', 'always']
 
 
@@ -239,14 +240,14 @@ def versions_sheet(record, season):
     rows, names = [], []
     for v in record.get('versions') or []:
         real = _lower_than_named(record, v.get('name'))
-        bits = ['%d seed%s' % (int(v.get('seeds') or 0), '' if int(v.get('seeds') or 0) == 1 else 's')]
+        bits = [t('%d seed' if int(v.get('seeds') or 0) == 1 else '%d seeds') % int(v.get('seeds') or 0)]
         if v.get('size'):
             bits.append('%.1f GB' % float(v['size']))
         if real:
-            bits.insert(0, 'Says %s · really %s' % (word(v.get('quality')), real.replace('x', '×')))
+            bits.insert(0, t('Says %s · really %s') % (word(v.get('quality')), real.replace('x', '×')))
         rows.append({'label': short(v.get('name'), record.get('title')), 'detail': ' · '.join(bits),
                      'tag': height_word(real) if real else word(v.get('quality')), 'tag_kind': 'warn' if real else ''})
         names.append(v.get('name') or '')
-    spec = {'heading': 'Season %s versions' % season, 'sub': 'Best first. Sizes a copy has checked are shown as numbers.',
+    spec = {'heading': t('Season %s versions') % season, 'sub': t('Best first. Sizes a copy has checked are shown as numbers.'),
             'rows': rows}
     return spec, names

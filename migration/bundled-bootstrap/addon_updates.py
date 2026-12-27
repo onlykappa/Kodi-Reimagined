@@ -9,6 +9,7 @@ import json,os,sys,threading,time
 HERE=os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0,os.path.join(HERE,'resources','lib'))
 import addon_outdated,settings_page
+from reimagined_words import t
 
 OPEN_LIST='ActivateWindow(addonbrowser,addons://outdated/,return)'
 ROW_BASE=settings_page.UPDATE_ROW;CHECK=settings_page.UPDATE_CHECK;BACK=9001
@@ -53,11 +54,15 @@ def write_stamp(xbmc,xbmcvfs,now):
 
 def run():
  import xbmc,xbmcgui,xbmcvfs
+ # Windows has its own updates page, which leaves out what comes with the app; this one listed those too (reached by tapping an updates notice). The phone: as before.
+ if os.name=='nt':
+  xbmc.executebuiltin(OPEN_LIST)
+  return
 
  class Updates(xbmcgui.WindowXMLDialog):
   def onInit(self):
    self.then=None;self.checking=False;self.closed=threading.Event()
-   self.setProperty('button','Check Now')
+   self.setProperty('button',t('Check Now'))
    self.show(stamp=read_stamp(xbmcvfs))
   def show(self,stamp):
    found=outdated(xbmc,xbmcvfs);rows=found or [];self.rows=rows
@@ -65,11 +70,11 @@ def run():
    for n in range(1,settings_page.UPDATE_ROWS+1):
     row=rows[n-1] if n<=len(rows) else {}
     self.setProperty('upd.%d.name'%n,row.get('name',''));self.setProperty('upd.%d.icon'%n,row.get('icon',''))
-   self.setProperty('heading','Add-on List Unavailable' if found is None else 'Everything Is Up to Date')
+   self.setProperty('heading',t('Add-on List Unavailable') if found is None else t('Everything Is Up to Date'))
    self.setProperty('checked',addon_outdated.status(stamp,time.time(),len(rows),failed=found is None))
   def check(self):
    if self.checking:return
-   self.checking=True;self.setProperty('button','Checking…')
+   self.checking=True;self.setProperty('button',t('Checking…'))
    threading.Thread(target=self.check_and_show,daemon=True).start()
   def check_and_show(self):
    xbmc.executebuiltin('UpdateAddonRepos')
@@ -77,14 +82,14 @@ def run():
    now=time.time();write_stamp(xbmc,xbmcvfs,now)
    try:
     if not self.closed.is_set():self.show(stamp=now)
-    if not self.closed.is_set():self.setProperty('button','Check Now')
+    if not self.closed.is_set():self.setProperty('button',t('Check Now'))
    except Exception as error:xbmc.log('Kodi iOS Add-on Updates: page closed during the check: '+type(error).__name__,xbmc.LOGINFO)
    self.checking=False
   def onClick(self,control):
    if control in CHECK:self.check()
    elif ROW_BASE<control<=ROW_BASE+settings_page.UPDATE_ROWS:
     row=(getattr(self,'rows',None) or [{}]*99)[control-ROW_BASE-1] if control-ROW_BASE-1<len(getattr(self,'rows',None) or []) else {}
-    if row.get('pinned'):xbmcgui.Dialog().notification('Kept by the app','The app updates this one itself, with its fixes. Updating it here would undo them.',xbmcgui.NOTIFICATION_INFO,6000)
+    if row.get('pinned'):xbmcgui.Dialog().notification(t('Kept by the app'),t('The app updates this one itself, with its fixes. Updating it here would undo them.'),xbmcgui.NOTIFICATION_INFO,6000)
     elif row.get('id'):self.update(row)
     else:self.then=OPEN_LIST;self.finish()
    elif control==BACK:self.finish()
@@ -92,7 +97,7 @@ def run():
    """Owner, 2026-12-04: tapping an add-on updates it from this page; Kodi's own list is not opened. Kodi's InstallAddon builtin is asked for the add-on; if nothing
    starts in a few seconds (a Kodi that does not update an installed add-on that way) Kodi's own list opens instead, as before."""
    if self.checking:return
-   self.checking=True;self.setProperty('button','Updating…')
+   self.checking=True;self.setProperty('button',t('Updating…'))
    def work():
     try:
      before=row.get('version','')
@@ -107,7 +112,7 @@ def run():
       self.closed.wait(1);waited+=1
      if self.closed.is_set():return
      if not started:self.then=OPEN_LIST;self.finish();return
-     write_stamp(xbmc,xbmcvfs,time.time());self.show(stamp=time.time());self.setProperty('button','Check Now')
+     write_stamp(xbmc,xbmcvfs,time.time());self.show(stamp=time.time());self.setProperty('button',t('Check Now'))
     except Exception as error:xbmc.log('Kodi iOS Add-on Updates: update not run: '+type(error).__name__,xbmc.LOGWARNING)
     finally:self.checking=False
    threading.Thread(target=work,daemon=True).start()

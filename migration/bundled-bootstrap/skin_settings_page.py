@@ -7,6 +7,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
+from reimagined_words import t
 import section_rows as sr
 import skin_settings as ss
 
@@ -68,11 +69,11 @@ def run(section=None):
             for index, name, include, icon, tint in ss.SECTIONS:
                 shown = [e for e in ss.visible_entries(groups.get(include, []), lvl, test) if e['kind'] != 'title']
                 if shown:
-                    rows.append({'id': str(index), 'name': name, 'sub': '%d settings' % len(shown), 'icon': icon, 'tint': tint})
+                    rows.append({'id': str(index), 'name': t(name), 'sub': t('%d settings') % len(shown), 'icon': icon, 'tint': tint})
             # Fuse shows more settings at Advanced and Expert; this row cycles Standard > Advanced > Expert.
-            rows.append({'id': 'level', 'name': 'Settings Level', 'sub': '%s · tap to show %s' % (ss.LEVEL_NAMES[lvl], 'more' if lvl < 3 else 'fewer'),
+            rows.append({'id': 'level', 'name': t('Settings Level'), 'sub': t('%s · tap to show %s') % (t(ss.LEVEL_NAMES[lvl]), t('more') if lvl < 3 else t('fewer')),
                          'icon': 'sliders.png', 'tint': sr.SILVER})
-            props = {'title': 'Skin Settings', 'foot': 'Kodi iOS Reimagined. Settings Level decides how many settings each section shows.',
+            props = {'title': t('Skin Settings'), 'foot': t('Kodi iOS Reimagined. Settings Level decides how many settings each section shows.'),
                      'rows': str(max(1, min(len(rows), sr.MAX_ROWS)))}
             for n in range(1, sr.MAX_ROWS + 1):
                 r = rows[n - 1] if n <= len(rows) else {}

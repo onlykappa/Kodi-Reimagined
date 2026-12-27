@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import settings_catalog as cat
 import section_rows as sr
+from reimagined_words import t
 
 BACK = (9, 10, 92, 110)
 LIST = 9310
@@ -101,7 +102,7 @@ def stepper(xbmcgui, dialog, r, s, save):
     class Stepper(xbmcgui.WindowXMLDialog):
         def show_value(self):
             self.setProperty('value', cat.value_text(state['s']))
-            self.setProperty('range', 'From %s to %s' % (span[0], span[1]))
+            self.setProperty('range', t('From %s to %s') % (span[0], span[1]))
 
         def onInit(self):
             self.setProperty('heading', r['label'])
@@ -133,7 +134,9 @@ def pick_one(xbmcgui, dialog, choice_sheet, heading, labels, current, details=No
     """A choice as the checkmark sheet (owner-approved board E): a blue check on the one in use, tap a row to choose, tap outside to close. The sheet holds eight rows; a longer list
     (fonts, languages) uses the skin's own select list, which scrolls. Returns the index chosen or -1."""
     if len(labels) > choice_sheet.MAX_ROWS:
-        return dialog.select(heading, labels, preselect=current if current >= 0 else 0)
+        import pick_list   # Windows: our list that scrolls and opens at the ticked row (board popups-02, screen 3); the phone: the skin's select list
+        return pick_list.select(heading, labels, preselect=current, xbmcgui=xbmcgui,
+                                fallback=lambda: dialog.select(heading, labels, preselect=current if current >= 0 else 0))
     spec = {'heading': heading, 'check': True, 'rows': [{'label': label, 'detail': (details or {}).get(i, ''), 'current': i == current} for i, label in enumerate(labels)]}
     return choice_sheet.choose(spec, xbmcgui=xbmcgui)
 
@@ -166,7 +169,7 @@ def run(section, category, setting=''):
     title = xbmc.getLocalizedString(title_id) if title_id else category.title()
     localize = lambda label_id: xbmc.getLocalizedString(label_id)
     labels = cat.setting_labels(xml_text, section, category)
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
 
     def fetch(level):
         found = (rpc(xbmc, 'Settings.GetSettings', {'level': level, 'filter': {'section': section, 'category': category}}) or {}).get('settings') or []
@@ -191,11 +194,11 @@ def run(section, category, setting=''):
             self.everything = fetch('expert') if self.level != 'expert' else settings
             self.rows = cat.rows(groups, settings, localize, self.level)
             if (section, category) == ('player', 'subtitles'):   # the sample player's door is the first row of this page, in blue (mockup board J)
-                self.rows = [{'type': 'row', 'id': '__test', 'label': 'Test subtitles', 'kind': 'link', 'value': 'Try these settings', 'on': False, 'enabled': True, 'help': '', 'setting': {}}] + self.rows
+                self.rows = [{'type': 'row', 'id': '__test', 'label': t('Test subtitles'), 'kind': 'link', 'value': t('Try these settings'), 'on': False, 'enabled': True, 'help': '', 'setting': {}}] + self.rows
             hidden = len(self.everything) - len(settings)
             if hidden > 0 or self.level != 'standard':      # the Settings level (mockup board F): a row at the end of the page that opens the picker
                 self.rows.append({'type': 'title', 'label': ''})
-                self.rows.append({'type': 'row', 'id': '__level', 'label': 'Settings level', 'kind': 'level', 'value': cat.LEVEL_NAMES.get(self.level, 'Standard'), 'on': False, 'enabled': True, 'help': '', 'setting': {}})
+                self.rows.append({'type': 'row', 'id': '__level', 'label': t('Settings level'), 'kind': 'level', 'value': t(cat.LEVEL_NAMES.get(self.level, 'Standard')), 'on': False, 'enabled': True, 'help': '', 'setting': {}})
             items = build_items(xbmcgui, self.rows)
             lst = self.getControl(LIST)
             lst.reset()
@@ -235,7 +238,7 @@ def run(section, category, setting=''):
                 return
             if kind == 'level':
                 names = [lv for lv in cat.LEVELS]
-                spec = {'heading': 'Settings level', 'check': True, 'foot': cat.LEVEL_NOTE[self.level],
+                spec = {'heading': t('Settings level'), 'check': True, 'foot': cat.LEVEL_NOTE[self.level],
                         'rows': [{'label': cat.LEVEL_NAMES[lv], 'detail': cat.LEVEL_HELP[lv], 'current': lv == self.level} for lv in names]}
                 pick = choice_sheet.choose(spec, xbmcgui=xbmcgui)
                 if 0 <= pick < len(names) and names[pick] != self.level:
@@ -244,7 +247,7 @@ def run(section, category, setting=''):
                     self.fill()
                 return
             if not r['enabled']:
-                dialog.notification(title, 'This setting is off until the one above it is on', xbmcgui.NOTIFICATION_INFO, 2500, False)
+                dialog.notification(title, t('This setting is off until the one above it is on'), xbmcgui.NOTIFICATION_INFO, 2500, False)
                 return
             if kind == 'switch':
                 self.write(r['id'], not r['on'])
@@ -258,7 +261,7 @@ def run(section, category, setting=''):
                 stepper(xbmcgui, dialog, r, s, lambda value: self.write(r['id'], value))
             elif kind == 'text':
                 typed = dialog.input(r['label'], str(s.get('value') or ''), type=xbmcgui.INPUT_ALPHANUM, option=xbmcgui.ALPHANUM_HIDE_INPUT if (s.get('control') or {}).get('hidden') else 0)
-                if typed is None or (typed == '' and not dialog.yesno(r['label'], 'Clear this setting?')):
+                if typed is None or (typed == '' and not dialog.yesno(r['label'], t('Clear this setting?'))):
                     return
                 self.write(r['id'], typed)
             else:   # folders, add-ons, actions and multi-choice: Kodi's own page for this category has the dialog for it

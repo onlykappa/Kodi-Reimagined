@@ -1,6 +1,7 @@
 """Text cues with no duration must not be written with a length of 0 s (owner, build 634 log f75957fe: every text cue of The Lanterns' converted tracks was 0 s long,
 so Kodi drew none of them). kr_prepare.c gives such a cue its source packet's duration, else a reading time from its text. The helper is compiled and run here when a
 C compiler and FFmpeg's headers are installed (not on the CI runner), and the call site is checked as text everywhere."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re,shutil,subprocess,sys,tempfile,unittest
 from pathlib import Path
 sys.dont_write_bytecode=True

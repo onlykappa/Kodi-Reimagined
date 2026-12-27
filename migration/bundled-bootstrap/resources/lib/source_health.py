@@ -12,6 +12,7 @@ import tempfile
 import time
 
 import source_contract
+from reimagined_words import t
 
 COOLDOWN = {                      # seconds for the 1st, 2nd, 3rd+ consecutive failure of that kind
     source_contract.OFFLINE: (120, 600, 1800),
@@ -29,6 +30,7 @@ NAME = 'source-health.json'
 
 MIN_WAIT = 30
 MAX_WAIT = 6 * 3600
+SWARM_MAX_WAIT = 24 * 3600      # one torrent version that delivered damaged pieces (p2p_rules)
 
 
 def retry_after(error):
@@ -83,7 +85,7 @@ class Health:
             steps = COOLDOWN[outcome]
             span = steps[min(fails, len(steps)) - 1]
             if wait and outcome in (source_contract.REFUSED, source_contract.OFFLINE, source_contract.TIMEOUT):
-                span = max(MIN_WAIT, min(MAX_WAIT, wait))        # the server said how long: honour that, not our table
+                span = max(MIN_WAIT, min(SWARM_MAX_WAIT if str(source).startswith('swarm:') else MAX_WAIT, wait))        # the server said how long: honour that, not our table
             entry.update(failed=now, fails=fails, kind=outcome, until=now + span, said=0)
         self._save()
         self.tell()
@@ -122,10 +124,10 @@ class Health:
         if not new or now - self.last_notice < self.NOTICE_EVERY:
             return None
         names = [n.replace('-', ' ').title() if n.islower() else n for n in new]
-        shown = ', '.join(names[:3]) + (' and %d more' % (len(names) - 3) if len(names) > 3 else '')
+        shown = ', '.join(names[:3]) + (t(' and %d more') % (len(names) - 3) if len(names) > 3 else '')
         minutes = max(1, int(min(self.data[k]['until'] for k in new) - now) // 60 + 1)
-        title = 'A source is resting' if len(new) == 1 else 'Some sources are resting'
-        text = '%s did not answer. Others are used, and it is tried again in about %d min.' % (shown, minutes)
+        title = t('A source is resting') if len(new) == 1 else t('Some sources are resting')
+        text = t('%s did not answer. Others are used, and it is tried again in about %d min.') % (shown, minutes)
         for k in new:
             self.data[k]['said'] = 1
         self.last_notice = now

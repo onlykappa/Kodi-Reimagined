@@ -1,4 +1,5 @@
 """own_pipeline (movies, cached torrents): find -> check -> rank -> resolve, on saved fixtures. No site, no Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import sys
 import unittest
@@ -66,6 +67,31 @@ class Check(unittest.TestCase):
         p.check(rows, [Service('torbox', cached=set(), boom=True)], log=lines.append)
         self.assertEqual(rows[0]['cache'], p.UNKNOWN)
         self.assertTrue(any('error:OSError' in t for t in lines))
+
+    @unittest.skipUnless(__import__('os').name == 'nt', 'Windows only')
+    def test_a_service_that_stalls_does_not_hold_the_check_past_the_cap(self):      # build 152 rerun: Severance waited 30 s for one slow service
+        import time
+
+        class Slow(object):
+            name, label = 'slow', 'Slow'
+
+            def make(self):
+                class Client(object):
+                    def cached(self, hashes):
+                        time.sleep(2.0)
+                        return {}
+                return type('Api', (), {'client': Client()})()
+        saved = p.CHECK_CAP
+        p.CHECK_CAP = 1.0
+        try:
+            rows, lines = [row('a', '1080p', 2, 5)], []
+            began = time.time()
+            p.check(rows, [Slow(), Service('torbox', cached={'a' * 40})], log=lines.append)
+            self.assertLess(time.time() - began, 1.8)
+            self.assertTrue(any('outcome=slow' in t for t in lines))
+            self.assertIn(rows[0]['cache'], (p.UNKNOWN, p.UNCHECKED))
+        finally:
+            p.CHECK_CAP = saved
 
     def test_alldebrid_then_torbox_cached_wins(self):
         rows = [row('a', '1080p', 2, 5)]
@@ -292,9 +318,11 @@ class Run(unittest.TestCase):
         p.check(list(rows), [Service('torbox', cached={'b' * 40})], refused=p.Refusals(refused.profile))
         refused.clear('torbox')
         self.assertFalse(refused.active('torbox'))
-        p.run(self.request, self.search(rows), [Service('torbox', cached={'b' * 40})], 't', lambda *a, **k: 'https://h/v.mkv', log=lambda t: None, refused=refused,
+        p.run(dict(self.request, imdb='tt0000001'), self.search(rows), [Service('torbox', cached={'b' * 40})], 't', lambda *a, **k: 'https://h/v.mkv', log=lambda t: None, refused=refused,
               keep=kept.append)
         self.assertEqual([len(k) for k in kept], [1])
+        p.run(dict(self.request, imdb=None), self.search(rows), [Service('torbox', cached={'b' * 40})], 't', lambda *a, **k: 'https://h/v.mkv', log=lambda t: None, keep=kept.append)
+        self.assertEqual(len(kept), 1)          # made without the IMDb number: not kept
         self.assertTrue(p.REFUSED_SECONDS <= 900)
 
     def test_a_failed_row_moves_to_the_next_and_three_tries_is_the_limit(self):

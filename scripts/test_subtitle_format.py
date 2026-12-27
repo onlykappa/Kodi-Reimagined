@@ -1,4 +1,5 @@
 """Download and apply keeps only SubRip and WebVTT (owner, 2026-12-05): ASS/SSA is converted, anything else is skipped."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path

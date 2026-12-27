@@ -2,6 +2,7 @@
 child on every frame; the hubs' rows are lists that process only what is on screen. The Kodi patch skips group-list
 children more than a screen away from the visible part (desktop rig A/B: Favourites 68 -> 83 fps, Notifications 70 ->
 88 fps while dragging, Home unchanged)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import hashlib
 import json
 import unittest

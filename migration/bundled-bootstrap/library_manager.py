@@ -13,6 +13,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import library_files as lf  # noqa: E402
+from reimagined_words import t
 
 SORTS = (('recent', 'Recent'), ('name', 'Name'), ('size', 'Size'))
 POS = lambda n, total: 'only' if total == 1 else 'first' if n == 0 else 'last' if n == total - 1 else 'mid'
@@ -135,36 +136,36 @@ def syncing(state_dir, checked, now=None):
 def room_props(store):
     """The storage card's properties when Google gave the account's storage: title, legend, free line, the two bars. Without it only the keys below are blanked."""
     import drive_storage
-    out = {'store.quota': '', 'store.low': '', 'store.free': 'Space left is not available right now.', 'store.pct2': 0}
+    out = {'store.quota': '', 'store.low': '', 'store.free': t('Space left is not available right now.'), 'store.pct2': 0}
     limit, used = int(store.get('limit') or 0), int(store.get('used') or 0)
     if limit <= 0:
         return out
     ours = int(store['total'])
     other = max(0, used - ours)
     free = max(0, limit - used)
-    name = str(store.get('name') or '')
+    name = '' if os.name == 'nt' else str(store.get('name') or '')   # the PC page has no room for the account name and does not need it (owner 2026-12-13)
     out.update({'store.quota': '1', 'store.low': '1' if free < drive_storage.LOW else '',
-                'store.line': '%s of %s' % (_size(ours) or '0 MB', _size(limit)),
-                'store.legend': 'Kodi %s · Other files %s' % (_size(ours) or '0 MB', _size(other) or '0 MB'),
-                'store.free': '%s free%s' % (_size(free) or '0 MB', ' · ' + name if name and not free < drive_storage.LOW else ' · switch account in Settings' if free < drive_storage.LOW else ''),
+                'store.line': t('%s of %s') % (_size(ours) or '0 MB', _size(limit)),
+                'store.legend': t('Kodi %s · Other files %s') % (_size(ours) or '0 MB', _size(other) or '0 MB'),
+                'store.free': t('%s free%s') % (_size(free) or '0 MB', ' · ' + name if name and not free < drive_storage.LOW else t(' · switch account in Settings') if free < drive_storage.LOW else ''),
                 'store.pct': max(1, int(100 * ours / limit)) if ours else 0, 'store.pct2': min(100, max(int(100 * used / limit), 1 if ours else 0))})
     return out
 
 
 def fill(data, tab='tv', sort='recent', search='', slots=30, view='list'):
     """{property: value} for the page: title, storage card, sort label, rows (title, sub, art, chips, pos), empty."""
-    props = {'tab': tab, 'title': 'TV Shows' if tab == 'tv' else 'Movies', 'search': search, 'view': view,
-             'sort.label': dict(SORTS)[sort]}
+    props = {'tab': tab, 'title': t('TV Shows') if tab == 'tv' else t('Movies'), 'search': search, 'view': view,
+             'sort.label': t(dict(SORTS)[sort])}
     store = data['storage']
     ours = store['total']
     props.update(room_props(store))
     if 'limit' in store and store['limit'] > 0:   # "185 MB of 15 GB" (docs/design/drive-storage-mockups.html, approved)
         pass
     else:
-        props['store.line'] = '%s on Google Drive' % (lf.size_text(ours) or '0 MB')
-        legend = ['Shows %s' % (lf.size_text(store['shows']) or '0 MB'), 'Movies %s' % (lf.size_text(store['movies']) or '0 MB')]
+        props['store.line'] = t('%s on Google Drive') % (lf.size_text(ours) or '0 MB')
+        legend = [t('Shows %s') % (lf.size_text(store['shows']) or '0 MB'), t('Movies %s') % (lf.size_text(store['movies']) or '0 MB')]
         if store['ai']:
-            legend.append('AI copies %s' % lf.size_text(store['ai']))
+            legend.append(t('AI copies %s') % lf.size_text(store['ai']))
         props['store.legend'] = ' · '.join(legend)
         props['store.pct'] = int(100 * store['shows'] / store['total']) if store['total'] else 0
     if tab == 'tv':
@@ -185,16 +186,16 @@ def fill(data, tab='tv', sort='recent', search='', slots=30, view='list'):
             k = 'mov.%d.' % n
             props[k + 'title'], props[k + 'art'] = r['title'], r.get('art', '')
             if tab == 'tv':
-                props[k + 'sub'] = ' · '.join(x for x in ('%d ep' % r['episodes'], lf.size_text(r['size'])) if x)
+                props[k + 'sub'] = ' · '.join(x for x in (t('%d ep') % r['episodes'], lf.size_text(r['size'])) if x)
                 first = (r.get('chips') or [('', '')])[0]
                 props[k + 'badge'], props[k + 'badgec'] = first[0], first[1] if first[0] else ''
                 continue
             props[k + 'sub'] = ' · '.join(x for x in (lf.size_text(r['size']), r.get('quality') or '') if x)
             props[k + 'badge'] = r['badge']
-            props[k + 'badgec'] = {'Ready': 'green', 'Converting': 'orange', 'Problem': 'red', 'Copying': 'blue'}.get(
+            props[k + 'badgec'] = {t('Ready'): 'green', t('Converting'): 'orange', t('Problem'): 'red', t('Copying'): 'blue'}.get(
                 r['badge'], 'orange' if str(r['badge']).endswith('%') else 'purple')
-        props['empty'] = '' if rows else ('Nothing matches “%s”.' % search if search else
-                                          'No downloaded %s yet. Downloads appear here once they are on Google Drive.' % ('shows' if tab == 'tv' else 'movies'))
+        props['empty'] = '' if rows else (t('Nothing matches “%s”.') % search if search else
+                                          t('No downloaded %s yet. Downloads appear here once they are on Google Drive.') % ('shows' if tab == 'tv' else 'movies'))
         return props, rows
     for n, r in enumerate(rows):
         k = 'row.%d.' % n
@@ -203,18 +204,18 @@ def fill(data, tab='tv', sort='recent', search='', slots=30, view='list'):
         props[k + 'pos'] = POS(n, len(rows))
         if tab == 'tv':
             seasons = r['seasons']
-            what = ('Season %d' % seasons[0]) if len(seasons) == 1 else ('Seasons %d–%d' % (seasons[0], seasons[-1]) if seasons else '')
-            props[k + 'sub'] = ' · '.join(x for x in (what, '%d episode%s' % (r['episodes'], '' if r['episodes'] == 1 else 's'),
+            what = (t('Season %d') % seasons[0]) if len(seasons) == 1 else (t('Seasons %d–%d') % (seasons[0], seasons[-1]) if seasons else '')
+            props[k + 'sub'] = ' · '.join(x for x in (what, (t('%d episode') if r['episodes'] == 1 else t('%d episodes')) % r['episodes'],
                                                          lf.size_text(r['size'])) if x)
             chips = r['chips']
         else:
             props[k + 'sub'] = ' · '.join(x for x in (str(r['year'] or ''), lf.size_text(r['size']), r.get('quality') or '') if x)
-            tone = {'Ready': 'green', 'Converting': 'orange', 'Problem': 'red', 'Copying': 'blue'}.get(r['badge'], 'purple')
+            tone = {t('Ready'): 'green', t('Converting'): 'orange', t('Problem'): 'red', t('Copying'): 'blue'}.get(r['badge'], 'purple')
             chips = [(r['badge'], tone)]
         for c, (label, tone) in enumerate(chips[:3]):
             props[k + 'chip%d' % c], props[k + 'chip%dc' % c] = label, tone
-    props['empty'] = '' if rows else ('Nothing matches “%s”.' % search if search else
-                                      'No downloaded %s yet. Downloads appear here once they are on Google Drive.' % ('shows' if tab == 'tv' else 'movies'))
+    props['empty'] = '' if rows else (t('Nothing matches “%s”.') % search if search else
+                                      t('No downloaded %s yet. Downloads appear here once they are on Google Drive.') % ('shows' if tab == 'tv' else 'movies'))
     return props, rows
 
 
@@ -233,6 +234,8 @@ def _views(state_dir):
 
 def load_view(state_dir, tab='movie'):
     """The view the owner chose last for a side ('movie' or 'tv'): 'list' (the default, owner's choice) or 'grid'."""
+    if os.name == 'nt':   # the Windows page draws the poster grid only (docs/design/windows-library-transfers-mockups.html, Board C)
+        return 'grid'
     view = _views(state_dir).get('movies' if tab == 'movie' else 'tv')
     return view if view in ('list', 'grid') else 'list'
 
@@ -305,15 +308,15 @@ def fill_show(data, show, season=None, slots=60, seasons_max=8, meta=None, searc
         ready = c['ready'] + c['kept']
     tmdb = str((data.get('tmdb') or {}).get(show['id'], '') or '')
     props = {'title': show['title'], 'fanart': (data.get('fanart') or {}).get(show['id'], ''),
-             'sub': ' \u00b7 '.join(x for x in (str(show.get('year') or ''), 'Google Drive \u203a TV Shows') if x),
-             'n.episodes': str(len(rows)), 'n.episodes.label': 'episodes', 'n.episodes.tint': 'FFFFFFFF',
-             'n.size': lf.size_text(sum(r['size'] for r in rows)) or '0 MB', 'n.size.label': 'on Drive', 'n.size.tint': 'FFFFFFFF',
+             'sub': ' \u00b7 '.join(x for x in (str(show.get('year') or ''), t('Google Drive \u203a TV Shows')) if x),
+             'n.episodes': str(len(rows)), 'n.episodes.label': t('episodes'), 'n.episodes.tint': 'FFFFFFFF',
+             'n.size': lf.size_text(sum(r['size'] for r in rows)) or '0 MB', 'n.size.label': t('on Drive'), 'n.size.tint': 'FFFFFFFF',
              'n.ready': str(len(problems) if problems else ready),
-             'n.ready.label': ('not added' if all(not r.get('id') for r in problems) else 'need you') if problems else 'ready for TV',
+             'n.ready.label': (t('not added') if all(not r.get('id') for r in problems) else t('need you')) if problems else t('ready for TV'),
              'n.ready.tint': 'FFFF453A' if problems else 'FFFFFFFF',
              'season.on': str(seasons.index(season))}
     for n in range(seasons_max):
-        props['season.%d' % n] = ('Season %d' % seasons[n] if seasons[n] else 'Specials') if n < len(seasons) else ''
+        props['season.%d' % n] = (t('Season %d') % seasons[n] if seasons[n] else t('Specials')) if n < len(seasons) else ''
         chosen = n < len(seasons) and seasons[n] == season
         props['season.%d.tint' % n] = 'FFFFFFFF' if chosen else 'FF1C1C1E'
         props['season.%d.text' % n] = 'FF000000' if chosen else '99EBEBF5'
@@ -325,7 +328,7 @@ def fill_show(data, show, season=None, slots=60, seasons_max=8, meta=None, searc
         k = 'ep.%d.' % n
         m = meta.get((r['season'], r['episode'])) or {}
         name = r['name'] if r.get('name') and str(r['name']).casefold() != str(show['title']).casefold() else ''
-        title = m.get('title') or name or 'Episode %d' % r['episode']
+        title = m.get('title') or name or t('Episode %d') % r['episode']
         props[k + 'title'] = title
         props[k + 'num'] = 'E%d' % r['episode']
         props[k + 'thumb'] = m.get('thumb', '') if r.get('id') else ''
@@ -338,9 +341,9 @@ def fill_show(data, show, season=None, slots=60, seasons_max=8, meta=None, searc
         if not r.get('id') and (tmdb, r['season'], r['episode']) in set(searching):
             props[k + 'searching'] = 'true'
             props[k + 'state'] = lf.COPYING
-            props[k + 'line'] = 'Looking for %s\u2026' % (quality or 'a version')
+            props[k + 'line'] = t('Looking for %s\u2026') % (quality or 'a version')
         props[k + 'pos'] = POS(n, len(shown))
-    props['empty'] = '' if shown else 'No episodes of this show on Google Drive yet.'
+    props['empty'] = '' if shown else t('No episodes of this show on Google Drive yet.')
     # DEC-049 board D: the shown season waits for the owner's quality choice (quality_choice.waiting).
     waiting = (choices or {}).get(season)
     props['choice.line'] = ''
@@ -348,13 +351,13 @@ def fill_show(data, show, season=None, slots=60, seasons_max=8, meta=None, searc
         import quality_choice
         n = len(waiting.get('episodes') or [])
         best = (waiting.get('best') or {}).get('quality')
-        props['choice.line'] = ' \u00b7 '.join(x for x in ('No real %s' % quality_choice.word(waiting.get('quality')),
-                                                           'best is %s' % quality_choice.word(best) if best else '',
-                                                           '%d episode%s' % (n, '' if n == 1 else 's') if n else '') if x)
+        props['choice.line'] = ' \u00b7 '.join(x for x in (t('No real %s') % quality_choice.word(waiting.get('quality')),
+                                                           t('best is %s') % quality_choice.word(best) if best else '',
+                                                           (t('%d episode') if n == 1 else t('%d episodes')) % n if n else '') if x)
         for n_, r in enumerate(shown):   # its missing episodes say so instead of "Looking for 1080p…"
             if not r.get('id') and r['episode'] in (waiting.get('episodes') or []):
                 props['ep.%d.searching' % n_] = ''
-                props['ep.%d.line' % n_] = 'Waiting for your choice'
+                props['ep.%d.line' % n_] = t('Waiting for your choice')
     return props, shown, seasons
 
 
@@ -366,54 +369,54 @@ def fill_item(row, show=None, kind='episode'):
     ('play'|'repair'|'retry', 'tv'|'choose'|'', 'delete')."""
     s = row['state']
     probe = row.get('probe') or {}
-    title = ('%d \u00b7 %s' % (row['episode'], row.get('name') or 'Episode %d' % row['episode'])) if kind == 'episode' else row.get('title') or ''
-    sub = (' \u00b7 '.join(x for x in ((show or {}).get('title'), 'Season %d' % row['season'] if row.get('season') else '') if x)
-           if kind == 'episode' else ' \u00b7 '.join(x for x in ('Movie', str(row.get('year') or '')) if x))
+    title = ('%d \u00b7 %s' % (row['episode'], row.get('name') or t('Episode %d') % row['episode'])) if kind == 'episode' else row.get('title') or ''
+    sub = (' \u00b7 '.join(x for x in ((show or {}).get('title'), t('Season %d') % row['season'] if row.get('season') else '') if x)
+           if kind == 'episode' else ' \u00b7 '.join(x for x in (t('Movie'), str(row.get('year') or '')) if x))
     props = {'title': title, 'sub': sub}
     steps = []
     if s == lf.COPYING:
-        steps.append(('run', 'Copying to Google Drive', 'From AllDebrid' + (' \u00b7 %d %%' % row['progress'] if row.get('progress') is not None else '')))
+        steps.append(('run', t('Copying to Google Drive'), t('From AllDebrid') + (' \u00b7 %d %%' % row['progress'] if row.get('progress') is not None else '')))
     elif s == lf.PROBLEM and not row.get('id'):
-        steps.append(('bad', 'Not added', 'Its lookup came back without a version that could be added.'))
+        steps.append(('bad', t('Not added'), t('Its lookup came back without a version that could be added.')))
     else:
-        steps.append(('ok', 'On Google Drive', ' \u00b7 '.join(x for x in (lf.size_text(row.get('size') or 0), row.get('quality') or '') if x)))
+        steps.append(('ok', t('On Google Drive'), ' \u00b7 '.join(x for x in (lf.size_text(row.get('size') or 0), row.get('quality') or '') if x)))
     if s == lf.PROBLEM and row.get('id'):
-        steps.append(('bad', 'Not ready for Kodi and AirPlay', (row.get('problem') or 'Preparation stopped')[:90]))
+        steps.append(('bad', t('Not ready for Kodi and AirPlay'), (row.get('problem') or t('Preparation stopped'))[:90]))
     elif s == lf.CONVERTING:
-        steps.append(('run', 'Converting for TV', 'Made ready for Kodi and AirPlay in the background'))
+        steps.append(('run', t('Converting for TV'), t('Made ready for Kodi and AirPlay in the background')))
     elif s in (lf.READY, lf.UNKNOWN):
-        steps.append(('ok', 'Ready for Kodi and AirPlay', 'Plays at once, seeks without waiting'))
+        steps.append(('ok', t('Ready for Kodi and AirPlay'), t('Plays at once, seeks without waiting')))
     else:
-        steps.append(('off', 'Ready for Kodi and AirPlay', 'After it is on Google Drive'))
+        steps.append(('off', t('Ready for Kodi and AirPlay'), t('After it is on Google Drive')))
     if row.get('ai'):
-        steps.append(('ok', 'AI Upscale \u00b7 %s' % (row.get('ai_label') or '4K UHD'),
-                      ' \u00b7 '.join(x for x in (lf.size_text(row.get('ai_size') or 0), 'the TV gets this copy') if x)))
+        steps.append(('ok', t('AI Upscale \u00b7 %s') % (row.get('ai_label') or '4K UHD'),
+                      ' \u00b7 '.join(x for x in (lf.size_text(row.get('ai_size') or 0), t('the TV gets this copy')) if x)))
     else:
-        steps.append(('off', 'AI Upscale', 'Off \u00b7 Settings \u203a AI Upscale'))
+        steps.append(('off', t('AI Upscale'), t('Off \u00b7 Settings \u203a AI Upscale')))
     tracks = probe.get('subtitle_tracks')
-    steps.append(('ok' if tracks else 'off', 'Subtitles', '%d in the file' % tracks if tracks else 'None in the file \u00b7 search while it plays'))
+    steps.append(('ok' if tracks else 'off', t('Subtitles'), t('%d in the file') % tracks if tracks else t('None in the file \u00b7 search while it plays')))
     for n in range(4):
         st = steps[n] if n < len(steps) else ('', '', '')
         props['step.%d.state' % n], props['step.%d.title' % n], props['step.%d.detail' % n] = st
         props['step.%d.pct' % n] = str(row['progress']) if st[0] == 'run' and row.get('progress') is not None else ''
     picture = ' \u00b7 '.join(x for x in ('%s\u00d7%s' % (probe['width'], probe['height']) if probe.get('width') else '',
                                           str(probe.get('codec') or '').upper()) if x)
-    facts = [('Picture', picture or '\u2014'), ('Sound', '%s track%s' % (probe['audio_tracks'], '' if probe['audio_tracks'] == 1 else 's')
+    facts = [(t('Picture'), picture or '\u2014'), (t('Sound'), t('%s track' if probe['audio_tracks'] == 1 else '%s tracks') % probe['audio_tracks']
               if probe.get('audio_tracks') else '\u2014'),
-             ('Size', lf.size_text(row.get('size') or 0) or '\u2014'), ('File', (row.get('file') or '\u2014')[:60])]
+             (t('Size'), lf.size_text(row.get('size') or 0) or '\u2014'), (t('File'), (row.get('file') or '\u2014')[:60])]
     for n, (k, v) in enumerate(facts):
         props['fact.%d.k' % n], props['fact.%d.v' % n] = k, v
     if s == lf.PROBLEM:
         primary = 'repair' if not row.get('id') else 'retry'
-        props.update(primary='Repair', secondary='Choose a Version' if not row.get('id') else '',
-                     delete='Remove from Library\u2026' if not row.get('id') else 'Delete %s\u2026' % ('Episode' if kind == 'episode' else 'Movie'))
+        props.update(primary=t('Repair'), secondary=t('Choose a Version') if not row.get('id') else '',
+                     delete=t('Remove from Library\u2026') if not row.get('id') else t('Delete %s\u2026') % (t('Episode') if kind == 'episode' else t('Movie')))
         actions = (primary, 'choose' if not row.get('id') else '', 'delete' if row.get('id') else 'remove')
     elif s == lf.COPYING:
         # ISSUE-286: a copy not on Drive yet can be stopped and removed from here too.
-        props.update(primary='Close', secondary='', delete='' if row.get('id') else 'Stop and Remove\u2026')
+        props.update(primary=t('Close'), secondary='', delete='' if row.get('id') else t('Stop and Remove\u2026'))
         actions = ('close', '', '' if row.get('id') else 'remove')
     else:
-        props.update(primary='Play', secondary='Play on TV', delete='Delete %s\u2026' % ('Episode' if kind == 'episode' else 'Movie'))
+        props.update(primary=t('Play'), secondary=t('Play on TV'), delete=t('Delete %s\u2026') % (t('Episode') if kind == 'episode' else t('Movie')))
         actions = ('play', 'tv', 'delete')
     return props, actions
 
@@ -421,9 +424,11 @@ def fill_item(row, show=None, kind='episode'):
 def repair_words(rows, why):
     """P6: what Repair says when trying again can't help: what stops it, that it still plays, and what to do."""
     many = len(rows) > 1
-    return ('%s can\'t be made ready for AirPlay yet: %s.\n%s still play%s in Kodi as %s.\nFind Another Version (the show\'s '
-            '\u2022\u2022\u2022 \u203a Pick Better Versions) gets one that needs nothing.') % (
-        '%d videos' % len(rows) if many else 'This video', why, 'They' if many else 'It', '' if many else 's', 'they are' if many else 'it is')
+    if many:
+        return t('%d videos can\'t be made ready for AirPlay yet: %s.\nThey still play in Kodi as they are.\nFind Another Version (the show\'s '
+                 '\u2022\u2022\u2022 \u203a Pick Better Versions) gets one that needs nothing.') % (len(rows), why)
+    return t('This video can\'t be made ready for AirPlay yet: %s.\nIt still plays in Kodi as it is.\nFind Another Version (the show\'s '
+             '\u2022\u2022\u2022 \u203a Pick Better Versions) gets one that needs nothing.') % why
 
 
 def run():
@@ -491,9 +496,12 @@ def run():
                 if open_freeup(self.data):
                     self.data = model(profile)
             elif control == page.SEARCH:
-                self.search = xbmcgui.Dialog().input('Search downloads', self.search) or ''
+                self.search = xbmcgui.Dialog().input(t('Search downloads'), self.search) or ''
             elif control == page.SORT:
-                pick = xbmcgui.Dialog().select('Sort by', [label for _, label in SORTS])
+                import pick_list   # Windows: our card with a tick on the one in use (board popups-02); the phone: Kodi's box as before
+                keys = [key for key, _ in SORTS]
+                pick = pick_list.select(t('Sort by'), [t(label) for _, label in SORTS], preselect=keys.index(self.sort) if self.sort in keys else -1,
+                                        fallback=lambda: xbmcgui.Dialog().select(t('Sort by'), [t(label) for _, label in SORTS]))
                 if pick >= 0:
                     self.sort = SORTS[pick][0]
             elif page.MOVIE <= control < page.MOVIE + page.SLOTS and control - page.MOVIE < len(self.rows) and self.view == 'grid':
@@ -542,6 +550,7 @@ def run():
             url = drivelibrary.play_url(data.get('driveid'), row['id'])
             xbmc.executebuiltin('Dialog.Close(all,true)')
             player = xbmc.Player()
+            __import__('p2p_leave').first(xbmc)
             player.play(url)
             if action == 'tv':
                 monitor = xbmc.Monitor()
@@ -555,16 +564,16 @@ def run():
             # ISSUE-226 / P6: a video the converter can't keep the tracks of is not tried again for nothing; say why.
             why = prepare_downloads.cannot_prepare(row.get('problem'), prepare_downloads.capabilities(profile))
             if why:
-                if xbmcgui.Dialog().yesno('Can\'t be prepared yet', repair_words([row], why), nolabel='OK', yeslabel='Find Another Version'):
+                if xbmcgui.Dialog().yesno(t('Can\'t be prepared yet'), repair_words([row], why), nolabel='OK', yeslabel=t('Find Another Version')):
                     act('choose', row, data, show, kind, episodes)
                 return False
             prepare_downloads.request(profile, 'retry', row.get('job_id') or row['id'])
-            xbmcgui.Dialog().notification('Repair', 'Preparing it again', xbmcgui.NOTIFICATION_INFO, 3000)
+            xbmcgui.Dialog().notification(t('Repair'), t('Preparing it again'), xbmcgui.NOTIFICATION_INFO, 3000)
             return False
         if action in ('repair', 'choose'):
             tmdb = (data.get('tmdb') or {}).get((show or {}).get('id'), '')
             if not tmdb:
-                xbmcgui.Dialog().ok('Repair', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
+                __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok(t('Repair'), t('This show has no TMDb match yet, so its episodes cannot be looked up again.'))
                 return False
             if action == 'repair':
                 repair_rows([row], data, show, episodes)
@@ -593,10 +602,10 @@ def run():
             return 0
         if ask:
             copying = any(r['state'] == lf.COPYING for r in rows)
-            what = '%d %s%s' % (len(rows), kind, '' if len(rows) == 1 else 's') if len(rows) > 1 else 'This ' + kind
-            if not xbmcgui.Dialog().yesno('Remove from Library', '%s %s. Nothing on Google Drive changes.' % (
-                    what, 'stops copying and leaves the library' if copying else 'leaves the library and Download problems'),
-                    nolabel='Cancel', yeslabel='Remove'):
+            if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Remove from Library'), (
+                    t('%d items stop copying and leave the library. Nothing on Google Drive changes.') % len(rows) if len(rows) > 1 else t('It stops copying and leaves the library. Nothing on Google Drive changes.')) if copying else (
+                    t('%d items leave the library and Download problems. Nothing on Google Drive changes.') % len(rows) if len(rows) > 1 else t('It leaves the library and Download problems. Nothing on Google Drive changes.')),
+                    nolabel=t('Cancel'), yeslabel=t('Remove')):
                 return 0
         try:
             import library_index
@@ -605,7 +614,7 @@ def run():
             import diagnostics
             xbmc.log('Kodi iOS remove: %s: %s' % (type(error).__name__, diagnostics.error_text(error)[:160]), xbmc.LOGWARNING)
             n = 0
-        xbmcgui.Dialog().notification('Remove from Library', 'Removed' if n else 'Already gone', xbmcgui.NOTIFICATION_INFO, 2500)
+        xbmcgui.Dialog().notification(t('Remove from Library'), t('Removed') if n else t('Already gone'), xbmcgui.NOTIFICATION_INFO, 2500)
         return n
 
     class Item(xbmcgui.WindowXMLDialog):
@@ -660,16 +669,16 @@ def run():
             count, size = ld.totals(self.items, self.picked)
             shown = self.shown()
             in_view = {i['id'] for i in shown}
-            props = {'title': self.heading if self.tools else ('%d selected' % count if count else self.heading),
-                     'count': (' \u00b7 '.join(x for x in ('%d selected' % count, lf.size_text(size) or '0 MB',
-                                                          ('Season %d' % self.season if self.season else 'Specials') if self.season is not None and len(self.seasons) > 1 else '') if x)
-                               if count else 'Choose episodes') if self.tools else '',
-                     'all.label': 'Deselect All' if in_view and in_view <= self.picked else 'Select All',
-                     'watched.label': 'Watched (%d)' % len(self.watched) if self.watched else '',
+            props = {'title': self.heading if self.tools else (t('%d selected') % count if count else self.heading),
+                     'count': (' \u00b7 '.join(x for x in (t('%d selected') % count, lf.size_text(size) or '0 MB',
+                                                          (t('Season %d') % self.season if self.season else t('Specials')) if self.season is not None and len(self.seasons) > 1 else '') if x)
+                               if count else t('Choose episodes')) if self.tools else '',
+                     'all.label': t('Deselect All') if in_view and in_view <= self.picked else t('Select All'),
+                     'watched.label': t('Watched (%d)') % len(self.watched) if self.watched else '',
                      'delete.label': ld.bar_label(count, size), 'tools': 'true' if self.tools else '', 'any': 'true' if count else ''}
             for n in range(select_page.SEASONS):
                 chosen = n < len(self.seasons) and self.seasons[n] == self.season
-                props['season.%d' % n] = (('Season %d' % self.seasons[n]) if self.seasons[n] else 'Specials') if n < len(self.seasons) and len(self.seasons) > 1 else ''
+                props['season.%d' % n] = ((t('Season %d') % self.seasons[n]) if self.seasons[n] else t('Specials')) if n < len(self.seasons) and len(self.seasons) > 1 else ''
                 props['season.%d.tint' % n] = 'FFFFFFFF' if chosen else 'FF1C1C1E'
                 props['season.%d.text' % n] = 'FF000000' if chosen else '99EBEBF5'
             for n in range(select_page.SLOTS):
@@ -686,7 +695,7 @@ def run():
 
         def onAction(self, action):
             # The phone sends a long press on a row as action 10 too (build 347): only a real Back closes the sheet.
-            if action.getId() in (9, 10, 92, 110) and not (action.getId() == 10 and select_page.ROW <= self.getFocusId() < select_page.ROW + select_page.SLOTS):
+            if action.getId() in (9, 10, 92, 110) and not (action.getId() == 10 and os.name != 'nt' and select_page.ROW <= self.getFocusId() < select_page.ROW + select_page.SLOTS):
                 self.close()
 
         def onClick(self, control):
@@ -719,14 +728,13 @@ def run():
             """DEC-047 D1: the chosen episodes are made ready for AirPlay again (the Repair request: kept ones too)."""
             import prepare_downloads
             chosen = [i for i in self.items if i['id'] in self.picked]
-            if not xbmcgui.Dialog().yesno('Prepare Again', '%d episode%s %s made ready for Kodi and AirPlay again, one after another, '
-                                          'from the file on Google Drive.' % (len(chosen), '' if len(chosen) == 1 else 's',
-                                                                              'is' if len(chosen) == 1 else 'are'),
-                                          nolabel='Cancel', yeslabel='Prepare Again'):
+            if not xbmcgui.Dialog().yesno(t('Prepare Again'), t('%d episode is made ready for Kodi and AirPlay again, from the file on Google Drive.' if len(chosen) == 1 else
+                                            '%d episodes are made ready for Kodi and AirPlay again, one after another, from the files on Google Drive.') % len(chosen),
+                                          nolabel=t('Cancel'), yeslabel=t('Prepare Again')):
                 return
             for item in chosen:
                 prepare_downloads.request(profile, 'retry', item['id'])
-            xbmcgui.Dialog().notification('Prepare Again', '%d in the queue' % len(chosen), xbmcgui.NOTIFICATION_INFO, 3000)
+            xbmcgui.Dialog().notification(t('Prepare Again'), t('%d in the queue') % len(chosen), xbmcgui.NOTIFICATION_INFO, 3000)
             self.picked = set()
 
         def better(self):
@@ -738,14 +746,14 @@ def run():
             chosen = [i for i in self.items if i['id'] in self.picked and i.get('season') is not None and i.get('episode')]
             tmdb = getattr(self, 'tmdb', '')
             if not chosen or not tmdb:
-                xbmcgui.Dialog().ok('Better Version', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
+                __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok(t('Better Version'), t('This show has no TMDb match yet, so its episodes cannot be looked up again.'))
                 return False
             quality = library_repair.chosen(profile, tmdb, self.items)
-            name = season_sources.QUALITY_NAMES.get(quality, quality or 'your quality')
-            if not xbmcgui.Dialog().yesno('Better Version', 'Look %d episode%s up again at %s? When a better copy is saved on Google '
-                                          'Drive, the old one goes to the Trash (kept there for 30 days).' % (
+            name = season_sources.QUALITY_NAMES.get(quality, quality or t('your quality'))
+            if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Better Version'), t('Look %d episode%s up again at %s? When a better copy is saved on Google '
+                                          'Drive, the old one goes to the Trash (kept there for 30 days).') % (
                                               len(chosen), '' if len(chosen) == 1 else 's', name),
-                                          nolabel='Cancel', yeslabel='Look Again'):
+                                          nolabel=t('Cancel'), yeslabel=t('Look Again')):
                 return False
             better_version.remember(profile, [(tmdb, i['season'], i['episode'], i['id'], i.get('name')) for i in chosen])
             xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,library_repair_page,%s)' % ','.join(
@@ -767,17 +775,17 @@ def run():
         import drivelibrary
         picked = set(picked if picked is not None else (i['id'] for i in items))
         count, _ = ld.totals(items, picked)
-        dialog = xbmcgui.Dialog()
+        dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
         if ask:
             heading, text, yes = ld.alert(count, noun)
-            if not dialog.yesno(heading, text, nolabel='Cancel', yeslabel=yes):
+            if not dialog.yesno(heading, text, nolabel=t('Cancel'), yeslabel=yes):
                 return None
         extra = ld.ai_bytes(items, picked)
-        with_ai = bool(extra) and dialog.yesno('AI Upscale copies', 'Also delete their AI copies (%s)?' % lf.size_text(extra),
-                                               nolabel='Keep Them', yeslabel='Delete Them')
+        with_ai = bool(extra) and dialog.yesno(t('AI Upscale copies'), t('Also delete their AI copies (%s)?') % lf.size_text(extra),
+                                               nolabel=t('Keep Them'), yeslabel=t('Delete Them'))
         drive, _ = drivelibrary.client()
         if not drive:
-            dialog.ok('Delete', 'Sign in to Google Drive first (Settings › Google Drive).')
+            dialog.ok(t('Delete'), t('Sign in to Google Drive first (Settings › Google Drive).'))
             return None
         try:   # DEC-052: "Deleting…" on every page at once, wherever Delete was pressed
             import library_index
@@ -796,10 +804,10 @@ def run():
         except Exception as error:
             xbmc.log('Kodi iOS delete: preparation queue not updated (%s)' % type(error).__name__, xbmc.LOGWARNING)
         if failed:
-            dialog.ok('Could not delete everything', '%d could not be moved to the Trash: %s. Try again in a moment.' % (
+            dialog.ok(t('Could not delete everything'), t('%d could not be moved to the Trash: %s. Try again in a moment.') % (
                 len(failed), ', '.join(failed[:3])))
         else:
-            dialog.notification('Deleted', '%d moved to Google Drive\'s Trash' % len(removed), xbmcgui.NOTIFICATION_INFO, 3000)
+            dialog.notification(t('Deleted'), t("%d moved to Google Drive's Trash") % len(removed), xbmcgui.NOTIFICATION_INFO, 3000)
         return removed
 
     def open_select(items, heading, noun='episode', picked=(), watched=(), tmdb=''):
@@ -829,11 +837,11 @@ def run():
             self.groups = ld.free_up_groups(self.data['shows'], self.data.get('episodes', {}), self.data['movies'], self.data.get('upscale'),
                                             self.data.get('watched') or ())
             store = self.data['storage']
-            props = {'store.line': '%s on Google Drive' % (lf.size_text(store['total']) or '0 MB'),
-                     'store.sub': ' · '.join(x for x in ('Shows %s' % (lf.size_text(store['shows']) or '0 MB'),
-                                                         'Movies %s' % (lf.size_text(store['movies']) or '0 MB'),
-                                                         'AI copies %s' % lf.size_text(store['ai']) if store['ai'] else '') if x),
-                     'empty': '' if self.groups else 'Nothing to suggest right now.'}
+            props = {'store.line': t('%s on Google Drive') % (lf.size_text(store['total']) or '0 MB'),
+                     'store.sub': ' · '.join(x for x in (t('Shows %s') % (lf.size_text(store['shows']) or '0 MB'),
+                                                         t('Movies %s') % (lf.size_text(store['movies']) or '0 MB'),
+                                                         t('AI copies %s') % lf.size_text(store['ai']) if store['ai'] else '') if x),
+                     'empty': '' if self.groups else t('Nothing to suggest right now.')}
             for n in range(freeup_page.SLOTS):
                 g = self.groups[n] if n < len(self.groups) else {}
                 props['g.%d.title' % n] = g.get('title', '')
@@ -844,7 +852,7 @@ def run():
 
         def onAction(self, action):
             # The phone sends a long press on a row as action 10 too (build 347): only a real Back closes the sheet.
-            if action.getId() in (9, 10, 92, 110) and not (action.getId() == 10 and freeup_page.ROW <= self.getFocusId() < freeup_page.ROW + freeup_page.SLOTS):
+            if action.getId() in (9, 10, 92, 110) and not (action.getId() == 10 and os.name != 'nt' and freeup_page.ROW <= self.getFocusId() < freeup_page.ROW + freeup_page.SLOTS):
                 self.close()
 
         def onClick(self, control):
@@ -877,14 +885,14 @@ def run():
         problems = [r for r in rows if r.get('repair')]
         out = []
         if problems:
-            out.append(('repair_all', 'Repair %d Episode%s' % (len(problems), '' if len(problems) == 1 else 's'),
-                        'Look them up again at your quality', 'arrow-rotate-right.png', False))
-        out.append(('find', 'Find Missing Episodes', 'Search every episode not on Drive', 'magnifying-glass.png', False))
+            out.append(('repair_all', t('Repair %d Episode' if len(problems) == 1 else 'Repair %d Episodes') % len(problems),
+                        t('Look them up again at your quality'), 'arrow-rotate-right.png', False))
+        out.append(('find', t('Find Missing Episodes'), t('Search every episode not on Drive'), 'magnifying-glass.png', False))
         if repick:
-            out.append(('repick', 'Pick Better Versions', 'For %d episode%s still waiting' % (repick, '' if repick == 1 else 's'),
+            out.append(('repick', t('Pick Better Versions'), t('For %d episode still waiting' if repick == 1 else 'For %d episodes still waiting') % repick,
                         'arrows-rotate.png', False))
-        out.append(('select', 'Select Episodes', '', 'check.png', False))
-        out.append(('delete', 'Delete %s\u2026' % ('Season %d' % season if season else 'Specials'), '', 'trash.png', True))
+        out.append(('select', t('Select Episodes'), '', 'check.png', False))
+        out.append(('delete', t('Delete %s\u2026') % (t('Season %d') % season if season else t('Specials')), '', 'trash.png', True))
         return out
 
     class Show(xbmcgui.WindowXMLDialog):
@@ -1013,18 +1021,16 @@ def run():
             season = self.season if self.season is not None else (self.seasons[0] if self.seasons else 1)
             if what == 'find':
                 if not tmdb:
-                    xbmcgui.Dialog().ok('Find Missing Episodes', 'This show has no TMDb match yet, so its season cannot be looked up.')
+                    __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok(t('Find Missing Episodes'), t('This show has no TMDb match yet, so its season cannot be looked up.'))
                     return
                 # Build Season looks the season up and adds only what is not on Drive or queued already.
                 xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,download,kind=season,tmdb=%s,tvshow.tmdb_id=%s,season=%d,title=%s)' % (
                     tmdb, tmdb, season or 1, self.show['title'].replace(',', ' ')))
             elif what == 'repick':
                 if not tmdb:
-                    xbmcgui.Dialog().ok('Pick Better Versions', 'This show has no TMDb match yet, so its episodes cannot be looked up again.')
+                    __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok(t('Pick Better Versions'), t('This show has no TMDb match yet, so its episodes cannot be looked up again.'))
                     return
-                if not xbmcgui.Dialog().yesno('Pick Better Versions', '%d waiting episodes are looked up again and the best version '
-                                              'for your quality and a sensible size is queued instead. Episodes already copying '
-                                              'are not touched.' % len(waiting), nolabel='Cancel', yeslabel='Pick Again'):
+                if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Pick Better Versions'), t('%d waiting episodes are looked up again and the best version for your quality and a sensible size is queued instead. Episodes already copying are not touched.') % len(waiting), nolabel=t('Cancel'), yeslabel=t('Pick Again')):
                     return
                 import library_repair
                 rows = [{'season': s_, 'episode': e_} for s_, e_ in waiting]
@@ -1039,7 +1045,7 @@ def run():
                 for row in [r for r in problems if r.get('id') and r not in stuck]:   # a preparation problem: prepared again
                     act('retry', row, self.data, self.show)
                 if stuck:   # one message for all of them, not one per episode (ISSUE-226 / P6)
-                    xbmcgui.Dialog().ok('Can\'t be prepared yet', repair_words(stuck, prepare_downloads.cannot_prepare(stuck[0].get('problem'), caps)))
+                    xbmcgui.Dialog().ok(t('Can\'t be prepared yet'), repair_words(stuck, prepare_downloads.cannot_prepare(stuck[0].get('problem'), caps)))
                 repair_rows([r for r in problems if not r.get('id')], self.data, self.show, self.episodes)
                 self.data = model(profile)
                 self.draw()
@@ -1059,13 +1065,13 @@ def run():
                     self.data = model(profile)
                     self.draw()
                 elif not loose:
-                    xbmcgui.Dialog().notification('Delete', 'Nothing of this season is on Google Drive', xbmcgui.NOTIFICATION_INFO, 3000)
+                    xbmcgui.Dialog().notification(t('Delete'), t('Nothing of this season is on Google Drive'), xbmcgui.NOTIFICATION_INFO, 3000)
                 return
-            label = 'Season %d' % season if season else 'Specials'
+            label = t('Season %d') % season if season else t('Specials')
             size = lf.size_text(sum(r['size'] for r in rows))
-            if not xbmcgui.Dialog().yesno('Delete %s?' % label, '%d episode%s (%s) go to Google Drive\'s Trash for 30 days. Anything still '
-                                          'copying or being prepared stops.' % (len(rows), '' if len(rows) == 1 else 's', size),
-                                          nolabel='Cancel', yeslabel='Delete %s' % label):
+            if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Delete %s?') % label, t("%d episode (%s) goes to Google Drive's Trash for 30 days. Anything still copying or being prepared stops." if len(rows) == 1 else
+                                            "%d episodes (%s) go to Google Drive's Trash for 30 days. Anything still copying or being prepared stops.") % (len(rows), size),
+                                          nolabel=t('Cancel'), yeslabel=t('Delete %s') % label):
                 return
             items = ld.items_from_rows(rows, self.data.get('upscale'))
             if delete_items(items, ask=False) is not None:
@@ -1080,16 +1086,16 @@ def run():
             rows = episodes_of(self.data, self.show)
             items = ld.items_from_rows(rows, self.data.get('upscale'),
                                        title=lambda r: (self.meta.get((r['season'], r['episode'])) or {}).get('title') or
-                                       (r['name'] if r['name'] and r['name'].casefold() != self.show['title'].casefold() else 'Episode %d' % r['episode']))
+                                       (r['name'] if r['name'] and r['name'].casefold() != self.show['title'].casefold() else t('Episode %d') % r['episode']))
             for item, r in zip(items, [r for r in rows if r.get('id')]):
                 item.setdefault('thumb', (self.meta.get((r['season'], r['episode'])) or {}).get('thumb', ''))
                 item.setdefault('num', 'E%d' % r['episode'])
                 item.setdefault('season', r['season'])
                 item.setdefault('episode', r['episode'])
             if not items:
-                xbmcgui.Dialog().notification('Select', 'Nothing of this show is on Google Drive yet', xbmcgui.NOTIFICATION_INFO, 3000)
+                xbmcgui.Dialog().notification(t('Select'), t('Nothing of this show is on Google Drive yet'), xbmcgui.NOTIFICATION_INFO, 3000)
                 return
-            if open_select(items, self.show['title'], 'episode', watched=[i['id'] for i in items if 'watched' in i['line']], tmdb=self.tmdb()):
+            if open_select(items, self.show['title'], 'episode', watched=[i['id'] for i in items if i.get('watched')], tmdb=self.tmdb()):
                 self.data = model(profile)
                 self.draw()
 
@@ -1100,7 +1106,7 @@ def run():
                 focus = self.getFocusId()
                 if self.getProperty('menu'):
                     self.close_menu()
-                elif code == 10 and (show_page.EP <= focus < show_page.EP + show_page.SLOTS or show_page.REPAIR <= focus < show_page.REPAIR + show_page.SLOTS):
+                elif code == 10 and os.name != 'nt' and (show_page.EP <= focus < show_page.EP + show_page.SLOTS or show_page.REPAIR <= focus < show_page.REPAIR + show_page.SLOTS):
                     return
                 else:
                     self.finish()
@@ -1154,10 +1160,10 @@ def run():
         state_dir = os.path.join(str(profile), 'addon_data', 'service.kodi.ios.bootstrap')
         found = ld.drive_problems(drivelibrary.load_json(os.path.join(state_dir, 'drive-library.json'), {}))
         if not found:
-            xbmcgui.Dialog().ok('Check Drive for problems', 'Nothing to fix: no films saved as episodes, no episode twice, no empty '
-                                'download folders. (This reads the Library\'s last look at Drive; Refresh Library first for the latest.)')
+            __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok(t('Check Drive for problems'), t('Nothing to fix: no films saved as episodes, no episode twice, no empty '
+                                'download folders. (This reads the Library\'s last look at Drive; Refresh Library first for the latest.)'))
             return
-        open_select(found, 'Problems on Drive', 'file', picked=[i['id'] for i in found])
+        open_select(found, t('Problems on Drive'), 'file', picked=[i['id'] for i in found])
         return
     window = Files(page.WINDOW, HERE, 'Default', '1080i')
     window.doModal()

@@ -5,6 +5,7 @@ sports_game_facts.py fills it (the game's properties plus sports_game_info's ESP
 no table has no tabs."""
 import status_ui as u
 import sports_hero as hero
+from reimagined_words import t
 
 WINDOW = 'IOSSportsGameFacts.xml'
 BACK, LIST = 9001, 9300
@@ -41,17 +42,17 @@ def _info_tab(p):
     for with_venue in (False, True):
         h = 290 if with_venue else 130
         body = u.card(p, card_x, 0, card_w, h)
-        body += u.text(p, 92, 0, 300, 130, 'Kickoff', 'p_foot_b')
+        body += u.text(p, 92, 0, 300, 130, t('Kickoff'), 'p_foot_b')
         body += u.text(p, 400, 0, 588, 130, u.P('info.kickoff'), 'p_foot', p.GREY, 'right')
         if with_venue:
             body += p.image(92, 130, 896, 3, p.MEDIA + 'white.png', '1FEBEBF5')
-            body += u.text(p, 92, 133, 250, 157, 'Venue', 'p_foot_b')
+            body += u.text(p, 92, 133, 250, 157, t('Venue'), 'p_foot_b')
             body += p.textbox(330, 148, 658, 51 * 2, u.P('info.venue'), 'p_foot', p.GREY).replace('<autoscroll>', '<align>right</align><autoscroll>')
             body += u.text(p, 330, 232, 658, 51, u.P('info.place'), 'p_foot', p.GREY, 'right')
         cond = u.has('info.kickoff') + (' + ' + u.has('info.venue') if with_venue else ' + String.IsEmpty(Window().Property(info.venue))')
         out += u.group(p, h + 40, body, cond)
     # Recent form: a grouped card, one row per team, five W / L / D dots.
-    out += u.group(p, 118, u.text(p, p.SIDE + 10, 30, 700, 70, 'Recent form', 'p_h3'), u.has('form.0.name'))
+    out += u.group(p, 118, u.text(p, p.SIDE + 10, 30, 700, 70, t('Recent form'), 'p_h3'), u.has('form.0.name'))
     rows = ''
     for n in range(2):
         key = 'form.%d.' % n
@@ -80,7 +81,7 @@ def _standings_tab(p):
     cols = ((560, 90), (655, 90), (750, 90), (858, 130))
     for i, (x, w) in enumerate(cols):
         head += u.text(p, x, 0, w, 100, u.P('st.h%d' % i), 'p_foot', p.GREY, 'right')
-    head += u.text(p, 92, 0, 120, 100, '#', 'p_foot', p.GREY) + u.text(p, 250, 0, 300, 100, 'Team', 'p_foot', p.GREY)
+    head += u.text(p, 92, 0, 120, 100, '#', 'p_foot', p.GREY) + u.text(p, 250, 0, 300, 100, t('Team'), 'p_foot', p.GREY)
     out += u.group(p, 100, head, u.has('st.title'))
     for n in range(ST_ROWS):
         key = 'st.%d.' % n
@@ -94,17 +95,17 @@ def _standings_tab(p):
             b += u.text(p, x, 0, w, h, u.P(key + 'c%d' % i), 'p_foot', align='right')
         out += u.group(p, h, b, u.has(key + 'team'))
     out += u.group(p, 40, '', u.has('st.switch'))
-    out += u.group(p, 180, _segment(p, [(STANDINGS_SWITCH_BACK, 'Divisional', 'wild'), (STANDINGS_SWITCH, 'Wild Card', 'div')], 'st.switch'), u.has('st.switch'))
+    out += u.group(p, 180, _segment(p, [(STANDINGS_SWITCH_BACK, t('Divisional'), 'wild'), (STANDINGS_SWITCH, t('Wild Card'), 'div')], 'st.switch'), u.has('st.switch'))
     return out
 
 
 def _actions(p):
     """The same capsule as the game page: Play when there is a source, else Remind me / Reminder on (before the game starts)."""
     no_source = 'String.IsEqual(Window().Property(state),empty) + String.IsEmpty(Window().Property(game.live))'
-    out = u.group(p, 182, p.pill_button(AUTO, PILL_X, 27, PILL_W, 128, 'Play', [('', 'noop')], 'primary', 'play.png', inline=True), u.has('sources.count'))
-    out += u.group(p, 182, p.pill_button(REMIND, PILL_X, 27, PILL_W, 128, 'Remind me', [('', 'noop')], 'primary', 'bell.png', inline=True),
+    out = u.group(p, 182, p.pill_button(AUTO, PILL_X, 27, PILL_W, 128, t('Play'), [('', 'noop')], 'primary', 'play.png', inline=True), u.has('sources.count'))
+    out += u.group(p, 182, p.pill_button(REMIND, PILL_X, 27, PILL_W, 128, t('Remind me'), [('', 'noop')], 'primary', 'bell.png', inline=True),
                    no_source + ' + String.IsEmpty(Window().Property(remind.on))')
-    out += u.group(p, 182, p.pill_button(REMIND_ON, PILL_X, 27, PILL_W, 128, 'Reminder on', [('', 'noop')], 'glass', 'check.png', inline=True),
+    out += u.group(p, 182, p.pill_button(REMIND_ON, PILL_X, 27, PILL_W, 128, t('Reminder on'), [('', 'noop')], 'glass', 'check.png', inline=True),
                    no_source + ' + !String.IsEmpty(Window().Property(remind.on))')
     return out
 
@@ -112,7 +113,7 @@ def _actions(p):
 def page(p):
     header = p.nav_button(BACK, 32, 5, 'chevron-left.png', 'noop')
     content = u.group(p, 134, header) + hero.hero(p) + _actions(p)
-    tabs = u.group(p, 40, '', u.has('has.tabs')) + u.group(p, 160, _segment(p, [(TAB_INFO, 'Info', 'info'), (TAB_STANDINGS, 'Standings', 'standings')], 'tab'), u.has('has.tabs'))
+    tabs = u.group(p, 40, '', u.has('has.tabs')) + u.group(p, 160, _segment(p, [(TAB_INFO, t('Info'), 'info'), (TAB_STANDINGS, t('Standings'), 'standings')], 'tab'), u.has('has.tabs'))
     content += tabs
     info_on, standings_on = '!String.IsEqual(Window().Property(tab),standings)', 'String.IsEqual(Window().Property(tab),standings)'
     content += _gate(u.group(p, 40, '') + _info_tab(p), info_on)

@@ -11,6 +11,7 @@ import threading
 
 ALPHA = 'D8'
 MAX_BYTES = 600000
+NEUTRAL = '4A6585'      # a soft slate blue: the glow for a picture that cannot be read (a progressive JPEG), never plain black
 _memory = {}
 _running = set()
 _lock = threading.Lock()
@@ -248,7 +249,8 @@ def warm(url, on_ready=None, folder=None, opener=None, wait=False):
 
     def work():
         try:
-            colour = color_of(read_picture(url, opener))
+            picture = read_picture(url, opener)
+            colour = color_of(picture) or (NEUTRAL if picture else '')
             if colour:
                 _memory[url] = colour
                 found = cached_path(url, folder)

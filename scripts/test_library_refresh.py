@@ -1,4 +1,5 @@
 """Bug 4: real add-on dispatch/navigation and visible-page update behavior, without a Kodi GUI/network."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ from urllib.parse import parse_qs,urlsplit
 ROOT=Path(__file__).resolve().parents[1]
 WATCH=ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch'
 sys.path.insert(0,str(WATCH/'resources/lib'))
+sys.path.append(str(ROOT/'migration/bundled-bootstrap/resources/lib'))   # device_words: the page's boot_path() is fake here
 import ios_library as page
 
 def load(name,path):

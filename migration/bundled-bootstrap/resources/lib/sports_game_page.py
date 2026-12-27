@@ -2,6 +2,7 @@
 import status_ui as u
 import sports_hero as hero
 import sports_game_feed_page as feed_page
+from reimagined_words import t
 
 WINDOW = 'IOSSportsGame.xml'
 BACK, REFRESH, LIST, RETRY = 9001, 9002, 9300, 9003
@@ -108,9 +109,9 @@ def page(p):
     # No refresh button: ESPN's answer is kept fresh by the service (sports_data loop), so nothing needs refreshing by hand (owner, build 619)
     content = u.group(p, 134, header) + hero.hero(p)
     # The action under the teams (round-four mockup): a loading capsule while sources are found and checked one after another, and Play only once they are sorted.
-    auto = p.pill_button(AUTO, p.SIDE, 27, 972, 128, 'Play', [('', 'noop')], 'primary', 'play.png', inline=True)
+    auto = p.pill_button(AUTO, p.SIDE, 27, 972, 128, t('Play'), [('', 'noop')], 'primary', 'play.png', inline=True)
     content += u.group(p, 182, auto, 'String.IsEqual(Window().Property(action),play)')
-    slow = p.pill_button(AUTO_SLOW, p.SIDE, 27, 972, 128, 'Play anyway', [('', 'noop')], 'primary', 'play.png', inline=True)   # nothing measured fast enough: white, with an orange "Slow" note under it
+    slow = p.pill_button(AUTO_SLOW, p.SIDE, 27, 972, 128, t('Play anyway'), [('', 'noop')], 'primary', 'play.png', inline=True)   # nothing measured fast enough: white, with an orange "Slow" note under it
     content += u.group(p, 182, slow, 'String.IsEqual(Window().Property(action),slow)')
     loading = (p.image(p.SIDE, 27, 972, 128, p.MEDIA + 'glass_128.png', p.WHITE, border=64) + u.text(p, p.SIDE, 27, 972, 128, u.P('action.text'), 'p_btn', p.WHITE, 'center') +
                p.image(p.SIDE + 56, 27 + 42, 44, 44, p.MEDIA + 'ring.png', p.ACCENT, '<animation effect="rotate" end="-360" center="auto" time="1000" loop="true" reversible="false" condition="true">Conditional</animation>'))
@@ -118,26 +119,26 @@ def page(p):
     content += u.group(p, 70, u.text(p, p.SIDE, 0, 972, 60, u.P('action.note'), 'p_sub', p.GREY, 'center'), u.has('action.note'))
     # No source yet and the game has not started: Remind me (white) or Reminder on (frosted); the line under says what happens next.
     no_source = 'String.IsEqual(Window().Property(state),empty) + String.IsEmpty(Window().Property(game.live))'
-    remind = p.pill_button(REMIND, PILL_X, 27, PILL_W, 128, 'Remind me', [('', 'noop')], 'primary', 'bell.png', inline=True)
+    remind = p.pill_button(REMIND, PILL_X, 27, PILL_W, 128, t('Remind me'), [('', 'noop')], 'primary', 'bell.png', inline=True)
     content += u.group(p, 182, remind, no_source + ' + String.IsEmpty(Window().Property(remind.on))')
-    on = p.pill_button(REMIND_ON, PILL_X, 27, PILL_W, 128, 'Reminder on', [('', 'noop')], 'glass', 'check.png', inline=True)
+    on = p.pill_button(REMIND_ON, PILL_X, 27, PILL_W, 128, t('Reminder on'), [('', 'noop')], 'glass', 'check.png', inline=True)
     content += u.group(p, 182, on, no_source + ' + !String.IsEmpty(Window().Property(remind.on))')
     content += u.group(p, 134, p.textbox(92, 0, 896, 120, u.P('remind.note'), 'p_sub', p.GREY).replace('<autoscroll>', '<align>center</align><autoscroll>'),
                        'String.IsEqual(Window().Property(state),empty) + !String.IsEmpty(Window().Property(remind.note))')
-    heading = u.text(p, p.SIDE, 43, 700, 70, 'Sources', 'p_h2') + u.text(p, p.SIDE + 520, 43, 452, 70, u.P('sources.head'), 'p_sub', p.GREY, 'right')   # "Checking..." / "Based on past plays"
+    heading = u.text(p, p.SIDE, 43, 700, 70, t('Sources'), 'p_h2') + u.text(p, p.SIDE + 520, 43, 452, 70, u.P('sources.head'), 'p_sub', p.GREY, 'right')   # "Checking..." / "Based on past plays"
     content += u.group(p, 134, heading, 'String.IsEqual(Window().Property(state),ready)')
     content += u.group(p, 36, bar(p), 'String.IsEqual(Window().Property(state),ready) + !String.IsEmpty(Window().Property(sources.bar))') + _sources(p)
     content += u.group(p, 118, u.link(p, MORE, 290, 0, 500, 118, u.P('more.text'), 'center'), u.has('more.text'))
     # No source yet: the note above says what Remind me does; "Check now" looks again (the big "None yet" card went with the redesign).
     # A live game with no stream: the plain words and one white button (approved streams mockup, frame 5).
     none_live = 'String.IsEqual(Window().Property(state),empty) + !String.IsEmpty(Window().Property(game.live))'
-    content += u.group(p, 150, u.text(p, p.SIDE, 20, 972, 90, 'No streams yet', 'p_h2', p.WHITE, 'center'), none_live)
+    content += u.group(p, 150, u.text(p, p.SIDE, 20, 972, 90, t('No streams yet'), 'p_h2', p.WHITE, 'center'), none_live)
     content += u.group(p, 150, p.textbox(92, 0, 896, 130, 'They usually appear close to the start of the game.\n' + u.P('checked'), 'p_sub', p.GREY).replace('<autoscroll>', '<align>center</align><autoscroll>'), none_live)
-    content += u.group(p, 182, p.pill_button(SEARCH_RETRY, PILL_X, 27, PILL_W, 128, 'Check again', [('', 'noop')], 'primary', inline=True), none_live)
-    searching = u.card(p, p.SIDE, 0, 972, 180) + u.text(p, 97, 48, 886, 80, 'Searching for sources', 'p_h3', align='center')
+    content += u.group(p, 182, p.pill_button(SEARCH_RETRY, PILL_X, 27, PILL_W, 128, t('Check again'), [('', 'noop')], 'primary', inline=True), none_live)
+    searching = u.card(p, p.SIDE, 0, 972, 180) + u.text(p, 97, 48, 886, 80, t('Searching for sources'), 'p_h3', align='center')
     content += u.group(p, 180, searching, 'String.IsEqual(Window().Property(state),searching)')
     error = p.textbox(108, 118, 864, 160, u.P('error.title'), 'p_h2').replace('<autoscroll>', '<align>center</align><autoscroll>')
-    error += p.pill_button(RETRY, 270, 320, 540, 134, 'Try again', [('', 'noop')], 'primary', extra='<visible>String.IsEqual(Window().Property(state),error)</visible>')
+    error += p.pill_button(RETRY, 270, 320, 540, 134, t('Try again'), [('', 'noop')], 'primary', extra='<visible>String.IsEqual(Window().Property(state),error)</visible>')
     content += u.group(p, 520, error, u.has('error.title'))
     content += u.group(p, 160, p.textbox(92, 21, 896, 120, u.P('play.error'), 'p_sub', p.GREY), u.has('play.error'))
     # ISSUE-510 (owner mockups 2026-11-28): the game's details are part of the page, under three plain text tabs (Stats, Play-By-Play, Standings), ending with its
@@ -180,10 +181,10 @@ def sheet(p):
             body += u.glyph(p, S + 32, y + 38, 40, p.ICONS + glyph, color, '<visible>String.IsEqual(Window().Property(%stone),%s)</visible>' % (k, tone))
         body += u.text(p, S + 100, y, 420, 116, u.P(k + 'label'), 'p_body', p.WHITE, 'left')
         body += u.text(p, S + 440, y, w - 440 - 32, 116, u.P(k + 'value'), 'p_sub', p.GREY, 'right')
-    body += p.pill_button(SHEET_PLAY, PILL_X, top + 220 + 4 * 116 + 40, PILL_W, 128, 'Play this source', [('', 'noop')], 'primary', 'play.png', inline=True,
+    body += p.pill_button(SHEET_PLAY, PILL_X, top + 220 + 4 * 116 + 40, PILL_W, 128, t('Play this source'), [('', 'noop')], 'primary', 'play.png', inline=True,
                           extra='<onup>%d</onup><ondown>%d</ondown>' % (SHEET_CLOSE, SHEET_AGAIN))
-    body += u.link(p, SHEET_AGAIN, PILL_X, top + 220 + 4 * 116 + 190, PILL_W, 118, 'Check again', 'center', 'p_body')
-    body += p.textbox(S + 20, top + 220 + 4 * 116 + 400, w - 40, 160, 'Working means the first seconds of video arrive at least as fast as they play.', 'p_sub', p.GREY)
+    body += u.link(p, SHEET_AGAIN, PILL_X, top + 220 + 4 * 116 + 190, PILL_W, 118, t('Check again'), 'center', 'p_body')
+    body += p.textbox(S + 20, top + 220 + 4 * 116 + 400, w - 40, 160, t('Working means the first seconds of video arrive at least as fast as they play.'), 'p_sub', p.GREY)
     body += p.textbox(S + 20, top + 220 + 4 * 116 + 316, w - 40, 100, u.P('sheet.note'), 'p_sub', p.GREY)
     return u.group(p, p.HEIGHT, '<control type="group"><top>0</top>%s</control>' % body, on)
 

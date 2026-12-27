@@ -19,6 +19,10 @@ PLAYER_FILES = (('players', 'ios.umbrella.json'), ('players', 'deck.umbrella.jso
 LEFTOVERS = ('repository.loop', 'script.loop.sportshub', 'script.module.thecrew', 'script.thecrew.artwork', 'repository.thecrew', 'repository.umbrella', 'repository.umbrellaplug.github.io', 'script.module.cocoscrapers', 'repository.cocoscrapers')
 
 
+def windows():
+    return os.name == 'nt'
+
+
 def disable_once(rpc, folder, log):
     """-> 'done' (switched off the ones that were on), 'already done', or 'skipped' (no profile folder)."""
     folder = str(folder or '')
@@ -62,6 +66,8 @@ def remove_once(rpc, folder, log, addons_dir, data_dir, rescan=lambda: None, saf
             return 'waiting'
     gone = []
     for addon in RETIRED + LEFTOVERS:
+        if addon == 'plugin.video.youtube' and windows():      # Windows brings it for the trailers (Sir, 2026-12-23)
+            continue
         target = os.path.join(str(addons_dir), addon)
         if not os.path.isdir(target):
             continue

@@ -3,6 +3,7 @@
 Set KODI_PROVIDER_INPUTS to the flat verified provider ZIP directory and KODI_REQUIRE_PROVIDER_FIXTURES=1
 to make absence an error. Fixture source stays outside Git; no scraping implementation is vendored here.
 """
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,concurrent.futures,contextlib,dataclasses,enum,hashlib,html,importlib.util,json,os,re,sys,threading,time,types,typing,unicodedata,unittest,zipfile
 from pathlib import Path
 from string import printable

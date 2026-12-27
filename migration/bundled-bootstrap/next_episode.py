@@ -9,6 +9,7 @@ import sys
 import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources', 'lib'))
+from reimagined_words import t
 
 TMDB_PLAY = 'plugin://plugin.video.themoviedb.helper/?'
 
@@ -69,7 +70,7 @@ def downloaded_plan(rpc, playing):
     if following is False:
         return None
     if following is None:
-        return None, 'That was the last downloaded episode.'
+        return None, t('That was the last downloaded episode.')
     query = dict(urllib.parse.parse_qsl(following.split('?', 1)[-1]))
     return 'play', following, (query.get('season') or '?', query.get('episode') or '?')
 
@@ -141,18 +142,18 @@ def plan(item, position, size, current=None, seasons=None):
         return 'playlist', None
     item = item or {}
     if str(item.get('type') or '') == 'movie':
-        return None, 'This video is not an episode of a show.'
+        return None, t('This video is not an episode of a show.')
     show = str(item.get('showtitle') or '').strip()
     try:
         season, episode = int(item.get('season')), int(item.get('episode'))
     except (TypeError, ValueError):
         season = episode = -1
     if not show or season < 0 or episode < 0:
-        return None, 'This video is not an episode of a show.'
+        return None, t('This video is not an episode of a show.')
     # ISSUE-341 (owner): after a season's last episode, the next season's first (seasons: aired_seasons()).
     following = next_of(season, episode, seasons)
     if following is None:
-        return None, 'That was the last episode out so far.'
+        return None, t('That was the last episode out so far.')
     if current and current.get('player') == 'own':
         # Played by our own pipeline: the next episode goes there too, with the same show title and year Continue Watching saved.
         return 'play', 'plugin://plugin.video.kodi.ios.watch/?' + urllib.parse.urlencode({
@@ -289,7 +290,8 @@ def wait_stopped(xbmc, limit=6.0, step=0.1):
 
 
 def _wait_stopped(xbmc, limit=6.0, step=0.1):
-    xbmc.Player().stop()
+    if not __import__('p2p_leave').first(xbmc):      # a P2P film must not be stopped from a script: 59 s frozen
+        xbmc.Player().stop()
     waited = 0.0
     monitor = xbmc.Monitor()
     while waited < limit:
@@ -339,14 +341,14 @@ def play_after(item):
         if how != 'play':
             xbmc.log('Kodi iOS Next Episode (auto): %s' % what, xbmc.LOGINFO)
             if what:
-                xbmcgui.Dialog().notification('Next Episode', what, xbmcgui.NOTIFICATION_INFO, 3000)
+                xbmcgui.Dialog().notification(t('Next Episode'), what, xbmcgui.NOTIFICATION_INFO, 3000)
             return
         target = what
     home.setProperty(BUSY, str(time.time()))
     xbmc.log('Kodi iOS Next Episode: auto-play after the end', xbmc.LOGINFO)
     try:
         query = dict(urllib.parse.parse_qsl(target.split('?', 1)[1]))
-        xbmcgui.Dialog().notification('Next Episode', 'S%d, E%d' % (int(query['season']), int(query['episode'])), xbmcgui.NOTIFICATION_INFO, 2500)
+        xbmcgui.Dialog().notification(t('Next Episode'), t('S%d, E%d') % (int(query['season']), int(query['episode'])), xbmcgui.NOTIFICATION_INFO, 2500)
     except (TypeError, ValueError, KeyError, IndexError):
         pass
     spinner(xbmc, True)
@@ -404,7 +406,7 @@ def run():
                 home.setProperty(BUSY, str(time.time()))
                 xbmc.log('Kodi iOS Next Episode: next downloaded episode S%sE%s of a downloaded show' % found[2], xbmc.LOGINFO)
                 try:
-                    xbmcgui.Dialog().notification('Next Episode', 'S%s, E%s' % found[2], xbmcgui.NOTIFICATION_INFO, 2500)
+                    xbmcgui.Dialog().notification(t('Next Episode'), t('S%s, E%s') % found[2], xbmcgui.NOTIFICATION_INFO, 2500)
                 except Exception:
                     pass
                 spinner(xbmc, True)
@@ -415,7 +417,7 @@ def run():
                 return
             if found:
                 xbmc.log('Kodi iOS Next Episode: %s' % found[1], xbmc.LOGINFO)
-                xbmcgui.Dialog().notification('Next Episode', found[1], xbmcgui.NOTIFICATION_INFO, 3000)
+                xbmcgui.Dialog().notification(t('Next Episode'), found[1], xbmcgui.NOTIFICATION_INFO, 3000)
                 return
             xbmc.log('Kodi iOS Next Episode: the Library did not list this downloaded episode; trying TMDb Helper', xbmc.LOGINFO)
     how, what = plan(item, int(props.get('position', -1)), size, current, show_seasons(item, current))
@@ -425,14 +427,17 @@ def run():
     if how:
         home.setProperty(BUSY, str(time.time()))
     if how == 'playlist':
-        xbmc.Player().playnext()
+        if __import__('p2p_leave').leaving(xbmc):      # its server lets go, or the switch hangs on a waiting read
+            xbmc.executebuiltin('Playlist.PlayOffset(1)')      # playnext() from a script froze Kodi with a P2P film up (p2p_leave)
+        else:
+            xbmc.Player().playnext()
     elif how == 'play':
         target = dict(urllib.parse.parse_qsl(what.split('?', 1)[1]))
         xbmc.log('Kodi iOS Next Episode: %s S%02dE%02d via TMDb Helper' % (item.get('showtitle'), int(target['season']), int(target['episode'])), xbmc.LOGINFO)
         # Roadmap 2.9 (owner log e8ab5995 09:32:47): the source question opened while this video was still closing and
         # was dismissed 0.12 s later ("picked -1", "lib.player - Failure!"). Stop first, start once it has closed.
         try:
-            xbmcgui.Dialog().notification('Next Episode', 'S%d, E%d' % (int(target['season']), int(target['episode'])),
+            xbmcgui.Dialog().notification(t('Next Episode'), t('S%d, E%d') % (int(target['season']), int(target['episode'])),
                                           xbmcgui.NOTIFICATION_INFO, 2500)
         except (TypeError, ValueError, KeyError):
             pass
@@ -443,7 +448,7 @@ def run():
         xbmc.executebuiltin('PlayMedia(%s)' % what)
         finish(xbmc)
     else:
-        xbmcgui.Dialog().notification('Next Episode', what, xbmcgui.NOTIFICATION_INFO, 3000)
+        xbmcgui.Dialog().notification(t('Next Episode'), what, xbmcgui.NOTIFICATION_INFO, 3000)
 
 
 if __name__ == '__main__':

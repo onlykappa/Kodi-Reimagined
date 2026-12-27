@@ -2,6 +2,7 @@
 "choose source works on Home but not in the TV show menu"). It plays the title with `ios_choose=1`, which always asks: the Download / Stream sheet, the quality list, the version
 list. Nothing saved (the last version, a completed copy, the remembered link) is used. The place to resume is asked for by the plugin's `choose_source` action when the title has one."""
 import os,sys,urllib.parse
+from reimagined_words import t
 sys.path.insert(0,os.path.join(os.path.dirname(__file__),'resources','lib'))
 
 def target(kind,path,values,ids=None):
@@ -28,7 +29,7 @@ def run():
          'season':str(tag.getSeason()) if tag.getSeason()>0 else '','episode':str(tag.getEpisode()) if tag.getEpisode()>0 else ''}
  found=target(kind,item.getPath(),values)
  if not found:
-  xbmcgui.Dialog().notification('Choose source','This item has no TMDb id, so its sources cannot be looked up.',xbmcgui.NOTIFICATION_INFO,4000);return
+  xbmcgui.Dialog().notification(t('Choose source'),t('This item has no TMDb id, so its sources cannot be looked up.'),xbmcgui.NOTIFICATION_INFO,4000);return
  xbmc.log('Kodi iOS choose source: asked from the menu for a %s'%('movie' if found['tmdb_type']=='movie' else 'episode'),xbmc.LOGINFO)
  xbmc.executebuiltin(action(found))
 

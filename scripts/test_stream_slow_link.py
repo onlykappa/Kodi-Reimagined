@@ -1,5 +1,6 @@
 """ISSUE-302 (owner, build 470, log 2979ea67: "Opening the video · 4 of 12 MB", AllDebrid at 0.2 MB/s, no picture after
 126 s): a debrid link is slow per connection, so a block is read as parallel ranges and the opening blocks together."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io
 import sys
 import threading

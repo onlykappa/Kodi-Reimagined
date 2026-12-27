@@ -1,4 +1,5 @@
 """Every Python file shipped in the app must parse (ISSUE-351: PR #32 put a statement between an `if` and its `elif` in service.py)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast
 import pathlib
 import unittest

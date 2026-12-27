@@ -1,4 +1,5 @@
 """own_prefetch: sources found and checked while a title's page is open, then used by Play (owner, 2026-12-06). No site, no Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import sys
 import tempfile
@@ -25,7 +26,7 @@ class Clock(object):
 
 
 def request_for(values):
-    return {'media_type': 'episode', 'title': values['title']}
+    return {'media_type': 'episode', 'title': values['title'], 'imdb': 'tt0903747'}
 
 
 class Saving(unittest.TestCase):
@@ -137,7 +138,7 @@ class Saving(unittest.TestCase):
         def sleep(seconds):
             ticks.append(seconds)
             if len(ticks) == 3:
-                self.store.merge(key, state='done', time=self.clock(), found=[row('a', '1080p', 2, 5)])
+                self.store.merge(key, state='done', time=self.clock(), found=[row('a', '1080p', 2, 5)], with_imdb=True)
         self.assertEqual(len(pf.take(EP, self.store, sleep=sleep)), 1)
         self.assertEqual(len(ticks), 3)
         self.store.merge(key, state='running', found=None, time=self.clock())
@@ -157,7 +158,7 @@ class Saving(unittest.TestCase):
         pf.prefetch(EP, self.store, request_for, self.search([row('a', '1080p', 2, 5)]), [], lambda: False)
         data = json.loads(Path(self.store.path()).read_text())
         self.assertEqual(sorted(data), ['entries'])
-        self.assertEqual(sorted(list(data['entries'].values())[0]), ['found', 'state', 'time'])
+        self.assertEqual(sorted(list(data['entries'].values())[0]), ['found', 'state', 'time', 'with_imdb'])
 
     def test_the_copy_answer_is_kept_beside_the_sources_and_survives_a_dropped_search(self):
         pf.warm_copy(EP, self.store, lambda *a: {'path': '/x.mkv', 'source': 'local'}, lambda: False)
@@ -171,6 +172,26 @@ class Saving(unittest.TestCase):
         self.assertIsNone(pf.saved_copy(self.store, 'tv', '1396', '1', '4'))
 
 
+class WithoutTheImdbNumber(unittest.TestCase):
+    """Sir 2026-12-26 (round 10): a list made without the IMDb number missed several sites and was then reused for two days."""
+    def setUp(self):
+        self.clock = Clock()
+        self.store = pf.Store(tempfile.mkdtemp(), self.clock)
+
+    def test_it_is_not_searched_ahead_or_saved(self):
+        asked = []
+
+        def search(request, cancel=None, timeout=0):
+            asked.append(1)
+            return 'ok', [row('a', '1080p', 2, 5)], {}
+        self.assertFalse(pf.prefetch(EP, self.store, lambda v: {'media_type': 'episode', 'title': 'x', 'imdb': None}, search, [], lambda: False))
+        self.assertEqual((asked, self.store.entry(pf.key_of(EP)).get('found')), ([], None))
+
+    def test_one_saved_like_that_before_is_not_used(self):
+        self.store.merge(pf.key_of(EP), state='done', time=self.clock.now, found=[row('a', '1080p', 2, 5)])
+        self.assertIsNone(pf.take(EP, self.store, log=lambda t: None))
+
+
 class TwoDays(unittest.TestCase):
     def test_a_list_lives_two_days_per_title_and_an_old_one_is_unchecked(self):
         import tempfile
@@ -178,8 +199,8 @@ class TwoDays(unittest.TestCase):
         store = pf.Store(tempfile.mkdtemp(), clock=lambda: clock.now)
         K1, K2 = pf.key_of({'type': 'movie', 'tmdb': '1'}), pf.key_of({'type': 'movie', 'tmdb': '2'})
         rows = [dict(row('a', '1080p', 2, 5), cache='cached', cache_service='debrid')]
-        store.merge(K1, state='done', time=clock.now, found=rows)
-        store.merge(K2, state='done', time=clock.now, found=rows)
+        store.merge(K1, state='done', time=clock.now, found=rows, with_imdb=True)
+        store.merge(K2, state='done', time=clock.now, found=rows, with_imdb=True)
         self.assertIsNotNone(store.fresh(K1))              # a second title no longer pushes the first out
         clock.now += pf.RECHECK + 5
         self.assertIsNone(store.fresh(K1, pf.RECHECK))     # the page-entry search would run again
@@ -207,7 +228,7 @@ class Unlock(unittest.TestCase):
             asked.append(item['torrent_hash'][0])
             return 'https://cdn.example/v.mkv'
         rows = self.rows('cached')
-        self.store.merge(self.key, state='done', time=self.clock.now, found=rows)
+        self.store.merge(self.key, state='done', time=self.clock.now, found=rows, with_imdb=True)
         url = pf.unlock_best(self.store, self.key, {}, rows, 't', resolve, lambda link: kept.append(link) or 8, lambda: False, log=self.logs.append, episode=True)
         self.assertEqual((url, asked, kept), ('https://cdn.example/v.mkv', ['a'], ['https://cdn.example/v.mkv']))
         taken = pf.take(EP, self.store, log=lambda t: None)

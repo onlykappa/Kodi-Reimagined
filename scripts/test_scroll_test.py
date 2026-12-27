@@ -1,4 +1,5 @@
 """The scroll test (ISSUE-429): the Sports hub scrolls itself part by part so a log says what costs a frame."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re,sys,types,unittest
 from pathlib import Path
 sys.dont_write_bytecode=True
@@ -56,6 +57,6 @@ class Skin(unittest.TestCase):
             self.assertGreater(hidden,0)
     def test_the_trigger_is_a_hidden_search_and_the_hub_starts_the_test(self):
         search=(BOOT/'settings_search.py').read_text();sports=(BOOT/'sports.py').read_text()
-        self.assertIn("if query.lower()=='scroll test':found=[('Run the scroll test','Developer','RunScript(service.kodi.ios.bootstrap,sports,scrolltest)')]",search)
+        self.assertIn("if query.lower()=='scroll test':found=[(t('Run the scroll test'),t('Developer'),'RunScript(service.kodi.ios.bootstrap,sports,scrolltest)')]",search)
         self.assertIn("if args and args[0] == 'scrolltest':",sports);self.assertIn('test.start(self, xbmc, xbmcgui, log)',sports)
 if __name__=='__main__':unittest.main()

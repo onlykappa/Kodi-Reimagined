@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Windows: Playing on TV page, round 2</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif;padding:32px 0 60px}
+.wrap{width:960px;margin:0 auto}
+h1{font-size:26px;margin-bottom:10px}
+.tag{display:inline-block;border:1px solid #ff9f0a;color:#ff9f0a;border-radius:6px;padding:2px 8px;font-size:13px}
+.note{color:#aaa;font-size:15px;line-height:1.45;margin:12px 0 8px}
+.cap{color:#bbb;font-size:15px;margin:34px 0 8px}
+.cap b{color:#fff}
+/* 960 x 540 board = 1920 x 1080 at half size */
+.win{position:relative;width:960px;height:540px;border-radius:12px;overflow:hidden;
+ background:radial-gradient(ellipse at 20% 30%,#3a2614 0%,#1a120b 55%,#120d08 100%)}
+.poster{position:absolute;left:85px;top:75px;width:270px;height:390px;border-radius:10px;
+ background:linear-gradient(160deg,#c7853f 0%,#7a3f1c 45%,#2b160b 100%);box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.poster span{position:absolute;left:0;right:0;bottom:24px;text-align:center;font-size:13px;color:rgba(255,255,255,.55)}
+.r{position:absolute;left:410px;top:88px;width:470px}
+.on{color:#f0b36a;font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}
+.title{font-size:44px;font-weight:800;margin:12px 0 6px;line-height:1.05}
+.facts{font-size:17px;color:rgba(255,235,210,.62)}
+/* scrubber */
+.scrub{position:relative;margin-top:40px;height:22px}
+.track{position:absolute;left:0;right:0;top:9px;height:5px;border-radius:3px;background:rgba(255,235,210,.22)}
+.fill{position:absolute;left:0;top:9px;height:5px;border-radius:3px;background:#fff7ec}
+.knob{position:absolute;top:3px;width:17px;height:17px;margin-left:-8px;border-radius:50%;background:#fff7ec;box-shadow:0 1px 6px rgba(0,0,0,.5)}
+.scrub.drag .track,.scrub.drag .fill{top:8px;height:7px}
+.scrub.drag .knob{top:0;width:23px;height:23px;margin-left:-11px}
+.bubble{position:absolute;top:-40px;transform:translateX(-50%);background:#fff7ec;color:#2a170b;font-weight:700;font-size:15px;padding:4px 10px;border-radius:8px;white-space:nowrap}
+.times{display:flex;justify-content:space-between;margin-top:8px;font-size:15px;color:rgba(255,235,210,.62);font-variant-numeric:tabular-nums}
+.times .mid{color:rgba(255,235,210,.45)}
+/* controls */
+.ctl{display:flex;gap:44px;align-items:center;justify-content:center;margin-top:28px}
+.skip{width:56px;height:56px;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.skip.f{background:rgba(255,247,236,.16)}
+.pp{width:72px;height:72px;border-radius:50%;background:#fff7ec;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.pp.f{outline:3px solid rgba(255,247,236,.55);outline-offset:4px}
+.btns{display:flex;gap:14px;margin-top:34px;justify-content:center}
+.b{height:46px;border-radius:23px;padding:0 26px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;white-space:nowrap}
+.b.w{background:rgba(255,247,236,.14);color:#fff7ec}
+.b.d{background:rgba(255,69,58,.22);color:#ff6a5f}
+.b.dim{opacity:.35}
+.b .mini{width:70px;height:4px;border-radius:2px;background:rgba(255,247,236,.25);overflow:hidden;position:relative}
+.b .mini i{position:absolute;left:10%;width:35%;height:100%;background:#fff7ec;border-radius:2px}
+.b.d .mini{background:rgba(255,106,95,.3)}.b.d .mini i{background:#ff6a5f}
+.keys{position:absolute;left:410px;bottom:22px;width:470px;text-align:center;font-size:13px;color:rgba(255,235,210,.42)}
+.chip{display:inline-block;margin-left:10px;padding:2px 9px;border-radius:9px;background:rgba(255,247,236,.14);color:#fff7ec;font-size:13px;font-weight:600}
+.status{text-align:center;margin-top:12px;font-size:15px;color:rgba(255,235,210,.62)}
+</style></head><body><div class="wrap">
+<h1>Windows: Playing on TV page, round 2</h1>
+<span class="tag">MOCKUP (evidence class: mockup, not a Kodi render)</span>
+<div class="note">Owner, build #138 photo: no way to drag the bar, no time left, the pause and 10-second buttons look bad, End and Watch on this PC were slow with no sign anything happened.
+Changes from the approved board 5 (docs/design/windows-airplay-mockups.html): the bar can be dragged and clicked; time played and time left always show; one clean round pause button and two
+plain "10" arrows (no blob textures); Watch on this PC and Stop show at once that they are working. Page tint still comes from the poster. Drawn 960 &times; 540 (half of 1920 &times; 1080).
+The poster is a drawn stand-in, never film artwork. Times are examples.</div>
+
+<!-- shared SVGs -->
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="back10" viewBox="0 0 40 40"><g fill="none" stroke="#fff7ec" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 9.5A12.5 12.5 0 1 1 7.5 20"/><path d="M11 4v6h6"/></g><text x="20" y="25" text-anchor="middle" font-size="12" font-weight="800" fill="#fff7ec" font-family="Inter,Segoe UI,system-ui">10</text></symbol>
+<symbol id="fwd10" viewBox="0 0 40 40"><g fill="none" stroke="#fff7ec" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M29 9.5A12.5 12.5 0 1 0 32.5 20"/><path d="M29 4v6h-6"/></g><text x="20" y="25" text-anchor="middle" font-size="12" font-weight="800" fill="#fff7ec" font-family="Inter,Segoe UI,system-ui">10</text></symbol>
+<symbol id="pause" viewBox="0 0 30 30"><rect x="6" y="4" width="6" height="22" rx="2" fill="#2a170b"/><rect x="18" y="4" width="6" height="22" rx="2" fill="#2a170b"/></symbol>
+<symbol id="play" viewBox="0 0 30 30"><path d="M9 4.5v21a1.5 1.5 0 0 0 2.3 1.3l16-10.5a1.5 1.5 0 0 0 0-2.6l-16-10.5A1.5 1.5 0 0 0 9 4.5z" fill="#2a170b"/></symbol>
+<symbol id="tv" viewBox="0 0 26 20"><g fill="none" stroke="#f0b36a" stroke-width="2.2" stroke-linecap="round"><rect x="2" y="2" width="22" height="13" rx="2.5"/><path d="M8 18.5h10"/></g></symbol>
+</defs></svg>
+
+<div class="cap"><b>A. Playing.</b> Time played on the left, time left on the right. The round handle on the bar can be dragged with the mouse; a click anywhere on the bar jumps there.</div>
+<div class="win"><div class="poster"><span>poster</span></div><div class="r">
+<div class="on"><svg width="26" height="20"><use href="#tv"/></svg>Playing on Bedroom</div>
+<div class="title">Fall</div><div class="facts">2022 &middot; 4K &middot; 1 h 47 min</div>
+<div class="scrub"><div class="track"></div><div class="fill" style="width:36%"></div><div class="knob" style="left:36%"></div></div>
+<div class="times"><span>38:12</span><span>-1:08:48</span></div>
+<div class="ctl"><span class="skip"><svg width="40" height="40"><use href="#back10"/></svg></span><span class="pp f"><svg width="30" height="30"><use href="#pause"/></svg></span><span class="skip"><svg width="40" height="40"><use href="#fwd10"/></svg></span></div>
+<div class="btns"><span class="b w">Watch on this PC</span><span class="b d">Stop</span></div>
+</div><div class="keys">Space pause &middot; &larr; &rarr; 10 seconds &middot; Esc back</div></div>
+
+<div class="cap"><b>B. Dragging the bar.</b> The handle grows, a bubble shows where the TV will jump to; on release the TV jumps and the times update. The picture is not moved while dragging.</div>
+<div class="win"><div class="poster"><span>poster</span></div><div class="r">
+<div class="on"><svg width="26" height="20"><use href="#tv"/></svg>Playing on Bedroom</div>
+<div class="title">Fall</div><div class="facts">2022 &middot; 4K &middot; 1 h 47 min</div>
+<div class="scrub drag"><div class="track"></div><div class="fill" style="width:62%"></div><div class="knob" style="left:62%"></div><div class="bubble" style="left:62%">1:06:20</div></div>
+<div class="times"><span>1:06:20</span><span>-40:40</span></div>
+<div class="ctl"><span class="skip"><svg width="40" height="40"><use href="#back10"/></svg></span><span class="pp"><svg width="30" height="30"><use href="#pause"/></svg></span><span class="skip"><svg width="40" height="40"><use href="#fwd10"/></svg></span></div>
+<div class="btns"><span class="b w">Watch on this PC</span><span class="b d">Stop</span></div>
+</div><div class="keys">Space pause &middot; &larr; &rarr; 10 seconds &middot; Esc back</div></div>
+
+<div class="cap"><b>C. Paused, the +10 button focused (keyboard).</b> The centre button shows Play; a soft round highlight marks the focused button.</div>
+<div class="win"><div class="poster"><span>poster</span></div><div class="r">
+<div class="on"><svg width="26" height="20"><use href="#tv"/></svg>Playing on Bedroom<span class="chip">Paused</span></div>
+<div class="title">Fall</div><div class="facts">2022 &middot; 4K &middot; 1 h 47 min</div>
+<div class="scrub"><div class="track"></div><div class="fill" style="width:36%"></div><div class="knob" style="left:36%"></div></div>
+<div class="times"><span>38:12</span><span>-1:08:48</span></div>
+<div class="ctl"><span class="skip"><svg width="40" height="40"><use href="#back10"/></svg></span><span class="pp"><svg width="30" height="30"><use href="#play"/></svg></span><span class="skip f"><svg width="40" height="40"><use href="#fwd10"/></svg></span></div>
+<div class="btns"><span class="b w">Watch on this PC</span><span class="b d">Stop</span></div>
+</div><div class="keys">Space play &middot; &larr; &rarr; 10 seconds &middot; Esc back</div></div>
+
+<div class="cap"><b>D. Watch on this PC pressed.</b> At once: the button says "Moving to this PC" with a sliding bar, the other controls dim. The PC player opens at the same moment the TV is told to stop.</div>
+<div class="win"><div class="poster"><span>poster</span></div><div class="r">
+<div class="on"><svg width="26" height="20"><use href="#tv"/></svg>Playing on Bedroom</div>
+<div class="title">Fall</div><div class="facts">2022 &middot; 4K &middot; 1 h 47 min</div>
+<div class="scrub" style="opacity:.35"><div class="track"></div><div class="fill" style="width:36%"></div><div class="knob" style="left:36%"></div></div>
+<div class="times" style="opacity:.35"><span>38:12</span><span>-1:08:48</span></div>
+<div class="ctl" style="opacity:.35"><span class="skip"><svg width="40" height="40"><use href="#back10"/></svg></span><span class="pp"><svg width="30" height="30"><use href="#pause"/></svg></span><span class="skip"><svg width="40" height="40"><use href="#fwd10"/></svg></span></div>
+<div class="btns"><span class="b w">Moving to this PC<span class="mini"><i></i></span></span><span class="b d dim">Stop</span></div>
+<div class="status">Opening at 38:12 on this PC</div>
+</div></div>
+
+<div class="cap"><b>E. Stop pressed.</b> At once: "Stopping" with a sliding bar; the page closes when the TV confirms (or after 3 s, whichever comes first).</div>
+<div class="win"><div class="poster"><span>poster</span></div><div class="r">
+<div class="on"><svg width="26" height="20"><use href="#tv"/></svg>Playing on Bedroom</div>
+<div class="title">Fall</div><div class="facts">2022 &middot; 4K &middot; 1 h 47 min</div>
+<div class="scrub" style="opacity:.35"><div class="track"></div><div class="fill" style="width:36%"></div><div class="knob" style="left:36%"></div></div>
+<div class="times" style="opacity:.35"><span>38:12</span><span>-1:08:48</span></div>
+<div class="ctl" style="opacity:.35"><span class="skip"><svg width="40" height="40"><use href="#back10"/></svg></span><span class="pp"><svg width="30" height="30"><use href="#pause"/></svg></span><span class="skip"><svg width="40" height="40"><use href="#fwd10"/></svg></span></div>
+<div class="btns"><span class="b w dim">Watch on this PC</span><span class="b d">Stopping<span class="mini"><i></i></span></span></div>
+<div class="status">Stopping on Bedroom</div>
+</div></div>
+
+<div class="cap"><b>F. Length not known yet</b> (the first seconds, or a live stream): the bar is a slim sliding segment, the times say what is known; dragging is off until the length arrives.</div>
+<div class="win"><div class="poster"><span>poster</span></div><div class="r">
+<div class="on"><svg width="26" height="20"><use href="#tv"/></svg>Playing on Bedroom</div>
+<div class="title">Fall</div><div class="facts">2022 &middot; 4K</div>
+<div class="scrub"><div class="track"></div><div class="fill" style="left:30%;width:18%"></div></div>
+<div class="times"><span>0:04</span><span class="mid">Getting the length&hellip;</span></div>
+<div class="ctl"><span class="skip"><svg width="40" height="40"><use href="#back10"/></svg></span><span class="pp f"><svg width="30" height="30"><use href="#pause"/></svg></span><span class="skip"><svg width="40" height="40"><use href="#fwd10"/></svg></span></div>
+<div class="btns"><span class="b w">Watch on this PC</span><span class="b d">Stop</span></div>
+</div><div class="keys">Space pause &middot; &larr; &rarr; 10 seconds &middot; Esc back</div></div>
+</div></body></html>

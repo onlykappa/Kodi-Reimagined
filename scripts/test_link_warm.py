@@ -1,4 +1,5 @@
 """Roadmap 1B.4: a resolved debrid link is read (start and end) in the background while Umbrella's window closes."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import http.server
 import socketserver
 import sys

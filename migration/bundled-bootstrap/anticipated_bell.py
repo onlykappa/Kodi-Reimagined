@@ -7,6 +7,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import anticipated as bell
+from reimagined_words import t
 
 WINDOW = 'IOSBellSheet.xml'
 WAITING = 'IOSBellWaiting.xml'
@@ -22,7 +23,7 @@ def window_name(pages_names, rows, wait, out):
 def props(title, info, state, rows, wait=None, out=()):
     """The window's properties: the show, its line, the two switches ('on'/'off'), and whether there is a list to show.
     `wait` ({'season': n}): a season announced with nothing dated, so the sheet shows the waiting card (waittitle, waitbody) instead of a list."""
-    got = {'title': title or 'This show', 'sub': 'New episodes' if out else 'Upcoming episodes' if rows or wait else 'No new episodes announced',
+    got = {'title': title or t('This show'), 'sub': t('New episodes') if out else t('Upcoming episodes') if rows or wait else t('No new episodes announced'),
            'alert': 'on' if state['alert'] else 'off', 'auto': 'on' if state['auto'] else 'off', 'rows': 'true' if rows else ''}
     if wait:
         got['waittitle'], got['waitbody'] = bell.waiting_texts(wait)
@@ -62,7 +63,7 @@ def run(xbmc=None, xbmcgui=None, xbmcvfs=None, argv=None):
     except Exception as error:
         xbmc.log('Kodi iOS bell: lookup failed (%s)' % type(error).__name__, xbmc.LOGWARNING)
     if not info and not wait and not out:
-        xbmcgui.Dialog().ok('New episodes', 'There is no upcoming episode for this show right now.')
+        __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok(t('New episodes'), t('There is no upcoming episode for this show right now.'))
         return None
     if info and not episodes:
         episodes = [info]   # the season's list did not answer: the next episode alone
@@ -132,6 +133,7 @@ def run(xbmc=None, xbmcgui=None, xbmcvfs=None, argv=None):
                 row = out_rows[self.getControl(OUT).getSelectedPosition()]
                 xbmc.log('Kodi iOS bell: watch S%sE%s' % (row['season'], row['episode']), xbmc.LOGINFO)
                 self.close()
+                __import__('p2p_leave').first(xbmc)
                 xbmc.executebuiltin('PlayMedia("%s")' % (PLAY % (tmdb, row['season'], row['episode'])))
             elif control in (ALERT, AUTO):
                 self.fill(toggle('alert' if control == ALERT else 'auto'))

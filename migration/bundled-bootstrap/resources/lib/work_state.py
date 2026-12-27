@@ -24,7 +24,9 @@ import json
 import os
 import threading
 import re
+import download_fallback
 import time
+from reimagined_words import say, t
 
 FILE = 'work-state.json'
 EVERY = 2            # seconds between snapshots
@@ -64,7 +66,7 @@ def need(key, on=True, profile=None):
     """Mark (or clear) something only the owner can fix (a NEEDS_TEXT key)."""
     with _flags_lock:
         if on and key in NEEDS_TEXT:
-            _flags['needs'][key] = dict(NEEDS_TEXT[key])
+            _flags['needs'][key] = {k: t(v) for k, v in NEEDS_TEXT[key].items()}
         else:
             _flags['needs'].pop(key, None)
     if profile is not None and key in NEEDS_TEXT:
@@ -93,7 +95,7 @@ def flags(profile=None):
         if profile is not None:
             for key in NEEDS_TEXT:
                 if os.path.isfile(os.path.join(str(profile),'addon_data','service.kodi.ios.bootstrap','needs',key)):
-                    needs[key]=NEEDS_TEXT[key]
+                    needs[key]={k: t(v) for k, v in NEEDS_TEXT[key].items()}
         return {'needs': [dict(v, key=k) for k, v in sorted(needs.items())],
                 'network': [dict(v, key=k) for k, v in sorted(_flags['network'].items())]}
 
@@ -120,8 +122,8 @@ def left(seconds):
         return ''
     m = int(seconds // 60)
     if m < 1:
-        return 'less than a minute left'
-    return '%d min left' % m if m < 60 else '%d h%s left' % (m // 60, ' %d min' % (m % 60) if m % 60 else '')
+        return t('less than a minute left')
+    return t('%d min left') % m if m < 60 else t('%d h %d min left') % (m // 60, m % 60) if m % 60 else t('%d h left') % (m // 60)
 
 
 def _offline():
@@ -143,20 +145,20 @@ def retry_words(job, until, now):
     when = retry_text(until, now)
     if job.get('net_tries'):
         if OFFLINE[0]():
-            return 'Waiting for the network \u00b7 %s' % when
-        return "Couldn't reach AllDebrid or Google Drive \u00b7 %s" % when
+            return t('Waiting for the network \u00b7 %s') % when
+        return t("Couldn't reach AllDebrid or Google Drive \u00b7 %s") % when
     if 'Waiting for TMDb' in error:
-        return "Waiting for TMDb's episode numbers \u00b7 %s" % when
+        return t("Waiting for TMDb's episode numbers \u00b7 %s") % when
     reason = error.split(': ', 1)[-1].split('. ')[0].strip().rstrip('.')
-    return ('%s \u00b7 %s' % (reason[:48], when)) if reason else 'Stopped \u00b7 %s' % when
+    return ('%s \u00b7 %s' % (say(reason)[:48], when)) if reason else t('Stopped \u00b7 %s') % when
 
 
 def retry_text(until, now):
     wait = max(0, float(until or 0) - now)
     if wait < 60:
-        return 'trying again in a moment'
+        return t('trying again in a moment')
     m = int(round(wait / 60.0))
-    return 'trying again in %d min' % m if m < 60 else 'trying again in %d h' % (m // 60)
+    return t('trying again in %d min') % m if m < 60 else t('trying again in %d h') % (m // 60)
 
 
 SLOW_CELL_WAIT = 'Waiting for Wi-Fi · cellular is too slow for copies, it carries on from where it stopped'
@@ -177,14 +179,14 @@ def line(job):
     """The one status line of a job (the same on every page): its step or why it waits, its speed, its time left."""
     state = job['state']
     if state == PAUSED:
-        return 'Paused by you'
+        return t('Paused by you')
     if state == NETWORK:
-        return job.get('why') or 'Waiting for the network'
+        return job.get('why') or t('Waiting for the network')
     if state == STALE_STATE:
-        return 'Updating…'
+        return t('Updating…')
     first = job['slow_words'] if state == SLOWED and not job.get('phase_detail') else job['step']
     return ' · '.join(x for x in (first, speed(job.get('rate')), left(job.get('eta_s')),
-                                  'slow upload line, still working' if slow_line(job) else '') if x)
+                                  t('slow upload line, still working') if slow_line(job) else '') if x)
 
 
 # --- the snapshot ------------------------------------------------------------------------------------------------------
@@ -219,7 +221,7 @@ def _download_title(job):
     if not title or HASH.match(title.split(' · ')[0].strip()):
         files=[f.get('path') for f in job.get('files') or [] if f.get('path')]
         named=_title(files[0].rsplit('/',1)[-1]) if files else ''
-        title=(named if named and not HASH.match(named) else '') or _NAMES.get(str(job.get('show_tmdb') or '')) or 'Download'
+        title=(named if named and not HASH.match(named) else '') or _NAMES.get(str(job.get('show_tmdb') or '')) or t('Download')
     try:
         if int(job.get('season') or 0)>0 and int(job.get('episode') or 0)>0 and ' · S' not in title:
             title+=' · S%d E%d'%(int(job['season']),int(job['episode']))
@@ -237,14 +239,14 @@ def _conversion(prep, runtime, now):
     if not fresh:
         return None
     if current.get('title') == 'Movies and shows' or str(current.get('stage', '')).startswith('Checking'):
-        return {'kind': 'check', 'title': 'Google Drive', 'name': '', 'step': STEP['check'], 'pct': int(current.get('progress') or 0),
+        return {'kind': 'check', 'title': 'Google Drive', 'name': '', 'step': t(STEP['check']), 'pct': int(current.get('progress') or 0),
                 'indeterminate': True, 'rate': 0.0, 'eta_s': 0, 'tint': BLUE}
     stage = str(current.get('stage') or '')
     stage = stage.replace('Step 3 of 3 · ', '').strip()
     kind = current.get('kind') or ('repack' if stage == STEP['repack'] else 'conv')
     if stage in ('', 'Paused by you', 'Paused while a video plays', 'Stopped', 'Will try again'):
         stage = STEP[kind]
-    return {'kind': kind, 'title': _title(current['title']), 'name': current['title'], 'step': stage,
+    return {'kind': kind, 'title': _title(current['title']), 'name': current['title'], 'step': say(stage),
             'pct': int(round(float(current.get('progress') or 0))), 'indeterminate': bool(current.get('indeterminate')),
             'rate': float(current.get('rate') or 0), 'eta_s': float(current.get('eta_s') or 0), 'tint': PURPLE,
             'held': bool(current.get('paused'))}
@@ -262,7 +264,7 @@ def _lanes(prep, now):
         stage = str(current.get('stage') or '').replace('Step 3 of 3 · ', '').strip()
         if stage in ('', 'Paused by you', 'Paused while a video plays', 'Stopped', 'Will try again'):
             stage = STEP['repack']
-        out.append({'kind': 'repack', 'title': _title(current['title']), 'name': current['title'], 'step': stage,
+        out.append({'kind': 'repack', 'title': _title(current['title']), 'name': current['title'], 'step': say(stage),
                     'pct': int(round(float(current.get('progress') or 0))), 'indeterminate': bool(current.get('indeterminate')),
                     'rate': float(current.get('rate') or 0), 'eta_s': float(current.get('eta_s') or 0), 'tint': PURPLE,
                     'held': bool(current.get('paused')), 'lane': key})
@@ -307,10 +309,10 @@ def _copy_next(debrid):
                 # names the episode; only a pack's files add theirs.
                 named = title if ' · S' in title else '%s · %s' % (title, episode_label(f.get('path')))
                 out.append(dict(identity, **{'id':identity['id']+':'+f.get('path',''), 'folder':f.get('path',''), 'kind': 'copy', 'title': named,
-                            'line': 'Waiting · %s' % STEP['copy']}))
+                            'line': t('Waiting · %s') % t(STEP['copy'])}))
         elif n:
             out.append(dict(identity, **{'kind': 'copy', 'title': title,
-                        'line': 'Waiting for AllDebrid' if job.get('status') in ('new', 'fetching') else 'Waiting · %s' % STEP['copy']}))
+                        'line': download_fallback.words(job, t('Waiting for AllDebrid')) if job.get('status') in ('new', 'fetching') else t('Waiting · %s') % t(STEP['copy'])}))
     return out
 
 
@@ -364,12 +366,12 @@ def _copy(debrid, now):
         if phase in ('reading','uploading','paused_playback') and current.get('phase_at') is not None:
             updated=max(float(updated or 0),float(current['phase_at']))
         quiet = updated is not None and now - float(updated) > COPY_QUIET
-        step = '%s · %d of %d' % (STEP['copy'], int(current.get('index') or 1), count) if count > 1 else STEP['copy']
-        words={'reading':'Reading download','uploading':'Uploading to Google Drive','paused_playback':'Paused for playback'}
-        if phase in words:step=words[phase]+(' · %d of %d'%(int(current.get('index') or 1),count) if count>1 else '')
+        step = t('%s · %d of %d') % (t(STEP['copy']), int(current.get('index') or 1), count) if count > 1 else t(STEP['copy'])
+        words={'reading':t('Reading download'),'uploading':t('Uploading to Google Drive'),'paused_playback':t('Paused for playback')}
+        if phase in words:step=words[phase]+(t(' · %d of %d')%(int(current.get('index') or 1),count) if count>1 else '')
         ready=current.get('mode')=='ready'
         if ready:   # ISSUE-273 (owner: "it doesn't show anything about getting things ready"): made ready on its way to Drive
-            step='Getting it ready for Kodi and AirPlay'+(' · %d of %d'%(int(current.get('index') or 1),count) if count>1 else '')
+            step=t('Getting it ready for Kodi and AirPlay')+(t(' · %d of %d')%(int(current.get('index') or 1),count) if count>1 else '')
         # ISSUE-273 (owner: the copy cards are "super choppy … not smooth like the conversion pages"): a copy reports once a
         # piece is confirmed (6-30 s apart). Between reports the card moves on at the measured speed, never past what the
         # next report can confirm (a piece's worth, MAX_GLIDE s) and never to 100 %.
@@ -384,30 +386,30 @@ def _copy(debrid, now):
                'confirmed_bytes': float(current.get('sent') or 0),
                **{k: current.get(k) for k in ('measured_at', 'piece_bytes', 'piece_seconds', 'out_bytes', 'upload_total')}}
         if quiet and phase!='paused_playback':
-            out['wait'] = ('Getting it ready · waiting for Google Drive' if ready else 'Waiting for download' if phase=='reading'
-                           else 'Waiting for Google Drive')+' · no answer for %d min' % max(1,int((now-float(updated))//60))
+            out['wait'] = (t('Getting it ready · waiting for Google Drive') if ready else t('Waiting for download') if phase=='reading'
+                           else t('Waiting for Google Drive'))+t(' · no answer for %d min') % max(1,int((now-float(updated))//60))
         if (job.get('tries') or job.get('net_tries') or job.get('tmdb_waits')) and retry > now:
             out['wait'] = retry_words(job, retry, now)
         if (debrid or {}).get('hold') == 'wifi':
-            out['wait'] = 'Waiting for Wi-Fi · copies run on Wi-Fi only (Transfer settings)'
+            out['wait'] = t('Waiting for Wi-Fi · copies run on Wi-Fi only (Transfer settings)')
         if (debrid or {}).get('hold') == 'slow_cell':
-            out['wait'] = SLOW_CELL_WAIT
+            out['wait'] = t(SLOW_CELL_WAIT)
         out['playback_held']=phase=='paused_playback' and not ((job.get('tries') or job.get('net_tries') or job.get('tmdb_waits')) and retry>now)
         return out
     if current.get('stage') == 'fetching':
-        return {'kind': 'copy', 'title': title, 'name': current.get('name', ''), 'step': 'AllDebrid is fetching it',
+        return {'kind': 'copy', 'title': title, 'name': current.get('name', ''), 'step': download_fallback.words({'source': current.get('source')}, t('AllDebrid is fetching it')),
                 'pct': int(current.get('sent') or 0), 'indeterminate': False, 'rate': 0.0, 'eta_s': 0, 'tint': BLUE,
                 'hash': job.get('hash', '')}
     if (job.get('tries') or job.get('net_tries') or job.get('tmdb_waits')) and retry > now:
-        return {'kind': 'copy', 'title': title, 'name': job.get('name', ''), 'step': STEP['copy'], 'pct': 0, 'indeterminate': False,
+        return {'kind': 'copy', 'title': title, 'name': job.get('name', ''), 'step': t(STEP['copy']), 'pct': 0, 'indeterminate': False,
                 'rate': 0.0, 'eta_s': 0, 'tint': BLUE, 'hash': job.get('hash', ''),
                 'wait': retry_words(job, retry, now)}
     if (debrid or {}).get('hold') in ('wifi', 'slow_cell'):
-        return {'kind': 'copy', 'title': title, 'name': job.get('name', ''), 'step': STEP['copy'], 'pct': 0, 'indeterminate': False,
+        return {'kind': 'copy', 'title': title, 'name': job.get('name', ''), 'step': t(STEP['copy']), 'pct': 0, 'indeterminate': False,
                 'rate': 0.0, 'eta_s': 0, 'tint': BLUE, 'hash': job.get('hash', ''),
-                'wait': SLOW_CELL_WAIT if debrid.get('hold') == 'slow_cell' else 'Waiting for Wi-Fi · copies run on Wi-Fi only (Transfer settings)'}
+                'wait': t(SLOW_CELL_WAIT) if debrid.get('hold') == 'slow_cell' else t('Waiting for Wi-Fi · copies run on Wi-Fi only (Transfer settings)')}
     return {'kind':'copy','title':title,'name':job.get('name',''),'step':
-            'Waiting for AllDebrid' if job.get('status') in ('new','fetching') else 'Starting transfer to Google Drive',
+            download_fallback.words(job,t('Waiting for AllDebrid')) if job.get('status') in ('new','fetching') else t('Starting transfer to Google Drive'),
             'pct':0,'indeterminate':True,'queued':True,'rate':0.0,'eta_s':0,'tint':BLUE,'hash':job.get('hash','')}
 
 
@@ -477,7 +479,7 @@ def build(inp, now):
             state = SLOWED
         else:
             state = RUNNING
-        job = dict(job, state=state, slow=slow if state == SLOWED else '', slow_words=SLOW_WORDS.get(slow, ''), why=wait)
+        job = dict(job, state=state, slow=slow if state == SLOWED else '', slow_words=t(SLOW_WORDS.get(slow, '')), why=wait)
         job['line'] = line(job)
         job['tint_now'] = GREY if state != RUNNING else job['tint']
         jobs.append(job)
@@ -494,20 +496,24 @@ def build(inp, now):
         copy['id']='debrid:%s:%s:%s'%(owner.get('hash',''),owner.get('season',''),owner.get('episode',''))
         playback_held=copy.pop('playback_held',False)
         add(copy, held=bool(paused.get('up')), wait=copy.pop('wait', ''))
-        if paused.get('up'):jobs[-1]['line']='Uploads paused · resume to download'
+        if paused.get('up'):jobs[-1]['line']=t('Uploads paused · resume to download')
         if (playback_held or slow in ('video','buffering')) and not paused.get('up') and jobs[-1]['state'] != NETWORK:
             # Preserve the approved slowed-state surface; describe the actual hold in its existing line.
-            text='Pausing for playback' if copy.get('transfer_phase')=='uploading' and not playback_held else 'Paused for playback'
+            text=t('Pausing for playback') if copy.get('transfer_phase')=='uploading' and not playback_held else t('Paused for playback')
             jobs[-1].update(line=text,rate=0,eta_s=0)
     for u in inp.get('phone') or ():
-        add({'kind': 'upload', 'title': u.get('title', ''), 'name': u.get('title', ''), 'step': STEP['upload'],
+        add({'kind': 'upload', 'title': u.get('title', ''), 'name': u.get('title', ''), 'step': t(STEP['upload']),
              'pct': int(u.get('progress') or 0), 'indeterminate': False, 'rate': float(u.get('rate') or 0), 'eta_s': 0,
              'tint': BLUE, 'folder': u.get('folder', ''),
              **{k: u.get(k) for k in ('sent','total','measured_at','piece_bytes','piece_seconds')}}, held=bool(paused.get('up')))
     for d in inp.get('torrents') or ():
-        add({'kind': 'down', 'title': d.get('title', ''), 'name': d.get('title', ''), 'step': STEP['down'],
+        add({'kind': 'down', 'title': d.get('title', ''), 'name': d.get('title', ''), 'step': d.get('step') or t(STEP['down']),
              'pct': int(d.get('progress') or 0), 'indeterminate': False, 'rate': float(d.get('rate') or 0),
-             'eta_s': float(d.get('eta_s') or 0), 'tint': BLUE, 'id': d.get('id', '')}, held=bool(d.get('paused')))
+             'eta_s': float(d.get('eta_s') or 0), 'tint': BLUE, 'id': d.get('id', ''),
+             'queued': bool(d.get('queued')),
+             **{k: d[k] for k in ('peer', 'peer_line', 'up_rate', 'peers', 'peers_total', 'seeders', 'seeders_total', 'added', 'got', 'sent', 'total',
+                                  'dest', 'service', 'cloud', 'can_pause', 'trying', 'poster') if k in d}},
+            held=bool(d.get('paused')))
         if d.get('finding'):      # ISSUE-742: "Finding peers · version 2 of 5" instead of a percentage that cannot exist yet
             jobs[-1].update(line=d.get('line', ''), speed=d.get('speed', ''), indeterminate=True)
     needs = list(inp.get('needs') or ())
@@ -537,20 +543,20 @@ def build(inp, now):
         mode = IDLE
     wait_text = ''
     if wifi_wait and not needs:
-        wait_text = WIFI_PREP_WAIT
+        wait_text = t(WIFI_PREP_WAIT)
     elif waits:
         w = min(waits, key=lambda x: x['until'])
-        wait_text = '%s · %s' % (w.get('why') or 'Waiting for the network', retry_text(w['until'], now))
+        wait_text = '%s · %s' % (w.get('why') or t('Waiting for the network'), retry_text(w['until'], now))
     # ISSUE-275: the next preparation waits while AllDebrid copies run (they go first); its row says so.
     if (inp.get('prep') or {}).get('copy_hold') and nexts:
-        nexts[0]['line'] = COPY_PREP_WAIT
+        nexts[0]['line'] = t(COPY_PREP_WAIT)
     lead = (moving or jobs or [None])[0]
     drive_next = _copy_next(inp.get('debrid'))
     for j in drive_next:
         j.update(state=PAUSED if paused.get('up') else QUEUED,step=j['line'],pct=0,indeterminate=True,
                  tint=BLUE,tint_now=GREY if paused.get('up') else BLUE,rate=0,eta_s=0)
-        if paused.get('up'):j['line']='Uploads paused · waiting to download'
-    state = {'at': now, 'mode': mode, 'slow': slow, 'slow_words': SLOW_WORDS.get(slow, ''), 'jobs': jobs, 'next': nexts,
+        if paused.get('up'):j['line']=t('Uploads paused · waiting to download')
+    state = {'at': now, 'mode': mode, 'slow': slow, 'slow_words': t(SLOW_WORDS.get(slow, '')), 'jobs': jobs, 'next': nexts,
             'drive_next': drive_next,
             # Unfinished AllDebrid -> Drive copies (the Library status sheet offers Cancel All when there are several).
             'copies_waiting': sum(1 for j in ((inp.get('debrid') or {}).get('jobs') or []) if j.get('status') not in ('done', 'failed')),
@@ -607,7 +613,7 @@ def from_index(state, index, paused=None):
                 card.update(state=QUEUED, line=li.entry_line(e), rate=0, eta_s=0)
             jobs.append(card)
         elif copying:
-            why = 'Uploads paused · waiting to download' if paused.get('up') and not e.get('pending') else li.entry_line(e)
+            why = t('Uploads paused · waiting to download') if paused.get('up') and not e.get('pending') else li.entry_line(e)
             drive_next.append(dict(identity, kind='copy', state=PAUSED if paused.get('up') else QUEUED,
                                    line=why, step=why, pct=e.get('progress') or 0, rate=0, eta_s=0,
                                    indeterminate=e.get('progress') is None, tint=BLUE, tint_now=GREY))
@@ -640,23 +646,23 @@ def headline(mode, jobs, nexts, needs, wait_text, slow):
     """The page-top line ('2 running · 2 up next') and the empty state's words. 'Nothing is moving' only when nothing
     runs, waits or needs the owner."""
     if mode == IDLE:
-        return 'Nothing is moving right now'
+        return t('Nothing is moving right now')
     parts = []
     moving = sum(1 for j in jobs if j['state'] in MOVING)
     if moving:
-        parts.append('%d running' % moving)
+        parts.append(t('%d running') % moving)
     held = sum(1 for j in jobs if j['state'] == PAUSED)
     if held or mode == PAUSED:
-        parts.append('paused by you')
+        parts.append(t('paused by you'))
     if needs:
-        parts.append('%d need%s you' % (len(needs), 's' if len(needs) == 1 else ''))
+        parts.append(t('%d needs you' if len(needs) == 1 else '%d need you') % len(needs))
     queued=len(nexts)+sum(j['state']==QUEUED for j in jobs)
     if queued:
-        parts.append('%d up next' % queued)
+        parts.append(t('%d up next') % queued)
     if mode == NETWORK and wait_text and not moving:
         parts.insert(0, wait_text)
     if mode == SLOWED and slow:
-        parts.append(SLOW_WORDS[slow].lower())
+        parts.append(t(SLOW_WORDS[slow]).lower())
     return ' · '.join(parts)
 
 
@@ -698,14 +704,27 @@ def pending_cancels(debrid, leaving, now):
     return out
 
 
-def current(profile, now=None):
+def local_downloads(profile):
+    """This PC and Premiumize cloud downloads: the same list notices.downloads() uses (download_jobs.py), so Transfers and the bell cannot disagree."""
+    import download_jobs
+    return download_jobs.local_rows(profile)
+
+
+def current(profile, now=None, torrents=None):
     """Refresh durable Drive transfers immediately; retain the service's other jobs and their freshness.
 
     No network calls. Rereading the queue must not revive stale conversion or torrent measurements.
-    """
+    `torrents` (notices.downloads entries): the PC passes the engine's rows read just now. The PC's service
+    (service.kodi.windows.bootstrap) never runs publish(), so without them a peer download never reached Library status
+    (PC, 2026-12-19: a P2P download ran at 9.8 MB/s while the page said "No downloaded videos here yet")."""
     import debrid_drive,transfer_control
     now=time.time() if now is None else now
     state=load(profile,now) or build({},now)
+    if torrents is None:
+        torrents=local_downloads(profile) or None
+    if torrents is not None:
+        down=[j for j in build({'torrents':torrents},now)['jobs'] if j.get('kind')=='down']
+        state=dict(state,jobs=[j for j in state.get('jobs',[]) if j.get('kind')!='down']+down)
     paused={k:transfer_control.paused(profile,k) for k in transfer_control.KINDS}
     debrid=pending_cancels(debrid_drive.load(profile),transfer_control.cancelled_copies(profile),now)
     copies=build({'debrid':debrid,'paused':paused,'slow':state.get('slow',''),'show_names':show_names(profile)},now)
@@ -744,11 +763,11 @@ def stale(state, now):
     if now - float(state.get('at') or 0) <= STALE:
         return state
     state = dict(state, mode=STALE_STATE, running=0)
-    state['jobs'] = [dict(j, state=STALE_STATE, line='Updating…', rate=0, tint_now=GREY) if j.get('state') in MOVING else j
+    state['jobs'] = [dict(j, state=STALE_STATE, line=t('Updating…'), rate=0, tint_now=GREY) if j.get('state') in MOVING else j
                      for j in state.get('jobs') or []]
     state['bell'] = {'state': STALE_STATE, 'pct': 0, 'tint': '', 'count': 0, 'needs': len(state.get('needs') or [])}
     if state.get('headline') and any(j.get('state') == STALE_STATE for j in state['jobs']):
-        state['headline'] = 'Updating…'
+        state['headline'] = t('Updating…')
     return state
 
 
@@ -875,7 +894,7 @@ def remaining_text(state):
     if seconds <= 0:
         return ''
     m = max(1, int(seconds // 60))
-    return 'about ' + ('%d min' % m if m < 60 else '%d h%s' % (m // 60, ' %d min' % (m % 60) if m % 60 else ''))
+    return t('about %d min') % m if m < 60 else t('about %d h %d min') % (m // 60, m % 60) if m % 60 else t('about %d h') % (m // 60)
 
 
 def metrics_line(job):

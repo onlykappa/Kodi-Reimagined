@@ -1,6 +1,7 @@
 """Build 192 (owner, build 191): a converted Interstellar "takes forever" to open; Library › Movies "takes a few
 seconds" with Kodi's "Kodi iOS ..." box over the page; a clean loading circle. Older conversions are re-packed into
 r32's layout after everything else; the Library page shows the saved Drive list at once and the service refreshes it."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
@@ -21,7 +22,7 @@ class Repack(unittest.TestCase):
  def test_wiring(self):
   cloud=(LIB/'prepare_cloud.py').read_text();scan=(LIB/'prepare_downloads.py').read_text()
   self.assertIn("if prep.ready(current) and not job.get('repack') and not job.get('audit'):",cloud)
-  self.assertIn("doing='Making it start faster' if job.get('repack') else 'Converting'",cloud)
+  self.assertIn("doing=t('Making it start faster') if job.get('repack') else t('Converting')",cloud)
   self.assertNotIn("'repack':True",scan)
 
 class Lists(unittest.TestCase):
@@ -45,7 +46,7 @@ class Lists(unittest.TestCase):
   self.assertEqual(done,['tv:','tv:x']);self.assertEqual(calls,[('tv',None,True),('tv','x',True)])   # movie: is 100 s old
  def test_wiring(self):
   page=(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_library.py').read_text()
-  self.assertEqual(page.count('stale_ok=True)'),3);self.assertIn("'Kodi iOS Library: %s page in %.2f s'",page)
+  self.assertEqual(page.count('stale_ok=True)'),6);self.assertIn("'Kodi iOS Library: %s page in %.2f s'",page)   # 3 Google Drive and 3 Premiumize cloud listings (Version 1.1)
   self.assertIn('done=drivelibrary.refresh_stale(state_dir)',(BOOT/'service.py').read_text())
 
 if __name__=='__main__':unittest.main()

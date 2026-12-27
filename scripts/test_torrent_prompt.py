@@ -1,6 +1,8 @@
 """The torrent popup and the VPN hint (owner, 2026-11-23). The hint is read from the phone's own interface list; these tests use lists shaped like the ones the logs imply,
 and prove what the code decides, not what an iPhone's network does."""
-import sys, unittest
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import sys, types, unittest
+from unittest.mock import patch
 from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +17,16 @@ VPN_ON_WIFI = WIFI + [('utun4', '10.2.0.2')]
 class Fresh(unittest.TestCase):
     def setUp(self):
         torrent_prompt._approved.clear()      # a yes is remembered for a while (REMEMBER); every test starts with none
+        phone = patch.object(torrent_prompt, 'os', types.SimpleNamespace(name='posix'))      # this file is the phone's question; the PC has no question (test_p2p_windows.py)
+        phone.start()
+        self.addCleanup(phone.stop)
+        import p2p_switch
+        no_search_look = patch.object(p2p_switch, 'windows', lambda: False)      # the PC's look before a search: test_search_vpn.py
+        no_search_look.start()
+        self.addCleanup(no_search_look.stop)
+        tested = patch.dict(sys.modules, {'p2p_test': types.SimpleNamespace(check=lambda log: True)})      # the PC's data test after the gate (test_p2p_windows.py)
+        tested.start()
+        self.addCleanup(tested.stop)
 
 
 class AnotherScript(Fresh):

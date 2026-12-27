@@ -3,6 +3,10 @@ earlier messages. The layout is portrait/IOSNotifications.xml, written by portra
 import os,re,sys,threading
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib'))
 import page_wait,notice_page,notice_help,notices,prepare_downloads,transfer_artwork,drivelibrary,library_tools,transfer_control
+def confirm():
+ """Kodi's dialog; on Windows its yes/no is the approved card (board download-4), as the hold menu's Cancel asks (board popups-01)."""
+ import win_dialogs,xbmcgui
+ return win_dialogs.wrap(xbmcgui.Dialog())
 
 ICON={'download':('download.png','330A84FF'),'drive':('circle-check.png','3330D158'),'problem':('triangle-exclamation.png','33FF453A'),
       'update':('circle-down.png','330A84FF'),'info':('circle-info.png','33FF9F0A'),'general':('bell.png','338E8E93')}
@@ -17,14 +21,14 @@ def card_properties(downloads,uploads):
  """Window properties for the Downloading and Uploading cards (only the first SLOTS downloads have a card)."""
  props={'has.dl':'true' if downloads else '','has.up':'true' if uploads else ''}
  running=[d for d in downloads if not d['paused']]
- props['dl.summary']=('%d active'%len(running)) if running else ('Paused' if downloads else '')
+ props['dl.summary']=(t('%d active')%len(running)) if running else (t('Paused') if downloads else '')
  for n in range(1,SLOTS+1):
   d=downloads[n-1] if n<=len(downloads) else {}
   for key in ('title','line','speed'):props['dl.%d.%s'%(n,key)]=d.get(key,'')
-  props['dl.%d.pausetext'%n]=('Resume' if d.get('paused') else 'Pause') if d else ''
+  props['dl.%d.pausetext'%n]=(t('Resume') if d.get('paused') else t('Pause')) if d else ''
  u=uploads[0] if uploads else {}
  for key in ('title','line'):props['up.'+key]=u.get(key,'')
- props['up.summary']=' · '.join(x for x in (u.get('folder',''),'then off the phone') if x) if u else ''
+ props['up.summary']=' · '.join(x for x in (u.get('folder',''),t('then off the phone')) if x) if u else ''
  return props
 
 def transfer_card(job, running_id=''):
@@ -46,7 +50,7 @@ def model_cards(state,running_id=''):
  elif state and state.get('next'):
   first=state['next'][0]
   card={'title':first['title'],'progress':0,'indeterminate':False,'running':False,'id':first['id'],
-        'line':'Paused by you' if first.get('paused') else (state.get('wait') or 'Up next · #1')}
+        'line':t('Paused by you') if first.get('paused') else (state.get('wait') or t('Up next · #1'))}
  if card:card['queued']=len((state or {}).get('next') or [])
  return card,(copy['line'] if copy else '')
 
@@ -57,12 +61,13 @@ def next_text(titles,room=60):   # Kodi cuts the line short of the link (notific
  import re
  cut=lambda t,n:t if len(t)<=n else t[:max(1,n-1)].rstrip()+'…'
  shown=[re.sub(r'\s*\((19|20)\d\d\)$','',t) for t in titles[:2]]
- budget=max(8*len(shown),room-len('Up next: ')-(len(', then ') if len(shown)>1 else 0))
+ budget=max(8*len(shown),room-len(t('Up next: '))-(len(t(', then ')) if len(shown)>1 else 0))
  # Each title gets an even share; room one title does not need goes to the other.
  share=budget//len(shown);spare=sum(max(0,share-len(t)) for t in shown)
- return 'Up next: '+', then '.join(cut(t,share+spare) for t in shown)+' ·'
+ return t('Up next: ')+t(', then ').join(cut(t,share+spare) for t in shown)+' ·'
 
 import notifications_skin as ns
+from reimagined_words import t, english
 IMPORT_REPORT='import_report'   # favourites_import_page.REPORT_ACTION
 
 def ring_texture(pct):
@@ -88,7 +93,7 @@ def message_properties(items,filter_key,now=None,posters=None):
   pos='' if not i else 'only' if len(shown)==1 else 'first' if n==1 else 'last' if n==len(shown) else 'mid'
   help_=notice_help.explain(i) if i else {'title':'','line':'','fixes':[],'good':True}
   fixable=bool(i and i.get('kind')=='problem' and help_['fixes'] and help_['fixes'][0][2] not in ('share_log',))
-  props.update({'msg.%d.fix'%n:'Fix' if fixable else 'Review' if i and i.get('action')==IMPORT_REPORT and 'need a look' in str(i.get('text') or '') else ''})
+  props.update({'msg.%d.fix'%n:t('Fix') if fixable else t('Review') if i and i.get('action')==IMPORT_REPORT and 'need a look' in english(i.get('text') or '') else ''})
   props.update({'msg.%d.title'%n:help_['title'] if i else '','msg.%d.text'%n:(help_['line'] or i.get('text','')) if i else '','msg.%d.ago'%n:notices.ago(i['time'],now) if i else '',
                 'msg.%d.icon'%n:glyph,'msg.%d.tint'%n:('2E'+tint[2:]) if tint else '','msg.%d.glyph'%n:('FF'+tint[2:]) if tint else '',
                 'msg.%d.tone'%n:{'0A84FF':'blue','30D158':'green','FF453A':'red','FF9F0A':'orange','8E8E93':'grey','FFD60A':'yellow','BF5AF2':'purple'}.get(tint[2:] if tint else '',''),
@@ -102,7 +107,7 @@ def message_properties(items,filter_key,now=None,posters=None):
   props.update({'msg.%d.tl'%n:str(ns.lines_in(title,40,ns.TITLE_W-(ns.CHIP_W if chip else 0),3) or 1) if i else '',
                 'msg.%d.ll'%n:str(ns.lines(text,ns.TEXT_CHARS,4)) if i and text else '',
                 'msg.%d.count'%n:chip,
-                'msg.%d.section'%n:section if section and section!=last_section else ''})
+                'msg.%d.section'%n:t(section) if section and section!=last_section else ''})
   if section:last_section=section
  # C1: Today and Earlier are separate cards, so a row is first / last within its own section.
  secs=[('TODAY' if _time.localtime(float(i.get('time') or 0))[:3]==today else 'EARLIER') for i in shown]
@@ -110,6 +115,10 @@ def message_properties(items,filter_key,now=None,posters=None):
   prev=secs[n-2] if n>1 else None;nxt=secs[n] if n<len(secs) else None
   props['msg.%d.pos'%n]='only' if prev!=sec and nxt!=sec else 'first' if prev!=sec else 'last' if nxt!=sec else 'mid'
  return props,shown
+
+def filter_counts(items):
+ """{'count.all': '14', 'count.general': '5', ...}: how many rows each filter shows (repeats folded, as the list shows them), for the Windows page's filter column."""
+ return {'count.'+key:str(len(fold([i for i in items if i.get('kind','info') in kinds]))) for key,kinds in notices.FILTERS.items()}
 
 def fold(items):
  """C1: the same notice again (same kind, title and text) joins the newest one as a count ("×2"), read once all are."""
@@ -149,8 +158,8 @@ def detail_properties(item,records,now=None,profile=None,posters=None,waiting=No
  records=notices.relevant(item,records)   # only the lines about this notice
  worst=next((r for level in ('error','fatal','warning') for r in reversed(records) if r['level']==level),None)
  props={'title':item.get('title',''),'icon':glyph,'tint':tint,
-        'ago':' · '.join(x for x in (KIND_WORDS.get(item.get('kind'),'Kodi iOS'),notices.ago(item['time'],now) if item.get('time') else '') if x),
-        'nolog':'' if records else NO_LOG}
+        'ago':' · '.join(x for x in (t(KIND_WORDS.get(item.get('kind'),'Kodi iOS')),notices.ago(item['time'],now) if item.get('time') else '') if x),
+        'nolog':'' if records else t(NO_LOG)}
  # DEC-046 (boards G/H): plain words, "nothing was lost", the fixes, Technical details' facts.
  import notice_help
  # N2 (owner-approved, docs/design/build442-mockups.html; ISSUE-319): up to three timed steps (notice_models).
@@ -172,14 +181,14 @@ def detail_properties(item,records,now=None,profile=None,posters=None,waiting=No
  props.update({'banner.title':banner[1] if banner else '','banner.text':banner[2] if banner else '','banner.tint':('26'+color[2:]) if color else '',
                'banner.color':color,'banner.icon':bicon})
  listing=help_.get('list')
- if not listing and waiting and re.search(r'(?i)sign in to google drive',str(item.get('title') or '')):
+ if not listing and waiting and re.search(r'(?i)sign in to google drive',english(item.get('title'))):
   rows=waiting()
-  if rows:listing=('WAITING FOR IT \u00b7 %d'%len(rows),[(t,sub,'') for t,sub in rows[:4]])
+  if rows:listing=(t('WAITING FOR IT \u00b7 %d')%len(rows),[(head,sub,'') for head,sub in rows[:4]])
  props['list.title']=listing[0] if listing else ''
  for n in range(4):
-  t,sub,_=listing[1][n] if listing and n<len(listing[1]) else ('','','')
-  props.update({'list.%d.title'%n:t,'list.%d.sub'%n:sub,
-                'list.%d.poster'%n:(posters(notice_help.poster_name({'kind':'problem','text':t+': '})) or '') if (t and posters and listing and listing[0].startswith('WAITING')) else ''})
+  head,sub,_=listing[1][n] if listing and n<len(listing[1]) else ('','','')
+  props.update({'list.%d.title'%n:head,'list.%d.sub'%n:sub,
+                'list.%d.poster'%n:(posters(notice_help.poster_name({'kind':'problem','text':head+': '})) or '') if (head and posters and listing and listing[0].startswith(('WAITING',t('WAITING FOR IT \u00b7 %d').split('\u00b7')[0]))) else ''})
  rows=[n for n in range(4) if props.get('list.%d.title'%n)]
  for n in range(4):props['list.%d.pos'%n]='' if n not in rows else 'only' if len(rows)==1 else 'first' if n==rows[0] else 'last' if n==rows[-1] else 'mid'
  if help_['good'] and not help_.get('generic'):props['icon']='circle-check.png'
@@ -189,8 +198,8 @@ def detail_properties(item,records,now=None,profile=None,posters=None,waiting=No
   props['fix%d.sub'%n]=sub
  props['tech.available']='' if help_['good'] and not help_.get('generic') and not records else 'true'
  # N2 board: the fixes and Technical details are one grouped list; each row's place gives its rounded ends.
- props.update({'tech.label':'Technical details' if props['tech.available'] else '',
-               'tech.sub':'What the app logged \u00b7 Share log' if props['tech.available'] else ''})
+ props.update({'tech.label':t('Technical details') if props['tech.available'] else '',
+               'tech.sub':t('What the app logged \u00b7 Share log') if props['tech.available'] else ''})
  props['drop']=sheet_drop(props)
  shown=[k for k in ('fix0','fix1','fix2','tech') if props.get(k+'.label')]
  for k in ('fix0','fix1','fix2','tech'):
@@ -201,7 +210,7 @@ def detail_properties(item,records,now=None,profile=None,posters=None,waiting=No
  for r in reversed(records):     # newest first, as the messages are
   count=r.get('count',1)
   when=_time.strftime('%H:%M:%S',_time.localtime(r['time']))
-  rows.append((short(notices.plain_record(r)),'%s · %s%s'%(when,r['level'].capitalize(),' · %d times'%count if count>1 else ''),
+  rows.append((short(notices.plain_record(r)),'%s · %s%s'%(when,r['level'].capitalize(),t(' · %d times')%count if count>1 else ''),
                r['level'] if r['level'] in ('error','warning') else 'info'))
  return props,rows
 
@@ -213,7 +222,7 @@ def waiting_rows(profile):
   for j in debrid_drive.load(profile).get('jobs',[]):
    title=str(j.get('title') or '').strip()
    if j.get('status') in ('done','failed') or not title or title.lower() in seen:continue
-   seen.add(title.lower());rows.append((title,'Copy to Google Drive'))
+   seen.add(title.lower());rows.append((title,t('Copy to Google Drive')))
   return rows
  except Exception:return []
 
@@ -255,7 +264,7 @@ def run():
    elif control==notice_page.SHARE:self.chosen='share_log';self.close()
    elif control==notice_page.LOG:
     index=self.getControl(notice_page.LOG).getSelectedPosition()
-    if 0<=index<len(self.rows):xbmcgui.Dialog().textviewer(self.rows[index][1],self.rows[index][0])
+    if 0<=index<len(self.rows):__import__('text_reader').show(self.rows[index][1],self.rows[index][0])   # Windows: the text reader (board popups-04)
    elif control in (notice_page.CLOSE,notice_page.DIM):self.close()
 
  class Page(xbmcgui.WindowXMLDialog):
@@ -281,7 +290,7 @@ def run():
    except Exception:return ''
   def show_messages(self):
    props,self.shown=message_properties(self.items,self.filter,posters=self.poster_of)
-   props['filter']=self.filter;self.set_all(props);self.update_empty()
+   props['filter']=self.filter;props.update(filter_counts(self.items));self.set_all(props);self.update_empty()
    self.poster_names=[notice_help.poster_name(i) for i in self.shown if notice_help.poster_name(i)]
   def show_posters(self):
    """Posters arrive after the page is open (art_loop): set the rows' once they are there."""
@@ -297,7 +306,11 @@ def run():
    with self.lock:
     show_live=self.filter in ('all','downloads')
     import work_state
-    model=work_state.current(profile) if show_live else None
+    if show_live:      # the PC's service never writes the engine's rows into the model: read them here (as Library status does)
+     import library_status
+     torrents=library_status._pc_torrents(notices.downloads)
+     model=work_state.current(profile) if torrents is None else work_state.current(profile,torrents=torrents)
+    else:model=None
     jobs=(model or {}).get('jobs') or []
     self.downloads=[transfer_card(j) for j in jobs if j['kind']=='down']
     ups=[transfer_card(j) for j in jobs if j['kind'] in ('copy','upload')]
@@ -308,6 +321,7 @@ def run():
     current=transfer_card(conv,prepare_downloads.running_id(prepare_downloads.load(profile))) if conv else {}
     self.ups,self.current=ups,current
     self.setProperty('live','true' if jobs else '')
+    self.setProperty('live.count',str(len(jobs)) if jobs else '')      # the Windows page's "Working now: N" card (noticepage.py)
     self.setProperty('has.prepare','true' if current else '')
     self.setProperty('has.dl','true' if self.downloads else '')
     self.setProperty('has.up','true' if ups else '')
@@ -370,33 +384,34 @@ def run():
    if not item or item.get('kind')=='check':return False   # the Drive library check has nothing to pause or cancel
    queued=len(transfer_control.unfinished_copies(profile)) if kind=='up' else 0
    rows=transfer_control.menu(kind,item,transfer_control.paused(profile,'up'),transfer_control.paused(profile,'conv'),queued)
-   pick=xbmcgui.Dialog().contextmenu([label for label,_ in rows])
+   import hold_menu   # Windows: our card (board popups-01); the phone: Kodi's menu
+   pick=hold_menu.pick(item.get('title') or '',hold_menu.line(kind,dict(item,paused=item.get('paused') or (kind=='conv' and transfer_control.paused(profile,'conv'))),queued),rows)
    if 0<=pick<len(rows):self.act(kind,item,rows[pick][1])
    return True
   def act(self,kind,item,action):
    import transfers
-   title=item.get('title','') or 'this video'
+   title=item.get('title','') or t('this video')
    if action=='speed':transfers.run([kind]);return
    if kind=='down':
     if action=='toggle':command='resume' if item.get('paused') else 'pause'
-    elif xbmcgui.Dialog().yesno('Cancel download','Stop downloading %s and delete what has downloaded so far?'%title):command='cancel'
+    elif confirm().yesno(t('Cancel download'),t('Stop downloading %s and delete what has downloaded so far?')%title):command='cancel'
     else:return
-    if not notices.engine_action(command,item['id']):xbmcgui.Dialog().notification('Elementum','The download engine did not answer',xbmcgui.NOTIFICATION_WARNING,3000)
+    if not notices.engine_action(command,item['id']):xbmcgui.Dialog().notification('Elementum',t('The download engine did not answer'),xbmcgui.NOTIFICATION_WARNING,3000)
    elif action=='toggle':
     now=not transfer_control.paused(profile,kind);transfer_control.set_paused(profile,kind,now)
-    words={'up':('Uploads paused','Uploads resumed'),'conv':('Converting paused','Converting resumed')}[kind]
+    words={'up':(t('Uploads paused'),t('Uploads resumed')),'conv':(t('Converting paused'),t('Converting resumed'))}[kind]
     xbmcgui.Dialog().notification('Kodi iOS',words[0] if now else words[1],xbmcgui.NOTIFICATION_INFO,2500)
    elif action=='cancel_all':
     n=len(transfer_control.unfinished_copies(profile))
-    if xbmcgui.Dialog().yesno('Cancel all downloads','Stop the copy running now and remove all %d downloads to Google Drive from the queue? '
-                              'Videos already on Google Drive stay.'%n):
+    if confirm().yesno(t('Cancel all downloads'),t('Stop the copy running now and remove all %d downloads to Google Drive from the queue? '
+                              'Videos already on Google Drive stay.')%n):
      done=transfer_control.cancel_all_copies(profile)
-     xbmcgui.Dialog().notification('Kodi iOS','%d downloads cancelled'%done,xbmcgui.NOTIFICATION_INFO,3000)
+     xbmcgui.Dialog().notification('Kodi iOS',t('%d downloads cancelled')%done,xbmcgui.NOTIFICATION_INFO,3000)
    elif kind=='up':
-    if xbmcgui.Dialog().yesno('Cancel download','Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.'%title):
+    if confirm().yesno(t('Cancel download'),t('Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.')%title):
      transfer_control.cancel_copy(profile,item['hash'])
    elif kind=='conv':
-    if xbmcgui.Dialog().yesno('Cancel conversion','Stop converting %s? It stays in your library as it is and plays on this iPhone. Library status can convert it later for Play on TV.'%title):
+    if confirm().yesno(t('Cancel conversion'),t('Stop converting %s? It stays in your library as it is and plays on this iPhone. Library status can convert it later for Play on TV.')%title):
      prepare_downloads.request(profile,'keep',item['id'])
    self.refresh()
   def finish(self):
@@ -411,7 +426,7 @@ def run():
    if action=='retry_copies':
     import debrid_drive
     n=debrid_drive.retry_failed(profile)
-    xbmcgui.Dialog().notification('Kodi iOS','%d download%s back in line'%(n,'' if n==1 else 's') if n else 'Nothing to try again',xbmcgui.NOTIFICATION_INFO,3000)
+    xbmcgui.Dialog().notification('Kodi iOS',t('%d download back in line' if n==1 else '%d downloads back in line')%n if n else t('Nothing to try again'),xbmcgui.NOTIFICATION_INFO,3000)
     return
    builtin=notice_help.FIX_ACTIONS.get(action)
    if builtin:self.finish();xbmc.executebuiltin(builtin)
@@ -441,9 +456,9 @@ def run():
     if n>len(self.downloads):return
     d=self.downloads[n-1]
     if control<9420:command='resume' if d['paused'] else 'pause'
-    elif xbmcgui.Dialog().yesno('Cancel download','Stop downloading %s and delete what has downloaded so far?'%d['title']):command='cancel'
+    elif confirm().yesno(t('Cancel download'),t('Stop downloading %s and delete what has downloaded so far?')%d['title']):command='cancel'
     else:return
-    if not notices.engine_action(command,d['id']):xbmcgui.Dialog().notification('Elementum','The download engine did not answer',xbmcgui.NOTIFICATION_WARNING,3000)
+    if not notices.engine_action(command,d['id']):xbmcgui.Dialog().notification('Elementum',t('The download engine did not answer'),xbmcgui.NOTIFICATION_WARNING,3000)
     self.refresh()
    elif control==9440:
     import library_status;library_status.run()

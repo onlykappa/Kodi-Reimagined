@@ -1,4 +1,5 @@
 """A prepared copy with zero-length subtitle cues is re-packed once the converter can fix them, once per framework revision (build 639 log 9f7b4ab2)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

@@ -1,5 +1,6 @@
 """Notifications › tap a message → its details and its part of kodi.log (owner, build 159). notices.parse_log /
 excerpt / attach_logs, notifications.detail_properties, notice_page (the sheet) and the tap on the real page."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,os,sys,tempfile,time,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
@@ -98,7 +99,7 @@ class Sheet(unittest.TestCase):
  def test_log_rows_wrap_and_open_the_complete_record(self):
   boxes=[c for c in self.tree.iter('control') if c.get('type')=='textbox']
   self.assertTrue(any(c.findtext('label')=='$INFO[ListItem.Label]' for c in boxes))
-  self.assertIn('Dialog().textviewer(self.rows[index][1],self.rows[index][0])',(BOOT/'notifications.py').read_text())
+  self.assertIn("__import__('text_reader').show(self.rows[index][1],self.rows[index][0])",(BOOT/'notifications.py').read_text())
  def test_closes_with_a_cross_and_fits_the_screen(self):
   self.assertIn('close_cross.png',self.xml);self.assertNotIn('>Done<',self.xml)
   listing=[c for c in self.tree.iter('control') if c.get('id')==str(notice_page.LOG)][0]

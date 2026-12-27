@@ -1,6 +1,7 @@
 """The seek bar's preview strip: the Python rules (thumb_strip.py) and the native maker (remux/src/kr_thumbs.c, compiled here on the host against the system FFmpeg and
 run on a video whose colour is its time, so every picture proves which moment it came from). One picture every 5 s; the card flips through them as a drag moves.
 Owner, 2026-11-23 and 24."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ctypes, os, shutil, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
 sys.dont_write_bytecode = True

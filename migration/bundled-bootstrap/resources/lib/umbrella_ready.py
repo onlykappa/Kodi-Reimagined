@@ -7,6 +7,7 @@ Home window properties (IOSReady.*) for the badges and the source card. Whatever
 published as IOSReady.Text, and the page shows it as plain text, so nothing is hidden.
 """
 import re
+from reimagined_words import t
 
 WINDOW='source_progress.xml'
 PREFIX='IOSReady.'
@@ -76,10 +77,10 @@ def _stage(provider,elapsed,linked,cache,since_link=None):
  """The three approved stages. provider: 'AllDebrid' (the card's name); elapsed: seconds since the source was known;
  linked: True once the debrid link arrived; cache: remote_media stats of the source Kodi reads ({} when none);
  since_link: seconds since the link arrived (for the speed). Returns {Line, Right, Fill, Slow}."""
- who=provider or 'the source'
+ who=provider or t('the source')
  out={'Line':'','Right':'%d s'%max(0,int(elapsed)),'Fill':'','Slow':''}
  if not linked:
-  out['Line']='Getting the link from %s'%who
+  out['Line']=t('Getting the link from %s')%who
   return out
  size=int((cache or {}).get('block_size') or 0)
  if cache and cache.get('kodi') and size:
@@ -91,14 +92,14 @@ def _stage(provider,elapsed,linked,cache,since_link=None):
   if blocks<target:
    mb=1024*1024;pct=int(100*have/target)
    tenths=int(have*10/mb);amount='%d'%(tenths//10) if tenths%10==0 else '%d.%d'%(tenths//10,tenths%10)   # 0.3, 2.2, 5.4 of 12 MB: never rounded up
-   out.update(Line='Opening the video \u00b7 %s of %d MB'%(amount,target//mb),Right='%d%%'%pct,Fill=str(pct))
+   out.update(Line=t('Opening the video \u00b7 %s of %d MB')%(amount,target//mb),Right='%d%%'%pct,Fill=str(pct))
   else:
-   out['Line']='Starting the video'
+   out['Line']=t('Starting the video')
   if elapsed>=SLOW_AFTER and since_link and since_link>=2 and have:
    speed=have/since_link
-   if speed<SLOW_BELOW:out['Slow']='%s is sending it slowly right now (%.1f MB/s).'%(who,speed/(1024*1024))
+   if speed<SLOW_BELOW:out['Slow']=t('%s is sending it slowly right now (%.1f MB/s).')%(who,speed/(1024*1024))
   return out
- out['Line']='Starting the video'
+ out['Line']=t('Starting the video')
  return out
 
 def elapsed_text(seconds):
@@ -130,7 +131,7 @@ def watch(visible,read_text,set_property,clear_property,wait,interval=0.25,linke
    continue
   if begun is None:begun=clock()   # the open's own clock: it starts when Umbrella's window appears, not when the source is known
   text_now=elapsed_text(clock()-begun)
-  if shown.get('Elapsed')!=text_now:set_property(PREFIX+'Elapsed',text_now);shown['Elapsed']=text_now
+  if shown.get('Elapsed')!=text_now:set_property(PREFIX+t('Elapsed'),text_now);shown['Elapsed']=text_now
   if last is None and linked:
    try:start_link=linked()
    except Exception:start_link=None

@@ -32,10 +32,27 @@ def url_for(code):
     return URLS.get(str(code).upper(), '')
 
 
+def _small_target(profile, code):
+    return os.path.join(folder(profile), str(code).upper() + '-s.png')
+
+
+def _small_url(code):
+    """Windows: the league logo at 128 px on ESPN's image resizer (the 500 px original is decoded in full while a long page scrolls, which showed placeholder boxes), or ''."""
+    from urllib.parse import quote
+    url = url_for(code)
+    if not url.startswith(CREST_HOST):
+        return ''
+    return CREST_HOST + 'combiner/i?img=' + quote(url[len(CREST_HOST) - 1:]) + '&w=128&h=128'
+
+
 def cached(profile, code):
-    """The saved file for a league, or ''."""
+    """The saved file for a league, or ''. On Windows the small copy when there is one."""
     if not SAFE.match(str(code)):
         return ''
+    if os.name == 'nt':
+        small_file = _small_target(profile, code)
+        if os.path.isfile(small_file) and os.path.getsize(small_file) > 100:
+            return small_file
     target = os.path.join(folder(profile), str(code).upper() + '.png')
     return target if os.path.isfile(target) and os.path.getsize(target) > 100 else ''
 
@@ -51,8 +68,20 @@ def fetch(profile, code, get=download):
     if not os.path.isabs(str(profile)):   # an untranslated 'special://…' path (tests, a missing Kodi): never write beside the code
         return ''
     have = cached(profile, code)
-    if have:
+    if have and (os.name != 'nt' or have.endswith('-s.png')):
         return have
+    if os.name == 'nt' and SAFE.match(str(code)) and _small_url(code):   # keep the old big file for now, but fetch the small one
+        try:
+            data = get(_small_url(code))
+            if data and len(data) <= MAX_BYTES and data.startswith(b'\x89PNG'):
+                os.makedirs(folder(profile), exist_ok=True)
+                kept = _keep(data, _small_target(profile, code))
+                if kept:
+                    return kept
+        except Exception:
+            pass
+        if have:
+            return have
     url = url_for(code)
     if not url or not SAFE.match(str(code)):
         return ''
@@ -106,10 +135,22 @@ def crest_file(profile, url):
     return os.path.join(folder(profile), 'crests', hashlib.sha1(str(url).encode()).hexdigest()[:20] + '.png')
 
 
+ESPN_IMAGES = re.compile(r'^https?://a[1-4]?\.espncdn\.com/')   # ESPN's image hosts: a.espncdn.com and a1..a4 (a team logo can come from any of them)
+
+
+def crest_url(url):
+    """The address a crest is fetched from: ESPN's image hosts only, always over https; '' for anything else."""
+    url = str(url or '').strip()
+    if not ESPN_IMAGES.match(url):
+        return ''
+    return 'https://' + url.split('://', 1)[1]
+
+
 def crest(profile, url, get=download):
-    """The crest's file (downloaded once), or '' for no address, a host other than ESPN's image host, or a failed download."""
-    url = str(url or '')
-    if not os.path.isabs(str(profile)) or not url.startswith(CREST_HOST):
+    """The crest's file (downloaded once), or '' for no address, a host other than ESPN's image hosts, or a failed download. PC #139: an away crest ("LV") stayed a
+    plain ring while the home one showed; an address on a1..a4.espncdn.com or over http was refused here before it was ever asked for."""
+    url = crest_url(url)
+    if not os.path.isabs(str(profile)) or not url:
         return ''
     target = crest_file(profile, url)
     if os.path.isfile(target) and os.path.getsize(target) > 100:
@@ -145,8 +186,23 @@ def _keep(data, target):
 
 def cached_crest(profile, url):
     """The crest's saved file, or '' (nothing is downloaded)."""
-    target = crest_file(profile, url)
+    target = crest_file(profile, crest_url(url) or url)
     return target if os.path.isfile(target) and os.path.getsize(target) > 100 else ''
+
+
+def saved_crests(profile, urls):
+    """{url: file} for the crests already saved on this device (no download): the rows' first draw uses them, so a saved crest never shows as the team's letters
+    first (PC 2026-12-18: the letters showed, then the crests a moment later, although every file was saved)."""
+    out = {}
+    for url in dict.fromkeys(urls or []):
+        if url:
+            try:
+                found = cached_crest(profile, url)
+            except Exception:   # noqa: BLE001
+                found = ''
+            if found:
+                out[url] = found
+    return out
 
 
 def crests(profile, urls, get=download):

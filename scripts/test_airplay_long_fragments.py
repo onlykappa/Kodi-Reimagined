@@ -1,6 +1,7 @@
 """ISSUE-326 (owner's log ebc9c063): AirPlay of a prepared movie was slow and failed first time. Its fragments ran up to
 63 s / 49 MB, Apple's player waited for whole fragments, and a subtitle segment answered a 503 after 8 s, past Apple's
 6-s timeout. The C host test test_long_fragments (migration/airplay-ios/remux/tests) plays it; this checks the wiring."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

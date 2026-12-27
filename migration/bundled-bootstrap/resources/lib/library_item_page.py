@@ -5,6 +5,7 @@ checklist (on Google Drive, ready for Kodi and AirPlay, AI Upscale, subtitles) w
 the file facts; then the main action (Play, or Repair on a problem), a second one (Play on TV / Choose a Version) and
 a red Delete. library_manager.py fills it (fill_item).
 """
+from reimagined_words import t
 WINDOW = 'IOSLibraryItem2.xml'
 CLOSE, PRIMARY, SECONDARY, DELETE = 9001, 9010, 9011, 9012
 STEPS, STEP_BAR = 4, 9500
@@ -22,7 +23,7 @@ def page(p):
     out += p.image(0, TOP, W, p.HEIGHT - TOP + 60, p.MEDIA + 'r27.png', 'FF1C1C1E', border=27)
     out += p.image((W - 96) // 2, TOP + 24, 96, 13, p.MEDIA + 'pill16.png', '4DEBEBF5', border=6)   # grabber
     out += u.text(p, S, TOP + 70, w - 140, 80, P('title'), 'p_h2') + u.text(p, S, TOP + 152, w, 50, P('sub'), 'p_foot', p.GREY)
-    out += p.nav_button(CLOSE, W - S - 118, TOP + 50, 'xmark.png', [('true', 'Close')])
+    out += p.nav_button(CLOSE, W - S - 118, TOP + 50, 'xmark.png', [('true', t('Close'))])
     y = TOP + 240
     steps = u.card(p, S, y, w, STEPS * 150)
     for n in range(STEPS):

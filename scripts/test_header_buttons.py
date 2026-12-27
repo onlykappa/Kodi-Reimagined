@@ -2,6 +2,7 @@
 profile picture (opens Settings), a thin busy arc on the bell, and refresh on Home, Movies and TV: their TMDb Helper rows
 and hero move to the next page of their lists, the copies of the old page are turned off, and the service copies the
 new page under the same keys."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

@@ -1,6 +1,7 @@
 """A function-level import of a name the module already imports makes that name a LOCAL of the whole function, so any other use of it that runs before the import fails with
 UnboundLocalError. This took the whole background service down at start (owner log, build 874: service.py run() had `import diagnostics` inside an except branch, and
 `diagnostics.configure(...)` ran when the branch had not): no queue, no AllDebrid-to-Drive worker, no Library status check. This test fails on that pattern anywhere in the bootstrap."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast
 import sys
 import unittest

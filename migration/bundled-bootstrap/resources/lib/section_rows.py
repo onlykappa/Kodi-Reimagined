@@ -3,6 +3,7 @@ categories as rows with an icon tile, a name and what is set now. Pure logic; se
 and draws it into portrait/IOSSection.xml (settings_page.section_page).
 
 Owner-approved mockup: docs/design/settings-pages-mockups.html, board 1."""
+from reimagined_words import t
 
 BLUE, PURPLE, GREEN, ORANGE, RED, TEAL, PINK, SILVER = 'FF0A84FF', 'FFBF5AF2', 'FF30D158', 'FFFF9F0A', 'FFFF453A', 'FF64D2FF', 'FFFF375F', 'FF8E8E93'
 
@@ -72,7 +73,7 @@ def summary(settings):
     if parts:
         return ' · '.join(parts)
     n = sum(1 for s in settings or [] if s.get('type') != 'action' or s.get('label'))
-    return '%d setting%s' % (n, '' if n == 1 else 's') if n else ''
+    return t('%d setting' if n == 1 else '%d settings') % n if n else ''
 
 
 def rows(categories, settings_of):
@@ -99,12 +100,12 @@ LEVEL_ROW = '__settings_level'
 
 def level_row(level_name):
     """The last row of every section page (owner-approved board F2): the Settings level, with the level in use under it."""
-    return {'id': LEVEL_ROW, 'name': 'Settings level', 'sub': level_name, 'icon': 'sliders.png', 'tint': SILVER}
+    return {'id': LEVEL_ROW, 'name': t('Settings level'), 'sub': level_name, 'icon': 'sliders.png', 'tint': SILVER}
 
 
-def with_extra(section, rows_, level_name='Standard'):
+def with_extra(section, rows_, level_name=None):
     """The section's category rows plus the rows of its own and the Settings level row (at most MAX_ROWS; the extra rows always stay)."""
-    extra = EXTRA.get(section, []) + [level_row(level_name)]
+    extra = EXTRA.get(section, []) + [level_row(t('Standard') if level_name is None else level_name)]
     return list(rows_)[:MAX_ROWS - len(extra)] + extra
 
 

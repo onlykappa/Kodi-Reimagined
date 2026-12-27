@@ -8,6 +8,7 @@ sports.py fills it from sports_model / sports_provider and sets every property b
 import status_ui as u
 import sports_edit_button as edit_button
 import sports_upcoming_page as upcoming_page
+from reimagined_words import t
 
 WINDOW = 'IOSSports.xml'
 BACK, REFRESH, LIVE, UPCOMING, LEAGUES, FINISHED, RETRY = 9001, 9002, 9101, 9102, 9103, 9104, 9105
@@ -109,7 +110,7 @@ def page(p):
     w, half = W - 2 * S, (W - 2 * S - GAP) // 2
     P = u.P
     ok, bad = 'String.IsEqual(Window().Property(state),ok)', 'String.IsEqual(Window().Property(state),error)'
-    head = p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', 'Close')
+    head = p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', t('Close'))
     # No refresh button: ESPN's answer is kept fresh by the service (sports_data loop), so nothing needs refreshing by hand (owner, build 619)
     head += edit_button.xml(p, W - S - edit_button.W, 52)
     head += u.text(p, S, 160, w, 110, 'Sports', 'p_large') + u.text(p, S, 268, w, 56, P('sub'), 'p_sub', p.GREY)
@@ -119,7 +120,7 @@ def page(p):
     tiles = _tile_xml(p, UPCOMING, 'up', S, half, 'up', 'sports_half_mask.png') + _tile_xml(p, LEAGUES, 'lg', S + half + GAP, half, 'lg', 'sports_half_mask.png')
     items += u.group(p, TILE_H + 8, tiles)
     chan = (p.image(S, 0, w, FINISHED_H, p.MEDIA + 'row_only.png', p.SURFACE, border=43) + p.surface(S + PAD, (FINISHED_H - 80) // 2, 80, 80, 'tile100.png', 'FF8E5BE8', 28) +
-            p.icon(S + PAD - 8, (FINISHED_H - 96) // 2, 96, 'tower-broadcast.png', p.WHITE) + u.text(p, S + PAD + 110, 0, 420, FINISHED_H, 'Live channels', 'p_body', p.WHITE) +
+            p.icon(S + PAD - 8, (FINISHED_H - 96) // 2, 96, 'tower-broadcast.png', p.WHITE) + u.text(p, S + PAD + 110, 0, 420, FINISHED_H, t('Live channels'), 'p_body', p.WHITE) +
             u.text(p, W - S - PAD - 70 - 360, 0, 360, FINISHED_H, P('live.channels'), 'p_foot', p.GREY, 'right') + p.icon(W - S - PAD - 34, (FINISHED_H - 34) // 2, 34, 'chevron-right.png', p.DIM) +
             u.tap(p, LIVE_CHANNELS, S, 0, w, FINISHED_H))
     items += u.group(p, 24, '', u.has('live.channels'))
@@ -127,7 +128,7 @@ def page(p):
     see_all = ('<control type="button" id="%d"><left>%d</left><top>0</top><width>260</width><height>118</height><label>See all</label><font>p_sub</font>'
                '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>right</align><aligny>center</aligny><textoffsetx>0</textoffsetx><scroll>false</scroll>'
                '<texturefocus /><texturenofocus /></control>' % (SEE_ALL, W - S - 260, p.GREY, p.GREY))
-    items += u.group(p, 118, u.text(p, S + 10, 24, 600, 70, 'Up next', 'p_h2') + see_all, u.has('next.0.lines') + ' | ' + u.has('next.empty'))
+    items += u.group(p, 118, u.text(p, S + 10, 24, 600, 70, t('Up next'), 'p_h2') + see_all, u.has('next.0.lines') + ' | ' + u.has('next.empty'))
     for n in range(NEXT_ROWS):
         key = 'next.%d.' % n
         for lines in upcoming_page.FORMS:

@@ -1,3 +1,4 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'migration/bundled-bootstrap/resources/lib'))
@@ -14,7 +15,7 @@ class Rest(unittest.TestCase):
 
     def test_wake_and_rest_use_the_engines_session_routes(self):
         calls=[]
-        self.assertTrue(e.wake(self.opener(calls)));self.assertTrue(e.rest(self.opener(calls)))
+        self.assertTrue(e.wake(self.opener(calls),confirmed=lambda:True));self.assertTrue(e.rest(self.opener(calls)))
         self.assertEqual(calls,['http://127.0.0.1:18220/torrents/resume','http://127.0.0.1:18220/torrents/pause'])
 
     def test_an_engine_that_is_not_running_is_not_an_error(self):
@@ -31,6 +32,17 @@ class Rest(unittest.TestCase):
 
     def test_kodi_closing_ends_the_wait_without_a_call(self):
         calls=[];self.assertFalse(e.rest_when_done(lambda:True,lambda s:True,self.opener(calls)));self.assertEqual(calls,[])
+
+
+class StopIsSeenAtOnce(unittest.TestCase):
+    def test_a_closed_film_is_acted_on_within_a_fifth_of_a_second(self):
+        """Sir 2026-12-26: "when someone ends a stream all p2p traffic is ended instantly". The film was looked at once a second."""
+        playing = [True, True, True, False]
+        waits, seen = [], []
+        e.rest_when_done(lambda: playing.pop(0), None, sleep=lambda seconds: waits.append(seconds), position=lambda: (10.0, 100.0),
+                            stopped=lambda: seen.append(sum(waits)))
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(waits and max(waits) <= 0.2, waits)
 
 
 if __name__=='__main__':unittest.main()

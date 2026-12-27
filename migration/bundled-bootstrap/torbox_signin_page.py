@@ -25,7 +25,7 @@ def run(argv=()):
  def recheck():
   token=torbox_token.get()
   return bool(token and torbox_account.verify(token,health) and not torbox_account.unpaid(health.data))
- result=torbox_signin_ui.run(choose,lambda:xbmc.executebuiltin('Dialog.Close(all,true)'),notices.note,manage='manage' in argv,again='again' in argv,subscribe='subscribe' in argv,recheck=recheck,profile=profile,health=health,open_link=_opener(),share=torbox_token.share_with_umbrella)
+ result=torbox_signin_ui.run(choose,lambda:signin_sheet.close_open_sheet(lambda:xbmc.executebuiltin('Dialog.Close(all,true)')),notices.note,manage='manage' in argv,again='again' in argv,subscribe='subscribe' in argv,recheck=recheck,profile=profile,health=health,open_link=_opener(),share=torbox_token.share_with_umbrella)
  xbmc.log('Kodi iOS TorBox sign-in: %s'%result,xbmc.LOGINFO)
 
 if __name__=='__main__':run(sys.argv[1:])

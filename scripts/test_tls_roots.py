@@ -1,4 +1,5 @@
 """Every add-on gets CA roots on the phone (build 623 log 8c570737: Crew's streamers failed TLS with the "unknown error" the default context gives there)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
 sys.dont_write_bytecode=True

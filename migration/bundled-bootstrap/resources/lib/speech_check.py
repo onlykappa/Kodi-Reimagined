@@ -15,6 +15,7 @@ says nothing). Pure functions here; listen() is the only one that touches the fr
 import bisect
 import json
 import re
+from reimagined_words import t
 
 MIN_WORDS = 12          # content words heard before any claim is made
 MISMATCH = .12          # at most this share of them found in the subtitle at its best shift: not for this video
@@ -308,7 +309,7 @@ def apply(original, tested, data, name, heard):
     how, seconds = verdict(fit)
     original.update(match_speech=how, match_speech_agreement=fit['agreement'] if fit else None, match_speech_shift=seconds)
     if how == 'mismatch':
-        return data, 'Words do not match the speech'
+        return data, t('Words do not match the speech')
     if how == 'shift':
         data = shift_file(data, name, seconds)
     if how in ('fits', 'shift'):
@@ -347,13 +348,13 @@ def sync_result(heard, data, name):
     """What Auto sync (Subtitles > More) does with the subtitle that is on, given the words heard: (state, line shown, new file data or None). state: done | fail.
     Pure; tracks.py listens and applies."""
     if len(heard or []) < MIN_WORDS:
-        return 'fail', 'Not enough speech heard. Try during dialogue', None
+        return 'fail', t('Not enough speech heard. Try during dialogue'), None
     fit = compare(heard, cues(data, name))
     how, seconds = verdict(fit)
     if how == 'mismatch':
-        return 'fail', 'These subtitles are for another video. Try Find another', None
+        return 'fail', t('These subtitles are for another video. Try Find another'), None
     if how == 'shift':
-        return 'done', 'Moved %.1f s %s' % (abs(seconds), 'later' if seconds > 0 else 'earlier'), shift_file(data, name, seconds)
+        return 'done', t('Moved %.1f s %s') % (abs(seconds), 'later' if seconds > 0 else 'earlier'), shift_file(data, name, seconds)
     if how == 'fits':
-        return 'done', 'Already in sync', None
-    return 'fail', 'Could not tell. Try again during dialogue', None
+        return 'done', t('Already in sync'), None
+    return 'fail', t('Could not tell. Try again during dialogue'), None

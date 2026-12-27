@@ -1,4 +1,5 @@
 """Approved Upcoming board 10: contract projection, full text, navigation, asynchronous refresh and generated XML."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import sys
 import threading
@@ -14,6 +15,7 @@ BOOT=ROOT/'migration/bundled-bootstrap'
 sys.path[:0]=[str(BOOT),str(BOOT/'resources/lib')]
 import sports_model as sm
 import sports_upcoming as upcoming
+upcoming.DESK = False   # these tests are the phone page's; the desktop list is tested in test_windows_sports_upcoming.py
 import sports_upcoming_page as page
 
 

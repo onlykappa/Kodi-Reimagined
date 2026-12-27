@@ -7,6 +7,7 @@ import os,sys
 HERE=os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0,os.path.join(HERE,'resources','lib'))
 import page_wait,settings_page,settings_search,settings_find
+from reimagined_words import t
 
 FIELD=settings_page.SEARCH_FIELD;LIST=settings_page.SEARCH_LIST;BACK=9001
 BACK_KEYS=(9,10,92,110)
@@ -61,7 +62,7 @@ def run():
   def refresh(self,typed):
    query=' '.join(str(typed or '').split());self.query=typed
    found=settings_find.search(entries,query) if query else [e for e in entries if e[1]=='Settings']
-   if query.lower()=='scroll test':found=[('Run the scroll test','Developer','RunScript(service.kodi.ios.bootstrap,sports,scrolltest)')]   # ISSUE-429: only for this exact query
+   if query.lower()=='scroll test':found=[(t('Run the scroll test'),t('Developer'),'RunScript(service.kodi.ios.bootstrap,sports,scrolltest)')]   # ISSUE-429: only for this exact query
    self.found=found
    control=self.getControl(LIST);control.reset()
    for n,(label,where,_) in enumerate(found):

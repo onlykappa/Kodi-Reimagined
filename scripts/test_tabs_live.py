@@ -1,4 +1,5 @@
 """Settings > Tabs shows the Live switch whenever Live has channels (owner, 2026-12-09: "there is no setting for Live now"). Free channels count, not only a playlist."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, types, tempfile, json, unittest
 from pathlib import Path
 from unittest.mock import MagicMock

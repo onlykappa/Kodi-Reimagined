@@ -1,5 +1,6 @@
 """Build 197 (owner's build-196 log): every 32 MB piece of a resumable Drive upload answered 308, Drive's normal
 "kept, send the next", and each was logged as an http_error. The log now says what it is, with the piece's speed."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io
 import json
 import sys

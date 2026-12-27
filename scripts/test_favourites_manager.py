@@ -1,6 +1,7 @@
 """ISSUE-325: Settings › Favourites as the Favourites manager (owner-approved boards K1-K8). Kodi picks one layout for a
 whole list (CGUIListItemLayout::CheckCondition has no item), so the page is a column of slots filled from window
 properties; every kind the model makes has a drawing; slots never keep a previous page's values; nothing is cut off."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re
 import sys
 import unittest

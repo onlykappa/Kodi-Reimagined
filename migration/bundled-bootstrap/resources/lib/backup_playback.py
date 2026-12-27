@@ -9,6 +9,7 @@ stop() or cancel() before the player was started means it is never started (no l
 """
 import base64
 import hashlib
+import os
 import re
 import threading
 import time
@@ -250,13 +251,15 @@ class KodiPlayer:
     def __init__(self):
         import xbmc
         self.xbmc, self.player = xbmc, xbmc.Player()
+        self.describe = None      # address -> a ListItem with the title on it (p2p_direct)
 
     def play(self, url, headers, resume=0):
         import xbmcgui
         target = url + ('|' + urllib.parse.urlencode(headers) if headers else '')
-        item = xbmcgui.ListItem(path=target)
+        item = self.describe(target) if self.describe else xbmcgui.ListItem(path=target)
         if resume and resume > 0:
             item.setProperty('StartOffset', str(float(resume)))
+        __import__('p2p_leave').first(self.xbmc)      # a P2P film still on: play() over it froze Kodi
         self.player.play(target, item)
 
     def time(self):
@@ -266,4 +269,9 @@ class KodiPlayer:
             return 0.0
 
     def stop(self):
+        if os.name == 'nt':
+            # PC log 2026-12-19 (NCIS): Kodi stopped answering inside Player.stop() after Elementum timed out. Player.stop() blocks its caller until Kodi's player thread is done, and that thread was stuck on the
+            # unanswered stream open. The builtin is queued to Kodi's own thread and returns at once, so the peer loop and its cleanup never wait on it.
+            self.xbmc.executebuiltin('PlayerControl(Stop)', False)
+            return
         self.player.stop()

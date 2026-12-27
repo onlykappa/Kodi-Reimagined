@@ -9,8 +9,11 @@ copies them to Drive in bounded pieces and keeps everything resumable. This modu
 Log lines (`Kodi iOS own: download ...`) carry counts, qualities and class names, never a link, a token, a hash, a magnet or a release name.
 Results: QUEUED, NO_SERVICE (the caller keeps today's route: Elementum's torrent gate and the peer prompt), NONE, FAILED, CANCELED.
 """
+import os
 import time
+import download_fallback
 import own_pipeline
+from reimagined_words import t
 
 QUEUED, NO_SERVICE, NONE, FAILED, CANCELED = 'queued', 'no_service', 'none', 'failed', 'canceled'
 SWITCH = 'Stream.OwnDownloads'            # skin setting (Settings > Streaming > Downloads (testing)); off until the owner has tried it on the phone
@@ -40,15 +43,17 @@ def downloadable(ranked):
     return [item for item in ranked if _hash(item)]
 
 
-def pick_for(ranked, wanted):
-    """-> (item, bucket, dropped). The best row of the wanted quality; when it has none, the best row of any quality (dropped=True)."""
+def pick_for(ranked, wanted, episode=False, film=None):
+    """-> (item, bucket, dropped). The best row of the wanted quality; when it has none, the best row of any quality (dropped=True). The row is the one the quality card showed:
+    for an episode a single file beats a season pack (stream_quality.model), so the file that downloads weighs what the box said."""
     rows = downloadable(ranked)
     if not rows:
         return None, '', False
     if wanted:
         mine = [i for i in rows if own_pipeline.bucket_of(i.get('quality')) == wanted]
         if mine:
-            return mine[0], wanted, False
+            import stream_quality
+            return next((i for i in mine if not stream_quality.is_pack(i, episode, film)), mine[0]), wanted, False
     return rows[0], own_pipeline.bucket_of(rows[0].get('quality')), bool(wanted)
 
 
@@ -68,7 +73,7 @@ def survey(request, search_fn, pool, cancel=None, log=None, fit=None, refused=No
 
 
 def _ask(choose, ranked, log):
-    """-> a quality bucket, '' (Best match), or own_pipeline.CANCEL."""
+    """-> a quality bucket, '' (Best match), own_pipeline.CANCEL, or own_pipeline.NOBODY (from peers only: p2p_offer)."""
     if not choose:
         return ''
     try:
@@ -76,7 +81,7 @@ def _ask(choose, ranked, log):
     except Exception as error:
         own_pipeline.line(log, 'download quality card failed:%s' % type(error).__name__)
         return ''
-    return answer if answer == own_pipeline.CANCEL or answer in own_pipeline.BUCKETS else ''
+    return answer if answer in (own_pipeline.CANCEL, own_pipeline.NOBODY) or answer in own_pipeline.BUCKETS else ''
 
 
 def run(request, search_fn, pool, queue_fn, choose=None, cancel=None, clock=time.monotonic, log=None, fit=None, refused=None, note=None):
@@ -98,12 +103,12 @@ def run(request, search_fn, pool, queue_fn, choose=None, cancel=None, clock=time
         return Outcome(CANCELED)
     if cancel and cancel():
         return Outcome(CANCELED)
-    item, bucket, dropped = pick_for(ranked, wanted)
+    item, bucket, dropped = pick_for(ranked, wanted, (request or {}).get('media_type') == 'episode', request)
     if item is None:
         own_pipeline.line(log, 'download result=none why=no_torrent')
         return Outcome(NONE, why='no_torrent')
     try:
-        job = queue_fn(item, request, '' if dropped else wanted)
+        job = queue_fn(download_fallback.with_alternates(ranked, item), request, '' if dropped else wanted)      # the next-best sources ride along: a dead one is replaced, not waited for
     except Exception as error:
         own_pipeline.line(log, 'download result=failed why=queue:%s' % type(error).__name__)
         return Outcome(FAILED, item=item, why='queue')
@@ -115,8 +120,8 @@ def run(request, search_fn, pool, queue_fn, choose=None, cancel=None, clock=time
 
 def _tell(note, request, wanted, got):
     try:
-        note('No %s version' % own_pipeline_label(wanted), '%s: no real %s version was found, so %s was added instead.' % (
-            request.get('show_title') or request.get('title') or 'This title', own_pipeline_label(wanted), own_pipeline_label(got)))
+        note(t('No %s version') % own_pipeline_label(wanted), t('%s: no real %s version was found, so %s was added instead.') % (
+            request.get('show_title') or request.get('title') or t('This title'), own_pipeline_label(wanted), own_pipeline_label(got)))
     except Exception:
         pass
 
@@ -124,14 +129,14 @@ def _tell(note, request, wanted, got):
 def season_summary(title, season, outcome):
     """(heading, text) for the one notice after a season: 'Show season 1' / '8 episodes queued in 1080p · not found yet: E03, E04'."""
     got = len(outcome.jobs)
-    text = '%d episode%s queued' % (got, '' if got == 1 else 's')
+    text = t('%d episode queued' if got == 1 else '%d episodes queued') % got
     if outcome.quality:
-        text += ' in %s' % own_pipeline_label(outcome.quality)
+        text += t(' in %s') % own_pipeline_label(outcome.quality)
     if outcome.missing:
-        text += ' \u00b7 not found yet: ' + ', '.join('E%02d' % n for n in outcome.missing)
+        text += t(' \u00b7 not found yet: ') + ', '.join('E%02d' % n for n in outcome.missing)
     if outcome.failed:
-        text += ' \u00b7 could not queue: ' + ', '.join('E%02d' % n for n in outcome.failed)
-    return '%s season %s' % (title, season), text
+        text += t(' \u00b7 could not queue: ') + ', '.join('E%02d' % n for n in outcome.failed)
+    return t('%s season %s') % (title, season), text
 
 
 def own_pipeline_label(bucket):
@@ -144,7 +149,9 @@ def season_cards(per_episode):
     rows = {}
     for number, ranked in per_episode.items():
         seen = set()
-        for item in downloadable(ranked):
+        import stream_quality
+        # one episode's own file first, a season pack only when that is all there is (the same pick as the episode card and the download)
+        for item in sorted(downloadable(ranked), key=lambda i: stream_quality.is_pack(i, True)):
             bucket = own_pipeline.bucket_of(item.get('quality'))
             if bucket in seen:
                 continue
@@ -208,18 +215,18 @@ def run_season(requests, search_fn, pool, queue_fn, choose=None, skip=(), cancel
     for number in sorted(per_episode):
         if cancel and cancel():
             break
-        item, bucket, dropped = pick_for(per_episode[number], wanted)
+        item, bucket, dropped = pick_for(per_episode[number], wanted, True)
         if item is None:
             missing.append(number)
             continue
         other += 1 if dropped else 0
         try:
-            jobs.append(queue_fn(item, requests[number], '' if dropped else wanted))
+            jobs.append(queue_fn(download_fallback.with_alternates(per_episode[number], item), requests[number], '' if dropped else wanted))
         except Exception as error:
             own_pipeline.line(log, 'download season episode failed why=queue:%s' % type(error).__name__)
             failed.append(number)
     if other and note:
-        _tell(note, requests[min(per_episode)], wanted, 'another quality')
+        _tell(note, requests[min(per_episode)], wanted, t('another quality'))
     own_pipeline.line(log, 'download season result=queued jobs=%d missing=%d failed=%d quality=%s took=%.1fs' % (len(jobs), len(missing), len(failed), wanted or '-', clock() - started))
     kind = QUEUED if jobs else FAILED
     return Outcome(kind, jobs=jobs, quality=wanted, wanted=wanted, missing=sorted(missing), failed=failed, why='' if jobs else 'queue')
@@ -227,22 +234,40 @@ def run_season(requests, search_fn, pool, queue_fn, choose=None, skip=(), cancel
 
 # ---- the phone glue --------------------------------------------------------------------------------------------------------------------------------
 
-def make_queue(profile, notice=None, queue=None, paused=None):
+def state_dir(profile):
+    """The add-on's own data folder (`<profile>/addon_data/service.kodi.ios.bootstrap`), where download_route.json, premiumize.token, pc-downloads.json and pm-transfers.json live. The caller
+    hands over Kodi's profile folder, so the routing read the wrong folder on a real install (Version 1.1 beta, 2026-12-22: a download with Premiumize cloud chosen went to Google Drive).
+    A folder without that sub-folder (a host test's temporary one) is used as it is."""
+    try:
+        inner = os.path.join(str(profile), 'addon_data', 'service.kodi.ios.bootstrap')
+        return inner if os.path.isdir(inner) else profile
+    except Exception:
+        return profile
+
+
+def make_queue(profile, notice=None, queue=None, paused=None, route=None):
     """-> queue_fn(item, request, quality) for debrid_drive.queue. Download only (no "download and watch" question: the card is the one tap). The job is named for the
     show and filed by its season and episode from the request, never guessed from the release name, so an episode never lands under Movies and is never copied twice
     (debrid_drive._queue already refuses a second job for the same torrent or the same episode). `notice(status, text)` goes to the notification center."""
-    def queue_fn(item, request, quality):
+    def queue_fn(item, request, quality, deps_request=None):
         import debrid_drive
         kind = 'movie' if request.get('media_type') == 'movie' else 'episode'
         title = (request.get('title') if kind == 'movie' else request.get('show_title') or request.get('title')) or ''
         season = str(request.get('season') or '') if kind == 'episode' else ''
         episode = str(request.get('episode') or '') if kind == 'episode' else ''
         torrent = {'id': _hash(item), 'name': str(item.get('name') or title)}
+        alts = item.get('alternates')           # the next-best sources (download_fallback): kept on the job, tried when this one fails or stands still
+        where = _destination(state_dir(profile), queue, route, kind)
+        if where == 'premiumize':
+            return _to_premiumize(state_dir(profile), torrent, kind, title, season, episode, notice, deps_request, service='Premiumize', alternates=alts)
+        if where == 'pc':
+            return _to_pc(state_dir(profile), item, request, kind, title, season, episode, notice, service=service_name(item, state_dir(profile)))
         # The service that said "cached" fetches it (instant there), and the magnet this job adds is removed once the file is on Drive (DEC-103).
-        prefer = {'debrid': 'debrid', 'alldebrid': 'debrid', 'torbox': 'torbox'}.get(item.get('cache_service') or '', '') if item.get('cache') == 'cached' else ''
+        prefer = {'debrid': 'debrid', 'alldebrid': 'debrid', 'torbox': 'torbox', 'realdebrid': 'realdebrid', 'premiumize': 'premiumize'}.get(item.get('cache_service') or '', '') if item.get('cache') == 'cached' else ''
+        extra = {'alternates': alts} if isinstance(alts, list) else {}
         job = (queue or debrid_drive.queue)(profile, torrent, kind, title, season, episode, watch=False,
                                             show_tmdb=(request.get('tmdb') if kind == 'episode' else None), quality=quality or '',
-                                            prefer=prefer, cleanup=True)
+                                            prefer=prefer, cleanup=True, **extra)
         if notice:
             held = False
             try:
@@ -250,9 +275,74 @@ def make_queue(profile, notice=None, queue=None, paused=None):
             except Exception:
                 held = False
             label = '%s%s' % (title, ' · S%02d E%02d' % (int(season), int(episode)) if season.isdigit() and episode.isdigit() else '')
-            notice('Queued · uploads paused' if held else 'Queued for Google Drive', '%s · %s' % (label, 'Resume uploads in Library status to start' if held else 'AllDebrid → Drive → Prepare'))
+            notice(t('Queued · uploads paused') if held else t('Queued for Google Drive'), '%s · %s' % (label, t('Resume uploads in Library status to start') if held else t('AllDebrid → Drive → Prepare')))
         return job
     return queue_fn
+
+
+def _destination(profile, queue, route, kind='movie'):
+    """'pc', 'premiumize' or 'drive': where this download goes (download_route.py: the single choice, or the one for its kind with Advanced: per type). A test that passes its own queue is never routed."""
+    if route is not None:
+        try:
+            return route(kind)
+        except TypeError:
+            return route()
+    if queue is not None:
+        return 'drive'
+    try:
+        import download_route
+        return download_route.for_kind(profile, kind, download_route.drive_signed(), download_route.premiumize_signed(profile), download_route.pc_available()) or 'drive'
+    except Exception:
+        return 'drive'
+
+
+def service_name(item, profile=None):
+    """The debrid service a release comes from, for the Transfers page ('Real-Debrid'): the one that said it is cached, else the one in use when it was queued ('' for none)."""
+    word = str((item or {}).get('cache_service') or '').lower()
+    if not word:
+        try:
+            import debrid_choice
+            word = debrid_choice.read(profile)
+        except Exception:
+            word = ''
+    return {'debrid': 'AllDebrid', 'alldebrid': 'AllDebrid', 'torbox': 'TorBox', 'realdebrid': 'Real-Debrid', 'premiumize': 'Premiumize'}.get(word, '')
+
+
+def _to_pc(profile, item, request, kind, title, season, episode, notice, service=''):
+    """The job for a download to This PC (Windows): kept in pc-downloads.json; the service fetches the direct link and saves it into Videos\\Kodi Downloads (pc_downloads.py)."""
+    import pc_downloads
+    job = pc_downloads.add(profile, item, request, kind, title, season, episode, service=service)
+    if notice:
+        label = '%s%s' % (title, ' \u00b7 S%02d E%02d' % (int(season), int(episode)) if str(season).isdigit() and str(episode).isdigit() else '')
+        if not job.get('duplicate'):
+            notice(t('Saving to This PC'), t('%s \u00b7 It is in Library when it finishes') % label)
+        elif job.get('status') == 'done':       # never a silent "queued": the card said yes, so say that it is already here
+            notice(t('Already on this PC'), t('%s \u00b7 It is in Library') % label)
+        else:
+            notice(t('Already in the list'), t('%s \u00b7 It is saving now' if job.get('status') == 'working' else '%s \u00b7 It is waiting its turn') % label)
+    return dict(job, status=job.get('status', 'queued'))
+
+
+def _to_premiumize(profile, torrent, kind, title, season, episode, notice, request=None, service='Premiumize', alternates=None):
+    """The job for a download sent to Premiumize cloud: Premiumize fetches it itself. A failure is said in plain words and ends this download (it is never quietly done another way)."""
+    import premiumize_cloud
+    label = '%s%s' % (title, ' \u00b7 S%02d E%02d' % (int(season), int(episode)) if str(season).isdigit() and str(episode).isdigit() else '')
+    try:
+        job = premiumize_cloud.send(profile, torrent['id'], kind, title, request)
+    except Exception as error:
+        if notice:
+            head, text = premiumize_cloud.say(error)
+            notice(head, '%s: %s' % (label, text))
+        return {'status': 'failed', 'destination': 'premiumize', 'error': type(error).__name__}
+    try:      # remember it so its progress shows in the download list (premiumize_transfers.py)
+        import premiumize_transfers
+        premiumize_transfers.add(profile, job.get('transfer'), kind, title, season, episode, digest=torrent.get('id', ''), service=service,
+                                    alternates=alternates, name=torrent.get('name', ''))
+    except Exception:
+        pass
+    if notice:
+        notice(t('Sent to Premiumize cloud'), t('%s \u00b7 Premiumize fetches it, then it is in Library') % label)
+    return job
 
 
 def _services(deps):
@@ -260,14 +350,30 @@ def _services(deps):
         return deps['pool']
     import debrid_pick
     import debrid_token
-    return debrid_pick.services(alldebrid_token=debrid_token.get())
+    pool = debrid_pick.services(alldebrid_token=debrid_token.get())
+    if not pool and _destination(None, None, None) == 'premiumize':      # downloads go to Premiumize cloud and no streaming service is on: Premiumize itself looks the sources up
+        pool = [service for service in debrid_pick.services(alldebrid_token=debrid_token.get(), choose=False) if service.name == 'premiumize']
+    return pool
 
 
-def _search(deps):
+def _search(deps, pool=()):
+    """`pool`: the debrid services these sources are for. With one, the search is a debrid search and does not need P2P (torrent_gate.py)."""
     if 'search' in deps:
         return deps['search']
     import independent_sites
-    return lambda request, cancel=None, timeout=0: independent_sites.search_all(request, cancel=cancel, timeout=timeout)
+    search = lambda request, cancel=None, timeout=0: independent_sites.search_all(request, cancel=cancel, timeout=timeout)
+    if pool:
+        import torrent_gate
+        return torrent_gate.for_debrid(search)
+    return search
+
+
+def _closed(deps, pool):
+    """True when nobody debrid is to get these sources, the torrent search is behind a closed gate and the card has said so (torrent_gate.py)."""
+    if pool or 'search' in deps:
+        return False
+    import torrent_gate
+    return not torrent_gate.ask(log=lambda text: own_pipeline.line(deps.get('log'), text))
 
 
 def _profile(deps):
@@ -284,12 +390,12 @@ def _notice(deps):
     return lambda status, text: notices.note('download', status, text)
 
 
-def _chooser(values, deps, keep=True):
+def _chooser(values, deps, keep=True, verb='download'):
     """The one card, opened at once (the tap is answered before anything is searched): (choose, closer, state)."""
     if 'chooser' in deps:
         return deps['chooser']
     import own_play
-    chooser = own_play.make_chooser(values, lambda: deps.get('fit'), None, deps.get('log'), verb='download', keep=keep)
+    chooser = own_play.make_chooser(values, lambda: deps.get('fit'), None, deps.get('log'), verb=verb, keep=keep)
     chooser[2]['begin']()
     return chooser
 
@@ -311,19 +417,47 @@ def start_one(values, deps=None):
         if request is None:
             own_pipeline.line(log, 'download result=unsupported')
             return False
+        try:                      # the poster travels with the job, so Transfers shows the title's own picture (a saved file; nothing is fetched here)
+            request['poster'] = str((own_play.page_art(values, cached_only=True)[0] or {}).get('poster') or '')
+        except Exception:
+            request['poster'] = ''
         stop = deps.get('cancel') or (lambda: False)
 
         def cancel():
             sheet = how.get('sheet')
             return bool(stop() or (sheet is not None and getattr(sheet, 'cancelled', lambda: False)()))
-        outcome = run(request, _search(deps), _services(deps), make_queue(_profile(deps), notice=_notice(deps), paused=deps.get('paused')),
+        pool = _services(deps)
+        if _closed(deps, pool):
+            own_pipeline.line(log, 'download result=not_searched why=gate')
+            return True
+        outcome = run(request, _search(deps, pool), pool, make_queue(_profile(deps), notice=_notice(deps), paused=deps.get('paused')),
                       choose=choose, cancel=cancel, log=log, fit=deps.get('fit'), note=lambda title, text: _notice(deps)(title, text))
+        if outcome.kind == NONE and pool:
+            return _no_sources(how, values, deps, cancel)
     except Exception as error:
         own_pipeline.line(log, 'download result=failed why=error:%s' % type(error).__name__)
         return False
     finally:
         close()
     return outcome.kind in (QUEUED, CANCELED)
+
+
+def _no_sources(how, values, deps, cancel):
+    """Nothing was found for the title and a service IS signed in: the quality card (already open, as for streaming) shows all four qualities as 'Not found' and waits for Close; it is
+    never the 'Sign in to AllDebrid or TorBox' box (that one is only for no service). With no card (Auto select) a notice says so. True: this route handled it."""
+    sheet = how.get('sheet')
+    if sheet is not None and not cancel():
+        try:
+            sheet.end('none')
+            sheet.wait_closed()
+        except Exception as error:
+            own_pipeline.line(deps.get('log'), 'download card: could not say no sources (%s)' % type(error).__name__)
+    elif sheet is None:
+        try:
+            _notice(deps)(t('No source found'), t('%s: nobody is sharing it right now. Try again later.') % (values.get('title') or t('This title')))
+        except Exception:
+            pass
+    return True
 
 
 def season_requests(values, numbers, deps=None, workers=4):
@@ -381,14 +515,20 @@ def start_season(values, numbers, owned=(), deps=None):
             sheet = how.get('sheet')
             if sheet is not None and getattr(sheet, 'set_sub', None):
                 try:       # the card's line under the title says where the search is: ten episodes take a while
-                    sheet.set_sub('Season %s \u00b7 Searching %d of %d' % (values.get('season'), done, total))
+                    sheet.set_sub(t('Season %s \u00b7 Searching %d of %d') % (values.get('season'), done, total))
                 except Exception:
                     pass
         progress(0, len(requests))
-        outcome = run_season(requests, _search(deps), _services(deps), make_queue(_profile(deps), notice=None), choose=choose, cancel=cancel, log=log,
+        pool = _services(deps)
+        if _closed(deps, pool):
+            own_pipeline.line(log, 'download season result=not_searched why=gate')
+            return True
+        outcome = run_season(requests, _search(deps, pool), pool, make_queue(_profile(deps), notice=None), choose=choose, cancel=cancel, log=log,
                              fit=deps.get('fit'), note=notice, progress=progress)
+        if outcome.kind == NONE and pool:
+            return _no_sources(how, values, deps, cancel)
         if outcome.kind == QUEUED:
-            heading, text = season_summary(values.get('title') or 'Season', values.get('season'), outcome)
+            heading, text = season_summary(values.get('title') or t('Season'), values.get('season'), outcome)
             notice(heading, text)       # one notice for the whole season, not one per episode
     except Exception as error:
         own_pipeline.line(log, 'download season result=failed why=error:%s' % type(error).__name__)

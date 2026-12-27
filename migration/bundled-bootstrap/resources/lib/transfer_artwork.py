@@ -2,6 +2,7 @@
 import os,re,time
 from pathlib import Path
 import drivelibrary
+from reimagined_words import t
 
 def cache_path(profile):return str(Path(profile)/'addon_data/service.kodi.ios.bootstrap/drive-library-art.json')
 
@@ -22,10 +23,10 @@ def cached_poster(kind,info,cache):
  return ''
 
 def describe(name,cache=None,poster=''):
- kind,info=identity(name);title=info['title'] or 'Video';details=[]
+ kind,info=identity(name);title=info['title'] or t('Video');details=[]
  if kind=='movie' and info['year']:title+=' (%s)'%info['year']
  if info['season']:
-  details+=['Season %s'%info['season'],'Episode %s'%info['episode']]
+  details+=[t('Season %s')%info['season'],t('Episode %s')%info['episode']]
   match=re.search(r'\b(?:S\d{1,2}[ ._-]*E\d{1,3}|\d{1,2}x\d{2,3})\b',str(name),re.I)
   if match:
    text=os.path.splitext(str(name))[0] if drivelibrary.is_video(name) else str(name)
@@ -36,7 +37,7 @@ def describe(name,cache=None,poster=''):
    if episode and len(episode)<=100:details.append(episode)
  elif kind=='tv':
   match=re.search(r'\b(?:S|Season[ ._-]*)(\d{1,2})\b',str(name),re.I)
-  if match:details.append('Season %d'%int(match.group(1)))
+  if match:details.append(t('Season %d')%int(match.group(1)))
  if re.search(r'\b(?:2160p|4k)\b',str(name),re.I):details.append('4K')
  elif re.search(r'\b1080p\b',str(name),re.I):details.append('1080p')
  return {'title':title,'detail':' · '.join(details),'poster':poster or cached_poster(kind,info,cache or {})}

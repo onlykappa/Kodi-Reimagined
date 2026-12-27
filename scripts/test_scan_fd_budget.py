@@ -1,4 +1,5 @@
 """ISSUE-702: the network sweep leaves file descriptors for the rest of the app (iOS allows about 256 per app; the sweep held 240 at once)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path

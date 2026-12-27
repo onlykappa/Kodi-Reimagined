@@ -4,9 +4,11 @@ The service scans app-managed Movies/TV Shows at startup and after uploads. Work
 the uploader/scanner, paused during playback, and checkpointed. Source bytes stay on Drive until a
 validated result is uploaded in place. Native r16 streams both input and output; no media working files. No permanent AirPlay variant, source-ID switch or extra folder.
 """
-import contextlib,ctypes,fcntl,hashlib,json,os,re,shutil,threading,time,urllib.error,urllib.parse,urllib.request
+import contextlib,ctypes,hashlib,json,os,re,shutil,threading,time,urllib.error,urllib.parse,urllib.request
 from pathlib import Path
 import app_state,driveupload,drivelibrary,library_scan,phone_space,fast_open
+from file_lock import replace as atomic_replace
+from reimagined_words import say, t
 
 # Build 192 (owner: a converted Interstellar "takes forever" to open): v2 = KodiAirPlay r32's layout (interleaved, ~64 MB
 # fragments: Kodi opens it in seconds). v1 movies still play and AirPlay as before; they are re-packed in the background
@@ -127,9 +129,9 @@ def problem_need(state,hidden=()):
  hidden: Drive ids the owner chose not to see again (Download problems › Don't Show Again)."""
  n=sum(1 for p in preparation_problems(state) if p['blocked'] and str(p['id']) not in hidden)
  if not n:return None
- return {'key':'prep_problems','title':'%d can\'t be made ready'%n if n>1 else '1 can\'t be made ready',
-         'text':'They play in Kodi; they just aren\'t made ready for AirPlay. Review them to try again, keep them as they are or find another version.',
-         'button':'Review','action':'RunScript(service.kodi.ios.bootstrap,copy_problems,prepare)'}
+ return {'key':'prep_problems','title':t('%d can\'t be made ready')%n if n>1 else t('1 can\'t be made ready'),
+         'text':t('They play in Kodi; they just aren\'t made ready for AirPlay. Review them to try again, keep them as they are or find another version.'),
+         'button':t('Review'),'action':'RunScript(service.kodi.ios.bootstrap,copy_problems,prepare)'}
 def forget(profile,item_ids=(),folder_id=''):
  """ISSUE-233 (owner: "deleting stuff seems to bug out if it's mid conversion"): videos deleted from the Library leave the
  preparation queue at once; a conversion of one of them stops. folder_id: every queued video in that Drive folder (a
@@ -192,7 +194,7 @@ def fetch_metadata(drive,ids,keep_going=lambda:True,workers=8):
  out={}
  if not ids:return out
  def one(item_id):
-  if not keep_going():return driveupload.Stop('Preparation scan paused')
+  if not keep_going():return driveupload.Stop(t('Preparation scan paused'))
   try:return metadata(drive,item_id)
   except Exception as error:return error
  with concurrent.futures.ThreadPoolExecutor(max_workers=max(1,min(workers,len(ids)))) as pool:
@@ -305,7 +307,7 @@ class Native:
  def upscale_support(self,width,height,label,engine=0):
   """What this phone can do for a width x height picture in the `label` box (picture.SIZES), as a dict:
   engine 'ai-video' | 'ai-image' | 'ai-fast' | 'none', model 'ready' | 'downloading' | 'download-required' | 'none'."""
-  if not getattr(self,'upscales',False):return {'engine':'none','model':'none','why':'This build has no AI upscaler'}
+  if not getattr(self,'upscales',False):return {'engine':'none','model':'none','why':t('This build has no AI upscaler')}
   import picture
   bw,bh=picture.box(label);out=ctypes.create_string_buffer(2048)
   n=self.lib.kodi_airplay_upscale_support(int(width),int(height),bw,bh,int(engine),out,len(out))
@@ -527,7 +529,7 @@ def request(profile,action,item_id):
  # replaces the earlier choice for that video.
  if action not in MOVES:pending=[r for r in pending if r.get('id')!=str(item_id) or r.get('action') in MOVES]
  pending.append({'action':action,'id':str(item_id)})
- tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(pending));os.replace(tmp,path)
+ tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(pending));atomic_replace(tmp,path)
  if action=='now':resume_requested(profile,pending)
 
 def pending_requests(profile):
@@ -659,8 +661,9 @@ def needs_reencode(job,name=''):
  if 'copy_video' in probe:return not probe.get('copy_video',True)
  return bool(AV1_NAME.search(str(name or '')))
 
-def library_view(state,downloads=(),uploads=(),free=None,working=0,now=time.time):
- """Settings › Library › Library status: counts, phone space and the rows of each section, in plain words."""
+def library_view(state,downloads=(),uploads=(),free=None,working=0,now=time.time,pc_ready=False):
+ """Settings › Library › Library status: counts, phone space and the rows of each section, in plain words. pc_ready: the PC's own Library status page passes True, because converting is
+ off on the PC and a waiting video plays as it is."""
  library=state.get('library') or {};jobs={j['source']['id']:j for j in (state.get('jobs') or {}).values()}
  slots={j['source']['id']:slot for slot,j in (state.get('jobs') or {}).items()}
  prepared={j['prepared_id']:j for j in (state.get('jobs') or {}).values() if j.get('prepared_id')}
@@ -669,11 +672,11 @@ def library_view(state,downloads=(),uploads=(),free=None,working=0,now=time.time
  for d in downloads:
   rows['downloading'].append({'id':'dl:'+str(d.get('id','')),'title':d.get('title',''),'state':'downloading','pct':int(d.get('progress') or 0),
    'sent':d.get('sent',0),'total':d.get('total',0),'rate':d.get('rate',0),'eta_s':d.get('eta_s',0),
-   'sub':'Downloading · %s'%' · '.join(x for x in (str(d.get('line','')).replace('  ',' '),str(d.get('speed','')).replace('  ',' ')) if x)})
+   'sub':t('Downloading · %s')%' · '.join(x for x in (str(d.get('line','')).replace('  ',' '),str(d.get('speed','')).replace('  ',' ')) if x)})
  for u in uploads:
   # Owner (build 170): "no way for me to see download or upload speed anywhere".
   rows['downloading'].append({'id':'up','title':u.get('title',''),'state':'uploading','pct':int(u.get('progress') or 0),
-   'sub':'Uploading to Google Drive · %s'%(u.get('short') or '%d%%'%int(u.get('progress') or 0)),
+   'sub':t('Uploading to Google Drive · %s')%(u.get('short') or '%d%%'%int(u.get('progress') or 0)),
    'sent':u.get('sent',0),'total':u.get('total',0),'rate':u.get('rate',0),'eta':u.get('eta',''),'folder':u.get('folder',''),
    'eta_s':(float(u.get('total') or 0)-float(u.get('sent') or 0))/float(u['rate']) if u.get('rate') else 0,
    'stage':u.get('stage','')})
@@ -690,8 +693,8 @@ def library_view(state,downloads=(),uploads=(),free=None,working=0,now=time.time
   if job and (job.get('blocked') or job.get('kept')):
    why=job.get('error') or 'Kept as it is'
    rows['kept'].append(dict(base,state='kept',owner=bool(job.get('kept')) and not job.get('blocked'),
-    sub=('Being replaced · a version without conversion is downloading' if job.get('replacing') else
-        'Kept as it is · %s'%('you chose to keep it' if job.get('kept') and not job.get('blocked') else plain(why)))));continue
+    sub=(t('Being replaced · a version without conversion is downloading') if job.get('replacing') else
+        t('Kept as it is · %s')%(t('you chose to keep it') if job.get('kept') and not job.get('blocked') else say(plain(why))))));continue
   if job and current.get('running') and current.get('title') in (e['name'],title(e['name'])):
    rows['preparing'].append(dict(base,state='preparing',pct=int(current.get('progress',0)),indeterminate=bool(current.get('indeterminate')),
     step=str(current.get('stage','Preparing')).replace('Step 3 of 3 · ',''),speed=current.get('detail',''),eta=current.get('eta',''),
@@ -699,24 +702,28 @@ def library_view(state,downloads=(),uploads=(),free=None,working=0,now=time.time
     # Build 177 movie sheet: film done, pace, expected size, time left in seconds, the probe for "Picture".
     film_done=current.get('film_done'),film_total=current.get('film_total'),pace=current.get('pace'),out_total=current.get('out_total'),
     eta_s=current.get('eta_s'),probe=(job or {}).get('probe'),up_rate=current.get('up_rate')));continue
-  if e['state']=='unreadable':rows['waiting'].append(dict(base,state='problem',warn=True,sub='Google Drive could not describe it; checking again next time'));continue
+  if e['state']=='unreadable':rows['waiting'].append(dict(base,state='problem',warn=True,sub=t('Google Drive could not describe it; checking again next time')));continue
   if job and job.get('status')=='failed':
    wait=max(0,int((job.get('retry_after',0)-now())//60))
-   rows['waiting'].append(dict(base,state='problem',warn=True,reason=plain(job.get('error')),sub='Will try again%s · %s'%(' in %d min'%wait if wait else ' soon',plain(job.get('error')))));continue
+   rows['waiting'].append(dict(base,state='problem',warn=True,reason=plain(job.get('error')),sub=t('Will try again%s · %s')%(t(' in %d min')%wait if wait else t(' soon'),say(plain(job.get('error'))))));continue
   if job and job.get('space'):
    rows['waiting'].append(dict(base,state='space',warn=True,needs=job['space'],why=space_reason(job.get('probe')),
-    sub='Needs %.0f GB free · %.0f GB free now'%(job['space']/1024**3,(free or 0)/1024**3)));continue
+    sub=t('Needs %.0f GB free · %.0f GB free now')%(job['space']/1024**3,(free or 0)/1024**3)));continue
+  if pc_ready:
+   # Owner 2026-12-19 ("a few have been sitting on prepare, not automatically prepared"): converting is off on the PC by design (it would rewrite files on Drive), so nothing here would ever
+   # be prepared. Kodi on the PC plays the file as it is: it is Ready. Failed, kept and no-space rows above still say what is wrong.
+   rows['ready'].append(dict(base,state='ready',sub=quality_text(e['name'],e['size']),probe=None,completed=None,started_at=None,stream_only=False));continue
   order.append(dict(base,state='waiting',priority=(job or {}).get('priority',0),slow=slow(job or {'source':{'name':e['name']}})))
  # The order prepare_cloud picks in: highest priority first, then by job key (not the order Drive listed them).
  order.sort(key=lambda r:(-r['priority'],1 if r['slow'] else 0,line_key(r['name']),slots.get(r['id'],'')))
- for n,r in enumerate(order,1):r['sub']='%s · %s'%('Next' if n==1 else '%s in line'%ordinal(n),quality_text(r['name'],r['size']))
+ for n,r in enumerate(order,1):r['sub']='%s · %s'%(t('Next') if n==1 else t('%s in line')%ordinal(n),quality_text(r['name'],r['size']))
  rows['waiting']=order+rows['waiting']
  todo=len(rows['preparing'])+len(rows['waiting']);total=len(rows['ready'])+todo+len(rows['kept'])
  checked=library.get('checked')
  minutes=int(max(0,now()-checked)//60) if checked else None
  return {'rows':rows,'ready':len(rows['ready']),'todo':todo,'downloading':len(rows['downloading']),'kept':len(rows['kept']),'total':total,
          'pct':int(round(100*len(rows['ready'])/total)) if total else 0,
-         'checked':'not checked yet' if minutes is None else ('checked just now' if minutes<1 else 'checked %d min ago'%minutes),
+         'checked':t('not checked yet') if minutes is None else (t('checked just now') if minutes<1 else t('checked %d min ago')%minutes),
          'free':free,'working':working}
 
 REASONS=(('tracks MP4 cannot preserve','DVD picture subtitles or a second video track cannot go into MP4'),
@@ -757,10 +764,9 @@ RESCAN='airplay-preparation-rescan'
 @contextlib.contextmanager
 def check_request(profile):
  marker=location(profile).parent/RESCAN;marker.parent.mkdir(parents=True,exist_ok=True)
- with open(str(marker)+'.lock','a') as guard:
-  fcntl.flock(guard,fcntl.LOCK_EX)
-  try:yield marker
-  finally:fcntl.flock(guard,fcntl.LOCK_UN)
+ from file_lock import exclusive
+ with exclusive(str(marker)+'.lock'):
+  yield marker
 
 INSPECT_VERSION=1   # ISSUE-247: raise it when the checks change, so every video is read once more by the next Refresh
 
@@ -773,7 +779,7 @@ def settled(job,item):
 def reread_reason(job,item,full=False):
  """ISSUE-301 (owner, build 466: "the scan was a little slow", 49 videos read one by one in 7 min 40 s): why Refresh opens
  this video again, for the log. Only settled videos (ISSUE-247) are skipped."""
- if full:return 'Check Every Video'
+ if full:return t('Check Every Video')
  if not job.get('probe'):return 'never checked'
  if job.get('inspection_error'):return 'last check failed'
  if job.get('probe_for')!=list(identity(item)):return 'changed on Drive'
@@ -821,26 +827,25 @@ def summary(state,now=time.time):
  waiting=[j for j in jobs if j.get('status') not in ('done','superseded','failed') and not j.get('blocked')]
  paused=[j for j in jobs if j.get('status')=='failed' and not j.get('blocked')]
  blocked=[j for j in jobs if j.get('blocked')]
- plural=lambda n,one,many:'%d %s'%(n,one if n==1 else many)
  lines=[]
  if library:
-  lines.append('Google Drive › Kodi Downloads has %s.'%plural(library.get('videos',0),'video','videos'))
-  lines.append('%d ready for Kodi and AirPlay.'%library.get('ready',0))
- else:lines.append('The library has not been checked yet.')
+  lines.append(t('Google Drive › Kodi Downloads has %s.')%((t('%d video') if library.get('videos',0)==1 else t('%d videos'))%library.get('videos',0)))
+  lines.append(t('%d ready for Kodi and AirPlay.')%library.get('ready',0))
+ else:lines.append(t('The library has not been checked yet.'))
  current=state.get('current') or {}
- now_line=' Preparing now: %s, %d%%.'%(drivelibrary.display_title(current.get('title','')),current.get('progress',0)) if current.get('running') and current.get('title') else ''
- lines.append('%d waiting to be prepared.%s'%(len(waiting),now_line))
+ now_line=t(' Preparing now: %s, %d%%.')%(drivelibrary.display_title(current.get('title','')),current.get('progress',0)) if current.get('running') and current.get('title') else ''
+ lines.append(t('%d waiting to be prepared.%s')%(len(waiting),now_line))
  if paused:
   reasons=sorted({j.get('error','Will try again') for j in paused})
-  lines.append('%d paused, will try again: %s'%(len(paused),'; '.join(reasons)[:200]))
+  lines.append(t('%d paused, will try again: %s')%(len(paused),'; '.join(map(say,reasons))[:200]))
  spaced=[j for j in waiting if j.get('space')]
- if spaced:lines.append('%d of the waiting videos need more phone space (up to %.0f GB free); they start when there is room.'%(
+ if spaced:lines.append(t('%d of the waiting videos need more phone space (up to %.0f GB free); they start when there is room.')%(
   len(spaced),max(j['space'] for j in spaced)/1024**3))
- if blocked:lines.append('%d cannot be prepared without losing quality; kept as they are.'%len(blocked))
- if library.get('unreadable'):lines.append('%d could not be read from Drive this time.'%library['unreadable'])
+ if blocked:lines.append(t('%d cannot be prepared without losing quality; kept as they are.')%len(blocked))
+ if library.get('unreadable'):lines.append(t('%d could not be read from Drive this time.')%library['unreadable'])
  if library.get('checked'):
   minutes=int(max(0,now()-library['checked'])//60)
-  lines.append('Last checked %s.'%('just now' if minutes<1 else '%s ago'%plural(minutes,'minute','minutes')))
+  lines.append(t('Last checked %s.')%(t('just now') if minutes<1 else (t('%d minute ago') if minutes==1 else t('%d minutes ago'))%minutes))
  return '\n'.join(lines)
 
 class Queue:
@@ -978,7 +983,7 @@ class Queue:
     freed=caption_repair.release(self.state)
    if freed:self.log('preparation: %d videos no longer wait to be made again for their subtitle cues (a subtitle is downloaded when one starts)'%freed);self.commit()
   except Exception:pass
-  status={'title':'Movies and shows','stage':'Checking downloaded videos','progress':0,'queued':0,'running':True,'updated':self.clock()}
+  status={'title':'Movies and shows','stage':t('Checking downloaded videos'),'progress':0,'queued':0,'running':True,'updated':self.clock()}
   converting=running_id(self.state) if beside else ''
   with self.lock:self.state['checking' if beside else 'current']=status
   self.commit()
@@ -1006,8 +1011,8 @@ class Queue:
     counts['unreadable']+=1;entries.append(entry(listed,'unreadable'))
     seen.update(slot for slot,job in self.state['jobs'].items() if job['source']['id']==listed['id'])
     continue
-   if self.runtime and not beside:self.runtime.phase('Checking video %d of %d'%(number+1,len(found)),True)
-   status.update(stage='Checking video %d of %d'%(number+1,len(found)),progress=100*(number+1)/max(1,len(found)),updated=self.clock())
+   if self.runtime and not beside:self.runtime.phase(t('Checking video %d of %d')%(number+1,len(found)),True)
+   status.update(stage=t('Checking video %d of %d')%(number+1,len(found)),progress=100*(number+1)/max(1,len(found)),updated=self.clock())
    if number%3==2 or number+1==len(found):self.commit()   # ISSUE-208: not every video; ISSUE-561: every third, so Library status counts up smoothly instead of in tens
    slot=key(item);seen.add(slot)
    recovering=[old for old,job in self.state['jobs'].items() if job['source']['id']==item['id'] and job.get('status')=='committing']
@@ -1049,7 +1054,7 @@ class Queue:
       try:
        self.log('preparation: checking %s (%s)'%(drivelibrary.display_title(item['name']),reread_reason(old,item,full)))
        old['audit']=True;old.pop('probe',None)
-       status.update(stage='Checking compatibility and faster opening · '+drivelibrary.display_title(item['name']),updated=self.clock());self.commit()
+       status.update(stage=t('Checking compatibility and faster opening · ')+drivelibrary.display_title(item['name']),updated=self.clock());self.commit()
        if self.runtime:self.runtime.phase('Checking compatibility',False,item['name'])
        probe=self.inspect_source(item,keep_going)
        old['probe']=probe;old['probe_for']=list(identity(item));old['probe_at']=time.time();old['probe_version']=INSPECT_VERSION
@@ -1128,8 +1133,8 @@ class Queue:
    kept_back=[i for i in items[1:] if i not in removed]
    out.extend(kept_back)   # a copy that could not be removed safely is still handled as its own video
    if removed:
-    where=lambda item:'“%s”'%item['folderName'] if item.get('folderName') else 'Drive'
-    self.notify('drive','Duplicate removed from Google Drive','%s: kept the copy in %s; moved the copy in %s to Drive’s Trash.'%(
+    where=lambda item:'“%s”'%item['folderName'] if item.get('folderName') else t('Drive')
+    self.notify('drive',t('Duplicate removed from Google Drive'),t('%s: kept the copy in %s; moved the copy in %s to Drive’s Trash.')%(
      drivelibrary.display_title(keep.get('name','')),where(keep),', '.join(where(i) for i in removed)))
   return out
  def remove_copies(self,keep,others,started):
@@ -1158,7 +1163,7 @@ class Queue:
   if not ids or set(ids)<=set(before):return
   biggest=max(job['space'] for slot,job in waiting)
   gb=lambda n:'%.0f GB'%(n/1024**3)
-  self.notify('info','Waiting for phone space','%d video%s will be prepared when there is room: the largest needs %s free, %s is free now. Kodi always leaves %s free for you.'%(
+  self.notify('info',t('Waiting for phone space'),'%d video%s will be prepared when there is room: the largest needs %s free, %s is free now. Kodi always leaves %s free for you.'%(
    len(ids),'' if len(ids)==1 else 's',gb(biggest),gb(free),gb(KEEP_FREE)))
  def apply_requests(self):
   """What the owner asked for on Settings › Library › Library status (a separate file: the page never writes the
@@ -1294,7 +1299,7 @@ class Queue:
       required=max(0,int(item['size'])-(source.stat().st_size if source.exists() else 0))+RESERVE
       if phone_space.free(folder)<required:raise RuntimeError('Free phone space is needed for temporary preparation')
       progress('Step 3 of 3 · Reading the downloaded video',0)
-      self.download(self.drive,item,str(source),keep_going,lambda n,t:progress('Step 3 of 3 · Reading the downloaded video',20*n/t))
+      self.download(self.drive,item,str(source),keep_going,lambda n,total:progress('Step 3 of 3 · Reading the downloaded video',20*n/total))
      if driveupload.checksum(str(source),keep_going,pace=1)!=item['md5Checksum'].lower():
       source.unlink();raise RuntimeError('Source checksum differs; will read it again')
     before=self.native.probe(str(source))
@@ -1330,7 +1335,7 @@ class Queue:
    if status!=200:raise RuntimeError('Preparation verification marker: HTTP %d'%status)
    job['status']='done';job['completed']=self.clock();self.commit()
    driveupload.invalidate_library(str(location(self.profile).parent));shutil.rmtree(folder)
-   self.notify('info','Ready for Kodi and AirPlay',drivelibrary.display_title(item['name']));return True
+   self.notify('info',t('Ready for Kodi and AirPlay'),drivelibrary.display_title(item['name']));return True
   except driveupload.Stop:
    if job.get('status')!='committing':job['status']='paused'
    job['retry_after']=0;return False
@@ -1338,8 +1343,8 @@ class Queue:
    if job.get('status')!='committing':job['status']='failed'
    job['attempts']=job.get('attempts',0)+1;job['retry_after']=self.clock()+min(3600,60*2**min(job['attempts']-1,6))
    # HTTP exceptions can embed signed URLs: publish only known application errors, never transport text.
-   text=str(error) if type(error) is RuntimeError else 'Preparation paused (%s)'%type(error).__name__
-   if 'http://' in text or 'https://' in text:text='Preparation paused; connection needs a retry'
+   text=str(error) if type(error) is RuntimeError else t('Preparation paused (%s)')%type(error).__name__
+   if 'http://' in text or 'https://' in text:text=t('Preparation paused; connection needs a retry')
    if 'source changed' in text:
     job['status']='superseded';self.state['last_scan']=0;shutil.rmtree(folder,ignore_errors=True)
    elif 'tracks MP4 cannot preserve' in text or 'cannot be prepared without changing HDR' in text or 'needs RPU remapping' in text:
@@ -1350,14 +1355,14 @@ class Queue:
     job['error']=text[:240];return False
    # One notification per video and reason, not one per retry (owner, build 157: the same message five times).
    if job.get('error')!=text[:240]:
-    self.notify('problem','Video preparation paused','%s: %s'%(drivelibrary.display_title(item.get('name','')),text[:200]))
+    self.notify('problem',t('Video preparation paused'),'%s: %s'%(drivelibrary.display_title(item.get('name','')),text[:200]))
     if job.get('status')!='superseded':
      import transfer_history;transfer_history.failed(self.profile,'conv',item.get('name',''),plain(text),self.clock())
    job['error']=text[:240];return False
   finally:
    if self.stream:self.stream.forget(item['id'])
    current=self.state.get('current') or {}
-   current.update(running=False,stage='Paused' if job.get('status')=='paused' else job.get('error','Waiting for the next video'),updated=self.clock())
+   current.update(running=False,stage=t('Paused') if job.get('status')=='paused' else job.get('error','Waiting for the next video'),updated=self.clock())
    if job.get('status')=='done':self.state.pop('current',None)
    else:self.state['current']=current
    self.commit()
@@ -1376,7 +1381,7 @@ def cards(profile,now=time.time):
  if not current and not waiting:return []
  current=dict(current)
  if not current:
-  job=waiting[0];current={'title':job['source']['name'],'stage':job.get('error') or 'Queued','progress':0,'running':False}
+  job=waiting[0];current={'title':job['source']['name'],'stage':job.get('error') or t('Queued'),'progress':0,'running':False}
  # The video a long press › Cancel conversion keeps as it is: the one running, else the next in line.
  current['id']=running_id(state) or (str(waiting[0]['source'].get('id','')) if waiting else '')
  fresh=current.get('running') and now()-current.get('updated',0)<60   # a 32 MB upload can quiet progress (build 181)
@@ -1386,5 +1391,5 @@ def cards(profile,now=time.time):
  current['queued']=len(waiting)
  current['line']=current.get('stage','Queued')+live_line(current)
  import transfer_control
- if transfer_control.paused(profile,'conv'):current.update(line='Paused by you · hold this card to resume',paused=True,indeterminate=False)
+ if transfer_control.paused(profile,'conv'):current.update(line=t('Paused by you · hold this card to resume'),paused=True,indeterminate=False)
  return [current]

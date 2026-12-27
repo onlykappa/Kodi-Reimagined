@@ -1,5 +1,6 @@
 """Search Settings (board 11) and Add-on Updates (board 12): matching and bold, breadcrumbs, the two portrait pages'
 XML, and the routes into them. Run: python3 -B scripts/test_search_updates.py"""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,types,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 

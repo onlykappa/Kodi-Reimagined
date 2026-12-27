@@ -1,6 +1,7 @@
 """ISSUE-350: the IPA build job (import-review.yml, job `review`) was killed by its own 10-minute limit while publishing the release
 (run 43769622376: the IPA was built and validated, step 12 "Publish raw IPA" was cancelled at 10 min 12 s). Every added test suite makes the
 job longer, so the limit must leave room."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re
 import unittest
 from pathlib import Path

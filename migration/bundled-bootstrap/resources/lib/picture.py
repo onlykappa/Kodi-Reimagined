@@ -8,6 +8,7 @@ No "2K" step: the owner dropped it (2026-11-12, DEC-040 item 5).
 import json
 import os
 import time
+from reimagined_words import t
 
 SIZES = (('720p', 1280, 720), ('1080p', 1920, 1080), ('1440p', 2560, 1440), ('4K UHD', 3840, 2160))
 LABELS = tuple(label for label, _, _ in SIZES)
@@ -182,9 +183,9 @@ def apply(data, scope, media, upscale=None, saturation=None, now=time.time):
 def summary(entry):
     """'Upscale to 4K UHD · Saturation +12' (board D rows)."""
     entry = _clean(entry)
-    up = 'Upscale off' if entry['upscale'] == OFF else 'Upscale to %s' % entry['upscale']
+    up = t('Upscale off') if entry['upscale'] == OFF else t('Upscale to %s') % entry['upscale']
     sat = entry['saturation']
-    return '%s · Saturation %s' % (up, '%+d' % sat if sat else '0')
+    return t('%s · Saturation %s') % (up, '%+d' % sat if sat else '0')
 
 
 def own_pictures(data):
@@ -199,6 +200,8 @@ def own_pictures(data):
 
 def builtin(value):
     """DEC-039 V2: the Kodi built-in that sets the picture's saturation (Kodi r32, kodi-21.3-portrait.patch)."""
+    if os.name == 'nt':   # Windows Kodi has no such built-in: the Windows service sets a colour look-up table instead (service.kodi.windows.bootstrap/saturation.py)
+        return 'RunScript(service.kodi.windows.bootstrap,saturation,%d)' % clamp_saturation(value)
     return 'SetVideoSaturation(%d)' % clamp_saturation(value)
 
 

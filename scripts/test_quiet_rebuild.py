@@ -1,5 +1,6 @@
 """Fuse's start-up rule rebuilds Home's rows in the foreground, drawing "Skin Variables / Generating content... / Cancel" over every screen (owner photo IMG_1023, 2026-12-03).
 The portrait build rewrites that rule to run quietly (background=true), once, and leaves an already quiet copy alone."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import unittest

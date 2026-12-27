@@ -2,6 +2,7 @@
 A library check asked for while a movie converts runs beside it (it used to wait hours for the movie to finish); it
 never touches the converting card, the converting movie's job or its source file. Lining up after a restart reports
 "Finding where it left off"."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,threading,unittest
 from pathlib import Path
 from unittest import mock
@@ -55,8 +56,8 @@ class ShowsWhatItDoes(unittest.TestCase):
   self.assertEqual(resume_store.mark_seconds(''),0.0)
   cloud=(LIB/'prepare_cloud.py').read_text()
   self.assertIn("converted=[min(80,80*resume_store.mark_seconds(checkpoint['mark'])/duration) if checkpoint and duration else 0]",cloud)
-  self.assertIn("doing='Making it start faster' if job.get('repack') else 'Converting'",cloud);self.assertNotIn("progress('Converting and saving to Drive'",cloud)
-  self.assertIn("else live.get('line','Updating…')",(BOOT/'library_status.py').read_text())
+  self.assertIn("doing=t('Making it start faster') if job.get('repack') else t('Converting')",cloud);self.assertNotIn("progress('Converting and saving to Drive'",cloud)
+  self.assertIn("else say(live.get('line',t('Updating…')))",(BOOT/'library_status.py').read_text())
  def test_drive_reads_are_logged_while_converting(self):
   svc=(BOOT/'service.py').read_text()
   self.assertIn("log('preparation: Drive reads: %.1f MB in %.0f s (%.2f MB/s), last read %s ago%s'",svc)
@@ -71,7 +72,7 @@ class Wiring(unittest.TestCase):
   self.assertIn("q.scan(lambda:not monitor.abortRequested(),force=True,beside=True)",svc)
   self.assertIn("preparation.busy=True",svc);self.assertIn("finally:preparation.busy=False",svc)
   self.assertIn("with q.lock:   # build 191",cloud)
-  self.assertIn("progress('Finding where it left off',converted[0]);return",cloud)
+  self.assertIn("progress(t('Finding where it left off'),converted[0]);return",cloud)
   self.assertIn('tick(cb,ctx,4,',(ROOT/'migration/airplay-ios/remux/src/kr_prepare.c').read_text())
 
 if __name__=='__main__':unittest.main()

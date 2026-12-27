@@ -1,6 +1,7 @@
 """ISSUE-315 (owner, build 479, log bdbdac02): two hand-offs 0.7 s apart for one play; the second closed the first's
 cache source, so the first went direct after 1 s and Kodi opened it in 24 s. A Kodi source opened under RACE s ago stays
 open beside the new one, each hand-off sees its own source, and the next blocks Kodi reads are fetched with the opening."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io
 import sys
 import unittest

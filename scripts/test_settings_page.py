@@ -1,3 +1,4 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'
@@ -15,20 +16,21 @@ class AccountStatus(unittest.TestCase):
   self.assertEqual((s['signed'],s['button'],s['action']),(False,'Install','InstallAddon(script.trakt)'))
  def test_single_login_shows_user(self):
   s=accounts.status(SVC['trakt'],True,reader({'user':'kappa','authorization':'{"token":1}'}))
-  self.assertTrue(s['signed']);self.assertEqual(s['text'],'kappa');self.assertEqual(s['action'],'RunScript(service.kodi.ios.bootstrap,addon_settings,script.trakt)')   # just who is signed in (owner, 2026-12-04)
+  self.assertTrue(s['signed']);self.assertEqual(s['text'],'kappa');self.assertEqual(s['action'],'RunScript(service.kodi.ios.bootstrap,trakt_page)')   # just who is signed in (owner, 2026-12-04)
  def test_signed_out_starts_the_addon_sign_in(self):
   s=accounts.status(SVC['trakt'],True,reader({}))
   self.assertEqual((s['signed'],s['button'],s['action']),(False,'Sign In','RunScript(script.trakt,action=auth_info)'))
  def test_elementum_umbrella_and_tmdb_have_no_row_any_more(self):
   for gone in ('elementum','umbrella','tmdb'):self.assertNotIn(gone,SVC)
-  self.assertEqual([x['key'] for x in accounts.SERVICES],['alldebrid','torbox','drive','trakt'])
+  self.assertEqual([x['key'] for x in accounts.SERVICES],['alldebrid','torbox','drive','trakt','premiumize','simkl'])
  def test_only_signed_in_streaming_services_are_listed(self):
   def lay(*signed):
    states=[{'signed':k in signed,'text':'','button':'' if k in signed else 'Sign In','action':''} for k in ('alldebrid','torbox','drive','trakt')];return accounts.layout(states,[])
   none,one,two=lay(),lay('alldebrid'),lay('alldebrid','torbox')
-  self.assertEqual((none['stream.add'],none['pos.add']),('true','only'));self.assertEqual(none['stream.note'],'Streams use peers. Downloads need a service.')
-  self.assertEqual((one['pos.acct.1'],one['pos.add']),('first','last'));self.assertEqual(one['stream.note.ok'],'\u2713 Streams and downloads use AllDebrid');self.assertEqual(one['stream.note'],'');self.assertEqual(one['acct.1.pill'],'')
-  self.assertEqual((two['pos.acct.1'],two['pos.acct.2']),('first','last'));self.assertEqual(two['stream.add'],'');self.assertEqual(two['stream.note.ok'],'\u2713 Streams and downloads use AllDebrid');self.assertEqual((two['acct.1.pill'],two['acct.2.pill']),('on','dim'))
+  self.assertEqual((none['stream.add'],none['pos.add']),('true','only'));self.assertEqual(none['stream.note'],'')      # the Accounts row says it now (debrid.line, Version 1.1)
+  # Version 1.1 (docs/design/debrid-services-mockups.html): the Streaming group is ONE Debrid services row whatever is signed in; the per-service rows and pills are gone from this page
+  self.assertEqual((one['pos.add'],one['stream.add']),('only','true'));self.assertNotIn('pos.acct.1',one);self.assertEqual(one['stream.note.ok'],'');self.assertEqual(one['stream.note'],'');self.assertEqual(one['acct.1.pill'],'')
+  self.assertEqual((two['pos.add'],two['stream.add']),('only','true'));self.assertEqual(two['stream.note.ok'],'');self.assertEqual((two['acct.1.pill'],two['acct.2.pill']),('',''))
  def test_playlists_are_listed_under_your_sources_with_add_a_playlist_last(self):
   states=[{'signed':False,'text':'','button':'','action':''}]*4
   one=accounts.layout(states,[{'name':'My IPTV','channels':1204}])
@@ -40,7 +42,7 @@ class AccountStatus(unittest.TestCase):
   self.assertEqual((out['signed'],out['action']),(False,accounts.DRIVE))
  def test_summary_initials_and_properties(self):
   states=[accounts.status(s,s['key']!='trakt' or True,reader({'user':'k','authorization':'t'}),own=lambda k:False) for s in accounts.SERVICES]
-  self.assertEqual(accounts.summary(states),'1 of 4 services signed in')
+  self.assertEqual(accounts.summary(states),'1 of 5 services signed in')
   self.assertEqual(accounts.initials('Master user'),'MU');self.assertEqual(accounts.initials(''),'?')
   props=accounts.properties(states,'Kodi')
   self.assertEqual(props['acct.4.signed'],'true');self.assertEqual(props['acct.1.button'],'Sign In');self.assertEqual(props['initials'],'K')
@@ -73,8 +75,7 @@ class SettingsPages(unittest.TestCase):
   for id,action in ((9111,'RunScript(service.kodi.ios.bootstrap,skin_settings_page)'),(9112,'RunScript(service.kodi.ios.bootstrap,section_page,interface)'),(9114,'RunScript(service.kodi.ios.bootstrap,section_page,player)'),
                     (9115,'RunScript(service.kodi.ios.bootstrap,section_page,media)'),
                     (9131,'RunScript(service.kodi.ios.bootstrap,section_page,system)'),(9132,'RunScript(service.kodi.ios.bootstrap,section_page,services)'),(9133,'RunScript(service.kodi.ios.bootstrap,profiles_page)'),
-                    (9141,'ActivateWindow(addonbrowser)'),(9142,'ActivateWindow(filemanager)'),(9143,'ActivateWindow(eventlog)'),
-                    (9151,'ActivateWindow(systeminfo)'),(9102,'RunScript(service.kodi.ios.bootstrap,addon_updates)')):
+                    (9141,'ActivateWindow(addonbrowser)'),(9102,'RunScript(service.kodi.ios.bootstrap,addon_updates)')):
    self.assertEqual(self.clicks(root,id),[action])
  def test_no_pvr_or_games_rows(self):
   # Owner (2026-11-12): the app ships without PVR clients and game cores, so Settings has no page for them.
@@ -84,11 +85,11 @@ class SettingsPages(unittest.TestCase):
   action=self.clicks(self.read('Settings.xml'),9101)[0]
   self.assertEqual(action,'RunScript(service.kodi.ios.bootstrap,accounts_page)')
   self.assertTrue((BOOT/'accounts_page.py').is_file())
- def test_streaming_is_its_own_row_on_the_settings_home_not_in_customisation(self):
-  """Owner 2026-12-13: "move streaming out of customisation, that should be its own tab"."""
+ def test_streaming_is_on_the_reimagined_card_not_in_customisation(self):
+  """Owner 2026-12-13: "move streaming out of customisation". Version 1.1 then put it on the Reimagined settings page, so the Settings home has no second Streaming row."""
   root=self.read('Settings.xml')
-  self.assertEqual(self.clicks(root,9119),['SetProperty(Settings.Page,streaming,10004)','SetFocus(9601)'])
   self.assertFalse([c for c in root.iter('control') if c.get('id')=='9415'])
+  self.assertTrue([c for c in root.iter('onclick') if c.text=='SetProperty(Settings.Page,streaming,10004)'])
   src=(BOOT/'resources/lib/settings_page.py').read_text()
   self.assertIn("(ON_STREAM,'ClearProperty(Settings.Page,%s)'%WINDOW)",src)   # back goes to the Settings home, not Customisation
  def test_customisation_page_uses_fuse_actions(self):
@@ -106,7 +107,7 @@ class SettingsPages(unittest.TestCase):
  def test_library_page_has_movie_tv_and_status_only(self):
   # ISSUE-329 (owner, 2026-11-15): Scan iPhone files, Refresh Library, Check Drive for problems and Download problems went.
   root=self.read('Settings.xml');settings=portrait.settings_page
-  self.assertEqual(self.clicks(root,9116),['SetProperty(Settings.Page,library,10004)','SetFocus(9453)'])
+  self.assertEqual(self.clicks(root,9709),['SetProperty(Settings.Page,library,10004)','SetFocus(9453)'])      # the Library row now sits on the Reimagined settings page
   self.assertEqual(self.clicks(root,9453),['RunScript(service.kodi.ios.bootstrap,library_manager,movie)'])
   self.assertEqual(self.clicks(root,9454),['RunScript(service.kodi.ios.bootstrap,library_manager,tv)'])
   for gone in ('9451','9452','9458','9459'):self.assertIsNone(root.find(".//control[@id='%s']"%gone),gone)
@@ -121,8 +122,10 @@ class SettingsPages(unittest.TestCase):
   root=self.read('Settings.xml');settings=portrait.settings_page
   back=root.find(".//control[@id='9001']")
   actions=[(o.get('condition'),o.text) for o in back.findall('onclick')]
-  self.assertIn((settings.ON_LIBRARY,'ClearProperty(Settings.Page,10004)'),actions)
-  self.assertIn((settings.ON_LIBRARY,'SetFocus(9116)'),actions)
+  self.assertIn((settings.ON_LIBRARY,'SetProperty(Settings.Page,reimagined,10004)'),actions)      # back from Library lands on Reimagined settings
+  self.assertIn((settings.ON_LIBRARY,'SetFocus(9709)'),actions)
+  self.assertIn((settings.ON_REIMAGINED,'ClearProperty(Settings.Page,10004)'),actions)
+  self.assertIn((settings.ON_REIMAGINED,'SetFocus(9119)'),actions)
   self.assertIn((settings.ON_LIBRARY,'9453'),[(o.get('condition'),o.text) for o in back.findall('ondown')])
   first=root.find(".//control[@id='9453']")
   self.assertEqual(first.findtext('onup'),'9001')
@@ -143,7 +146,7 @@ class SettingsPages(unittest.TestCase):
  def test_navigation_skips_the_hidden_updates_banner(self):
   root=self.read('Settings.xml');card=[c for c in root.iter('control') if c.get('id')=='9101'][0]
   downs=[(o.get('condition'),o.text) for o in card.findall('ondown') if not 9800<int(o.text)<9900]   # the setup card's rows are tested in test_setup_items.py
-  self.assertEqual([t for _,t in downs],['9102','9111']);self.assertTrue('![' in downs[1][0])
+  self.assertEqual([t for _,t in downs],['9102','9119']);self.assertTrue('![' in downs[1][0])
   ids=[c.get('id') for c in root.iter('control') if c.get('id')];self.assertEqual(len(ids),len(set(ids)))
  def back_top(self,root):
   return int([g for g in root.iter('control') if g.get('type')=='group' and any(c.get('id')=='9001' for c in g)][0].findtext('top'))

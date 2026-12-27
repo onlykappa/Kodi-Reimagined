@@ -11,6 +11,7 @@ import live_edit_page as ep  # noqa: E402
 import live_tv as lt  # noqa: E402
 import live_view as lv
 import notifications_skin  # noqa: E402
+from reimagined_words import t, thousands
 
 BACK_KEYS = (9, 10, 92, 110)
 SHOWN_AT_ONCE = 400      # the "All channels" list: a long list is built in one go, so keep it to what a person scrolls; search narrows it
@@ -26,20 +27,20 @@ def model(profile, request=lt.default_request, now=None):
 def pack_rows(cat):
     """[(title, sub, meta, state)] for the six quick picks: state 'on' when any of its channels shows."""
     rows = []
-    for pid, name, sub, _aliases in lv.PACKS:
+    for pid, name, sub, _aliases in ((p[0], t(p[1]), t(p[2]), p[3]) for p in lv.PACKS):
         members = [c for c in cat['channels'] if c['pack'] == pid]
         on = sum(1 for c in members if c['key'] in cat['on'])
-        found = '%d found' % len(members) if members else 'Not in your playlist'
-        rows.append((name, sub, '%s · %s' % (found, 'Choose individually') if members else found, 'on' if on else ''))
+        found = t('%d found') % len(members) if members else t('Not in your playlist')
+        rows.append((name, sub, '%s · %s' % (found, t('Choose individually')) if members else found, 'on' if on else ''))
     return rows
 
 
 def cat_rows(cat):
     rows = []
-    for key, name in lv.CATS:
+    for key, name in ((k, t(n)) for k, n in lv.CATS):
         members = [c for c in cat['channels'] if c['cat'] == key]
         on = sum(1 for c in members if c['key'] in cat['on'])
-        sub = '{:,} channels · {}'.format(len(members), '{:,} shown'.format(on) if on else 'none shown')
+        sub = t('%s channels · %s') % (thousands(len(members)), t('%s shown') % thousands(on) if on else t('none shown'))
         rows.append((name, sub, 'on' if on else ''))
     return rows
 
@@ -73,7 +74,7 @@ def run(args):
 
     class Page(xbmcgui.WindowXMLDialog):
         def onInit(self):
-            self.etab, self.query, self.pack = 0, '', ''
+            self.etab, self.query, self.pack = (2 if args[:1] == ['channels'] else 0), '', ''     # the search icon on the Windows Live page opens All channels
             self.cat = model(profile)
             self.paint()
 
@@ -88,8 +89,8 @@ def run(args):
         def paint(self):
             cat = self.cat
             shown = len(cat['on'])
-            props = {'sub': '{:,} of {:,} shown on the Live page'.format(shown, len(cat['channels'])), 'etab': str(self.etab), 'search.has': '1' if self.query else '',
-                     'drill': self.pack, 'search.text': self.query or 'Search {:,} channels'.format(len(cat['channels'])), 'dead.on': 'on' if cat['settings'].get('hide_dead', True) else '', 'frames.on': 'on' if cat['settings'].get('frames') else ''}
+            props = {'sub': t('%s of %s shown on the Live page') % (thousands(shown), thousands(len(cat['channels']))), 'etab': str(self.etab), 'search.has': '1' if self.query else '',
+                     'drill': self.pack, 'search.text': self.query or t('Search %s channels') % thousands(len(cat['channels'])), 'dead.on': 'on' if cat['settings'].get('hide_dead', True) else '', 'frames.on': 'on' if cat['settings'].get('frames') else ''}
             for i, (title, sub, meta, state) in enumerate(pack_rows(cat)):
                 props.update({'pack.%d.title' % i: title, 'pack.%d.sub' % i: sub, 'pack.%d.meta' % i: meta, 'pack.%d.on' % i: state})
             for i, (title, sub, state) in enumerate(cat_rows(cat)):
@@ -97,11 +98,11 @@ def run(args):
             chans = list_for(cat, self.query, self.pack) if (self.query or self.pack or self.etab == 2) else []
             if self.query or self.pack:
                 on = all(c['key'] in cat['on'] for c in chans) and bool(chans)
-                head = 'Search' if self.query else lv.PACK_NAME.get(self.pack, '')
-                props.update({'sum.text': '%d result%s' % (len(chans), '' if len(chans) == 1 else 's') if self.query else '%s · %d found' % (head, len(chans)),
-                              'sum.button': 'Hide all' if on else 'Show all'})
-            props['none.title'] = 'No channels match “%s”' % self.query if self.query and not chans else ''
-            props['none.text'] = 'Check the spelling, or try a shorter word.' if self.query and not chans else ''
+                head = t('Search') if self.query else t(lv.PACK_NAME.get(self.pack, ''))
+                props.update({'sum.text': t('%d result' if len(chans) == 1 else '%d results') % len(chans) if self.query else '%s · %s' % (head, t('%d found') % len(chans)),
+                              'sum.button': t('Hide all') if on else t('Show all')})
+            props['none.title'] = t('No channels match “%s”') % self.query if self.query and not chans else ''
+            props['none.text'] = t('Check the spelling, or try a shorter word.') if self.query and not chans else ''
             self.props(props)
             self.fill(chans)
             self.shown = chans
@@ -111,7 +112,7 @@ def run(args):
             ctl.reset()
             out = []
             for c in chans:
-                item = xbmcgui.ListItem(c['display'], ' · '.join(x for x in (lv.CAT_NAME[c['cat']], c.get('quality') or '', '%d sources' % c['ver'] if c['ver'] > 1 else '') if x))
+                item = xbmcgui.ListItem(c['display'], ' · '.join(x for x in (t(lv.CAT_NAME[c['cat']]), c.get('quality') or '', t('%d sources') % c['ver'] if c['ver'] > 1 else '') if x))
                 item.setArt({'thumb': c.get('logo', '')})
                 item.setProperty('initials', lt.initials(c['display']))
                 item.setProperty('on', 'true' if c['key'] in self.cat['on'] else '')
@@ -122,7 +123,7 @@ def run(args):
             ctl.addItems(out)
 
         def ask(self):
-            text = xbmcgui.Dialog().input('Search channels', defaultt=self.query, type=xbmcgui.INPUT_ALPHANUM)
+            text = xbmcgui.Dialog().input(t('Search channels'), defaultt=self.query, type=xbmcgui.INPUT_ALPHANUM)
             if text is not None:
                 self.query = text.strip()
                 self.pack = ''
@@ -164,7 +165,7 @@ def run(args):
                 members = [c for c in cat['channels'] if c['pack'] == pid]
                 if not members:
                     # Owner (2026-12-09, "the buttons that are grey don't turn on"): nothing in the lists matches, so the switch had nothing to switch and said nothing.
-                    xbmcgui.Dialog().notification(lv.PACK_NAME.get(pid, 'Channels'), 'None of these are in your channel lists. Add a playlist that has them in Settings › Accounts.',
+                    xbmcgui.Dialog().notification(t(lv.PACK_NAME.get(pid, 'Channels')), t('None of these are in your channel lists. Add a playlist that has them in Settings › Accounts.'),
                                                   xbmcgui.NOTIFICATION_INFO, 5000, False)
                     return
                 toggle_group(cat, members)
@@ -207,7 +208,7 @@ def run(args):
                         cat['on'].add(key)
                     self.save()
                     item.setProperty('on', 'true' if key in cat['on'] else '')
-                    self.props({'sub': '{:,} of {:,} shown on the Live page'.format(len(cat['on']), len(cat['channels']))})
+                    self.props({'sub': t('%s of %s shown on the Live page') % (thousands(len(cat['on'])), thousands(len(cat['channels'])))})
 
     try:
         page = Page(ep.WINDOW, HERE, 'Default', '1080i')

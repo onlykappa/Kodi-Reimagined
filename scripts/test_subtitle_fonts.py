@@ -1,4 +1,5 @@
 """The five numbered subtitle fonts: the pins, the download (checked bytes, no network here), the install into the app and the short names Kodi's font list gets."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import hashlib
 import json
 import sys

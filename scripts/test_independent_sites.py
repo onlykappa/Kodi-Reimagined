@@ -1,8 +1,11 @@
 """Independent site adapters (roadmap step 9): synthetic pages in each site's documented JSON format; fail one backend at a time."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
 import independent_sites as s, source_contract as c, source_health as sh
+import torrent_gate  # noqa: E402
+torrent_gate.needed = lambda profile=None: False      # these tests are about the adapters, on fake pages; the torrent gate has its own tests (test_torrent_gate.py)
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from fixtures_site_captures import CAPTURES
 

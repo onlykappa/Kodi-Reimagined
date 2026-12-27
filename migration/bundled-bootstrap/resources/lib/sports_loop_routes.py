@@ -11,7 +11,9 @@ NAME = 'TheLoopRoute'
 PRIORITY = ('FawaNews','LiveFeeds','ReedStreams','Embedsport2','EmbedHD API','720pStream','XYZAlt','StreamEastVG','MethStreams')
 
 def source_rank(name):
-    name = label(name).removeprefix('Loop ')
+    name = label(name)
+    if name.startswith('Loop '):
+        name = name[len('Loop '):]   # not str.removeprefix: Kodi on Windows runs Python 3.8
     return PRIORITY.index(name) if name in PRIORITY else len(PRIORITY)
 
 

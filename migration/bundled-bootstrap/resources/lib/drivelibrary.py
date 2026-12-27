@@ -8,6 +8,10 @@ menu's Google Drive browser (2026-11-02). The watch add-on lists them (plugin://
 Names come from Elementum's release folders, so titles, years and SxxEyy are read from them; posters and
 backgrounds are looked up on TMDb once per title (TMDb Helper's API key, read from its add-on at run time) and kept.
 """
+try:  # the page add-on loads this file without the shared lib on its path
+ from file_lock import replace as atomic_replace
+except ImportError:
+ from os import replace as atomic_replace
 import json,os,re,tempfile,time,urllib.parse
 API='https://www.googleapis.com/drive/v3/files'
 FOLDER='application/vnd.google-apps.folder'
@@ -81,6 +85,9 @@ def parse(name):
  base=os.path.splitext(str(name))[0] if is_video(name) else str(name)
  text=re.sub(r'[._]+',' ',base)
  text=re.sub(r'\[[^\]]*\]','',text).strip()
+ # PC 2026-12-19 (a P2P download's row read "www UIndex org - The Office US · S2 E1"): a leading site tag is not the title
+ text=re.sub(r'^(?:www\s+)?[a-z0-9-]+\s+(?:com|org|net|to|io|me|cc|tv|ws|se|mx|nz|co|is|info|xyz|lol)\s*[-–]+\s*','',text,flags=re.I).strip() or text
+ text=re.sub(r'^[\s\-–]+','',text) or text      # '[ www.site.com ] - Movie' leaves the dash behind
  found={'title':'','year':'','season':'','episode':''}
  m=re.search(r'\bS(\d{1,2})[ .-]?E(\d{1,3})\b',text,re.I) or re.search(r'\b(\d{1,2})x(\d{2,3})\b',text)
  if m:found.update(season=str(int(m.group(1))),episode=str(int(m.group(2))))
@@ -260,6 +267,18 @@ def tmdb_key(helper_path):
   return found.group(1) if found else ''
  except OSError:return ''
 
+def words():
+ """reimagined_words, the word list and the chosen language (this file is also loaded straight from disk)."""
+ import sys
+ folder=os.path.dirname(os.path.abspath(__file__))
+ if folder not in sys.path:sys.path.append(folder)
+ import reimagined_words
+ return reimagined_words
+
+def image_languages():
+ code=words().tmdb_language()[:2]
+ return code+',en,null' if code else 'en,null'
+
 def artwork(kind,title,year,key,cache,get,cached_only=False):
  """{'poster','fanart','tmdb_id','plot'} for a title (kind 'movie' or 'tv'); cache is a dict kept between calls."""
  slot='%s:%s:%s'%(kind,title.lower(),year)
@@ -280,7 +299,7 @@ def artwork(kind,title,year,key,cache,get,cached_only=False):
   query={'api_key':key,'query':title}
   if year:query['year' if kind=='movie' else 'first_air_date_year']=year
   try:
-   results=json.loads(get(TMDB+'/search/%s?'%('movie' if kind=='movie' else 'tv')+urllib.parse.urlencode(query))).get('results') or []
+   results=words().tmdb(get,TMDB+'/search/%s?'%('movie' if kind=='movie' else 'tv')+urllib.parse.urlencode(query)).get('results') or []
   except Exception:results=None
   if results is None:return {}   # not cached: try again next time
   if results:
@@ -315,7 +334,7 @@ def season(tmdb_id,number,key,cache,get,cached_only=False):
  slot='season:%s:%s'%(tmdb_id,number)
  if slot in cache:return cache[slot]
  if cached_only or not key or not tmdb_id:return {}
- try:data=json.loads(get(TMDB+'/tv/%s/season/%d?'%(urllib.parse.quote(str(tmdb_id),safe=''),int(number))+urllib.parse.urlencode({'api_key':key})))
+ try:data=words().tmdb(get,TMDB+'/tv/%s/season/%d?'%(urllib.parse.quote(str(tmdb_id),safe=''),int(number))+urllib.parse.urlencode({'api_key':key}))
  except Exception:return {}   # not cached: try again next time
  found={}
  for ep in data.get('episodes') or []:
@@ -351,12 +370,12 @@ def show_details(tmdb_id,key,cache,get,cached_only=False):
  slot='show:%s'%tmdb_id
  if slot in cache:return cache[slot]
  if cached_only or not key or not tmdb_id:return {}
- query=urllib.parse.urlencode({'api_key':key,'append_to_response':'images','include_image_language':'en,null'})
- try:data=json.loads(get(TMDB+'/tv/%s?'%urllib.parse.quote(str(tmdb_id),safe='')+query))
+ query=urllib.parse.urlencode({'api_key':key,'append_to_response':'images','include_image_language':image_languages()})
+ try:data=words().tmdb(get,TMDB+'/tv/%s?'%urllib.parse.quote(str(tmdb_id),safe='')+query)
  except Exception:return {}
  if not data.get('id'):return {}
  logos=(data.get('images') or {}).get('logos') or []
- logos=sorted((logo for logo in logos if logo.get('file_path')),key=lambda logo:(logo.get('iso_639_1')!='en',-float(logo.get('vote_average') or 0)))
+ logos=sorted((logo for logo in logos if logo.get('file_path')),key=lambda logo:(logo.get('iso_639_1')!=words().tmdb_language()[:2],logo.get('iso_639_1')!='en',-float(logo.get('vote_average') or 0)))
  found={'name':data.get('name') or '','plot':data.get('overview') or '', 'genres':[g['name'] for g in data.get('genres') or [] if g.get('name')],
         'rating':data.get('vote_average') or 0,'year':str(data.get('first_air_date') or '')[:4],
         'clearlogo':IMAGE+'original'+logos[0]['file_path'] if logos else ''}
@@ -369,12 +388,12 @@ def movie_details(tmdb_id,key,cache,get,cached_only=False):
  slot='film:%s'%tmdb_id
  if slot in cache:return cache[slot]
  if cached_only or not key or not tmdb_id:return {}
- query=urllib.parse.urlencode({'api_key':key,'append_to_response':'images','include_image_language':'en,null'})
- try:data=json.loads(get(TMDB+'/movie/%s?'%urllib.parse.quote(str(tmdb_id),safe='')+query))
+ query=urllib.parse.urlencode({'api_key':key,'append_to_response':'images','include_image_language':image_languages()})
+ try:data=words().tmdb(get,TMDB+'/movie/%s?'%urllib.parse.quote(str(tmdb_id),safe='')+query)
  except Exception:return {}
  if not data.get('id'):return {}
  logos=(data.get('images') or {}).get('logos') or []
- logos=sorted((logo for logo in logos if logo.get('file_path')),key=lambda logo:(logo.get('iso_639_1')!='en',-float(logo.get('vote_average') or 0)))
+ logos=sorted((logo for logo in logos if logo.get('file_path')),key=lambda logo:(logo.get('iso_639_1')!=words().tmdb_language()[:2],logo.get('iso_639_1')!='en',-float(logo.get('vote_average') or 0)))
  found={'name':data.get('title') or '','plot':data.get('overview') or '','year':str(data.get('release_date') or '')[:4],
         'genres':[g['name'] for g in data.get('genres') or [] if g.get('name')],'rating':data.get('vote_average') or 0,
         'clearlogo':IMAGE+'original'+logos[0]['file_path'] if logos else ''}
@@ -396,7 +415,7 @@ def save_json(path,data):
   try:json.dump(data,f)
   except Exception:
    os.unlink(temp);raise
- try:os.replace(temp,path)
+ try:atomic_replace(temp,path)
  finally:
   if os.path.exists(temp):os.unlink(temp)
 

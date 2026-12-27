@@ -1,4 +1,5 @@
 """Long press > Choose source on an episode or a movie of a TMDb Helper page (owner 2026-11-25: it worked on Home, not in the TV show menu)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util, sys, unittest, urllib.parse
 from pathlib import Path
 sys.dont_write_bytecode = True

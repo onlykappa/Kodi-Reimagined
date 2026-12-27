@@ -3,6 +3,7 @@ No Kodi imports: the plugin (ios_onepace.py) and the service (service.py) pass i
 import json,os,re,time
 from pathlib import Path
 import onepace
+from reimagined_words import t
 
 FOLDER='addon_data/service.kodi.ios.bootstrap'
 CACHE='onepace-seasons.json'
@@ -53,9 +54,9 @@ def season_rows(seasons_list):
  for s in seasons_list:
   plot=[]
   if s.get('description'):plot.append(s['description'])
-  if s['chapters']:plot.append('Manga chapters %s.'%s['chapters'])
-  if s['upcoming']:plot.append('No episodes released yet.')
-  elif s['dubbed']<len(s['episodes']):plot.append('%d of %d episodes have an English dub; the others play in Japanese with English subtitles.'%(s['dubbed'],len(s['episodes'])))
+  if s['chapters']:plot.append(t('Manga chapters %s.')%s['chapters'])
+  if s['upcoming']:plot.append(t('No episodes released yet.'))
+  elif s['dubbed']<len(s['episodes']):plot.append(t('%d of %d episodes have an English dub; the others play in Japanese with English subtitles.')%(s['dubbed'],len(s['episodes'])))
   rows.append({'season':s['season'],'label':s['title'],'plot':' '.join(plot),'episodes':len(s['episodes']),'upcoming':s['upcoming'],
                'fanart':onepace.image_url(s.get('image'),1920),'poster':onepace.image_url(s.get('image'),1080),'chapters':s['chapters']})
  return rows
@@ -122,13 +123,13 @@ def search_rows(query,profile=None):
  """The One Pace entry for the TV SHOWS part of a search, when the query is about it ('one pace', 'onepace', 'pace', 'one piece' fan edit); else []."""
  text=re.sub(r'[^a-z0-9]+','',str(query or '').lower())
  if text and (text.startswith('onepace') or text in ('pace','onepac','onepa')):
-  return [{'label':onepace.SHOW_TITLE,'title':onepace.SHOW_TITLE,'plot':'The One Piece anime re-cut to follow the manga. Arcs are the seasons; English dub where it exists, otherwise Japanese with English subtitles.','file':'plugin://plugin.video.kodi.ios.watch/?action=onepace','filetype':'directory','art':show_art(profile)}]
+  return [{'label':onepace.SHOW_TITLE,'title':onepace.SHOW_TITLE,'plot':t('The One Piece anime re-cut to follow the manga. Arcs are the seasons; English dub where it exists, otherwise Japanese with English subtitles.'),'file':'plugin://plugin.video.kodi.ios.watch/?action=onepace','filetype':'directory','art':show_art(profile)}]
  return []
 
 def sentence(change):
- if change['kind']=='arc':return ('New One Pace arc: %s'%change['arc'],'%d episode%s so far'%(change['episodes'],'' if change['episodes']==1 else 's'))
- if change['kind']=='episode':return ('New One Pace episode',('%s: %d new episode%s'%(change['arc'],change['count'],'' if change['count']==1 else 's')))
- return ('One Pace English dub added','%s: %d episode%s now dubbed'%(change['arc'],change['count'],'' if change['count']==1 else 's'))
+ if change['kind']=='arc':return (t('New One Pace arc: %s')%change['arc'],t('%d episode so far' if change['episodes']==1 else '%d episodes so far')%change['episodes'])
+ if change['kind']=='episode':return (t('New One Pace episode'),t('%s: %d new episode' if change['count']==1 else '%s: %d new episodes')%(change['arc'],change['count']))
+ return (t('One Pace English dub added'),t('%s: %d episode now dubbed' if change['count']==1 else '%s: %d episodes now dubbed')%(change['arc'],change['count']))
 
 def check(profile,get=None,notify=lambda title,text:None,log=lambda text:None,now=time.time):
  """The hourly look for new One Pace episodes, arcs and dubs. The first look only records what exists. A site that cannot be read is a quiet log line. Returns the changes."""

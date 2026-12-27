@@ -1,4 +1,5 @@
 """Settings > How it works (DEC-076, boards K1-K4): the words fit, the pages are routable and the clicks do what the mockups say."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import sys
 import types

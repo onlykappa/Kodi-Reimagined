@@ -8,6 +8,7 @@
         'ginfo' (the "Game Information" heading), 'info' (an icon and a line), 'empty' (a centred message), 'gap'.
   pos   'only' / 'first' / 'mid' / 'last': the slot's place in its grouped card (rounded ends), '' for a slot with no card.
 A picture the phone does not have yet is left empty (`img` ''): the page draws nothing there, never a placeholder."""
+from reimagined_words import t
 
 SLOTS = 56
 TABS = ('stats', 'plays', 'standings')
@@ -86,11 +87,11 @@ def odds_card(d):
     o = d.get('odds')
     if not o:
         return None
-    out = [slot('title', t1='Betting Odds'), slot('ohead', t1='Team', c5='Spread', c6='Total', c7='Moneyline')]
+    out = [slot('title', t1=t('Betting Odds')), slot('ohead', t1=t('Team'), c5=t('Spread'), c6=t('Total'), c7=t('Moneyline'))]
     for r in o['rows']:
         out.append(slot('odds', t1=r['team'], c5='%s[CR]%s' % (r['spread'] or '–', r['spread_odds']) if r['spread'] else '–',
                         c6='%s[CR]%s' % (r['total'], r['total_odds']) if r['total'] else '–', c7=r['moneyline'] or '–'))
-    out.append(slot('note', t1='Odds provided by %s' % o['provider'] if o.get('provider') else 'Odds'))
+    out.append(slot('note', t1=t('Odds provided by %s') % o['provider'] if o.get('provider') else t('Odds')))
     return card(out)
 
 
@@ -120,12 +121,12 @@ def stats_card(d, title, rows):
 
 def basketball_cards(d, pictures):
     cards = []
-    for t in d['players']:
-        out = [slot('title', t1=t['name'], img=pic(pictures, t['logo']))]
-        for g in t['groups']:
+    for side in d['players']:
+        out = [slot('title', t1=side['name'], img=pic(pictures, side['logo']))]
+        for g in side['groups']:
             if not g['rows']:
                 continue
-            out.append(slot('head', t1=g['name'], **cells(t['head'] if g['name'] == 'Starters' else [''] * len(t['head']))))
+            out.append(slot('head', t1=g['name'], **cells(side['head'] if g['name'] == t('Starters') else [''] * len(side['head']))))
             for r in g['rows']:
                 out.append(slot('row', t1=name_text(r['name'], r['pos']), img=pic(pictures, r['photo']), ik='photo', **cells(r['cells'])))
         cards.append(card(out))
@@ -134,9 +135,9 @@ def basketball_cards(d, pictures):
 
 def football_cards(d, pictures):
     cards = []
-    for t in d['players']:
-        out = [slot('title', t1=t['title']), slot('head', t1='Player', **cells(t['head']))]
-        for r in t['rows']:
+    for side in d['players']:
+        out = [slot('title', t1=side['title']), slot('head', t1=t('Player'), **cells(side['head']))]
+        for r in side['rows']:
             out.append(slot('row', t1=name_text(r['name'], '%s · %s' % (r['pos'], r['team']) if r['pos'] else r['team']), img=pic(pictures, r['photo']), ik='photo', **cells(r['cells'])))
         cards.append(card(out))
     return cards
@@ -146,7 +147,7 @@ def injury_card(d, pictures):
     rows = d.get('injuries') or []
     if not rows:
         return None
-    out = [slot('title', t1='Injuries')]
+    out = [slot('title', t1=t('Injuries'))]
     for r in rows:
         color = RED if r['status'].lower().startswith('out') else ORANGE
         out.append(slot('status', t1=name_text(r['name'], '%s · %s' % (r['pos'], r['team']) if r['pos'] else r['team']), img=pic(pictures, r['photo']), ik='photo',
@@ -158,7 +159,7 @@ def key_players_card(d, pictures):
     rows = d.get('leaders') or []
     if not rows:
         return None
-    out = [slot('title', t1='Key Players')]
+    out = [slot('title', t1=t('Key Players'))]
     for r in rows:
         out.append(slot('status', t1=name_text(r['name'], '%s · %s' % (r['pos'], r['team']) if r['pos'] else r['team']), img=pic(pictures, r['photo']), ik='photo',
                         r='%s %s' % (grey(r['cat']), r['value'])))
@@ -172,17 +173,17 @@ def score_row(d):
         a, b = int(rows[0]['total']), int(rows[1]['total'])
     except (IndexError, KeyError, TypeError, ValueError):
         return None
-    return {'label': 'Points' if d['kind'] == 'basketball' else 'Score', 'a': float(a), 'b': float(b), 'a_text': str(a), 'b_text': str(b)}
+    return {'label': t('Points') if d['kind'] == 'basketball' else t('Score'), 'a': float(a), 'b': float(b), 'a_text': str(a), 'b_text': str(b)}
 
 
 def stats_tab(d, pictures):
     cards = [odds_card(d)]
     if d['state'] != 'pre':
         first = score_row(d)
-        cards += [line_card(d, pictures), stats_card(d, 'Team Stats', ([first] if first else []) + list(d.get('team_stats') or []))]
+        cards += [line_card(d, pictures), stats_card(d, t('Team Stats'), ([first] if first else []) + list(d.get('team_stats') or []))]
         cards += basketball_cards(d, pictures) if d['kind'] == 'basketball' else football_cards(d, pictures)
     else:
-        cards += [stats_card(d, 'Season Stats', d.get('season_stats')), key_players_card(d, pictures)]
+        cards += [stats_card(d, t('Season Stats'), d.get('season_stats')), key_players_card(d, pictures)]
     cards.append(injury_card(d, pictures))
     return [c for c in cards if c]
 
@@ -213,7 +214,7 @@ def current_period(d):
 
 def plays_tab(d, pictures, when='', quarter=''):
     if d['state'] == 'pre':
-        return [card([slot('empty', t1='No plays yet', t2=('Plays appear here from the start, %s, and update every few seconds.' % when) if when else 'Plays appear here once the game starts.')])]
+        return [card([slot('empty', t1=t('No plays yet'), t2=(t('Plays appear here from the start, %s, and update every few seconds.') % when) if when else t('Plays appear here once the game starts.'))])]
     cards = []
     if d['kind'] == 'basketball':
         out = []
@@ -222,7 +223,7 @@ def plays_tab(d, pictures, when='', quarter=''):
         for p in mine[:PLAYS_SHOWN]:
             out.append(play(c1=p['clock'], c2=p['when'], t1=p['text'], t2=grey(p['score']) if p['score'] else ''))
         if len(mine) > PLAYS_SHOWN:
-            out.append(slot('note', t1='Showing the latest %d of %d plays in %s' % (PLAYS_SHOWN, len(mine), quarter)))
+            out.append(slot('note', t1=t('Showing the latest %d of %d plays in %s') % (PLAYS_SHOWN, len(mine), quarter)))
         if out:
             cards.append(card(out))
     else:
@@ -230,16 +231,16 @@ def plays_tab(d, pictures, when='', quarter=''):
         for dr in d['drives']:
             out.append(slot('drive', t1=dr['name'], t2=result_text(dr['result']), c1=dr['summary'], img=pic(pictures, dr['logo']), hi='1' if dr['live'] else ''))
             for p in dr['plays'][:3]:
-                out.append(play(c1=p['down'], c2='Q%s %s' % (p['period'], p['clock']) if p['period'] else p['clock'], t1=p['text'], t2=grey(p['spot']) if p['spot'] else ''))
+                out.append(play(c1=p['down'], c2=t('Q%s %s') % (p['period'], p['clock']) if p['period'] else p['clock'], t1=p['text'], t2=grey(p['spot']) if p['spot'] else ''))
         if out:
             cards.append(card(out))
-        sc = [slot('title', t1='Scoring Plays')]
+        sc = [slot('title', t1=t('Scoring Plays'))]
         for p in d['scoring']:
             sc.append(play(c1=p['when'], c2=p['clock'], t1=p['text'], t2=grey(p['score'])))
         if len(sc) > 1:
             cards.append(card(sc))
     if not cards:
-        cards.append(card([slot('empty', t1='No plays yet', t2='They appear here as the game goes on.')]))
+        cards.append(card([slot('empty', t1=t('No plays yet'), t2=t('They appear here as the game goes on.'))]))
     return cards
 
 
@@ -253,7 +254,7 @@ def standings_tab(d, pictures):
         cards.append(card(out))
     forms = d.get('form') or []
     if forms:
-        out = [slot('title', t1='Recent Form')]
+        out = [slot('title', t1=t('Recent Form'))]
         for f in forms:
             letters = '  '.join('[COLOR %s]%s[/COLOR]' % (GREEN if x == 'W' else RED, x) for x in f['results'])
             out.append(slot('status', t1=f['name'], img=pic(pictures, f['logo']), r=letters, hi='1'))
@@ -263,9 +264,9 @@ def standings_tab(d, pictures):
         cards.append(card(out))
     series = (d.get('info') or {}).get('series')
     if series:
-        cards.append(card([slot('title', t1='Season Series'), slot('note', t1=series)]))
+        cards.append(card([slot('title', t1=t('Season Series')), slot('note', t1=series)]))
     if not cards:
-        cards.append(card([slot('empty', t1='Standings are not available yet', t2='They appear here once ESPN has them for this game.')]))
+        cards.append(card([slot('empty', t1=t('Standings are not available yet'), t2=t('They appear here once ESPN has them for this game.'))]))
     return cards
 
 
@@ -273,12 +274,12 @@ def standings_tab(d, pictures):
 def info_slots(d, when=''):
     """The Game Information block that closes every tab: time, weather, officials, then the location last."""
     i = d.get('info') or {}
-    rows = [('clock', 'Time', when or ''), ('weather', 'Weather', i.get('weather', '')), ('person', 'Officials', i.get('officials', '')),   # no TV row (owner, 2026-11-29)
-            ('pin', 'Location', ', '.join(x for x in (i.get('venue', ''), i.get('place', '')) if x))]
+    rows = [('clock', t('Time'), when or ''), ('weather', t('Weather'), i.get('weather', '')), ('person', t('Officials'), i.get('officials', '')),   # no TV row (owner, 2026-11-29)
+            ('pin', t('Location'), ', '.join(x for x in (i.get('venue', ''), i.get('place', '')) if x))]
     rows = [r for r in rows if r[2]]
     if not rows:
         return []
-    return [slot('gap'), slot('ginfo', t1='Race Information' if d.get('kind') == 'racing' else 'Game Information')] + [slot('info', glyph=g, t1='%s  %s' % (grey(label + ':'), text)) for g, label, text in rows]
+    return [slot('gap'), slot('ginfo', t1=t('Race Information') if d.get('kind') == 'racing' else t('Game Information'))] + [slot('info', glyph=g, t1='%s  %s' % (grey(label + ':'), text)) for g, label, text in rows]
 
 
 # ---------------------------------------------------------------- a race weekend
@@ -296,9 +297,9 @@ def results_tab(d, pictures):
     for n, s in enumerate(reversed(done)):
         shown = s['order'] if n == 0 else s['order'][:5]
         live = s['state'] == 'in'
-        out = [slot('title', t1=s['name'] + ('  ' + '[COLOR %s]Live[/COLOR]' % RED if live else ''))]
+        out = [slot('title', t1=s['name'] + ('  ' + '[COLOR %s]%s[/COLOR]' % (RED, t('Live')) if live else ''))]
         full = any(r.get('time') for r in shown)   # OpenF1 answered: team, tyre and time as the reference
-        out.append(slot('head', t1='Driver', **(dict(cells([]), c4='Tyre', c7='Time') if full else cells(['Pos']))))
+        out.append(slot('head', t1=t('Driver'), **(dict(cells([]), c4=t('Tyre'), c7=t('Time')) if full else cells([t('Pos')]))))
         for i, r in enumerate(shown, 1):
             if full:
                 out.append(slot('driver', t1=r['name'], t2=r.get('team', ''), img=pic(pictures, r['photo']), ik='photo', c1=str(i), c2=tyre_text(r.get('tyre')), c3=r.get('time', '')))
@@ -307,20 +308,20 @@ def results_tab(d, pictures):
         cards.append(card(out))
     w = d.get('weather')
     if w and cards:   # right under the latest session, ahead of the earlier ones (a long list is cut at the end)
-        names = ('Air Temp', 'Humidity', 'Pressure', 'Track Temp', 'Speed', 'Direction')
-        out = [slot('title', t1='Track Conditions')]
+        names = ('Air Temp', 'Humidity', 'Pressure', 'Track Temp', 'Speed', 'Direction')      # the keys of the weather answer; translated where they are shown
+        out = [slot('title', t1=t('Track Conditions'))]
         for a in (0, 3):
-            out.append(slot('cond', c1=names[a], c2=names[a + 1], c3=names[a + 2], c4=w[names[a]], c5=w[names[a + 1]], c6=w[names[a + 2]]))
+            out.append(slot('cond', c1=t(names[a]), c2=t(names[a + 1]), c3=t(names[a + 2]), c4=w[names[a]], c5=w[names[a + 1]], c6=w[names[a + 2]]))
         cards.insert(1, card(out))
     if not cards:
-        cards.append(card([slot('empty', t1='No results yet', t2='The order appears here once a session has run.')]))
+        cards.append(card([slot('empty', t1=t('No results yet'), t2=t('The order appears here once a session has run.'))]))
     return cards
 
 
 def schedule_tab(d, when_text):
-    out = [slot('title', t1='Schedule')]
+    out = [slot('title', t1=t('Schedule'))]
     for s in d['sessions']:
-        state = {'in': '[COLOR %s]Live[/COLOR]' % RED, 'post': grey('Done')}.get(s['state'], '')
+        state = {'in': '[COLOR %s]%s[/COLOR]' % (RED, t('Live')), 'post': grey(t('Done'))}.get(s['state'], '')
         day, _, clock = (when_text(s['start']) if when_text and s['start'] else '').partition(' \u00b7 ')   # "Fri, Nov 27" over "5:30 AM", as the reference
         out.append(slot('sched', t1=s['name'], t2=state, r=day, c1=clock))
     return [card(out)]
@@ -328,20 +329,20 @@ def schedule_tab(d, when_text):
 
 def race_standings(d, pictures):
     cards = []
-    for title, key in (('Drivers', 'drivers'), ('Constructors', 'teams')):
+    for title, key in ((t('Drivers'), 'drivers'), (t('Constructors'), 'teams')):
         rows = d.get(key) or []
         if rows:
             out = [slot('title', t1=title), slot('head', t1='', **cells(['PTS']))]
             for r in rows:
                 out.append(slot('row', t1='%d   %s' % (r['rank'], r['name']), img=pic(pictures, r['photo']), ik='photo', **cells([r['points']])))
             cards.append(card(out))
-    return cards or [card([slot('empty', t1='Standings are not available yet', t2='They appear here once ESPN has them.')])]
+    return cards or [card([slot('empty', t1=t('Standings are not available yet'), t2=t('They appear here once ESPN has them.'))])]
 
 
 def rows(detail, tab, when='', pictures=None, when_text=None, quarter=''):
     """The slots of one tab (at most SLOTS). `when` is the game's time as the page words it ('Today at 2:00 PM'); `pictures` maps an address to the file on the phone."""
     if not detail:
-        return [slot('empty', t1='Loading the game', t2='The details appear here in a moment.')]
+        return [slot('empty', t1=t('Loading the game'), t2=t('The details appear here in a moment.'))]
     tab = tab if tab in TABS else 'stats'
     if detail.get('kind') == 'racing':
         cards = results_tab(detail, pictures) if tab == 'stats' else schedule_tab(detail, when_text) if tab == 'plays' else race_standings(detail, pictures)

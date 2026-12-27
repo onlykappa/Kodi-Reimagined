@@ -1,4 +1,5 @@
 """Per-add-on IPA lock: digests are stable, ignore bytecode, and comparing reports added, removed and changed add-ons."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,sys,tempfile,unittest,zipfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))

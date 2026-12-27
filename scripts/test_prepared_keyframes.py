@@ -3,6 +3,7 @@ for keyframes (ISSUE-335 only saved the scan after a cast). The preparation now 
 each fragment header as it is written, carries them in its resume marks, and saves them under the key a cast computes.
 The C host tests (tests/test_remux.c, prepared_scan_matches) check the saved scan equals a fresh one; this checks the
 wiring and that the Drive side keeps every mark's keyframe lines."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path

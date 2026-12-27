@@ -11,11 +11,27 @@ import json
 import os
 import secrets
 import socket
+import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+
+def t(english, ctx=''):
+    """The app's word in the chosen language. The build copies this file into another add-on, where the list is not on the path: it is looked for in the bootstrap add-on,
+    and the English given is the answer when it cannot be had. Never an import error (the Drive service ended at start over one, 1.3 build 1302)."""
+    try:
+        try:
+            import reimagined_words
+        except ImportError:
+            import xbmcaddon
+            sys.path.append(os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib'))
+            import reimagined_words
+        return reimagined_words.t(english, ctx)
+    except Exception:
+        return english
 
 AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
 TOKEN = 'https://oauth2.googleapis.com/token'
@@ -156,17 +172,17 @@ def _handler(session):
         def do_GET(self):
             parts = urllib.parse.urlsplit(self.path)
             if parts.path != '/':
-                return self._send(404, 'Not here', 'Go back to Kodi.')
+                return self._send(404, t('Not here'), t('Go back to Kodi.'))
             query = urllib.parse.parse_qs(parts.query)
             if (query.get('state') or [''])[0] != session['state']:   # a stray visit, not the answer to this sign-in
-                return self._send(400, 'Not this sign-in', 'Go back to Kodi and open the link again.')
+                return self._send(400, t('Not this sign-in'), t('Go back to Kodi and open the link again.'))
             if query.get('error'):
                 session['error'] = (query['error'][0] or 'denied')[:60]
-                return self._send(200, 'Sign-in stopped', 'Go back to Kodi. Nothing was changed.')
+                return self._send(200, t('Sign-in stopped'), t('Go back to Kodi. Nothing was changed.'))
             if not query.get('code'):
-                return self._send(400, 'No code', 'Go back to Kodi and open the link again.')
+                return self._send(400, t('No code'), t('Go back to Kodi and open the link again.'))
             session['code'] = query['code'][0]
-            self._send(200, 'You are signed in', 'Go back to Kodi. It finishes by itself.')
+            self._send(200, t('You are signed in'), t('Go back to Kodi. It finishes by itself.'))
     return Handler
 
 

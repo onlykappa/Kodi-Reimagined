@@ -1,5 +1,6 @@
 """One Pace as a show (owner, 2026-11-28): arcs are seasons, English dub where it exists, else Japanese with burned-in English subtitles, new episodes tracked.
 Samples in scripts/fixtures are trimmed copies of the public watch page and release feed (Romance Dawn, Whisky Peak, two Thriller Bark episodes; three feed items)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]

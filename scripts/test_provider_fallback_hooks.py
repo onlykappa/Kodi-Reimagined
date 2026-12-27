@@ -4,12 +4,15 @@ Umbrella method anchors inspected at public upstream commit f53e04a100e97e8bdcaf
 omega/plugin.video.umbrella/resources/lib/modules/sources.py. Small fixture methods retain those call signatures
 and real no-results/cancel branches; unsupported source versions are left unchanged.
 """
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,tempfile,types,unittest,urllib.parse
 from pathlib import Path
 from unittest.mock import Mock,patch
 ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
 sys.path[:0]=[str(LIB),str(ROOT/'migration/bundled-bootstrap')]
 import provider_fallback as pf,provider_fallback_hooks as hooks,source_match,season_sources,episode_watch,elementum_download,umbrella_picker
+import torrent_gate  # noqa: E402
+torrent_gate.needed = lambda profile=None: False      # these tests are about the backup chain, with fake providers; the torrent gate has its own tests (test_torrent_gate.py)
 spec=importlib.util.spec_from_file_location('hooks_actual_deck',ROOT/'migration/deck-picker/deck_picker.py');deck=importlib.util.module_from_spec(spec);spec.loader.exec_module(deck)
 class Home:
  def __init__(self):self.p={}
@@ -206,13 +209,21 @@ class AutomaticPeers(unittest.TestCase):
  def test_direct_hands_the_whole_list_to_stream_best(self):
   import types as T,sys as S
   stub=lambda name,**k:T.SimpleNamespace(**k)
-  seen={}
-  p2p=T.SimpleNamespace(STATUS='s',stream_best=lambda cands,*a,**k:seen.update(cands=cands))
-  mods={'xbmcgui':T.SimpleNamespace(Window=lambda i:T.SimpleNamespace(setProperty=lambda *a:0,clearProperty=lambda *a:0)),'elementum_download':T.SimpleNamespace(_torrent_gate=lambda stream=False:None),
-        'backup_playback':T.SimpleNamespace(Playback=lambda p:0,KodiPlayer=lambda:0),'p2p_rules':p2p,'xbmc':T.SimpleNamespace(log=lambda *a:0,LOGINFO=1),'p2p_engine_rest':T.SimpleNamespace(wake=lambda **k:True,watch=lambda *a,**k:0,rest=lambda **k:True),'debrid_account':T.SimpleNamespace(shared_health=lambda:None),'source_contract':T.SimpleNamespace(Outcome=Exception)}
-  with patch.dict(S.modules,mods):
-   self.assertTrue(hooks.direct({'candidates':[{'id':1},{'id':2}],'candidate':{'id':1}},{}))
-  self.assertEqual(seen['cands'],[{'id':1},{'id':2}])
+  for os_name in ('posix','nt'):
+   with self.subTest(os=os_name):
+    seen,props={},{}
+    home=T.SimpleNamespace(setProperty=props.__setitem__,getProperty=lambda k:props.get(k,''),clearProperty=lambda k:props.pop(k,None))
+    box=T.SimpleNamespace(update=lambda *a:None,close=lambda:None,iscanceled=lambda:False,another=lambda:False)
+    addon=T.SimpleNamespace(getSetting=lambda k:'',setSetting=lambda *a:None,getLocalizedString=lambda i:'',getAddonInfo=lambda k:'')
+    p2p=T.SimpleNamespace(STATUS='s',stream_best=lambda cands,*a,**k:seen.update(cands=cands),rank=lambda c,health=None:c,explain=lambda c,h:{},running=lambda request:0,MAX_TRIES=3)
+    mods={'xbmcgui':T.SimpleNamespace(Window=lambda i:home,Dialog=lambda:None),'xbmcaddon':T.SimpleNamespace(Addon=lambda *a:addon),'peer_window':T.SimpleNamespace(progress=lambda:box,another=lambda:False),
+          'swarm_scan':T.SimpleNamespace(scan=lambda c:{},apply=lambda c,g:(0,0,0),rescue=lambda c:(0,0),report=lambda:''),'elementum_download':T.SimpleNamespace(_torrent_gate=lambda stream=False:None,ENGINE='http://engine.invalid'),
+          'backup_playback':T.SimpleNamespace(Playback=lambda p:0,KodiPlayer=lambda:0),'p2p_rules':p2p,'xbmc':T.SimpleNamespace(log=lambda *a:0,LOGINFO=1,sleep=lambda ms:None,getInfoLabel=lambda k:''),
+          'p2p_engine_rest':T.SimpleNamespace(wake=lambda **k:True,watch=lambda *a,**k:0,rest=lambda **k:True,rest_if_idle=lambda **k:True,call=lambda *a,**k:True,forget=lambda *a,**k:0,gone_watch=None),
+          'debrid_account':T.SimpleNamespace(shared_health=lambda:None),'source_contract':T.SimpleNamespace(Outcome=type('Outcome',(Exception,),{}))}
+    with patch.dict(S.modules,mods),patch.object(hooks.os,'name',os_name):
+     self.assertTrue(hooks.direct({'candidates':[{'id':1},{'id':2}],'candidate':{'id':1}},{}))
+    self.assertEqual(seen['cands'],[{'id':1},{'id':2}])
 
 
 class DirectDownloadHandoff(unittest.TestCase):

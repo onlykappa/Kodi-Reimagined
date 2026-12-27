@@ -8,6 +8,7 @@ import hashlib
 import os
 import urllib.parse
 import urllib.request
+from reimagined_words import t
 
 def ask(dialog, heading, rows):
     """Roadmap B.9 (owner log eabc204b 09:58:04): after the version, Kodi's select box asked the next question. The
@@ -108,7 +109,7 @@ def route(url,quiet=False,request_id=None,gated=False):
     if p.path.rstrip('/') not in ('/play', '/download'):return False
     import xbmcaddon, xbmcgui, xbmcvfs
     import debrid_drive, drivelibrary, notices
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     try:
         choice = selected(url)
         if choice is None:return False
@@ -145,17 +146,18 @@ def route(url,quiet=False,request_id=None,gated=False):
         existing = None if auto is not None else existing_url(profile,choice)
         if existing:
             import xbmc
+            __import__('p2p_leave').first(xbmc)
             xbmc.executebuiltin('PlayMedia(%s)'%existing)
             return True
         import transfer_control
         held=transfer_control.paused(profile,'up')
         if auto is None and held:
-            mode=ask(dialog,'Uploads are paused',[('Download now','Uploads resume'),('Download and watch','Uploads resume; plays when ready'),
-                                                   ('Keep it queued','Uploads stay paused')])
+            mode=ask(dialog,t('Uploads are paused'),[(t('Download now'),t('Uploads resume')),(t('Download and watch'),t('Uploads resume; plays when ready')),
+                                                   (t('Keep it queued'),t('Uploads stay paused'))])
             if mode in (0,1):transfer_control.set_paused(profile,'up',False)
             elif mode==2:mode=0
         else:
-            mode = auto.get('mode', 0) if auto is not None else ask(dialog, 'Save to Google Drive', [('Download only', 'Saved to Google Drive · watch any time'), ('Download and watch', 'Plays as soon as it is ready on Drive')])
+            mode = auto.get('mode', 0) if auto is not None else ask(dialog, t('Save to Google Drive'), [(t('Download only'), t('Saved to Google Drive · watch any time')), (t('Download and watch'), t('Plays as soon as it is ready on Drive'))])
         if mode != 1 and home is not None:   # a download that is not watched is no play opening: the mark would hold downloads for 120 s ("Paused for playback" with nothing playing)
             for name in ('KodiIOS.Open','KodiIOS.OpenResolved'):
                 try:home.clearProperty(name)
@@ -202,8 +204,8 @@ def route(url,quiet=False,request_id=None,gated=False):
         if auto is not None and auto.get('_fallback') and (auto.get('profile') or {}).get('quality'):
             debrid_drive.remember_fallback(profile, tracked.get('tmdb'), choice.get('season') or tracked.get('season'), auto['profile']['quality'])
             # ISSUE-236: the owner chose a quality nothing has; the best that exists was taken, and they are told once.
-            notices.note_group('info', 'No %s version' % auto['profile']['quality'],
-                         '%s: no real %s version exists, so the best available was downloaded.' % (
+            notices.note_group('info', t('No %s version') % auto['profile']['quality'],
+                         t('%s: no real %s version exists, so the best available was downloaded.') % (
                              job['title'] + (' · S%s E%s' % (job.get('season'), job.get('episode')) if job.get('episode') else ''), auto['profile']['quality']),
                          group=auto.get('batch') or '')
         try:
@@ -232,18 +234,18 @@ def route(url,quiet=False,request_id=None,gated=False):
         if auto is None:
             import transfer_control
             held=transfer_control.paused(profile,'up')
-            status='Queued · uploads paused' if held else 'Queued for Google Drive'
-            detail='Resume uploads in Library status to start' if held else ('will play after preparation' if mode == 1 else 'AllDebrid → Drive → Prepare')
+            status=t('Queued · uploads paused') if held else t('Queued for Google Drive')
+            detail=t('Resume uploads in Library status to start') if held else (t('will play after preparation') if mode == 1 else t('AllDebrid → Drive → Prepare'))
             notices.note('download', status, '%s · %s' % (job['title'],detail))
-            dialog.notification('Download', status, xbmcgui.NOTIFICATION_INFO, 4000)
+            dialog.notification(t('Download'), status, xbmcgui.NOTIFICATION_INFO, 4000)
     except Exception as error:
         # Transport errors can contain signed URLs. Only our own plain errors are displayed.
-        message = str(error) if isinstance(error, (ValueError, RuntimeError)) else 'Could not queue this torrent (%s).' % type(error).__name__
-        if 'http://' in message or 'https://' in message:message = 'Could not read the selected torrent metadata.'
+        message = str(error) if isinstance(error, (ValueError, RuntimeError)) else t('Could not queue this torrent (%s).') % type(error).__name__
+        if 'http://' in message or 'https://' in message:message = t('Could not read the selected torrent metadata.')
         if quiet:
             import xbmc,diagnostics
             diagnostics.event(lambda text:xbmc.log(text,xbmc.LOGINFO),'episode_watch','queue_deferred',error=type(error).__name__)
-        else:dialog.ok('Download to Google Drive', message)
+        else:dialog.ok(t('Download to Google Drive'), message)
     return True
 
 

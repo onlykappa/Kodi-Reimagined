@@ -1,4 +1,5 @@
 """Kept copies of third-party downloads (scripts/source_mirror.py): used only when the upstream address fails and only after the pin check passes; every verified download is kept."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import hashlib, io, json, os, sys, tarfile, tempfile, unittest, unittest.mock
 from pathlib import Path
 sys.dont_write_bytecode = True

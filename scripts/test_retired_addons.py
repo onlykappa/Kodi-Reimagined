@@ -1,3 +1,4 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
@@ -76,5 +77,21 @@ class Removed(unittest.TestCase):
             self.assertEqual(r.remove_once(boom,'',print,root,root),'skipped')
     def test_jet_framework_and_the_other_players_are_never_removed(self):
         for keep in ('jetextractors','elementum','bootstrap','themoviedb','kodi.ios'):self.assertFalse(any(keep in a for a in r.RETIRED+r.LEFTOVERS))
+
+
+class WindowsKeepsYouTube(unittest.TestCase):
+    """Sir, 2026-12-23: Windows brings YouTube for the trailers; the phone still removes it."""
+    def test_only_the_phone_removes_it(self):
+        import os, tempfile
+        from unittest import mock
+        import retired_addons as r
+        for windows, left in ((True, True), (False, False)):
+            with tempfile.TemporaryDirectory() as t:
+                folder = os.path.join(t, 'addons', 'plugin.video.youtube')
+                os.makedirs(folder)
+                with mock.patch.object(r, 'windows', lambda: windows):
+                    r.remove_once(lambda *a: {}, os.path.join(t, 'marks'), lambda text: None, os.path.join(t, 'addons'), os.path.join(t, 'data'))
+                self.assertEqual(os.path.isdir(folder), left)
+
 
 if __name__=='__main__':unittest.main()

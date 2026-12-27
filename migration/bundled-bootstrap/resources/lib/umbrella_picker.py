@@ -12,6 +12,10 @@ IMDb/TMDb ids, show/season/episode): the page hides the others behind a "N hidde
 Umbrella's own list opens it has only the verified ones (all hidden: asked first).
 """
 import importlib.util,json,os,re,sys,threading,time,types
+import os, sys   # this file is also loaded straight from disk (another add-on, the page builders)
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from reimagined_words import t
 
 HERE=os.path.dirname(os.path.abspath(__file__))
 ROOT=os.path.dirname(os.path.dirname(HERE))   # service.kodi.ios.bootstrap: resources/skins/Default/720p/DeckSourceSelect.xml
@@ -51,8 +55,8 @@ def load(path=os.path.join(HERE,'deck_picker.py'),addon_path=ROOT):
   pkg.dialog=dialog;pkg.addon=addon
   sys.modules.update({'elementum':pkg,'elementum.dialog':dialog,'elementum.addon':addon})
  spec=importlib.util.spec_from_file_location('umbrella_deck_picker',path);deck=importlib.util.module_from_spec(spec);spec.loader.exec_module(deck)
- deck.meta_text=lambda it:deck.DOT.join([deck.size_text(it)]+([', '.join(it['providers'])] if it['providers'] else []))
- deck.SHOW_ALL_ROW=dict(deck.SHOW_ALL_ROW,tags=u"Umbrella's full list")
+ deck.meta_text=lambda it:deck.DOT.join([deck.size_text(it)]+([', '.join(t(p) if p in ('cached','unchecked') else p for p in it['providers'])] if it['providers'] else []))
+ deck.SHOW_ALL_ROW=dict(deck.SHOW_ALL_ROW,tags=t(u"Umbrella's full list"))
  return deck
 
 def title_seconds(meta):
@@ -97,19 +101,19 @@ def matcher():
 
 def ask_reveal(message):
  import xbmcgui
- return xbmcgui.Dialog().yesno('Not this title?',message+'\n\nShow them anyway?')
+ return __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Not this title?'),message+'\n\n'+t('Show them anyway?'))
 
 def verify_list(results,exp,sm,ask=None):
  """Umbrella's own list keeps only sources of this title (in place: the window shows self.results). When every
  source would go, ask instead of showing an empty list: False means the person said no (cancel)."""
  if not exp or sm is None or not results:return True
  kept,hidden=sm.split(list(results),exp,name=lambda it:it.get('name') or '')
- sm.report("Umbrella's list",exp,kept,hidden,name=lambda it:it.get('name') or '')
+ sm.report(t("Umbrella's list"),exp,kept,hidden,name=lambda it:it.get('name') or '')
  if not hidden:return True
  if kept:
   results[:]=kept
   return True
- return bool((ask or ask_reveal)('All %d sources look like a different title (%s).'%(len(hidden),sm.reasons_text(hidden))))
+ return bool((ask or ask_reveal)(t('All %d sources look like a different title (%s).')%(len(hidden),sm.reasons_text(hidden))))
 
 def close_circle():
  """The version list is about to open: the loading circle of a Continue open (continue_guard.OPENING, the modal busy dialog it keeps raised) must not sit over it.

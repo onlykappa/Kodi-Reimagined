@@ -3,6 +3,7 @@
 Google's `about` answer holds storageQuota {limit, usage, ...} for the whole account (not only what Kodi made). It is asked in the background and kept in
 drive-storage.json (with a fingerprint of the downloads account), so the Library page never waits for the network. No figure means the page keeps its old wording.
 """
+from file_lock import replace as atomic_replace
 import hashlib
 import json
 import os
@@ -37,7 +38,7 @@ def save(state_dir, account_id, quota, now=None, name=''):
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(dict(quota, who=who(account_id), name=name, time=time.time() if now is None else now), handle)
-    os.replace(tmp, path)
+    atomic_replace(tmp, path)
 
 
 def cached(state_dir, account_id):

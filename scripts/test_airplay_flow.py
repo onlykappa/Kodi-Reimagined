@@ -1,6 +1,7 @@
 """Play on TV card (owner-approved boards 1-3, 5 and 6, 2026-11-08): the words of each stage and problem, the buttons
 and what they do, and the window's controls (ids, touch sizes, one-line text). Structural only; the look is checked in
 the desktop Kodi rig and on the iPhone."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 import xml.etree.ElementTree as ET

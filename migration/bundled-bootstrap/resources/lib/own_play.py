@@ -1,7 +1,10 @@
 """Kodi side of the own movie pipeline: read the plugin URL, run own_pipeline, hand the link to Kodi, so TMDb Helper, Trakt and Continue Watching see a normal play.
 Words shown to the person never name a source. `deps` lets the desktop rig replace the network pieces (search, services, resolver, peer stream) and nothing else."""
+from file_lock import replace as atomic_replace
+import os as _os_name
 import time
 import urllib.parse
+from reimagined_words import t
 
 
 def params(argv):
@@ -21,14 +24,219 @@ def fallback(values):
 def no_service_text(why, vpn, has_key):
     """The notification when no streaming service can play the title and peers are offered. Owner log 3666521a: "a VPN is needed" showed with a VPN on, because the text ignored the VPN check
     the torrent prompt uses (ISSUE-698). `vpn` is vpn_hint's state: tunnel, direct or unknown."""
-    head = ('Your streaming service is still fetching this' if why == 'slow_fetch' else
-            'Your streaming service said no' if why == 'service_refused' else
-            ('No streaming service is signed in' if not has_key else 'No streaming service could play this'))
+    if why == 'vpn_blocked':      # AllDebrid NO_SERVER on every try (own_pipeline.refusal): the VPN, not the account or the title
+        return t('AllDebrid blocks this VPN. Allow it at alldebrid.com/vpn, or turn the VPN off to stream through AllDebrid.')
+    head = (t('Your streaming service is still fetching this') if why == 'slow_fetch' else
+            t('Your streaming service said no') if why == 'service_refused' else
+            (t('No streaming service is signed in') if not has_key else t('No streaming service could play this')))
     if vpn == 'tunnel':
-        return head + '. Trying peers'
+        return head + t('. Trying peers')
     if vpn == 'direct':
-        return head + '. A VPN is needed to stream from peers'
-    return head + '. Use a VPN to stream from peers'
+        return head + t('. A VPN is needed to stream from peers')
+    return head + t('. Use a VPN to stream from peers')
+
+
+def no_service_notice(why, vpn, has_key, windows=None, say=None):
+    """The "no streaming service ... peers" notification. Windows (owner, 2026-12-19): not shown, the peer card and the VPN card that follow say what is happening (the toast was a plain Kodi
+    banner over the tab bar, cut off, and its VPN advice read the phone's hint, which cannot tell on a PC). The one about AllDebrid blocking the VPN is different advice and stays."""
+    on_pc = (_os_name.name == 'nt') if windows is None else windows
+    if on_pc and why != 'vpn_blocked':
+        return False
+    (say or tell)(no_service_text(why, vpn, has_key))
+    return True
+
+
+def start_hosted(deps, request, cancel=None, debrid_on=None):
+    """The entry of the free HTTP pathway (hosted_sources.py: 4KHDHub, the Internet Archive, Pixeldrain known links). It runs ONLY when no streaming service is signed in AND P2P is off
+    (free_http.check, the one shared check; an unreadable state counts as no). None when not wanted. Never raises."""
+    try:
+        import free_http
+        on = bool(deps.get('pool')) if debrid_on is None else debrid_on
+        if not free_http.eligible(has_debrid=on):      # no folder: the P2P switch and the sign-ins live in the add-on's data folder, not in profile_dir() (the Kodi root)
+            return None
+        starter = deps.get('hosted')
+        if starter is None:
+            import hosted_sources
+            if not hosted_sources.enabled(profile=profile_dir()):      # the testing file hosted_sources.off does live in the Kodi root
+                return None
+            starter = lambda req, cancel=None, log=None: hosted_sources.start(req, cancel=cancel, log=log, has_debrid=on)
+        return starter(request, cancel=cancel, log=deps.get('log'))
+    except Exception:
+        return None
+
+
+# What a debrid run that ended with nothing looks like (own_pipeline.Result.why): only these let the hosted files follow (board settings-19). A cancel, a play and an unknown answer never do.
+DEBRID_ENDED = ('no_sources', 'only_uncached', 'slow_fetch', 'service_refused', 'vpn_blocked', 'search_error')
+
+
+def debrid_ended(result):
+    import own_pipeline
+    why = str(getattr(result, 'why', '') or '')
+    return result.kind in (own_pipeline.NONE, own_pipeline.FAILED, own_pipeline.NO_SERVICE) and (why in DEBRID_ENDED or why.startswith('tries='))
+
+
+def no_hosted_asked(values):
+    """The retry value `no_hosted` (a Try again after P2P was turned on, or another debrid service): the hosted scan was already made, so none runs, whatever came of it."""
+    return str((values or {}).get('no_hosted') or '').lower() in ('1', 'true', 'yes')
+
+
+def tried_services(values):
+    """The debrid services a title was already tried with (retry value `tried`, words separated by commas): the next run leaves them out."""
+    return [word.strip() for word in str((values or {}).get('tried') or '').lower().replace(';', ',').split(',') if word.strip()]
+
+
+def late_who(full_pool, profile=None):
+    """What the scan memory is filed under: the signed-in services and the P2P state. A change of either makes an old "nothing found" void."""
+    try:
+        import free_http
+        state = free_http.p2p_state(profile)
+    except Exception:      # noqa: BLE001
+        state = 'unknown'
+    return '%s|%s' % (','.join(sorted(str(getattr(s, 'name', '')) for s in full_pool)), state)
+
+
+def start_late(deps, request, values, full_pool, cancel=None):
+    """The hosted scan AFTER debrid has ended with nothing (never before: nothing of the sites is asked while debrid may still deliver). None when it must not run: the retry value
+    `no_hosted` (a Try again after P2P was turned on, or another debrid service: the scan was already made, whatever came of it), a clean "nothing" remembered for this title in the last
+    10 minutes, the pathway closed, or a scan that cannot start. Never raises."""
+    import own_pipeline
+    log = deps.get('log')
+    try:
+        if not (_os_name.name == 'nt' if deps.get('windows') is None else deps['windows']):      # board settings-19 is the Windows edition: the phone keeps its route (no scan, no wait, no card line for it)
+            return None
+        if no_hosted_asked(values):
+            own_pipeline.line(log, 'hosted: not searched again (asked not to)')
+            return None
+        import free_http
+        import hosted_sources
+        if free_http.after_debrid(debrid_on=bool(full_pool))[0] != free_http.OK:      # no folder, here and below: see start_hosted
+            return None
+        who = late_who(full_pool)
+        if hosted_sources.recently_none(request, who):
+            own_pipeline.line(log, 'hosted: not searched again (nothing a moment ago)')
+            return None
+        starter = deps.get('hosted_late') or deps.get('hosted')
+        if starter is not None:
+            return starter(request, cancel=cancel, log=log)
+        if not hosted_sources.enabled(profile=profile_dir() or None):
+            return None
+        own_pipeline.line(log, 'hosted: debrid had nothing, looking for a hosted file')
+        return hosted_sources.start(request, cancel=cancel, log=log, after_debrid=True, memory=who)
+    except Exception:      # noqa: BLE001
+        return None
+
+
+def subtitle_urls(subs):
+    """The http(s) subtitle files of a hosted file, at most 8; anything else (file:, a short or odd address) is dropped."""
+    out = []
+    for sub in subs or []:
+        url = str((sub or {}).get('url') or '') if isinstance(sub, dict) else ''
+        if url.startswith(('http://', 'https://')) and len(url) < 2048 and not any(c in url for c in '\r\n\x00|'):
+            out.append(url)
+    return out[:8]
+
+
+def apply_subtitles(item, subs, log=None):
+    """Hand a hosted file's subtitle files to the player (ListItem.setSubtitles). Never raises: a subtitle is a nicety."""
+    urls = subtitle_urls(subs)
+    if not urls:
+        return
+    import own_pipeline
+    try:
+        item.setSubtitles(urls)
+        own_pipeline.line(log, 'subtitles: %d file(s) handed to the player' % len(urls))
+    except Exception as error:      # noqa: BLE001
+        own_pipeline.line(log, 'subtitles: not handed over (%s)' % type(error).__name__)
+
+
+def late_wait():
+    """How long the play waits for the scan that follows debrid: its own budget plus a little."""
+    import hosted_sources
+    return float(hosted_sources.LATE_SCAN_SECONDS)      # the hard end: the wait stops here whatever the scan still does (the card says up to 30 seconds)
+
+
+def hosted_sources_wait():
+    """How long the free route waits for its scan: all of the scan's own budget (nothing else is running beside it)."""
+    import hosted_sources
+    return float(hosted_sources.SCAN_SECONDS)      # the hard end, the same as the scan's own budget (a file that arrives after it is not played)
+
+
+def hosted_play(scan, result, deps, hold=None, check=None):
+    """A verified hosted file replaces a no-service / no-sources result with a normal play result; anything else returns the result unchanged. Never raises.
+    check: the play's own cancel while a card is open (Back / Cancel on it ends the wait and stops the scan)."""
+    if scan is None:
+        return result
+    try:
+        import hosted_sources
+        return hosted_sources.play_result(scan, result, deps.get('log'), hold=hold if hold is not None else hosted_sources.HOLD_SECONDS, check=check)
+    except Exception:
+        return result
+
+
+HOSTED_LINE = 'Looking for a hosted file · may take up to 30 seconds'      # the card's line while the hosted scan runs (Sir 2026-12-25: debrid first, then this, no question)
+
+
+def windows_on(deps):
+    """Windows only (board settings-19 and the P2P cards): `windows` in deps is a test's own answer."""
+    return (_os_name.name == 'nt') if deps.get('windows') is None else bool(deps['windows'])
+
+
+def card_line(how, deps, text, canceled=None):
+    """Say `text` under Finding sources on the open card. Nothing when there is no card, it was cancelled (the card's Back, or `canceled()`), or this is not Windows. Never raises."""
+    try:
+        sheet = how.get('sheet')
+        if sheet is None or not windows_on(deps) or getattr(sheet, 'cancelled', lambda: False)() or (canceled is not None and canceled()):
+            return
+        note = getattr(sheet, 'note_line', None)
+        if note is not None:
+            note(t(text))
+    except Exception as error:      # noqa: BLE001
+        import own_pipeline
+        own_pipeline.line(deps.get('log'), 'card line: not shown (%s)' % type(error).__name__)
+
+
+def p2p_follows(route):
+    """Windows, no debrid service on: would this play go to P2P when no hosted file is found?"""
+    if route in ('hosted_first', 'free'):
+        return route == 'hosted_first'
+    try:
+        import p2p_switch
+        return p2p_switch.peers()
+    except Exception:      # noqa: BLE001 - it cannot be told: then it is asked
+        return True
+
+
+def ask_p2p(values, how, deps, look, done, log=None):
+    """Board p2p-ask-01: no hosted file, P2P on, and the person is asked before anything goes to P2P -> True to go on. The yes opens nothing: the search after it is still behind
+    torrent_gate. No card to ask on: no."""
+    import own_pipeline
+    import p2p_cards
+    import torrent_gate
+    sheet = how.get('sheet')
+    if sheet is None:
+        own_pipeline.line(log, 'p2p question: no card to ask on, so nothing is sent')
+        return False
+    try:
+        answer = p2p_cards.ask_stream(values, sheet, look.ready, deps.get('vpn_ask') or (lambda: torrent_gate.ask(stream=True, log=lambda text: own_pipeline.line(log, text))), ops=deps.get('last_ops'), done=done, shown=person_cancelled)
+    except Exception as error:      # noqa: BLE001 - not asked is not a yes
+        answer = 'failed:%s' % type(error).__name__
+    own_pipeline.line(log, 'p2p question: %s' % answer)
+    return answer in ('yes', 'always')
+
+
+def open_own_card(deps, values, how):
+    """Nobody is signed in and P2P is off: no quality card exists (peers_only), yet the hosted search takes up to 30 seconds, so a card of its own opens now (p2p_cards.Last().sheet,
+    the one the last-resort message uses too). -> the sheet, or None when it could not open (the search then runs without a card, as before). Never raises."""
+    try:
+        import p2p_cards
+        sheet = (deps.get('last_ops') or p2p_cards.Last()).sheet(values)
+        sheet.open()
+        how['sheet'] = sheet
+        return sheet
+    except Exception as error:      # noqa: BLE001
+        import own_pipeline
+        own_pipeline.line(deps.get('log'), 'card: not opened for the hosted search (%s)' % type(error).__name__)
+        return None
 
 
 def default_kick(deps):
@@ -56,12 +264,21 @@ def default_scan(deps):
     return swarm_scan
 
 
+def default_count(deps, how, cancel):
+    """Windows, from peers: who can send is counted before the quality card offers anything (own_pipeline.run count, p2p_offer): off when a test supplies its own resolve, as with default_kick."""
+    if 'resolve' in deps or 'pool' in deps or not windows_on(deps):
+        return None
+    import own_pipeline
+    import p2p_offer
+    return p2p_offer.for_play(log=lambda text: own_pipeline.line(deps.get('log'), text))      # the card keeps saying Through P2P meanwhile
+
+
 def tell(text):
     if not text:
         return
     try:
         import xbmcgui
-        xbmcgui.Dialog().notification('Kodi', text, xbmcgui.NOTIFICATION_INFO, 6000)
+        xbmcgui.Dialog().notification(t('Kodi'), text, xbmcgui.NOTIFICATION_INFO, 6000)
     except Exception:
         pass
 
@@ -137,17 +354,20 @@ def art_for(values, profile=None, key=None, get=None):
     return art_of(info_for(values, profile, key, get), values.get('type') == 'episode')
 
 
-def remember(values, log=None):
-    """Continue Watching entry for this title, with `own` as its player (so Continue and Next Episode come back here). -> saved resume seconds. Best effort: a failure is one log line."""
+def remember(values, log=None, keep=True):
+    """Continue Watching entry for this title, with `own` as its player (so Continue and Next Episode come back here). -> saved resume seconds. Best effort: a failure is one log line.
+    keep=False: only the seconds, nothing is written."""
     import own_pipeline
     from types import SimpleNamespace
     try:
         module, read, write = _continue()
+        if not keep:
+            write, log = (lambda *a, **k: None), (lambda *a, **k: None)
         episode = values.get('type') == 'episode'
         info = {'title': values.get('title') or '', 'year': values.get('year') or ''}
         if episode:
             info['tvshowtitle'] = values.get('title') or ''
-        art = art_for(values)
+        art = art_for(values) if keep else {}
         own_pipeline.line(log, 'continue: art=%s' % (','.join(sorted(art)) or 'none'))
         player = SimpleNamespace(tmdb_type='tv' if episode else 'movie', tmdb_id=values.get('tmdb') or '', season=values.get('season') or '',
                                  episode=values.get('episode') or '', details=SimpleNamespace(infolabels=info, art=art))
@@ -175,7 +395,6 @@ def tv_details(exp):
 
 def season_offset(exp):
     """How many episodes come before this season (None when unknown): for packs that number episodes straight through."""
-    import json
     import urllib.request
     import drivelibrary
     import source_match
@@ -192,6 +411,14 @@ def play_item(url, values, offset=0):
     if str(url).startswith('http://127.0.0.1'):
         try:        # our own cache/engine: Kodi must not send it a HEAD "what type are you" first, which waits as long as the engine is busy
             item.setContentLookup(False)
+        except Exception:
+            pass
+    if _os_name.name == 'nt' and str(url).lower().startswith(('http://', 'https://')) and not str(url).startswith('http://127.0.0.1'):
+        try:      # a direct link on Windows (owner-approved speed work, 2026-12-14): Kodi asks the host "what type are you" before it starts the player, about 1.1 s with a debrid host.
+            # It skips that when the item has a video type and no lookup; application/octet-stream is thrown away and asked again, so a real one is set. The stream's own answer still wins
+            # when it opens, so the demuxer is unchanged.
+            item.setContentLookup(False)
+            item.setMimeType('video/x-matroska')
         except Exception:
             pass
     tag = item.getVideoInfoTag()
@@ -236,8 +463,9 @@ class Preparing(object):
         import xbmcgui
         try:
             if on and self.box is None:
-                self.box = xbmcgui.DialogProgressBG()
-                self.box.create('Preparing', 'Getting this ready')
+                import loading   # Windows: the corner note, kept out of the way of the quality sheet (board popups-03, ruling 1)
+                self.box = loading.background(xbmcgui)
+                self.box.create(t('Preparing'), t('Getting this ready'))
             elif not on and self.box is not None:
                 self.box.close()
                 self.box = None
@@ -245,7 +473,47 @@ class Preparing(object):
             self.box = None
 
 
-def connection_fit(request):
+def start_runtime_lookup(values):
+    """-> (thread, box). Windows (owner-approved recommendation work, 2026-12-14): the film's or the episode's real length from TMDb, read beside the search (cached a week), so the
+    bitrate test in the ranking no longer guesses 45 or 110 minutes. box['seconds'] is set when it was found. Other systems: nothing started, the ranking keeps its guess."""
+    box = {}
+    if _os_name.name != 'nt' or not values.get('tmdb'):
+        return None, box
+
+    def work():
+        try:
+            import source_match
+            key = source_match.tmdb_key()
+            if not key:
+                return
+            tmdb = urllib.parse.quote(str(values['tmdb']), safe='')
+            if values.get('type') == 'episode':
+                path = '/tv/%s/season/%d/episode/%d' % (tmdb, int(values.get('season') or 0), int(values.get('episode') or 0))
+            else:
+                path = '/movie/%s' % tmdb
+            minutes = (source_match.tmdb_get(path, {}, key) or {}).get('runtime')
+            if isinstance(minutes, (int, float)) and 5 <= minutes <= 600:
+                box['seconds'] = int(minutes * 60)
+        except Exception:
+            pass
+    import threading
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    return thread, box
+
+
+def display_hdr():
+    """True / False: is the display in HDR mode (Kodi's System.HasHDR / System.SupportsHDR); None when Kodi cannot be asked. Windows only, read once per play."""
+    if _os_name.name != 'nt':
+        return None
+    try:
+        import xbmc
+        return bool(xbmc.getCondVisibility('System.HasHDR') or xbmc.getCondVisibility('System.SupportsHDR'))
+    except Exception:
+        return None
+
+
+def connection_fit(request, runtime=0, last=''):
     """What the ranking knows: how heavy a version may be for this connection (connection_speed, as the version page of Umbrella judged it), and the source-speed memory."""
     import own_pipeline
     limit, speed = 0.0, None
@@ -261,7 +529,19 @@ def connection_fit(request):
         speed = source_speed.open_store()
     except Exception:
         pass
-    return own_pipeline.make_fit(request, limit, speed)
+    fit = own_pipeline.make_fit(request, limit, speed, runtime=runtime)
+    shown = display_hdr()
+    if shown is not None:
+        fit['hdr'] = shown
+    if last and _os_name.name == 'nt':
+        fit['last'] = last      # the release group that last played for this show (last_release)
+    if _os_name.name == 'nt':
+        try:      # gpu_probe's answer ('1' / '0' / '' while unknown): an unknown card counts as one without AV1 hardware decode
+            import xbmcgui
+            fit['av1'] = xbmcgui.Window(10000).getProperty('KodiIOS.GpuAv1') == '1'
+        except Exception:
+            pass
+    return fit
 
 
 def keeper(values):
@@ -271,7 +551,7 @@ def keeper(values):
         key = own_prefetch.key_of(values)
         if key and rows:
             store = own_prefetch.Store(profile_dir())
-            store.merge(key, state='done', time=store.clock(), found=rows)
+            store.merge(key, state='done', time=store.clock(), found=rows, with_imdb=True)
     return keep
 
 
@@ -315,7 +595,7 @@ def local_poster(url, profile=None, fetch=None, download=True):
         os.makedirs(folder, exist_ok=True)
         with open(target + '.tmp', 'wb') as handle:
             handle.write(data)
-        os.replace(target + '.tmp', target)
+        atomic_replace(target + '.tmp', target)
         names = sorted((os.path.join(folder, n) for n in os.listdir(folder) if n.endswith('.jpg')), key=os.path.getmtime)
         for old in names[:-POSTER_KEEP]:
             os.remove(old)
@@ -335,6 +615,57 @@ def page_art(values, info=None, cached_only=False):
     return art, stream_quality.meta_line(info)
 
 
+def art_later(sheet, values):
+    """Fetch the title's picture beside an open card (it may wait for the network) and fill it in. A failed lookup leaves the card as it is."""
+    import threading
+
+    def fetch():
+        try:
+            found, line = page_art(values)
+            if found.get('poster') and getattr(sheet, 'set_art', None):
+                sheet.set_art(found, line)
+        except Exception:
+            pass
+    threading.Thread(target=fetch, daemon=True).start()
+
+
+def gated_search(search, stopped, log=None):
+    """`search` for a play with nobody signed in (torrent_gate.py): the P2P or VPN card first when the gate is closed; `stopped` gets a mark when nothing may be searched."""
+    import torrent_gate
+
+    def run(request, **kwargs):
+        cancel = kwargs.get('cancel')
+        for _ in range(3):      # the VPN can go during a search and be confirmed again on the card: then it is searched once more
+            if not torrent_gate.ask(stream=True, log=log):
+                break
+            found = search(request, **kwargs)
+            if found[1] or (cancel and cancel()) or torrent_gate.may_search():      # a cancel never brings up a card
+                return found
+        stopped.append(True)
+        return 'canceled', [], {}
+    run.takes_early = getattr(search, 'takes_early', False)
+    return run
+
+
+def peers_only(profile=None, signed_in=None):
+    """Windows: True when no streaming account (AllDebrid, TorBox) is signed in, so a stream can only come from peers and the quality card is not opened."""
+    import os
+    if os.name != 'nt':
+        return False
+    import p2p_switch
+    if p2p_switch.peers(profile):
+        return False      # P2P on: the person picks the quality on the card (board settings-14, screen 9)
+    try:
+        if signed_in is None:
+            import debrid_pick
+            signed_in = debrid_pick.signed_in
+        # Owner 2026-12-21 (build 199): profile_dir() is special://profile, but the keys live in addon_data/service.kodi.ios.bootstrap/, so a signed-in
+        # AllDebrid read as none and every title skipped the quality card. No folder lets each key store use its own (as service.py does).
+        return not signed_in(profile)
+    except Exception:
+        return False
+
+
 def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=None, verb='play', keep=True, seeds=None, dht=None):
     """-> (choose, closer, how): the quality question for own_pipeline.run (DEC-096). Auto select on: no sheet, Best match plays (how 'auto'). An episode whose season already
     has a quality (Keep my quality for a season): that quality without a sheet when it was found, else Best match (how 'kept'). Otherwise the sheet (how 'picked').
@@ -342,7 +673,7 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
     import own_pipeline
     import stream_quality
     state = {'sheet': None, 'how': 'auto', 'begin': (lambda: None)}
-    extra = {} if verb == 'play' else {'verb': verb}       # only the Download card asks for other words
+    extra = {} if verb == 'play' else {'verb': verb, 'kind': str(values.get('type') or '')} if verb == 'download' else {'verb': verb}       # only the Download card asks for other words
     auto = stream_quality.auto_on(visible)
     if auto and verb != 'play':
         return None, (lambda: None), state
@@ -366,24 +697,15 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
         picture comes from the cache now, or from a thread that may wait for the network and fills it in."""
         if state['sheet'] is not None:      # also for Best match and a kept quality: the sheet is the one screen from Stream to the picture (owner, 2026-12-14)
             return
-        import threading
         state['how'] = 'auto' if auto else 'kept' if earlier else 'picked'
         art, meta = page_art(values, cached_only=True)
         sheet = (sheet_factory or stream_quality.Sheet)([], str(values.get('title') or ''), stream_quality.sub_line(values), art, meta=meta, **extra)
         sheet.open()
         state['sheet'] = sheet      # only a card that really opened counts as open
-
-        def fetch():
-            try:
-                found, line = page_art(values)
-                if found.get('poster') and getattr(sheet, 'set_art', None):
-                    sheet.set_art(found, line)
-            except Exception:
-                pass
-        threading.Thread(target=fetch, daemon=True).start()
+        art_later(sheet, values)
 
     def choose(ranked):
-        cards = stream_quality.model(ranked, fit() if callable(fit) else fit)
+        cards = stream_quality.model(ranked, fit() if callable(fit) else fit, values.get('type') == 'episode', values)
         if auto:       # board 1: the same card opens at once and says it is picking; Best match plays (no tap needed) and the best fit's box shows the spinner
             sheet = state['sheet']
             if sheet is None:
@@ -416,18 +738,38 @@ def make_chooser(values, fit, request, log=None, sheet_factory=None, visible=Non
         if sheet is not None:       # opened early: the real boxes replace the greyed ones
             art, meta = page_art(values, cached_only=True)
             sheet.fill(cards, art, meta)
-            seeders_later(sheet, ranked, lambda: stream_quality.model(ranked, fit() if callable(fit) else fit))
+            follow_count(sheet, ranked)
             answer = sheet.wait()
         else:
             art, meta = page_art(values)
             sheet = (sheet_factory or stream_quality.Sheet)(cards, str(values.get('title') or ''), stream_quality.sub_line(values), art, meta=meta, **extra)
             state['sheet'] = sheet
-            seeders_later(sheet, ranked, lambda: stream_quality.model(ranked, fit() if callable(fit) else fit))
+            follow_count(sheet, ranked)
             answer = sheet.ask()
         own_pipeline.line(log, 'quality sheet answer=%s' % (answer or 'cancel'))
-        if answer:
+        if answer and answer != own_pipeline.NOBODY:
             opening()
         return answer if answer else own_pipeline.CANCEL
+
+    def cards_of(rows):
+        return stream_quality.model(rows, fit() if callable(fit) else fit, values.get('type') == 'episode', values)
+
+    def follow_count(sheet, ranked):
+        """Rows that p2p_offer counted (Windows, from peers) have their numbers: only a count that was not ready in time still changes the card, and ends the question when it finds
+        nobody at all. Every other list: seeders_later."""
+        later = getattr(ranked, 'later', None)
+        if later is None:
+            seeders_later(sheet, ranked, lambda: cards_of(ranked))
+            return
+
+        def counted(rows):
+            if state.get('closed') or getattr(sheet, 'state', {}).get('tapped'):
+                return
+            if rows:
+                sheet.refresh(cards_of(rows))
+            else:
+                sheet.nobody()
+        later(counted)
 
     def seeders_later(sheet, ranked, cards_fn):
         """The boxes of sources the service must fetch show their live seeders (owner mockup 2026-12-08). The counts come from the page's own scan when it has finished; else they are
@@ -533,6 +875,19 @@ def main(argv, deps=None):
             xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
         return None
     try:
+        import tv_busy
+        busy = tv_busy.blocks(values.get('title'))      # Windows: a film is on the TV; the card says so and nothing starts here
+    except Exception:
+        busy = False
+    if busy:
+        import xbmcgui
+        import xbmcplugin
+        release()
+        handle = int(argv[1]) if len(argv) > 1 else -1
+        if handle >= 0:
+            xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+        return None
+    try:
         import flow_trace
         flow_trace.begin('open', action=values.get('action'), type=values.get('type'), tmdb=values.get('tmdb'), season=values.get('season') or '-', episode=values.get('episode') or '-')
     except Exception:
@@ -567,6 +922,11 @@ def cached(url, log=None, route=None):
     and anything that goes wrong gives the link back untouched. `route(url, home, bare=True)` is for tests."""
     import own_pipeline
     if route is None and not CACHE_ROUTE:
+        return url
+    if route is None and _os_name.name == 'nt':
+        # Windows only (item H, PC log 2026-12-14: "hand-over: direct in 0.6 s (file .none, cache service up, route says nothing)" on both opens): the cache never took a link on the PC,
+        # so asking cost 0.6 to 0.7 s of every stream open for nothing. Kodi gets the raw link at once.
+        own_pipeline.line(log, 'hand-over: direct (Windows, no cache route)')
         return url
     began = time.monotonic()
     try:
@@ -611,7 +971,8 @@ def linger(how, close_sheet, log=None, seconds=LINGER_SECONDS, sleep=None, visib
         end = clock() + seconds
         while clock() < end:
             if getattr(sheet, 'cancelled', lambda: False)():
-                xbmc.Player().stop()
+                if not __import__('p2p_leave').first(xbmc):
+                    xbmc.Player().stop()
                 break
             if visible('Player.HasVideo + !Player.Caching + !Player.Paused') or visible('Window.IsActive(fullscreenvideo)'):
                 break
@@ -632,6 +993,20 @@ def linger(how, close_sheet, log=None, seconds=LINGER_SECONDS, sleep=None, visib
             pass
 
 
+TOLD = []      # one entry per person_cancelled(): a Cancel on the P2P card is told at the press, and Kodi may only be answered after a long engine cleanup
+
+
+def person_cancelled():
+    """Tell held_back.py the person ended this start, or a card of ours answers them: it closes Kodi's "Playback failed" box if one follows (Kodi shows it when a start that ended
+    with nothing took over 20 s). A failure with no card of ours must not call this: that box is then all the person sees."""
+    TOLD.append(1)
+    try:
+        import xbmcgui
+        xbmcgui.Window(10000).setProperty('kr.cancelled', '%.3f' % time.time())
+    except Exception as error:
+        __import__('quiet').note('cancel flag', error)
+
+
 def _main(argv, deps=None):
     """-> the pipeline Result (None when the URL is not one this handles). `deps`: search, pool, token, resolve, peers, monitor_abort, preparing."""
     import xbmc
@@ -650,15 +1025,29 @@ def _main(argv, deps=None):
         except Exception:
             pass
     _trace('tap')
+    may_ask = False
+    if windows_on(deps) and values.get('action') in ('own_play', 'play'):
+        import p2p_ask
+        may_ask = p2p_ask.first(values)
 
     def item_for(url, offset):
         try:
-            return play_item(url, values, offset)
+            item = play_item(url, values, offset)
         except Exception as error:      # tags are a nicety (TMDb Helper, Trakt): never lose a link that was found
             own_pipeline.line(deps.get('log'), 'play item: plain (%s)' % type(error).__name__)
-            return xbmcgui.ListItem(path=url)
+            item = xbmcgui.ListItem(path=url)
+        apply_subtitles(item, how.get('subs'), deps.get('log'))
+        return item
+
+    result = None
+    told = len(TOLD)
+    answered = []      # the handle is answered once: the last-resort card answers it (False) before it opens, and a card that then fails must not make the end of the play answer it again
 
     def done(url=None, offset=0):
+        if not url and answered:
+            own_pipeline.line(deps.get('log'), 'done: the handle was answered already')
+            return
+        answered.append(1)
         if url:
             _trace('link')
             import flow_trace
@@ -670,21 +1059,31 @@ def _main(argv, deps=None):
         flow_trace_end = __import__('flow_trace')
         flow_trace_end.mark('open', 'telling Kodi to open', resolved=bool(url), handle=handle)
         if url and handle < 0:
+            __import__('p2p_leave').first(xbmc)
             xbmc.Player().play(url, item_for(url, offset))      # started from a script (the rig, a shortcut): no plugin handle to resolve
         elif handle >= 0:
             if url:
+                __import__('p2p_leave').leaving(xbmc)
                 xbmcplugin.setResolvedUrl(handle, True, item_for(url, offset))
             else:
+                if cancel() or getattr(result, 'kind', None) == own_pipeline.CANCELED or len(TOLD) > told:      # never for a real failure: that box stays
+                    person_cancelled()
                 xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
     # The quality card opens before anything else is looked up (the TMDb details, the sources): the tap on Stream is answered at once.
     close_sheet, how = (lambda: None), {'how': 'picked', 'sheet': None}
-    if 'choose' not in deps and values.get('action') in ('own_play', 'play'):
+    cancel = lambda: False      # until the real one is bound below: the checks at the end of the play may be reached by an early failure
+    if 'choose' not in deps and values.get('action') in ('own_play', 'play') and not ({'pool', 'token', 'resolve'} & set(deps)) and peers_only():
+        # Owner 2026-12-20 (PC): with no streaming account the sources can only go to the peers route, so the quality card only flashed before the peer card.
+        own_pipeline.line(deps.get('log'), 'quality card: not opened (no streaming account on this PC, peers only)')
+        deps['choose'] = None       # no quality question: with no service the sources go straight to the peers route (own_pipeline.run)
+    elif 'choose' not in deps and values.get('action') in ('own_play', 'play'):
         try:
             deps['choose'], close_sheet, how = make_chooser(values, lambda: deps.get('fit'), None, deps.get('log'))
             how['begin']()
         except Exception as error:
             own_pipeline.line(deps.get('log'), 'quality card: not opened early (%s)' % type(error).__name__)
     try:
+        runtime_thread, runtime_box = start_runtime_lookup(values) if values.get('action') in ('own_play', 'play') else (None, {})
         request = (own_pipeline.request_from_params(values, enrich=deps.get('enrich', tv_details if values.get('type') == 'episode' else None),
                                                     offset=deps.get('offset', season_offset))
                    if values.get('action') in ('own_play', 'play') else None)
@@ -694,9 +1093,11 @@ def _main(argv, deps=None):
     if request is None:
         own_pipeline.line(None, 'play result=unsupported type=%s' % own_pipeline._word(values.get('type')))
         close_sheet()
-        tell('This title cannot be played this way yet')
+        tell(t('This title cannot be played this way yet'))
         done()
         return None
+    free_route = False
+    real_search = 'search' not in deps
     try:
         if 'search' not in deps:
             import independent_sites
@@ -712,6 +1113,8 @@ def _main(argv, deps=None):
             deps['kick'] = default_kick(deps)
             deps['probe'] = default_probe(deps)
             deps['scan'] = default_scan(deps)
+        if 'count' not in deps:
+            deps['count'] = default_count(deps, how, lambda: cancel())
         if 'resolve' not in deps:
             import integrated_stream
 
@@ -731,9 +1134,24 @@ def _main(argv, deps=None):
             import debrid_token
             deps['token'] = debrid_token.get()
             deps['pool'] = debrid_pick.services(alldebrid_token=deps['token'])
+        full_pool = list(deps.get('pool') or [])
+        debrid_on = bool(full_pool)      # a service signed in and switched on: what the free pathway's gates ask, even after the services already tried are left out below
+        tried = tried_services(values)
+        if tried:
+            deps['pool'] = [s for s in full_pool if str(getattr(s, 'name', '')).lower() not in tried]
+            own_pipeline.line(deps.get('log'), 'retry: %d service(s) already tried are left out' % (len(full_pool) - len(deps['pool'])))
         cancel = deps.get('cancel') or xbmc.Monitor().abortRequested
         if 'fit' not in deps:
-            deps['fit'] = connection_fit(request)
+            if runtime_thread is not None:
+                runtime_thread.join(1.5)      # the lookup ran beside the search; a slow TMDb only costs the guess
+            last = ''
+            if _os_name.name == 'nt' and values.get('type') == 'episode':
+                try:
+                    import last_release
+                    last = last_release.get(profile_dir(), values.get('tmdb'))
+                except Exception:
+                    last = ''
+            deps['fit'] = connection_fit(request, runtime=runtime_box.get('seconds', 0), last=last)
         stop = cancel
 
         def cancel():       # the picture is not wanted any more: Kodi is quitting, or Back / Cancel on the quality sheet while a source is being found
@@ -745,24 +1163,149 @@ def _main(argv, deps=None):
                     pass
             return bool(stop() or (sheet is not None and getattr(sheet, 'cancelled', lambda: False)()))
         result = None
+        vpn_stop = []
+        asked_not = no_hosted_asked(values)
+        if asked_not:
+            own_pipeline.line(deps.get('log'), 'hosted: not searched (asked not to)')
+        hosted = None if asked_not else start_hosted(deps, request, stop, debrid_on=debrid_on)      # free hosted files, only with no streaming service signed in (hosted_sources.py)
+        route_name = ''
+        if hosted is not None or asked_not:      # asked not to search: the route is still the same one, only without the scan (free: nothing found; P2P on: straight to the peers route)
+            try:
+                import free_http
+                route_name = free_http.route(has_debrid=debrid_on)
+            except Exception:      # noqa: BLE001
+                route_name = 'free'
+        free_route = route_name == 'free'      # no streaming service signed in AND P2P off: the free HTTP pathway alone, no torrent search, card or prompt
+        ask_first = may_ask and not debrid_on and p2p_follows(route_name) and p2p_ask.asking()      # board p2p-ask-01: nothing torrent before the yes
+        if (hosted is not None or ask_first) and how.get('sheet') is None and windows_on(deps) and not cancel():      # a scan really started and nothing is on screen: the card opens now (Windows)
+            own_sheet = open_own_card(deps, values, how)
+            if own_sheet is not None:
+                first_close = close_sheet
+
+                def close_sheet():      # noqa: F811 - also closes the card this play opened itself
+                    first_close()
+                    try:
+                        own_sheet.close()
+                    except Exception:      # noqa: BLE001
+                        pass
+        early, ahead = None, None
+        scanned = hosted      # kept: what it learnt on the way is read at the end
+        look = None
+        if ask_first:      # the VPN is looked at quietly meanwhile: "P2P is ready" is only said when it is confirmed
+            import torrent_gate
+            look = p2p_ask.Look(deps.get('vpn_now') or torrent_gate.may_search)
+        if route_name == 'hosted_first' and hosted is not None:       # P2P on, nobody signed in: hosted files first, the P2P route follows by itself when there is none
+            own_pipeline.line(deps.get('log'), 'hosted first: trying hosted files before the P2P route')
+            card_line(how, deps, HOSTED_LINE, cancel)
+            if windows_on(deps) and not deps.get('pool') and deps.get('search') and not ask_first:      # the site search begins beside it, behind a VPN look (site_ahead.py)
+                try:
+                    import site_ahead
+                    import torrent_gate
+                    ahead = site_ahead.Ahead(request, deps['search'], deps.get('vpn_now') or torrent_gate.may_search, cancel, own_pipeline.SEARCH_SECONDS)      # silent: no card from beside
+                except Exception:      # noqa: BLE001 - no thread: the search runs where it always did
+                    ahead = None
+            early = hosted_play(hosted, own_pipeline.Result(own_pipeline.NONE, why='no_hosted'), deps, hold=hosted_sources_wait(), check=cancel if how.get('sheet') is not None else None)
+            hosted = None      # played or not found: the scan is finished with either way
+            if ahead is not None and ((early is not None and early.kind == own_pipeline.PLAY) or cancel()):
+                ahead.stop()      # a hosted file wins, and a cancel ends everything
         try:
-            result = own_pipeline.run(request, deps['search'], deps['pool'], deps.get('token', ''), deps['resolve'], cancel=cancel,
-                                      log=deps.get('log'), preparing=deps.get('preparing') or Preparing(), fit=deps['fit'], choose=deps['choose'], saved=deps.get('saved'), keep=deps.get('keep') or keeper(values),
-                                      kick=deps.get('kick'), scan=deps.get('scan'), probe=deps.get('probe'))
+            if early is not None and early.kind == own_pipeline.PLAY:
+                result = early
+            elif early is not None and cancel():
+                result = own_pipeline.Result(own_pipeline.CANCELED, why='cancel')
+            elif debrid_on and not deps.get('pool'):      # every service on was left out (retry value `tried`): nothing to ask, so nothing found (never "nobody is signed in" towards the peers route)
+                own_pipeline.line(deps.get('log'), 'retry: every service on was already tried')
+                result = own_pipeline.Result(own_pipeline.NONE, why='no_sources')
+            elif free_route:
+                own_pipeline.line(deps.get('log'), 'free route: hosted files only, no torrent search')
+                result = own_pipeline.Result(own_pipeline.NONE, why='no_hosted')       # what the wait below turns into a file, or leaves as "no source found"
+            elif look is not None and not ask_p2p(values, how, deps, look, done, deps.get('log')):
+                person_cancelled()
+                result = own_pipeline.Result(own_pipeline.CANCELED, why='not_asked_for')
+            else:
+                if windows_on(deps) and not debrid_on and p2p_follows(route_name):
+                    card_line(how, deps, 'Through P2P', cancel)
+                search_due = ahead.search if ahead is not None else deps['search']
+                if real_search and not debrid_on:      # the torrent search is behind the gate (torrent_gate.py): now that it is due, a closed gate shows the card
+                    search_due = gated_search(search_due, vpn_stop, lambda text: own_pipeline.line(deps.get('log'), text))
+                result = own_pipeline.run(request, search_due, deps['pool'], deps.get('token', ''), deps['resolve'], cancel=cancel,
+                                          log=deps.get('log'), preparing=deps.get('preparing') or Preparing(), fit=deps['fit'], choose=deps['choose'], saved=deps.get('saved'), keep=deps.get('keep') or keeper(values),
+                                          kick=deps.get('kick'), scan=deps.get('scan'), probe=deps.get('probe'), count=deps.get('count'))
+                if vpn_stop:      # nothing was searched: never "no sources found", and nothing further is offered or asked
+                    if ahead is not None:
+                        ahead.stop()      # a look still going must not begin a search after this
+                    person_cancelled()
+                    result = own_pipeline.Result(own_pipeline.CANCELED, why='vpn')
         except BaseException:
+            if hosted is not None:
+                hosted.stop()
             close_sheet()
             raise
-        if result.kind != own_pipeline.PLAY and not (result.kind in (own_pipeline.NONE, own_pipeline.FAILED) and how.get('sheet') is not None):
-            close_sheet()       # a card that has to say "No sources found" stays open until the end below; a played one lingers (see below)
+        finally:
+            if look is not None:
+                look.stop()
+        late = None
+        if debrid_on and hosted is None and result is not None and debrid_ended(result) and not cancel():
+            late = start_late(deps, request, values, full_pool, stop)      # debrid has really ended with nothing: only now are the hosted files asked (about 30 s at most)
+            if late is not None:
+                card_line(how, deps, HOSTED_LINE, cancel)
+                result = hosted_play(late, result, deps, hold=late_wait(), check=cancel if how.get('sheet') is not None else None)
+        if hosted is not None and result is not None and result.kind in (own_pipeline.NO_SERVICE, own_pipeline.NONE, own_pipeline.FAILED):
+            card_line(how, deps, HOSTED_LINE, cancel)
+        result = hosted_play(hosted, result, deps, hold=(hosted_sources_wait() if free_route else None), check=cancel if how.get('sheet') is not None else None)      # a verified hosted file plays like any other source; otherwise the answer is unchanged
+        if result.kind == own_pipeline.PLAY and isinstance(result.item, dict) and result.item.get('source') == 'hosted' and cancel():
+            own_pipeline.line(deps.get('log'), 'canceled: the hosted file is not played')      # a cancel that came in as the scan finished: nothing starts after it
+            result = own_pipeline.Result(own_pipeline.CANCELED, why='cancel')
+        if result.kind != own_pipeline.PLAY and cancel():
+            own_pipeline.line(deps.get('log'), 'canceled: ending here (no prompt, no other source, no fallback)')
+            result = own_pipeline.Result(own_pipeline.CANCELED, why='cancel')      # a cancel ends the play: never a peers offer, a fallback sheet or a notice
+        keep_card = how.get('sheet') is not None and (result.kind in (own_pipeline.NONE, own_pipeline.FAILED) or (result.kind == own_pipeline.NO_SERVICE and windows_on(deps)))
+        if result.kind != own_pipeline.PLAY and not keep_card:
+            close_sheet()       # a card that has to say "No sources found" stays open until the end below, and on Windows one that goes on to the peers route (Back on it must still cancel); a played one lingers (see below)
     except Exception as error:      # nothing may escape to Kodi: an unanswered handle is a dead spinner or a blank player
         own_pipeline.line(deps.get('log'), 'play result=failed why=error:%s' % type(error).__name__)
         close_sheet()
         result = own_pipeline.Result(own_pipeline.FAILED, why='error')
     if result.kind == own_pipeline.PLAY:
+        how['subs'] = (result.item or {}).get('subtitles') or [] if isinstance(result.item, dict) else []      # a hosted file's own subtitle files (archive_sources.py)
+        if isinstance(result.item, dict) and result.item.get('source') == 'hosted':
+            card_line(how, deps, 'Opening…', cancel)      # the card that said "Looking for a hosted file" now says it is opening, until the picture is up
         announce(values, result, how)
+        if _os_name.name == 'nt' and values.get('type') == 'episode' and result.item:
+            try:      # the release group that plays now is preferred for the next episode of this show (last_release)
+                import last_release
+                last_release.put(profile_dir(), values.get('tmdb'), result.item.get('name'))
+            except Exception:
+                pass
         done(result.url, remember(values, deps.get('log')))
         (deps.get('linger') or linger)(how, close_sheet, deps.get('log'))      # the card keeps saying Opening… until the picture is up (owner, build 1098: it jumped back to the show page)
         return result
+    if windows_on(deps) and result.kind == own_pipeline.NONE and not cancel() and (getattr(scanned, 'vpn_refused', False) or values.get('vpn_off')):
+        try:      # board popups-08: a free source refused the VPN and nothing else turned up; after its Try again, nothing is the approved No sources found card
+            import hosted_vpn
+            import p2p_cards
+            if getattr(scanned, 'vpn_refused', False):
+                done()
+                person_cancelled()      # our card is the answer: Kodi's own box is closed
+                close_sheet()
+                hosted_vpn.show(values, deps.get('vpn_card_ops') or hosted_vpn.Ops(lambda text: own_pipeline.line(deps.get('log'), text)))
+                return result
+            if p2p_cards.nothing_found(values, how.get('sheet'), done, deps.get('last_ops') or p2p_cards.Last(), person_cancelled):
+                close_sheet()
+                return result
+        except Exception as error:      # noqa: BLE001 - the usual answer then
+            own_pipeline.line(deps.get('log'), 'vpn card failed:%s' % type(error).__name__)
+    if windows_on(deps) and result.kind != own_pipeline.CANCELED and not cancel():      # board settings-19: debrid and the hosted files ended with nothing: the card says what can be done next, the app never turns to P2P by itself. Never after a cancel
+        try:
+            import p2p_cards
+            if p2p_cards.last_resort(values, result, sheet=how.get('sheet'), done=done, ops=deps.get('last_ops'), debrid_only=False, shown=person_cancelled):
+                close_sheet()
+                return result
+        except Exception as error:
+            own_pipeline.line(deps.get('log'), 'last resort card failed:%s' % type(error).__name__)
+    if result.kind not in (own_pipeline.PLAY, own_pipeline.CANCELED) and cancel():
+        own_pipeline.line(deps.get('log'), 'canceled: ending here (nothing is offered or asked after a cancel)')      # also a cancel that came in during the last-resort check: no peers offer, no card, no fallback
+        result = own_pipeline.Result(own_pipeline.CANCELED, why='cancel')
     if result.kind == own_pipeline.NO_SERVICE:
         try:
             import cache_tune
@@ -770,13 +1313,22 @@ def _main(argv, deps=None):
             state = vpn_hint.current(cache_tune.local_address, cache_tune.interfaces)['state']
         except Exception:
             state = 'unknown'
-        tell(no_service_text(getattr(result, 'why', ''), state, bool(deps.get('token'))))
+        no_service_notice(getattr(result, 'why', ''), state, bool(deps.get('token')))
         peers = deps.get('peers')
         if peers is None:
             import provider_fallback_hooks
             peers = provider_fallback_hooks.direct
         own_pipeline.line(deps.get('log'), 'peers: offered (behind the torrent prompt)')
-        answer = peers({'candidate': result.item, 'candidates': list(getattr(result, 'candidates', None) or [result.item]), 'request': request}, request, cancel)
+        closed_by_us = []
+
+        def close_card():      # the P2P side calls this when its own card or a question window is up; closing the card ourselves is never a cancel (only Back / Cancel on it are)
+            if not closed_by_us:
+                closed_by_us.append(1)
+                close_sheet()
+        try:
+            answer = peers({'candidate': result.item, 'candidates': list(getattr(result, 'candidates', None) or [result.item]), 'request': request, 'close_card': close_card}, request, cancel)
+        finally:
+            close_card()      # every exit
         done()
         if answer == 'another':      # every swarm failed and the person chose Try another stream on the card (ISSUE-699): the usual choose-how-to-watch sheet opens for this title
             opened = (deps.get('fallback') or fallback)(values)
@@ -790,15 +1342,16 @@ def _main(argv, deps=None):
             if not getattr(sheet, 'cancelled', lambda: False)():
                 sheet.end('none' if result.kind == own_pipeline.NONE else 'failed')
                 sheet.wait_closed()
+                person_cancelled()      # our card said it
         finally:
             close_sheet()
         done()
         return result
     close_sheet()
-    tell({own_pipeline.NONE: 'Nobody is sharing this title right now' if result.why == 'no_peers' else 'No source found for this title',
-          own_pipeline.FAILED: 'None of the sources would start'}.get(result.kind, ''))
+    tell({own_pipeline.NONE: t('Nobody is sharing this title right now') if result.why == 'no_peers' else t('No source found for this title'),
+          own_pipeline.FAILED: t('None of the sources would start')}.get(result.kind, ''))
     done()
-    if result.kind in (own_pipeline.NONE, own_pipeline.FAILED):
+    if result.kind in (own_pipeline.NONE, own_pipeline.FAILED) and not free_route:      # the free route never opens the source sheet: that one searches torrents
         # Never a dead end: the usual "choose how to watch" sheet opens for this title (the same link Choose source uses).
         opened = (deps.get('fallback') or fallback)(values)
         own_pipeline.line(deps.get('log'), 'fallback: choose-source sheet %s' % ('opened' if opened is not False else 'not opened (no TMDb id)'))

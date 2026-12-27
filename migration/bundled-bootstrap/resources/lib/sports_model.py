@@ -20,6 +20,7 @@ Times are epoch seconds; the helpers below turn them into the phone's own wordin
 """
 import copy
 import time
+from reimagined_words import t
 
 SPORT_ORDER = ('Soccer', 'Basketball', 'American football', 'Hockey', 'Baseball', 'Golf', 'Combat sports', 'Motorsport')
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
@@ -97,28 +98,28 @@ def day_label(start, now, offset):
     day = lambda ts: (ts + offset) // 86400
     gap = day(start) - day(now)
     if gap == 0:
-        return 'Today'
+        return t('Today')
     if gap == 1:
-        return 'Tomorrow'
-    t = _local(start, offset)
-    return '%s, %s %d' % (WEEKDAYS[t.tm_wday], MONTHS[t.tm_mon - 1], t.tm_mday)
+        return t('Tomorrow')
+    at = _local(start, offset)
+    return '%s, %s %d' % (t(WEEKDAYS[at.tm_wday]), t(MONTHS[at.tm_mon - 1]), at.tm_mday)
 
 
 def soon_text(start, now):
     """'in 45 min' when the game starts within the hour (and has not started), else ''."""
     minutes = (start - now) // 60
-    return 'in %d min' % max(1, minutes) if 0 <= start - now < 3600 else ''
+    return t('in %d min') % max(1, minutes) if 0 <= start - now < 3600 else ''
 
 
 def start_text(start, now, offset):
     """The upcoming game's status, using the same countdown/day rules as the list."""
     if start < now:
-        return 'Started'
+        return t('Started')
     soon = soon_text(start, now)
     if soon:
-        return 'Starts %s' % soon
+        return t('Starts %s') % soon
     day = day_label(start, now, offset)
-    return 'Starts %s' % (day.lower() if day in ('Today', 'Tomorrow') else day)
+    return t('Starts %s') % (day.lower() if day in (t('Today'), t('Tomorrow')) else day)
 
 
 def order_sources(sources):
@@ -128,7 +129,7 @@ def order_sources(sources):
 
 def count_text(n, one, many=None):
     """'1 game', '3 games'."""
-    return '%d %s' % (n, one if n == 1 else (many or one + 's'))
+    return '%d %s' % (n, t(one if n == 1 else (many or one + 's')))
 
 
 def until_text(start, now):
@@ -138,7 +139,7 @@ def until_text(start, now):
         return ''
     minutes = max(1, seconds // 60)
     hours, minutes = divmod(minutes, 60)
-    return 'in %d h %d min' % (hours, minutes) if hours and minutes else 'in %d h' % hours if hours else 'in %d min' % minutes
+    return t('in %d h %d min') % (hours, minutes) if hours and minutes else t('in %d h') % hours if hours else t('in %d min') % minutes
 
 
 def live_clock(game, now):
@@ -156,19 +157,19 @@ def live_clock(game, now):
 
 def sources_text(n):
     """'No sources yet', '1 source', '2 sources'."""
-    return 'No sources yet' if not n else count_text(n, 'source')
+    return t('No sources yet') if not n else count_text(n, 'source')
 
 
 def updated_text(updated, now, offset):
     """The landing and page subtitles: 'Updated just now', 'Updated 5 min ago', 'Updated at 7:30 PM' (a day or more: 'Updated Sat, Nov 21')."""
     gap = now - updated
     if gap < 60:
-        return 'Updated just now'
+        return t('Updated just now')
     if gap < 3600:
-        return 'Updated %d min ago' % (gap // 60)
-    if day_label(updated, now, offset) == 'Today':
-        return 'Updated at %s' % clock_text(updated, offset)
-    return 'Updated %s' % day_label(updated, now, offset)
+        return t('Updated %d min ago') % (gap // 60)
+    if day_label(updated, now, offset) == t('Today'):
+        return t('Updated at %s') % clock_text(updated, offset)
+    return t('Updated %s') % day_label(updated, now, offset)
 
 
 def versus(game):
@@ -218,7 +219,7 @@ def league_detail(league, now, offset):
     if league.get('next') is not None and league['next'] >= now:
         word = 'next' if live else 'Next'
         label = day_label(league['next'], now, offset)
-        label = label.lower() if label in ('Today', 'Tomorrow') else label
+        label = label.lower() if label in (t('Today'), t('Tomorrow')) else label
         nxt = '%s %s %s' % (word, label, clock_text(league['next'], offset))
     return live, nxt
 

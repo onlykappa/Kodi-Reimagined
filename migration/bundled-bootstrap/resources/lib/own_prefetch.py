@@ -6,6 +6,7 @@ checked list in one small file in the profile. own_play reads it (or waits for i
 when the page closes, the focus moves, a video starts or Kodi quits, so a search never runs in the background of anything else. A saved list is good for FRESH seconds.
 
 Pure apart from the profile file: the search, the debrid pool and the clock are injected. Never stores links, tokens or magnets: only what the search returned."""
+from file_lock import replace as atomic_replace
 import json
 import os
 import threading
@@ -77,7 +78,7 @@ class Store(object):
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with open(target + '.tmp', 'w', encoding='utf-8') as handle:
                 json.dump({'entries': entries}, handle, default=str)
-            os.replace(target + '.tmp', target)
+            atomic_replace(target + '.tmp', target)
             return True
         except (OSError, TypeError, ValueError):
             return False
@@ -123,13 +124,14 @@ class Store(object):
         return entry.get('copy') if isinstance(entry.get('copy'), dict) and -60 < age < COPY_FRESH else None
 
     def fresh(self, key, within=None):
-        """The saved checked list for `key` (not older than `within` seconds, default KEEP), or None."""
+        """The saved checked list for `key` (not older than `within` seconds, default KEEP), or None. Only a list made with the title's IMDb number counts (`with_imdb`): without
+        it several P2P sites are not asked at all, and the short list would be reused for two days (Sir's round 10, 2026-12-26)."""
         entry = self.entry(key)
         try:
             age = self.clock() - float(entry.get('time') or 0)
         except (TypeError, ValueError):
             return None
-        if entry.get('state') == 'done' and entry.get('found') and -60 < age < (KEEP if within is None else within):
+        if entry.get('state') == 'done' and entry.get('found') and entry.get('with_imdb') and -60 < age < (KEEP if within is None else within):
             return entry
         return None
 
@@ -211,6 +213,10 @@ def prefetch(values, store, request_for, search, pool, cancel, log=None, refused
             own_pipeline.line(log, 'prefetch: %s not searched (the title could not be identified%s)' % (key, '' if values.get('title') else ': no title'))
             store.drop(key)
             return False
+        if not request.get('imdb'):
+            own_pipeline.line(log, 'prefetch: %s not searched ahead (no IMDb number yet, so the list would not be saved)' % key)
+            store.drop(key)
+            return False
         found, _ = own_pipeline.find(request, search, cancel=cancel, log=log)
         if cancel() or not found:
             store.drop(key)
@@ -219,7 +225,7 @@ def prefetch(values, store, request_for, search, pool, cancel, log=None, refused
         if cancel():
             store.drop(key)
             return False
-        ok = store.merge(key, state='done', time=store.clock(), found=checked)
+        ok = store.merge(key, state='done', time=store.clock(), found=checked, with_imdb=True)
         own_pipeline.line(log, 'prefetch: %d sources %s' % (len(checked), 'saved' if ok else 'not saved'))
         if ok and after is not None and not cancel():
             after(request, checked, key)

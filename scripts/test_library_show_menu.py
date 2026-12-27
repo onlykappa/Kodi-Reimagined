@@ -1,6 +1,7 @@
 """DEC-047 boards B, C and D (docs/design/library-show-mockups.html): the show page as a dialog with its own ••• menu, rows with
 stills and titles, Repair that shows at once, and Select with a toolbar (Better Version replaces the old file once the new
 one is saved). Host checks of the generated XML and the pure helpers; the desktop Kodi rig and the iPhone are separate."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import json
 import sys
@@ -78,9 +79,9 @@ class Rows(unittest.TestCase):
     def test_the_menu_entries(self):
         src = (BOOT / 'library_manager.py').read_text()
         for words in ("'Find Missing Episodes'", "'Select Episodes'", "'Delete %s\\u2026'", "'Pick Better Versions'",
-                      "'Repair %d Episode%s'"):
+                      "'Repair %d Episodes'"):
             self.assertIn(words, src)
-        self.assertIn("if not xbmcgui.Dialog().yesno('Delete %s?' % label", src)   # C2: Delete asks first
+        self.assertIn("if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Delete %s?') % label", src)   # C2: Delete asks first
         self.assertIn("delete_items(items, ask=False)", src)
 
 

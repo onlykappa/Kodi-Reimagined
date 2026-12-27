@@ -11,6 +11,10 @@ spec = {'art': image, 'badge': 'MOVIE · 2014', 'art_title': 'The Maze Runner',
 choose(spec) -> row index, len(rows) for the link row, -1 for Cancel/Back.
 Other add-ons (the watch add-on, the version picker) open it through load(); without it they keep Kodi's box.
 """
+import os, sys   # this file is also loaded straight from disk (another add-on, the page builders)
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from reimagined_words import t
 WINDOW = 'IOSChoiceSheet.xml'
 MAX_ROWS = 8
 ROW0, LINK, CANCEL, DIM = 9811, 9830, 9840, 9099
@@ -80,7 +84,7 @@ def properties(spec):
              'heading': spec.get('heading') or '', 'sub': spec.get('sub') or '', 'link': spec.get('link') or '',
              'foot': spec.get('foot') or '', 'rows': str(len(rows)),
              # 'capsule': the button is a grey capsule with white text (Add a service, owner-approved mockup 2026-12-06); otherwise blue text
-             'button': ('[COLOR FFFFFFFF]%s[/COLOR]' % (spec.get('button') or 'Cancel')) if spec.get('capsule') else (spec.get('button') or 'Cancel'),
+             'button': ('[COLOR FFFFFFFF]%s[/COLOR]' % (spec.get('button') or t('Cancel'))) if spec.get('capsule') else (spec.get('button') or t('Cancel')),
              'capsule': 'true' if spec.get('capsule') else '',
              'switches': 'true' if any(r.get('switch') is not None for r in rows) else '',
              # a plain choice list (settings pickers, owner 2026-11-29): a blue checkmark on the current row, no arrows, no Cancel (tap outside or Back closes it)

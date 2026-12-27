@@ -1,5 +1,6 @@
 """A host the phone's DNS answers wrongly is connected by DNS over HTTPS's address (owner, build 634 log 89646295: Crew's embedsports host failed TLS on the phone's
 addresses and worked on DoH's)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,socket,sys,tempfile,types,unittest
 from pathlib import Path
 sys.dont_write_bytecode=True

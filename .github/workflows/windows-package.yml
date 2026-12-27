@@ -1,0 +1,65 @@
+name: Windows portable test package
+# Builds the portable TEST zip on a Windows runner, starts it once, and attaches it to the run for the
+# owner to download. It is not a release and is never published anywhere else. Runs by hand, and on
+# pull request pushes that change the packaging itself (a workflow that is not on main cannot be started by hand).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-package.yml'
+      - 'scripts/windows_package.py'
+      - 'scripts/windows_package_probe.py'
+      - 'scripts/windows_installer.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      GH_TOKEN: ${{ github.token }}
+      GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+      GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+    steps:
+      - name: Preserve pinned source bytes on Windows
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -B scripts/test_windows_package.py
+      - run: python -B scripts/test_windows_installer.py
+      - name: Inno Setup (installer builder)
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          $dir = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          echo $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: "AirPlay sender: Python 3.11 (embeddable) and pyatv wheels for it"
+        run: python -B scripts/windows_airplay_libs.py
+      - name: "Converter: ffmpeg.exe for the Windows add-on (plain MP4 with the index first)"
+        run: python -B scripts/windows_ffmpeg.py
+      - run: python -B scripts/windows_package_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-package-evidence
+          path: windows-package-evidence/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Kodi-Reimagined-Setup
+          path: ${{ runner.temp }}/windows-installer-out/Kodi-Reimagined-Setup-x64-TEST.exe
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kodi-reimagined-windows-portable-zip
+          path: ${{ runner.temp }}/windows-package-out/
+          retention-days: 7

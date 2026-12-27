@@ -1,5 +1,6 @@
 """ISSUE-083: which videos go to Apple's player (directly, or converted on the phone by KodiAirPlay r5) and what the
 person sees when AirPlay cannot play. The remuxer itself has C host tests (migration/airplay-ios/remux/tests)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,types,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -44,14 +45,16 @@ class PhoneSource(unittest.TestCase):
 class EpisodePicker(unittest.TestCase):
  def test_one_tap_picks_an_episode_and_empty_ticks_explain(self):
   source=(ROOT/'migration/bundled-bootstrap/download.py').read_text()
-  self.assertIn("labels+['Several episodes...']",source)
+  self.assertIn("labels+[t('Several episodes...')]",source)
   self.assertIn('No episode was ticked',source)
-  self.assertLess(source.index("dialog.select('Season %s: which episode?'"),source.index('dialog.multiselect('))
+  self.assertLess(source.index("dialog.select(t('Season %s: which episode?')"),source.index('dialog.multiselect('))
 
 class SeasonDownload(unittest.TestCase):
  def test_follows_elementum_redirects_over_http(self):
   import urllib.error,email.message
   dl=load('elementum_download');seen=[]
+  import p2p_switch;from unittest.mock import patch
+  phone=patch.object(p2p_switch,'windows',lambda:False);phone.start();self.addCleanup(phone.stop)      # the PC looks at the VPN before a search: test_search_vpn.py
   hops={'/show/95350/season/1/download':'plugin://plugin.video.elementum/download?uri=x&type=episode',
         '/download':'plugin://plugin.video.elementum/play?uri=x&type=episode&background=true'}
   class Opener:

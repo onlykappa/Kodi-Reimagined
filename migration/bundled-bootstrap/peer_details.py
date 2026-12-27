@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources', 'lib'))
 import choice_sheet
+from reimagined_words import t
 
 
 def rows_from(raw):
@@ -22,7 +23,7 @@ def main():
     raw = xbmcgui.Window(10000).getProperty('IOSTorrent.DetailRows')
     rows = rows_from(raw)
     if rows:
-        choice_sheet.choose({'heading': 'Details', 'sub': 'What the card knows right now', 'rows': rows[:choice_sheet.MAX_ROWS], 'button': 'Close'})
+        choice_sheet.choose({'heading': t('Details'), 'sub': t('What the card knows right now'), 'rows': rows[:choice_sheet.MAX_ROWS], 'button': t('Close')})
 
 
 if __name__ == '__main__':

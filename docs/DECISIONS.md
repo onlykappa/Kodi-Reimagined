@@ -944,3 +944,60 @@ DEC-102 addendum (2026-12-06, owner: "depending on speed we may not need a loade
 ## DEC-106: Peer downloads when signed out are built (2026-12-09)
 
 Supersedes the "later" in DEC-103: with no debrid service signed in, Download starts a peer download through the engine (`peer_download.wanted()`), shown in Library status. Signed-in behaviour is unchanged. Season downloads signed out still use the old route.
+
+## DEC-WIN-001: Separate landscape Home adapter (2026-12-09)
+
+Owner asked to apply the current app UI to Windows, preserving iOS sources. Start
+with an independently generated Windows Home on the existing Fuse skin/backend.
+Reuse the approved palette, Inter fonts, glyphs, capsule/image/texture helpers and
+shared tab/content contracts. Desktop uses a fixed top navigation capsule and a
+scrolling landscape hero/rows canvas; it does not stretch the phone layout. Stage
+only into an outside-checkout skin copy. Explicit metadata fixtures are for rig
+review only. No remaining page adaptation, native Windows visual acceptance,
+merge or release is implied. See docs/WINDOWS-HOME-UI.md.
+
+## DEC-WIN-002: Raw os.replace in shared code moves to file_lock.replace as each file is reached (2026-12-10)
+
+Windows refuses `os.replace` onto a file a reader has open (ISSUE-WIN-1). 76 raw calls remain in 60 shared files. Options: (a) route each through `file_lock.replace`; (b) one Windows-only wrapper installed at start-up by `service.kodi.windows.bootstrap`. Chosen: (a). Kodi runs every plugin invocation and service in its own Python interpreter with its own `os` module, so a patch installed in the service process does not reach page scripts, which are the readers. (a) behaves the same on POSIX (one `os.replace` call), so iOS is unchanged when a file is converted. This is reasoning about Kodi's embedded Python, not yet observed on native Windows. Enforcement: `scripts/windows_replace_baseline.json` and `RawReplaceRatchet` fail if a raw call is added or a converted file is not lowered in the baseline; `RealReader` holds a real open handle during `replace` (meaningful on the Windows runner). Files are converted when their Windows page or worker is exercised, starting with the ones in item 3 and 4 flows. No iOS behaviour is claimed changed.
+
+## DEC-WIN-003: Windows platform capabilities (2026-12-10)
+
+Supported behaviour and explicit limitations, kept in one table (`migration/windows/service.kodi.windows.bootstrap/capabilities.py`, written to the profile as `capabilities.json` at start). Details and evidence: docs/WINDOWS-PORT-AUDIT.md "Capability decisions".
+
+- **Preparation / conversion: unsupported in this version.** The iOS converter is a native C API (`kodi_airplay_prepare` and about 15 more calls with progress, resume, HDR, upscale). A Windows equivalent means choosing an ffmpeg build, verifying its checksum and licence, and re-creating that behaviour. That is a separate piece of work needing the owner's licence and size decision; no converter is bundled and the Windows service runs no preparation worker. Not a claim that unprepared files play or upload correctly on Windows.
+- **AirPlay: unsupported, no built-in replacement.** Kodi for Windows has no AirPlay sender. Screen mirroring through Windows (Win+K, Miracast) works outside the app and is untested.
+- **Notifications with the app closed: unsupported.** In-app notices only. A scheduled-toast component is out of scope for version 1.
+- **Foreground state: supported by adapter.** The shared `app_state` reads UIKit and answers "background" without it, which would stop the episode-watch worker's passes on Windows. `migration/windows/app_state.py` replaces it in the Windows package only. iOS source unchanged.
+- **Browser sign-in: supported** (`os.startfile`, http/https only). **Free space: supported** (OS disk usage). **Paths: limited**: spaces, non-ASCII, UNC-style prefixes and case-insensitive names are tested in the Python adapters; paths over 260 characters are not supported until long-path mode is verified on a real PC.
+
+## DEC-WIN-004: Owner decisions of 2026-12-10 (answers to four open questions)
+
+- **Bundle ffmpeg: yes.** The Windows package may ship an ffmpeg build so preparation/conversion can be supported. This reverses the "unsupported" part of DEC-WIN-003 only once the build is chosen: its source, licence (LGPL build, no GPL/nonfree components) and checksum must be recorded here and the converter must pass its own tests before the capability changes from `unsupported`. Until then DEC-WIN-003 stands.
+- **Notifications while Kodi is closed: yes.** Wanted. Needs a small background component (scheduled toast) that is separate from Kodi; design and installer impact to be written up before building. Capability stays `unsupported` until it exists and is tested.
+- **Strip the red-italic formatting on unreleased titles: no.** Leave the shared title styling as it is.
+- **Merge and release stay with the owner**, separately, as before. Nothing here authorises either.
+
+## DEC-WIN-005: Playing on TV page, round 2 approved (2026-12-13)
+
+- **Owner approved** `docs/design/windows-airplay-now-v2-mockups.html`, boards A to F (relayed by the advisor session). It replaces board 5 of `windows-airplay-mockups.html` for the Now page only; the card (search, choose, PIN, connect, errors) stays as approved.
+- The bar can be dragged and clicked (Kodi's own slider control over a track and a progress fill); time played on the left, "-time left" on the right, both from the TV's position. With no length yet the bar slides and dragging is off (board F).
+- One round pause button drawn from a real circle texture (`pill_128.png` at its own size), plain "10" arrows with a soft round highlight only on focus.
+- Watch on this PC and Stop show their busy face ("Moving to this PC" / "Stopping" with a sliding mini bar) at once, before any call to the TV; Stop closes when the TV confirms or after 3 s; Watch on this PC resumes the PC player at the TV's position while the TV is told to stop in parallel.
+- Keys: Space pause or play, Left and Right 10 s (on the round button; on the bar the slider steps 10 s itself), Esc stops and goes back. The hint line shows them.
+- Implementation: `migration/windows/ui/playontv.py`, `playontv_ui.py`, helper `seek` command. Issue: WIN-142. Not proven on the PC.
+
+## DEC-WIN-006: Windows sports opening card approved (2026-12-14)
+
+- **Owner approved** `docs/design/windows-sports-opening-mockups.html`, boards A to D (relayed by the advisor session): the phone's portrait opening card is replaced on Windows by one centred card 1040 wide on 1920 x 1080, everything inside it, the game page dimmed behind with no team glow; LIVE with its dot; long team names wrap to two lines; "Source 2 of 4" only after a source failed; when every source failed, Look again and Back to the game, both back to the game page.
+- **Owner rule: team logos only, never a circle or a box round them**; a missing logo shows the team's short code as plain text.
+- Implementation: `migration/windows/ui/sportsopening.py` (registered in `scripts/windows_apply_ui.py` after the wide pages). The phone card is unchanged. Issue: WIN-145. Not proven on the PC.
+
+## DEC-HOST-001: Hosted file sources before the peer offer, first site 4KHDHub (owner, 2026-12-24)
+
+- **Owner asked:** press a film with no debrid service signed in, and the app scans free file sites **before** offering P2P. P2P keeps its own upgrades; this is a standalone feature. No accounts, "seamless". If nothing is found, the usual P2P or debrid offer follows unchanged.
+- **Built (first cut, branch `feature/hosted-sources`, cut from `windows-235`, not merged):** `migration/bundled-bootstrap/resources/lib/hosted_sources.py` (search, title match, row walk, gate decode, button page, 1-byte Range check, rest after a challenge page) and a small hook in `own_play.py` (`start_hosted`, `hosted_play`): the scan starts beside the torrent search only when no streaming service is signed in, and a verified file replaces a no-service / no-sources result with a normal play result. Tests: `scripts/test_hosted_sources.py`.
+- **Automatic, no setting (owner, 2026-12-25):** it runs by itself when no streaming service is signed in, before the P2P offer. No Settings switch; the Settings switch added earlier (commit 3411648b) was removed. The P2P switch comes with the P2P update, off by default. For testing only it can be turned off with `KODIIOS_HOSTED=0` (or `off` / `false` / `no`) or a file `hosted_sources.off` in the Kodi profile folder.
+- **Rules kept:** no account, no token, no cookie; a Cloudflare challenge page is **not** worked around (the site rests 15 minutes, nothing is solved); only public https addresses are contacted; no address or token in any log line; no torrent traffic and the Elementum engine is never started by this path; a hosted file that fails to play is **not** turned into a P2P start by itself.
+- **Not used:** 2Peckle, FebBox and PenguPlay (they need a login or a shared token).
+- **Evidence (host and desktop-PC network only, 2026-12-24):** the 4KHDHub chain answered without a challenge page; 10 of 10 test titles (5 films, 5 first episodes) gave a file that answers a 1-byte Range request with 206 in 2 to 10 s, on `workers.dev` and `cloudflarestorage.com` hosts. **Not proven:** real playback or seeking, link lifetime or IP binding, a phone's network, titles outside this list. The owner's iPhone evidence is still needed before any phone claim.
+- **Rights:** the site lists release-group copies with no licence. Same posture as the other providers (`SOURCE-PROVIDER-RIGHTS-REVIEW.md`): the app reads public pages only; the legal call is the owner's. Page shapes and the gate's hiding scheme were read from Sootio (Apache-2.0) and checked live; no code is copied.

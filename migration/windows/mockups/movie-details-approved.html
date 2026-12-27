@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie details page (approved mockup)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Design mockup of a movie details page for a Kodi-based media app, shown for Windows desktop and iPhone. Boards show the right-click or long-press menu, the details page with Play, Download, quality, cast, similar titles and trailers. Dark, artwork-led, Apple TV style. Not the real app.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: three fixed-size boards (two 1920x1080 Windows screens, one 402x874 iPhone screen) scaled to fit, on one quiet dark page.
+   Tokens are the app's own (portrait.py / APPLE-UI-POLICY 4.3): one blue for fills, one for text. */
+:root{
+  --bg:#000; --surface:#1c1c1e; --surface2:#2c2c2e; --fg:#fff; --grey:rgba(235,235,245,.6); --sep:rgba(235,235,245,.2);
+  --blue:#0a84ff; --blue-text:#4fa8ff; --green:#30d158;
+  --page:#0b0b0d; --note:#c7c7cc;
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--fg);font-family:var(--font);margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 56px}
+.wrap{max-width:1500px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1{font-size:28px;line-height:1.2;margin:0;text-wrap:balance;font-weight:700}
+.lede{color:var(--note);font-size:16px;line-height:1.55;max-width:70ch;margin:8px 0 0}
+.tag{display:inline-block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--blue-text);font-weight:600;margin-bottom:8px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bar button{font:inherit;font-size:14px;color:var(--fg);background:var(--surface2);border:0;border-radius:999px;padding:8px 16px;cursor:pointer}
+.bar button[aria-pressed="true"]{background:var(--blue)}
+.bar button:focus-visible{outline:2px solid var(--blue-text);outline-offset:2px}
+section.b{display:flex;flex-direction:column;gap:12px;min-width:0}
+section.b h2{font-size:18px;margin:0;font-weight:600}
+section.b p.cap{margin:0;color:var(--note);font-size:14px;line-height:1.5;max-width:80ch}
+.frame{overflow-x:auto;overflow-y:hidden;border-radius:10px;border:1px solid #2a2a2e;background:#000;min-width:0}
+.board{position:relative;transform-origin:0 0;background:var(--bg);overflow:hidden;font-family:var(--font);color:var(--fg)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.notes div{background:var(--surface);border-radius:14px;padding:16px;min-width:0}
+.notes b{display:block;font-size:15px;margin-bottom:6px}
+.notes span{color:var(--note);font-size:14px;line-height:1.5}
+
+/* ---- shared board pieces (units are board pixels) ---- */
+.abs{position:absolute}
+.art{background:
+  radial-gradient(520px 360px at 72% 30%,rgba(255,176,96,.55),transparent 70%),
+  radial-gradient(900px 500px at 40% 80%,rgba(10,132,255,.35),transparent 70%),
+  linear-gradient(180deg,#14263a 0%,#24405c 38%,#c47a4a 62%,#0e1722 63%,#070b12 100%)}
+.art i{position:absolute;display:block}
+.pos{border-radius:16px;overflow:hidden;color:#fff}
+.pos b{position:absolute;left:14px;right:14px;bottom:14px;font-size:22px;line-height:1.15;font-weight:700;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.p1{background:linear-gradient(160deg,#274b6d,#0d1b2a)} .p2{background:linear-gradient(160deg,#6b2f45,#1d0e17)}
+.p3{background:linear-gradient(160deg,#35604b,#0c1a13)} .p4{background:linear-gradient(160deg,#7a5a2a,#1c1407)}
+.p5{background:linear-gradient(160deg,#4b3a7a,#120d22)} .p6{background:linear-gradient(160deg,#2f6a73,#0a1a1d)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;background:var(--surface2);color:var(--fg);font-weight:600;white-space:nowrap}
+.cap-btn{display:flex;align-items:center;justify-content:center;gap:12px;border-radius:999px;font-weight:600;white-space:nowrap}
+.primary{background:#fff;color:#000}
+.glass{background:rgba(120,120,128,.36);color:#fff}
+.circ{display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(120,120,128,.36)}
+.ico{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fill{fill:currentColor;stroke:none}
+.menu{background:var(--surface2);border-radius:28px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.menu .it{display:flex;align-items:center;justify-content:space-between;color:#fff;font-weight:500;border-top:1px solid var(--sep)}
+.menu .it:first-child{border-top:0}
+.menu .it.on{background:rgba(10,132,255,.9)}
+.person{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+.gr{color:var(--grey)}
+</style>
+
+</head><body>
+<div class="wrap">
+  <header>
+    <span class="tag">Mockup, not the app</span>
+    <h1>Movie details page</h1>
+    <p class="lede"><b>Status: boards 1 to 3 (Windows) approved by the owner on 2026-12-11. Boards 4 and 5 (iPhone) are revised and wait for the owner's OK; the iPhone page is built last, with the shared files, after both versions are rig-tested.</b> Opened from <b>Details</b> in the right-click menu (Windows) or long-press menu (iPhone). A normal click on a movie goes straight to stream or download. TV shows keep their own page with episodes. Artwork, names and sizes are invented samples.</p>
+  </header>
+
+  <div class="bar" role="group" aria-label="Board size">
+    <span style="color:var(--note);font-size:14px">Size</span>
+    <button id="fit" aria-pressed="true">Fit to width</button>
+    <button id="big" aria-pressed="false">Readable</button>
+  </div>
+
+  <!-- ===== Board 1: Windows, right-click menu ===== -->
+  <section class="b">
+    <h2>1. Windows: right-click a poster <span class="chip" style="font-size:12px;height:22px;padding:0 10px;background:rgba(48,209,88,.2);color:var(--green);vertical-align:middle;margin-left:8px">Approved</span></h2>
+    <p class="cap">The same menu as the phone's long-press. Right-click, a long press and the C key all open it. Details is the new page.</p>
+    <div class="frame" data-w="1920" data-h="1080"><div class="board" style="width:1920px;height:1080px">
+      <div class="abs art" style="left:0;top:0;width:1920px;height:440px;filter:brightness(.45)"><i style="left:1200px;top:170px;width:22px;height:200px;background:#10161e"></i></div>
+      <div class="abs" style="left:72px;top:25px;font-size:34px;font-weight:700;opacity:.5">Home</div>
+      <div class="abs" style="left:72px;top:470px;font-size:34px;font-weight:700;opacity:.5">Netflix Original Movies <span class="gr">›</span></div>
+      <div class="abs pos p1" style="left:72px;top:544px;width:232px;height:348px;opacity:.5"><b>Paper Kingdoms</b></div>
+      <div class="abs pos p2" style="left:320px;top:544px;width:232px;height:348px;opacity:.5"><b>The Long Tide</b></div>
+      <div class="abs pos p3" style="left:568px;top:544px;width:232px;height:348px;opacity:.5"><b>Glass Orchard</b></div>
+      <div class="abs pos p4" style="left:816px;top:544px;width:232px;height:348px;opacity:.5"><b>Signal Fires</b></div>
+      <div class="abs pos p5" style="left:1064px;top:544px;width:232px;height:348px;opacity:.5"><b>Northbound</b></div>
+      <div class="abs pos p6" style="left:1312px;top:544px;width:232px;height:348px;opacity:.5"><b>Salt Road</b></div>
+      <div class="abs pos p1" style="left:1560px;top:544px;width:232px;height:348px;outline:4px solid #fff;outline-offset:3px;z-index:2"><b>Midnight Harbour</b></div>
+      <div class="abs" style="left:0;top:0;width:1920px;height:1080px;background:rgba(0,0,0,.35);z-index:3"></div>
+      <div class="abs menu" style="left:1090px;top:300px;width:520px;z-index:4">
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Select player</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="9"/><path class="fill" d="M10 8l6 4-6 4z"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Choose default player</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="9"/><path class="fill" d="M10 8l6 4-6 4z"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Add to library</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Play</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="9"/><path class="fill" d="M10 8l6 4-6 4z"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Play next</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico fill"><path d="M4 6l8 6-8 6zM12 6l8 6-8 6z"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Queue item</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/></svg></div>
+        <div class="it on" style="height:64px;padding:0 28px;font-size:24px"><span>Details</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Mark as watched</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Add to favourites</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico fill"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Download</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="9"/><path d="M12 7v8M8.5 12l3.5 3.5 3.5-3.5"/></svg></div>
+        <div class="it" style="height:64px;padding:0 28px;font-size:24px"><span>Choose source</span><svg width="28" height="28" viewBox="0 0 24 24" class="ico"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></div>
+      </div>
+      <svg class="abs" style="left:1672px;top:660px;z-index:5" width="34" height="34" viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z" fill="#fff" stroke="#000" stroke-width="1.2"/></svg>
+      <div class="abs" style="left:520px;top:300px;z-index:4;font-size:24px;color:#fff;background:rgba(10,132,255,.9);border-radius:14px;padding:14px 20px;width:520px;line-height:1.4">Details opens the page on the next board.</div>
+    </div></div>
+  </section>
+
+  <!-- ===== Board 2: Windows details, top ===== -->
+  <section class="b">
+    <h2>2. Windows: details page <span class="chip" style="font-size:12px;height:22px;padding:0 10px;background:rgba(48,209,88,.2);color:var(--green);vertical-align:middle;margin-left:8px">Approved</span></h2>
+    <p class="cap">Artwork leads. One primary action (Play), Download beside it, quality chips above, and the quick actions from the menu as round buttons. Everything below scrolls.</p>
+    <div class="frame" data-w="1920" data-h="1080"><div class="board" style="width:1920px;height:1080px">
+      <div class="abs art" style="left:520px;top:0;width:1400px;height:1080px"><i style="left:900px;top:430px;width:26px;height:330px;background:#10161e"></i><i style="left:880px;top:410px;width:66px;height:40px;background:#ffe2a8;border-radius:6px;box-shadow:0 0 90px 40px rgba(255,200,120,.6)"></i></div>
+      <div class="abs" style="left:0;top:0;width:1300px;height:1080px;background:linear-gradient(90deg,#000 0%,#000 36%,rgba(0,0,0,.78) 62%,transparent 100%)"></div>
+      <div class="abs" style="left:0;top:620px;width:1920px;height:460px;background:linear-gradient(180deg,transparent,#000 78%)"></div>
+      <div class="abs circ" style="left:72px;top:26px;width:72px;height:72px"><svg width="30" height="30" viewBox="0 0 24 24" class="ico" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+
+      <div class="abs" style="left:72px;top:150px;width:900px;font-size:72px;line-height:1.05;font-weight:700;letter-spacing:-.02em">Midnight Harbour</div>
+      <div class="abs" style="left:72px;top:246px;width:900px;font-size:26px;color:var(--grey);line-height:1.3"><span style="color:var(--blue-text)">★ 7.4</span> &nbsp;·&nbsp; 2025 &nbsp;·&nbsp; Thriller / Drama &nbsp;·&nbsp; 1 h 58 min &nbsp;·&nbsp; 15</div>
+      <div class="abs" style="left:72px;top:300px;display:flex;gap:12px">
+        <span class="chip" style="height:44px;padding:0 20px;font-size:22px">4K HDR</span>
+        <span class="chip" style="height:44px;padding:0 20px;font-size:22px">1080p</span>
+        <span class="chip" style="height:44px;padding:0 20px;font-size:22px">720p</span>
+        <span class="chip" style="height:44px;padding:0 20px;font-size:22px;background:transparent;color:var(--grey);box-shadow:inset 0 0 0 1px var(--sep)">Choose quality when you play</span>
+      </div>
+      <div class="abs" style="left:72px;top:372px;display:flex;gap:16px;align-items:center">
+        <div class="cap-btn primary" style="width:240px;height:72px;font-size:26px"><svg width="26" height="26" viewBox="0 0 24 24" class="ico fill"><path d="M7 4l13 8-13 8z"/></svg>Play</div>
+        <div class="cap-btn glass" style="width:260px;height:72px;font-size:26px"><svg width="26" height="26" viewBox="0 0 24 24" class="ico" stroke-width="2.4"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download</div>
+        <div class="circ" style="width:72px;height:72px"><svg width="30" height="30" viewBox="0 0 24 24" class="ico" stroke-width="2.2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <div class="circ" style="width:72px;height:72px"><svg width="30" height="30" viewBox="0 0 24 24" class="ico" stroke-width="2.2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div>
+        <div class="circ" style="width:72px;height:72px"><svg width="30" height="30" viewBox="0 0 24 24" class="ico" stroke-width="3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></div>
+      </div>
+      <div class="abs" style="left:72px;top:480px;width:880px;font-size:26px;line-height:1.55;color:var(--grey)">A night pilot returns to the small port town she left a decade ago, just as every light along the coast goes dark. With the harbour closing in and a storm on the way, she has until dawn to bring one last ship home.</div>
+      <div class="abs" style="left:72px;top:660px;width:880px;display:grid;grid-template-columns:200px 1fr;row-gap:14px;font-size:24px;line-height:1.35">
+        <span class="gr" style="font-size:22px">Director</span><span>Mara Ellison</span>
+        <span class="gr" style="font-size:22px">Writers</span><span>Tomas Reyes, Ines Okafor</span>
+        <span class="gr" style="font-size:22px">Studio</span><span>Lantern Row Pictures</span>
+        <span class="gr" style="font-size:22px">Languages</span><span>English. Subtitles: English, Spanish</span>
+        <span class="gr" style="font-size:22px">Released</span><span>14 March 2025</span>
+      </div>
+      <div class="abs pos p1" style="left:1380px;top:150px;width:392px;height:588px;box-shadow:0 30px 80px rgba(0,0,0,.7)"><b style="font-size:38px;left:28px;right:28px;bottom:28px">Midnight Harbour</b></div>
+
+      <div class="abs" style="left:72px;top:908px;font-size:34px;font-weight:700">Starring</div>
+      <div class="abs" style="left:72px;top:970px;display:flex;gap:40px">
+        <div class="person" style="width:120px;height:120px;background:#3a4a63;font-size:40px">NA</div>
+        <div class="person" style="width:120px;height:120px;background:#5d3b4d;font-size:40px">JB</div>
+        <div class="person" style="width:120px;height:120px;background:#3b5d4d;font-size:40px">ET</div>
+        <div class="person" style="width:120px;height:120px;background:#5d5a3b;font-size:40px">RK</div>
+        <div class="person" style="width:120px;height:120px;background:#4b3b5d;font-size:40px">LM</div>
+      </div>
+      <div class="abs gr" style="left:1380px;top:770px;width:420px;font-size:22px;line-height:1.4">Scroll down for cast, more like this, videos and trailers.</div>
+    </div></div>
+  </section>
+
+  <!-- ===== Board 3: Windows details, scrolled ===== -->
+  <section class="b">
+    <h2>3. Windows: the same page, scrolled <span class="chip" style="font-size:12px;height:22px;padding:0 10px;background:rgba(48,209,88,.2);color:var(--green);vertical-align:middle;margin-left:8px">Approved</span></h2>
+    <p class="cap">Rows use the same posters and cards as Home. Select a similar title and the movie goes straight to stream or download.</p>
+    <div class="frame" data-w="1920" data-h="1080"><div class="board" style="width:1920px;height:1080px">
+      <div class="abs art" style="left:520px;top:0;width:1400px;height:120px;filter:brightness(.4)"></div>
+      <div class="abs" style="left:0;top:0;width:1920px;height:130px;background:linear-gradient(180deg,rgba(0,0,0,.4),#000)"></div>
+      <div class="abs" style="left:72px;top:40px;font-size:34px;font-weight:700">Starring</div>
+      <div class="abs" style="left:72px;top:108px;display:flex;gap:36px">
+        <div style="width:210px"><div class="person" style="width:210px;height:210px;background:#3a4a63;font-size:64px">NA</div><div style="font-size:24px;font-weight:600;margin-top:14px">Nadia Arslan</div><div class="gr" style="font-size:22px;margin-top:4px">Captain Wren Hale</div></div>
+        <div style="width:210px"><div class="person" style="width:210px;height:210px;background:#5d3b4d;font-size:64px">JB</div><div style="font-size:24px;font-weight:600;margin-top:14px">Jonah Birch</div><div class="gr" style="font-size:22px;margin-top:4px">Harbourmaster</div></div>
+        <div style="width:210px"><div class="person" style="width:210px;height:210px;background:#3b5d4d;font-size:64px">ET</div><div style="font-size:24px;font-weight:600;margin-top:14px">Elif Tanaka</div><div class="gr" style="font-size:22px;margin-top:4px">Ines</div></div>
+        <div style="width:210px"><div class="person" style="width:210px;height:210px;background:#5d5a3b;font-size:64px">RK</div><div style="font-size:24px;font-weight:600;margin-top:14px">Rafael Kim</div><div class="gr" style="font-size:22px;margin-top:4px">Deckhand</div></div>
+        <div style="width:210px"><div class="person" style="width:210px;height:210px;background:#4b3b5d;font-size:64px">LM</div><div style="font-size:24px;font-weight:600;margin-top:14px">Lucia Moreau</div><div class="gr" style="font-size:22px;margin-top:4px">Dispatcher</div></div>
+      </div>
+      <div class="abs" style="left:72px;top:420px;font-size:34px;font-weight:700">More like this</div>
+      <div class="abs pos p2" style="left:72px;top:488px;width:232px;height:348px"><b>The Long Tide</b></div>
+      <div class="abs pos p3" style="left:320px;top:488px;width:232px;height:348px"><b>Glass Orchard</b></div>
+      <div class="abs pos p4" style="left:568px;top:488px;width:232px;height:348px"><b>Signal Fires</b></div>
+      <div class="abs pos p5" style="left:816px;top:488px;width:232px;height:348px"><b>Northbound</b></div>
+      <div class="abs pos p6" style="left:1064px;top:488px;width:232px;height:348px"><b>Salt Road</b></div>
+      <div class="abs pos p1" style="left:1312px;top:488px;width:232px;height:348px"><b>Paper Kingdoms</b></div>
+      <div class="abs" style="left:72px;top:880px;font-size:34px;font-weight:700">Videos &amp; Trailers</div>
+      <div class="abs pos p5" style="left:72px;top:944px;width:344px;height:136px;border-radius:16px 16px 0 0"><b style="font-size:22px">Official trailer</b></div>
+      <div class="abs pos p2" style="left:432px;top:944px;width:344px;height:136px;border-radius:16px 16px 0 0"><b style="font-size:22px">Behind the lighthouse</b></div>
+      <div class="abs pos p3" style="left:792px;top:944px;width:344px;height:136px;border-radius:16px 16px 0 0"><b style="font-size:22px">Teaser</b></div>
+    </div></div>
+  </section>
+
+  <!-- ===== Boards 4 and 5: iPhone ===== -->
+  <section class="b">
+    <h2>4 and 5. iPhone: the same page, top and scrolled</h2>
+    <p class="cap">Opened from Details in the long-press menu. Same order and the same actions as Windows. Left: the top of the page. Right: after scrolling, with the cast, more like this, and videos and trailers. Each fits a 402 by 874 point screen with the tab bar.</p>
+    <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
+    <div class="frame" data-w="402" data-h="874" data-phone="1"><div class="board" style="width:402px;height:874px">
+      <div class="abs art" style="left:0;top:0;width:402px;height:340px"><i style="left:268px;top:140px;width:12px;height:130px;background:#10161e"></i><i style="left:258px;top:130px;width:32px;height:20px;background:#ffe2a8;border-radius:4px;box-shadow:0 0 50px 24px rgba(255,200,120,.55)"></i></div>
+      <div class="abs" style="left:0;top:150px;width:402px;height:200px;background:linear-gradient(180deg,transparent,#000 85%)"></div>
+      <div class="abs" style="left:0;top:0;width:402px;height:54px;font-size:15px;font-weight:600;padding:18px 28px 0;z-index:5">9:41</div>
+      <div class="abs circ" style="left:16px;top:58px;width:40px;height:40px"><svg width="18" height="18" viewBox="0 0 24 24" class="ico" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+      <div class="abs" style="left:16px;top:262px;width:370px;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.02em">Midnight Harbour</div>
+      <div class="abs gr" style="left:16px;top:310px;width:370px;font-size:14px;line-height:1.4"><span style="color:var(--blue-text)">★ 7.4</span> · 2025 · Thriller / Drama · 1 h 58 min · 15</div>
+      <div class="abs" style="left:16px;top:338px;display:flex;gap:8px"><span class="chip" style="height:26px;padding:0 12px;font-size:13px">4K HDR</span><span class="chip" style="height:26px;padding:0 12px;font-size:13px">1080p</span><span class="chip" style="height:26px;padding:0 12px;font-size:13px">720p</span></div>
+      <div class="abs" style="left:16px;top:380px;width:370px;display:flex;gap:10px">
+        <div class="cap-btn primary" style="flex:1;height:48px;font-size:17px"><svg width="16" height="16" viewBox="0 0 24 24" class="ico fill"><path d="M7 4l13 8-13 8z"/></svg>Play</div>
+        <div class="cap-btn glass" style="flex:1;height:48px;font-size:17px"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" stroke-width="2.6"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download</div>
+      </div>
+      <div class="abs" style="left:16px;top:446px;width:370px;display:grid;grid-template-columns:repeat(4,1fr);text-align:center;font-size:12px;color:var(--grey)">
+        <div><div class="circ" style="width:44px;height:44px;margin:0 auto 6px"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" stroke-width="2.2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>Watched</div>
+        <div><div class="circ" style="width:44px;height:44px;margin:0 auto 6px"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" stroke-width="2.2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></div>Favourite</div>
+        <div><div class="circ" style="width:44px;height:44px;margin:0 auto 6px"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" stroke-width="3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></div>Source</div>
+      </div>
+      <div class="abs gr" style="left:16px;top:524px;width:370px;font-size:15px;line-height:1.5">A night pilot returns to the small port town she left a decade ago, just as every light along the coast goes dark. With the harbour closing in and a storm on the way, she has until dawn to bring one last ship home.</div>
+      <div class="abs" style="left:16px;top:640px;width:370px;display:grid;grid-template-columns:86px 1fr;row-gap:8px;font-size:14px;line-height:1.35">
+        <span class="gr" style="font-size:13px">Director</span><span>Mara Ellison</span>
+        <span class="gr" style="font-size:13px">Writers</span><span>Tomas Reyes, Ines Okafor</span>
+        <span class="gr" style="font-size:13px">Studio</span><span>Lantern Row Pictures</span>
+        <span class="gr" style="font-size:13px">Languages</span><span>English. Subtitles: English, Spanish</span>
+        <span class="gr" style="font-size:13px">Released</span><span>14 March 2025</span>
+      </div>
+      <div class="abs" style="left:0;top:791px;width:402px;height:83px;background:rgba(28,28,30,.94);border-top:1px solid var(--sep);display:flex;justify-content:space-around;padding-top:12px;font-size:11px;color:var(--grey);z-index:6"><span>Home</span><span style="color:var(--blue-text)">Movies</span><span>TV</span><span>Library</span><span>Search</span></div>
+    </div></div>
+
+    <div class="frame" data-w="402" data-h="874" data-phone="1"><div class="board" style="width:402px;height:874px">
+      <div class="abs" style="left:0;top:0;width:402px;height:100px;background:rgba(18,18,20,.96);border-bottom:1px solid var(--sep);z-index:4"></div>
+      <div class="abs" style="left:0;top:0;width:402px;height:54px;font-size:15px;font-weight:600;padding:18px 28px 0;z-index:5">9:41</div>
+      <div class="abs circ" style="left:16px;top:58px;width:40px;height:40px;z-index:5"><svg width="18" height="18" viewBox="0 0 24 24" class="ico" stroke-width="2.6"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+      <div class="abs" style="left:70px;top:66px;width:262px;font-size:17px;font-weight:600;text-align:center;z-index:5">Midnight Harbour</div>
+      <div class="abs" style="left:16px;top:116px;font-size:20px;font-weight:700">Starring</div>
+      <div class="abs" style="left:16px;top:152px;display:flex;gap:10px;width:370px;overflow:hidden"><div style="width:72px;text-align:center"><div class="person" style="width:64px;height:64px;margin:0 auto;background:#3a4a63;font-size:20px">NA</div><div style="font-size:12px;margin-top:6px;line-height:1.25;font-weight:600">Nadia Arslan</div><div class="gr" style="font-size:11px;line-height:1.25">Wren Hale</div></div><div style="width:72px;text-align:center"><div class="person" style="width:64px;height:64px;margin:0 auto;background:#5d3b4d;font-size:20px">JB</div><div style="font-size:12px;margin-top:6px;line-height:1.25;font-weight:600">Jonah Birch</div><div class="gr" style="font-size:11px;line-height:1.25">Harbourmaster</div></div><div style="width:72px;text-align:center"><div class="person" style="width:64px;height:64px;margin:0 auto;background:#3b5d4d;font-size:20px">ET</div><div style="font-size:12px;margin-top:6px;line-height:1.25;font-weight:600">Elif Tanaka</div><div class="gr" style="font-size:11px;line-height:1.25">Ines</div></div><div style="width:72px;text-align:center"><div class="person" style="width:64px;height:64px;margin:0 auto;background:#5d5a3b;font-size:20px">RK</div><div style="font-size:12px;margin-top:6px;line-height:1.25;font-weight:600">Rafael Kim</div><div class="gr" style="font-size:11px;line-height:1.25">Deckhand</div></div><div style="width:72px;text-align:center"><div class="person" style="width:64px;height:64px;margin:0 auto;background:#4b3b5d;font-size:20px">LM</div><div style="font-size:12px;margin-top:6px;line-height:1.25;font-weight:600">Lucia Moreau</div><div class="gr" style="font-size:11px;line-height:1.25">Dispatcher</div></div></div>
+      <div class="abs" style="left:16px;top:276px;font-size:20px;font-weight:700">More like this</div>
+      <div class="abs" style="left:16px;top:314px;width:386px;height:177px;overflow:hidden"><div class="abs pos p2" style="left:0px;top:0;width:118px;height:177px;border-radius:12px"><b style="font-size:13px;left:10px;right:10px;bottom:10px">The Long Tide</b></div><div class="abs pos p3" style="left:128px;top:0;width:118px;height:177px;border-radius:12px"><b style="font-size:13px;left:10px;right:10px;bottom:10px">Glass Orchard</b></div><div class="abs pos p4" style="left:256px;top:0;width:118px;height:177px;border-radius:12px"><b style="font-size:13px;left:10px;right:10px;bottom:10px">Signal Fires</b></div><div class="abs pos p5" style="left:384px;top:0;width:118px;height:177px;border-radius:12px"><b style="font-size:13px;left:10px;right:10px;bottom:10px">Northbound</b></div></div>
+      <div class="abs" style="left:16px;top:522px;font-size:20px;font-weight:700">Videos &amp; Trailers</div>
+      <div class="abs" style="left:16px;top:560px;width:386px;height:110px;overflow:hidden"><div class="abs pos p5" style="left:0px;top:0;width:196px;height:110px;border-radius:12px"><b style="font-size:13px;left:10px;right:10px;bottom:10px">Official trailer</b></div><div class="abs pos p2" style="left:206px;top:0;width:196px;height:110px;border-radius:12px"><b style="font-size:13px;left:10px;right:10px;bottom:10px">Behind the lighthouse</b></div><div class="abs pos p3" style="left:412px;top:0;width:196px;height:110px;border-radius:12px"><b style="font-size:13px;left:10px;right:10px;bottom:10px">Teaser</b></div></div>
+      <div class="abs gr" style="left:16px;top:700px;width:370px;font-size:13px;line-height:1.5">Rows scroll sideways. Choosing a similar movie plays or downloads it straight away; a trailer plays in the player.</div>
+      <div class="abs" style="left:0;top:791px;width:402px;height:83px;background:rgba(28,28,30,.94);border-top:1px solid var(--sep);display:flex;justify-content:space-around;padding-top:12px;font-size:11px;color:var(--grey);z-index:6"><span>Home</span><span style="color:var(--blue-text)">Movies</span><span>TV</span><span>Library</span><span>Search</span></div>
+    </div></div>
+    </div>
+  </section>
+
+  <section class="notes" aria-label="Decisions">
+    <div><b>Click behaviour</b><span>Movie: stream or download straight away. Show: this kind of page with episodes. Details in the menu: the page above.</span></div>
+    <div><b>Right-click = long-press</b><span>Same menu on both. Windows also opens it with the C key.</span></div>
+    <div><b>Sample data</b><span>Quality chips, cast and sizes here are invented. The real page fills them from what the title offers.</span></div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var frames=[].slice.call(document.querySelectorAll('.frame'));
+  var mode=null;
+  function layout(){
+    var avail=document.querySelector('.wrap').clientWidth;
+    if(mode===null) mode=avail<700?'big':'fit';
+    frames.forEach(function(f){
+      var b=f.firstElementChild, w=+f.dataset.w, h=+f.dataset.h, phone=f.dataset.phone;
+      var s=Math.min(1,avail/w);
+      if(mode==='big'&&!phone) s=Math.min(1,Math.max(s,0.5));
+      if(phone) s=Math.min(1,Math.max(avail/w,1));
+      b.style.transform='scale('+s+')';
+      f.style.height=Math.round(h*s)+'px';
+      f.firstElementChild.style.marginRight=(-(w-w*s))+'px';
+      f.style.maxWidth=phone?Math.round(w*s)+'px':'none';
+    });
+    document.getElementById('fit').setAttribute('aria-pressed',mode==='fit');
+    document.getElementById('big').setAttribute('aria-pressed',mode==='big');
+  }
+  document.getElementById('fit').onclick=function(){mode='fit';layout()};
+  document.getElementById('big').onclick=function(){mode='big';layout()};
+  window.addEventListener('resize',layout);
+  layout();
+})();
+</script>
+</body></html>

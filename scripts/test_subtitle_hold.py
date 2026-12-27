@@ -1,6 +1,7 @@
 """Subtitles drawer (owner, 2026-11-16; docs/design/subtitles-manage-mockups.html): hold a track to find another or remove it.
 
 Rows and wording come from track_menu; the flows run the real tracks.py controller against a fake Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import os
 import sys
@@ -368,7 +369,7 @@ class Flows(unittest.TestCase):
             with patch('subtitle_sources.find', return_value=[]):
                 menu.onClick(tracks.HOLD_FIND)
                 for _ in range(100):
-                    if menu.props.get('cta_state') == 'none':
+                    if menu.props.get('cta_state') == 'none' and menu.lang == 'en':      # the words are put up first, then the language goes back
                         break
                     time.sleep(0.02)
             self.assertEqual(menu.props['cta_state'], 'none')

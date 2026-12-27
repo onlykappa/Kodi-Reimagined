@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 
 import episode_watch as watch
+from reimagined_words import day_month, t, tmdb as words_tmdb
 
 TMDB = 'https://api.themoviedb.org/3'
 TTL = 6 * 3600
@@ -78,22 +79,22 @@ def waiting(details, today=None):
 
 def waiting_label(wait):
     """The line under Download on the show page."""
-    return 'Season %s announced \u00b7 Date to be announced' % wait['season']
+    return t('Season %s announced \u00b7 Date to be announced') % wait['season']
 
 
 def waiting_texts(wait):
     """(title, body) of the sheet's card."""
     if wait.get('idle'):
-        return ('Waiting for a new season', 'TMDb has no new season or episode for this show yet. Alert me tells you when one appears.')
-    return ('Season %s is announced' % wait['season'],
-            'No episodes or release date are out yet. We check again every day and tell you the moment one appears.')
+        return (t('Waiting for a new season'), t('TMDb has no new season or episode for this show yet. Alert me tells you when one appears.'))
+    return (t('Season %s is announced') % wait['season'],
+            t('No episodes or release date are out yet. We check again every day and tell you the moment one appears.'))
 
 
 def label(info):
     """'Next: Season 5 · Episode 1 · Fri 21 Nov'."""
     day = _day(info.get('date'))
-    when = ' · %s' % day.strftime('%a %d %b').replace(' 0', ' ') if day else ''
-    return 'Next: Season %s · Episode %s%s' % (info['season'], info['episode'], when)
+    when = ' · %s %s' % (t(day.strftime('%a')), day_month(day)) if day else ''
+    return t('Next: Season %s · Episode %s%s') % (info['season'], info['episode'], when)
 
 
 def ahead(details, fetch_season, today=None, limit=MAX_AHEAD):
@@ -178,9 +179,9 @@ def out_rows(episodes, today=None):
         if not day:
             continue
         n = (today - day).days
-        when = 'Out today' if n <= 0 else 'Out yesterday' if n == 1 else 'Out %d days ago' % n
+        when = t('Out today') if n <= 0 else t('Out yesterday') if n == 1 else t('Out %d days ago') % n
         run = ' \u00b7 %dm' % e['runtime'] if e.get('runtime') else ''
-        rows.append({'title': 'Season %s \u00b7 Episode %s' % (e['season'], e['episode']), 'sub': when + run, 'season': str(e['season']), 'episode': str(e['episode']), 'key': out_key(e)})
+        rows.append({'title': t('Season %s \u00b7 Episode %s') % (e['season'], e['episode']), 'sub': when + run, 'season': str(e['season']), 'episode': str(e['episode']), 'key': out_key(e)})
     return rows
 
 
@@ -220,7 +221,7 @@ def in_days(day, today=None):
     """'today', 'tomorrow', 'in 6 days' for the sheet's chip."""
     today = today or datetime.date.today()
     n = (day - today).days
-    return 'today' if n <= 0 else 'tomorrow' if n == 1 else 'in %d days' % n
+    return t('today') if n <= 0 else t('tomorrow') if n == 1 else t('in %d days') % n
 
 
 def sheet_rows(episodes, today=None):
@@ -233,10 +234,10 @@ def sheet_rows(episodes, today=None):
             continue
         name = (e.get('name') or '').strip()
         generic = not name or name.lower().startswith('episode ')
-        title, sub = 'Season %s \u00b7 Episode %s' % (e['season'], e['episode']), day.strftime('%A') + ('' if generic else ' \u00b7 ' + name)
+        title, sub = t('Season %s \u00b7 Episode %s') % (e['season'], e['episode']), t(day.strftime('%A')) + ('' if generic else ' \u00b7 ' + name)
         if e.get('premiere'):   # a season with a date and no episode list yet (mockup state 3)
-            title, sub = 'Season %s premieres' % e['season'], 'Episode list not out yet'
-        out.append({'day': '%02d' % day.day, 'month': day.strftime('%b').upper(), 'title': title,
+            title, sub = t('Season %s premieres') % e['season'], t('Episode list not out yet')
+        out.append({'day': '%02d' % day.day, 'month': t(day.strftime('%b'), 'month').upper(), 'title': title,
                     'sub': sub, 'chip': in_days(day, today), 'soon': 'true' if (day - today).days <= 7 else ''})
     return out
 
@@ -250,8 +251,8 @@ def rows(state):
     """Rows for the choice sheet: tap a row to flip its switch."""
     def row(label_, detail, on):
         return {'label': label_, 'detail': detail, 'switch': bool(on)}   # G3: a real switch, no On/Off tag
-    return [row('Alert me', 'A notification when a new episode comes out', state['alert']),
-            row('Add to downloads automatically', 'Searches and downloads each one when it airs', state['auto'])]
+    return [row(t('Alert me'), t('A notification when a new episode comes out'), state['alert']),
+            row(t('Add to downloads automatically'), t('Searches and downloads each one when it airs'), state['auto'])]
 
 
 EPISODE_HOUR = 9   # an air date has no time of day: the phone's notification comes at 9:00 that morning
@@ -277,7 +278,7 @@ def schedule_alerts(tmdb, title, episodes, on, notifier=None, today=None):
             when = notifier.morning(day, EPISODE_HOUR)
             if day == today and when <= time.time():
                 continue   # today's morning has passed: the in-app alert covers it
-            count += 1 if notifier.send(title or 'New episode', 'Season %s \u00b7 Episode %s is out today.' % (e['season'], e['episode']), when, ident) else 0
+            count += 1 if notifier.send(title or t('New episode'), t('Season %s \u00b7 Episode %s is out today.') % (e['season'], e['episode']), when, ident) else 0
         else:
             notifier.cancel(ident)
     return count
@@ -295,10 +296,15 @@ def alert_text(show, episode):
     """(title, text) of the notification for an episode that came out."""
     if episode.get('dated'):   # a season that was announced with nothing dated now has a date
         day = _day(episode.get('air_date'))
-        return show.get('title') or 'New season', 'Season %s has a date: %s.' % (episode.get('season_number'), day.strftime('%a %d %b').replace(' 0', ' ') if day else 'to be announced')
+        return show.get('title') or t('New season'), t('Season %s has a date: %s.') % (episode.get('season_number'), t(day.strftime('%a')) + ' ' + day_month(day) if day else t('to be announced'))
     name = (episode.get('name') or '').strip()
-    where = 'Season %s · Episode %s' % (episode.get('season_number'), episode.get('episode_number'))
-    return show.get('title') or 'New episode', '%s%s is out now.' % (where, ' (%s)' % name if name and not name.lower().startswith('episode ') else '')
+    where = t('Season %s · Episode %s') % (episode.get('season_number'), episode.get('episode_number'))
+    return show.get('title') or t('New episode'), t('%s%s is out now.') % (where, ' (%s)' % name if name and not name.lower().startswith('episode ') else '')
+
+
+def _read(url):
+    with urllib.request.urlopen(url, timeout=8) as response:
+        return response.read(2 * 1024 * 1024)
 
 
 class Lookup:
@@ -311,8 +317,7 @@ class Lookup:
 
     def _fetch(self, tmdb):
         url = '%s/tv/%s?%s' % (TMDB, tmdb, urllib.parse.urlencode({'api_key': self.key}))
-        with urllib.request.urlopen(url, timeout=8) as response:
-            return json.loads(response.read(2 * 1024 * 1024))
+        return words_tmdb(_read, url)
 
     def upcoming(self, tmdb, today=None):
         tmdb = str(tmdb)
@@ -363,8 +368,7 @@ class Lookup:
 
     def _fetch_season(self, tmdb, number):
         url = '%s/tv/%s/season/%s?%s' % (TMDB, tmdb, number, urllib.parse.urlencode({'api_key': self.key}))
-        with urllib.request.urlopen(url, timeout=8) as response:
-            return json.loads(response.read(2 * 1024 * 1024))
+        return words_tmdb(_read, url)
 
 
 def bell_service(monitor, profile, window, getinfo, key_source, log=lambda *a, **k: None):

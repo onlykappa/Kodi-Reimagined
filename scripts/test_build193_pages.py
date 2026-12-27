@@ -2,8 +2,10 @@
 
 Structural evidence only; these checks do not establish Kodi or device appearance.
 """
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import copy
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -92,7 +94,8 @@ class XML(unittest.TestCase):
         source=subprocess.check_output(['git','show','ecfbecc:migration/bundled-bootstrap/resources/lib/library_tools_page.py'],cwd=ROOT,text=True)
         a=source[source.index('def airplay_sheet'):source.index('def arrow')]
         now=(BOOT/'resources/lib/library_tools_page.py').read_text()
-        self.assertEqual(a,now[now.index('def airplay_sheet'):now.index('def arrow')])
+        b=re.sub(r"\bt\(('[^']*')\)",r'\1',now[now.index('def airplay_sheet'):now.index('def arrow')])      # the words are now translated; nothing else may change
+        self.assertEqual(a,b)
 
 
 class Bell(unittest.TestCase):
@@ -184,9 +187,9 @@ class StateAndActions(unittest.TestCase):
         j=dict(m['jobs'][0],kind='upload',title='Copy A')
         m['jobs']=[j,dict(j,title='Copy B')]
         props,_,kind,keys=transfers.page_state({},1000,'up.2',[],m)
-        self.assertEqual(keys,['up','up.2'])
+        self.assertEqual(keys,['up'])   # Version 1.1: the rows under the top card are the other jobs; the one shown is the top card
         self.assertEqual(kind,'up.2');self.assertEqual(props['title'],'Copy B')
-        self.assertTrue(props['other.1.label']);self.assertTrue(props['other.2.label'])
+        self.assertTrue(props['other.1.label']);self.assertFalse(props['other.2.label']);self.assertEqual(props['other.1.title'],'Copy A')
 
     def test_queued_faster_start_is_counted_once_and_keeps_play(self):
         row={'id':'r','title':'Ready','state':'ready','sub':'4K','size':MB}

@@ -2,6 +2,7 @@
 to open; the card sat at "loading video" after 12 MB). Every read Kodi makes through the cache is logged (offset, bytes,
 time, blocks waited for), blocks Kodi waits on get request places before read-ahead, and the opening set is sized by
 OPEN_BLOCKS."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io
 import sys
 import threading

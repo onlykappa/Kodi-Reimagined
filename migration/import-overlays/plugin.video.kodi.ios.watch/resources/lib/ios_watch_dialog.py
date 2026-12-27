@@ -1,10 +1,26 @@
 """Deck-style "How would you like to watch?" chooser inside TMDb Helper's movie/episode resolver; no autoplay."""
 # Owner (build 224): "Download or Stream" in place of the add-on names. The second line says what each one does.
+try:from ios_words import t as _w
+except ImportError:_w=lambda english:english   # loaded by itself (a test): English
 ICON_DIR='special://skin/extras/icons/'
 ROW_TILE={'integrated':('FF7D3CFF','circle-play.png'),'elementum':('FF1F6FEB','cloud-arrow-down.png'),'umbrella':('FF7D3CFF','circle-play.png'),'own':('FF7D3CFF','circle-play.png')}
-ROW_DETAIL={'play':{False:''},'elementum':{True:'Not available on this iPhone yet'},'umbrella':{True:'Coming soon'}}
+# {here}: 'this iPhone', or 'this PC' on Windows (words() fills it in)
+ROW_DETAIL={'play':{False:''},'elementum':{True:'Not available on {here} yet'},'umbrella':{True:'Coming soon'}}
 NOT_READY={'elementum':('Elementum not available','Elementum is not installed or is switched off in this build. Check Add-ons > Video add-ons > Elementum.'),
            'umbrella':('Umbrella not available yet','Umbrella has not been ported to this iPhone build yet. It will appear here once it is.')}
+
+def words(text):
+ """A row's text with the device it runs on: device_words from the bootstrap add-on's shared lib."""
+ if '{here}' not in text:return text
+ try:
+  try:import device_words
+  except ImportError:
+   import os,sys,xbmcaddon
+   sys.path.append(os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'),'resources','lib'))
+   import device_words
+  here=device_words.this_device()
+ except Exception as error:_quiet('ios_watch_dialog:words',error);here='this iPhone'
+ return text.replace('{here}',_w(here))
 
 def share_details(player,window=None):
  """Leave this title's poster, background, year/runtime and plot on the Home window for Elementum's "Choose a
@@ -104,19 +120,41 @@ def drive_note():
  """Said under a failed open when the cause is known: Google refused the saved Drive sign-in (the service sets KodiIOS.DriveSignedOut), which fails every copy on Drive with a 502."""
  try:
   import xbmcgui
-  return ' Google Drive needs you to sign in again (Settings > Accounts).' if xbmcgui.Window(10000).getProperty('KodiIOS.DriveSignedOut') else ''
+  return _w(' Google Drive needs you to sign in again (Settings > Accounts).') if xbmcgui.Window(10000).getProperty('KodiIOS.DriveSignedOut') else ''
  except Exception:return ''
 
+def _sign():
+ """episode_open, when a tap's loading sign is in use (Windows), else None."""
+ import sys
+ return sys.modules.get('episode_open')
+
+def _sign_off():
+ tap=_sign()
+ if tap is not None:tap.off()
+
+def _sign_stopped():
+ tap=_sign()
+ return tap is not None and tap.stopped()
+
 def choose_player(player):
+ if _sign_stopped():return None      # Back on the loading sign: nothing is chosen, nothing opens
+ try:
+  item=_choose_player(player)
+  return None if item is not None and _sign_stopped() else item
+ finally:_sign_off()
+
+def _choose_player(player):
  import xbmc,xbmcgui,xbmcaddon,xbmcvfs
  player.allow_playlist=False
  home=xbmcgui.Window(10000);home.clearProperty(RESUME_PROPERTY);home.clearProperty(NEXT_PROPERTY)
  resume=continuing()
  if getattr(player,'_ios_copy_selected',False):
-  xbmcgui.Dialog().ok('Downloaded copy','The completed copy could not be opened.'+(drive_note() or ' Check the file or Drive connection.')+' No replacement download was started.')
+  _sign_off()
+  __import__('card_dialog').get().ok(_w('Downloaded copy'),_w('The completed copy could not be opened.')+(drive_note() or _w(' Check the file or Drive connection.'))+_w(' No replacement download was started.'))
   return None
  if getattr(player,'_ios_resume_selected',False):
-  xbmcgui.Dialog().ok('Continue Watching','The saved playback could not be opened.'+(drive_note() or ' Try again or use Choose source.')+' No new download was started.')
+  _sign_off()
+  __import__('card_dialog').get().ok(_w('Continue Watching'),_w('The saved playback could not be opened.')+(drive_note() or _w(' Try again or use Choose source.'))+_w(' No new download was started.'))
   return None
  details=player.details;art=getattr(details,'art',{}) or {};info=getattr(details,'infolabels',{}) or {}
  settings=xbmcaddon.Addon('plugin.video.kodi.ios.watch')
@@ -185,7 +223,8 @@ def choose_player(player):
    from ios_continue import player_key,saved_choice
    saved=saved_choice(read,player_key(player))
   except Exception:
-   xbmcgui.Dialog().ok('Continue Watching','The saved player could not be read. Try again or use Choose source.');return None
+   _sign_off()
+   __import__('card_dialog').get().ok(_w('Continue Watching'),_w('The saved player could not be read. Try again or use Choose source.'));return None
  elif after:
   # ISSUE-331: Next Episode: the player the previous episode used, and its quality for the version page to match.
   try:
@@ -204,13 +243,14 @@ def choose_player(player):
  selected=next((n for n,(_,action,item) in enumerate(rows) if action=='play' and saved.get('player')==kind_of(item)),None)
  if resume and selected is None and saved.get('player'):
   season,episode=getattr(player,'season','') or '',getattr(player,'episode','') or ''
-  what='S%s E%s'%(season,episode) if season and episode else 'This video'
-  xbmcgui.Dialog().ok('Continue Watching','%s is not downloaded, and the player you used before is not available. Choose source lets you pick a version. Nothing was downloaded.'%what)
+  what='S%s E%s'%(season,episode) if season and episode else _w('This video')
+  _sign_off()
+  __import__('card_dialog').get().ok(_w('Continue Watching'),_w('%s is not downloaded, and the player you used before is not available. Choose source lets you pick a version. Nothing was downloaded.')%what)
   return None
  if selected is None:
   items=[]
   for label,action,item in rows:
-   li=xbmcgui.ListItem(label=label,label2=ROW_DETAIL.get(action,{}).get(item is None,''));li.setArt(art)
+   li=xbmcgui.ListItem(label=_w(label),label2=words(_w(ROW_DETAIL.get(action,{}).get(item is None,'')) if ROW_DETAIL.get(action,{}).get(item is None,'') else ''));li.setArt(art)
    # Download and Stream get coloured tiles (the picker's approved look); other rows stay plain.
    tile=ROW_TILE.get(kind_of(item) if item is not None else action)
    if tile:li.setProperty('tint',tile[0]);li.setProperty('glyph',ICON_DIR+tile[1])
@@ -223,9 +263,11 @@ def choose_player(player):
     home.setProperty('KodiIOS.TitleHint',json.dumps({'type':'episode' if season and episode else 'movie','tmdb':str(player.tmdb_id),'title':str(info.get('tvshowtitle') or info.get('title') or ''),
                                                         'year':str(info.get('year') or '') if not (season and episode) else '','imdb':str(info.get('imdbnumber') or ''),'season':season,'episode':episode,'time':time.time()}))
   except Exception as error:_quiet('ios_watch_dialog:hint',error)
+  if _sign_stopped():return None
   selected=watch_get_choice(rows,art,info,name,player)
+  if selected is None:_sign_off()
   if selected is None:selected=sheet_choice(rows,kind_of,art,info,name)
-  if selected is None:selected=xbmcgui.Dialog().select('How would you like to watch'+(' '+name if name else '')+'?',items)
+  if selected is None:selected=xbmcgui.Dialog().select((_w('How would you like to watch %s?')%name if name else _w('How would you like to watch?')),items)
  # Owner logs (build-124): TMDb Helper reported "lib.player - Failure!" right after a row was tapped, i.e. this
  # returned nothing. Say what was offered and what came back, so the next log shows which way it went.
  log=lambda text:xbmc.log('Kodi iOS watch: '+text,xbmc.LOGINFO)
@@ -243,10 +285,15 @@ def choose_player(player):
   xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,source_watch,%s)'%encoded)
   return None
  if lookup_failed and kind_of(item)=='elementum':
-  xbmcgui.Dialog().ok('Check downloaded copy','Completed downloads could not be checked. Try again before starting another download.')
+  __import__('card_dialog').get().ok(_w('Check downloaded copy'),_w('Completed downloads could not be checked. Try again before starting another download.'))
   return None
  if action in NOT_READY:
-  log('%s is not available here'%action);xbmcgui.Dialog().ok(*NOT_READY[action]);return None
+  log('%s is not available here'%action);__import__('card_dialog').get().ok(*map(_w,NOT_READY[action]));return None
+ import sys
+ if item is engine and sys.platform.startswith('win'):
+  # Windows (tester, package #82): Download opened Elementum's own stream list, froze Kodi for a minute and downloaded nothing. The PC has no Elementum
+  # engine that hands a torrent to a service, so Download goes through the app's own search, quality card and queue (own_download), and says so when it cannot.
+  return windows_download(player,info,log)
  if resume:player._ios_resume_selected=True
  if saved.get('version') and saved.get('player')==kind_of(item):
   # deck_picker.py (Elementum's and Umbrella's version page) takes this once and plays the same version.
@@ -274,7 +321,39 @@ def choose_player(player):
  return item
 
 SHEET_DETAIL={'elementum':'Saved to Google Drive \u00b7 watch any time','umbrella':'Plays now from your AllDebrid account',
-              'drive':'Already on your Google Drive','local':'Already on this iPhone'}
+              'drive':'Already on your Google Drive','local':'Already on {here}'}
+def windows_download(player,info,log):
+ """Download on the PC: the app's own search, quality card and queue. Returns None (nothing is played). When no service can take the download, one clear message and nothing else."""
+ import xbmc,xbmcgui
+ try:
+  import os,sys,xbmcaddon
+  lib=os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'),'resources','lib')
+  if lib not in sys.path:sys.path.insert(0,lib)
+  import own_download
+  tv=getattr(player,'tmdb_type','')=='tv'
+  season,episode=str(getattr(player,'season','') or ''),str(getattr(player,'episode','') or '')
+  values={'type':'episode' if tv and season and episode else 'movie','title':str((info.get('tvshowtitle') if tv else info.get('title')) or ''),
+          'year':str(info.get('year') or '') if not (tv and season and episode) else '','tmdb':str(getattr(player,'tmdb_id','') or ''),
+          'season':season if tv else '','episode':episode if tv else ''}
+  try:      # PC 2026-12-19 (AllDebrid off, owner's P2P test): with nothing signed in this button only said "Sign in to AllDebrid or TorBox"; download.py's
+   import peer_download      # peer route (ISSUE-742) was never reached from here. Nothing signed in: download from peers, as download.py does.
+   if peer_download.wanted():
+    log('windows download: nothing signed in, from peers')
+    if peer_download.start_one(values):return None
+  except Exception as error:_quiet('ios_watch_dialog:peer_download',error)
+  log('windows download: own route for a %s'%values['type'])
+  if own_download.start_one(values):
+   try:
+    import time
+    xbmcgui.Window(10000).setProperty('KodiIOS.DownloadQueuedAt',str(time.time()))   # the PC's queued_box closes the "Playback failed" box TMDb Helper shows next
+   except Exception as error:_quiet('ios_watch_dialog:queued_at',error)
+   return None
+  log('windows download: no service could take it')
+ except Exception as error:
+  _quiet('ios_watch_dialog:windows_download',error)
+ __import__('card_dialog').get().ok(_w('Download'),_w('The download could not be started. Sign in to AllDebrid or TorBox in Settings > Accounts, then try again. Nothing was downloaded.'))
+ return None
+
 def watch_get_choice(rows,art,info,name,player):
  """The owner-approved "How would you like to get it?" page (board 1, 2026-12-08): Stream, Download and Cancel in the quality picker's own layout, with a foot line that says
  whether the sources are found yet (the search is already running: ios_watch_dialog sets KodiIOS.TitleHint just before). None when the page is not available or the rows are
@@ -302,7 +381,7 @@ def watch_get_choice(rows,art,info,name,player):
    store=own_prefetch.Store(xbmcvfs.translatePath('special://profile/'))
    count=lambda:len((store.fresh(key) or {}).get('found') or []) if key else None
   except Exception as error:_quiet('ios_watch_dialog:watch_get status',error)
-  return watch_get.choose({'title':title,'sub':sub,'poster':poster,'labels':labels,'status':count},path=here)
+  return watch_get.choose({'title':title,'sub':sub,'poster':poster,'labels':labels,'status':count,'shown':_sign_off},path=here)
  except Exception as error:
   _quiet('ios_watch_dialog:watch_get',error);return None
 
@@ -315,13 +394,13 @@ def sheet_choice(rows,kind_of,art,info,name):
  except Exception:sheet=None
  if sheet is None:return None
  tv=bool(info.get('tvshowtitle')) and info.get('mediatype')!='movie'
- badge='EPISODE' if tv else 'MOVIE'
+ badge=_w('EPISODE') if tv else _w('MOVIE')
  if tv and info.get('season') not in (None,'') and info.get('episode') not in (None,''):
   try:badge+=' \u00b7 S%d E%d'%(int(info.get('season')),int(info.get('episode')))
   except (TypeError,ValueError):pass
  elif info.get('year'):badge+=' \u00b7 %s'%info.get('year')
  spec={'art':art.get('fanart') or art.get('tvshow.fanart') or art.get('landscape') or art.get('thumb') or '',
-       'badge':badge,'art_title':(info.get('tvshowtitle') if tv else name) or name,'sub':'How would you like to get it?','rows':[]}
+       'badge':badge,'art_title':(info.get('tvshowtitle') if tv else name) or name,'sub':_w('How would you like to get it?'),'rows':[]}
  for label,action,item in rows:
   kind=kind_of(item) if item is not None else action
   tile=ROW_TILE.get(kind)
@@ -331,11 +410,12 @@ def sheet_choice(rows,kind_of,art,info,name):
     import debrid_token
     signed=debrid_token.has()
     if kind=='integrated':detail='Plays now from your AllDebrid account' if signed else 'Streams from peers · asks before connecting'
-    elif not signed:detail='Downloads to this iPhone'
+    elif not signed:detail='Downloads to {here}'
    except ImportError:
     if kind=='integrated':detail='Choose a source to stream'
+  detail=words(_w(detail) if detail else detail)
   if detail and ' \u2014 ' in label:label=label.split(' \u2014 ')[0]   # the line under it says why
-  spec['rows'].append({'label':label,'detail':detail,'tint':tile[0] if tile else '','glyph':ICON_DIR+tile[1] if tile else ''})
+  spec['rows'].append({'label':_w(label),'detail':detail,'tint':tile[0] if tile else '','glyph':ICON_DIR+tile[1] if tile else ''})
  if not spec['art']:spec['heading']=name
  try:return sheet.choose(spec,path=getattr(sheet,'HOME',None))
  except Exception as error:
@@ -418,7 +498,15 @@ def fast_copy(handle,params,read_art=None,find=None,play=None,resume=None):
   title_hint(params,xbmcgui.Window(10000),time.time())
  except Exception:pass
  if _fast_local(handle,params,read_art,find,play,resume):return True
- return fast_stream(handle,params)
+ return fast_stream(handle,params) or episode_tap(handle,params)
+
+def episode_tap(handle,params):
+ """Windows: an episode's open runs under the loading sign (episode_open). False: TMDb Helper's route carries on as before (a film, the phone, or the sign is not available)."""
+ try:
+  import episode_open
+  if not episode_open.wanted(handle,params):return False
+ except Exception:return False
+ return episode_open.run(handle,params)
 
 def _fast_local(handle,params,read_art=None,find=None,play=None,resume=None):
  """Roadmap 1C.2 (owner logs: 1.4-2.1 s in TMDb Helper before a downloaded copy played): Next Episode, spotlight
@@ -483,6 +571,18 @@ def _link_alive(url,timeout=6):
  except urllib.error.URLError as error:return isinstance(getattr(error,'reason',None),(socket.timeout,TimeoutError))
  except Exception:return False
 
+WINDOWS_CHECK_CAP=1.0      # seconds the link check may hold a Windows re-entry (a link younger than WINDOWS_YOUNG hours)
+WINDOWS_YOUNG=6
+WINDOWS_SKIP_CHECK=WINDOWS_YOUNG*3600   # seconds: a link recorded this recently (its first play, not the last: 'at' is not refreshed) is not checked at all on Windows (build 152 rerun: the check held every re-entry for its whole 1.0 s cap; the continue guard plays the normal way if the link does not open)
+
+def _alive_capped(url,cap=WINDOWS_CHECK_CAP):
+ """Windows only (item H, PC log 2026-12-14: the check took 3.3 to 4.9 s inside Kodi's Python, 0.9 s outside it: certificate loading and the first connection): the
+ answer is waited for at most `cap` seconds; no answer in time counts as alive, as a timeout already does in _link_alive. A refusal that comes back in time still says no."""
+ import threading
+ box=[]
+ worker=threading.Thread(target=lambda:box.append(_link_alive(url)),daemon=True);worker.start();worker.join(cap)
+ return box[0] if box else True
+
 def _opening_kept(url):
  """True when the service has this link's opening on the phone."""
  try:
@@ -502,6 +602,26 @@ def _cache_route(url,resume=None):
  except Exception as error:
   _quiet('ios_watch_dialog:cache_route',error)
   return url
+
+def _say_blocked(link,blocked=None):
+ """Windows: after the link was handed to Kodi, so the open never waits for it: when the debrid service answered with its "VPN not allowed" page, say that instead of a bare
+ "Playback failed", and stop the second try, which would get the same page."""
+ try:
+  import xbmc,xbmcgui,xbmcvfs,ios_library
+  ios_library.boot_path(xbmcvfs)
+  import continue_guard,link_page
+  if (blocked or link_page.blocked)(link)!='vpn':return False
+  home=xbmcgui.Window(10000);home.clearProperty(continue_guard.MARK);home.clearProperty(continue_guard.OPENING)
+  xbmc.log('Kodi iOS watch: the streaming service refuses this VPN',xbmc.LOGINFO)
+  for _ in range(20):
+   if xbmc.getCondVisibility('Window.IsActive(okdialog)'):xbmc.executebuiltin('Dialog.Close(okdialog,true)',True);break
+   xbmc.sleep(100)
+  import card_dialog
+  card_dialog.get().ok(link_page.TITLE,link_page.TEXT)
+  return True
+ except Exception as error:
+  _quiet('ios_watch_dialog:say_blocked',error)
+  return False
 
 def _declined(reason):
  """Continue went the normal way: say why in the log (build 639 log 9f7b4ab2 showed the normal way with no reason). Always False."""
@@ -526,6 +646,7 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
  try:
   import time,ios_continue
   now=now or time.time
+  marks=[('start',time.time())]   # Windows only: where the seconds of a re-entry go (item H)
   if read is None:
    import xbmcvfs
    def read(location):
@@ -544,7 +665,11 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
   # a title stopped before 5 s has no place to resume, and every re-open took the whole way again (details, a 5-13 s scrape, the version list, the pick). Its remembered
   # link is as good as one with a resume point: it starts again from the beginning, and the continue guard (service) plays the normal way if the link does not open.
   if position<5:position=0.0
-  if not (alive or _link_alive)(url):return _declined('the remembered link was refused')
+  marks.append(('loaded',time.time()))
+  young=__import__('os').name=='nt' and now()-float(stream.get('at') or 0)<WINDOWS_YOUNG*3600   # a link seen playing in the last hours: do not hold the open for the check
+  fresh=__import__('os').name=='nt' and alive is None and now()-float(stream.get('at') or 0)<WINDOWS_SKIP_CHECK
+  if not fresh and not (alive or (_alive_capped if young else _link_alive))(url):return _declined('the remembered link was refused')
+  marks.append(('link check',time.time()))
   # Step 2 (owner, build 620 log 80ea6c76: Continue took 12.3 s to the first picture; Kodi read the debrid link itself over one connection: 2.8 s to
   # connect, 5.1 s for the file's start, 3.6 s for the resume seek). Umbrella's own path hands Kodi the service's cache (several connections, the
   # start, the end and now the resume point asked for at once: remote_media.for_kodi); Continue skipped Umbrella and with it the cache. It uses it
@@ -558,10 +683,16 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
   if route is None and _opening_kept(url):route=_cache_route
   remembered=url
   if route is not None:url=route(url,position/total if total else None)
+  marks.append(('route',time.time()))
   if play is None:
    import ios_library
    play=ios_library.play_stream
   play(handle if handle is not None else -1,entry,url,position,total)
+  marks.append(('hand to Kodi',time.time()))
+  if __import__('os').name=='nt':
+   try:
+    import xbmc;xbmc.log('Kodi iOS watch: re-entry stages: '+', '.join('%s %.2f s'%(name,at-before) for (_,before),(name,at) in zip(marks,marks[1:])),xbmc.LOGINFO)
+   except Exception:pass
   try:   # leave a note for the continue guard (service): if this link does not open it plays the title the normal way (continue_guard.py)
    import xbmcgui,xbmcvfs,ios_library
    ios_library.boot_path(xbmcvfs);import continue_guard
@@ -576,6 +707,7 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
     finally:target.close()
    data['current']=item_key;ios_continue.save(data,write)   # the progress tracker follows this title
   except ImportError:pass
+  if __import__('os').name=='nt':_say_blocked(remembered)
   return True
  except Exception as error:
   _quiet('ios_watch_dialog:fast_stream',error)

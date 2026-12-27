@@ -1,5 +1,6 @@
 """Owner (build 205): "cant it automatically pick sources based off my first quality pick? like if i pick 4K hd, then it
 can find compatible sources for each episode of that show automatically?"."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,types,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
@@ -64,7 +65,7 @@ class Season(unittest.TestCase):
   self.assertEqual((heading,text),('Lanterns season 1','2 episodes queued in 4K · E04 in 1080p · not found yet: E05'))
  def test_queueing_without_asking_again(self):
   text=(LIB/'elementum_cloud.py').read_text()
-  self.assertIn("mode = auto.get('mode', 0) if auto is not None else ask(dialog, 'Save to Google Drive'",text)
+  self.assertIn("mode = auto.get('mode', 0) if auto is not None else ask(dialog, t('Save to Google Drive')",text)
   self.assertIn("existing = None if auto is not None else existing_url(profile,choice)",text)
 
 class NeedsNoWork(unittest.TestCase):

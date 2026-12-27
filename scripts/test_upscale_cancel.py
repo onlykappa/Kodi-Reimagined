@@ -1,5 +1,6 @@
 """ISSUE-228: Cancel All Upscaling on Settings › AI Upscale shows at once and reaches the copy being made; a long press on
 the copy being made opens Pause / Cancel This Copy / Cancel All instead of closing the page."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import unittest

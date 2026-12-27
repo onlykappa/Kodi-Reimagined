@@ -23,8 +23,27 @@ when some were hidden, and a "N hidden (wrong title/year)" row reveals the other
 """
 import os
 import re
+import sys
 
 TOP_N = 5
+
+
+def _word(text, finished=False):
+    """The app's word in the chosen language (reimagined_words of the bootstrap add-on); the English given when it is not there. finished=True: a line that is already
+    filled in ('12 versions'). The code below keeps and compares the English words, so they are translated only where the page gets them."""
+    if os.name != 'nt' or not text:
+        return text
+    try:
+        try:
+            import reimagined_words as words
+        except ImportError:
+            import xbmcaddon
+            sys.path.append(os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib'))
+            import reimagined_words as words
+        return DOT.join(words.say(part) for part in text.split(DOT)) if finished else words.t(text)
+    except Exception:
+        return text
+
 DOT = u'  \u2022  '
 
 QUALITY_LABELS = {
@@ -493,8 +512,8 @@ def wifi_text():
     if MODE[0] != u'stream':
         return u''
     if WIFI[0] > 0:
-        return u' \u00b7 [COLOR %s]Wi-Fi %d Mbit/s%s[/COLOR]' % (BLUE, max(1, int(round(WIFI[0]))), u' \u00b7 measuring\u2026' if PROBING[0] else u'')
-    return u' \u00b7 [COLOR %s]Wi-Fi measuring\u2026[/COLOR]' % BLUE if PROBING[0] else u''
+        return u' \u00b7 [COLOR %s]Wi-Fi %d Mbit/s%s[/COLOR]' % (BLUE, max(1, int(round(WIFI[0]))), _word(u' \u00b7 measuring\u2026') if PROBING[0] else u'')
+    return u' \u00b7 [COLOR %s]%s[/COLOR]' % (BLUE, _word(u'Wi-Fi measuring\u2026')) if PROBING[0] else u''
 
 
 def _rate():
@@ -535,7 +554,7 @@ def _sheet():
     """The bootstrap add-on's choice sheet (owner-approved mockup board 14), or None (Kodi's box is used)."""
     try:
         import importlib.util
-        from kodi_six import xbmcaddon
+        import xbmcaddon
         here = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
         source = os.path.join(here, 'resources', 'lib', 'choice_sheet.py')
         if not os.path.isfile(source):
@@ -546,6 +565,7 @@ def _sheet():
         module.HOME = here
         return module
     except Exception:
+        _log_sheet_failure('load')
         return None
 
 
@@ -574,14 +594,91 @@ def _selection_result(value):
     return value
 
 
+def _log_sheet_failure(what):
+    """The sheet failed and Kodi's plain box is used instead: say why in the log (it was swallowed silently, 2026-12-22 beta 5)."""
+    try:
+        import traceback
+        import xbmc
+        xbmc.log('Kodi iOS choice sheet (%s) failed, plain box used: %s' % (what, traceback.format_exc().replace('\n', ' | ')[-900:]), xbmc.LOGWARNING)
+    except Exception:
+        pass
+
+
+QUALITY_LIST = {'keys': None, 'groups': None}
+WIN_BUCKET = {'4k': '4k', '1440p': '1080p', '1080p': '1080p', '720p': '720p', '480p': 'sd', 'sd': 'sd'}
+
+
+def _windows_cards(keys, groups):
+    """The four fixed boxes (4K, 1080p, 720p, SD) of the PC quality card from this list's qualities: what is found, the smallest size of the best-seeded copy, BEST FIT on the first quality."""
+    best = {}
+    for number, key in enumerate(keys):
+        bucket = WIN_BUCKET.get(key, 'sd')
+        if bucket not in best:
+            best[bucket] = (number, groups[key])
+    top = min((number for number, _ in best.values()), default=-1)
+    cards, found = [], [b for b in ('4k', '1080p', '720p', 'sd') if b in best]
+    for bucket in ('4k', '1080p', '720p', 'sd'):
+        items = best.get(bucket, (None, []))[1]
+        card = {'key': bucket, 'label': {'4k': '4K', '1080p': '1080p', '720p': '720p', 'sd': 'SD'}[bucket], 'found': bool(items), 'size': '', 'tag': '', 'kind': '',
+                'line': '', 'top': False, 'seeders': '', 'tone': ''}
+        if items:
+            sizes = [float(i.get('size') or 0) for i in items if float(i.get('size') or 0) > 0]
+            card['size'] = (u'%.1f GB' % min(sizes)) if sizes and min(sizes) >= 0.1 else ''
+            if best[bucket][0] == top:
+                card['tag'], card['kind'], card['line'], card['top'] = _word(u'BEST FIT'), 'best', _word(u'Good fit'), True
+            elif bucket == found[-1] and len(found) > 1:
+                card['line'] = _word(u'Smallest')
+        cards.append(card)
+    return cards
+
+
+def choose_quality_windows(keys, groups, title=u'', total=0):
+    """Windows: the approved PC quality card (IOSStreamQuality.xml, boards G, J, K, DEC-102), the same one Stream uses: poster at the left, four boxes at the right. Never choice_sheet and
+    never Kodi's select box. -> index into `keys`, -1 for Cancel/Back, None when the card cannot be shown (the caller then takes the best quality and says so in the log)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import stream_quality
+    cards = _windows_cards(keys, groups)
+    values = {}
+    try:
+        exp = _CONTEXT.get('exp') or {}
+        values = {'type': 'episode' if exp.get('episode') else 'movie', 'title': title, 'tmdb': exp.get('tmdb') or '', 'year': exp.get('year') or '', 'season': exp.get('season') or '', 'episode': exp.get('episode') or ''}
+    except Exception:
+        pass
+    art, meta = {}, ''
+    try:
+        import own_play
+        art, meta = own_play.page_art(values)
+    except Exception:
+        pass
+    verb = 'play' if MODE[0] == u'stream' else 'download'
+    sheet = stream_quality.Sheet(cards, title, stream_quality.sub_line(values), art, meta=meta, verb=verb, kind=values.get('type', ''))
+    answer = sheet.ask()
+    sheet.close()
+    if answer is None:
+        return -1
+    wanted = next((n for n, key in enumerate(keys) if WIN_BUCKET.get(key, 'sd') == answer), None)
+    return wanted if wanted is not None else -1
+
+
 def choose_quality(labels, title=u'', total=0):
+    keys, groups = QUALITY_LIST.get('keys'), QUALITY_LIST.get('groups')
+    if os.name == 'nt' and keys and groups:
+        try:
+            chosen = choose_quality_windows(keys, groups, title, total)
+            if chosen is not None:
+                return _selection_result(chosen)
+        except Exception:
+            _log_sheet_failure('windows quality card')
+        return _selection_result(0)      # the card could not open: the best quality, never Kodi's select box or the phone sheet
     sheet = _sheet()
     if sheet is not None:
         try:
             return _selection_result(sheet.choose(quality_sheet(labels, title, total), path=getattr(sheet, 'HOME', None)))
         except Exception:
-            pass
-    from kodi_six import xbmcgui
+            _log_sheet_failure('quality')
+    import xbmcgui
     items = []
     for text in labels:
         name, _, detail = text.partition(u'\x1f')
@@ -592,7 +689,7 @@ def choose_quality(labels, title=u'', total=0):
 def _poster_for(title):
     """TMDb Helper's poster for the item on the Home screen, only if it is clearly the same title."""
     try:
-        from kodi_six import xbmc
+        import xbmc
         label = xbmc.getInfoLabel('Window(Home).Property(TMDbHelper.ListItem.base_label)')
         poster = xbmc.getInfoLabel('Window(Home).Property(TMDbHelper.ListItem.base_poster)')
         if label and poster and label.strip().lower() in _s(title).lower():
@@ -608,7 +705,7 @@ def _details_for(title):
     out = {'poster': u'', 'fanart': u'', 'title': u'', 'meta': u'', 'plot': u''}
     try:
         import time
-        from kodi_six import xbmcgui
+        import xbmcgui
         home = xbmcgui.Window(10000)
         name = _s(home.getProperty('Deck.Picker.Title')).strip().lower()
         stamp = float(home.getProperty('Deck.Picker.Time') or 0)
@@ -628,7 +725,7 @@ _WINDOW_CLASS = []
 def _window_class():
     if _WINDOW_CLASS:
         return _WINDOW_CLASS[0]
-    from kodi_six import xbmcgui
+    import xbmcgui
     from elementum.dialog import ACTION_PARENT_DIR, KEY_NAV_BACK, ACTION_PREVIOUS_MENU
 
     class DeckSelect(xbmcgui.WindowXMLDialog):
@@ -646,13 +743,13 @@ def _window_class():
 
         def onInit(self):
             self.setProperty('deck.subject', self.subject)
-            self.setProperty('deck.quality_label', self.quality)
-            self.setProperty('deck.count_label', self.count_text + wifi_text())
+            self.setProperty('deck.quality_label', _word(self.quality, True))
+            self.setProperty('deck.count_label', _word(self.count_text, True) + wifi_text())
             LIVE[0] = self
             self.setProperty('deck.poster', self.poster)
             for key in ('fanart', 'title', 'meta', 'plot'):
                 self.setProperty('deck.' + key, self.details.get(key, u''))
-            self.getControl(32501).setLabel(u'Choose a version')
+            self.getControl(32501).setLabel(_word(u'Choose a version'))
             self.setProperty('deck.mode', self.mode)
             self.fill()
 
@@ -661,7 +758,7 @@ def _window_class():
 
         def refresh_live(self):
             """ISSUE-503: the speed changed while the page is open: new subtitle, and each version's line, warning colour and badge."""
-            self.setProperty('deck.count_label', self.count_text + wifi_text())
+            self.setProperty('deck.count_label', _word(self.count_text, True) + wifi_text())
             for r in self.rows:
                 if '_item' not in r:
                     continue
@@ -672,14 +769,14 @@ def _window_class():
                 for position in range(control.size()):
                     item = control.getListItem(position)
                     r = self.rows[int(item.getProperty('index'))]
-                    item.setProperty('fit', r['fit'])
+                    item.setProperty('fit', _word(r['fit'], True))
                     item.setProperty('fitwarn', r['fitwarn'])
-                    item.setProperty('badge', r['badge'])
+                    item.setProperty('badge', _word(r['badge'], True))
             except Exception:
                 pass
 
         def fill(self):
-            self.setProperty('deck.sort', SORTS[self.sort][1])
+            self.setProperty('deck.sort', _word(SORTS[self.sort][1]))
             try:
                 listControl = self.getControl(self.list_id())
             except RuntimeError:   # an older page without the All Links list
@@ -689,19 +786,21 @@ def _window_class():
             order = sort_order(self.rows, SORTS[self.sort][0]) if self.mode == u'all' else range(len(self.rows))
             # Board 09 "nothing found": All Links with no version says so, with Try Again (back to the qualities).
             self.setProperty('deck.empty', u'' if self.rows or self.mode != u'all' else
-                             u'Nothing playable came back for this title. Try again, or pick another quality.')
+                             _word(u'Nothing playable came back for this title. Try again, or pick another quality.'))
             for n in order:
                 r = self.rows[n]
-                item = xbmcgui.ListItem(r['headline'], r['meta'])
+                meta = r['meta'].split(DOT)        # size, seeds, then the sites' names: those are never translated
+                meta = DOT.join([_word(part, True) for part in meta[:2]] + meta[2:])
+                item = xbmcgui.ListItem(_word(r['headline'], True), meta)
                 item.setProperty('index', str(n))
-                item.setProperty('headline', r['headline'])
-                item.setProperty('tags', r['tags'])
-                item.setProperty('meta', r['meta'])
-                item.setProperty('badge', r['badge'])
-                item.setProperty('fit', r.get('fit', u''))
+                item.setProperty('headline', _word(r['headline'], True))
+                item.setProperty('tags', _word(r['tags'], True))
+                item.setProperty('meta', meta)
+                item.setProperty('badge', _word(r['badge'], True))
+                item.setProperty('fit', _word(r.get('fit', u''), True))
                 item.setProperty('fitwarn', r.get('fitwarn', u''))
                 for k, tag in enumerate(r.get('pills') or [], 1):
-                    item.setProperty('tag%d' % k, tag)
+                    item.setProperty('tag%d' % k, _word(tag, True))
                     item.setProperty('tag%d.kind' % k, u'av1' if u'AV1' in tag.upper() else u'')
                 listControl.addItem(item)
             self.setFocusId(self.list_id())
@@ -743,7 +842,7 @@ def sort_order(rows, how):
 def choose_source(title, rows, quality, count_text, mode=u''):
     from elementum.addon import ADDON_PATH
     try:   # ISSUE-503: what the page is about to show, so a screenshot that disagrees with the code can be traced from the log
-        from kodi_six import xbmc as _xbmc
+        import xbmc as _xbmc
         _xbmc.log(u'Kodi iOS deck rows: %s' % u' | '.join(u'%s/%s/%s' % (r.get('meta', u'').split(u' \u00b7 ')[0], r.get('badge', u''), r.get('fit', u'')) for r in rows[:6]), _xbmc.LOGINFO)
     except Exception:
         pass
@@ -780,7 +879,7 @@ def resume_wanted(home=None, now=None):
     import time
     try:
         if home is None:
-            from kodi_six import xbmcgui
+            import xbmcgui
             home = xbmcgui.Window(10000)
         raw = home.getProperty(RESUME_PROPERTY)
         if not raw:
@@ -852,7 +951,7 @@ def profile(item):
 
 
 def _home():
-    from kodi_six import xbmcgui
+    import xbmcgui
     return xbmcgui.Window(10000)
 
 
@@ -1192,14 +1291,14 @@ def identity(title, sm=None):
 
 
 def hidden_row(hidden, sm):
-    return {'headline': u'%d hidden (wrong title/year)' % len(hidden), 'tags': sm.reasons_text(hidden) if sm else u'',
+    return {'headline': u'%d hidden (wrong title/year)' % len(hidden), 'tags': sm.reasons_text([(it, _word(reason)) for it, reason in hidden]) if sm else u'',
             'meta': u'Not this title: tap to see them', 'badge': u'', 'icon': u''}
 
 
 def hidden_rows(hidden):
     rows = build_rows([it for it, _ in hidden])
     for row, (it, reason) in zip(rows, hidden):
-        row['badge'] = reason.upper()[:24]
+        row['badge'] = _word(reason).upper()[:24]
         row['tags'] = it['name'][:110]                     # the release name, to judge it
     return rows
 
@@ -1430,6 +1529,7 @@ def run(title, items, top_n=TOP_N, expect=None, mode=u'download', fallback=True,
         if len(keys) == 1:
             qi = 0
         else:
+            QUALITY_LIST['keys'], QUALITY_LIST['groups'] = keys, groups      # the PC card is drawn from these, not from the phone's text rows
             choice = choose_quality(labels + [u'Show all %d links' % len(kept)], title, len(kept))
             if choice is None or choice < 0:
                 return -1

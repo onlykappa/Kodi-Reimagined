@@ -1,4 +1,5 @@
 """A tap on a Continue Watching card raises the loading circle at once (owner, build 646: "make it start loading when i click it ... i shouldnt have time to tap it again")."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
 sys.dont_write_bytecode=True

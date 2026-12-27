@@ -43,3 +43,21 @@ The `windows-N` and `build-N` tags stay because the apps' updaters read them. Re
 - **Both:** a show with one huge TMDb season (for example C.I.D.) may find no sources by episode code.
 
 Report anything else as described in the [README](README.md#reporting-a-bug).
+
+## Notes from Versions 1.1 to 1.3
+
+Added on the Windows line while main rewrote this file; kept unchanged.
+
+Windows PR102: real pinned payload and Windows background service startup now
+validated in native Kodi21.3 (run48429200837), including fresh/restart and Elementum
+HTTP. Remaining Windows edition acceptance: docs/WINDOWS-ROADMAP.md.
+
+
+Windows scrolling 2026-12-17: partial source/test-overlay repairs; see docs/WINDOWS-SCROLLING-PROGRESS.md. Consistent 60 fps and cold/large-show opens remain IN PROGRESS.
+
+
+### Private Windows 111477 candidate (2026-12-26)
+
+Integration and host regression checks prepared against 48a9884, with 111477 allowed in hosted-first when P2P is on. Owner delegated the private-build decision after disclosure of the 60 unchanged baseline project-check findings; proceeding with those recorded. Windows acceptance remains pending. See docs/INTEGRATION-111477-WINDOWS-1.3.md.
+
+Build 1308 follow-up: owner's episode log exposed a rejected first HTTP response and no second-candidate recovery. The owner requested a fix to test. Two sequential primary candidates and fixed-label response diagnostics are prepared on the same private feature branch; focused Windows regressions pass. See HOSTED-1308-SECOND-CANDIDATE. Next: package the private test, then owner playback acceptance. No official release or merge.

@@ -8,6 +8,7 @@ place with "disabled": "true" (portrait.usable skips it). The first change to a 
 """
 import hashlib,json,os
 from pathlib import Path
+from reimagined_words import t
 
 NODES='addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-%s.json'
 DEFAULTS='addon_data/service.kodi.ios.bootstrap/rows-default/%s.json'
@@ -136,8 +137,8 @@ def empty_rows(profile,rows,count_folder=None,fresh=()):
  return out
 def empty_reason(row):
  path=str(row.get('path') or '').lower()
- if 'trakt' in path:return 'Empty · sign in to Trakt'
- return 'Empty now · hidden on Home'
+ if 'trakt' in path:return t('Empty · sign in to Trakt')
+ return t('Empty now · hidden on Home')
 
 # What Home shows (portrait.hub_body: Continue Watching first, then the list's rows that are titles and on; scripts/
 # test_customisation.py checks these match portrait.usable / portrait.in_progress). Owner (build 192): the page listed
@@ -151,8 +152,8 @@ def is_titles(row):
  return not (path.startswith('plugin://') and '?' not in path)
 def why_not_shown(row):
  """'' when Home shows the row (if it is on); otherwise why it never shows."""
- if in_progress(row):return 'Not on Home · Continue Watching already shows these'
- if not is_titles(row):return 'Not on Home · a menu, not a row of titles'
+ if in_progress(row):return t('Not on Home · Continue Watching already shows these')
+ if not is_titles(row):return t('Not on Home · a menu, not a row of titles')
  return ''
 def view(rows):
  """Indices into rows in the page's order: the rows Home can show (in Home's order), then the others."""
@@ -167,22 +168,22 @@ def move_shown(rows,i,step):
  rows=list(rows);j=shown[k];rows[i],rows[j]=rows[j],rows[i];return rows
 
 def style_name(row):
- return 'Poster' if str(row.get('widget_style') or '').lower()=='poster' else 'Landscape'
+ return t('Poster') if str(row.get('widget_style') or '').lower()=='poster' else t('Landscape')
 
 def source(path):
  """Where a row's titles come from, in plain words."""
  path=str(path or '')
- if 'plugin.video.themoviedb.helper' in path:return 'TMDb Helper'
- if path.startswith(('videodb://','library://')) or path.endswith('.xsp'):return 'Your library'
+ if 'plugin.video.themoviedb.helper' in path:return t('TMDb Helper')
+ if path.startswith(('videodb://','library://')) or path.endswith('.xsp'):return t('Your library')
  if path.startswith('plugin://'):
   addon=path[len('plugin://'):].split('/')[0].split('?')[0]
   return addon.replace('plugin.video.','').replace('.',' ').title()
- return 'Folder'
+ return t('Folder')
 
 def summary(row,empty=False):
  why=why_not_shown(row)
  if why:return why
- if not is_on(row):return 'Off · not on Home'
+ if not is_on(row):return t('Off · not on Home')
  return empty_reason(row) if empty else '%s · %s'%(style_name(row),source(row.get('path')))
 
 def shown_count(rows,empty=()):
@@ -203,21 +204,21 @@ def folder_counter(rpc):
   total=(result.get('limits') or {}).get('total')
   return int(total) if isinstance(total,int) else len(result.get('files') or [])
  return count_folder
-def plural(n):return '%d row%s'%(n,'' if n==1 else 's')
+def plural(n):return t('%d row' if n==1 else '%d rows')%n
 
 def properties(rows,slots,empty=()):
  """Window properties for the Rows page, slot n = the n-th row in view(rows): row.<n>.title / sub / off / up / down."""
  order=view(rows);shown=[i for i in order if not why_not_shown(rows[i])]
  waiting=sum(1 for i in empty if is_on(rows[i]) and not why_not_shown(rows[i])) if rows else 0
- out={'count':'%s on the page%s'%(plural(shown_count(rows,empty)),' · %d empty right now'%waiting if waiting else ''),
-      'empty':'' if shown else 'Only Continue Watching. Add a row below.'}
+ out={'count':t('%s on the page%s')%(plural(shown_count(rows,empty)),t(' · %d empty right now')%waiting if waiting else ''),
+      'empty':'' if shown else t('Only Continue Watching. Add a row below.')}
  for n in range(1,slots+1):
   i=order[n-1] if n<=len(order) else None;r=rows[i] if i is not None else None
   k=shown.index(i) if i in shown else -1
-  out.update({'row.%d.title'%n:(r.get('label','') or 'Untitled') if r else '','row.%d.sub'%n:summary(r,i in empty) if r else '',
+  out.update({'row.%d.title'%n:(r.get('label','') or t('Untitled')) if r else '','row.%d.sub'%n:summary(r,i in empty) if r else '',
               'row.%d.off'%n:'true' if r is not None and (not is_on(r) or why_not_shown(r) or i in empty) else '',
               'row.%d.up'%n:'true' if k>0 else '','row.%d.down'%n:'true' if 0<=k<len(shown)-1 else ''})
- out['more']='%d more rows are not shown here.'%(len(rows)-slots) if len(rows)>slots else ''
+ out['more']=t('%d more rows are not shown here.')%(len(rows)-slots) if len(rows)>slots else ''
  return out
 
 def row_properties(row):

@@ -1,4 +1,5 @@
 """Which Google Drive account new downloads go to (drive_target.py): the choice, the ordered list every user of the accounts takes the first of, removal, and the folder cache that must not leak between accounts."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import sys
 import tempfile

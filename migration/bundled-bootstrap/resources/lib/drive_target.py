@@ -7,8 +7,10 @@ same list with that account first, so uploads, the AllDebrid copies, the Library
 
 The choice is the account's id in drive-target.json. A missing, removed or unreadable choice means the first account, as before.
 """
+from file_lock import replace as atomic_replace
 import json
 import os
+from reimagined_words import t
 
 
 def state_path():
@@ -52,7 +54,7 @@ def set_target(account_id, path=None, was=None):
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(data, handle)
-    os.replace(tmp, path)
+    atomic_replace(tmp, path)
 
 
 def legacy(path=None):
@@ -112,7 +114,7 @@ def ordered(get_accounts, path=None):
 
 def name_of(account):
     """The person-facing name of a saved account (the add-on stores it as 'name')."""
-    return str((account or {}).get('name') or '').strip() or 'Google account'
+    return str((account or {}).get('name') or '').strip() or t('Google account')
 
 
 def initial(account):
@@ -186,7 +188,7 @@ def list_properties(accounts, path=None):
         here = n <= len(ids) and ids[n - 1] == target
         props.update({'acct.%d.name' % n: name_of(account) if account else '', 'acct.%d.initial' % n: initial(account) if account else '',
                       'acct.%d.tint' % n: tint(n - 1) if account else '',
-                      'acct.%d.sub' % n: ('Downloads go here' if here else 'Tap to manage') if account else ''})
+                      'acct.%d.sub' % n: (t('Downloads go here') if here else t('Tap to manage')) if account else ''})
     return props, ids
 
 

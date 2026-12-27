@@ -4,7 +4,7 @@ A front moov opens a progressive MP4 quickly. Fragmented MP4 also needs a comple
 random-access index; otherwise opening can walk every fragment over Drive.
 This checks layout, independently of the native codec/copy-safety probe.
 """
-import struct,time,urllib.request
+import os,struct,time,urllib.request
 import driveupload
 
 def inspect(url,size,keep_going=lambda:True,open_url=urllib.request.urlopen):
@@ -50,6 +50,8 @@ def inspect(url,size,keep_going=lambda:True,open_url=urllib.request.urlopen):
     media=payload;fragmented=fragmented or kind==b'moof';break
   if front is None or media is None or front>media:return result(False,'index_after_media')
   if not fragmented:return result(True,'front_moov')
+  # PC #119: Kodi on Windows reads a fragmented MP4 (the iPhone converter's output) at 50+ places over Drive, 32 s to open. Only a plain front-index MP4 is fast there.
+  if fragmented and os.name=='nt':return result(False,'fragmented_for_pc')
   if size<16:return result(False,'missing_fragment_index')
   tail=read(size-16,16)
   if tail[:12]!=struct.pack('>I4sI',16,b'mfro',0):return result(False,'missing_fragment_index')

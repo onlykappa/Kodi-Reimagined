@@ -1,5 +1,6 @@
 """A debrid link is relayed from one streaming connection after the kept opening (owner, build 653 log d63069c3: block-by-block fetching through the cache was refused
 almost every time and Kodi's reads waited up to 28 s; the opening from the phone's disk is what made Continue start in 1.2 s, and it stays)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,unittest,urllib.request
 from pathlib import Path
 sys.dont_write_bytecode=True

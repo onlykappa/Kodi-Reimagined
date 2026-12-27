@@ -1,4 +1,5 @@
 """Downloaded shows use seasons, real completed-copy playback and source-aware progress; no poster HTTP in UI."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,os,sys,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ from urllib.parse import parse_qs,urlsplit
 ROOT=Path(__file__).resolve().parents[1]
 WATCH=ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch'
 sys.path.insert(0,str(WATCH/'resources/lib'))
+sys.path.append(str(ROOT/'migration/bundled-bootstrap/resources/lib'))   # device_words: the page's boot_path() is fake here
 import ios_library as page,ios_continue as history,ios_downloaded
 spec=importlib.util.spec_from_file_location('download_show_drive',ROOT/'migration/bundled-bootstrap/resources/lib/drivelibrary.py')
 drive=importlib.util.module_from_spec(spec);spec.loader.exec_module(drive)
@@ -76,6 +78,12 @@ class Bookmarks(unittest.TestCase):
   self.assertEqual([row[1] for row in out],['Specials','Season 1'])
   self.assertEqual([params(row[0])['season'] for row in out],['0','1'])
   self.assertTrue(all(row[4] for row in out));self.assertEqual(out[0][3]['properties']['KodiIOS.DownloadedShow'],'true')
+
+ def test_season_rows_carry_the_shows_tmdb_id_for_cast_similar_and_download(self):
+  cache={'tv:lanterns:':{'tmdb_id':'95350','poster':'p','fanart':'f'}}
+  out=page.season_rows([episode('/first',season=1)],{'type':'tv','show':'Lanterns','merge':'1'},drive,cache,'KEY')
+  self.assertEqual(out[0][3]['properties']['tvshow.tmdb_id'],'95350')
+  self.assertNotIn('tvshow.tmdb_id',page.season_rows([episode('/first')],{'type':'tv','show':'Unknown','merge':'1'},drive,{},'KEY')[0][3]['properties'])
 
 class ShowMetadata(unittest.TestCase):
  def test_full_show_details_logo_genres_year_and_plot_cached_without_foreground_http(self):

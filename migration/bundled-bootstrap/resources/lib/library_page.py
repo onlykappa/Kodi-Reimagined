@@ -1,4 +1,5 @@
 """Build 193 Library status and movie sheets, approved boards 1–3 and 9."""
+from reimagined_words import t
 WINDOW = 'IOSLibraryStatus.xml'
 ITEM = 'IOSLibraryItem.xml'
 FILTERS = (('ready', 'Ready'), ('working', 'Working'), ('waiting', 'Up next'), ('kept', 'Kept'))   # buttons 9101-9104
@@ -120,8 +121,8 @@ def _summary(p, u):
         b += ('<control type="image" id="%d"><left>%d</left><top>%d</top><width>0</width><height>%d</height>'
               '<texture border="10" colordiffuse="%s">%spill21.png</texture></control>') % (SEGMENTS + i, S + BAR_X, BAR_Y, BAR_H, tint, p.MEDIA)
     cw = (BAR_W - 3 * 16) // 4
-    for i, (key, title, tint) in enumerate((('ready', 'Ready', p.GREEN), ('working', 'Working', u.PURPLE),
-                                             ('next', 'Up next', p.ACCENT), ('kept', 'Kept', p.GREY))):
+    for i, (key, title, tint) in enumerate((('ready', t('Ready'), p.GREEN), ('working', t('Working'), u.PURPLE),
+                                             ('next', t('Up next'), p.ACCENT), ('kept', t('Kept'), p.GREY))):
         x = S + 38 + i * (cw + 16)
         b += p.image(x, 167, cw, 150, p.MEDIA + 'r27.png', u.SURF2, border=27)
         if key != 'ready':   # DEC-047: the ready count is a number only; its list lives in Library › Movies / TV Shows
@@ -178,7 +179,7 @@ def _running(p, u):
     fills them; DEC-051 shows rings) kept hidden."""
     S, w = p.SIDE, p.WIDTH - 2 * p.SIDE
     resume = ('<control type="group"><visible>%s + !Player.HasVideo</visible>%s</control>' %
-              (u.has('run.resume'), u.link(p, RESUME, p.WIDTH - S - 300, -18, 290, HIT, 'Resume now')))
+              (u.has('run.resume'), u.link(p, RESUME, p.WIDTH - S - 300, -18, 290, HIT, t('Resume now'))))
     out = _header(p, u, u.P('run.heading'), u.has('run.heading'), resume)
     for k, ident in RUN_SLOTS:
         out += _slim(p, u, k, ident)
@@ -231,7 +232,7 @@ def page(p):
         action = u.link(p, EDIT, W - S - 300, -18, 290, 118, P('queue.label')) if key == 'next' else ''
         if key == 'down':
             action=('<control type="group"><visible>%s</visible>%s</control>' % (
-                u.neg(u.has('next.0.title')),u.link(p,VIEW_QUEUE,W-S-300,-18,290,118,'View queue')))
+                u.neg(u.has('next.0.title')),u.link(p,VIEW_QUEUE,W-S-300,-18,290,118,t('View queue'))))
         heading=_header(p,u,titles[key],u.has('%s.0.title'%key),action)
         if key=='down':
             heading=(_header(p,u,'DOWNLOADS',u.has('down.0.title')+' + '+u.neg(u.has('next.0.title')),action)+
@@ -243,7 +244,7 @@ def page(p):
                _needs(p, u) + _check(p, u) + _summary(p, u) + _running(p, u) + pools['next'] + pools['kept'] +
                u.group(p, 150, u.text(p, S, 30, w, 60, P('empty'), 'p_foot', p.GREY), u.has('empty')) +
                u.group(p, 200, '') + '</control>')
-    body = p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', [('String.IsEqual(Window().Property(filter),all)', 'Close')])
+    body = p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', [('String.IsEqual(Window().Property(filter),all)', t('Close'))])
     # Refresh: the 22 pt blue glyph of the mockup (ACCENT), in a 118-unit touch area.
     body += ('<control type="button" id="%d"><left>%d</left><top>41</top><width>118</width><height>118</height><label></label>'
              '<texturefocus /><texturenofocus /><onclick>noop</onclick></control>' % (CHECK, W - S - 118))
@@ -279,7 +280,7 @@ def speed_card(p, u, prefix, x0, y0, w, h, wait_key):
     P = u.P
     gx, gy, gw, gh = GRAPH
     has_graph = u.has(prefix + 'graph')
-    b = u.text(p, x0 + 38, y0 + 38, 400, 43, 'Right now', 'p_foot', p.GREY)
+    b = u.text(p, x0 + 38, y0 + 38, 400, 43, t('Right now'), 'p_foot', p.GREY)
     b += ('<control type="grouplist"><left>%d</left><top>%d</top><width>%d</width><height>91</height><orientation>horizontal</orientation>'
           '<itemgap>12</itemgap><usecontrolcoords>true</usecontrolcoords>' % (x0 + 38, y0 + 84, w - 400) +
           '<control type="label"><width>auto</width><scroll>false</scroll><height>91</height><font>p_title</font><textcolor>%s</textcolor><label>%s</label></control>' % (p.WHITE, P(prefix + 'num')) +
@@ -297,7 +298,7 @@ def speed_card(p, u, prefix, x0, y0, w, h, wait_key):
     b += '<control type="group"><visible>%s</visible>%s</control>' % (has_graph, axis)
     b += u.text(p, plot_x, plot_y, PLOT_W, gh - 54, P(wait_key), 'p_sub', p.GREY, 'center').replace('<scroll>false</scroll>', '<aligny>center</aligny><scroll>false</scroll><visible>%s</visible>' % u.neg(has_graph), 1)
     b += p.image(x0 + 38, y0 + h - 166, w - 76, 3, p.MEDIA + 'white.png', '1FEBEBF5')
-    for i, (title, key) in enumerate((('Average', 'avg'), ('Done', 'done'), ('Started', 'started'))):
+    for i, (title, key) in enumerate(((t('Average'), 'avg'), (t('Done'), 'done'), (t('Started'), 'started'))):
         cx = x0 + 38 + i * (w - 76) // 3
         cw = (w - 76) // 3 - 12
         b += u.text(p, cx, y0 + h - 140, cw, 43, title, 'p_foot', p.GREY) + u.text(p, cx, y0 + h - 94, cw, 54, P(prefix + key), 'p_h3')

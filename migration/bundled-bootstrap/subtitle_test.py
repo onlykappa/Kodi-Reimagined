@@ -8,6 +8,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
+from reimagined_words import t
 import subtitle_clip
 import subtitle_style as st
 import subtitle_test_page as page
@@ -58,7 +59,7 @@ def run():
     execute = xbmc.executeJSONRPC
     meta = st.fetch(execute)
     if not meta:
-        xbmcgui.Dialog().ok('Test subtitles', 'This version of Kodi has no subtitle style settings to try.')
+        xbmcgui.Dialog().ok(t('Test subtitles'), t('This version of Kodi has no subtitle style settings to try.'))
         return
     original = st.snapshot(meta)
     clip, subs = sample_files(profile)
@@ -67,7 +68,7 @@ def run():
     class Sheet(xbmcgui.WindowXMLDialog):
         def onInit(self):
             self.tab = ''
-            self.setProperty('preview.label', 'Preview')
+            self.setProperty('preview.label', t('Preview'))
             self.draw()
 
         def draw(self):
@@ -96,7 +97,7 @@ def run():
             elif control == page.PREVIEW:   # slide the sheet away to see the whole screen, and back
                 hide = '' if self.getProperty('hide') else 'true'
                 self.setProperty('hide', hide)
-                self.setProperty('preview.label', 'Controls' if hide else 'Preview')
+                self.setProperty('preview.label', t('Controls') if hide else t('Preview'))
             elif control == page.APPLY:
                 state['applied'] = True
                 self.close()
@@ -149,7 +150,7 @@ def run():
     xbmc.executebuiltin('PlayerControl(RepeatOff)')
     st.safe_stop(execute, player.stop, lambda seconds: xbmc.sleep(int(seconds * 1000)))
     if state['applied']:
-        xbmcgui.Dialog().notification('Subtitles', 'Saved for all videos', xbmcgui.NOTIFICATION_INFO, 2500, False)
+        xbmcgui.Dialog().notification(t('Subtitles'), t('Saved for all videos'), xbmcgui.NOTIFICATION_INFO, 2500, False)
 
 
 if __name__ == '__main__':

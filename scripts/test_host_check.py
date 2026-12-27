@@ -1,4 +1,5 @@
 """Which layer stops a Sports source's website answering on the phone (owner, build 623 log 8c570737: Crew's embedsports host failed TLS)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,time,unittest
 from pathlib import Path
 sys.dont_write_bytecode=True

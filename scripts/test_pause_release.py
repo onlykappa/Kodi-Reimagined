@@ -1,5 +1,6 @@
 """Build 224 (owner: downloading "completely broken"; build-223 log 27f59dcd: uploads paused in all 122 snapshots,
 four AllDebrid downloads waiting): AirPlay's Pause and retry ends with AirPlay; old pauses are lifted once."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

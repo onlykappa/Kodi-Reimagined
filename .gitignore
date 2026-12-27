@@ -73,6 +73,7 @@ build/
 
 # The README pictures (approved mockups rendered to PNG; exact list in scripts/check_project.py README_IMAGES)
 !docs/images/
+!migration/bundled-bootstrap/resources/logos/*.png
 !docs/images/home.png
 !docs/images/customisation.png
 !docs/images/library.png
@@ -82,3 +83,5 @@ build/
 !docs/images/setup-checklist.png
 !docs/images/setup-drive.png
 !docs/images/setup-alldebrid.png
+migration/windows/service.kodi.windows.bootstrap/lib_airplay/
+migration/windows/service.kodi.windows.bootstrap/bin/

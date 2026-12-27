@@ -1,9 +1,15 @@
 """Kodi renders this real directory UI; no mock screen or engine is generated."""
 import os,sys
 from urllib.parse import parse_qs
+if sys.platform.startswith('win'):   # Windows timing (PC build 95): when the plugin's interpreter starts, to compare with "listing cache: asked for"
+ try:
+  import xbmc as _x;_x.log('Kodi iOS watch plugin: started',_x.LOGINFO)
+ except Exception:pass
 # reuselanguageinvoker: this file runs again in the same interpreter for every listing; the path goes in once.
 LIB=os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib')
 if LIB not in sys.path:sys.path.insert(0,LIB)
+try:from ios_words import t as _w
+except ImportError:_w=lambda english:english   # loaded by itself (a test): English
 from ios_watch_routes import choices
 
 def run(argv):
@@ -33,6 +39,11 @@ def run(argv):
   import xbmcvfs
   boot=xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'))+'/resources/lib'
   if boot not in sys.path:sys.path.append(boot)
+  try:
+   import tv_busy
+   if tv_busy.blocks(params.get('title')):   # Windows: a film is on the TV; its card says so and nothing starts here
+    xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
+  except Exception:pass
   # DEC-098: a title streamed through our own sources in the last 72 h (and not finished) reopens from the link it was playing, without searching again.
   try:
    if params.get('ios_choose')!='1':
@@ -51,15 +62,24 @@ def run(argv):
    if boot not in sys.path:sys.path.append(boot)
    import driveupload
    driveupload.invalidate_library(xbmcvfs.translatePath(STATE))
+   try:
+    import premiumize_library;premiumize_library.invalidate(xbmcvfs.translatePath(STATE))
+   except Exception:pass
    if current_params(xbmc.getInfoLabel('Container.FolderPath')) is None:
-    xbmcgui.Dialog().notification('Library','Library will be refreshed when opened',xbmcgui.NOTIFICATION_INFO,3000)
+    xbmcgui.Dialog().notification(_w('Library'),_w('Library will be refreshed when opened'),xbmcgui.NOTIFICATION_INFO,3000)
   refresh_current(xbmc.getInfoLabel,xbmc.executebuiltin);return
  if not params or set(params)=={'content_type'}:
   # Kodi's parent (..) item leads here. It is navigation, not a movie to resolve.
   from ios_library import root_directory
+  if os.name=='nt':
+   # PC 2026-12-12: Back from the Movies list landed on this plain "Library: Movies, TV Shows" page, which the Windows Library hub makes pointless. The list is left empty (not failed: a failed list would keep the old one and repeat Back) and Back is
+   # pressed once more: this page has no parent, so Kodi returns to the window that opened the list (the Library hub, opened with `return`).
+   try:xbmc.executebuiltin('Action(Back)')
+   except Exception:pass
+   xbmcplugin.endOfDirectory(handle,cacheToDisc=False);return
   root_directory(handle);return
  if params.get('action')=='search':   # board 12: the Search page's All results in MOVIES / TV SHOWS sections
-  from ios_search import directory;directory(handle,params.get('query',''));return
+  from ios_search import directory;directory(handle,params.get('query',''),params.get('kind',''));return
  if params.get('action')=='library':
   from ios_library import directory;directory(handle,params);return
  if params.get('action')=='onepace':   # One Pace as a show: arcs are the seasons (ios_onepace.py)
@@ -70,6 +90,8 @@ def run(argv):
   from ios_onepace import download;download(params);return
  if params.get('action')=='library_remove':
   from ios_remove import run;run(params);return
+ if params.get('action')=='pm_browse':   # Premiumize cloud page > Browse My Files
+  from ios_library import pm_browse;pm_browse(handle,params.get('id',''));return
  if params.get('action')=='library_play':
   from ios_library import play_downloaded;play_downloaded(handle,params);return
  if params.get('action')=='continue':
@@ -116,14 +138,23 @@ def run(argv):
    ids={'kind':kind,'tmdb_id':params['tmdb_id'],'season':params.get('season',''),'episode':params.get('episode','')}
    key=continue_key(ids);entry=entry_for(read,key) or dict(ids,title='',art={},position=0)
   forget_choice(read,write,key)
-  if not entry:xbmcgui.Dialog().notification('Choose source','This title is no longer in Continue Watching');return
+  if not entry:xbmcgui.Dialog().notification(_w('Choose source'),_w('This title is no longer in Continue Watching'));return
   # Owner bug: a simulated tap on the focused control hit whatever had focus after the menu closed and Kodi's resume
   # question led back to the saved pick. Now: our own resume question, then the source menu for THIS title.
   position=int(entry.get('position') or 0);start=0
   if position>=30:
-   pick=xbmcgui.Dialog().select('Choose source',['Resume from %d:%02d:%02d'%(position//3600,position%3600//60,position%60),'Play from beginning'])
+   labels=[_w('Resume from %d:%02d:%02d')%(position//3600,position%3600//60,position%60),_w('Play from beginning')]
+   try:
+    import xbmcvfs
+    boot=xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'))+'/resources/lib'
+    if boot not in sys.path:sys.path.append(boot)
+    import pick_list   # Windows: our card (board popups-02); the phone: Kodi's box as before
+   except Exception:pick_list=None
+   pick=pick_list.select(_w('Choose source'),labels,fallback=lambda:xbmcgui.Dialog().select(_w('Choose source'),labels)) if pick_list else xbmcgui.Dialog().select(_w('Choose source'),labels)
    if pick<0:return
    start=position if pick==0 else 0
+  try:__import__('p2p_leave').first(xbmc)   # boot is on the path from above
+  except Exception:pass
   xbmc.executebuiltin('PlayMedia(%s)'%choose_url(entry))
   if start:
    player=xbmc.Player();monitor=xbmc.Monitor()
@@ -133,14 +164,14 @@ def run(argv):
      player.seekTime(start);break
   return
  if params.get('action')=='engine_status':
-  xbmcgui.Dialog().ok('Elementum not available','Elementum is not installed or is switched off in this build. Check Add-ons > Video add-ons > Elementum.')
+  __import__('card_dialog').get().ok(_w('Elementum not available'),_w('Elementum is not installed or is switched off in this build. Check Add-ons > Video add-ons > Elementum.'))
   xbmcplugin.endOfDirectory(handle,succeeded=False);return
  try:
   enabled=xbmc.getCondVisibility('System.AddonIsEnabled(plugin.video.elementum)')
   ready=enabled and xbmcaddon.Addon().getSettingBool('offer_elementum')
   entries=choices(params,ready)
  except (ValueError,RuntimeError):
-  xbmcgui.Dialog().ok('Watch options','The media route is incomplete; use normal item information/episode navigation and record this failure.')
+  __import__('card_dialog').get().ok(_w('Watch options'),_w('The media route is incomplete; use normal item information/episode navigation and record this failure.'))
   xbmcplugin.endOfDirectory(handle,succeeded=False);return
  for entry in entries:
   li=xbmcgui.ListItem(label=entry['label']);li.setArt({k:params[k] for k in ['poster','fanart','thumb'] if params.get(k)})
@@ -148,5 +179,5 @@ def run(argv):
   if params.get('kind'):tag.setMediaType(params.get('kind'))
   if not entry['folder']:li.setProperty('IsPlayable','true')
   xbmcplugin.addDirectoryItem(handle,entry['url'],li,isFolder=entry['folder'])
- xbmcplugin.setPluginCategory(handle,'Watch options');xbmcplugin.endOfDirectory(handle)
+ xbmcplugin.setPluginCategory(handle,_w('Watch options'));xbmcplugin.endOfDirectory(handle)
 if __name__=='__main__':run(sys.argv)

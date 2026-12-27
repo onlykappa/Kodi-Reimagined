@@ -1,6 +1,7 @@
 """Owner (build-187 log): Interstellar was converted and uploaded overnight, then its last check on Drive (reading the
 new file's index back, 120 s at most) timed out on a slow line, and the retry waited behind the next movie's hours of
 conversion. A movie that only needs checking goes first, and the check is tried three times."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'

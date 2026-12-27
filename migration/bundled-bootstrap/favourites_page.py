@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import favourites_rows as fr
 import favourites_import as fi
+from reimagined_words import t
 
 BACK = (9, 10, 92, 110)
 LONG = (101, 117)        # right click, context menu: a long press (the phone sends it as 10 too, then 117)
@@ -51,15 +52,17 @@ def menu_options(entry):
     year = str(entry.get('year') or (entry.get('imported') or {}).get('year') or '')
     out = []
     if tmdb.isdigit() and kind in ('movie', 'tv'):
+        import p2p_switch
         script = 'RunScript(service.kodi.ios.bootstrap,download,kind=%s,tmdb=%s%s%s)' % (
             'movie' if kind == 'movie' else 'tvshow', tmdb, ',title=%s' % arg(title) if arg(title) else '', ',year=%s' % year if year.isdigit() else '')
-        out.append(({'label': 'Download', 'detail': 'Save it to your library' if kind == 'movie' else 'Choose a season to save',
-                     'glyph': 'circle-down.png', 'tint': 'FF0A84FF'}, script))
-        out.append(({'label': 'View Details', 'detail': 'Plot, cast and more' + ('' if kind == 'movie' else ', and its seasons'),
+        if not p2p_switch.no_download():
+            out.append(({'label': t('Download'), 'detail': t('Save it to your library') if kind == 'movie' else t('Choose a season to save'),
+                         'glyph': 'circle-down.png', 'tint': 'FF0A84FF'}, script))
+        out.append(({'label': t('View Details'), 'detail': t('Plot, cast and more') + ('' if kind == 'movie' else t(', and its seasons')),
                      'glyph': 'circle-info.png', 'tint': 'FF8E8E93'},
                     'RunScript(plugin.video.themoviedb.helper,add_tmdb=%s,tmdb_type=%s,call_auto=1190)' % (tmdb, kind)))
     if entry.get('removable'):
-        out.append(({'label': 'Remove from Favourites', 'detail': 'You can add it again from any poster',
+        out.append(({'label': t('Remove from Favourites'), 'detail': t('You can add it again from any poster'),
                      'glyph': 'trash.png', 'tint': 'FFFF453A'}, 'remove'))
     return out
 
@@ -86,14 +89,25 @@ def run():
             # DEC-045 board F2: All / Movies / Shows (the segmented control, ids 9020+); the grid shows the filter's.
             self.rows = fr.shown(self.all, self.filter)
             props = fr.properties(self.rows, ranked=self.sort == 'list')
-            props['sortlabel'] = 'Sort: %s' % fi.sort_label(self.sort)
+            props['sortlabel'] = t('Sort: %s') % fi.sort_label(self.sort)
             props['count'] = str(len(self.all))
             props['chips'] = 'true' if self.all else ''
             props['filter'] = self.filter
-            props['none'] = ('No %s in your favourites' % ('movies' if self.filter == 'movie' else 'shows')) if self.all and not self.rows else ''
+            props['none'] = (t('No %s in your favourites') % ('movies' if self.filter == 'movie' else 'shows')) if self.all and not self.rows else ''
             for key, value in props.items():
                 self.setProperty(key, value)
             self.setProperty('editing', 'true' if self.editing and self.rows else '')
+            self.give_keys()
+
+        def give_keys(self):
+            """Windows: the page's first focus (Edit) is not drawn yet, or never with nothing saved, and Edit and Done hide each other: then nothing had the keys."""
+            if not xbmc.getCondVisibility('System.Platform.Windows'):
+                return
+            xbmc.sleep(100)                                     # a button is drawn a frame after its property is set
+            if not self.all:
+                self.setFocusId(IMPORT_EMPTY)
+            elif not xbmc.getInfoLabel('System.CurrentControlID'):
+                self.setFocusId(DONE if self.editing and self.rows else EDIT)
 
         def onAction(self, action):
             import gesture_note
@@ -171,9 +185,9 @@ def run():
 
         def choose_sort(self):
             import favourites_import_page as page
-            rows = [{'label': label, 'detail': detail, 'tag': 'Chosen' if key == self.sort else '', 'tag_kind': 'best' if key == self.sort else ''}
+            rows = [{'label': t(label), 'detail': t(detail), 'tag': t('Chosen') if key == self.sort else '', 'tag_kind': 'best' if key == self.sort else ''}
                     for key, label, detail in fi.SORTS]
-            choice = page.pick(xbmcgui, {'heading': 'Sort Favourites', 'rows': rows})
+            choice = page.pick(xbmcgui, {'heading': t('Sort Favourites'), 'rows': rows})
             if 0 <= choice < len(fi.SORTS):
                 fi.set_sort(profile_path(xbmcvfs), fi.SORTS[choice][0])
                 self.all, self.sort = read(xbmc, xbmcvfs)
@@ -182,8 +196,8 @@ def run():
         def remove(self, entry, ask=True):
             if not entry['removable']:
                 return
-            if ask and not xbmcgui.Dialog().yesno(entry['title'] or fr.TITLE, 'Remove it from Favourites? You can add it again from any poster.',
-                                          nolabel='Cancel', yeslabel='Remove'):
+            if ask and not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(entry['title'] or fr.TITLE, t('Remove it from Favourites? You can add it again from any poster.'),
+                                          nolabel=t('Cancel'), yeslabel=t('Remove')):
                 return
             before = len(self.rows)
             if entry.get('imported'):

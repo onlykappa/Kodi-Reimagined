@@ -1,4 +1,5 @@
 """The episode card of the show page (owner, build 698 screenshot: the description was cut off after two lines)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re, sys, unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path

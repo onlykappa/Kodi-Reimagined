@@ -1,3 +1,4 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,plistlib,re,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -548,7 +549,7 @@ class ResolutionChoice(unittest.TestCase):
    self.assertTrue(portrait.add_resolutions(addon));text=addon.read_text()
    self.assertIn('aspect="1080:2090"',text);self.assertNotIn('9:19.5',text);self.assertEqual(text.count('folder="portrait"'),2)
    self.assertFalse(portrait.add_resolutions(addon));self.assertEqual(addon.read_text(),text)
-  self.assertIn("if add_resolutions(Path(skin)/'addon.xml'):",Path(portrait.__file__).read_text())   # every start
+  self.assertIn("if add_resolutions(Path(skin)/'addon.xml'):",Path(portrait.__file__).read_text(encoding='utf-8'))   # every start
 
 class HeroLoadingFeedback(unittest.TestCase):
  """Roadmap 1D.4 (owner screenshot, build 229: a loading ring over a spotlight that already showed a title). The hero

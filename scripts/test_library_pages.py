@@ -1,5 +1,6 @@
 """Owner (build 146): Library listed one show three times, titled its pages "Kodi iOS W", and a downloaded show
 opened a bare page. One card per show, named pages, and the show page filled like TMDb Helper's."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,unittest
 from pathlib import Path
 
@@ -121,7 +122,7 @@ class Pages(unittest.TestCase):
   self.assertEqual(cache['show:99']['genres'],['Drama']);self.assertTrue(cache['show:99']['clearlogo'].endswith('/logo.png'))
  def test_pages_are_named(self):
   source=(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_library.py').read_text()
-  self.assertIn("'Downloaded Movies' if kind=='movie' else 'Downloaded TV Shows'",source)
+  self.assertIn("_w('Downloaded Movies') if kind=='movie' else _w('Downloaded TV Shows')",source)
   skin=(BOOT/'portrait.py').read_text()
   self.assertIn('<value condition="!String.IsEmpty(Container.PluginCategory)">$INFO[Container.PluginCategory]</value>',skin)
   self.assertEqual(page.current_params(page.page_url({'type':'tv','show':'A','merge':'1'}))['merge'],'1')

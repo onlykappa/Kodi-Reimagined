@@ -8,6 +8,7 @@ Draws IOSLibrarySelect.xml: "Select All" (left) and "Done" (right), "N selected"
 library_manager.py (open_select) fills it from library_delete; Free Up Space (L8) opens it already ticked.
 Kodi skin XML, portrait units; existing helpers and tokens only.
 """
+from reimagined_words import t
 WINDOW = 'IOSLibrarySelect.xml'
 DONE, ALL, WATCHED, DELETE = 9002, 9004, 9005, 9800
 ROW, SLOTS, ROW_H = 9200, 80, 160
@@ -75,9 +76,9 @@ def _toolbar(p, u):
     b = p.image(0, 0, W, TOOL_H + 60, M + 'white.png', 'F81C1C1E') + p.image(0, 0, W, 3, M + 'white.png', '29EBEBF5')
     cw = W // 3
     any_ = u.has('any')
-    for i, (ident, glyph, label, tint) in enumerate(((BETTER, 'arrows-rotate.png', 'Better Version', p.ACCENT),
-                                                     (PREPARE, 'arrow-rotate-right.png', 'Prepare Again', p.ACCENT),
-                                                     (TOOL_DELETE, 'trash.png', 'Delete', 'FFFF453A'))):
+    for i, (ident, glyph, label, tint) in enumerate(((BETTER, 'arrows-rotate.png', t('Better Version'), p.ACCENT),
+                                                     (PREPARE, 'arrow-rotate-right.png', t('Prepare Again'), p.ACCENT),
+                                                     (TOOL_DELETE, 'trash.png', t('Delete'), 'FFFF453A'))):
         x = i * cw
         for cond, colour in ((any_, tint), (u.neg(any_), '4DEBEBF5')):
             b += '<control type="group"><visible>%s</visible>%s%s</control>' % (
@@ -91,7 +92,7 @@ def page(p):
     W, H, S, w = p.WIDTH, p.HEIGHT, p.SIDE, p.WIDTH - 2 * p.SIDE
     P = u.P
     body = p.backdrop()
-    body += u.link(p, ALL, S, 36, 330, 118, P('all.label'), 'left') + u.link(p, DONE, W - S - 230, 36, 230, 118, 'Done', font='p_btn')
+    body += u.link(p, ALL, S, 36, 330, 118, P('all.label'), 'left') + u.link(p, DONE, W - S - 230, 36, 230, 118, t('Done'), font='p_btn')
     body += u.text(p, S, 160, w, 100, P('title'), 'p_h2')
     body += u.text(p, S, 258, w, 50, P('count'), 'p_foot', p.GREY)
     body += ('<control type="group"><visible>%s</visible>%s</control>' % (u.has('watched.label'),

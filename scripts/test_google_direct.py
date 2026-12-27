@@ -1,4 +1,5 @@
 """Google Drive sign-in straight from the phone (google_direct.py): PKCE, the one-time page on 127.0.0.1, the trade for tokens, refresh, ownership of tokens and direct-only failure handling. No Google, no Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import hashlib
 import json
 import sys

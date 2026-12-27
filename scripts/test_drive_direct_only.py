@@ -1,4 +1,5 @@
 """Direct-only Google grants, callers, packaging guards and retired-auth hygiene."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast
 import hashlib
 import json
@@ -44,7 +45,7 @@ class Refresh(unittest.TestCase):
         source = ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_watch_dialog.py'
         tree = ast.parse(source.read_text())
         fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'drive_note')
-        env = {}
+        env = {'_w': lambda english: english}
         exec(compile(ast.fix_missing_locations(ast.Module(body=[fn], type_ignores=[])), str(source), 'exec'), env)
         with patch.dict(sys.modules, {'xbmcgui': self.gui}):
             self.assertIn('Google Drive needs you to sign in again', env['drive_note']())

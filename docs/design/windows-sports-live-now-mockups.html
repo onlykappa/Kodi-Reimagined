@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Windows: Sports Live Now (mockup)</title><style>
+:root{--bg:#000;--s1:#1c1c1e;--s2:#2c2c2e;--s3:#3a3a3c;--grey:rgba(235,235,245,.6);--blue:#4fa8ff;--bluef:#0a84ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--purple:#bf5af2}
+*{box-sizing:border-box;margin:0}
+body{background:#111;color:#fff;font:15px/1.3 "Segoe UI",system-ui,sans-serif;padding:24px;max-width:1010px;margin:auto}
+h1{font-size:26px;margin-bottom:6px}h2{font-size:20px;margin:36px 0 4px}
+.tag{display:inline-block;border:1px solid var(--orange);color:var(--orange);border-radius:6px;padding:2px 8px;font-size:13px;margin-bottom:10px}
+.note{color:var(--grey);margin:4px 0 10px;max-width:900px}
+.cap{color:var(--grey);font-size:14px;margin:14px 0 6px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #333;padding:6px 8px;text-align:left;vertical-align:top}
+.ok{color:var(--green)}.sup{color:var(--orange)}
+/* desktop window 960x540 = 1920x1080 at 50% */
+.win{width:960px;height:540px;background:var(--bg);border:1px solid #333;border-radius:10px;position:relative;overflow:hidden;margin-bottom:6px}
+.top{height:58px;display:flex;align-items:center;gap:8px;padding:0 24px;border-bottom:1px solid #1c1c1e}
+.pill{padding:7px 16px;border-radius:20px;background:var(--s1);color:var(--grey);font-size:16px}
+.pill.on{background:#fff;color:#000;font-weight:600}
+.top .sp{flex:1}
+.page{position:absolute;top:58px;left:0;right:0;bottom:0;padding:18px 28px}
+.h{font-size:26px;font-weight:700}.sub{color:var(--grey);font-size:16px}
+.card{background:var(--s1);border-radius:14px;padding:14px 16px}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}.bar i{display:block;height:100%;background:var(--bluef);border-radius:3px}
+.bar.g i{background:var(--green)}.bar.o i{background:#8e8e93}
+.chip{display:inline-block;border-radius:12px;padding:3px 10px;font-size:15px;font-weight:600;white-space:nowrap}
+.c-b{background:rgba(10,132,255,.2);color:var(--blue)}.c-g{background:rgba(48,209,88,.18);color:var(--green)}
+.c-o{background:rgba(255,159,10,.18);color:var(--orange)}.c-r{background:rgba(255,69,58,.18);color:var(--red)}.c-x{background:var(--s2);color:var(--grey)}
+.btn{display:inline-block;border-radius:12px;padding:10px 20px;background:var(--s2);font-size:17px;font-weight:600}
+.btn.p{background:var(--bluef)}.btn.d{background:rgba(255,69,58,.18);color:var(--red)}
+.poster{background:linear-gradient(160deg,#3a3a5c,#1c1c2e);border-radius:8px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--grey);font-size:14px;padding:6px}
+.row{display:flex;gap:14px;align-items:center;background:var(--s1);border-radius:12px;padding:7px 14px;margin-bottom:6px}
+.row .t{font-size:18px;font-weight:600;line-height:1.2}.row .m{color:var(--grey);font-size:15px;margin-top:2px}
+.grow{flex:1;min-width:0}.row .chip{min-width:110px;text-align:center}
+.grp{color:var(--grey);font-size:15px;font-weight:600;letter-spacing:.04em;margin:6px 0 5px}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.sheet{position:absolute;left:160px;right:160px;top:34px;bottom:34px;background:var(--s1);border-radius:20px;padding:18px 22px}
+.step{display:flex;gap:6px;margin:10px 0}.step div{flex:1;font-size:15px;color:var(--grey)}
+.step b{display:block;height:5px;border-radius:3px;background:var(--s3);margin-bottom:5px}
+.step .d b{background:var(--green)}.step .a b{background:var(--bluef)}.step .d,.step .a{color:#fff}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.facts div{background:var(--s2);border-radius:12px;padding:8px 12px}.facts small{display:block;color:var(--grey);font-size:14px}.facts span{font-size:19px;font-weight:600}
+.hint{background:rgba(255,159,10,.12);color:var(--orange);border-radius:10px;padding:8px 12px;font-size:15px}
+.hint.b{background:rgba(10,132,255,.14);color:var(--blue)}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:12px}
+.tile .poster{aspect-ratio:2/3;width:100%}.tile .t{font-size:16px;font-weight:600;margin-top:6px;line-height:1.2}.tile .m{font-size:14px;color:var(--grey)}
+.tabs{display:flex;background:var(--s1);border-radius:10px;padding:3px;gap:3px}.tabs span{padding:6px 20px;border-radius:8px;color:var(--grey);font-size:16px}.tabs .on{background:var(--s3);color:#fff;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stats div{background:var(--s1);border-radius:14px;padding:10px 14px}.stats b{font-size:26px;display:block}.stats span{color:var(--grey);font-size:15px}
+.legend{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+
+.cr{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;margin:0 auto 3px}
+.g{display:grid;grid-template-columns:1fr 150px 1fr;align-items:center;padding:7px 8px;border-top:1px solid rgba(235,235,245,.16);text-align:center}
+.g:first-child{border-top:0}
+.g .n{font-size:16px;font-weight:600;line-height:1.15}.g .r{font-size:13px;color:var(--grey)}
+.g .lv{color:var(--red);font-size:13px;font-weight:700}.g .sc{font-size:26px;font-weight:800;letter-spacing:.04em;line-height:1.05}.g .mn{font-size:14px;color:var(--grey)}
+.g .bar{width:64px;margin:3px auto 0}
+.lg{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 5px}.lg b{font-size:19px}.lg span{color:var(--grey);font-size:15px}
+.fil{display:flex;gap:8px;margin:8px 0 10px}.fil .pill{font-size:15px;padding:5px 14px}
+.src{display:flex;align-items:center;gap:12px;background:var(--s2);border-radius:12px;padding:8px 12px;margin-bottom:6px}
+.src .t{font-size:17px;font-weight:600}.src .m{font-size:14px;color:var(--grey)}
+.toast{position:absolute;right:20px;bottom:20px;width:340px;background:#2b2b2d;border-radius:10px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+.toast small{color:var(--grey);font-size:13px}.toast b{display:block;font-size:16px}.toast span{font-size:15px;color:var(--grey)}
+
+.w{display:grid;grid-template-columns:1fr 190px 1fr 120px;align-items:center;padding:10px 18px;border-top:1px solid rgba(235,235,245,.12)}
+.w:first-child{border-top:0}
+.w .tm{display:flex;align-items:center;gap:14px;min-width:0}.w .tm.h{justify-content:flex-end;text-align:right}.w .tm.a{justify-content:flex-start}
+.w .cr{margin:0;width:44px;height:44px;font-size:13px;flex:none}
+.w .n{font-size:20px;font-weight:600;line-height:1.15}.w .r{font-size:14px;color:var(--grey)}
+.w .mid{text-align:center}.w .lv{color:var(--red);font-size:13px;font-weight:700;letter-spacing:.05em}.w .sc{font-size:32px;font-weight:800;letter-spacing:.05em;line-height:1.05}.w .mn{font-size:15px;color:var(--grey)}
+.w .bar{width:90px;margin:4px auto 0}
+.w .go{text-align:right;color:var(--grey);font-size:15px}.w .go b{color:var(--blue);font-weight:600}
+.sec{margin:12px 0 6px;display:flex;align-items:baseline;gap:10px}.sec b{font-size:22px}.sec span{color:var(--grey);font-size:15px}
+.w.sel{background:rgba(255,255,255,.07);border-radius:12px}
+</style></head><body>
+<h1>Windows: Sports &rsaquo; Live Now</h1>
+<div class="tag">MOCKUP &middot; not a Kodi render (evidence class: mockup)</div>
+<p class="note">Built from the owner's reference picture (2026-12-13) and the approved behaviour of DEC-055: sources under each game, closest to the end first, a tap plays at once. Drawn 960 &times; 540 (half of 1920 &times; 1080). Crests are drawn stand-ins; the app loads real ones at runtime. Teams, scores and records are made up. Nothing is built yet.</p>
+<h2>Board 1 &middot; Live Now</h2>
+<p class="note">Games grouped by league, with a count each. Each game has both crests, names and records, a red LIVE, the score, the minute and a thin bar for how far in (policy &sect;4.7). Leagues are ordered by whose game ends soonest; inside a league the closest to full time comes first. League chips filter the page. One wide column: each game is a full-width row with the home team, the score and the away team in line, and how many sources it has. The first game is focused.</p>
+<div class="win"><div class="top"><span style="font-size:22px;color:var(--grey);margin-right:6px">&#8249;</span><div><div style="font-size:21px;font-weight:700;line-height:1.05">Live Now</div><div class="sub" style="font-size:14px">8 games on now &middot; updated just now</div></div><span class="sp"></span><span class="pill">Edit</span></div><div class="page" style="padding:0 40px"><div class="fil"><span class="pill on">All 8</span><span class="pill">Premier League 3</span><span class="pill">NBA 2</span><span class="pill">NHL 1</span><span class="pill">UCL 2</span></div><div class="sec"><b>Premier League</b><span>3 games</span></div><div class="card" style="padding:2px 0"><div class="w sel"><div class="tm h"><div><div class="n">Bournemouth</div><div class="r">6-4-4</div></div><div class="cr" style="background:#c8102e">BOU</div></div><div class="mid"><div class="lv">&#9679; LIVE</div><div class="sc">1 - 4</div><div class="mn">90'+5'</div><div class="bar"><i style="width:98%"></i></div></div><div class="tm a"><div class="cr" style="background:#ef0107">ARS</div><div><div class="n">Arsenal</div><div class="r">9-4-1</div></div></div><div class="go"><b>3 sources</b> &rsaquo;</div></div><div class="w"><div class="tm h"><div><div class="n">Everton</div><div class="r">4-6-4</div></div><div class="cr" style="background:#003399">EVE</div></div><div class="mid"><div class="lv">&#9679; LIVE</div><div class="sc">1 - 2</div><div class="mn">90'+3'</div><div class="bar"><i style="width:96%"></i></div></div><div class="tm a"><div class="cr" style="background:#0057b8">BHA</div><div><div class="n">Brighton</div><div class="r">7-3-4</div></div></div><div class="go"><b>2 sources</b> &rsaquo;</div></div><div class="w"><div class="tm h"><div><div class="n">Nottm Forest</div><div class="r">3-5-6</div></div><div class="cr" style="background:#dd0000">NFO</div></div><div class="mid"><div class="lv">&#9679; LIVE</div><div class="sc">2 - 2</div><div class="mn">90'+2'</div><div class="bar"><i style="width:95%"></i></div></div><div class="tm a"><div class="cr" style="background:#eb172b">SUN</div><div><div class="n">Sunderland</div><div class="r">3-3-8</div></div></div><div class="go"><b>2 sources</b> &rsaquo;</div></div></div></div></div></div>
+<p class="cap">Up / Down and the mouse wheel scroll, Left / Right do nothing here, Enter or a click opens the game (Board 2). The rest of the games (NBA, NHL, UCL) scroll into view. Long team names wrap, never cut.</p>
+<h2>Board 2 &middot; Tap a game: its sources</h2>
+<p class="note">Same score card, then every source best first. The "best" source is the clearest picture; others from the same stream are named under it. A tap plays at once (DEC-055).</p>
+<div class="win"><div class="top"><span style="font-size:22px;color:var(--grey);margin-right:6px">&#8249;</span><div><div style="font-size:21px;font-weight:700;line-height:1.05">Live Now</div><div class="sub" style="font-size:14px">8 games on now &middot; updated just now</div></div><span class="sp"></span><span class="pill">Edit</span></div><div class="page"><div style="display:grid;grid-template-columns:1fr 1fr;gap:22px"><div><div class="lg"><span>Premier League</span><span>Full time soon</span></div><div class="card" style="padding:2px 6px"><div class="g"><div><div class="cr" style="background:#003399">EVE</div><div class="n">Everton</div><div class="r">4-6-4</div></div><div><div class="lv">&#9679; LIVE</div><div class="sc">1 - 2</div><div class="mn">90'+3'</div><div class="bar"><i style="width:96%"></i></div></div><div><div class="cr" style="background:#0057b8">BHA</div><div class="n">Brighton</div><div class="r">7-3-4</div></div></div></div><div class="hint b" style="margin-top:12px">Tap a source and it plays at once.</div></div><div><div class="grp" style="margin-top:0">SOURCES, BEST FIRST</div><div class="src"><div class="grow"><div class="t">1080p &middot; English</div><div class="m">The Loop &middot; also on Loop Guide, Loop TV</div></div><span class="chip c-g">Best</span></div><div class="src"><div class="grow"><div class="t">720p &middot; English</div><div class="m">Loop Sports Hub</div></div><span class="chip c-b">Good</span></div><div class="src"><div class="grow"><div class="t">720p &middot; Spanish</div><div class="m">Loop TV</div></div></div></div></div></div></div>
+<h2>Board 3 &middot; Nothing live, updating, can't load</h2>
+<div class="cap">3a &middot; Nothing live (still opens Upcoming)</div><div class="win"><div class="top"><span style="font-size:22px;color:var(--grey);margin-right:6px">&#8249;</span><div><div style="font-size:21px;font-weight:700;line-height:1.05">Live Now</div><div class="sub" style="font-size:14px">8 games on now &middot; updated just now</div></div><span class="sp"></span><span class="pill">Edit</span></div><div class="page"><div class="card" style="text-align:center;padding:40px 20px;margin-top:40px"><div class="h" style="font-size:22px">Nothing is live right now</div><div class="sub" style="margin:6px 0 14px">Next game: Arsenal v Chelsea, today 8:30 PM</div><span class="btn p">See what is coming up</span></div></div></div>
+<div class="cap">3b &middot; Updating: the last scores stay on screen</div><div class="win"><div class="top"><span style="font-size:22px;color:var(--grey);margin-right:6px">&#8249;</span><div><div style="font-size:21px;font-weight:700;line-height:1.05">Live Now</div><div class="sub" style="font-size:14px">8 games on now &middot; updated just now</div></div><span class="sp"></span><span class="pill">Edit</span></div><div class="page" style="padding:0 40px"><div class="sec"><b>Premier League</b><span>Updating</span></div><div class="card" style="padding:2px 0"><div class="w sel"><div class="tm h"><div><div class="n">Bournemouth</div><div class="r">6-4-4</div></div><div class="cr" style="background:#c8102e">BOU</div></div><div class="mid"><div class="lv">&#9679; LIVE</div><div class="sc">1 - 4</div><div class="mn">90'+5'</div><div class="bar"><i style="width:98%"></i></div></div><div class="tm a"><div class="cr" style="background:#ef0107">ARS</div><div><div class="n">Arsenal</div><div class="r">9-4-1</div></div></div><div class="go"><b>3 sources</b> &rsaquo;</div></div><div class="w"><div class="tm h"><div><div class="n">Everton</div><div class="r">4-6-4</div></div><div class="cr" style="background:#003399">EVE</div></div><div class="mid"><div class="lv">&#9679; LIVE</div><div class="sc">1 - 2</div><div class="mn">90'+3'</div><div class="bar"><i style="width:96%"></i></div></div><div class="tm a"><div class="cr" style="background:#0057b8">BHA</div><div><div class="n">Brighton</div><div class="r">7-3-4</div></div></div><div class="go"><b>2 sources</b> &rsaquo;</div></div></div><div class="hint b" style="margin-top:10px">Showing the last scores. Updating them now.</div></div></div>
+<div class="cap">3c &middot; Could not load (reason goes to the log, not the screen)</div><div class="win"><div class="top"><span style="font-size:22px;color:var(--grey);margin-right:6px">&#8249;</span><div><div style="font-size:21px;font-weight:700;line-height:1.05">Live Now</div><div class="sub" style="font-size:14px">8 games on now &middot; updated just now</div></div><span class="sp"></span><span class="pill">Edit</span></div><div class="page"><div class="card" style="text-align:center;padding:40px 20px;margin-top:40px"><div class="h" style="font-size:22px">Live games could not load</div><div class="sub" style="margin:6px 0 14px">Check the internet connection, then try again.</div><span class="btn p">Try again</span></div></div></div>
+<h2>Board 4 &middot; Game alert (Windows notification)</h2>
+<p class="note">The owner asked for "a game is live". Today the app can tell when a source appears and 15 minutes before the start. Kick-off itself is not known to the app, so this alert says a source is ready.</p>
+<div class="win"><div style="padding:30px;color:var(--grey)">Windows desktop, any screen</div><div class="toast"><small>Windows PowerShell &middot; now</small><b>Live now: Arsenal v Chelsea</b><span>A source is ready. Open Kodi to watch.</span></div></div>
+</body></html>

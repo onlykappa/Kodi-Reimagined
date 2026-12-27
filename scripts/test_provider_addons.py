@@ -1,4 +1,5 @@
 """Packaging contracts for pinned movie/TV source fallback add-ons; no network or IPA construction."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import copy,io,json,os,sqlite3,stat,sys,tempfile,unittest,zipfile
 from pathlib import Path
 from unittest.mock import patch

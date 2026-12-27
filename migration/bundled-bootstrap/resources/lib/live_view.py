@@ -12,6 +12,7 @@ import time
 
 import live_playlist as lp
 import live_tv as lt
+from reimagined_words import t
 
 SMALL = 250
 CATS = (('news', 'News'), ('movies', 'Movies'), ('series', 'Series'), ('kids', 'Kids'), ('docs', 'Documentary'),
@@ -193,6 +194,12 @@ def settings(profile):
     return {'area': data.get('area', ''), 'hide_dead': data.get('hide_dead', True), 'last': data.get('last', ''), 'frames': bool(data.get('frames', False))}
 
 
+def push_recent(old, key, keep=3):
+    """The channels played last, newest first, each once: Quick switch on the Windows Live page."""
+    out = [key] + [k for k in (old if isinstance(old, list) else []) if k != key]
+    return out[:keep]
+
+
 def get_setting(profile, key, default=None):
     return lt.load(profile).get(key, default)
 
@@ -214,7 +221,7 @@ def _channels(profile, request, now, saved_ok=False):
     saved_ok: use the saved copy of each list whatever its age and download nothing (the page's first draw; a source with no copy at all is fetched as usual)."""
     lists = lt.sources(profile)
     raw, answered = [], []
-    name = (lt.playlists(profile) or [{}])[0].get('name') or 'Live channels'
+    name = (lt.playlists(profile) or [{}])[0].get('name') or t('Live channels')
 
     def one(pl):
         try:
@@ -337,6 +344,8 @@ def build(profile, request=lt.default_request, now=None, tz_offset=0, details=No
            'settings': st, 'hints': [k['hint'] for k in cards if k.get('hint')][:40]}
     by_key = {k['key']: k for k in cards}
     out['continue'] = by_key.get(st['last'])
+    recent = lt.load(profile).get('recent')
+    out['recent'] = [by_key[k] for k in (recent if isinstance(recent, list) else []) if k in by_key][:3]
     out['favs'] = [k for k in cards if k['fav']]
     local = [k for k in cards if k['local']] + extra_cards
     out['local_news'] = [k for k in local if not _WEATHER.search(k['label'])]

@@ -1,4 +1,5 @@
 """ISSUE-167: Drive upload pieces go through the system's networking (KodiAirPlay kodi_http_send) when present."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ctypes,sys,types,unittest,urllib.error,urllib.request
 from pathlib import Path
 from unittest.mock import patch

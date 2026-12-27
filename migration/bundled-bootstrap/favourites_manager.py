@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import favourites_import as fi
 import favourites_manager_model as model
 import favourites_manager_page as page
+from reimagined_words import t
 
 BACK_ACTIONS = (9, 10, 92, 110)
 DETAILS_TIMEOUT = 6
@@ -45,14 +46,14 @@ def run():
     import favourites_rows as fr
 
     profile = xbmcvfs.translatePath('special://profile/')
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
 
     def lookup():
         """TMDb search through TMDb Helper's key, or None (with a message) when TMDb Helper is not there."""
         import source_match
         key = source_match.tmdb_key()
         if not key:
-            dialog.ok(fip.TITLE, 'TMDb Helper is needed to look titles up, and it is not available right now.')
+            dialog.ok(fip.TITLE, t('TMDb Helper is needed to look titles up, and it is not available right now.'))
             return None, None
         return fip.tmdb_search(key), key
 
@@ -115,7 +116,7 @@ def run():
                 self.answer = 'other'
             elif control == page.SEARCH and self.refresh:
                 current = str(self.spec.get('query') or '')
-                query = (dialog.input('Search for a title', defaultt=current, type=xbmcgui.INPUT_ALPHANUM) or '').strip()
+                query = (dialog.input(t('Search for a title'), defaultt=current, type=xbmcgui.INPUT_ALPHANUM) or '').strip()
                 if query and query != current:
                     self.setProperty('query', query + ' …')
                     try:
@@ -199,8 +200,9 @@ def run():
             return
         missing = report.get('missing') or []
         keep = []
-        bar = xbmcgui.DialogProgress()
-        bar.create(fip.TITLE, 'Looking up titles again')
+        import loading   # Windows: our card (board popups-03, screen 3)
+        bar = loading.progress(xbmcgui)
+        bar.create(fip.TITLE, t('Looking up titles again'))
         try:
             for k, m in enumerate(missing):
                 if k not in indexes:
@@ -310,8 +312,8 @@ def run():
             elif action == 'import':
                 fip.run_import(xbmc, xbmcgui, profile)
             elif action == 'sort':
-                rows = [{'label': label, 'detail': detail} for key, label, detail in fi.SORTS]
-                choice = fip.pick(xbmcgui, {'heading': 'Sort Favourites', 'rows': rows})
+                rows = [{'label': t(label), 'detail': t(detail)} for key, label, detail in fi.SORTS]
+                choice = fip.pick(xbmcgui, {'heading': t('Sort Favourites'), 'rows': rows})
                 if 0 <= choice < len(fi.SORTS):
                     fi.set_sort(profile, fi.SORTS[choice][0])
             elif action.startswith('ask:'):
@@ -344,10 +346,10 @@ def run():
             elif action == 'remove_list':
                 name = self.stack[-1][1][0]
                 titles = [i for i in fi.load(profile)['items'] if (i.get('list') or 'Imported list') == name]
-                choice = fip.pick(xbmcgui, {'heading': 'Remove “%s”?' % name,
-                                            'sub': 'Its %d title%s leave Favourites. Favourites added by hand, and anything you '
-                                                   'downloaded, stay.' % (len(titles), '' if len(titles) == 1 else 's'),
-                                            'rows': [{'label': 'Remove List and Its %d Title%s' % (len(titles), '' if len(titles) == 1 else 's'),
+                choice = fip.pick(xbmcgui, {'heading': t('Remove “%s”?') % t(name),
+                                            'sub': t('Its %d title leaves Favourites. Favourites added by hand, and anything you downloaded, stay.' if len(titles) == 1 else
+                                                   'Its %d titles leave Favourites. Favourites added by hand, and anything you downloaded, stay.') % len(titles),
+                                            'rows': [{'label': t('Remove List and Its %d Title' if len(titles) == 1 else 'Remove List and Its %d Titles') % len(titles),
                                                       'glyph': 'trash.png', 'tint': 'FFFF453A'}]})
                 if choice == 0:
                     data = fi.load(profile)

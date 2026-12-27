@@ -14,6 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import favourites_import as fi
 import favourites_match as fm
+import text_reader   # Windows: the Duplicates and Not found lists as the text reader (board popups-04)
+from reimagined_words import day_month, t
 
 TMDB = 'https://api.themoviedb.org/3'
 TITLE = 'Import a List'
@@ -33,7 +35,7 @@ def tmdb_search(key):
 
 
 def kind_line(c):
-    return '%s%s' % ('TV Show' if c['kind'] == 'tv' else 'Movie', ' · %s' % c['year'] if c.get('year') else '')
+    return '%s%s' % (t('TV Show') if c['kind'] == 'tv' else t('Movie'), ' · %s' % c['year'] if c.get('year') else '')
 
 
 def pick(xbmcgui, spec):
@@ -43,37 +45,39 @@ def pick(xbmcgui, spec):
         return choice_sheet.choose(spec, xbmcgui=xbmcgui)
     except Exception:
         rows = [xbmcgui.ListItem(label=r['label'], label2=r.get('detail', '')) for r in spec['rows']]
-        return xbmcgui.Dialog().select(spec.get('heading') or TITLE, rows)
+        return xbmcgui.Dialog().select(spec.get('heading') or t(TITLE), rows)
 
 
 def last_import_row(data):
     """The Import sheet's "Last import" row (owner, 2026-11-15: the report is a place to check, not a pop-up)."""
     need = fi.need_a_look(data)
     import time
-    when = time.strftime('%d %b', time.localtime(float(data.get('time') or 0)))
-    detail = '%d added \u00b7 %s' % (int(data.get('added') or 0), when)
-    return {'label': 'Last import', 'detail': detail, 'tag': '%d to check' % need if need else '',
+    when = day_month(time.localtime(float(data.get('time') or 0)), '%02d %s')
+    detail = t('%d added \u00b7 %s') % (int(data.get('added') or 0), when)
+    return {'label': t('Last import'), 'detail': detail, 'tag': t('%d to check') % need if need else '',
             'tag_kind': 'warn' if need else ''}
 
 
 def read_source(xbmc, xbmcgui, profile=None):
     """(text, list name) from what the person chooses, or ('', ''). "Last import" opens the report page instead."""
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     last = fi.load_report(profile) if profile else None
-    rows = [{'label': 'Paste a list', 'detail': 'Paste what you copied from Notes'},
-            {'label': 'Choose a text file', 'detail': 'A .txt file from the Files app'}]
+    rows = [{'label': t('Paste a list'), 'detail': t('Paste what you copied from Notes')},
+            {'label': t('Choose a text file'), 'detail': t('A .txt file from the Files app')}]
     if last:
         rows.append(last_import_row(last))
-    choice = pick(xbmcgui, {'heading': TITLE, 'sub': 'Copy your list in Notes first, or pick a text file.', 'rows': rows,
-                            'foot': 'Only the names are used. Numbers, ticks and side notes are skipped.'})
+    choice = pick(xbmcgui, {'heading': t(TITLE), 'sub': t('Copy your list in Notes first, or pick a text file.'), 'rows': rows,
+                            'foot': t('Only the names are used. Numbers, ticks and side notes are skipped.')})
     if choice == 2 and last:
         open_report(xbmc, xbmcgui, profile)
         return '', '' 
     if choice == 0:
-        text = dialog.input('Paste your list', type=xbmcgui.INPUT_ALPHANUM) or ''
+        text = dialog.input(t('Paste your list'), type=xbmcgui.INPUT_ALPHANUM) or ''
         return text, fi.default_list_name()
     if choice == 1:
-        chosen = dialog.browse(1, 'Choose a text file', 'files', '.txt|.text|.md', False, False, '')
+        import file_picker   # Windows: the picker page (board popups-05 screen 3)
+        chosen = file_picker.browse(1, t('Choose a text file'), 'files', '.txt|.text|.md', False, False, '',
+                                    fallback=lambda: dialog.browse(1, t('Choose a text file'), 'files', '.txt|.text|.md', False, False, ''))
         if not chosen:
             return '', ''
         try:
@@ -85,7 +89,7 @@ def read_source(xbmc, xbmcgui, profile=None):
                 handle.close()
             text = raw if isinstance(raw, str) else bytes(raw).decode('utf-8', 'replace')
         except Exception:
-            dialog.ok(TITLE, 'That file could not be read.')
+            dialog.ok(t(TITLE), t('That file could not be read.'))
             return '', ''
         name = os.path.splitext(os.path.basename(chosen.rstrip('/\\')))[0]
         return text, name or fi.default_list_name()
@@ -93,11 +97,12 @@ def read_source(xbmc, xbmcgui, profile=None):
 
 
 def match_all(xbmc, xbmcgui, entries, key):
-    bar = xbmcgui.DialogProgress()
-    bar.create(TITLE, 'Looking up titles')
+    import loading   # Windows: our card with the count and Cancel (board popups-03, screen 3)
+    bar = loading.progress(xbmcgui)
+    bar.create(t(TITLE), t('Looking up titles'))
 
     def progress(n, total, name):
-        bar.update(int(100 * (n - 1) / max(total, 1)), '%d of %d · %s' % (n, total, name))
+        bar.update(int(100 * (n - 1) / max(total, 1)), t('%d of %d · %s') % (n, total, name))
 
     try:
         return fm.run(entries, tmdb_search(key), progress, cancelled=bar.iscanceled)
@@ -108,16 +113,16 @@ def match_all(xbmc, xbmcgui, entries, key):
 def duplicates_text(parsed, already, same):
     lines = []
     for d in list(parsed['duplicates']) + list(same):
-        where = ' and '.join(str(n) for n in d['lines'])
-        lines.append('%s: lines %s' % (d['title'], where))
+        where = t(' and ').join(str(n) for n in d['lines'])
+        lines.append(t('%s: lines %s') % (d['title'], where))
     for m in already:
-        lines.append('%s: already in Favourites' % m.get('title', m.get('asked', '')))
-    return '\n\n'.join(lines) + '\n\nEach was added once, at its first place in the list.'
+        lines.append(t('%s: already in Favourites') % m.get('title', m.get('asked', '')))
+    return '\n\n'.join(lines) + '\n\n' + t('Each was added once, at its first place in the list.')
 
 
 def report(xbmc, xbmcgui, profile, parsed, result, added, already, list_name):
     """The end-of-import sheet. Returns when the person closes it; answering questions adds titles as they go."""
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     questions = list(result['questions'])
     missing = list(result['missing'])
     total_added = len(added)
@@ -125,28 +130,28 @@ def report(xbmc, xbmcgui, profile, parsed, result, added, already, list_name):
         dup_count = len(parsed['duplicates']) + len(result['duplicates']) + len(already)
         rows, kinds = [], []
         if dup_count:
-            rows.append({'label': 'Duplicates', 'detail': 'Tap to see which', 'tag': str(dup_count)})
+            rows.append({'label': t('Duplicates'), 'detail': t('Tap to see which'), 'tag': str(dup_count)})
             kinds.append('dup')
         if questions:
-            rows.append({'label': 'Needs your answer', 'detail': 'Misspellings and several matches',
+            rows.append({'label': t('Needs your answer'), 'detail': t('Misspellings and several matches'),
                          'tag': str(len(questions)), 'tag_kind': 'warn'})
             kinds.append('ask')
         if missing:
-            rows.append({'label': 'Not found', 'detail': 'Tap to see which', 'tag': str(len(missing)), 'tag_kind': 'warn'})
+            rows.append({'label': t('Not found'), 'detail': t('Tap to see which'), 'tag': str(len(missing)), 'tag_kind': 'warn'})
             kinds.append('missing')
-        spec = {'heading': 'Import finished',
-                'sub': '%d added to Favourites · %d lines read' % (total_added, parsed['lines']),
+        spec = {'heading': t('Import finished'),
+                'sub': t('%d added to Favourites · %d lines read') % (total_added, parsed['lines']),
                 'rows': rows,
-                'foot': 'Nothing was removed from your list.' if rows else 'Everything on your list is in Favourites.'}
+                'foot': t('Nothing was removed from your list.') if rows else t('Everything on your list is in Favourites.')}
         choice = pick(xbmcgui, spec)
         if choice < 0 or choice >= len(kinds):
             return total_added
         kind = kinds[choice]
         if kind == 'dup':
-            dialog.textviewer('Duplicates', duplicates_text(parsed, already, result['duplicates']))
+            text_reader.show(t('Duplicates'), duplicates_text(parsed, already, result['duplicates']), fallback=lambda: dialog.textviewer(t('Duplicates'), duplicates_text(parsed, already, result['duplicates'])))
         elif kind == 'missing':
-            names = '\n'.join('Line %s: %s' % (e['line'], e['title']) for e in missing)
-            dialog.textviewer('Not found', names + '\n\nCheck the spelling in your list and import it again, or search for them by hand.')
+            names = '\n'.join(t('Line %s: %s') % (e['line'], e['title']) for e in missing)
+            text_reader.show(t('Not found'), names + '\n\n' + t('Check the spelling in your list and import it again, or search for them by hand.'), fallback=lambda: dialog.textviewer(t('Not found'), names + '\n\n' + t('Check the spelling in your list and import it again, or search for them by hand.')))
         elif kind == 'ask':
             total_added += answer_questions(xbmcgui, profile, questions, list_name)
 
@@ -156,9 +161,9 @@ def answer_questions(xbmcgui, profile, questions, list_name):
     added = 0
     for q in list(questions):
         entry = q['entry']
-        spec = {'heading': '“%s”' % entry['title'], 'sub': 'Line %s. Did you mean one of these?' % entry['line'],
+        spec = {'heading': '“%s”' % entry['title'], 'sub': t('Line %s. Did you mean one of these?') % entry['line'],
                 'rows': [{'label': c['title'], 'detail': kind_line(c)} for c in q['choices']],
-                'foot': 'Cancel skips this one.'}
+                'foot': t('Cancel skips this one.')}
         choice = pick(xbmcgui, spec)
         questions.remove(q)
         if 0 <= choice < len(q['choices']):
@@ -170,18 +175,18 @@ def answer_questions(xbmcgui, profile, questions, list_name):
 
 def run_import(xbmc, xbmcgui, profile):
     """The whole flow. Returns how many titles were added."""
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     import source_match
     key = source_match.tmdb_key()
     if not key:
-        dialog.ok(TITLE, 'TMDb Helper is needed to look titles up, and it is not available right now.')
+        dialog.ok(t(TITLE), t('TMDb Helper is needed to look titles up, and it is not available right now.'))
         return 0
     text, list_name = read_source(xbmc, xbmcgui, profile)
     if not text.strip():
         return 0
     parsed = fi.parse(text)
     if not parsed['entries']:
-        dialog.ok(TITLE, 'No titles were found in that list.')
+        dialog.ok(t(TITLE), t('No titles were found in that list.'))
         return 0
     result = match_all(xbmc, xbmcgui, parsed['entries'], key)
     added, already = fi.add(profile, result['matched'], list_name)
@@ -206,15 +211,15 @@ REPORT_ACTION = 'import_report'    # a Notifications message with this action op
 def notice_text(data):
     """The Notifications line (owner-approved mockup N, 2026-11-15)."""
     need = fi.need_a_look(data)
-    where = ' from %s' % data['list'] if data.get('list') else ''
-    return '%d added to Favourites%s%s' % (int(data.get('added') or 0), where, ' \u00b7 %d need a look' % need if need else '')
+    where = t(' from %s') % data['list'] if data.get('list') else ''
+    return t('%d added to Favourites%s%s') % (int(data.get('added') or 0), where, t(' \u00b7 %d need a look') % need if need else '')
 
 
 def notify(profile, data):
     """Owner (2026-11-15): the finished import is a message in Notifications, never a sheet; tapping it opens the report."""
     try:
         import notices
-        notices.add(profile, 'general', 'Import finished', notice_text(data), action=REPORT_ACTION)
+        notices.add(profile, 'general', t('Import finished'), notice_text(data), action=REPORT_ACTION)
     except Exception:
         pass
 
@@ -223,7 +228,7 @@ def open_report(xbmc, xbmcgui, profile):
     """The report page (board I3). Its groups act: Duplicates lists them, Needs your answer asks, Not found searches by hand.
     Returns True when View Favourites was tapped."""
     import favourites_report_page as rp
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
 
     class Report(xbmcgui.WindowXMLDialog):
         def onInit(self):
@@ -242,7 +247,7 @@ def open_report(xbmc, xbmcgui, profile):
                 self.view = True
                 self.close()
             elif control == rp.DUP:
-                dialog.textviewer('Duplicates', full_duplicates(data))
+                text_reader.show(t('Duplicates'), full_duplicates(data), fallback=lambda: dialog.textviewer(t('Duplicates'), full_duplicates(data)))
             elif control == rp.ASK:
                 data['added'] = int(data.get('added') or 0) + answer_saved(xbmcgui, profile, data)
                 fi.save_report_data(profile, data)
@@ -266,9 +271,9 @@ def open_report(xbmc, xbmcgui, profile):
 
 
 def full_duplicates(data):
-    lines = ['%s: lines %s' % (d['title'], ' and '.join(str(x) for x in d['lines'])) for d in data.get('duplicates') or []]
-    lines += ['%s: already in Favourites' % t for t in data.get('already') or [] if t]
-    return '\n'.join(lines) + '\n\nEach was added once, at its first place in the list.'
+    lines = [t('%s: lines %s') % (d['title'], t(' and ').join(str(x) for x in d['lines'])) for d in data.get('duplicates') or []]
+    lines += [t('%s: already in Favourites') % name for name in data.get('already') or [] if name]
+    return '\n'.join(lines) + '\n\n' + t('Each was added once, at its first place in the list.')
 
 
 def answer_saved(xbmcgui, profile, data):
@@ -283,14 +288,14 @@ def search_by_hand(xbmcgui, profile, data):
     """Not found: each name in the keyboard, as written, to search again (owner-approved board I3). A pick is added at its
     place in the list and leaves the report; an empty search keeps the name for later."""
     import source_match
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
     key = source_match.tmdb_key()
     if not key:
-        dialog.ok(TITLE, 'TMDb Helper is needed to look titles up, and it is not available right now.')
+        dialog.ok(t(TITLE), t('TMDb Helper is needed to look titles up, and it is not available right now.'))
         return 0
     search, added, left = tmdb_search(key), 0, []
     for m in list(data.get('missing') or []):
-        query = dialog.input('Search for line %s' % m['line'], defaultt=m['title'], type=xbmcgui.INPUT_ALPHANUM)
+        query = dialog.input(t('Search for line %s') % m['line'], defaultt=m['title'], type=xbmcgui.INPUT_ALPHANUM)
         if not query:
             left.append(m)
             continue
@@ -300,11 +305,11 @@ def search_by_hand(xbmcgui, profile, data):
             found = []
         choices = [c for c in (fm.candidate(r) for r in found) if c]
         if not choices:
-            dialog.ok(TITLE, 'Nothing was found for \u201c%s\u201d.' % query)
+            dialog.ok(t(TITLE), t('Nothing was found for \u201c%s\u201d.') % query)
             left.append(m)
             continue
-        choice = pick(xbmcgui, {'heading': '\u201c%s\u201d' % m['title'], 'sub': 'Line %s. Pick the right one.' % m['line'],
-                                'rows': [{'label': c['title'], 'detail': kind_line(c)} for c in choices], 'foot': 'Cancel keeps it for later.'})
+        choice = pick(xbmcgui, {'heading': '\u201c%s\u201d' % m['title'], 'sub': t('Line %s. Pick the right one.') % m['line'],
+                                'rows': [{'label': c['title'], 'detail': kind_line(c)} for c in choices], 'foot': t('Cancel keeps it for later.')})
         if 0 <= choice < len(choices):
             new, _ = fi.add(profile, [dict(choices[choice], rank=m.get('rank') or 0, watched=m.get('watched', 0))], data.get('list') or '')
             added += len(new)
@@ -365,7 +370,7 @@ def mark_show(xbmc, xbmcvfs, tmdb):
     if found:
         season, episode, position, total = found
         values = {'Tmdb': str(tmdb), 'Season': season, 'Episode': episode,
-                  'Left': 'Continue \u00b7 %s left' % hms(total - position) if total > position else 'Continue'}
+                  'Left': t('Continue \u00b7 %s left') % hms(total - position) if total > position else t('Continue')}
     for name, value in values.items():
         xbmc.executebuiltin('SetProperty(KodiIOS.ShowContinue%s,"%s",home)' % (name, value))
 
@@ -378,13 +383,14 @@ def open_item(xbmc, xbmcgui, xbmcvfs, entry):
         progress = movie_progress(xbmcvfs, item.get('tmdb'))
         if progress:
             position, total = progress
-            spec = {'heading': item.get('title', ''), 'sub': 'Stopped at %s%s' % (hms(position), ' of %s' % hms(total) if total else ''),
-                    'rows': [{'label': 'Continue Watching', 'detail': 'From %s' % hms(position)},
-                             {'label': 'Start Over', 'detail': 'Choose how to watch'}]}
+            spec = {'heading': item.get('title', ''), 'sub': t('Stopped at %s%s') % (hms(position), t(' of %s') % hms(total) if total else ''),
+                    'rows': [{'label': t('Continue Watching'), 'detail': t('From %s') % hms(position)},
+                             {'label': t('Start Over'), 'detail': t('Choose how to watch')}]}
             choice = pick(xbmcgui, spec)
             if choice < 0:
                 return
             base = '%s?info=play&tmdb_type=movie&tmdb_id=%s' % (HELPER, item['tmdb'])
+            __import__('p2p_leave').first(xbmc)
             xbmc.executebuiltin('PlayMedia(%s)' % ('"%s&%s"' % (base, CONTINUE_FLAG) if choice == 0 else '"%s"' % base))
             return
     if item.get('kind') != 'movie':

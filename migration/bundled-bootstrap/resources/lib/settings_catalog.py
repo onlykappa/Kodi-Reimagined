@@ -4,6 +4,7 @@ title, rows with grey values on the right and a chevron or a switch, and pickers
 covered and a setting this platform does not have is simply absent. Pure functions (no Kodi): settings_category.py reads Kodi and draws. """
 import re
 import xml.etree.ElementTree as ET
+from reimagined_words import t
 
 LEVELS = ('basic', 'standard', 'advanced', 'expert')   # Kodi's own names, in order
 LEVEL_NAMES = {'basic': 'Basic', 'standard': 'Standard', 'advanced': 'Advanced', 'expert': 'Expert'}
@@ -115,7 +116,7 @@ def value_text(s):
             return '•' * min(8, len(str(value or '')))
         return str(value or '')
     if s.get('type') == 'list' and isinstance(value, list):       # a multi-choice (Skip steps): how many are on
-        return '%d selected' % len(value) if value else 'None'
+        return '%d selected' % len(value) if value else t('None')
     return ''
 
 

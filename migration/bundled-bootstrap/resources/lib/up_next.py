@@ -4,6 +4,7 @@
 CARD_SECONDS of an episode); this file only draws and reports a tap. xbmc and xbmcgui are injected so tests need no Kodi."""
 import os
 import threading
+from reimagined_words import t
 
 UP_PLAY, UP_CANCEL, UP_PLAY_SLIM, UP_CANCEL_SLIM, STILL_KEEP, STILL_STOP = 9901, 9902, 9903, 9904, 9911, 9912
 BACK_KEYS = (9, 10, 92, 216, 247, 257, 275, 61467)
@@ -21,7 +22,7 @@ def thumb_of(item):
 def next_label(item):
     """'S02 · E04' for the episode after `item`."""
     try:
-        return 'S%02d · E%02d' % (int(item.get('season')), int(item.get('episode')) + 1)
+        return t('S%02d · E%02d') % (int(item.get('season')), int(item.get('episode')) + 1)
     except (TypeError, ValueError):
         return ''
 
@@ -60,8 +61,8 @@ class Cards(object):
             if self.window is None:
                 self.answer = None
                 self._open()
-            values = {'show': str(item.get('showtitle') or ''), 'sub': next_label(item), 'count': 'Starts in %d s' % seconds,
-                      'line': 'Starts soon' if seconds > 0 else 'Starting…', 'slim': '1' if slim else '', 'thumb': thumb_of(item)}
+            values = {'show': str(item.get('showtitle') or ''), 'sub': next_label(item), 'count': t('Starts in %d s') % seconds,
+                      'line': t('Starts soon') if seconds > 0 else t('Starting…'), 'slim': '1' if slim else '', 'thumb': thumb_of(item)}
             for key, value in values.items():
                 try:
                     self.window.setProperty(key, value)
@@ -86,7 +87,7 @@ class Cards(object):
         """The centred Still watching card. Blocks; True = Keep Watching, False = Stop (or Back)."""
         result = {'keep': None}
         label = next_label(item)
-        body = 'You have watched a few episodes in a row. The next one is %s, %s.' % (label, item.get('showtitle') or '')
+        body = t('You have watched a few episodes in a row. The next one is %s, %s.') % (label, item.get('showtitle') or '')
 
         class Window(self.xbmcgui.WindowXMLDialog):
             def onInit(self):

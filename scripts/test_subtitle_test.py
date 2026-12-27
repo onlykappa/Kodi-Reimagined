@@ -1,4 +1,5 @@
 """Settings > Player > Test subtitles (owner-approved docs/design/settings-redesign-mockups.html, board J): the style model, the sheet and the row that opens it. No Kodi, no network."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import base64
 import json
 import sys

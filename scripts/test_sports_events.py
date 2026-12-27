@@ -1,4 +1,5 @@
 """ISSUE-508: a race or a tournament (no second side) shows its league's logo where team crests go: in Up next and on the game page."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import copy
 import sys
 import tempfile

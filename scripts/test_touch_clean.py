@@ -1,4 +1,5 @@
 """Portrait windows are written without the resting focus highlight (owner, 2026-11-30: the grey box that stays after a tap). No Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 import xml.etree.ElementTree as ET

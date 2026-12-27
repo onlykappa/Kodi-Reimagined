@@ -1,6 +1,7 @@
 """ISSUE-322 (owner, build 486): holding a favourite closed Favourites and Kodi's own menu opened over Home with "Add to
 favourites". A long press on a poster opens the page's menu: Download, View Details, and Remove from Favourites last.
 ISSUE-323: a failed TMDb lookup is tried again and is never reported as "not found"."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import types
 import unittest

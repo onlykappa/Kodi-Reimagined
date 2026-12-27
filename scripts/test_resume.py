@@ -1,6 +1,7 @@
 """r30 (owner: "lets fix restarting when its closed and have it keep progress"): the Drive side of carrying a
 conversion on. Pieces end at KodiAirPlay's marks (rounded down to 256 KiB), a checkpoint is saved once Drive confirmed
 such a piece, and a new run sends the kept bytes and then the converter's output from the mark into the same upload."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,os,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

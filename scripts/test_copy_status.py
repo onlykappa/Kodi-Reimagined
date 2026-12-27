@@ -1,5 +1,6 @@
 """ISSUE-273/274/275 (owner screenshots and log 3848afa9, build 424): copy cards smooth and saying "Getting it ready", a graph
 for every copy lane, one release per season, and copies before new preparations."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import unittest

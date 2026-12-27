@@ -1,5 +1,6 @@
 """F1 (PR #24 roadmap): a download that only needs a re-package is made ready while it copies from AllDebrid to Drive.
 Host simulation with test_drive_prepare's Drive stand-in and a fake converter; the phone is never proven here."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io, json, sys, tempfile, threading, types, unittest, urllib.error
 from pathlib import Path
 from unittest.mock import patch

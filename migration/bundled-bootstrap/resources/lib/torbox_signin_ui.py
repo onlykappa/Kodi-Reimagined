@@ -4,10 +4,12 @@ services is a separate piece of work (mockup first, owner 2026-12-04). Wording f
 """
 import threading
 
+import device_words
 import source_contract
 import torbox
 import torbox_account
 import torbox_token
+from reimagined_words import t
 
 HEADING = 'Sign in to TorBox'
 PAGE = 'tor.box/link'
@@ -24,19 +26,19 @@ OUTCOME_TEXT = {
 
 def pin_spec(code, short='', can_open=False):
     """The sheet for a pending sign-in: the code is the first row, then (when this build can open a link) Open link; Cancel is the button."""
-    rows = [{'label': ' '.join(str(code)), 'detail': 'Enter it at %s on any device. It works for 10 minutes.' % (short or PAGE), 'inert': True}]
+    rows = [{'label': ' '.join(str(code)), 'detail': t('Enter it at %s on any device. It works for 10 minutes.') % (short or PAGE), 'inert': True}]
     if can_open:
-        rows.append({'label': 'Open link', 'detail': 'Opens TorBox in Safari. Come back to Kodi afterwards.'})
-    return {'heading': HEADING, 'sub': 'Waiting for you to enter the code', 'rows': rows, 'button': 'Cancel',
-            'signin': {'window': 'IOSSignInTorBox.xml', 'code': str(code), 'expires': 'Works for 10 minutes', 'can_open': can_open}}   # the sign-in sheet (signin_sheet.py); the rows stay for the plain choice sheet
+        rows.append({'label': t('Open link'), 'detail': t('Opens TorBox in Safari. Come back to Kodi afterwards.')})
+    return {'heading': t(HEADING), 'sub': t('Waiting for you to enter the code'), 'rows': rows, 'button': t('Cancel'),
+            'signin': {'window': 'IOSSignInTorBox.xml', 'code': str(code), 'expires': t('Works for 10 minutes'), 'can_open': can_open}}   # the sign-in sheet (signin_sheet.py); the rows stay for the plain choice sheet
 
 
 def subscription_spec():
     """Signed in, but TorBox says the account is on the free plan."""
-    return {'heading': 'Subscription needed', 'sub': 'You’re signed in to TorBox, but the free plan can’t stream yet.',
-            'rows': [{'label': 'Open TorBox', 'detail': 'Opens its plans page in Safari. Kodi checks again when you come back.'},
-                     {'label': 'Use AllDebrid instead', 'detail': 'Sign in to AllDebrid in Accounts.'}],
-            'button': 'Not now'}
+    return {'heading': t('Subscription needed'), 'sub': t('You’re signed in to TorBox, but the free plan can’t stream yet.'),
+            'rows': [{'label': t('Open TorBox'), 'detail': t('Opens its plans page in Safari. Kodi checks again when you come back.')},
+                     {'label': t('Use AllDebrid instead'), 'detail': t('Sign in to AllDebrid in Accounts.')}],
+            'button': t('Not now')}
 
 
 def subscription(choose, notify, open_link=None, recheck=None):
@@ -45,21 +47,21 @@ def subscription(choose, notify, open_link=None, recheck=None):
     while True:
         picked = choose(subscription_spec())
         if opened and recheck is not None and recheck():
-            notify('info', 'TorBox is ready', 'Streams can use it now.')
+            notify('info', t('TorBox is ready'), t('Streams can use it now.'))
             return 'signed-in'
         if picked == 0 and open_link is not None:
             open_link(UPGRADE)
             opened = True
             continue
         if picked == 1:
-            notify('info', 'Use AllDebrid', 'Open Accounts and sign in to AllDebrid.')
+            notify('info', t('Use AllDebrid'), t('Open Accounts and sign in to AllDebrid.'))
         return NO_SUBSCRIPTION
 
 
 def signed_in_spec():
-    return {'heading': 'TorBox', 'chip': 'Signed in on this phone', 'chip_kind': 'good', 'tile_tint': 'FF3FB950', 'tile_glyph': 'box.png',
-            'rows': [{'label': 'Sign out', 'detail': 'Removes the key from this phone.', 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}],
-            'button': 'Done'}
+    return {'heading': 'TorBox', 'chip': t('Signed in on ') + device_words.this_device('phone'), 'chip_kind': 'good', 'tile_tint': 'FF3FB950', 'tile_glyph': 'box.png',
+            'rows': [{'label': t('Sign out'), 'detail': t('Removes the key from %s.') % device_words.this_device('phone'), 'danger': True, 'tint': 'FF4A2523', 'glyph': 'xmark.png'}],
+            'button': t('Done')}
 
 
 def run(choose, close, notify, request=torbox.default_request, manage=False, profile=None, health=None, sleep=None, clock=None, open_link=None, again=False,
@@ -70,7 +72,7 @@ def run(choose, close, notify, request=torbox.default_request, manage=False, pro
     if (torbox_token.own(profile) and not again) or manage:
         if choose(signed_in_spec()) == 0:
             torbox_account.sign_out(profile)
-            notify('info', 'TorBox signed out', 'This phone no longer holds a key.')
+            notify('info', t('TorBox signed out'), t('This phone no longer holds a key.'))
             return 'signed-out'
         return 'canceled'
     stop, shown, result = threading.Event(), threading.Event(), {}
@@ -93,7 +95,7 @@ def run(choose, close, notify, request=torbox.default_request, manage=False, pro
             result['kind'] = outcome.kind
         finally:
             shown.set()
-            close()
+            if not stop.is_set():close()   # the person already left the sheet: closing "all" again dropped Kodi out of Accounts (PC build 90)
     worker = threading.Thread(target=work, daemon=True)
     worker.start()
     shown.wait(30)
@@ -108,11 +110,11 @@ def run(choose, close, notify, request=torbox.default_request, manage=False, pro
     if result.get('ok') and health is not None and torbox_account.unpaid(health.data):
         return subscription(choose, notify, open_link, recheck)
     if result.get('ok'):
-        notify('info', 'TorBox is signed in', 'Streams can use it now.')
+        notify('info', t('TorBox is signed in'), t('Streams can use it now.'))
         return 'signed-in'
     kind = result.get('kind')
     if kind in (None, source_contract.CANCELED):
         return 'canceled'
-    title, text = OUTCOME_TEXT.get(kind, OUTCOME_TEXT[source_contract.UNSUPPORTED])
+    title, text = (t(w) for w in OUTCOME_TEXT.get(kind, OUTCOME_TEXT[source_contract.UNSUPPORTED]))
     notify('problem', title, text)
     return kind

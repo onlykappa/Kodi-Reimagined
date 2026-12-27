@@ -1,6 +1,7 @@
 """ISSUE-282 (owner log 6cf2a4c5, build 442: "Kodi iOS Drive: downloads stopped (NameError)" from startup on): the Drive
 service function used a name defined in another function. Every function of the service and the add-on's library must
 only use names that exist: its own, an enclosing function's, the module's, or a builtin."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import builtins
 import symtable
 import unittest

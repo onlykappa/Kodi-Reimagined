@@ -1,6 +1,7 @@
 """Owner (build 160): a Ready movie said "Apple's AirPlay player can't play this video (MP4)", and "i like have to
 press it twice". The log: nothing showed for ~12 s, so Play on TV was pressed again; the second AirPlay session shut the
 first one's stream (-1004 "Could not connect to the server"), and the first, failing, shut the second's."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'

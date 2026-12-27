@@ -1,4 +1,5 @@
 """Fresh/upgrade launch receipts and the approved checklist's real account actions."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import ast
 import sys
@@ -39,7 +40,7 @@ class Receipts(unittest.TestCase):
                 reason = why();reasons.append(reason);keep(int(bool(reason)))
             def thread(target, args=(), kwargs=None, **options):
                 return types.SimpleNamespace(start=lambda:target(*args, **(kwargs or {})))
-            ns = dict(__file__=str(source), Path=Path, time=time, os=__import__('os'), sys=sys,
+            ns = dict(t=lambda s,ctx='':s, __file__=str(source), Path=Path, time=time, os=__import__('os'), sys=sys,
                       _TLS_ROOTS='', _IMPORT_SECONDS=0, _PARTS=[], diagnostics=diagnostics, FUSE='skin.arctic.fuse.3', LOCK='KodiIOS.Activating',
                       airplay=types.SimpleNamespace(library_path=lambda _:None, cached_load=lambda _:lib, playback_active=lambda *a:False),
                       updates=types.SimpleNamespace(updates_folder=lambda _:Path(folder)/'Updates'),
@@ -87,25 +88,27 @@ class Screen(unittest.TestCase):
         title = next(c for c in tree.iter('control') if c.findtext('label') == '[B]Notifications[/B]')
         self.assertLessEqual(int(allow.findtext('left')) + int(allow.findtext('width')), portrait.WIDTH - portrait.SIDE - 30)
         self.assertLess(int(title.findtext('left')) + int(title.findtext('width')), int(allow.findtext('left')))
-        for ident in (9100, 9101, 9102, 9103, 9200, 9201):
+        for ident in (9100, 9101, 9102, 9103, 9200):
             self.assertIsNotNone(tree.find(".//control[@id='%d']" % ident))
         footer = next(c for c in tree.iter('control') if c.find('bottom') is not None)
         for height in (1920, 2090):
             top = height - int(footer.findtext('bottom')) - int(footer.findtext('height'))
             self.assertGreater(top, 1500)  # clear of the Notifications card
-            self.assertLess(top + 150 + 124, height)
+            self.assertLess(top + 134, height)         # the white button is the last thing on the page (Skip for now is its label until something is set)
 
-    def test_page_follows_the_approved_simple_mockup(self):
-        # docs/design/streaming-first-run-open-mockups.html screen 1 (owner-approved 2026-12-06, replacing the 2026-12-03 simple page): logo tiles, Streaming (AllDebrid or TorBox), one detail line per row, the P2P VPN note, Skip for now.
+    def test_page_follows_the_approved_first_run_board(self):
+        # docs/design/first-run-signin-mockups.html screen 2 (owner-approved 2026-12-22), phone: STREAMING / LIBRARY / WATCH HISTORY / MORE, one grey line per row, the "x of 4 done" line,
+        # and one white button whose label is a property (Skip for now, then Continue). Google Drive wears its real logo; the rest are plain glyph tiles.
         import portrait
         text = page.page(portrait)
         labels = [c.findtext('label') for c in ET.fromstring(text).iter('control')]
-        for want in ('Set up Kodi', 'Four quick steps. You can do them later.', 'Your media library', 'AllDebrid or TorBox', 'History and picks',
-                     'Episodes and games', '[B]Streaming[/B]', '[B]No streaming service?[/B] A P2P VPN works too. Sources start a little slower.', 'Skip for now', 'Subscribe ›'):
+        for want in ('Set up Kodi', 'STREAMING', 'LIBRARY', 'WATCH HISTORY', 'MORE', 'Pick one of four', 'Library and downloads', 'Marks what you watch', '[B]Trakt or Simkl[/B]', 'Choose ›',
+                     'Episodes and games', '[B]Debrid services[/B]', '[B]Google Drive[/B]', '$INFO[Window.Property(progress)] \u00b7 change any time in Accounts',
+                     '$INFO[Window.Property(primary)]', 'Subscribe ›', '\u2713'):
             self.assertIn(want, labels)
-        for gone in ('OPTIONAL', 'Optional', 'Skip any', 'Sign in to what you want', '[B]AllDebrid[/B]'):
+        for gone in ('OPTIONAL', 'Optional', 'Four quick steps', '[B]AllDebrid[/B]', 'Restore'):
             self.assertNotIn(gone, text)
-        self.assertIn('brand_drive.png', text); self.assertIn('brand_trakt.png', text)
+        self.assertIn('brand_drive.png', text); self.assertIn('circle-check.png', text)      # Watch history: a red tick tile (was the Trakt logo)
 
     def test_a_signed_in_account_without_a_subscription_moves_the_button_on(self):
         import setup_state, tool_windows
@@ -120,22 +123,74 @@ class Screen(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             def show(cls, xml):
                 w = cls();w.onInit()
-                self.assertEqual(w.props['sub.1'], 'true');self.assertEqual(w.props['done.0'], 'true')
-                self.assertEqual(w.props['primary'], 'Continue with Trakt')
-                w.onClick(9101);w.stop.set()
+                self.assertEqual(w.props['sub.0'], 'true');self.assertEqual(w.props['done.1'], 'true')       # phone rows: Debrid services 0, Google Drive 1, Watch history 2, Notifications 3
+                self.assertEqual(w.props['primary'], 'Continue');self.assertEqual(w.props['progress'], '1 of 4 done')
+                w.onClick(9100);w.stop.set()
             xbmc = types.SimpleNamespace(executebuiltin=calls.append, log=lambda *a:None, LOGWARNING=2)
             gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
             states = {'drive': 'done', 'alldebrid': 'subscribe', 'trakt': 'todo', 'notify': 'todo'}
-            with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcaddon':types.SimpleNamespace(), 'xbmcvfs':types.SimpleNamespace(translatePath=lambda _:folder)}), \
+            state.record(folder, 'shown')
+            with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcaddon':types.SimpleNamespace(), 'xbmcvfs':types.SimpleNamespace(translatePath=lambda _:folder)}), patch.object(onboarding, 'on_windows', return_value=False), \
                  patch.object(setup_state, 'gather', return_value=states), patch.object(tool_windows, 'show', show), \
                  patch.object(threading.Thread, 'start', side_effect=RuntimeError("can't start new thread")):
                 onboarding.run()
         self.assertEqual(calls, ['RunScript(service.kodi.ios.bootstrap,debrid_signin_page,subscribe)'])
 
+    def test_the_checklist_comes_back_after_a_sign_in_closed_it_until_the_person_leaves(self):
+        """PC 2026-12-12: Google Drive sign-in ended on Home. The page returns (once the sign-in's dialogs are gone) until Skip."""
+        import setup_state, tool_windows
+        calls, opened = [], []
+        class Window:
+            def __init__(self):self.props = {};self.closed = False
+            def getProperty(self, key):return self.props.get(key, '')
+            def setProperty(self, key, value):self.props[key] = value
+            def clearProperty(self, key):self.props.pop(key, None)
+            def close(self):self.closed = True
+        home = Window()
+        with tempfile.TemporaryDirectory() as folder:
+            def show(cls, xml):
+                w = cls();w.onInit();opened.append(1)
+                if len(opened) == 1:w.onClick(9101);w.stop.set()      # Google Drive's sign-in starts and the flow closes the page
+                else:w.onClick(9200)                                  # back on the page: "Skip for now"
+            class Monitor:
+                def waitForAbort(self, seconds):return False
+            xbmc = types.SimpleNamespace(executebuiltin=calls.append, log=lambda *a:None, LOGWARNING=2, Monitor=Monitor, getCondVisibility=lambda c:False)
+            gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
+            with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcaddon':types.SimpleNamespace(), 'xbmcvfs':types.SimpleNamespace(translatePath=lambda _:folder)}), patch.object(onboarding, 'on_windows', return_value=False), \
+                 patch.object(setup_state, 'gather', return_value={}), patch.object(tool_windows, 'show', show), \
+                 patch.object(threading.Thread, 'start', side_effect=RuntimeError("can't start new thread")):
+                state.record(folder, 'shown')
+                onboarding.run()
+        self.assertEqual(len(opened), 2)
+
+    def test_skip_does_not_bring_the_checklist_back(self):
+        import setup_state, tool_windows
+        opened = []
+        class Window:
+            def __init__(self):self.props = {};self.closed = False
+            def getProperty(self, key):return self.props.get(key, '')
+            def setProperty(self, key, value):self.props[key] = value
+            def clearProperty(self, key):self.props.pop(key, None)
+            def close(self):self.closed = True
+        home = Window()
+        with tempfile.TemporaryDirectory() as folder:
+            def show(cls, xml):
+                w = cls();w.onInit();opened.append(1);w.onClick(9200);w.onClick(9200)
+            class Monitor:
+                def waitForAbort(self, seconds):return False
+            xbmc = types.SimpleNamespace(executebuiltin=lambda c:None, log=lambda *a:None, LOGWARNING=2, Monitor=Monitor, getCondVisibility=lambda c:False)
+            gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
+            with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcaddon':types.SimpleNamespace(), 'xbmcvfs':types.SimpleNamespace(translatePath=lambda _:folder)}), patch.object(onboarding, 'on_windows', return_value=False), \
+                 patch.object(setup_state, 'gather', return_value={}), patch.object(tool_windows, 'show', show), \
+                 patch.object(threading.Thread, 'start', side_effect=RuntimeError("can't start new thread")):
+                state.record(folder, 'shown')
+                onboarding.run()
+        self.assertEqual(len(opened), 1)
+
     def test_drive_and_alldebrid_rows_use_their_own_existing_flows(self):
-        self.assertIn('plugin.googledrive', onboarding.action_for(page.KEYS[0]))
-        self.assertIn('debrid_signin_page', onboarding.action_for(page.KEYS[1]))
-        self.assertIn('script.trakt', onboarding.action_for(page.KEYS[2]))
+        self.assertIn('plugin.googledrive', onboarding.action_for('drive'))
+        self.assertIn('debrid_choose_page', onboarding.action_for('alldebrid'))      # the Set up Kodi row itself opens the picker in place; Finish setting up uses this
+        self.assertIn('watch_history_page', onboarding.action_for('trakt'))      # opens the Trakt / Simkl menu
 
     def test_actions_and_skip_work_without_a_refresh_thread(self):
         import setup_state, tool_windows, native_notify
@@ -150,21 +205,75 @@ class Screen(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             def show(cls, xml):
                 w = cls();w.onInit()
-                self.assertEqual(w.props['primary'], 'Start with Google Drive')
-                for ident in (9200, 9101, 9102, 9103):w.onClick(ident)
-                w.onClick(9201)
+                self.assertEqual(w.props['primary'], 'Skip for now');self.assertEqual(w.props['progress'], '0 of 4 done')
+                for ident in (9101, 9102, 9103):w.onClick(ident)          # Google Drive, Watch history, Notifications
+                w.onClick(9200)                                           # nothing is set: the white button says Skip for now and leaves
                 self.assertTrue(w.closed);self.assertTrue(w.stop.is_set())
             xbmc = types.SimpleNamespace(executebuiltin=calls.append, log=lambda *a:None, LOGWARNING=2)
             gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
             with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcaddon':types.SimpleNamespace(),
                                          'xbmcvfs':types.SimpleNamespace(translatePath=lambda _:folder)}), \
-                 patch.object(setup_state, 'gather', return_value={}), patch.object(tool_windows, 'show', show), \
+                 patch.object(onboarding, 'on_windows', return_value=False), patch.object(setup_state, 'gather', return_value={}), patch.object(tool_windows, 'show', show), \
                  patch.object(native_notify, 'ask', side_effect=lambda:calls.append('permission')), \
                  patch.object(threading.Thread, 'start', side_effect=RuntimeError("can't start new thread")):
+                state.record(folder, 'shown')
                 onboarding.run()
-            self.assertIn('plugin.googledrive', calls[0]);self.assertIn('debrid_signin_page', calls[1])
-            self.assertIn('script.trakt', calls[2]);self.assertEqual(calls[3], 'permission')
+            self.assertIn('plugin.googledrive', calls[0]);self.assertIn('watch_history_page', calls[1]);self.assertEqual(calls[2], 'permission')
             self.assertFalse(state.pending(folder));self.assertFalse(home.getProperty('KodiIOS.OnboardingOpen'))
+
+
+@unittest.skipUnless(__import__('os').name == 'nt', 'the Private streaming row is Windows only')
+class HomeNetworkRow(unittest.TestCase):
+    """Set up Kodi on the PC: Private streaming > Home network (board signin-home-network, 2026-12-20)."""
+
+    def run_page(self, saved_at, press):
+        import vpn_check, vpn_flow, peer_window, setup_state, tool_windows
+        seen, calls, props = {}, [], {}
+        class Window:
+            def __init__(self):self.props = {};self.closed = False
+            def getProperty(self, key):return self.props.get(key, '')
+            def setProperty(self, key, value):self.props[key] = value
+            def clearProperty(self, key):self.props.pop(key, None)
+            def close(self):self.closed = True
+        home = Window()
+        class Now:     # runs the row's worker at once instead of on a thread
+            def __init__(self, target=None, args=(), daemon=None, **kw):self.target, self.args = target, args
+            def start(self):
+                if getattr(self.target, '__name__', '') == 'open_home':self.target(*self.args)
+        def show(cls, xml):
+            w = cls();w.onInit()
+            seen['done'] = w.props.get('done.4');seen['sub'] = w.props.get('name.4');seen['primary'] = w.props.get('primary')      # PC rows: Debrid 0, Drive 1, Downloads 2, Watch history 3, Home network 4
+            if press:w.onClick(9104)
+            w.stop.set()
+        with tempfile.TemporaryDirectory() as folder:
+            xbmc = types.SimpleNamespace(executebuiltin=calls.append, log=lambda *a:None, LOGWARNING=2)
+            gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
+            with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcaddon':types.SimpleNamespace(), 'xbmcvfs':types.SimpleNamespace(translatePath=lambda _:folder)}), patch.object(onboarding, 'on_windows', return_value=False), \
+                 patch.object(setup_state, 'gather', return_value={'drive':'done', 'alldebrid':'done'}), patch.object(tool_windows, 'show', show), \
+                 patch.object(onboarding, 'on_windows', return_value=True), patch.object(vpn_check, 'load_home', return_value=('203.0.113.9', saved_at) if saved_at else ('', 0.0)), \
+                 patch.object(vpn_flow, 'learn', side_effect=lambda *a:calls.append('learn')), patch.object(vpn_flow, 'addresses', side_effect=lambda *a:calls.append('addresses')), \
+                 patch.object(onboarding.threading, 'Thread', Now):
+                state.record(folder, 'shown')
+                onboarding.run()
+        return seen, calls
+
+    def test_not_saved_the_row_offers_learn_and_the_button_continues_with_it(self):
+        seen, calls = self.run_page(0, True)
+        self.assertEqual((seen['done'], seen['sub']), ('', ''))
+        self.assertEqual(seen['primary'], 'Continue')              # Drive and Debrid are set, so the white button says Continue
+        self.assertEqual(calls, ['learn'])                       # the same card as before, now opened from the row
+
+    def test_saved_the_row_is_ticked_with_the_date_and_opens_your_addresses(self):
+        import datetime
+        when = datetime.datetime(2026, 12, 19, 18, 30).timestamp()
+        seen, calls = self.run_page(when, True)
+        self.assertEqual(seen['done'], 'true')
+        self.assertEqual(seen['sub'], 'Saved 19 Dec')              # the green tick's name on the row
+        self.assertEqual(calls, ['addresses'])
+
+    def test_the_phones_checklist_is_unchanged(self):
+        self.assertEqual(page.KEYS, ('alldebrid', 'drive', 'trakt', 'notify'))      # first-run-signin board: Debrid services first
+        self.assertNotIn('home', page.KEYS)
 
 
 if __name__ == '__main__':unittest.main()

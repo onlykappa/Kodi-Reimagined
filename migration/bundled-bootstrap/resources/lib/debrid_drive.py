@@ -9,7 +9,7 @@ Drive copy. A restart resumes acknowledged Drive ranges. Legacy local torrents s
 State: addon_data/service.kodi.ios.bootstrap/debrid-drive.json {'jobs': [...], 'current': {...}}.
 """
 import json
-import fcntl
+from file_lock import exclusive, replace as atomic_replace
 import os
 import threading
 import time
@@ -18,8 +18,10 @@ from pathlib import Path
 
 import alldebrid
 import copy_errors
+import download_fallback
 import driveupload
 import transfer_history
+from reimagined_words import t
 
 FILE = 'debrid-drive.json'
 # Most files copied at once (ISSUE-164; Roadmap 1F.4). Owner log 4beafff6 (build 314, a 101 Mbps upload): three copies
@@ -411,8 +413,7 @@ def save(profile, state, enqueue=False):
     # jobs and watch requests under a short cross-process lock; never lose that enqueue.
     path = location(profile)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(str(path)+'.lock','a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX)
+    with exclusive(str(path)+'.lock'):
         current=load(profile)
         attempts=list(dict.fromkeys((current.get('magnet_restart_attempts') or []) + (state.get('magnet_restart_attempts') or [])))
         if attempts:state['magnet_restart_attempts']=attempts
@@ -434,7 +435,7 @@ def save(profile, state, enqueue=False):
         state.setdefault('jobs',[]).extend(pending.values())
         tmp = path.with_suffix('.tmp')
         tmp.write_text(json.dumps(state, indent=1), encoding='utf-8')
-        os.replace(tmp, path)
+        atomic_replace(tmp, path)
 
 
 
@@ -447,12 +448,11 @@ def info_hash(torrent):
     return ''
 
 
-def queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',prefer='',cleanup=False):
+def queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',prefer='',cleanup=False,alternates=None):
     # Serialize the read/deduplicate/save transaction across the foreground picker and opening watcher.
     target=location(profile);target.parent.mkdir(parents=True,exist_ok=True)
-    with open(str(target)+'.enqueue.lock','a') as guard:
-        fcntl.flock(guard,fcntl.LOCK_EX)
-        return _queue(profile,torrent,kind,title,season,episode,now,episodes,watch,show_tmdb,quality,prefer=prefer,cleanup=cleanup)
+    with exclusive(str(target)+'.enqueue.lock'):
+        return _queue(profile,torrent,kind,title,season,episode,now,episodes,watch,show_tmdb,quality,prefer=prefer,cleanup=cleanup,alternates=alternates)
 
 
 def direct_parts(url):
@@ -524,10 +524,9 @@ def queue_direct(profile, url, candidate, request, watch=False, open_url=None, c
     target=location(profile);target.parent.mkdir(parents=True,exist_ok=True)
     ident=hashlib.sha1(('direct:'+str(candidate.get('provider'))+':'+str(candidate.get('_id') or candidate.get('name'))+':'+str(request.get('tmdb'))).encode()).hexdigest()
     kind='movie' if request.get('media_type')=='movie' else 'episode'
-    name=str(candidate.get('name') or request.get('title') or 'Video')
+    name=str(candidate.get('name') or request.get('title') or t('Video'))
     if not name.lower().endswith(('.mkv','.mp4','.avi','.webm','.mov','.m4v','.ts')): name+='.mkv'
-    with open(str(target)+'.enqueue.lock','a') as guard:
-        fcntl.flock(guard,fcntl.LOCK_EX)
+    with exclusive(str(target)+'.enqueue.lock'):
         check()
         if kind=='movie' and request.get('tmdb'):
             for queued in load(profile).get('jobs',[]):
@@ -544,7 +543,7 @@ def queue_direct(profile, url, candidate, request, watch=False, open_url=None, c
 
 
 
-def _queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',_direct=None,_enqueue_check=None,prefer='',cleanup=False):
+def _queue(profile, torrent, kind, title='', season='', episode='', now=None, episodes=(), watch=False,show_tmdb=None,quality='',_direct=None,_enqueue_check=None,prefer='',cleanup=False,alternates=None):
     """Add a Download to the queue (once per torrent and episode). Returns the job."""
     state = load(profile)
     if _enqueue_check:_enqueue_check()
@@ -588,6 +587,7 @@ def _queue(profile, torrent, kind, title='', season='', episode='', now=None, ep
     if quality:job['quality']=str(quality)   # ISSUE-231: the quality the owner chose (an automatic pick); checked once on Drive
     if prefer:job['prefer']=str(prefer)   # DEC-103: the service that said it is cached; add goes there first
     if cleanup:job['cleanup']=True        # DEC-103: the own download route only: its magnet is removed from the account's list once Drive has the file
+    if isinstance(alternates,list):job['alternates'],job['source']=list(alternates),1     # download_fallback: the next-best sources, tried when this one fails or stands still
     if _direct:job.update(_direct)
     if _enqueue_check:_enqueue_check()
     state['jobs'].append(job)
@@ -599,8 +599,7 @@ def order_season(profile, show_tmdb, season):
     """Build Season adds three episodes at once (owner, 2026-11-12: "fix the speed for shows"), so they can land out of
     order; the season's jobs not started yet go back into episode order, in the same places of the queue."""
     target=location(profile)
-    with open(str(target)+'.enqueue.lock','a') as guard:
-        fcntl.flock(guard,fcntl.LOCK_EX)
+    with exclusive(str(target)+'.enqueue.lock'):
         state=load(profile)
         jobs=state.get('jobs',[])
         mine=[i for i,j in enumerate(jobs) if j.get('status')=='new' and str(j.get('show_tmdb') or '')==str(show_tmdb)
@@ -1199,6 +1198,11 @@ def sweep_magnets(profile, state, api, clock=time.time, log=lambda text: None):
     return changed
 
 
+def _tagged(ident):
+    import debrid_pick
+    return debrid_pick.tagged(ident)
+
+
 def start_magnet(api, job):
     """Associate newly submitted records with this credential, privately on disk.
     This is NOT exclusive ownership and never authorizes remote deletion.
@@ -1206,7 +1210,7 @@ def start_magnet(api, job):
     if job.get('prefer') and hasattr(api,'prefer_service'):api.prefer_service(job['prefer'])
     ident,ready=api.add(job['hash'])
     job['magnet']=ident
-    if getattr(api,'account_key',None) and not str(ident).startswith('tb:'):job['magnet_account']=api.account_key   # AllDebrid's id only; TorBox's are tagged 'tb:'
+    if getattr(api,'account_key',None) and not _tagged(ident):job['magnet_account']=api.account_key   # AllDebrid's id only; the other services' are tagged ('tb:', 'rd:', 'pm:')
     return ready
 
 
@@ -1214,15 +1218,14 @@ def claim_magnet_restart(profile, key):
     """Atomically reserve a restart across interpreters, without overwriting jobs."""
     path=location(profile)
     path.parent.mkdir(parents=True,exist_ok=True)
-    with open(str(path)+'.lock','a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX)
+    with exclusive(str(path)+'.lock'):
         current=load(profile)
         attempts=current.setdefault('magnet_restart_attempts',[])
         if key in attempts:return False
         attempts.append(key)
         tmp=path.with_suffix('.tmp')
         tmp.write_text(json.dumps(current,indent=1),encoding='utf-8')
-        os.replace(tmp,path)
+        atomic_replace(tmp,path)
     return True
 
 
@@ -1335,7 +1338,37 @@ FETCH_STALL = 30 * 60       # no progress for this long: nobody shares this vers
 
 def service_of(job):
     """Which debrid service holds this job's torrent: debrid_pick tags TorBox's ids 'tb:'; AllDebrid's (and every id saved before TorBox) are bare."""
-    return 'TorBox' if str(job.get('magnet') or '').startswith('tb:') else 'AllDebrid'
+    import debrid_pick
+    return debrid_pick.LABELS.get(debrid_pick.tag_name(job.get('magnet') or ''), 'AllDebrid')
+
+
+def switch_source(job, api, now, log=lambda text: None):
+    """download_fallback on the Drive route: this job's service failed to fetch the torrent (or it stood still for download_fallback.STALL seconds). The dead magnet is taken off the
+    account (only when the service says it was added after this job was queued, as sweep_magnets), then the job carries on with its next alternate: the same quality first, then the
+    next one down. Returns True when it switched, False when no alternate is left."""
+    nxt = download_fallback.advance(job)
+    if nxt is None:
+        return False
+    ident = job.get('magnet')
+    if ident:
+        try:
+            made = api.created(ident) if hasattr(api, 'created') else None
+            if made is not None and made >= float(job.get('added') or 0) - MAGNET_SLACK and hasattr(api, 'delete'):
+                api.delete(ident)
+        except Exception as error:
+            log('failed source cleanup: %s' % type(error).__name__)
+    job.update(hash=str(nxt.get('torrent_hash') or '').lower(), name=str(nxt.get('name') or job.get('name') or ''), status='new', files=[], tries=0, net_tries=0, retry_at=0,
+               switch_note=now, switched=now)
+    if job.get('quality') and nxt.get('quality'):
+        job['quality'] = own_pipeline_bucket(nxt['quality'])      # the card's choice was given up for a lower quality: the check on Drive must not refuse it
+    for field in ('magnet', 'magnet_account', 'prefer', 'fetched', 'fetch_moved', 'polled', 'error', 'finished', 'stalled'):
+        job.pop(field, None)
+    return True
+
+
+def own_pipeline_bucket(quality):
+    import own_pipeline
+    return own_pipeline.bucket_of(quality)
 
 
 def poll_fetching(jobs, api, clock=time.time, recover=lambda job:False):
@@ -1364,16 +1397,19 @@ def poll_fetching(jobs, api, clock=time.time, recover=lambda job:False):
         if fetched != job.get('fetched') or not job.get('fetch_moved'):
             job['fetch_moved'] = now
         job['fetched'] = fetched
+        fallback = download_fallback.enabled(job)
         if code >= alldebrid.FAILED:
+            if fallback and switch_source(job, api, now):continue      # the next-best source, at once (download_fallback)
             if recover(job):continue   # AllDebrid only: recover_magnet checks the saved account and the magnet's own hash first
-            job.update(status='failed', error='%s could not fetch this torrent (%s).' % (service_of(job), words or code), finished=now)
+            job.update(status='failed', error=download_fallback.FAILED_TEXT if fallback else t('%s could not fetch this torrent (%s).') % (service_of(job), words or code), finished=now)
             ended.append(job)
         elif code == alldebrid.READY:
             job['status'] = 'copying'
-        elif now - float(job['fetch_moved']) >= FETCH_STALL:
+        elif now - float(job['fetch_moved']) >= (download_fallback.STALL if fallback else FETCH_STALL):
+            if fallback and switch_source(job, api, now):continue
             job.update(status='failed', finished=now, stalled=True,
-                       error='Nobody is sharing this version: AllDebrid got no further than %d%% in %d minutes. Pick another '
-                             'version.' % (fetched, FETCH_STALL // 60))
+                       error=download_fallback.FAILED_TEXT if fallback else t('Nobody is sharing this version: AllDebrid got no further than %d%% in %d minutes. Pick another '
+                             'version.') % (fetched, FETCH_STALL // 60))
             ended.append(job)
     return changed, ended
 
@@ -1473,9 +1509,17 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
         if restarted:log('AllDebrid recovery: verified failed magnet restarted once')
         return restarted
     polled, ended = poll_fetching(jobs, api, clock, recover=recover_magnet)
+    for job_ in [j for j in jobs if j.get('switch_note')]:
+        job_.pop('switch_note', None)
+        log('%s: trying another source (%s of %d)' % (job_.get('title') or job_['name'], job_.get('source'), download_fallback.TOTAL))
+        notify('download', download_fallback.trying(job_), episode_label(job_), job_)
+        polled = True
     for job_ in ended:
         log('%s: failed: %s' % (job_.get('title') or job_['name'], job_['error']))
-        notify('problem', "Couldn't download to Google Drive", '%s: %s' % (episode_label(job_), job_['error']), job_)
+        if job_['error'] == download_fallback.FAILED_TEXT:
+            notify('problem', t(download_fallback.FAILED_HEAD), t('%s: Choose another source.') % episode_label(job_), job_)
+        else:
+            notify('problem', t("Couldn't download to Google Drive"), '%s: %s' % (episode_label(job_), job_['error']), job_)
         transfer_history.failed(profile, 'up', job_.get('title') or job_['name'], job_['error'], clock())
     if polled:
         save(profile, state)
@@ -1486,7 +1530,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             return 1
         first = in_line(waiting)[0]
         state['current'] = {'name': first.get('title') or first['name'], 'folder': service_of(first), 'sent': first.get('fetched', 0),
-                            'total': 100, 'stage': 'fetching'}
+                            'total': 100, 'stage': 'fetching', 'source': first.get('source') or 1}
         save(profile, state)
         return FETCH_POLL
     job = jobs[0]
@@ -1504,7 +1548,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             target['invalid_drive_id'] = invalid_drive_id
         commit()
         log('%s: stopped: %s' % (episode_label(target), reason))
-        notify('problem', "Couldn't download to Google Drive", '%s: %s' % (episode_label(target), reason), target)
+        notify('problem', t("Couldn't download to Google Drive"), '%s: %s' % (episode_label(target), reason), target)
         transfer_history.failed(profile, 'up', target.get('title') or target['name'], reason, clock())
 
     title = job.get('title') or job['name']
@@ -1526,14 +1570,14 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             ready = start_magnet(api, job)
             job['status'] = 'copying' if ready else 'fetching'
             if not ready:
-                notify('download', '%s is fetching it' % service_of(job), episode_label(job), job)
+                notify('download', t('%s is fetching it') % service_of(job), episode_label(job), job)
             commit()
             return 1
         if job['status'] == 'fetching':
             code, fraction, words = api.status(job['magnet'])
             job['fetched'] = round(fraction * 100)
             if code >= alldebrid.FAILED:
-                raise alldebrid.Problem('%s could not fetch this torrent (%s).' % (service_of(job), words or code))
+                raise alldebrid.Problem(t('%s could not fetch this torrent (%s).') % (service_of(job), words or code))
             if code == alldebrid.READY:
                 job['status'] = 'copying'
             state['current'] = {'name': title, 'folder': service_of(job), 'sent': job['fetched'], 'total': 100, 'stage': 'fetching'}
@@ -1658,7 +1702,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
                 lane_job = '%s:%s:%s' % (owner.get('hash', ''), owner.get('season', ''), owner.get('episode', ''))
                 if owner.get('timeline_file') != name:
                     owner['timeline_file'] = name
-                    timed_step(owner, 'copying', '1 episode started copying' if owner.get('batch') else 'Copy started')
+                    timed_step(owner, 'copying', t('1 episode started copying') if owner.get('batch') else t('Copy started'))
 
                 def progress(sent, total):
                     # Owner (build 170): the speed and the time left, measured over the last ~20 s.
@@ -1711,6 +1755,8 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
                 # Each lane works on its own copy of the resumable session, copied back when it is saved.
                 with guard:
                     session = dict(entry.get('session') or {})
+                if session.get('url'):   # PC #124: nothing said a copy was picked up again after a restart, so a stuck job looked like a working one
+                    log('Drive copy: resuming an earlier upload session (%s)' % os.path.basename(str(name)))
 
                 def keep():
                     with guard:
@@ -1776,7 +1822,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
                                     log('%s: %d more episodes of this version wait for the quality choice' % (
                                         entry[0].get('title') or entry[0]['name'], len(same_pack)))
                                 if not refusal_noted(profile, entry[0], error):
-                                    notify('problem', 'Not the quality you picked', '%s: %s. Another version will be looked for.' % (
+                                    notify('problem', t('Not the quality you picked'), t('%s: %s. Another version will be looked for.') % (
                                         episode_label(entry[0]), str(error).split(': ', 1)[-1]), entry[0])
                                 commit()
                                 if entry[0] is job:
@@ -1792,7 +1838,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
                                     todo.append(entry)
                             if again:
                                 timed_step(entry[0], 'problem', _said(error))
-                                timed_step(entry[0], 'retry', 'Tries again after the other downloads')
+                                timed_step(entry[0], 'retry', t('Tries again after the other downloads'))
                                 # ISSUE-285 (owner log 6cf2a4c5: "Rick and Morty: RuntimeError; trying it again after the others",
                                 # with no way to tell which one): the episode and the error's own words.
                                 log('%s: %s: %s; trying it again after the others (%d of %d)' % (
@@ -1854,7 +1900,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
                 if all(e['done'] for e in other['files']):
                     other['status'] = 'done'
                     other['finished'] = clock()
-                    notify('drive', 'Saved to Google Drive', '%s · straight from AllDebrid, nothing kept on the phone'
+                    notify('drive', t('Saved to Google Drive'), t('%s · straight from AllDebrid, nothing kept on the phone')
                            % episode_label(other), other)
             for other in group[1:]:
                 if other['status'] == 'done':
@@ -1873,12 +1919,12 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             if job['kind'] not in ('movie', 'episode') and len(files) == 1:
                 # Owner (build 205): "i pressed full season" and the version picked held episode 1 alone. Say so.
                 import work_state
-                notify('problem', 'Only one episode was in that download',
-                       '%s · %s is in Google Drive; the version you picked had no other episodes. Pick a FULL SEASON '
-                       'version for the rest.' % (title, work_state.episode_label(files[0].get('drive_name') or files[0].get('path'))))
+                notify('problem', t('Only one episode was in that download'),
+                       t('%s · %s is in Google Drive; the version you picked had no other episodes. Pick a FULL SEASON '
+                       'version for the rest.') % (title, work_state.episode_label(files[0].get('drive_name') or files[0].get('path'))))
             else:
-                notify('drive', 'Saved to Google Drive', '%s%s · straight from AllDebrid, nothing kept on the phone'
-                       % (episode_label(job), ' · %d episodes' % len(files) if len(files) > 1 else ''), job)
+                notify('drive', t('Saved to Google Drive'), t('%s%s · straight from AllDebrid, nothing kept on the phone')
+                       % (episode_label(job), t(' · %d episodes') % len(files) if len(files) > 1 else ''), job)
             on_done(job)
             return 1
     except driveupload.Stop:
@@ -1895,7 +1941,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
         job['error'] = str(problem)
         state.pop('current', None)
         commit()
-        notify('problem', "Couldn't download to Google Drive", '%s: %s' % (episode_label(job), problem), job)
+        notify('problem', t("Couldn't download to Google Drive"), '%s: %s' % (episode_label(job), problem), job)
         transfer_history.failed(profile, 'up', title, str(problem), clock())
         return 1
     except Exception as error:   # network, Drive: try again in a while, from where it got to
@@ -1907,6 +1953,14 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             log('%s: waiting for you (%s); again in %d min' % (title, str(error)[:100], copy_errors.OWNER_WAIT // 60))
             commit()
             return copy_errors.OWNER_WAIT
+        if _pc_no_account(error):
+            # Owner 2026-12-20: with no AllDebrid account on the PC a queued download retried 'account-required' for hours and never reached the peer download. It stops now and says why.
+            end_permanent(job, RuntimeError(PC_NO_ACCOUNT))
+            state.pop('current', None)
+            state.pop('current_also', None)
+            state.pop('lanes', None)
+            commit()
+            return 1
         if copy_errors.is_terminal(error):
             end_permanent(job, error)
             state.pop('current', None)
@@ -1921,20 +1975,20 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             wait = min(600, 60 * job['tmdb_waits'])
             job['retry_at'] = clock() + wait
             timed_step(job, 'problem', _said(error))
-            timed_step(job, 'retry', 'Tries again in %d min' % max(1, int(wait / 60)))
+            timed_step(job, 'retry', t('Tries again in %d min') % max(1, int(wait / 60)))
             log('%s: %s; again in %d s' % (title, str(error)[:100], wait))
             commit()
             return wait
         if isinstance(error, alldebrid.Busy):
             # DEC-103 (a): the service did not answer (down, refused, busy, an unreadable answer). The download stays queued, says who it waits for and tries again by itself;
             # it never counts toward giving up. (AllDebrid's real refusals of the key or the torrent are alldebrid.Problem and end the job above.)
-            who = 'TorBox' if str(error).startswith('TorBox') else 'AllDebrid'
+            who = next((n for n in ('TorBox', 'Real-Debrid', 'Premiumize') if str(error).startswith(n)), 'AllDebrid')
             job['svc_waits'] = job.get('svc_waits', 0) + 1
-            job['error'] = 'Busy: waiting for %s' % who
+            job['error'] = t('Busy: waiting for %s') % who
             wait = net_wait(job['svc_waits'])
             job['retry_at'] = clock() + wait
-            timed_step(job, 'problem', 'Waiting for %s' % who)
-            timed_step(job, 'retry', 'Tries again in %d min' % max(1, int(wait / 60)))
+            timed_step(job, 'problem', t('Waiting for %s') % who)
+            timed_step(job, 'retry', t('Tries again in %d min') % max(1, int(wait / 60)))
             log('%s: %s did not answer (%s); again in %d s' % (title, who, getattr(error, 'kind', '') or 'unreadable', wait))
             commit()
             return wait
@@ -1946,7 +2000,7 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
             wait = net_wait(job['net_tries'])
             job['retry_at'] = clock() + wait
             timed_step(job, 'problem', _said(error))
-            timed_step(job, 'retry', 'Tries again in %d min' % max(1, int(wait / 60)))
+            timed_step(job, 'retry', t('Tries again in %d min') % max(1, int(wait / 60)))
             log('%s: network trouble (%s); carrying on in %d s' % (title, job['error'][:100], wait))
             commit()
             return wait
@@ -1955,16 +2009,24 @@ def step(profile, api, drive, notify=lambda kind, title, text: None, open_url=de
         log('%s: try %d, again in %d s: %s' % (title, job['tries'], min(600, 30 * job['tries']), job['error']))
         job['retry_at'] = clock() + min(600, 30 * job['tries'])   # build 193: pages say "trying again in N min"
         timed_step(job, 'problem', _said(error))
-        timed_step(job, 'retry', 'Tries again in %d min' % max(1, int(min(600, 30 * job['tries']) / 60)))
+        timed_step(job, 'retry', t('Tries again in %d min') % max(1, int(min(600, 30 * job['tries']) / 60)))
         commit()
         if job['tries'] >= 20:
             job['status'] = 'failed'
             commit()
-            notify('problem', "Couldn't download to Google Drive", '%s: %s' % (episode_label(job), job['error']), job)
+            notify('problem', t("Couldn't download to Google Drive"), '%s: %s' % (episode_label(job), job['error']), job)
             transfer_history.failed(profile, 'up', title, 'gave up after 20 tries: ' + job['error'].split(': ', 1)[0], clock())
             return 1
         return min(600, 30 * job['tries'])
     return 5
+
+
+PC_NO_ACCOUNT = 'AllDebrid is not signed in on this PC. Sign in, or download it directly from peers.'
+
+
+def _pc_no_account(error):
+    """True on the PC when AllDebrid refused for want of an account: retrying cannot help, so the job stops with a plain message."""
+    return os.name == 'nt' and 'account-required' in str(error or '').lower()
 
 
 SLOW_CELL_RATE = 0.25 * 1048576   # ISSUE-484 (owner log 9ba9b5b5: 10 min on cellular copied 30 MB at 0.03-0.2 MB/s): below this ...

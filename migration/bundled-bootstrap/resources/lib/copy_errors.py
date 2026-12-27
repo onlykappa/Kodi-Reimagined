@@ -1,6 +1,7 @@
 """Copy failures whose next action is known. No blanket retry for a changed/invalid file or denied Drive access."""
 import json
 import re
+from reimagined_words import t
 
 
 class PermanentCopyError(RuntimeError):
@@ -68,19 +69,19 @@ def http_error(where, status, body=b''):
     session_expired = status in (404, 410) and where == 'Drive upload'
     transient = transient or session_expired or 200 <= status < 400
     if session_expired:
-        reason = 'The Drive upload session expired; it will start a fresh session.'
+        reason = t('The Drive upload session expired; it will start a fresh session.')
     elif transient:
-        reason = 'Google Drive is busy or did not confirm the request; it will try again.'
+        reason = t('Google Drive is busy or did not confirm the request; it will try again.')
     elif 'storagequotaexceeded' in reasons:
-        reason = 'Google Drive is full. Free up space in Drive, then try again.'
+        reason = t('Google Drive is full. Free up space in Drive, then try again.')
     elif status == 401:
-        reason = 'Sign in to Google Drive again (Settings › Accounts).'
+        reason = t('Sign in to Google Drive again (Settings › Accounts).')
     elif status == 403:
-        reason = 'Google Drive refused access. Check Drive sign-in and folder access, then try again.'
+        reason = t('Google Drive refused access. Check Drive sign-in and folder access, then try again.')
     elif status in (404, 410):
-        reason = 'This file or folder is no longer available in Google Drive. Choose another source or folder.'
+        reason = t('This file or folder is no longer available in Google Drive. Choose another source or folder.')
     else:
-        reason = 'Google Drive refused this request. Check Drive access or choose another source.'
+        reason = t('Google Drive refused this request. Check Drive access or choose another source.')
     cls = RetryableCopyError if transient else PermanentCopyError
     error = cls('%s: HTTP %d. %s' % (where, status, reason))
     error.code = status

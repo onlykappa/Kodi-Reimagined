@@ -3,6 +3,7 @@ Leagues and a game's page were full windows (WindowXML), and Kodi refuses to ope
 "Activate of window '13001' refused because there are active modal dialogs". Upcoming (tile and Live's "See upcoming"), Leagues
 and every game tap did nothing. Every Sports page opened from another Sports page must be a dialog too. (Host tests use fakes,
 so this reads the source.)"""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re
 import unittest
 from pathlib import Path

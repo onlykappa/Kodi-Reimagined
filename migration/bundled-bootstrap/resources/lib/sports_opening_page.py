@@ -7,6 +7,7 @@ shows until it is in), stage, sub, failed ('1' after every source failed: the ba
 The earlier card (a 720-unit box with the matchup in grey over a hairline bar, floating over an un-dimmed page) is gone: owner, build 623, screenshot IMG_0541."""
 import status_ui as u
 import pages
+from reimagined_words import t
 WINDOW='IOSSportsOpening.xml'
 CANCEL=9001
 BACK=9003
@@ -78,7 +79,7 @@ def page(p):
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>Cancel</label><font>p_btn</font><textcolor>FFFFFFFF</textcolor>'
             '<focusedcolor>FFFFFFFF</focusedcolor><align>center</align><aligny>center</aligny><texturefocus /><texturenofocus /></control>'%(CANCEL,x,at['buttons'],INNER,BUTTON))
     body+='<control type="group"><visible>%s</visible>%s</control>'%(ok,cancel)   # a filled soft-grey capsule, as in the mockup (not an outline)
-    body+='<control type="group"><visible>%s</visible>%s</control>'%(bad,p.pill_button(BACK,x,at['buttons'],INNER,BUTTON,'Back to Sports',[('','noop')],'primary'))
+    body+='<control type="group"><visible>%s</visible>%s</control>'%(bad,p.pill_button(BACK,x,at['buttons'],INNER,BUTTON,t('Back to Sports'),[('','noop')],'primary'))
     return '<?xml version="1.0" encoding="UTF-8"?><window><defaultcontrol>9001</defaultcontrol><controls>%s</controls></window>'%body
 
 def files(p):

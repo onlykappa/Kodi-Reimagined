@@ -5,6 +5,7 @@ numbers (episodes, size on Drive, ready for TV); season chips; then one pooled r
 state line with a coloured dot, a thin bar while it converts or copies, and a red Repair only on a problem.
 library_manager.py fills it from library_files.episode_rows.
 """
+from reimagined_words import t
 WINDOW = 'IOSLibraryShow.xml'
 BACK, MORE, SELECT, CHOOSE = 9001, 9002, 9003, 9004   # CHOOSE: DEC-049 board D
 SEASON, SEASONS = 9110, 8
@@ -96,7 +97,7 @@ def _choice(p, u):
     S, w, M, P = p.SIDE, p.WIDTH - 2 * p.SIDE, p.MEDIA, u.P
     h = 200
     b = u.card(p, S, 0, w, h)
-    b += u.text(p, S + 40, 40, w - 340, 60, 'Waiting for your choice', 'p_h3')
+    b += u.text(p, S + 40, 40, w - 340, 60, t('Waiting for your choice'), 'p_h3')
     b += u.text(p, S + 40, 104, w - 340, 50, P('choice.line'), 'p_foot', p.GREY)
     b += p.image(S + w - 250, h // 2 - 42, 210, 84, M + 'r21.png', u.SURF2, border=21)
     b += ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>210</width><height>118</height><label>Choose</label>'
@@ -159,7 +160,7 @@ def page(p):
     # DEC-047: one capsule holding Select and ••• (drawn about 90 % opaque so it reads over any artwork).
     pair = (p.image(W - S - 400, 40, 400, 118, p.MEDIA + 'pill_134.png', 'E01C1C1E', border=59) +
             p.image(W - S - 160, 64, 3, 70, p.MEDIA + 'white.png', '24FFFFFF') +
-            u.link(p, SELECT, W - S - 400, 40, 240, 118, 'Select', 'center', 'p_btn', p.WHITE) +
+            u.link(p, SELECT, W - S - 400, 40, 240, 118, t('Select'), 'center', 'p_btn', p.WHITE) +
             u.glyph(p, W - S - 80 - 22, 77, 44, 'ellipsis.png', p.WHITE) + ('<control type="button" id="%d"><left>%d</left><top>40</top><width>160</width><height>118</height><label></label>'
              '<texturefocus /><texturenofocus />'
              '<animation effect="fade" start="100" end="60" time="0" condition="Control.HasFocus(%d)">Conditional</animation></control>'

@@ -2,6 +2,7 @@
 import os,sys
 sys.path.insert(0,os.path.join(os.path.dirname(__file__),'resources','lib'))
 import elementum_download as dl,elementum_engine,notices
+from reimagined_words import t
 
 def owned_copy(kind,title,year='',season='',episode='',cloud=True):
  """The completed phone or Drive copy of this movie/episode (ios_downloaded.completed_copy, as Continue Watching
@@ -31,45 +32,56 @@ def run():
   values.setdefault('title',(tag.getTVShowTitle() if kind in ('episode','season','tvshow') else '') or tag.getTitle())
   values.setdefault('year',str(tag.getYear() or ''))
  else:kind=args.get('kind','')
- dialog=xbmcgui.Dialog()
+ import win_dialogs
+ dialog=win_dialogs.wrap(xbmcgui.Dialog())      # Windows: the approved confirm and notice card for yesno() and ok() (board download-4)
  import busy_hold
  def waiting(on):
   """The loading circle stays until the episode list (or the engine) is ready: the watchdog that closes a circle nobody lowers (busy_watchdog.py) leaves it alone while this holds it (owner, 2026-11-30)."""
   home=xbmcgui.Window(10000)
   if on:busy_hold.hold(home);xbmc.executebuiltin('ActivateWindow(busydialognocancel)')
   else:busy_hold.release(home);xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
+ if not path:   # the PC's Download button handed over an empty path (07:45 test, 'no TMDb id' on a show that has one): read it from the page instead
+  path=xbmc.getInfoLabel('Container(50).ListItem.FolderPath') or xbmc.getInfoLabel('Container.FolderPath')
+ if not values.get('title'):values['title']=xbmc.getInfoLabel('Container(50).ListItem.TVShowTitle') or xbmc.getInfoLabel('ListItem.TVShowTitle') or ''   # the heading names the show
  tmdb,season,episode=dl.ids(kind,path,values)
- if not tmdb:dialog.ok('Download','This item has no TMDb id, so Elementum cannot look it up.');return
+ if not tmdb:xbmc.log('Kodi iOS download: no TMDb id (kind %s, listitem %s, path %r, arguments %s)'%(kind,item is not None,path[:120],sorted(args)),xbmc.LOGWARNING)
+ if not tmdb:dialog.ok(t('Download'),t('This item has no TMDb id, so Elementum cannot look it up.'));return
  if kind=='tvshow':
-  # ISSUE-162: the iPhone keyboard, not the skin's number pad.
-  season=(dialog.input('Download which season?',season or '1',type=xbmcgui.INPUT_ALPHANUM) or '').strip()
+  import win_download_flow
+  poster=win_download_flow.poster_for(xbmc,tmdb,values.get('title',''))
+  def owned_count(number,total):
+   if not total or total>60:return 0
+   return sum(1 for n in range(1,total+1) if owned_copy('episode',values.get('title',''),'',str(number),n,cloud='cached'))
+  if os.name=='nt':waiting(True)
+  try:chosen_season=win_download_flow.pick_season(xbmc,values.get('title') or t('Download'),tmdb,poster,owned_count)     # Windows, board download-1
+  finally:
+   if os.name=='nt':waiting(False)
+  if chosen_season==win_download_flow.CANCEL:return
+  if chosen_season:season=chosen_season
+  elif os.name=='nt':
+   dialog.ok(t('Download'),t('The seasons could not be loaded. Check your internet and try again.'));return     # never the stock input box on Windows: the board-4 notice card
+  else:
+   # ISSUE-162: the iPhone keyboard, not the skin's number pad (and the fallback when the season card cannot be used).
+   season=(dialog.input(t('Download which season?'),season or '1',type=xbmcgui.INPUT_ALPHANUM) or '').strip()
   if not season or not season.isdigit():return
   kind='season'
- if kind in ('season','episode') and not season:dialog.ok('Download','Could not tell which season this is.');return
+ if kind in ('season','episode') and not season:dialog.ok(t('Download'),t('Could not tell which season this is.'));return
  title,year=values.get('title',''),values.get('year','')
  if kind=='season':
   # Owner-approved season picker (mockup round 3): the show and season as the heading, each choice with a line under it.
   # Owner (2026-11-14, mockup board G): two choices. Following new episodes moved to the bell on the show page.
-  rows=[('[B]Full season[/B]','Every aired episode, in one quality'),('[B]Choose episodes\u2026[/B]','Pick the ones you want')]
-  heading='%s \u00b7 Season %s'%(values.get('title') or 'Download',season)
+  rows=[('[B]'+t('Full season')+'[/B]',t('Every aired episode, in one quality')),('[B]'+t('Choose episodes\u2026')+'[/B]',t('Pick the ones you want'))]
+  heading=t('%s \u00b7 Season %s')%(values.get('title') or t('Download'),season)
   try:
    import choice_sheet
-   pick=choice_sheet.choose({'heading':heading,'rows':[{'label':n.replace('[B]','').replace('[/B]',''),'detail':d} for n,d in rows]},xbmcgui=xbmcgui)
+   pick=choice_sheet.choose({'heading':values.get('title') or t('Download'),'sub':t('Season %s')%season,'rows':[{'label':n.replace('[B]','').replace('[/B]',''),'detail':d} for n,d in rows]},xbmcgui=xbmcgui)
   except Exception as error:
    xbmc.log('Kodi iOS download: season sheet unavailable (%s)'%type(error).__name__,xbmc.LOGWARNING)
+   if os.name=='nt':dialog.ok(t('Download'),t('This could not be shown. Try again in a moment.'));return
    pick=dialog.select(heading,[xbmcgui.ListItem(label=n,label2=d) for n,d in rows])
   if pick<0:return
- engine_missing=False
- if not elementum_engine.running():
-  # Not started at launch (performance 1E.1): start it now, with the busy ring while it loads.
-  waiting(True)
-  try:started=elementum_engine.ensure_here()
-  except (OSError,RuntimeError,TimeoutError):started=False
-  finally:waiting(False)
-  engine_missing=not started
-  if engine_missing and elementum_engine.DIED[0]:
-   dialog.ok('Download','The download engine could not start because its network port is busy. Close Kodi completely and open it again, then try the download again.')
-   return
+ # The engine is no longer started here, before anything was asked (Sir, 2026-12-23: what others will see is checked BEFORE anything is sent): elementum_download.follow starts it
+ # after the torrent question has passed, and not at all when AllDebrid takes the download. If it cannot start, primary() below says why.
  wait=lambda:xbmc.Monitor().waitForAbort(1)
  def check(k,s='',e=''):
   # Library status › "Find a version without converting" (replace=1): the copy we have is the one being replaced.
@@ -78,7 +90,12 @@ def run():
   try:return owned_copy(k,title,year if k=='movie' else '',s,e)
   finally:xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
  def again(name,copy):
-  return dialog.yesno('Already downloaded','%s is already downloaded %s. Download it again?'%(name,dl.where(copy)),nolabel='Cancel',yeslabel='Download again')
+  # A copy on Google Drive does not stop a download to This PC (the approved sheet): when the saved place is This PC the button says so.
+  try:
+   import download_route
+   to_pc=download_route.read()=='pc' and (copy or {}).get('source')!='local'
+  except Exception:to_pc=False
+  return dialog.yesno(t('Already downloaded'),t('%s is already downloaded %s. %s')%(name,dl.where(copy),t('Download it to This PC as well?') if to_pc else t('Download it again?')),nolabel=t('Cancel'),yeslabel=t('Download to This PC') if to_pc else t('Download again'))
  if kind=='movie':
   copy=check('movie')
   if copy and not again('%s%s'%(title,' (%s)'%year if year else ''),copy):return
@@ -112,7 +129,7 @@ def run():
    import time as _t
    home=xbmcgui.Window(10000)
    home.setProperty('IOSSearch.Name',str(title));home.setProperty('IOSSearch.NameAt',str(_t.time()))
-   home.setProperty('IOSSearch.Context','Season %s · Episode %s'%(season,e) if k=='episode' else ('%s'%year if year else ''))
+   home.setProperty('IOSSearch.Context',t('Season %s · Episode %s')%(season,e) if k=='episode' else ('%s'%year if year else ''))
   except Exception:pass
   try:
    import download_for
@@ -126,8 +143,10 @@ def run():
   exp=source_match.expected('movie' if k=='movie' else 'episode',[title],year=year if k=='movie' else None,
                            tmdb=tmdb,season=season if k!='movie' else None,episode=e if k=='episode' else None)
   def primary(url):
-   if engine_missing:raise OSError('Primary source engine unavailable')
-   return dl.follow(url)
+   try:return dl.follow(url)
+   except OSError:
+    if elementum_engine.DIED[0]:dialog.ok(t('Download'),t('The download engine could not start because its network port is busy. Close Kodi completely and open it again, then try the download again.'))
+    raise
   provider_fallback_hooks.download_follow(url,exp,primary,cancel=xbmc.Monitor().abortRequested)
  if kind=='season':
   if pick==1:
@@ -138,28 +157,35 @@ def run():
      'directory':dl.season_path(tmdb,season),'media':'video','properties':['episode','title']}})))
    finally:waiting(False)
    choices=dl.episode_choices(answer.get('result',{}).get('files'))
-   if not choices:dialog.ok('Download','Could not list the episodes of season %s.'%season);return
+   if not choices:dialog.ok(t('Download'),t('Could not list the episodes of season %s.')%season);return
    # Owner (build-132): ticking in Fuse's multi-select did not register, so OK came back empty and the page just
    # closed. One tap now picks one episode; "Several episodes..." keeps the tick list and says when none was ticked.
    # Owner (2026-11-30, build 856: "download, select episode ... was super slow"): this asked for a strict copy check of every episode (52 for One Piece), one after another, each with
    # its own busy ring and, on a miss, a live Google Drive lookup. The marks on the list now come from the phone's files and the saved Drive listing only (no network, no ring); the
    # strict check runs below for the episodes actually picked.
    quick=lambda n:False if args.get('replace')=='1' else bool(owned_copy('episode',title,'',season,n,cloud='cached'))
-   owned=[quick(n) for n,label in choices]
+   import win_download_flow
+   card,owned=win_download_flow.pick_episodes_loading(xbmc,values.get('title') or t('Download'),season,choices,quick,win_download_flow.poster_for(xbmc,tmdb,values.get('title') or title))   # Windows, board download-3: one page for one or many
+   if card==win_download_flow.CANCEL:return
+   if owned is None:owned=[quick(n) for n,label in choices]
    labels=dl.mark_owned([label for n,label in choices],owned)
-   pick=dialog.select('Season %s: which episode?'%season,labels+['Several episodes...'])
-   xbmc.log('Kodi iOS download: season %s episode list, picked %s'%(season,pick),xbmc.LOGINFO)
-   if pick<0:return
-   if pick<len(choices):chosen=[pick]
+   if card is not None:
+    chosen=card;xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
+   elif os.name=='nt':
+    dialog.ok(t('Download'),t('The episodes could not be loaded. Check your internet and try again.'));return
    else:
-    chosen=dialog.multiselect('Season %s: tick the episodes'%season,labels) or []
-    xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
-    if not chosen:dialog.ok('Download','No episode was ticked. Tap an episode to tick it, then OK.');return
+    pick=dialog.select(t('Season %s: which episode?')%season,labels+[t('Several episodes...')])
+    xbmc.log('Kodi iOS download: season %s episode list, picked %s'%(season,pick),xbmc.LOGINFO)
+    if pick<0:return
+    if pick<len(choices):chosen=[pick]
+    else:
+     chosen=dialog.multiselect(t('Season %s: tick the episodes')%season,labels) or []
+     xbmc.log('Kodi iOS download: ticked %s'%chosen,xbmc.LOGINFO)
+     if not chosen:dialog.ok(t('Download'),t('No episode was ticked. Tap an episode to tick it, then OK.'));return
    for i in chosen:
     if not owned[i] and check('episode',season,choices[i][0]):owned[i]=True   # the strict check, for the picked episodes only
    again_chosen=[i for i in chosen if owned[i]]
-   if again_chosen and not dialog.yesno('Already downloaded','%d of the chosen episodes %s already downloaded. Download %s again?'%(
-     len(again_chosen),'is' if len(again_chosen)==1 else 'are','it' if len(again_chosen)==1 else 'them'),nolabel='Skip them',yeslabel='Download again'):
+   if again_chosen and not dialog.yesno(t('Already downloaded'),t('%d of the chosen episodes is already downloaded. Download it again?' if len(again_chosen)==1 else '%d of the chosen episodes are already downloaded. Download them again?')%len(again_chosen),nolabel=t('Skip them'),yeslabel=t('Download again')):
     chosen=[i for i in chosen if not owned[i]]
     if not chosen:return
    episodes=[choices[i][0] for i in chosen]
@@ -169,7 +195,7 @@ def run():
    if len(episodes)>1:
     try:pick=json.loads(home.getProperty(SEASON_PICK) or 'null')
     except ValueError:pick=None
-    if pick:home.setProperty(SEASON_PICK,json.dumps(dict(pick,coverage='Episode %d only'%episodes[0])))
+    if pick:home.setProperty(SEASON_PICK,json.dumps(dict(pick,coverage=t('Episode %d only')%episodes[0])))
     rest_of_season(xbmc,xbmcgui,dialog,home,title,season,episodes,set(),lambda n:start('episode',n))
    return
   # Whole season: verify real packs first, otherwise scan aired episodes before offering quality.
@@ -189,19 +215,21 @@ def run():
    if numbers:break
   owned={n for n in numbers if check('episode',season,n)}
   question=dl.season_question(season,len(owned),len(numbers)) if numbers else None
-  if question and not dialog.yesno(question[0],question[1],nolabel='Cancel',yeslabel='Download'):return
+  import own_download
+  if question and own_download.enabled() and len(owned)<len(numbers):question=None      # the app's own route skips the episodes already here and downloads the rest: no "Elementum downloads the whole season" question
+  if question and not dialog.yesno(question[0],question[1],nolabel=t('Cancel'),yeslabel=t('Download')):return
   again=bool(question)      # build 1082 log 9554172b: "Download the season again?" was answered yes, then "already downloaded or queued" ended it with no picker
   import season_sources,xbmcvfs
   profile=xbmcvfs.translatePath('special://profile/')
   if again:owned=set()
   if numbers and set(numbers)<=owned|season_sources.pending_episodes(profile,tmdb,season,numbers):
-   dialog.ok('Download season','Every aired episode is already downloaded or queued.');return
+   dialog.ok(t('Download season'),t('Every aired episode is already downloaded or queued.'));return
   home=xbmcgui.Window(10000);home.clearProperty(SEASON_PICK)
   if not numbers:
-   dialog.ok('Download season','No aired episodes could be verified for this season. Try refreshing the show.');return
+   dialog.ok(t('Download season'),t('No aired episodes could be verified for this season. Try refreshing the show.'));return
   # Owner (2026-11-12): a season is always built from single episodes at the quality picked, never a ready-made pack
   # (season-pack-mockups boards B, C, D; season_sources.build).
-  home.setProperty('IOSSeason.Poster',xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)'))
+  home.setProperty('IOSSeason.Poster',__import__('win_download_flow').poster_for(xbmc,tmdb,title) if os.name=='nt' else (xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)')))
   try:
    import own_download
    if own_download.enabled() and own_download.start_season({'type':'episode','title':title,'year':year,'tmdb':tmdb,'season':season},numbers,owned):return
@@ -231,12 +259,12 @@ def missing_episodes(numbers,owned,pick):
 def summary(title,season,results,quality):
  """'Lanterns season 1: 8 episodes queued in 4K' and what came at another quality or was not found."""
  got=[n for n,r in results if r.get('found')]
- other=['E%02d in %s'%(n,quality_name(r['quality'])) for n,r in results if r.get('found') and r.get('quality')!=quality]
+ other=[t('E%02d in %s')%(n,quality_name(r['quality'])) for n,r in results if r.get('found') and r.get('quality')!=quality]
  lost=['E%02d'%n for n,r in results if not r.get('found')]
- text='%d episode%s queued in %s'%(len(got),'' if len(got)==1 else 's',quality_name(quality))
+ text=(t('%d episode queued in %s') if len(got)==1 else t('%d episodes queued in %s'))%(len(got),quality_name(quality))
  if other:text+=' · '+', '.join(other)
- if lost:text+=' · not found yet: '+', '.join(lost)
- return '%s season %s'%(title,season),text
+ if lost:text+=' · '+t('not found yet: ')+', '.join(lost)
+ return t('%s season %s')%(title,season),text
 
 def rest_of_season(xbmc,xbmcgui,dialog,home,title,season,numbers,owned,start_episode,now=None):
  """Owner (build 205): "cant it automatically pick sources based off my first quality pick?". When the version
@@ -249,16 +277,16 @@ def rest_of_season(xbmc,xbmcgui,dialog,home,title,season,numbers,owned,start_epi
  rest=missing_episodes(numbers,owned,pick)
  if not rest:return []
  label='%s%s'%(quality_name(pick['quality']),' · '+pick['hdr'] if pick.get('hdr') else '')
- if not dialog.yesno('Rest of season %s'%season,'That version held %s. Get the other %d episode%s automatically in the same quality (%s)?'%(
-   pick['coverage'][0].lower()+pick['coverage'][1:],len(rest),'' if len(rest)==1 else 's',label),nolabel='Not now',yeslabel='Get them'):return []
+ if not dialog.yesno(t('Rest of season %s')%season,t('That version held %s. Get the other %d episode automatically in the same quality (%s)?' if len(rest)==1 else 'That version held %s. Get the other %d episodes automatically in the same quality (%s)?')%(
+   pick['coverage'][0].lower()+pick['coverage'][1:],len(rest),label),nolabel=t('Not now'),yeslabel=t('Get them')):return []
  try:mode=int(home.getProperty('KodiIOS.LastSaveMode') or 0)
  except ValueError:mode=0
- progress=xbmcgui.DialogProgress();progress.create('Rest of season %s'%season,'Finding versions…')
+ import loading;progress=loading.progress(xbmcgui);progress.create(t('Rest of season %s')%season,t('Finding versions…'))   # Windows: our card (board popups-03)
  results=[]
  try:
   for k,n in enumerate(rest):
    if progress.iscanceled() or xbmc.Monitor().abortRequested():break
-   progress.update(int(100*k/len(rest)),'Finding %s · S%02dE%02d (%d of %d)'%(title,int(season),n,k+1,len(rest)))
+   progress.update(int(100*k/len(rest)),t('Finding %s · S%02dE%02d (%d of %d)')%(title,int(season),n,k+1,len(rest)))
    home.clearProperty(AUTO_RESULT)
    home.setProperty(AUTO_PICK,json.dumps({'profile':pick,'mode':mode,'until':(now or time.time())+AUTO_SECONDS}))
    try:start_episode(n)
@@ -278,10 +306,15 @@ def rest_of_season(xbmc,xbmcgui,dialog,home,title,season,numbers,owned,start_epi
 def main():
  # Owner (build-127): after picking episodes nothing happened. Every step is logged and a failure is shown, never
  # a silent stop.
- import traceback,xbmc,xbmcgui
- try:run()
- except Exception as error:
-  xbmc.log('Kodi iOS download failed: %s\n%s'%(error,traceback.format_exc()),xbmc.LOGERROR)
-  xbmcgui.Dialog().ok('Download','Download could not start: %s'%error)
+ import traceback,xbmc,xbmcgui,win_dialogs
+ for attempt in (1,2):
+  try:run();return
+  except Exception as error:
+   xbmc.log('Kodi iOS download failed: %s\n%s'%(error,traceback.format_exc()),xbmc.LOGERROR)
+   dialog=win_dialogs.wrap(xbmcgui.Dialog())
+   if hasattr(dialog,'retry'):      # Windows (board download-4, screen 3): Try again is offered once
+    if attempt==1 and dialog.retry(t('Download'),t('Download could not start. Check your internet and try again.')):continue
+    return
+   dialog.ok(t('Download'),t('Download could not start: %s')%error);return
 
 if __name__=='__main__':main()

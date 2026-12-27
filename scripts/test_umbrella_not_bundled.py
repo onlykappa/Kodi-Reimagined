@@ -1,5 +1,6 @@
 """Umbrella is no longer packed in the IPA (owner, 2026-12-06: "lets get umbrella gone"). A fresh start without it must be clean:
 the build has no Umbrella package or hook, and no bundled module reads Umbrella's files while starting."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,json,sys,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

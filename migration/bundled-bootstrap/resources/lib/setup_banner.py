@@ -6,6 +6,7 @@ Plain Python: the clock and the file are passed in.
 """
 import json
 import os
+from reimagined_words import t
 
 DAY = 24 * 3600
 FILE = 'setup-banner.json'
@@ -19,11 +20,11 @@ def pick(rows):
     """The banner for the card's rows (setup_items.Tracker rows), or None: yellow first, then red."""
     for row in rows:      # the subscription ended: the banner the owner approved (set-up-kodi-subscription-mockups.html, screen 3)
         if row['kind'] == 'yellow' and row['key'] == 'alldebrid' and row.get('tag') == 'SUBSCRIBE':
-            return {'key': row['key'], 'title': 'Your AllDebrid subscription ended', 'sub': 'Kodi is using torrents instead, so some streams may start slower.', 'action': row['action']}
+            return {'key': row['key'], 'title': t('Your AllDebrid subscription ended'), 'sub': t('Kodi is using torrents instead, so some streams may start slower.'), 'action': row['action']}
     for kind in ('yellow', 'red'):
         for row in rows:
             if row['kind'] == kind and row['key'] in WORDS:
-                again, first, sub = WORDS[row['key']]
+                again, first, sub = (t(w) for w in WORDS[row['key']])
                 return {'key': row['key'], 'title': again if kind == 'yellow' else first, 'sub': sub, 'action': row['action']}
     return None
 

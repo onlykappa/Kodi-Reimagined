@@ -16,6 +16,7 @@ Properties (sports_live.py sets them; every one is read here):
 import status_ui as u
 import sports_page as sp
 import sports_upcoming_page as up
+from reimagined_words import t
 
 WINDOW = 'IOSSportsLive.xml'
 BACK, REFRESH, RETRY, SEE_UPCOMING = sp.BACK, sp.REFRESH, sp.RETRY, 9106
@@ -227,9 +228,9 @@ def page(p):
     w = W - 2 * S
     P = u.P
     ok, none, bad = ('String.IsEqual(Window().Property(state),%s)' % s for s in ('ok', 'none', 'error'))
-    head = p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', 'Close')
+    head = p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', t('Close'))
     # No refresh button: ESPN's answer is kept fresh by the service (sports_data loop), so nothing needs refreshing by hand (owner, build 619)
-    head += u.text(p, PAD2, 160, w, 110, 'Live Now', 'p_large') + u.text(p, PAD2, 268, w, 56, P('sub'), 'p_sub', p.GREY)
+    head += u.text(p, PAD2, 160, w, 110, t('Live Now'), 'p_large') + u.text(p, PAD2, 268, w, 56, P('sub'), 'p_sub', p.GREY)
     items = ''   # no league chips on Live Now (owner, 2026-11-20): the cards start under the subtitle
     for g in range(1, GAMES + 1):
         items += head_row(p, g)

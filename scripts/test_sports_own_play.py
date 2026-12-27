@@ -1,4 +1,5 @@
 """A tap on one of our own sources plays it (build 1041 log 062ab662: the tap fell through to JetExtractors and was refused)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import sys
 import unittest

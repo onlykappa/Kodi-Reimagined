@@ -1,5 +1,7 @@
 """Pure route building. No network, Kodi calls, credential access or autoplay."""
 from urllib.parse import urlencode,urlsplit,parse_qs
+try:from ios_words import t as _w
+except ImportError:_w=lambda english:english
 ID='plugin.video.kodi.ios.watch'
 HELPER='plugin.video.themoviedb.helper'
 
@@ -41,10 +43,10 @@ def choices(params,elementum_test_ready=False):
  media_request(params);kind=params['kind'];id=params['tmdb_id']
  entries=[]
  if kind=='tvshow':
-  entries.append({'label':'Browse episodes','url':params['browse'],'folder':True,'action':'episodes'})
+  entries.append({'label':_w('Browse episodes'),'url':params['browse'],'folder':True,'action':'episodes'})
  elif elementum_test_ready:
   path=f'movie/{id}/forcelinks' if kind=='movie' else f"show/{id}/season/{params['season']}/episode/{params['episode']}/forcelinks"
-  entries.append({'label':'Elementum — select source (native test)','url':'plugin://plugin.video.elementum/'+path,'folder':False,'action':'elementum'})
- else:entries.append({'label':'Elementum — not installed or switched off','url':'plugin://'+ID+'/?action=engine_status','folder':True,'action':'engine_status'})
- entries.append({'label':'Browse Google Drive separately','url':'plugin://plugin.googledrive/','folder':True,'action':'drive'})
+  entries.append({'label':_w('Elementum — select source (native test)'),'url':'plugin://plugin.video.elementum/'+path,'folder':False,'action':'elementum'})
+ else:entries.append({'label':_w('Elementum — not installed or switched off'),'url':'plugin://'+ID+'/?action=engine_status','folder':True,'action':'engine_status'})
+ entries.append({'label':_w('Browse Google Drive separately'),'url':'plugin://plugin.googledrive/','folder':True,'action':'drive'})
  return entries

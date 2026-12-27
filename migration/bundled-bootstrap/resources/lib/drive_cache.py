@@ -9,6 +9,7 @@ clean up when i exit the show or movie so its always clean").
 This is the one place a Drive movie touches the phone's disk; the Drive index design's "no movie payload on disk" rule is lifted for exactly this,
 by the owner's decision, with the cleanup above.
 """
+from file_lock import replace as atomic_replace
 import collections
 import hashlib
 import os
@@ -42,7 +43,7 @@ class DiskBlocks(object):
         self.pending = {}                        # blocks accepted but not yet on disk
         self.generation = 0                      # bumped by clear(): work begun before it is dropped
         self.pins = {}                           # file_id -> when its pin ends: a prefetched video that clear() keeps
-        self.queue = queue.Queue(128)
+        self.queue = queue.Queue(4096 if os.name == 'nt' else 128)   # WIN-153: a fast fill on the PC overflowed 128 and dropped blocks silently
         self.wipe()
         threading.Thread(target=self._writer, daemon=True).start()
 
@@ -184,7 +185,7 @@ class DiskBlocks(object):
                 if stale:
                     os.unlink(tmp)
                 else:
-                    os.replace(tmp, self._path(*key))
+                    atomic_replace(tmp, self._path(*key))
                     with self.lock:
                         if generation == self.generation:
                             self.pending.pop(key, None)

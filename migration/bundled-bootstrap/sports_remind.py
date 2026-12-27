@@ -11,16 +11,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import sports_model as sm
 import sports_reminders as sr
+from reimagined_words import t
 
 
 def spec(game, existing, on_source, before, offset, now=None):
     start = int(game.get('start') or 0)
-    rows = [{'label': 'When a source is ready', 'detail': 'Then Play appears here', 'switch': on_source, 'tint': 'FF0A84FF', 'glyph': 'play.png'},
-            {'label': '15 minutes before it starts', 'detail': '%s at %s' % (sm.day_label(start - sr.BEFORE, int(now) if now else start - sr.BEFORE, offset), sm.clock_text(start - sr.BEFORE, offset)),
+    rows = [{'label': t('When a source is ready'), 'detail': t('Then Play appears here'), 'switch': on_source, 'tint': 'FF0A84FF', 'glyph': 'play.png'},
+            {'label': t('15 minutes before it starts'), 'detail': t('%s at %s') % (sm.day_label(start - sr.BEFORE, int(now) if now else start - sr.BEFORE, offset), sm.clock_text(start - sr.BEFORE, offset)),
              'switch': before,
              'tint': 'FFFF9F0A', 'glyph': 'clock.png'}]
-    return {'heading': 'Remind me about %s' % sr.title_of(game), 'sub': 'A notification on this phone. It opens this game.',
-            'rows': rows, 'link': 'Turn reminder off' if existing else 'Turn on reminder', 'button': 'Done' if existing else 'Cancel',
+    return {'heading': t('Remind me about %s') % sr.title_of(game), 'sub': t('A notification on this phone. It opens this game.'),
+            'rows': rows, 'link': t('Turn reminder off') if existing else t('Turn on reminder'), 'button': t('Done') if existing else t('Cancel'),
             'primary': 'button' if existing else 'link'}   # which of the two is the white capsule: Done (existing) or Turn on reminder (new)
 
 

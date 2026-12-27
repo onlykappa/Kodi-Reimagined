@@ -17,6 +17,7 @@ import json
 import os
 import re
 import time
+from reimagined_words import day_month, t
 
 FILE = 'imported-favourites.json'
 SORTS = (('list', 'List order', 'The order of your imported list'),
@@ -231,11 +232,11 @@ def ordered(items, sort_key='list'):
 
 
 def sort_label(sort_key):
-    return dict((k, label) for k, label, _ in SORTS).get(sort_key, 'List order')
+    return t(dict((k, label) for k, label, _ in SORTS).get(sort_key, 'List order'))
 
 
 def default_list_name(now=None):
-    return 'Notes list ' + time.strftime('%d %b', time.localtime(time.time() if now is None else now))
+    return t('Notes list ') + day_month(time.localtime(time.time() if now is None else now), '%02d %s')
 
 
 # --- the last import's report (owner, 2026-11-15: a page to check when I want, never opened by itself) -----------------
@@ -297,8 +298,8 @@ def listed(names, limit=REPORT_CHARS, fits=None):
     for n, name in enumerate(names):
         rest = len(names) - n - 1
         trial = ''.join(out) + ('' if not out else ', ') + name
-        if out and not fits(trial + (' and %d more' % rest if rest else '')):
-            return '%s and %d more' % (''.join(out), len(names) - n)
+        if out and not fits(trial + (t(' and %d more') % rest if rest else '')):
+            return t('%s and %d more') % (''.join(out), len(names) - n)
         out.append(('' if not out else ', ') + name)
     return ''.join(out)
 
@@ -306,23 +307,24 @@ def listed(names, limit=REPORT_CHARS, fits=None):
 def report_properties(data, now=None):
     """Window properties for the report page (favourites_report_page)."""
     if not data:
-        return {'title': 'Last import', 'sub': '', 'added': '', 'lines': '', 'foot': '', 'empty': 'No list imported yet',
+        return {'title': t('Last import'), 'sub': '', 'added': '', 'lines': '', 'foot': '', 'empty': t('No list imported yet'),
                 'dup.title': '', 'dup.text': '', 'dup.pos': '', 'ask.title': '', 'ask.text': '', 'ask.pos': '',
                 'miss.title': '', 'miss.text': '', 'miss.pos': '', 'dup.lines': '', 'ask.lines': '', 'miss.lines': ''}
-    when = time.strftime('%a %d %b, %H:%M', time.localtime(float(data.get('time') or 0)))
-    dups = ['%s (lines %s)' % (d['title'], ' and '.join(str(x) for x in d['lines'])) for d in data.get('duplicates') or []]
-    dups += ['%s (already in Favourites)' % t for t in data.get('already') or [] if t]
+    at = time.localtime(float(data.get('time') or 0))
+    when = '%s %s, %s' % (t(time.strftime('%a', at)), day_month(at, '%02d %s'), time.strftime('%H:%M', at))
+    dups = [t('%s (lines %s)') % (d['title'], t(' and ').join(str(x) for x in d['lines'])) for d in data.get('duplicates') or []]
+    dups += [t('%s (already in Favourites)') % name for name in data.get('already') or [] if name]
     asks = ['“%s”' % q['entry']['title'] for q in data.get('questions') or []]
-    miss = ['Line %s “%s”' % (m['line'], m['title']) for m in data.get('missing') or []]
-    groups = [('dup', 'Duplicates', dups, ''),
-              ('ask', 'Needs your answer', asks, 'Tap to pick the right one.'),
-              ('miss', 'Not found', miss, 'Tap to search for them by hand.')]
+    miss = [t('Line %s “%s”') % (m['line'], m['title']) for m in data.get('missing') or []]
+    groups = [('dup', t('Duplicates'), dups, ''),
+              ('ask', t('Needs your answer'), asks, t('Tap to pick the right one.')),
+              ('miss', t('Not found'), miss, t('Tap to search for them by hand.'))]
     shown = [g for g in groups if g[2]]
-    props = {'title': 'Last import', 'sub': ' · '.join(x for x in (data.get('list') or '', when) if x),
-             'added': '%d added to Favourites' % int(data.get('added') or 0),
-             'lines': '%d lines read' % int(data.get('lines') or 0), 'empty': '',
-             'foot': ('Duplicates were added once, at their first line. ' if dups else '') +
-                     ('Nothing was removed from your list.' if shown else 'Everything on your list is in Favourites.')}
+    props = {'title': t('Last import'), 'sub': ' · '.join(x for x in (data.get('list') or '', when) if x),
+             'added': t('%d added to Favourites') % int(data.get('added') or 0),
+             'lines': t('%d lines read') % int(data.get('lines') or 0), 'empty': '',
+             'foot': (t('Duplicates were added once, at their first line. ') if dups else '') +
+                     (t('Nothing was removed from your list.') if shown else t('Everything on your list is in Favourites.'))}
     for key, title, names, hint in groups:
         on = bool(names)
         n = [g[0] for g in shown].index(key) if on else -1

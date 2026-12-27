@@ -1,4 +1,5 @@
 """How would you like to get it? (board 1, 2026-12-08): the page, its answers, its foot line and where the watch add-on opens it."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import sys
 import threading

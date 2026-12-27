@@ -1,4 +1,5 @@
 """Continue is never a dead end (owner, build 634 log 4b37fc5b: the remembered Umbrella link sat 30 s and "could not open file", and nothing else was tried)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,types,unittest
 from pathlib import Path
 sys.dont_write_bytecode=True

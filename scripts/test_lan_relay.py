@@ -1,4 +1,5 @@
 """Play on TV: a stream that answers on 127.0.0.1 only reaches the TV through a Wi-Fi relay (owner log e55bc6da)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import http.client
 import sys
 import threading

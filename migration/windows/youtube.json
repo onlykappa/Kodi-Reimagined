@@ -1,0 +1,16 @@
+[
+  {
+    "id": "plugin.video.youtube",
+    "version": "7.4.4",
+    "kind": "zip",
+    "url": "https://mirrors.kodi.tv/addons/omega/plugin.video.youtube/plugin.video.youtube-7.4.4.zip",
+    "sha256": "d744e5ba2d2b50924a9fa5624f4d209c2be95b97ef1ad1682cafbed160fb428f"
+  },
+  {
+    "id": "inputstream.adaptive",
+    "version": "21.5.25",
+    "kind": "zip",
+    "url": "https://mirrors.kodi.tv/addons/omega/inputstream.adaptive+windows-x86_64/inputstream.adaptive-21.5.25.zip",
+    "sha256": "762f09cd65d643af5c2da644e5b804657867470ff9b4c563893ffc6508f9d4fc"
+  }
+]

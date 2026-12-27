@@ -1,0 +1,37 @@
+{
+  "evidence_class": "Linux desktop Kodi rig",
+  "skin": "packaged Fuse landscape file browser",
+  "checks": {
+    "right_click_context": true,
+    "left_click_dismiss": true,
+    "keyboard_focus_changes": true,
+    "mouse_wheel_changes_selection": true,
+    "windowed_720p": true,
+    "fullscreen_1080p": true
+  },
+  "keyboard": {
+    "ListItem.Label": "Desktop input fixture 04.mp4",
+    "System.ScreenHeight": "1080",
+    "System.ScreenMode": "screen: 1920x1080",
+    "System.ScreenWidth": "1920"
+  },
+  "scrolled": {
+    "ListItem.Label": "Desktop input fixture 19.mp4",
+    "System.ScreenHeight": "1080",
+    "System.ScreenMode": "screen: 1920x1080",
+    "System.ScreenWidth": "1920"
+  },
+  "windowed": {
+    "ListItem.Label": "Desktop input fixture 19.mp4",
+    "System.ScreenHeight": "720",
+    "System.ScreenMode": "Windowed",
+    "System.ScreenWidth": "1280"
+  },
+  "fullscreen": {
+    "ListItem.Label": "Desktop input fixture 19.mp4",
+    "System.ScreenHeight": "1080",
+    "System.ScreenMode": "screen: 1920x1080",
+    "System.ScreenWidth": "1920"
+  },
+  "passed": true
+}

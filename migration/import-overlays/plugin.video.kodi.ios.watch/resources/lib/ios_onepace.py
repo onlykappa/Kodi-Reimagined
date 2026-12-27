@@ -1,10 +1,27 @@
 """One Pace inside the normal show pages (owner, 2026-11-28): `?action=onepace` lists the arcs as seasons, `&season=N` an arc's episodes, `onepace_play` plays one
 (English dub where it exists, else Japanese with English subtitles after a "Japanese only" question), `onepace_download` queues an episode or an arc through the Drive copier.
 The data, rows and rules are onepace_show.py / onepace.py in the bootstrap add-on (host-tested); this file only talks to Kodi."""
+try:from ios_words import t as _w
+except ImportError:_w=lambda english:english   # loaded by itself (a test): English
 import urllib.parse
 
 ME = 'plugin://plugin.video.kodi.ios.watch/'
 SHOW = 'One Pace'
+
+
+def _pick_list():
+    """The shared pick list (Version 1.2 board popups-02) from the bootstrap add-on, or None."""
+    try:
+        import sys
+        import xbmcaddon
+        import xbmcvfs
+        lib = xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')) + '/resources/lib'
+        if lib not in sys.path:
+            sys.path.append(lib)
+        import pick_list
+        return pick_list
+    except Exception:
+        return None
 
 
 def _load():
@@ -46,7 +63,7 @@ def directory(handle, params):
     show, profile = _load()
     found, error = show.seasons(profile, stale_ok=True)   # ISSUE-507: open from the saved copy at once
     if not found:
-        xbmcgui.Dialog().notification(SHOW, 'Cannot reach One Pace right now' + (' (%s)' % error if error else ''), xbmcgui.NOTIFICATION_INFO, 4000)
+        xbmcgui.Dialog().notification(SHOW, _w('Cannot reach One Pace right now') + (' (%s)' % error if error else ''), xbmcgui.NOTIFICATION_INFO, 4000)
         xbmcplugin.endOfDirectory(handle, succeeded=False)
         return
     season = params.get('season', '')
@@ -70,8 +87,8 @@ def directory(handle, params):
             li.setProperty('KodiIOS.SeasonsPath', url())   # the arc row on the episode page (portrait.py library_chips reads it), as for a downloaded show
             li.setArt(art(r, 'thumb'))
             li.setProperty('onepace_japanese_only', 'true' if r['japanese_only'] else '')
-            li.setProperty('KodiIOS.EpisodeNote', 'Japanese only' if r['japanese_only'] else 'English dub')   # shown after the length on the show page (portrait.py)
-            li.setLabel2(('%dm' % r['minutes'] if r['minutes'] else '') + (' · Japanese only' if r['japanese_only'] else ''))
+            li.setProperty('KodiIOS.EpisodeNote', _w('Japanese only') if r['japanese_only'] else _w('English dub'))   # shown after the length on the show page (portrait.py)
+            li.setLabel2(('%dm' % r['minutes'] if r['minutes'] else '') + (' · ' + _w('Japanese only') if r['japanese_only'] else ''))
             rows.append((play_url(r['season'], r['episode']), li, False))
         xbmcplugin.setContent(handle, 'episodes')
     else:
@@ -104,13 +121,21 @@ def play(handle, params):
     found, _ = show.seasons(profile, stale_ok=True)
     target = show.play_target(found, params.get('season', '0'), params.get('episode', '0'), 'japanese' if params.get('prefer') == 'japanese' else 'dub')
     if not target:
-        xbmcgui.Dialog().notification(SHOW, 'This episode is not available yet', xbmcgui.NOTIFICATION_INFO, 4000)
+        xbmcgui.Dialog().notification(SHOW, _w('This episode is not available yet'), xbmcgui.NOTIFICATION_INFO, 4000)
         xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
         return
     if target['japanese_only'] and params.get('ok') != '1' and params.get('prefer') != 'japanese' and not show.is_quiet(profile, target['season']):
         # The app's alert card (DialogConfirm, approved mockup): Continue, "don't ask again in this arc" as the third line, Cancel last.
-        answer = xbmcgui.Dialog().yesnocustom('This episode is Japanese only', 'It plays in Japanese with English subtitles. Do you want to continue?',
-                                              "Continue, don't ask again in this arc", nolabel='Cancel', yeslabel='Continue')
+        ask = lambda: xbmcgui.Dialog().yesnocustom(_w('This episode is Japanese only'), _w('It plays in Japanese with English subtitles. Do you want to continue?'),
+                                                   _w("Continue, don't ask again in this arc"), nolabel=_w('Cancel'), yeslabel=_w('Continue'))
+        picker = _pick_list()
+        if picker and picker.windows():
+            # Windows (Advisor ruling 2026-12-23): the three buttons are the pick list (board popups-02); Close and Back cancel.
+            pick = picker.select(_w('This episode is Japanese only'), [_w('Continue'), _w("Continue, don't ask again in this arc")],
+                                 details=[_w('It plays in Japanese with English subtitles'), _w('The rest of this arc plays without asking')])
+            answer = {0: 1, 1: 2}.get(pick, 0)
+        else:
+            answer = ask()
         if answer == 2:
             show.make_quiet(profile, target['season'])
         elif answer != 1:
@@ -125,6 +150,8 @@ def play(handle, params):
     tag.setEpisode(target['episode'])
     tag.setPlot(target['plot'])
     xbmc.log('Kodi iOS One Pace: playing arc %s episode %s (%s, %s)' % (target['season'], target['episode'], target['audio'], target['resolution']), xbmc.LOGINFO)
+    from ios_library import let_go
+    let_go(xbmc)
     xbmcplugin.setResolvedUrl(handle, True, li)
 
 
@@ -137,9 +164,9 @@ def download(params):
     queued, failed, japanese = show.download(profile, found, lambda *a: debrid_drive.queue_direct(*a),
                                              params.get('season') or None, params.get('episode') or None,
                                              lambda text: xbmc.log('Kodi iOS ' + text, xbmc.LOGWARNING))
-    text = '%d episode%s added to Downloads' % (queued, '' if queued == 1 else 's')
+    text = _w('%d episode added to Downloads' if queued == 1 else '%d episodes added to Downloads') % queued
     if japanese:
-        text += ' (%d Japanese only)' % japanese
+        text += _w(' (%d Japanese only)') % japanese
     if failed:
-        text += ', %d could not be added' % failed
+        text += _w(', %d could not be added') % failed
     xbmcgui.Dialog().notification(SHOW, text, xbmcgui.NOTIFICATION_INFO, 5000)

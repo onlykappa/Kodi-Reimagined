@@ -1,4 +1,5 @@
 """A game that has kicked off but that ESPN still calls "pre" stays on the Sports hub (owner log 7f41f254, 2026-11-29: NFL games just started, the hub said nothing was live and dropped them)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path

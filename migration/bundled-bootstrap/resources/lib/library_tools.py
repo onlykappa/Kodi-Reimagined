@@ -13,6 +13,7 @@ import os
 import re
 import threading
 import time
+from reimagined_words import day_month, say, t
 
 GB = 1024 ** 3
 MB = 1024 ** 2
@@ -39,16 +40,16 @@ def queue_view(view, debrid_jobs=(), now=None):
     now_row = None
     if current:
         now_row = {'id': current['id'], 'title': current['title'],
-                   'sub': ' · '.join(x for x in (current.get('video'), '%d%%' % current['pct'] if current.get('pct') else '',
-                                                 current.get('eta')) if x) or current.get('sub', '')}
+                   'sub': say(' · '.join(x for x in (current.get('video'), '%d%%' % current['pct'] if current.get('pct') else '',
+                                                     current.get('eta')) if x) or current.get('sub', ''))}
     waiting = rows.get('waiting') or []
     line = [r for r in waiting if r['state'] == 'waiting']
     out = []
     for n, r in enumerate(line):
         out.append({'id': r['id'], 'name': r.get('name', ''), 'title': r['title'],
-                    'sub': ' · '.join(r['sub'].split(' · ')[1:]) or r['sub'],
+                    'sub': say(' · '.join(r['sub'].split(' · ')[1:]) or r['sub']),
                     'up': 'true' if n else '', 'down': 'true' if n < len(line) - 1 else ''})
-    held = [{'id': r['id'], 'name': r.get('name', ''), 'title': r['title'], 'sub': r['sub']} for r in waiting if r['state'] != 'waiting' and not r.get('queued_transfer')]
+    held = [{'id': r['id'], 'name': r.get('name', ''), 'title': r['title'], 'sub': say(r['sub'])} for r in waiting if r['state'] != 'waiting' and not r.get('queued_transfer')]
     drive = []
     for job in debrid_jobs or ():
         status = job.get('status')
@@ -63,9 +64,9 @@ def queue_view(view, debrid_jobs=(), now=None):
             sub = ' · '.join(x for x in ('%d%%' % pct, '%.1f MB/s' % (rate / MB) if rate else '', eta) if x)
             drive.append({'title': title, 'sub': sub, 'tone': 'ok'})
         elif status == 'fetching':
-            drive.append({'title': title, 'sub': 'AllDebrid is fetching it · %d%%' % int(job.get('fetched') or 0), 'tone': 'plain'})
+            drive.append({'title': title, 'sub': t('AllDebrid is fetching it · %d%%') % int(job.get('fetched') or 0), 'tone': 'plain'})
         else:
-            drive.append({'title': title, 'sub': 'Waiting · AllDebrid has it ready' if status == 'copying' else 'Waiting for AllDebrid',
+            drive.append({'title': title, 'sub': t('Waiting · AllDebrid has it ready') if status == 'copying' else t('Waiting for AllDebrid'),
                           'tone': 'plain'})
     model = view.get('model')
     if model is not None:
@@ -74,7 +75,7 @@ def queue_view(view, debrid_jobs=(), now=None):
         now_row=dict(c,sub=c['line'],percent='%d%%'%float(c.get('pct') or 0),tint=c['tint_now']) if c else None
         eligible={r['id'] for r in rows.get('waiting') or [] if r['state']=='waiting'}
         nexts=[j for j in model.get('next') or [] if j['id'] in eligible]
-        out=[dict(j,sub=j['what']+' · '+size_text(j.get('size')), up='true' if n else '',
+        out=[dict(j,sub=say(j['what'])+' · '+size_text(j.get('size')), up='true' if n else '',
                   down='true' if n<len(nexts)-1 else '') for n,j in enumerate(nexts)]
         drive=[dict(j,sub=j['line']) for j in model.get('jobs') or [] if j['kind'] in ('copy','upload','down')]
         # Build 205: the season's other episodes and the other AllDebrid jobs, in the order they will go.
@@ -84,13 +85,13 @@ def queue_view(view, debrid_jobs=(), now=None):
     return {'now': now_row, 'line': out, 'held': held, 'drive': drive,
             # Owner (2026-11-12): Cancel All on this page, beside the Drive heading, while several copies wait.
             'cancel_all': int((model or {}).get('copies_waiting') or 0) > 1,
-            'subtitle':'One at a time, top first'+(' · '+estimate if estimate else '')}
+            'subtitle':t('One at a time, top first')+(' · '+say(estimate) if estimate else '')}
 
 
 def _eta(seconds):
     try:
         import prepare_downloads
-        return prepare_downloads.eta_text(seconds)
+        return say(prepare_downloads.eta_text(seconds))
     except Exception:
         return ''
 
@@ -107,7 +108,7 @@ def debrid_jobs(state):
 
 def queue_properties(q):
     """Window properties for the Queue page (every slot set, empty when unused)."""
-    props = {'now.title': '', 'now.sub': '', 'now.pct':'0', 'now.percent':'', 'now.tint':'FFBF5AF2', 'subtitle':q.get('subtitle','One at a time, top first')}
+    props = {'now.title': '', 'now.sub': '', 'now.pct':'0', 'now.percent':'', 'now.tint':'FFBF5AF2', 'subtitle':q.get('subtitle') or t('One at a time, top first')}
     if q['now']:
         props.update({'now.title': q['now']['title'], 'now.sub': q['now']['sub']})
     if q['now']:
@@ -120,10 +121,10 @@ def queue_properties(q):
         # Build 194 (board 7): one grouped card; a faster-start job (already Ready) has a grey number.
         shown = min(len(q['line']), QUEUE_SLOTS)
         props['line.%d.pos' % n] = '' if n > shown else 'only' if shown == 1 else 'first' if n == 1 else 'last' if n == shown else 'mid'
-        props['line.%d.later' % n] = 'true' if r and 'faster start' in str(r.get('sub', '')).lower() else ''
+        props['line.%d.later' % n] = 'true' if r and (r.get('what') == 'faster start' or 'faster start' in str(r.get('sub', '')).lower()) else ''
     more = len(q['line']) - QUEUE_SLOTS
-    props['line.more'] = ('and %d more below: move one up to see it' % more) if more > 0 else ''
-    props['line.count'] = '%d video%s' % (len(q['line']), '' if len(q['line']) == 1 else 's') if q['line'] else ''
+    props['line.more'] = (t('and %d more below: move one up to see it') % more) if more > 0 else ''
+    props['line.count'] = (t('%d video') if len(q['line']) == 1 else t('%d videos')) % len(q['line']) if q['line'] else ''
     for n in range(1, HELD_SLOTS + 1):
         r = q['held'][n - 1] if n <= len(q['held']) else {}
         props['held.%d.title' % n], props['held.%d.sub' % n] = r.get('title', ''), r.get('sub', '')
@@ -132,7 +133,7 @@ def queue_properties(q):
         props['drive.%d.title' % n], props['drive.%d.sub' % n] = r.get('title', ''), r.get('sub', '')
         props['drive.%d.tone' % n] = r.get('tone', '')
     props['cancel_all'] = 'true' if q.get('cancel_all') else ''
-    props['empty'] = '' if (q['now'] or q['line'] or q['held'] or q['drive']) else 'Nothing is waiting to be converted.'
+    props['empty'] = '' if (q['now'] or q['line'] or q['held'] or q['drive']) else t('Nothing is waiting to be converted.')
     return props
 
 
@@ -154,7 +155,7 @@ def _speed(value):
 
 def _took(seconds):
     m = int(max(0, seconds) // 60)
-    return 'under a minute' if m < 1 else '%d min' % m if m < 60 else '%d h %d min' % (m // 60, m % 60)
+    return t('under a minute') if m < 1 else t('%d min') % m if m < 60 else t('%d h %d min') % (m // 60, m % 60)
 
 
 def history_entries(finished, failures):
@@ -171,26 +172,26 @@ def history_entries(finished, failures):
         if match:
             fails.remove(match)
             out.append({'title': f['title'], 'kind': f['kind'], 'end': f['end'], 'tone': 'bad',
-                        'result': match.get('reason') or 'Stopped', 'line': 'after %s' % _took(f['end'] - f['start']), 'size': 0})
+                        'result': say(match.get('reason')) or t('Stopped'), 'line': t('after %s') % _took(f['end'] - f['start']), 'size': 0})
             continue
         import transfer_history
         state = transfer_history.outcome(f)
         if state != 'done':
             # Ended part-way (Kodi closed, a video played): not "Ready" (build 174: two Inception restarts said so).
-            how = ('at %d%%' % float(f['pct'])) if f.get('kind') == 'conv' and f.get('pct') is not None else (
-                'at %s of %s' % (size_text(f.get('done')), size_text(f.get('total'))) if f.get('total') else '')
+            how = (t('at %d%%') % float(f['pct'])) if f.get('kind') == 'conv' and f.get('pct') is not None else (
+                t('at %s of %s') % (size_text(f.get('done')), size_text(f.get('total'))) if f.get('total') else '')
             out.append({'title': f['title'], 'kind': f['kind'], 'end': f['end'], 'tone': 'plain',
-                        'result': ('Stopped %s' % how).strip() if state == 'stopped' else 'Ended',
+                        'result': (t('Stopped %s') % how).strip() if state == 'stopped' else t('Ended'),
                         'line': ' · '.join(x for x in (_took(f['end'] - f['start']), _speed(f.get('avg'))) if x), 'size': 0})
             continue
         # Board 8: "52 GB in 41 min" (the speed is on the Transfers page).
         took = _took(f['end'] - f['start'])
-        line = ('%s in %s' % (size_text(f['size']), took) if took else size_text(f['size'])) if f.get('size') else took
-        out.append({'title': f['title'], 'kind': f['kind'], 'end': f['end'], 'tone': 'ok', 'result': RESULT.get(f['kind'], 'Done'),
+        line = (t('%s in %s') % (size_text(f['size']), took) if took else size_text(f['size'])) if f.get('size') else took
+        out.append({'title': f['title'], 'kind': f['kind'], 'end': f['end'], 'tone': 'ok', 'result': t(RESULT.get(f['kind'], 'Done')),
                     'line': line, 'size': float(f.get('size') or 0)})
     for x in fails:
         out.append({'title': x.get('title', ''), 'kind': x.get('kind', ''), 'end': float(x.get('time', 0)), 'tone': 'bad',
-                    'result': x.get('reason') or 'Failed', 'line': '', 'size': 0})
+                    'result': say(x.get('reason')) or t('Failed'), 'line': '', 'size': 0})
     out.sort(key=lambda e: -e['end'])
     return out
 
@@ -213,7 +214,7 @@ def history_view(finished, failures, now, day='today'):
     busiest = ''
     if per_day and max(per_day.values()) > 0:
         when = max(per_day, key=per_day.get)
-        busiest = 'Busiest: %s · %s' % ('today' if when == today else 'yesterday' if when == today - 86400 else time.strftime('%A', time.localtime(when)),
+        busiest = t('Busiest: %s · %s') % (t('today') if when == today else t('yesterday') if when == today - 86400 else t(time.strftime('%A', time.localtime(when))),
                                         size_text(per_day[when]))
     done = [e for e in week if e['tone'] == 'ok']
     rows.sort(key=lambda e:(e['tone']=='ok',-e['end']))
@@ -223,15 +224,15 @@ def history_view(finished, failures, now, day='today'):
 
 def history_properties(h, day):
     props = {'day': day, 'week.total': h['total'],
-             'week.line': ' · '.join(x for x in ('%d finished' % h['count'], '%d failed' % h['failed'] if h['failed'] else '', h['busiest']) if x),
-             'empty': '' if h['rows'] else {'today': 'Nothing finished today yet.', 'yesterday': 'Nothing finished yesterday.'}.get(day, 'Nothing in the last 7 days.')}
+             'week.line': ' · '.join(x for x in (t('%d finished') % h['count'], t('%d failed') % h['failed'] if h['failed'] else '', h['busiest']) if x),
+             'empty': '' if h['rows'] else {'today': t('Nothing finished today yet.'), 'yesterday': t('Nothing finished yesterday.')}.get(day, t('Nothing in the last 7 days.'))}
     props['unfinished']='true' if any(e['tone']!='ok' for e in h['rows']) else ''
     props['finished']='true' if any(e['tone']=='ok' for e in h['rows']) else ''
     for n in range(1, HISTORY_SLOTS + 1):
         e = h['rows'][n - 1] if n <= len(h['rows']) else {}
         props['h.%d.title' % n] = e.get('title', '')
-        t = time.localtime(e['end']) if e else None
-        when = (time.strftime('%a', t) if day == 'week' else '%d:%02d %s' % ((t.tm_hour % 12) or 12, t.tm_min, 'AM' if t.tm_hour < 12 else 'PM')) if e else ''
+        at = time.localtime(e['end']) if e else None
+        when = (t(time.strftime('%a', at)) if day == 'week' else '%d:%02d %s' % ((at.tm_hour % 12) or 12, at.tm_min, 'AM' if at.tm_hour < 12 else 'PM')) if e else ''
         props['h.%d.line' % n] = ' · '.join(x for x in (e.get('line', ''), when) if x)
         props['h.%d.when' % n] = when
         props['h.%d.section' % n] = 'finished' if e.get('tone')=='ok' else 'unfinished'
@@ -242,7 +243,7 @@ def history_properties(h, day):
         same = [x for x in h['rows'][:HISTORY_SLOTS] if (x.get('tone') == 'ok') == (e.get('tone') == 'ok')] if e else []
         i = next((k for k, x in enumerate(same) if x is e), 0)
         props['h.%d.pos' % n] = '' if not e else 'only' if len(same) == 1 else 'first' if i == 0 else 'last' if i == len(same) - 1 else 'mid'
-    props['more'] = 'and %d more' % (len(h['rows']) - HISTORY_SLOTS) if len(h['rows']) > HISTORY_SLOTS else ''
+    props['more'] = t('and %d more') % (len(h['rows']) - HISTORY_SLOTS) if len(h['rows']) > HISTORY_SLOTS else ''
     return props
 
 
@@ -327,7 +328,7 @@ def _codec(master):
     m = re.search(r'CODECS="([^"]*)"', master or '')
     codecs = (m.group(1) if m else '').lower()
     video = ('HEVC' if re.search(r'\b(hvc1|hev1)', codecs) else 'H.264' if 'avc1' in codecs else
-             'Dolby Vision' if re.search(r'\b(dvh1|dvhe)', codecs) else 'AV1' if 'av01' in codecs else '')
+             t('Dolby Vision') if re.search(r'\b(dvh1|dvhe)', codecs) else 'AV1' if 'av01' in codecs else '')
     r = re.search(r'RESOLUTION=(\d+)x(\d+)', master or '')
     res = ''
     if r:
@@ -348,58 +349,58 @@ def airplay_steps(session, problem_words=None):
     clients = [x[len('client:'):].strip() for x in has('client:')]
     tvs = [c for c in clients if 'mfi_airplay_device' in c.lower() or '(apple tv' in c.lower() or 'appletv' in c.lower()]
     if any('(apple tv' in c.lower() or 'appletv' in c.lower() for c in tvs):
-        steps.append(('The TV', 'An Apple TV', 'ok'))
+        steps.append((t('The TV'), t('An Apple TV'), 'ok'))
     elif tvs:
         model = re.search(r'MFiModelGroup/([\w.\-]+)', tvs[0])
-        steps.append(('The TV', 'A TV with AirPlay built in' + (' (%s)' % model.group(1) if model else ''), 'ok'))
+        steps.append((t('The TV'), t('A TV with AirPlay built in') + (' (%s)' % model.group(1) if model else ''), 'ok'))
     elif clients:
-        steps.append(('The TV', "Only this iPhone's player connected: the TV never asked", 'bad'))
+        steps.append((t('The TV'), t("Only this iPhone's player connected: the TV never asked"), 'bad'))
     else:
-        steps.append(('The TV', 'No TV connected', 'bad'))
+        steps.append((t('The TV'), t('No TV connected'), 'bad'))
     master = (has('master:') or [''])[-1]
     what = _codec(master)
     converted = [x for x in lines if x.startswith('compat:') and ('gets the picture as H.264' in x or 'converting video stream' in x
                                                                   or 'converting it' in x)]
     if has('prepared:'):
-        steps.append(('The picture', 'Sent as it is%s: this video is already prepared' % (' (%s)' % what if what else ''), 'ok'))
+        steps.append((t('The picture'), t('Sent as it is%s: this video is already prepared') % (' (%s)' % what if what else ''), 'ok'))
     elif converted:
-        steps.append(('The picture', 'Converted to H.264%s (this TV needs it)' % (' from %s' % what if what else ''), 'ok'))
+        steps.append((t('The picture'), t('Converted to H.264%s (this TV needs it)') % (' from %s' % what if what else ''), 'ok'))
     elif master:
-        steps.append(('The picture', 'Sent as it is' + (' (%s)' % what if what else ''), 'ok'))
+        steps.append((t('The picture'), t('Sent as it is') + (' (%s)' % what if what else ''), 'ok'))
     else:
-        steps.append(('The picture', 'Not sent: the video never started on the phone', 'bad'))
+        steps.append((t('The picture'), t('Not sent: the video never started on the phone'), 'bad'))
     video, refused = int(session.get('video') or 0), int(session.get('refused') or 0)
     if video:
-        steps.append(('The video', 'The TV asked for the video (%d part%s sent)' % (video, '' if video == 1 else 's'), 'ok'))
+        steps.append((t('The video'), t('The TV asked for the video (%d part sent)' if video == 1 else 'The TV asked for the video (%d parts sent)') % video, 'ok'))
     elif refused:
-        steps.append(('The video', 'The TV asked, but the phone could not send it', 'bad'))
+        steps.append((t('The video'), t('The TV asked, but the phone could not send it'), 'bad'))
     else:
-        steps.append(('The video', 'The TV never asked for the video', 'bad' if session.get('requests') or master else 'warn'))
+        steps.append((t('The video'), t('The TV never asked for the video'), 'bad' if session.get('requests') or master else 'warn'))
     player = has('player:')
     errors = [x for x in player if 'could not open' in x or 'stopped:' in x or 'failed:' in x]
     closed = [x for x in player if 'closed at' in x]
     if errors:
         why = (problem_words(errors) if problem_words else '') or errors[-1].split(':', 2)[-1].strip()[:120]
-        steps.append(('How it ended', 'It stopped: %s' % why, 'bad'))
+        steps.append((t('How it ended'), t('It stopped: %s') % why, 'bad'))
     elif any('external playback ended' in x for x in player):
-        steps.append(('How it ended', 'AirPlay ended on the TV' + (' after %s' % _closed(closed[-1]) if closed else ''), 'ok'))
+        steps.append((t('How it ended'), t('AirPlay ended on the TV') + (' after %s' % _closed(closed[-1]) if closed else ''), 'ok'))
     elif closed:
-        steps.append(('How it ended', 'Closed after %s' % _closed(closed[-1]), 'ok' if any('ready' in x for x in player) else 'warn'))
+        steps.append((t('How it ended'), t('Closed after %s') % _closed(closed[-1]), 'ok' if any('ready' in x for x in player) else 'warn'))
     elif any(x.strip() == 'player: ready' or 'ready' in x for x in player):
-        steps.append(('How it ended', 'It played on the TV', 'ok'))
+        steps.append((t('How it ended'), t('It played on the TV'), 'ok'))
     else:
-        steps.append(('How it ended', "Apple's player did not start", 'bad'))
+        steps.append((t('How it ended'), t("Apple's player did not start"), 'bad'))
     bad = [s for s in steps if s[2] == 'bad']
     tip = ''
     if bad:
         first = bad[0][0]
-        tip = {'The TV': 'Make sure the TV is on and on the same Wi-Fi as the phone, then try Play on TV again.',
-               'The picture': 'Play the video on the phone for a few seconds first, then Play on TV.',
-               'The video': ('The TV connected but did not fetch the video. Keep Kodi open on the phone, or try Screen Mirroring: '
-                             'swipe down from the top-right corner and tap Screen Mirroring.'),
-               'How it ended': 'Try again. If it stops at the same point, Screen Mirroring still works: swipe down from the top-right corner.'}[first]
+        tip = {'The TV': t('Make sure the TV is on and on the same Wi-Fi as the phone, then try Play on TV again.'),
+               'The picture': t('Play the video on the phone for a few seconds first, then Play on TV.'),
+               'The video': (t('The TV connected but did not fetch the video. Keep Kodi open on the phone, or try Screen Mirroring: '
+                             'swipe down from the top-right corner and tap Screen Mirroring.')),
+               'How it ended': t('Try again. If it stops at the same point, Screen Mirroring still works: swipe down from the top-right corner.')}[first]
     started = float(session.get('started') or 0)
-    return {'title': session.get('title') or 'Last Play on TV', 'when': started, 'tone': 'bad' if bad else 'ok', 'steps': steps,
+    return {'title': session.get('title') or t('Last Play on TV'), 'when': started, 'tone': 'bad' if bad else 'ok', 'steps': steps,
             'try': tip}
 
 
@@ -412,17 +413,17 @@ def _closed(line):
 
 
 def airplay_properties(check, now):
-    props = {'title': '', 'when': '', 'tone': '', 'try': '', 'headline': '', 'empty': 'No Play on TV yet. After one, this shows how it went.'}
+    props = {'title': '', 'when': '', 'tone': '', 'try': '', 'headline': '', 'empty': t('No Play on TV yet. After one, this shows how it went.')}
     for n in range(1, 5):
         props['step.%d.name' % n] = props['step.%d.detail' % n] = props['step.%d.tone' % n] = ''
     if not check:
         return props
     m = int(max(0, now - check['when']) // 60) if check['when'] else None
     props.update(title=check['title'], tone=check['tone'], empty='',
-                 when='' if m is None else 'just now' if m < 1 else '%d min ago' % m if m < 60 else
-                 '%d h ago' % (m // 60) if m < 24 * 60 else time.strftime('%d %b, %H:%M', time.localtime(check['when'])),
+                 when='' if m is None else t('just now') if m < 1 else t('%d min ago') % m if m < 60 else
+                 t('%d h ago') % (m // 60) if m < 24 * 60 else day_month(time.localtime(check['when']), '%02d %s') + time.strftime(', %H:%M', time.localtime(check['when'])),
                  **{'try': check['try']})
-    props['headline'] = 'It worked' if check['tone'] == 'ok' else "It didn't work"
+    props['headline'] = t('It worked') if check['tone'] == 'ok' else t("It didn't work")
     for n, (name, detail, tone) in enumerate(check['steps'][:4], 1):
         props['step.%d.name' % n], props['step.%d.detail' % n], props['step.%d.tone' % n] = name, detail, tone
     return props

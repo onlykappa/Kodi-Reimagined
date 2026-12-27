@@ -1,4 +1,5 @@
 """ISSUE-291: one fake library agrees on all three backend consumers, even with missing/stale telemetry."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import unittest
@@ -8,6 +9,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/bundled-bootstrap')]
 import library_index as li
+li._pc = lambda: False   # these tests describe the phone's queue; the PC never waits (test_windows_prepare_ready)
 import library_rows
 import prepare_downloads
 import debrid_drive

@@ -2,6 +2,7 @@
 cannot read", and its details page showed Kodi's "Control 9201 … has been asked to focus" instead of the cause.
 Now a reply that is not AllDebrid's JSON (a busy page, an empty reply, no connection) is tried again later and
 says what came back, in the job and in kodi.log; focus chatter is never a message's "What happened"."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,tempfile,unittest,urllib.error
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'

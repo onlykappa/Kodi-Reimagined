@@ -1,4 +1,5 @@
 """Roadmap 1C.4: TMDb Helper's details for the titles on screen are fetched in the background before Play is tapped."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import json
 import sys

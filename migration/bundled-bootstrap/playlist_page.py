@@ -3,6 +3,7 @@ Add asks for a name, the playlist link and an optional guide link with the iPhon
 Manage (a tap on a saved playlist) offers Open Live and Remove playlist. The links stay in the profile (live_tv.json, owner-only); they are never logged."""
 import os
 import sys
+from reimagined_words import t, thousands
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources', 'lib'))
 
@@ -22,8 +23,8 @@ def run(argv=()):
         if n >= len(lists):
             return
         pl = lists[n]
-        spec = {'heading': pl.get('name') or 'My IPTV', 'sub': '{:,} channels'.format(int(pl.get('channels') or 0)),
-                'rows': [{'label': 'Open Live', 'detail': ''}, {'label': 'Remove playlist', 'detail': 'Your channels and favourites from it are forgotten.'}]}
+        spec = {'heading': pl.get('name') or t('My IPTV'), 'sub': t('%s channels') % thousands(int(pl.get('channels') or 0)),
+                'rows': [{'label': t('Open Live'), 'detail': ''}, {'label': t('Remove playlist'), 'detail': t('Your channels and favourites from it are forgotten.')}]}
         choice = choice_sheet.choose(spec, xbmcgui=xbmcgui, xbmc=xbmc, path=here)
         if choice == 0:
             xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,live)')
@@ -33,19 +34,19 @@ def run(argv=()):
         return
     # One sheet (mockup board 4): three fields, "Add playlist" checks the link first, then saves.
     import playlist_sheet
-    fields = {'name': 'My IPTV', 'url': '', 'guide': ''}
+    fields = {'name': t('My IPTV'), 'url': '', 'guide': ''}
     saved = {}
-    HINTS = ('', 'https://example.com/list.m3u', 'Paste the XMLTV link.')
-    FOOT = 'Paste the links your provider gave you. They stay on this phone. Kodi checks the playlist before saving it.'
+    HINTS = ('', 'https://example.com/list.m3u', t('Paste the XMLTV link.'))
+    FOOT = t('Paste the links your provider gave you. They stay on this phone. Kodi checks the playlist before saving it.')
 
     class Sheet(xbmcgui.WindowXMLDialog):
         def show(self, error=''):
             for n, key in enumerate(('name', 'url', 'guide'), 1):
                 self.setProperty('f%d' % n, fields[key])
-                self.setProperty('ph%d' % n, HINTS[n - 1] or 'My IPTV')
+                self.setProperty('ph%d' % n, HINTS[n - 1] or t('My IPTV'))
             self.setProperty('foot', FOOT)
             self.setProperty('err', error)
-            self.setProperty('addlabel', 'Add playlist')
+            self.setProperty('addlabel', t('Add playlist'))
 
         def onInit(self):
             self.show()
@@ -54,14 +55,14 @@ def run(argv=()):
             if control in playlist_sheet.FIELDS:
                 n = control - playlist_sheet.FIELDS[0]
                 key = ('name', 'url', 'guide')[n]
-                fields[key] = dialog.input(('Name', 'Playlist link (https://…)', 'Guide link (optional)')[n], defaultt=fields[key],
+                fields[key] = dialog.input((t('Name'), 'Playlist link (https://…)', t('Guide link (optional)'))[n], defaultt=fields[key],
                                            type=xbmcgui.INPUT_ALPHANUM if n else xbmcgui.INPUT_ALPHANUM).strip() or fields[key]
                 self.show()
             elif control == playlist_sheet.ADD:
                 if not fields['url']:
-                    self.show('Add the playlist link first.')
+                    self.show(t('Add the playlist link first.'))
                     return
-                self.setProperty('addlabel', 'Checking the link…')
+                self.setProperty('addlabel', t('Checking the link…'))
                 ok, *info = live_tv.check(fields['url'])
                 if not ok:
                     self.show('%s' % info[0])
@@ -78,7 +79,7 @@ def run(argv=()):
     del sheet
     if saved:
         xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,tabs_sync)')
-        dialog.notification('Live', '{} added · {:,} channels'.format(fields['name'], saved['channels']), xbmcgui.NOTIFICATION_INFO, 4000, False)
+        dialog.notification(t('Live'), t('%s added · %s channels') % (fields['name'], thousands(saved['channels'])), xbmcgui.NOTIFICATION_INFO, 4000, False)
 
 if __name__ == '__main__':
     run(sys.argv[1:])

@@ -1,6 +1,7 @@
 """ISSUE-345 (owner logs 53a92f39, a83e06c7: Play on TV pressed again and again while nothing showed): the owner-approved
 mockup C, a slim banner at the top of the video from the moment a TV is picked: the step, a thin bar and Stop; then
 "Playing on your TV" for two seconds. A second press only leaves it there."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 import xml.etree.ElementTree as ET

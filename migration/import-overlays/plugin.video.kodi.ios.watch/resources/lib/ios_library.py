@@ -6,6 +6,8 @@ plugin://plugin.video.kodi.ios.watch/?action=library&type=tv           shows (a 
 plugin://plugin.video.kodi.ios.watch/?action=library&type=tv&folder=ID episodes of one show folder in Drive
 plugin://plugin.video.kodi.ios.watch/?action=library&type=tv&show=T&merge=1[&folder=ID] one show from the phone and Drive
 """
+try:from ios_words import t as _w
+except ImportError:_w=lambda english:english   # loaded by itself (a test): English
 import json,math,os,re,sys,time,urllib.parse
 BOOT='special://xbmc/addons/service.kodi.ios.bootstrap/resources/lib'
 STATE='special://profile/addon_data/service.kodi.ios.bootstrap/'
@@ -27,10 +29,10 @@ def refresh_current(info,invoke):
 def root_directory(handle):
  """A real destination for Kodi's parent-folder entry and the add-on's root."""
  import xbmcgui,xbmcplugin
- for title,kind in (('Movies','movie'),('TV Shows','tv')):
+ for title,kind in ((_w('Movies'),'movie'),(_w('TV Shows'),'tv')):
   li=xbmcgui.ListItem(label=title,offscreen=True)
   xbmcplugin.addDirectoryItem(handle,page_url({'type':kind}),li,isFolder=True)
- xbmcplugin.setPluginCategory(handle,'Library');xbmcplugin.setContent(handle,'files')
+ xbmcplugin.setPluginCategory(handle,_w('Library'));xbmcplugin.setContent(handle,'files')
  xbmcplugin.endOfDirectory(handle,cacheToDisc=False)
 
 def local_entries(kind,lib):
@@ -96,10 +98,22 @@ def prefetch_copy(path,xbmcvfs=None,ask=None,at=None):
   if not port.isdigit():return False
   if ask is None:
    boot_path(xbmcvfs);import drive_proxy;ask=drive_proxy.ask_prefetch
-  args=(int(port),file_id)
-  threading.Thread(target=ask,args=args,kwargs={'at':at} if at else {},daemon=True).start()
+  args=(int(port),file_id);kwargs={'at':at} if at else {}
+  listing=LISTING[0]
+  if os.name=='nt' and listing is not None:
+   # PC only (2026-12-18): the first open of a downloaded show's season took 3.39 s while the proxy's prefetch reads ran in the same Python
+   # (one shared lock for every add-on): asked while a Library page is being listed, the reads start once that listing is handed to Kodi,
+   # plus PC_PREFETCH_AFTER. Asked from anywhere else, or on the phone, they start at once as before.
+   target,after,most=ask,PC_PREFETCH_AFTER,PC_PREFETCH_WAIT
+   def ask(*a,**k):
+    listing.wait(most);time.sleep(after);return target(*a,**k)
+  threading.Thread(target=ask,args=args,kwargs=kwargs,daemon=True).start()
   return True
  except Exception:return False
+
+PC_PREFETCH_AFTER=1.0     # seconds after the listing before a PC prefetch starts
+PC_PREFETCH_WAIT=10.0     # at most this long waiting for the listing
+LISTING=[None]            # the Event of the Library listing being built now (_directory), else None
 
 def live_proxy_port(xbmc,xbmcgui,xbmcvfs):
  """The app's Drive proxy port as a string, or '' when it does not answer (ISSUE-355)."""
@@ -127,11 +141,25 @@ def movie_warm_target(rows):
   if drive_file_id(found):return found
  return ''
 
+def let_go(xbmc):
+ """Before Kodi is given another video: a P2P film still on lets its waiting reads go, or the switch hangs (p2p_leave)."""
+ try:
+  import xbmcvfs
+  boot_path(xbmcvfs);__import__('p2p_leave').leaving(xbmc)
+ except Exception:pass
+
+
 def boot_path(xbmcvfs):
  """The bootstrap add-on's lib on sys.path (drivelibrary), once per reused interpreter."""
  boot=xbmcvfs.translatePath(BOOT)
  if boot not in sys.path:sys.path.insert(0,boot)  # reused interpreter: once
  return boot
+
+def source_line(source):
+ """Where a downloaded title is kept (the row's second label): 'On this iPhone' on the phone, 'On this PC' on Windows. boot_path() first."""
+ import device_words
+ return {'local':_w('On this PC') if os.name=='nt' else 'On '+device_words.this_device(),'drive':'Google Drive','premiumize':_w('Premiumize cloud'),'multi':_w('In several places')}.get(
+     source,_w('This PC and Google Drive') if os.name=='nt' else 'iPhone and Google Drive')
 
 def show_key(title):return re.sub(r'[^0-9a-z]+','',str(title).casefold())
 
@@ -190,6 +218,21 @@ def drive_rows(kind,folder,show,lib,state_dir,art_cache,key,get,fresh=False,loos
                 {'year':e['year'],'plot':art.get('plot',''),'mediatype':'tvshow','source':'drive'},True))
  return rows
 
+def pm_rows(kind,lib,state_dir,art_cache,key,get,fresh=False,cached_only=False):
+ """Premiumize cloud (My Files): [(path, label, art, info, is_folder)] for the movies or the shows list, like drive_rows; a show opens its merged page by name (cloud_entries finds its episodes)."""
+ import premiumize_library as pm
+ entries,_=pm.listing(kind,state_dir,fresh=fresh,stale_ok=True)
+ rows=[]
+ for e in entries:
+  art=lib.artwork(kind,e['title'],e['year'],key,art_cache,get,cached_only=cached_only)
+  base={'poster':art.get('poster',''),'fanart':art.get('fanart','')}
+  if kind=='movie':
+   rows.append((pm.play_url(e['id']),e['title'],base,{'year':e['year'],'plot':art.get('plot',''),'mediatype':'movie','source':'premiumize'},False))
+  else:
+   rows.append((page_url({'type':'tv','show':e['title'],'year':e['year'],'merge':'1'}),e['title'],base,
+                {'year':e['year'],'plot':art.get('plot',''),'mediatype':'tvshow','source':'premiumize'},True))
+ return rows
+
 # Owner (build 146): one show was listed three times (phone episode, a season pack still seeding with "(2026)" in its
 # folder name, and the Drive folder), and the same movie can be both on the phone and on Drive.
 def merge_shows(rows):
@@ -198,7 +241,7 @@ def merge_shows(rows):
  order=[];groups={}
  for row in rows:
   info=row[3]
-  if info.get('mediatype')!='tvshow' or info.get('source') not in ('local','drive'):order.append(row);continue
+  if info.get('mediatype')!='tvshow' or info.get('source') not in ('local','drive','premiumize'):order.append(row);continue
   k=show_key(row[1])
   if k not in groups:groups[k]=[];order.append(k)
   groups[k].append(row)
@@ -215,7 +258,7 @@ def merge_shows(rows):
     if found.get('loose'):params.update(loose='1',year=found.get('year',''))
   art=next((r[2] for r in group if r[2].get('poster')),group[0][2])
   sources={r[3]['source'] for r in group}
-  info=dict(group[0][3],source='both' if len(sources)>1 else sources.pop())
+  info=dict(group[0][3],source=(('both' if sources<={'local','drive'} else 'multi') if len(sources)>1 else sources.pop()))
   out.append((page_url(params),group[0][1],art,info,True))
  return out
 
@@ -224,7 +267,7 @@ def merge_movies(rows):
  out=[];seen=set()
  for row in rows:
   info=row[3]
-  if info.get('mediatype')=='movie' and info.get('source') in ('local','drive'):
+  if info.get('mediatype')=='movie' and info.get('source') in ('local','drive','premiumize'):
    k=(show_key(row[1]),str(info.get('year') or ''))
    if k in seen:continue
    seen.add(k)
@@ -257,7 +300,7 @@ def episode_rows(rows,show,lib,art_cache,key,get,cached_only=True):
   info['tmdb_id']=tmdb or ''
   # Roadmap 2.2: a file named only by its show ('phony.s01e01…') is listed as 'Episode 1', not as the show.
   if not ep.get('title') and number[1] and (not label or show_key(label)==show_key(show) or show_key(label)==show_key(info.get('tvshowtitle'))):
-   label='Episode %d'%number[1]
+   label=_w('Episode %d')%number[1]
   out.append((path,ep.get('title') or label,art,info,folder))
  return sorted(out,key=lambda r:(int(r[3].get('season') or 0),int(r[3].get('episode') or 0)) if r[3].get('mediatype')=='episode' else (-1,0))
 
@@ -274,6 +317,18 @@ def cloud_entries(params,lib,state_dir,fresh=False):
    if folder.get('loose') and (show_key(entry.get('title'))!=show_key(show) or entry.get('year','')!=folder.get('year','')):continue
    if entry['id'] in seen:continue
    seen.add(entry['id']);out.append(dict(entry,_driveid=driveid))
+ try:   # Premiumize cloud: the same show by name (its episodes are not in a Drive folder)
+  import premiumize_library as pm
+  shows,_=pm.listing('tv',state_dir,stale_ok=True)
+  for found in shows:
+   if show_key(found.get('title'))!=show_key(show):continue
+   episodes,_=pm.listing('tv',state_dir,found['id'],stale_ok=True)
+   for entry in episodes:
+    if entry['id'] not in seen:seen.add(entry['id']);out.append(dict(entry,_driveid=pm.ID,_pm=True))
+ except Exception as error:
+  try:
+   import xbmc;xbmc.log('Kodi iOS Library: Premiumize cloud listing failed: '+type(error).__name__,xbmc.LOGWARNING)
+  except Exception:pass
  return out
 
 def downloaded_rows(params,lib,state_dir,local,art_cache,key,cloud=()):
@@ -281,9 +336,11 @@ def downloaded_rows(params,lib,state_dir,local,art_cache,key,cloud=()):
  show=params.get('show','')
  rows=local_rows('tv',show,params.get('year',''),local,lib,art_cache,key,None,cached_only=True,any_year=True)
  for entry in cloud:
-  rows.append((lib.play_url(entry['_driveid'],entry['id']),entry.get('title') or entry['name'],{},
+  pm=bool(entry.get('_pm'))
+  if pm:import premiumize_library as _pm
+  rows.append(((_pm.play_url(entry['id']) if pm else lib.play_url(entry['_driveid'],entry['id'])),entry.get('title') or entry['name'],{},
                {'mediatype':'episode','season':entry.get('season') or '0','episode':entry.get('episode') or '0',
-                'tvshowtitle':show,'source':'drive'},False))
+                'tvshowtitle':show,'source':'premiumize' if pm else 'drive'},False))
  return episode_rows(rows,show,lib,art_cache,key,None)
 
 def resume_rows(rows,show,rpc,history):
@@ -337,7 +394,7 @@ def movie_resume_rows(rows,rpc,history):
  bookmarks.update({e['file']:e for e in entries if e.get('file')})
  out=[]
  for path,label,art,info,folder in rows:
-  if folder or info.get('mediatype')!='movie' or info.get('source') not in ('local','drive'):
+  if folder or info.get('mediatype')!='movie' or info.get('source') not in ('local','drive','premiumize'):
    out.append((path,label,art,info,folder));continue
   info=dict(info);details=bookmarks.get(path) or {};point=details.get('resume') or {}
   position,total=seconds(point.get('position')),seconds(point.get('total'));stamp=0
@@ -384,7 +441,7 @@ def play_properties(rows):
  target=play_target(rows);props={'KodiIOS.DownloadedShow':'true','KodiIOS.PlayLabel':'','KodiIOS.PlayPath':'','KodiIOS.PlayResume':'0'}
  if target:
   resume=target[3].get('resume',{}).get('position',0);number=int(target[3].get('episode') or 0)
-  props.update({'KodiIOS.PlayLabel':('Continue Ep %d' if resume and not target[3].get('watched') else 'Play Episode %d')%number,
+  props.update({'KodiIOS.PlayLabel':_w('Continue Ep %d' if resume and not target[3].get('watched') else 'Play Episode %d')%number,
                 'KodiIOS.PlayPath':play_route(target),'KodiIOS.PlayResume':str(resume)})
  return props
 
@@ -395,12 +452,15 @@ def season_rows(rows,params,lib,art_cache,key):
  for number in sorted({int(row[3].get('season') or 0) for row in rows}):
   episodes=[row for row in rows if int(row[3].get('season') or 0)==number]
   props=play_properties(episodes);art={}
+  # The show page's cast, crew, similar and videos rows and its Download button read the show's TMDb id from the season row, as on a streamed show (PC 2026-12-18:
+  # a downloaded show such as Lanterns had no cast or similar rows).
+  if metadata.get('tmdb_id'):props['tvshow.tmdb_id']=str(metadata['tmdb_id'])
   for name in ('poster','fanart','clearlogo'):
    if metadata.get(name):art[name]=metadata[name];art['tvshow.'+name]=metadata[name]
   info={'mediatype':'season','season':str(number),'tvshowtitle':show,'year':metadata.get('year') or params.get('year',''),
         'plot':metadata.get('plot',''),'genres':metadata.get('genres',[]),'rating':metadata.get('rating',0),'properties':props}
   route={k:v for k,v in params.items() if k in ('type','folder','show','year','local','loose','merge')};route['season']=str(number)
-  out.append((page_url(route),'Specials' if number==0 else 'Season %d'%number,art,info,True))
+  out.append((page_url(route),_w('Specials') if number==0 else _w('Season %d')%number,art,info,True))
  return out
 
 def nice_title(text):
@@ -430,7 +490,7 @@ def playback_details(params,lib,art_cache):
  details=lib.show_details(tmdb,'',art_cache,None,cached_only=True) if tmdb else {}
  ep=(lib.season(tmdb,season,'',art_cache,None,cached_only=True) or {}).get(str(episode),{}) if tmdb and season else {}
  looks_like_file=bool(re.search(r'(?i)\bs\d{1,2}[ ._-]?e\d{1,3}\b|\.(mkv|mp4|m4v|avi)$',title)) or show_key(title)==show_key(show)
- name=ep.get('title') or (title if title and not looks_like_file else ('Episode %d'%episode if episode else show))
+ name=ep.get('title') or (title if title and not looks_like_file else (_w('Episode %d')%episode if episode else show))
  show_name=details.get('name') or found.get('name') or nice_title(show)
  if not ep.get('title') and name==show:name=show_name
  info.update(title=name,tvshowtitle=show_name,season=season,episode=episode,plot=ep.get('plot') or details.get('plot',''),tmdb_id=tmdb or '')
@@ -456,9 +516,9 @@ def apply_details(li,info,art):
 def empty_show_row(details):
  """Roadmap 2.17 (old ISSUE-155): a show folder with no finished episode opened as a blank page. One row says why."""
  art={k:details[k] for k in ('poster','fanart') if details.get(k)}
- return (ME+'?'+urllib.parse.urlencode({'action':'library','type':'tv'}),'No finished episodes yet',art,
-         {'mediatype':'video','plot':'Episodes appear here when their copy to Google Drive finishes. '
-          'Progress is in Notifications.','properties':{'KodiIOS.EmptyShow':'true'}},True)
+ return (ME+'?'+urllib.parse.urlencode({'action':'library','type':'tv'}),_w('No finished episodes yet'),art,
+         {'mediatype':'video','plot':_w('Episodes appear here when their copy to Google Drive finishes. Progress is in Notifications.'),
+          'properties':{'KodiIOS.EmptyShow':'true'}},True)
 
 def upscaled_path(path,params,profile,xbmc=None):
  """The Drive play path of the AI Upscale copy when this show's (or video's) picture asks for one and it is ready,
@@ -501,8 +561,33 @@ def play_stream(handle,entry,url,position,total):
  if entry.get('plot'):tag.setPlot(entry['plot'])   # the Info card's description (ios_continue.record keeps it)
  tag.setResumePoint(position,total);li.setProperty('StartOffset',str(position))
  mark_open('own' if entry.get('player')=='own' else 'umbrella')   # the open record names what played (build 1122 log: a Continue of our own source said "via umbrella")
+ let_go(xbmc)
  mark_resolved()
  xbmcplugin.setResolvedUrl(handle,True,li)
+
+def pm_browse(handle,folder_id=''):
+ """Browse My Files: one Premiumize folder as a list (folders open, videos play through library_play like the Library's own rows)."""
+ import xbmc,xbmcgui,xbmcplugin,xbmcvfs
+ try:
+  boot_path(xbmcvfs)
+  import premiumize_library as pm
+  api=pm.client(xbmcvfs.translatePath(STATE))
+  items=pm.folder_items(api,folder_id)
+ except Exception as error:
+  xbmc.log('Kodi iOS Premiumize browse failed: '+type(error).__name__,xbmc.LOGWARNING)
+  xbmcgui.Dialog().notification(_w('Premiumize cloud'),_w('Could not open this folder. Try again.'),xbmcgui.NOTIFICATION_WARNING,4000)
+  xbmcplugin.endOfDirectory(handle,succeeded=False);return
+ for item in items:
+  li=xbmcgui.ListItem(label=item['name'],offscreen=True)
+  if item['kind']=='folder':
+   xbmcplugin.addDirectoryItem(handle,ME+'?'+urllib.parse.urlencode({'action':'pm_browse','id':item['id']}),li,isFolder=True);continue
+  li.setProperty('IsPlayable','true');li.setLabel2('%.1f GB'%(item['size']/1e9) if item['size']>=1e9 else '%d MB'%round(item['size']/1e6))
+  li.getVideoInfoTag().setTitle(item['name'])
+  try:li.setInfo('video',{'size':int(item['size'])})      # the files browser page reads the size from Files.GetDirectory, which ignores label2
+  except Exception:pass
+  route=ME+'?'+urllib.parse.urlencode({'action':'library_play','path':pm.play_url(item['id']),'title':item['name'],'kind':'movie','ask':'0','show':'','year':'','season':'0','episode':'0','tmdb_id':'','resume':0,'total':0})
+  xbmcplugin.addDirectoryItem(handle,route,li,isFolder=False)
+ xbmcplugin.setContent(handle,'files');xbmcplugin.endOfDirectory(handle,cacheToDisc=False)
 
 def play_downloaded(handle,params):
  """Resolve a completed copy directly and retain progress in the same history used by Continue Watching."""
@@ -511,13 +596,16 @@ def play_downloaded(handle,params):
  path=params.get('path','');url=urllib.parse.urlsplit(path);query=urllib.parse.parse_qs(url.query)
  local=os.path.isabs(path) and os.path.isfile(path) and os.path.getsize(path)>0
  drive=url.scheme=='plugin' and url.netloc=='plugin.googledrive' and query.get('action')==['play'] and bool(query.get('item_id'))
+ cloud=url.scheme=='plugin' and url.netloc=='plugin.video.kodi.ios.watch' and query.get('action')==['pm_play'] and bool(query.get('id'))   # Premiumize cloud: the link is asked for below
  if local:
   from ios_downloaded import completed_files
   local=os.path.realpath(path) in {os.path.realpath(copy) for copy in completed_files('movie' if params.get('kind')=='movie' else 'tv')}
- if not (local or drive):
+ if not (local or drive or cloud):
   xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
  position=seconds(params.get('resume'));total=seconds(params.get('total'))
  if total and position>=0.92*total:position=0
+ if drive and os.name=='nt':   # PC 2026-12-15: the proxy reads the file's start and end, and the fragment the video starts at, now, while the rest of this resolves and Kodi opens it (threaded, never waited for)
+  prefetch_copy(path,xbmcvfs,at=position/total if position and total and params.get('ask')!='1' and 0<position<total else 0.0001)
  if position and params.get('kind')=='movie' and params.get('ask')=='1':
   stamp='%d:%02d:%02d'%(int(position)//3600,int(position)//60%60,int(position)%60)
   # Roadmap 2.11/U.1: the approved sheet, not Kodi's select box (its taps could come back as "nothing picked").
@@ -526,14 +614,25 @@ def play_downloaded(handle,params):
    import choice_sheet_loader
    sheet=choice_sheet_loader.load()
    if sheet is not None:
-    choice=sheet.choose({'heading':params.get('title') or 'Movie','rows':[{'label':'Continue from '+stamp,'detail':'Where you stopped'},
-                         {'label':'Start from beginning','detail':''}]},path=getattr(sheet,'HOME',None))
+    choice=sheet.choose({'heading':params.get('title') or _w('Movie'),'rows':[{'label':_w('Continue from %s')%stamp,'detail':_w('Where you stopped')},
+                         {'label':_w('Start from beginning'),'detail':''}]},path=getattr(sheet,'HOME',None))
   except Exception:choice=None
-  if choice is None:choice=xbmcgui.Dialog().select(params.get('title') or 'Movie',['Continue from '+stamp,'Start from beginning'])
+  if choice is None:choice=xbmcgui.Dialog().select(params.get('title') or _w('Movie'),[_w('Continue from %s')%stamp,_w('Start from beginning')])
   if choice<0:xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
   if choice==1:position=0
  li=xbmcgui.ListItem(label=params.get('title',''),path=path);li.setProperty('IsPlayable','true')
  mark_open('library')
+ if cloud:
+  try:
+   boot_path(xbmcvfs)
+   import premiumize_library
+   link=premiumize_library.resolve(query['id'][0],xbmcvfs.translatePath(STATE))
+  except Exception as error:
+   xbmc.log('Kodi iOS Library: Premiumize cloud link failed: '+type(error).__name__,xbmc.LOGWARNING);link=''
+  if not link:
+   xbmcgui.Dialog().notification(_w('Premiumize cloud'),_w('Could not open this file. Try again.'),xbmcgui.NOTIFICATION_WARNING,4000)
+   xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
+  li.setPath(link)
  try:
   boot_path(xbmcvfs)
   import drivelibrary as lib
@@ -594,6 +693,7 @@ def play_downloaded(handle,params):
   else:
    data=ios_continue.load(read);data.pop('current',None);ios_continue.save(data,write)
  except (OSError,ValueError,RuntimeError):xbmc.log('Kodi iOS Library: playback history could not be updated',xbmc.LOGWARNING)
+ let_go(xbmc)
  mark_resolved()
  xbmcplugin.setResolvedUrl(handle,True,li)
 
@@ -601,8 +701,11 @@ def directory(handle,params):
  # Build 192 (owner: "pressing movies under library takes a few seconds"): how long a Library page took, in kodi.log.
  import time as _time
  started=_time.monotonic()
+ import threading
+ listing=LISTING[0]=threading.Event()
  try:return _directory(handle,params)
  finally:
+  listing.set();LISTING[0]=None    # the PC's prefetches asked during the listing (prefetch_copy) start now
   try:
    import xbmc
    xbmc.log('Kodi iOS Library: %s page in %.2f s'%(params.get('type','?'),_time.monotonic()-started),xbmc.LOGINFO)
@@ -631,13 +734,13 @@ def _directory(handle,params):
   phone=[];cloud=[]
   try:phone=local_entries('tv',lib)
   except OSError:
-   xbmcgui.Dialog().notification('Library','Phone downloads could not be checked',xbmcgui.NOTIFICATION_WARNING,4000)
+   xbmcgui.Dialog().notification(_w('Library'),_w('Phone downloads could not be checked'),xbmcgui.NOTIFICATION_WARNING,4000)
   try:
    if xbmc.getCondVisibility('System.AddonIsEnabled(plugin.googledrive)'):
     cloud=cloud_entries(params,lib,state_dir,params.get('fresh')=='1')
   except Exception as error:
    xbmc.log('Kodi iOS Library: Google Drive listing failed: '+type(error).__name__,xbmc.LOGWARNING)
-   xbmcgui.Dialog().notification('Library','Google Drive could not be listed',xbmcgui.NOTIFICATION_WARNING,4000)
+   xbmcgui.Dialog().notification(_w('Library'),_w('Google Drive could not be listed'),xbmcgui.NOTIFICATION_WARNING,4000)
   rows=downloaded_rows(params,lib,state_dir,phone,art_cache,key,cloud)
   try:
    import ios_continue
@@ -674,13 +777,20 @@ def _directory(handle,params):
   try:rows+=local_rows(kind,show if (local or merge) else '',year,local_entries(kind,lib),lib,art_cache,key,get,cached_only=True,any_year=merge)
   except OSError as error:
    xbmc.log('Kodi iOS Library: phone download listing failed: '+type(error).__name__,xbmc.LOGWARNING)
-   xbmcgui.Dialog().notification('Library','Phone downloads could not be checked',xbmcgui.NOTIFICATION_WARNING,4000)
+   xbmcgui.Dialog().notification(_w('Library'),_w('Phone downloads could not be checked'),xbmcgui.NOTIFICATION_WARNING,4000)
  try:
   if not show_page and not local and (folder or not merge) and xbmc.getCondVisibility('System.AddonIsEnabled(plugin.googledrive)'):
    rows+=drive_rows(kind,folder,show,lib,state_dir,art_cache,key,get,params.get('fresh')=='1',params.get('loose')=='1',year,cached_only=True)
  except Exception as error:
   xbmc.log('Kodi iOS Library: Google Drive listing failed: '+type(error).__name__,xbmc.LOGWARNING)
-  xbmcgui.Dialog().notification('Library','Google Drive could not be listed',xbmcgui.NOTIFICATION_WARNING,4000)
+  xbmcgui.Dialog().notification(_w('Library'),_w('Google Drive could not be listed'),xbmcgui.NOTIFICATION_WARNING,4000)
+ try:   # Premiumize cloud: signed in, its videos are in the Library by themselves (a person with Drive and Premiumize has both)
+  if not show_page and not local and not folder and not merge:
+   import premiumize_library as _pml
+   if _pml.signed(state_dir):rows+=pm_rows(kind,lib,state_dir,art_cache,key,get,params.get('fresh')=='1',cached_only=True)
+ except Exception as error:
+  xbmc.log('Kodi iOS Library: Premiumize cloud listing failed: '+type(error).__name__,xbmc.LOGWARNING)
+  xbmcgui.Dialog().notification(_w('Library'),_w('Premiumize cloud could not be listed'),xbmcgui.NOTIFICATION_WARNING,4000)
  if kind=='tv' and episodes and not show_page:rows=episode_rows(rows,show,lib,art_cache,key,get)
  elif kind=='tv':rows=merge_shows(rows)
  else:
@@ -706,9 +816,9 @@ def _directory(handle,params):
   li=xbmcgui.ListItem(label=label,offscreen=True);li.setArt({k:v for k,v in art.items() if v})
   # Owner (2026-11-12): a download can be removed from its long press (red Remove; ios_remove asks first).
   import ios_remove
-  li.addContextMenuItems([('Refresh Library',REFRESH)]+[e for e in (ios_remove.menu_entry(path,label,info),) if e])
+  li.addContextMenuItems([(_w('Refresh Library'),REFRESH)]+[e for e in (ios_remove.menu_entry(path,label,info),) if e])
   for name,value in info.get('properties',{}).items():li.setProperty(name,value)
-  if info.get('source'):li.setLabel2({'local':'On this iPhone','drive':'Google Drive'}.get(info['source'],'iPhone and Google Drive'))
+  if info.get('source'):li.setLabel2(source_line(info['source']))
   tag=li.getVideoInfoTag();tag.setMediaType(info.get('mediatype','video'));tag.setTitle(label)
   if info.get('year'):
    try:tag.setYear(int(info['year']))
@@ -731,5 +841,5 @@ def _directory(handle,params):
  # button and the long-press menu keeps Refresh Library.
  content='seasons' if show_page and params.get('season') is None else ('episodes' if episodes else ('movies' if kind=='movie' else 'tvshows'))
  xbmcplugin.setContent(handle,content)
- xbmcplugin.setPluginCategory(handle,show or ('Downloaded Movies' if kind=='movie' else 'Downloaded TV Shows'))
+ xbmcplugin.setPluginCategory(handle,show or (_w('Downloaded Movies') if kind=='movie' else _w('Downloaded TV Shows')))
  xbmcplugin.endOfDirectory(handle,cacheToDisc=False)

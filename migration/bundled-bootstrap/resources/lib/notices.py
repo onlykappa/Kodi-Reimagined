@@ -11,6 +11,7 @@ store (General, or Problems for warnings and errors).
 """
 import json,os,time,urllib.request
 import drivelibrary
+from reimagined_words import english, say, t as _t
 from pathlib import Path
 
 MAX=50
@@ -72,7 +73,32 @@ def grouped_text(text,count):
  if ': ' in head:head,reason=head.split(': ',1);rest=[reason]+rest
  rest=[_re.sub(r'^S\d+\s?E\d+(: )?','',p.strip()) for p in rest]
  rest=[p for p in rest if p]
- return ' \u00b7 '.join([head,'%d episodes'%count]+rest)
+ return ' \u00b7 '.join([head,_t('%d episodes')%count]+rest)
+
+_SAVING='Saving to This PC'
+_TRYING='Trying another source'
+_ENDS={'Saved to this PC':' \u00b7 in Library',"Couldn't download this":': ',"Couldn't save to this PC":': ','Already on this PC':' \u00b7 It is in Library'}
+
+def _gone(items,label,retries):
+ waiting=label+' \u00b7 It is in Library when it finishes'
+ # The rows are kept in the language they were shown in; code reads them in English.
+ return [i for i in items if not ((english(i.get('title'))==_SAVING and (i.get('text')==waiting or english(i.get('text'))==waiting)) or
+                                  (retries and english(i.get('title')).startswith(_TRYING) and i.get('text')==label))]
+
+def ended_download(items,title,text):
+ """The "Saving to This PC \u00b7 It is in Library when it finishes" row of a download goes when that download finishes or fails (a "Saved to this PC", "Already on this PC" or failure row takes its place), so the page never lists both.
+ A failure also takes the download's "Trying another source (2 of 3)" rows with it: the three tries ended in that one failure."""
+ title=english(title);cut=_ENDS.get(title)
+ if cut is None:return items
+ text=str(text or '');label=(text if cut in text else english(text)).split(cut,1)[0].strip()
+ if not label:return items
+ return _gone(items,label,title not in ('Saved to this PC','Already on this PC'))
+
+def dismiss_download(profile,label):
+ """A cancelled download leaves no row behind: its "Saving to This PC" and "Trying another source" rows go (nothing takes their place)."""
+ if not label:return
+ items=load(profile);kept=_gone(items,str(label),True)
+ if len(kept)!=len(items):save(profile,kept)
 
 def add(profile,kind,title,text='',action='',now=None,group='',extra=None):
  """Record a message (newest first). The same message within a minute is not repeated.
@@ -84,16 +110,38 @@ def add(profile,kind,title,text='',action='',now=None,group='',extra=None):
  if routine({'kind':kind,'title':title,'text':text}):return None   # ISSUE-289
  items=load(profile)
  if items and items[0].get('title')==title and items[0].get('text')==text and now-items[0].get('time',0)<60:return items[0]
+ items=ended_download(items,title,text)
  if group:
   for n,old in enumerate(items[:MAX]):
    if not old.get('read') and old.get('group')==group and old.get('kind')==kind and old.get('title')==title:
     count=int(old.get('count') or 1)+1
     old.update(time=now,count=count,text=grouped_text(text,count),last=text)
-    save(profile,[old]+items[:n]+items[n+1:]);return old
+    save(profile,[old]+items[:n]+items[n+1:]);toast(kind,title,old.get('text','') or text);return old
  item={'id':'%d-%d'%(int(now*1000),len(items)),'time':now,'kind':kind,'title':title,'text':text,'action':action,'read':False}
  if group:item['group']=group
  if extra:item.update({k:v for k,v in extra.items() if k not in item})   # what a detail page shows beyond the text (an update's installed build and release notes)
- save(profile,[item]+items);return item
+ save(profile,[item]+items);toast(kind,title,text);return item
+
+# Windows (owner approved 2026-12-19, 40 Design/windows-notifications-board/toasts.png): every message also shows as a toast card, drawn by the Windows
+# DialogNotification.xml (windows/ui/toasts.py). The kind travels in the icon, which the card turns into its tile and eyebrow. The iPhone keeps its own way.
+TOAST_ICON={'download':'circle-down.png','drive':'cloud-arrow-up.png','problem':'triangle-exclamation.png'}
+TOAST_SECONDS={'problem':12000}
+_TOASTED={}
+def toast(kind,title,text='',show=None,clock=None):
+ """Show a message as a toast on the PC. Not on the iPhone, never the same title twice within 10 s, never raises."""
+ import time
+ if os.name!='nt' or not title:return False
+ now=(clock or time.monotonic)()
+ if now-_TOASTED.get(title,-1e9)<10:return False
+ _TOASTED[title]=now
+ icon=('special://skin/extras/icons/'+TOAST_ICON[kind]) if kind in TOAST_ICON else ''
+ try:
+  if show is None:
+   import xbmcgui
+   show=lambda h,t,i,ms:xbmcgui.Dialog().notification(h,t,i or xbmcgui.NOTIFICATION_INFO,ms,False)
+  show(str(title)[:120],str(text or '')[:200],icon,TOAST_SECONDS.get(kind,6000));return True
+ except Exception as error:
+  _quiet('notices:toast',error);return False
 
 def note_group(kind,title,text='',action='',group=''):
  """note() with a season group (ISSUE-268)."""
@@ -284,6 +332,7 @@ def torrent_list(get=None,ttl=2.0,clock=None):
  5 s) asked the engine for it separately (performance pass). A custom get() always asks."""
  import time
  now=(clock or time.monotonic)()
+ if get is None and __import__('engine_want').off():return []      # Windows, P2P off: the engine is off on purpose, so nothing is asked and nothing waits
  if get is None and _LIST['data'] is not None and now-_LIST['at']<ttl:return _LIST['data']
  data=json.loads((get or (lambda url:urllib.request.urlopen(url,timeout=3).read()))(ENGINE+'/torrents/list'))
  if get is None:_LIST.update(at=now,data=data)
@@ -299,6 +348,15 @@ def downloads(get=None):
    import peer_download
    out.extend(peer_download.for_library())
   except Exception as error:_quiet('notices:peer_download',error)
+  try:      # This PC and Premiumize cloud downloads: the one list Transfers reads too (download_jobs.py)
+   import download_jobs,xbmcvfs
+   out.extend(download_jobs.local_rows(xbmcvfs.translatePath('special://profile/')))
+  except Exception as error:_quiet('notices:download_jobs',error)
+ if get is None and os.name=='nt':      # unfinished when P2P was switched off: they stay listed, paused, until it is on again
+  try:
+   import p2p_held
+   torrents=list(torrents or [])+p2p_held.rows(torrents)
+  except Exception as error:_quiet('notices:p2p_held',error)
  if torrents is None:return out
  for t in torrents or []:
   progress=float(t.get('progress') or 0);status=str(t.get('status') or '')
@@ -307,8 +365,13 @@ def downloads(get=None):
   done=size*progress/100;paused=status.lower()=='paused'
   out.append({'id':t.get('id',''),'title':drivelibrary.display_title(t.get('name','')),'progress':progress,'paused':paused,
               'sent':done,'total':size,'rate':0 if paused else rate,'eta_s':(size-done)/rate if rate>0 and not paused else 0,
-              'line':'%d%%  ·  %s of %s'%(progress,size_text(done),size_text(size)),
-              'speed':'Paused' if paused else ('%.1f MB/s  ·  %s'%(rate/1024**2,eta_text((size-done)/rate)) if rate>0 else 'Waiting for peers')})
+              'line':'%d%%  ·  '%progress+_t('%s of %s')%(size_text(done),size_text(size)),
+              'speed':_t('Paused') if paused else ('%.1f MB/s  ·  %s'%(rate/1024**2,eta_text((size-done)/rate)) if rate>0 else _t('Waiting for peers'))})
+  try:      # Windows P2P page (owner approved 2026-12-19): up speed, peers and seeds from the same engine row, and the row's own line
+   import peer_view
+   out[-1].update(peer_view.fields(t))
+   if peer_view.windows():out[-1]['peer_line']=peer_view.row_line(out[-1])
+  except Exception as error:_quiet('notices:peer_view',error)
  return out
 
 def uploads(profile):
@@ -321,7 +384,7 @@ def uploads(profile):
  if now and now.get('total'):
   progress=100.0*now.get('sent',0)/now['total']
   out.append({'title':drivelibrary.display_title(now.get('name','')),'folder':now.get('folder',''),'progress':progress,'source':'phone',
-              'line':'%d%%  ·  %s of %s'%(progress,size_text(now.get('sent',0)),size_text(now['total']))})
+              'line':'%d%%  ·  '%progress+_t('%s of %s')%(size_text(now.get('sent',0)),size_text(now['total']))})
  try:
   import debrid_drive
   jobs=[j for j in debrid_drive.load(profile).get('jobs',[]) if j.get('status') not in ('done','failed')]
@@ -329,12 +392,12 @@ def uploads(profile):
   for d in debrid_drive.uploads(profile):
    progress=100.0*d.get('sent',0)/d['total']
    import prepare_downloads
-   rate=float(d.get('rate') or 0);eta=prepare_downloads.eta_text(d.get('eta_s') or 0)
+   rate=float(d.get('rate') or 0);eta=say(prepare_downloads.eta_text(d.get('eta_s') or 0))
    speed='%.1f MB/s'%(rate/1024**2) if rate else ''
    if d.get('stage')=='fetching':
-    line='AllDebrid is fetching it · %d%%'%progress;short=line
+    line=(__import__('download_fallback').words({'source':d.get('source')},_t('AllDebrid is fetching it'))+' · %d%%'%progress);short=line
    else:
-    line='  ·  '.join(x for x in ('%d%%'%progress,'%s of %s'%(size_text(d.get('sent',0)),size_text(d['total'])),speed,eta) if x)
+    line='  ·  '.join(x for x in ('%d%%'%progress,_t('%s of %s')%(size_text(d.get('sent',0)),size_text(d['total'])),speed,eta) if x)
     short=' · '.join(x for x in ('%d%%'%progress,speed,eta) if x)
    title=drivelibrary.display_title(d.get('name',''))
    if d.get('file') and int(d.get('count') or 0)<=1 and ' · S' not in title:
@@ -358,6 +421,24 @@ def engine_action(command,torrent,get=None):
     import peer_download
     if peer_download.read(peer_download.state_path()).get('id')==torrent:peer_download.request_cancel(peer_download.state_path())
    except Exception as error:_quiet('notices:peer_cancel',error)
+ held=False
+ if os.name=='nt' and not get_given:
+  try:
+   import engine_want,p2p_held
+   held=p2p_held.has(torrent)
+   if command=='pause' and held:return p2p_held.pause(torrent)
+   if command=='cancel' and held:
+    if engine_want.off():return p2p_held.cancel(torrent)
+    p2p_held.forget([torrent])
+   if command!='resume' and engine_want.off():return True      # nothing is running
+  except Exception as error:_quiet('notices:held',error)
+ if command=='resume' and os.name=='nt' and not get_given:      # a Stop leaves the session paused and the engine locked: resume opens it the way a start does
+  try:
+   import elementum_download,p2p_engine_rest
+   elementum_download._torrent_gate(stream=False)
+   if held:return bool(p2p_held.go_on(only=torrent.lower()))      # the gate has passed; it looks at the VPN once more itself
+   if not p2p_engine_rest.wake():return False
+  except Exception as error:_quiet('notices:resume',error);return False
  try:get(ENGINE+path);return True
  except Exception:return False
 

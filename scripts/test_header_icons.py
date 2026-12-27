@@ -1,5 +1,6 @@
 """The Home / Movies / TV header icons (owner, 2026-11-19): no filled circle behind settings and refresh, one solid icon family with the bell
 (the skin's 6-tooth gear, the clockwise arrow), all three the same size, a light hairline ring to show where to tap, a 44 pt hit target."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import sys
 import unittest

@@ -1,4 +1,5 @@
 """swarm_scan: the quick tracker look before peers are tried (owner log 8b99f0e2): a real UDP tracker on localhost, the ranking and the short wait for a swarm nobody was seen in."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import socket
 import struct
 import sys
@@ -12,6 +13,10 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import p2p_rules  # noqa: E402
 import swarm_scan  # noqa: E402
 import ticker  # noqa: E402
+import peer_permit  # noqa: E402
+peer_permit.permit = lambda clock=None: (True, '')      # these tests are about the sockets; the permit has its own tests (test_peer_permit.py)
+import torrent_gate  # noqa: E402
+torrent_gate.needed = lambda profile=None: False      # the same for the gate; the torrent gate has its own tests (test_torrent_gate.py)
 
 A, B, C = 'a' * 40, 'b' * 40, 'c' * 40
 
@@ -136,11 +141,9 @@ class Slow(unittest.TestCase):
         self.assertGreaterEqual(got[-1], 60)
         self.assertNotIn('too slow', wait.reason())
 
-    def test_a_moving_swarm_gets_more_than_its_first_wait_but_not_past_the_time_left(self):
-        _, got = self.climb(False, [(30, 20), (50, 40)], ceiling=200)
-        self.assertEqual(got[-1], p2p_rules.MOVING_WAIT)
-        _, got = self.climb(False, [(30, 20), (50, 40)], ceiling=70)
-        self.assertEqual(got[-1], 70)
+    def test_a_moving_swarm_keeps_its_turn_past_the_time_left(self):
+        _, got = self.climb(False, [(30, 20), (50, 40)], ceiling=40)
+        self.assertGreaterEqual(got[-1], 50 + p2p_rules.STALL_WAIT)
 
     def test_the_same_pace_keeps_going_when_it_is_the_last_swarm(self):
         _, got = self.climb(False, [(18, 1), (27, 5), (33, 8)])

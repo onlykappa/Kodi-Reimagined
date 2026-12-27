@@ -34,17 +34,32 @@ def run(args=()):
     import sports_logos
     import sports_provider
     profile = xbmcvfs.translatePath('special://profile/')
+    began = time.time()
+    lap = lambda text: xbmc.log('Kodi iOS Sports: league selection %s at +%.2f s' % (text, time.time() - began), xbmc.LOGINFO)   # where the blank 3-5 s on Windows goes (tester 2026-12-17)
     try:
-        rows = sports_provider.get().all_leagues()
+        provider = sports_provider.get()
+        with sports_provider.saved_only(provider):   # never waits for ESPN: the first open took 2.3 s listing leagues before the window could draw (tester 2026-12-17)
+            rows = provider.all_leagues()
+        if not rows and os.name == 'nt':
+            import sports_leagues
+            rows = sports_leagues.catalog()   # every league the app knows; the switches only need their names
     except Exception as error:
         xbmc.log('Kodi iOS Sports: edit could not list leagues: %s' % type(error).__name__, xbmc.LOGWARNING)
         return False
+    lap('leagues listed')
     before = sf.load(profile)
-    state = {'off': set(before), 'logos': {}}
+    try:   # saved logos at once, so no letter badge that turns into a logo later
+        have = {r['code']: sports_logos.cached(profile, r['code']) for r in rows}
+        have = {c: p for c, p in have.items() if p}
+    except Exception:
+        have = {}
+    state = {'off': set(before), 'logos': have}
 
     class Sheet(xbmcgui.WindowXMLDialog):
         def onInit(self):
+            lap('window up')
             self.draw()
+            lap('rows drawn')
             def fetch_logos():   # the rows draw first; the real logos arrive a moment later and are kept on the phone
                 try:
                     found = sports_logos.paths(profile, [r['code'] for r in rows])
@@ -56,7 +71,8 @@ def run(args=()):
             threading.Thread(target=fetch_logos, daemon=True).start()
 
         def draw(self):
-            self.items = sf.sheet_items(rows, state['off'], state['logos'], int(time.time()))
+            build = sf.windows_items if os.name == 'nt' else sf.sheet_items   # Windows: three tiles to a line, no heading slots (windows/ui/sportsleagues.py)
+            self.items = build(rows, state['off'], state['logos'], int(time.time()))
             for key, value in sf.sheet_props(self.items).items():
                 self.setProperty(key, value)
 
@@ -86,6 +102,7 @@ def run(args=()):
     except RuntimeError:
         xbmcvfs.listdir(os.path.join(xbmcvfs.translatePath('special://skin/'), 'portrait') + '/')
         sheet = Sheet(page.WINDOW, HERE, 'Default', '1080i')
+    lap('window built')
     sheet.doModal()
     del sheet
     return sf.load(profile) != before

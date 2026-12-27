@@ -1,6 +1,7 @@
 """Customisation round 4, first pages (mockups 01, 08 and 10): Poster Badges and Video Controls as native switch pages
 in Settings, the values on Customisation, the badges drawn on our own posters and episode rows, and Hide Controls
 After on our video controls. Each switch writes the same skin setting as Fuse's box."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

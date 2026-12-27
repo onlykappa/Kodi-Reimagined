@@ -4,6 +4,7 @@ A bottom sheet over the dimmed game page: grabber, "Remind me about Colts at Tex
 source is ready", "15 minutes before it starts"), a wide white capsule ("Turn on reminder", or "Done" when a reminder already exists) and a text
 button under it ("Cancel", or a red "Turn reminder off"). sports_remind.py fills the properties; existing tokens and helpers only."""
 import status_ui as u
+from reimagined_words import t
 
 WINDOW = 'IOSSportsRemind.xml'
 ROW1, ROW2, PRIMARY, SECONDARY, DONE, SECONDARY_OFF, DIM = 9401, 9402, 9403, 9404, 9405, 9406, 9499
@@ -42,11 +43,11 @@ def page(p):
     pill_y = top + 335 + 2 * ROW_H + 50
     sheet += rows
     at = lambda y, h, cond, body: '<control type="group"><left>0</left><top>%d</top><width>%d</width><height>%d</height><visible>%s</visible>%s</control>' % (y, W, h, cond, body)
-    sheet += at(pill_y, 140, new, p.pill_button(PRIMARY, p.SIDE, 0, 972, 128, 'Turn on reminder', [('', 'noop')], 'primary', 'bell.png', inline=True))
-    sheet += at(pill_y, 140, old, p.pill_button(DONE, p.SIDE, 0, 972, 128, 'Done', [('', 'noop')], 'primary'))
+    sheet += at(pill_y, 140, new, p.pill_button(PRIMARY, p.SIDE, 0, 972, 128, t('Turn on reminder'), [('', 'noop')], 'primary', 'bell.png', inline=True))
+    sheet += at(pill_y, 140, old, p.pill_button(DONE, p.SIDE, 0, 972, 128, t('Done'), [('', 'noop')], 'primary'))
     link_y = pill_y + 140
-    sheet += at(link_y, 118, new, u.link(p, SECONDARY, p.SIDE, 0, 972, 118, 'Cancel', 'center', 'p_body'))
-    sheet += at(link_y, 118, old, u.link(p, SECONDARY_OFF, p.SIDE, 0, 972, 118, 'Turn reminder off', 'center', 'p_body', 'FFFF453A'))
+    sheet += at(link_y, 118, new, u.link(p, SECONDARY, p.SIDE, 0, 972, 118, t('Cancel'), 'center', 'p_body'))
+    sheet += at(link_y, 118, old, u.link(p, SECONDARY_OFF, p.SIDE, 0, 972, 118, t('Turn reminder off'), 'center', 'p_body', 'FFFF453A'))
     dim = ('<control type="button" id="%d"><left>0</left><top>0</top><width>%d</width><height>%d</height>'
            '<texturefocus colordiffuse="99000000">%swhite.png</texturefocus><texturenofocus colordiffuse="99000000">%swhite.png</texturenofocus>'
            '<onclick>Close</onclick></control>' % (DIM, W, H, p.MEDIA, p.MEDIA))

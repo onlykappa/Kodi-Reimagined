@@ -4,6 +4,8 @@ and if none are found move on" - three of five tries waited 30 s for nothing and
 UDP tracker scrape (BEP 15): one small packet per tracker asks for the seeders and peers of up to 70 torrents at once, and answers come back in well under a second. A tracker only
 knows the peers that announced to it, so a zero is "nobody seen" (the source goes to the back of the line and gets a short wait), never "gone"; a torrent found only through
 the DHT still starts. Plain Python (socket, select, struct), no Kodi."""
+import os
+import p2p_stop
 import re
 import selectors
 import socket
@@ -16,7 +18,8 @@ PROTOCOL = 0x41727101980
 TRACKERS = ('udp://tracker.opentrackr.org:1337/announce', 'udp://open.stealth.si:80/announce', 'udp://tracker.torrent.eu.org:451/announce',
             'udp://exodus.desync.com:6969/announce', 'udp://explodie.org:6969/announce', 'udp://open.demonii.com:1337/announce')
 MAX_TRACKERS = 8
-MAX_HASHES = 60
+MAX_HASHES = 60             # in one packet
+MAX_PACKETS = 2             # a second packet for the rest (PC 2026-12-25: 7 of 67 versions were never counted)
 TIMEOUT = 3.0
 DNS_BUDGET = 2.5          # extra seconds a scan waits for slow name lookups; the reply window starts after the lookup (owner iPhone 16 logs c2d9ed2c, fb1bd16c: nobody answered)
 DNS_KEEP = 900.0          # seconds a tracker's address is reused
@@ -55,9 +58,13 @@ def _resolve(host):
     return address
 
 
-def scrape_one(url, hashes, timeout, make_socket=None, clock=time.monotonic):
-    """{hash: (seeders, leechers)} from one UDP tracker, {} when it does not answer in time."""
-    sock = (make_socket or (lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM)))()
+def scrape_one(url, hashes, timeout, make_socket=None, clock=time.monotonic, bind=''):
+    """{hash: (seeders, leechers)} from one UDP tracker, {} when it does not answer in time. `bind`: the VPN adapter's address the socket must leave from."""
+    try:
+        sock = (make_socket or (lambda: __import__('peer_permit').make_socket(bind)))()
+    except OSError:
+        _WHY[url] = 'not sent: the VPN address is gone'     # the tunnel dropped: nothing leaves on another adapter
+        return {}
     _WHY[url] = 'no reply'
     try:
         host, port = _address(url)
@@ -67,7 +74,9 @@ def scrape_one(url, hashes, timeout, make_socket=None, clock=time.monotonic):
             _WHY[url] = 'dns'
             return {}
         deadline = clock() + timeout          # the reply window starts once the address is known
-        number = int.from_bytes(__import__('os').urandom(4), 'big')
+        number = int.from_bytes(os.urandom(4), 'big')
+        if p2p_stop.HALTED.is_set():
+            return {}
         sock.sendto(struct.pack('>QII', PROTOCOL, 0, number), target)
         reply = _read(sock, deadline, clock)
         if len(reply) < 16 or struct.unpack('>II', reply[:8]) != (0, number):
@@ -76,6 +85,8 @@ def scrape_one(url, hashes, timeout, make_socket=None, clock=time.monotonic):
         connection = reply[8:16]
         number2 = (number + 1) & 0xFFFFFFFF
         raw = [bytes.fromhex(h) for h in hashes]
+        if p2p_stop.HALTED.is_set():
+            return {}
         sock.sendto(connection + struct.pack('>II', 2, number2) + b''.join(raw), target)
         reply = _read(sock, deadline, clock)
         if len(reply) < 8 or struct.unpack('>II', reply[:8]) != (2, number2):
@@ -125,7 +136,7 @@ def scan(candidates, timeout=TIMEOUT, clock=time.monotonic, scrape=scrape_one, t
         h = str(candidate.get('torrent_hash') or '').lower()
         if re.fullmatch(r'[0-9a-f]{40}', h) and h not in hashes:
             hashes.append(h)
-    hashes = hashes[:MAX_HASHES]
+    hashes = hashes[:MAX_HASHES * MAX_PACKETS]
     if not hashes:
         return {}
     # What a scan already learned in the last REMEMBER seconds is reused (the prefetch scans while the "How would you like to get it?" card is open, so the check before the
@@ -135,19 +146,47 @@ def scan(candidates, timeout=TIMEOUT, clock=time.monotonic, scrape=scrape_one, t
     hashes = [h for h in hashes if h not in kept]
     if not hashes:
         return kept
+    bind, gate = '', None
+    if scrape is scrape_one:
+        import torrent_gate
+        gate = torrent_gate.start()      # P2P on and a confirmed VPN (torrent_gate.py); a debrid search passes and peer_permit then says no, as before
+        if not gate.ok():
+            gate.close()
+            LAST.clear()
+            return kept
+        # Sir's rule: what others will see is checked BEFORE anything is sent. Without a confirmed VPN or the person's yes, no tracker is asked (peer_permit); with a VPN the socket is
+        # bound to its address.
+        import peer_permit
+        allowed, bind = peer_permit.permit()
+        if not allowed:
+            gate.close()
+            LAST.clear()
+            return kept
     answers, lock = [], threading.Lock()
 
-    def ask(url):
-        got = scrape(url, hashes, timeout)
+    def ask(url, packet):
+        if gate and not gate.ok():
+            return
+        got = scrape(url, packet, timeout) if not bind else scrape(url, packet, timeout, bind=bind)
         with lock:
             answers.append(got)
     asked_urls = list(trackers or trackers_of(candidates))
-    threads = [threading.Thread(target=ask, args=(u,), daemon=True) for u in asked_urls]
+    packets = [hashes[n:n + MAX_HASHES] for n in range(0, len(hashes), MAX_HASHES)]
+    threads = [threading.Thread(target=ask, args=(u, p), daemon=True) for u in asked_urls for p in packets]
     for t in threads:
         t.start()
     end = clock() + timeout + DNS_BUDGET + 0.5      # a thread that is done returns at once; only a slow name lookup uses the extra
     for t in threads:
-        t.join(max(0.0, end - clock()))
+        while gate and t.is_alive() and clock() < end and gate.ok():
+            t.join(0.1)
+        if gate is None:
+            t.join(max(0.0, end - clock()))
+    if gate:
+        lost = not gate.ok()
+        gate.close()
+        if lost:      # the VPN went while asking: nothing is waited for and nothing is kept
+            LAST.clear()
+            return kept
     LAST.clear()
     LAST.update({u: _WHY.get(u, 'late') for u in asked_urls})
     best = {}
@@ -181,6 +220,9 @@ def apply(candidates, found):
             continue
         seeders, leechers = found[h]
         answered += 1
+        if os.name == 'nt' and candidate.get('dht') and not seeders:
+            alive += 1      # Windows: the DHT named people the trackers do not know (p2p_offer, dht_peers); asking the trackers again does not take them away
+            continue
         candidate['live'] = (seeders, leechers)
         if seeders or leechers:
             alive += 1
@@ -196,7 +238,7 @@ def apply(candidates, found):
 def rescue(candidates):
     """The sources the trackers saw nobody in are asked of the DHT too (dht_peers): a torrent shared only there is not dead. -> (asked, back). Never raises."""
     try:
-        import dht_peers
+        import dht_peers      # dht_peers asks peer_permit itself before it opens a socket
         return dht_peers.rescue(candidates)
     except Exception:
         return 0, 0

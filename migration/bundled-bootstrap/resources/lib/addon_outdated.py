@@ -4,6 +4,7 @@ and the stamp that remembers it. addon_updates.py (the page) reads Kodi through 
 Kodi's list is its own directory addons://outdated/ (AddonsDirectory.cpp): one file per outdated add-on, plus the
 entries "Update all" and "Allow updates" that are not add-ons."""
 import json
+from reimagined_words import t
 
 LISTING = 'addons://outdated/'
 SPECIAL = ('update_all', 'update_allowed')
@@ -49,7 +50,7 @@ def rows(ids, details):
     for add_on in ids:
         d = known.get(add_on) or {}
         pinned = add_on in PINNED
-        out.append({'id': add_on, 'pinned': pinned, 'name': str(d.get('name') or add_on) + (' (kept by the app)' if pinned else ''), 'icon': str(d.get('thumbnail') or ''), 'version': str(d.get('version') or '')})
+        out.append({'id': add_on, 'pinned': pinned, 'name': str(d.get('name') or add_on) + (' ' + t('(kept by the app)') if pinned else ''), 'icon': str(d.get('thumbnail') or ''), 'version': str(d.get('version') or '')})
     return out
 
 
@@ -59,22 +60,22 @@ def ago(seconds):
     for size, unit in ((86400, 'day'), (3600, 'hour'), (60, 'minute')):
         if seconds >= size:
             n = seconds // size
-            return '%d %s%s ago' % (n, unit, '' if n == 1 else 's')
-    return 'just now'
+            return t('%%d %s%s ago' % (unit, '' if n == 1 else 's')) % n
+    return t('just now')
 
 
 def status(stamp, now, count, failed=False):
     """The line under the page title (board 12). stamp: when Check Now last ran (epoch seconds), or None if it never has.
     count: outdated add-ons shown; failed: Kodi's list could not be read."""
     if failed:
-        return "Could not read Kodi's add-on list. Tap Check Now to try again."
+        return t("Could not read Kodi's add-on list. Tap Check Now to try again.")
     if stamp is None:
-        when = 'Not checked from here yet' if count else 'Tap Check Now to look for updates'
+        when = t('Not checked from here yet') if count else t('Tap Check Now to look for updates')
     else:
-        when = 'Checked %s' % ago(now - stamp)
+        when = t('Checked %s') % ago(now - stamp)
     if count:
-        return when + '. Tap an add-on to update it.'
-    return when + '. Add-ons update on their own when a new version is out.'
+        return when + '. ' + t('Tap an add-on to update it.')
+    return when + '. ' + t('Add-ons update on their own when a new version is out.')
 
 
 def parse_stamp(text):

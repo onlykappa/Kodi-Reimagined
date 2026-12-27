@@ -1,4 +1,5 @@
 """dht_peers: the DHT lookup for swarms the trackers do not know (owner, 2026-12-08). A small fake DHT of real UDP nodes on localhost; no internet."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os
 import socket
 import struct
@@ -11,6 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import dht_peers as d  # noqa: E402
+import peer_permit  # noqa: E402
+peer_permit.permit = lambda clock=None: (True, '')      # these tests are about the sockets; the permit has its own tests (test_peer_permit.py)
+import torrent_gate  # noqa: E402
+torrent_gate.needed = lambda profile=None: False      # the same for the gate; the torrent gate has its own tests (test_torrent_gate.py)
 
 H = 'ab' * 20
 

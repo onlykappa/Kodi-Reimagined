@@ -1,4 +1,5 @@
 """Sports landing page (DEC-054, DEC-057; approved board 2): the properties the page shows, its wording, its XML and its routes."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import calendar
 import importlib.util
 import re
@@ -25,6 +26,7 @@ def load(name, path):
 
 
 ctl = load('sports_controller', BOOT / 'sports.py')
+ctl.DESK = False   # these tests are the phone page's; the desktop wording is tested in test_windows_sports_home.py
 NOW = calendar.timegm((2026, 11, 15, 18, 45, 0))
 
 

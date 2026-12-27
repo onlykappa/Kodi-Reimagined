@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import track_menu as tm
 import subtitle_match as sm
+from reimagined_words import t
 
 BACK = (9, 10, 92, 110)
 CLOSE, MORE, CTA, LIST, T_MINUS, T_PLUS, B_MINUS, B_PLUS = 9500, 9501, 9510, 9310, 9401, 9402, 9403, 9404
@@ -175,11 +176,15 @@ def file_roots(xbmc, xbmcvfs):
     return [r for r in roots if os.path.isdir(r)]
 
 
+def NOT_SET():
+    return t('NOT SET')
+
+
 def keys_tag(xbmcvfs):
     import subtitle_sources as ss
     keys = ss.load_keys(keys_folder(xbmcvfs))
     names = [n for n, k in (('SubDL', 'subdl'), ('OpenSubtitles', 'opensubtitles')) if keys[k]]
-    return ' + '.join(names).upper() if names else 'NOT SET'
+    return ' + '.join(names).upper() if names else NOT_SET()
 
 
 def auto_flow(Menu, xbmc, xbmcgui, log, lang, lang_name):
@@ -194,12 +199,12 @@ def auto_flow(Menu, xbmc, xbmcgui, log, lang, lang_name):
         results = auto.search()
         if not results:
             log('auto: nothing found')
-            xbmcgui.Dialog().notification('No %s subtitles found' % lang_name, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
+            xbmcgui.Dialog().notification(t('No %s subtitles found') % lang_name, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
             return False
         selected, name, data = sm.choose_download(list(results), auto.fetch_result, auto.video())
         auto.apply(selected, (name, data))
         log('auto: %s subtitles applied' % lang_name)
-        xbmcgui.Dialog().notification('%s subtitles on' % lang_name, '', xbmcgui.NOTIFICATION_INFO, 2000, False)
+        xbmcgui.Dialog().notification(t('%s subtitles on') % lang_name, '', xbmcgui.NOTIFICATION_INFO, 2000, False)
         return True
     except Exception as error:
         log('auto: failed: %s: %s' % (type(error).__name__, error))
@@ -208,7 +213,7 @@ def auto_flow(Menu, xbmc, xbmcgui, log, lang, lang_name):
                 log('subtitle files in the last zip: %s' % ' | '.join(tm.ZIP_NAMES))
         except Exception:
             pass
-        xbmcgui.Dialog().notification('No %s subtitles found' % lang_name, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
+        xbmcgui.Dialog().notification(t('No %s subtitles found') % lang_name, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
         return False
 
 
@@ -268,7 +273,7 @@ def run(mode):
             self.lang, self.lang_name, self.from_hold = lang, lang_name, False
             self.page = 'tracks'
             self.setProperty('mode', mode)
-            self.setProperty('title', {'subtitles': 'Subtitles', 'speed': 'Playback speed'}.get(mode, 'Audio'))
+            self.setProperty('title', {'subtitles': t('Subtitles'), 'speed': t('Playback speed')}.get(mode, t('Audio')))
             self.state('idle')
             self.fill()
             self.timing()
@@ -277,14 +282,14 @@ def run(mode):
 
         def missing(self, name):
             # Nothing found or no answer while no subtitle key is saved: say how to add one (Podnapisi is gone).
-            return 'nokey' if keys_tag(xbmcvfs) == 'NOT SET' else name
+            return 'nokey' if os.name != 'nt' and keys_tag(xbmcvfs) == NOT_SET() else name   # the PC has a source that needs no key
 
         def state(self, name):
             self.setProperty('cta_state', 'busy' if name in ('search', 'download') else 'error' if name == 'nokey' else name)
             self.setProperty('cta', tm.cta(name, self.lang_name))
             self.setProperty('hint', tm.note(name, self.lang_name) or
-                             {'idle': 'Finds %s subtitles for this video' % self.lang_name, 'search': 'Matching this exact version of the video',
-                              'download': 'Matching this exact version of the video', 'done': 'Wrong one? More › Choose another'}.get(name, ''))
+                             {'idle': t('Finds %s subtitles for this video') % self.lang_name, 'search': t('Matching this exact version of the video'),
+                              'download': t('Matching this exact version of the video'), 'done': t('Wrong one? More › Choose another')}.get(name, ''))
 
         def fill(self, focus_on=True):
             if self.closed:
@@ -369,7 +374,7 @@ def run(mode):
                 return
             if mode == 'speed':
                 answer = rpc(xbmc, 'Player.SetTempo', {'playerid': pid, 'tempo': r['index']})
-                said = 'Speed %s' % r['label'] if answer is not None else 'This video cannot change speed'
+                said = t('Speed %s') % r['label'] if answer is not None else t('This video cannot change speed')
                 log(said)
                 self.fill()
                 xbmc.sleep(300)
@@ -382,13 +387,13 @@ def run(mode):
                     return
                 if r['index'] is None:
                     rpc(xbmc, 'Player.SetSubtitle', {'playerid': pid, 'subtitle': 'off'})
-                    said = 'Subtitles off'
+                    said = t('Subtitles off')
                 else:
                     rpc(xbmc, 'Player.SetSubtitle', {'playerid': pid, 'subtitle': r['index'], 'enable': True})
-                    said = '%s subtitles on' % r['label']
+                    said = t('%s subtitles on') % r['label']
             else:
                 rpc(xbmc, 'Player.SetAudioStream', {'playerid': pid, 'stream': r['index']})
-                said = 'Audio: %s' % r['label']
+                said = t('Audio: %s') % r['label']
             log(said)
             if mode == 'subtitles' and r.get('index') is not None:
                 # Build 622 (owner: captions "on" and nothing drawn): what Kodi itself says a moment later, so "on but not drawn" and "never turned on" differ.
@@ -587,7 +592,7 @@ def run(mode):
                 self.apply(selected, (name, data))
                 self.state('done')
                 self.fill()
-                xbmcgui.Dialog().notification('%s subtitles on' % self.lang_name, '', xbmcgui.NOTIFICATION_INFO, 2000, False)
+                xbmcgui.Dialog().notification(t('%s subtitles on') % self.lang_name, '', xbmcgui.NOTIFICATION_INFO, 2000, False)
                 threading.Thread(target=self.check_by_speech, args=(selected, name, data, candidates, self.lang_name), daemon=True).start()
             except Exception as error:
                 log('download and apply failed: %s: %s' % (type(error).__name__, error))
@@ -691,7 +696,7 @@ def run(mode):
                         if how == 'shift':
                             data2 = speech_check.shift_file(data2, name2, seconds)
                         self.apply(selected2, (name2, data2))
-                        xbmcgui.Dialog().notification('Better-matched %s subtitles on' % language, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
+                        xbmcgui.Dialog().notification(t('Better-matched %s subtitles on') % language, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
                         return
                     log('speech check: none of %d others is better supported; subtitles kept as applied' % len(files))
                 if why:
@@ -699,10 +704,10 @@ def run(mode):
                     log('speech check: %s; trying %d other subtitle(s)' % (why, len(others)))
                     selected2, name2, data2 = sm.choose_download(others, self.fetch_result, video)
                     self.apply(selected2, (name2, data2))
-                    xbmcgui.Dialog().notification('Better-timed %s subtitles on' % language, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
+                    xbmcgui.Dialog().notification(t('Better-timed %s subtitles on') % language, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
                 elif fixed is not data:
                     self.apply(selected, (name, fixed))
-                    xbmcgui.Dialog().notification('%s subtitle timing adjusted' % language, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
+                    xbmcgui.Dialog().notification(t('%s subtitle timing adjusted') % language, '', xbmcgui.NOTIFICATION_INFO, 3000, False)
             except Exception as error:
                 log('speech check: skipped (%s: %s)' % (type(error).__name__, error))
 
@@ -714,19 +719,19 @@ def run(mode):
             """Subtitles > More > Auto sync (owner, 2026-11-22): listen to the video now and move the subtitle that is on by what the speech says. Only a file this app
             downloaded can be moved; the sound must be in the subtitle's language (speech_check.wanted)."""
             try:
-                self.sync_say('busy', 'Listening to the video')
+                self.sync_say('busy', t('Listening to the video'))
                 p = rpc(xbmc, 'Player.GetProperties', {'playerid': pid, 'properties': ['currentsubtitle', 'subtitleenabled', 'currentaudiostream']}) or {}
                 index = (p.get('currentsubtitle') or {}).get('index')
                 path = self.paths.get(index) or external_file(folder, self.names.get(index, ''))
                 if not p.get('subtitleenabled') or not path or not os.path.exists(path):
                     log('auto sync: no downloaded subtitle is on (index %s)' % index)
-                    self.sync_say('fail', 'Turn on a downloaded subtitle first')
+                    self.sync_say('fail', t('Turn on a downloaded subtitle first'))
                     return
                 import speech_check
                 video = self.video()
                 if not speech_check.wanted(video, (p.get('currentaudiostream') or {}).get('language')):
                     log('auto sync: not listening (sound %s, subtitles %s)' % ((p.get('currentaudiostream') or {}).get('language') or 'unknown', video.get('language')))
-                    self.sync_say('fail', 'The sound is in another language than the subtitles')
+                    self.sync_say('fail', t('The sound is in another language than the subtitles'))
                     return
                 xbmcgui.Window(10000).setProperty(speech_check.PROPERTY, '')   # listen again: an earlier try may have heard nothing
                 heard = speech_check.for_playing(xbmc, xbmcgui, xbmcvfs, video, log)
@@ -740,7 +745,7 @@ def run(mode):
                 self.sync_say(state, text)
             except Exception as error:
                 log('auto sync: failed (%s: %s)' % (type(error).__name__, error))
-                self.sync_say('fail', 'Could not sync. Try again')
+                self.sync_say('fail', t('Could not sync. Try again'))
 
         def always_on(self):
             try:
@@ -755,7 +760,7 @@ def run(mode):
             self.page = page
             # Board 02: a sub-page shows a blue back link in the header instead of the title (pages.track_menu).
             self.setProperty('page', '' if page == 'tracks' else page)
-            self.setProperty('back', {'more': '\u2039 Subtitles', 'choose': '\u2039 Subtitles' if self.from_hold else '\u2039 More', 'keys': '\u2039 More', 'files': '\u2039 More'}.get(page, ''))
+            self.setProperty('back', {'more': '\u2039 ' + t('Subtitles'), 'choose': '\u2039 ' + (t('Subtitles') if self.from_hold else t('More')), 'keys': '\u2039 ' + t('More'), 'files': '\u2039 ' + t('More')}.get(page, ''))
             self.fill()
             self.setFocusId(LIST_ID)
 
@@ -990,7 +995,7 @@ def run(mode):
                 self.more('tracks')
             else:
                 self.fill()
-            xbmcgui.Dialog().notification('%s removed' % row['label'], '', xbmcgui.NOTIFICATION_INFO, 2000, False)
+            xbmcgui.Dialog().notification(t('%s removed') % row['label'], '', xbmcgui.NOTIFICATION_INFO, 2000, False)
 
     if mode == 'auto':   # no window: the same search, download and apply as the menu's button, started by the service (auto_subtitles.py)
         auto_flow(Menu, xbmc, xbmcgui, log, lang, lang_name)

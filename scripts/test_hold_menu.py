@@ -1,6 +1,7 @@
 """Owner (build 186): "if i hold down on the conversation tab in the notifications it like closes the notification it should
 give the option to pause or cancel the conversation, download or transfer". A long press on a transfer card opens a menu
 (pause / resume, cancel, the speed graph) instead of closing the page; the service obeys the choices."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
@@ -73,7 +74,7 @@ class Wiring(unittest.TestCase):
  def test_page_and_service(self):
   page=(BOOT/'notifications.py').read_text();service=(BOOT/'service.py').read_text()
   self.assertIn('LONG=(101,117)',page);self.assertIn('if code in LONG or code==10:',page)
-  self.assertIn('xbmcgui.Dialog().contextmenu(',page);self.assertIn("prepare_downloads.request(profile,'keep',item['id'])",page)
+  self.assertIn('hold_menu.pick(',page)   # Kodi's menu on the phone, our card on Windows (board popups-01);self.assertIn("prepare_downloads.request(profile,'keep',item['id'])",page)
   self.assertIn("preparation.paused=lambda:(not monitor.abortRequested() and transfer_control.paused(profile,'conv') and",service)
   self.assertIn("and not transfer_control.paused(profile,'conv')",service.split('converting=lambda:')[1].split('\n')[0])
   self.assertIn("uploading=lambda:idle() and not transfer_control.paused(profile,'up')",service)

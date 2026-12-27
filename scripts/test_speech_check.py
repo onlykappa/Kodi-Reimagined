@@ -1,6 +1,7 @@
 """ISSUE-347 (owner: "match subtitle check needs to be added"): subtitles are checked against the words the phone hears
 in the video (Apple's speech recognition, on the phone only). The native sound reading is covered by the C host
 tests (test_speech_sound); this covers the matching, the timing fix, the download flow and the framework calls."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import random
 import sys

@@ -1,4 +1,5 @@
 """Live TV part 1 (owner, 2026-12-04, DEC-082): the playlist and guide readers, on small fixtures (no network)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import gzip,sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
@@ -109,9 +110,9 @@ class WatchLiveClosesThePage(unittest.TestCase):
   self.assertIn("self.started = play(card, profile, xbmc, xbmcgui, notify, None)\n            self.finish()",s)
   self.assertIn("self.watch_now(card)",s)                          # a tap plays at once (2026-12-10); holding a channel opens its menu instead
   self.assertIn("Dialog.Close(all,true)",s)
-  self.assertIn("watch(started, profile, xbmc, notify)",s)
+  self.assertIn("watch(started, profile, xbmc, notify",s)                  # Windows adds ring= and reopen= (the opening card)
   self.assertNotIn("threading.Thread(target=watch",s)
  def test_a_slow_channel_gets_time_to_open(self):
-  import re;self.assertGreaterEqual(int(re.search(r'WAIT_PLAY = (\d+)',self.SRC).group(1)),25)
+  import re;self.assertGreaterEqual(int(re.search(r'WAIT_PLAY = \d+ if os.name == .nt. else (\d+)',self.SRC).group(1)),30)        # the phone's wait: Windows has its own, shorter one on the same line (WAIT_PLAY = 16 if os.name == 'nt' else 30)
 
 if __name__=='__main__':unittest.main()

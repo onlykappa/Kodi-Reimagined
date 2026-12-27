@@ -1,0 +1,111 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest import mock
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / 'migration/windows/ui'))
+sys.path.insert(0, str(root / 'migration/bundled-bootstrap/resources/lib'))
+import peercard  # noqa: E402
+import peer_card  # noqa: E402
+import peer_window  # noqa: E402
+import torrent_prompt  # noqa: E402
+
+
+class Cards(unittest.TestCase):
+    """The desktop cards for streaming from peers (board p2p-dialogs.png): the window parses, every button exists, and the words come from the same state the iPhone card uses."""
+
+    def test_window_is_valid_and_has_all_buttons(self):
+        text = peercard.xml()
+        ET.fromstring(text.split('?>', 1)[1])
+        for ident in (peercard.STOP, peercard.ANOTHER, peercard.CLOSE, peercard.CANCEL, peercard.YES):
+            self.assertIn('<control type="button" id="%d">' % ident, text)
+        self.assertIn('SetProperty(%s,1,home)' % peer_window.STOP_PROPERTY, text)     # Stop works without a script callback
+        self.assertEqual(peercard.STOP_PROPERTY, peer_window.STOP_PROPERTY)
+        self.assertEqual(peercard.CANCEL, peer_window.CANCEL)     # the script and the skin agree on the ids
+        self.assertEqual((peercard.STOP, peercard.YES, peercard.ANOTHER), (peer_window.STOP, peer_window.YES, peer_window.ANOTHER))
+
+    def state(self, **kw):
+        s = {'history': [], 'found': 3, 'total': 3, 'number': 1, 'label': '1080p · 2.1 GB', 'kicker': 'Avengers: Doomsday', 'mode': 'wait', 'engine': {}, 'waited': 27, 'limit': 30, 'left': 3}
+        s.update(kw)
+        return s
+
+    def test_finding_peers_tiles(self):
+        out = peer_card.compose(self.state(engine={'peers': (0, 24), 'seeds': (0, 0)}))
+        self.assertEqual((out['Step'], out['Head']), ('1', 'Streaming from peers'))
+        self.assertEqual([out['Tile.%d.%s' % (n, 'Label')] for n in (1, 2, 3)], ['Peers found', 'Waiting', 'Moves on in'])
+        self.assertEqual([out['Tile.%d.Value' % n] for n in (1, 2, 3)], ['0', '27 s', '3 s'])      # nobody seen with the file yet; the 24 others are not counted
+        self.assertIn('version 1 of 3', out['Sub'])
+
+    def test_buffering_tiles_and_dropped_line(self):
+        s = self.state(number=2, engine={'pct': 58, 'peers': (9, 31), 'seeds': (3, 5), 'speed': 2400}, history=[{'label': 'x', 'code': 'nopeers', 'a': 30, 'number': 1}])
+        out = peer_card.compose(s)
+        self.assertEqual((out['Step'], out['Head']), ('3', 'Starting the picture'))
+        self.assertEqual([out['Tile.%d.Label' % n] for n in (1, 2, 3)], ['Peers', 'Speed', 'Buffer'])
+        self.assertEqual(out['Tile.1.Value'], '3 of 5')
+        self.assertEqual(out['Drop'], 'Version 1 dropped: no peers answered in 30 s')
+
+    def test_failed_card_words(self):
+        out = peer_card.compose(self.state(mode='failed', history=[{'label': 'a', 'code': 'nopeers', 'a': 30, 'number': 1}, {'label': 'b', 'code': 'pack', 'a': 0, 'number': 2}]))
+        self.assertEqual((out['Step'], out['Head']), ('0', 'No version started'))
+        self.assertIn('2 versions tried', out['Sub'])
+        self.assertEqual(out['Line.2.Sub'], 'Was a season pack, not one video')
+
+    def test_question_on_windows_never_offers_to_go_on_without_a_confirmed_vpn(self):
+        import vpn_flow
+        said = []
+
+        class Dialog:
+            def ok(self, *a, **k):     # no yesno on Windows: there is no way past the VPN check
+                said.append(a[0])
+        found = {'state': 'unknown', 'route': '', 'tunnels': []}
+        for answer, result, boxes in ((True, True, 0), (False, False, 0), (None, False, 1)):     # None: the card could not show
+            del said[:]
+            with mock.patch.object(torrent_prompt.os, 'name', 'nt'), mock.patch.object(vpn_flow, 'question', return_value=answer), mock.patch.object(vpn_flow, 'profile', return_value=''):
+                self.assertIs(torrent_prompt.ask(found, Dialog(), stream=True), result)
+            self.assertEqual(len(said), boxes)
+
+    def test_no_bare_number_is_a_label(self):
+        # Kodi reads a label that is only digits as a string id (the demo showed "Pi..." for "1")
+        import re
+        for text in re.findall(r'<label>([^<]*)</label>', peercard.xml()):
+            self.assertFalse(text.strip().isdigit(), text)
+
+    def test_try_another_stream_on_the_failed_card_is_a_button_that_shows_it_is_selected(self):
+        # Sir 2026-12-26: drawn as a line of text it read as "it didn't offer to try again"
+        text = peercard.xml()
+        for ident in (peercard.ANOTHER, peercard.CLOSE):
+            button = text[text.index('<control type="button" id="%d">' % ident):]
+            button = button[:button.index('</control>')]
+            self.assertIn('pill_72.png', button)
+            focused = button[button.index('<texturefocus'):button.index('</texturefocus>')]
+            resting = button[button.index('<texturenofocus'):button.index('</texturenofocus>')]
+            self.assertIn('FFFFFFFF', focused)
+            self.assertIn('FF3A3A3C', resting)
+
+    def test_show_addresses_link_is_centred(self):
+        text = peercard.xml()
+        link = text[text.index('<control type="button" id="9974">'):]
+        link = link[:link.index('</control>')]
+        self.assertIn('<align>center</align>', link)
+
+    def test_elementums_own_box_is_drawn_invisible_while_the_card_is_up(self):
+        import kodiconfirm
+        new = kodiconfirm.include()
+        self.assertEqual(new.count('<visible>String.IsEmpty(Window(home).Property(%s))' % peer_window.CARD_UP), 1)     # one group holds the dim and the box
+        self.assertIn('<onclick>SetProperty(%s,1,home)</onclick>' % peer_window.STOP_PROPERTY, new)     # Stop still works through the hidden box
+        self.assertIn('<top>787</top>', new)      # where the card's Stop pill is: 540 - 738 / 2 + 616
+        self.assertEqual(540 - 738 // 2 + 616, 787)
+        self.assertEqual(peercard.STOP_PROPERTY, peer_window.STOP_PROPERTY)
+
+    def test_never_on_the_phone(self):
+        with mock.patch.object(peer_window.os, 'name', 'posix'):
+            self.assertIsNone(peer_window.ask('h', 'b', 's', 'Stream'))
+            self.assertIsNone(peer_window.another())
+            self.assertIsNone(peer_window.progress())
+
+
+if __name__ == '__main__':
+    unittest.main()

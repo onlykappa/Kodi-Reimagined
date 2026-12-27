@@ -6,6 +6,8 @@ service updates the position while it plays and drops a title once it is finishe
 plugin://plugin.video.kodi.ios.watch/?action=continue&type=all|movie|episode lists them, merged with Kodi's own
 in-progress library items (downloaded media), as a Kodi directory the skin shows as a row.
 """
+try:from ios_words import t as _w
+except ImportError:_w=lambda english:english   # loaded by itself (a test): English
 import json,time
 STORE='special://profile/addon_data/plugin.video.kodi.ios.watch/continue.json'
 HELPER='plugin://plugin.video.themoviedb.helper/'
@@ -365,7 +367,7 @@ def directory(handle,kind):
   li.setProperty('subtitle','S%s, E%s'%(entry['season'],entry['episode']) if episode else entry.get('year',''))
   li.setProperty('IsPlayable','true')
   # Long press: pick the player and version again (a tap reuses last time's).
-  menu=[('Choose source',choose_source_action(entry))] if entry.get('source')=='phone' and entry.get('tmdb_id') else []
-  li.addContextMenuItems(menu+[('Remove from Continue Watching',hide_action(entry))])
+  menu=[(_w('Choose source'),choose_source_action(entry))] if entry.get('source')=='phone' and entry.get('tmdb_id') else []
+  li.addContextMenuItems(menu+[(_w('Remove from Continue Watching'),hide_action(entry))])
   xbmcplugin.addDirectoryItem(handle,entry.get('file') or play_url(entry),li,isFolder=False)
- xbmcplugin.setContent(handle,'videos');xbmcplugin.setPluginCategory(handle,'Continue Watching');xbmcplugin.endOfDirectory(handle)
+ xbmcplugin.setContent(handle,'videos');xbmcplugin.setPluginCategory(handle,_w('Continue Watching'));xbmcplugin.endOfDirectory(handle)

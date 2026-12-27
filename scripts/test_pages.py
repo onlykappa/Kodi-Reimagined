@@ -1,5 +1,6 @@
 """Round 2 portrait pages (pages.py), Umbrella's getting-ready parser (umbrella_ready.py) and the Play on TV sheet
 (cast.py). The pages were also checked in desktop Kodi 21.2; these tests pin what that found."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

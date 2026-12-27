@@ -15,6 +15,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from reimagined_words import t
 
 API = 'https://api.alldebrid.com'
 AGENT = 'KodiIOS'
@@ -79,7 +80,7 @@ def default_request(method, url, data=None, headers=None, timeout=30):
 class AllDebrid(object):
     def __init__(self, token, request=default_request, observe=None, validate_hosts=False):
         if not token:
-            raise Problem(ERRORS['AUTH_MISSING_APIKEY'], 'AUTH_MISSING_APIKEY')
+            raise Problem(t(ERRORS['AUTH_MISSING_APIKEY']), 'AUTH_MISSING_APIKEY')
         self.validate_hosts = validate_hosts
         self.account_key = hashlib.sha256(token.encode()).hexdigest()
         self.token = token
@@ -111,11 +112,11 @@ class AllDebrid(object):
             code = error.code
             raw = error.read() if hasattr(error, 'read') else b''
             if not raw:
-                busy = Busy('AllDebrid did not answer (HTTP %d).' % error.code)
+                busy = Busy(t('AllDebrid did not answer (HTTP %d).') % error.code)
                 busy.kind = 'refused' if error.code in (403, 429, 451) else 'offline'
                 raise busy
         except (OSError, ValueError) as error:
-            busy = Busy('AllDebrid could not be reached (%s).' % type(error).__name__)
+            busy = Busy(t('AllDebrid could not be reached (%s).') % type(error).__name__)
             busy.kind = 'timeout' if isinstance(error, TimeoutError) else 'offline'
             raise busy
         try:
@@ -126,7 +127,7 @@ class AllDebrid(object):
             raise Busy('AllDebrid gave an answer this app cannot read (%s %s).' % (describe(raw, code), path))
         if answer.get('status') != 'success':
             error = answer.get('error') or {}
-            raise Problem(ERRORS.get(error.get('code'), 'AllDebrid: %s' % (error.get('message') or 'unknown problem')), error.get('code'))
+            raise Problem(t(ERRORS[error.get('code')]) if error.get('code') in ERRORS else 'AllDebrid: %s' % (error.get('message') or t('unknown problem')), error.get('code'))
         return answer.get('data') or {}
 
     def add(self, info_hash):
@@ -135,7 +136,7 @@ class AllDebrid(object):
         magnet = (data.get('magnets') or [{}])[0]
         if magnet.get('error'):
             code = magnet['error'].get('code')
-            raise Problem(ERRORS.get(code, 'AllDebrid: %s' % magnet['error'].get('message', code)), code)
+            raise Problem(t(ERRORS[code]) if code in ERRORS else 'AllDebrid: %s' % magnet['error'].get('message', code), code)
         return str(magnet['id']), bool(magnet.get('ready'))
 
     CHECK_LIMIT = 12      # how many torrents one cache check may upload (the account holds at most 30 active ones)
@@ -332,7 +333,7 @@ SEASON_MAX = 60   # more video files than any season: a whole-series pack, never
 
 class TooMany(Exception):
     def __init__(self, count):
-        Exception.__init__(self, 'This version holds %d videos (a whole series), not one season. Pick a season pack.' % count)
+        Exception.__init__(self, t('This version holds %d videos (a whole series), not one season. Pick a season pack.') % count)
         self.count = count
 
 

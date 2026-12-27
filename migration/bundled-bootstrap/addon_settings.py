@@ -9,6 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import addon_settings_catalog as cat
 import settings_category as sc
+from reimagined_words import t
 
 LIST, BACK_BUTTON = 9310, 9001
 BACK = sc.BACK
@@ -23,7 +24,7 @@ def run(addon_id):
     try:
         addon = xbmcaddon.Addon(addon_id)
     except Exception:
-        xbmcgui.Dialog().notification('Settings', 'That add-on is not installed', xbmcgui.NOTIFICATION_INFO, 3000, False)
+        xbmcgui.Dialog().notification(t('Settings'), t('That add-on is not installed'), xbmcgui.NOTIFICATION_INFO, 3000, False)
         return
     base = addon.getAddonInfo('path')
     handle = xbmcvfs.File(os.path.join(base, 'resources', 'settings.xml'))
@@ -38,7 +39,7 @@ def run(addon_id):
     if not categories:
         xbmc.executebuiltin('Addon.OpenSettings(%s)' % addon_id)       # nothing we can show: Kodi's own dialog
         return
-    dialog = xbmcgui.Dialog()
+    dialog = __import__('win_dialogs').wrap(xbmcgui.Dialog())   # Windows: yes/no and OK on the approved card (board download-4)
 
     def localize(label):
         label = str(label or '')
@@ -58,7 +59,7 @@ def run(addon_id):
     class Page(xbmcgui.WindowXMLDialog):
         def onInit(self):
             self.setProperty('heroicon', addon.getAddonInfo('icon') or '')
-            self.setProperty('herosub', 'Version %s' % addon.getAddonInfo('version') if addon.getAddonInfo('version') else '')
+            self.setProperty('herosub', t('Version %s') % addon.getAddonInfo('version') if addon.getAddonInfo('version') else '')
             self.where = None if len(categories) > 1 else 0       # None: the add-on's own page (its categories), else the category's index
             self.single = len(categories) == 1
             self.fill()
@@ -66,7 +67,7 @@ def run(addon_id):
         def fill(self, keep=None):
             if self.where is None:
                 self.setProperty('title', name)
-                self.setProperty('parent', 'Settings')
+                self.setProperty('parent', t('Settings'))
                 self.setProperty('heroicon', addon.getAddonInfo('icon') or '')
                 self.rows = []
                 for c in categories:
@@ -77,7 +78,7 @@ def run(addon_id):
                 category = categories[self.where]
                 self.setProperty('heroicon', '')
                 self.setProperty('title', localize(category['label']) if not self.single else name)
-                self.setProperty('parent', 'Settings' if self.single else name)
+                self.setProperty('parent', t('Settings') if self.single else name)
                 self.rows = cat.category_rows(category, localize, get)
             if self.rows and self.rows[0]['type'] != 'title':
                 self.rows.insert(0, {'type': 'title', 'label': ''})      # the same room under the large title as Kodi's categories have
@@ -117,7 +118,7 @@ def run(addon_id):
                 self.fill()
                 return
             if not r['enabled']:
-                dialog.notification(name, 'This setting is off until the one above it is on', xbmcgui.NOTIFICATION_INFO, 2500, False)
+                dialog.notification(name, t('This setting is off until the one above it is on'), xbmcgui.NOTIFICATION_INFO, 2500, False)
                 return
             sid = r['id']
             current = get(sid)
@@ -141,11 +142,13 @@ def run(addon_id):
                 sc.stepper(xbmcgui, dialog, r, pseudo, lambda value: put(sid, value))
             elif kind == 'text':
                 typed = dialog.input(r['label'], str(current or ''), type=xbmcgui.INPUT_ALPHANUM, option=xbmcgui.ALPHANUM_HIDE_INPUT if s.get('secret') else 0)
-                if typed is None or (typed == '' and current and not dialog.yesno(r['label'], 'Clear this setting?')):
+                if typed is None or (typed == '' and current and not dialog.yesno(r['label'], t('Clear this setting?'))):
                     return
                 put(sid, typed)
             elif kind == 'path':
-                picked = dialog.browse(0, r['label'], 'files', '', False, False, str(current or ''))
+                import file_picker   # Windows: the picker page (board popups-05)
+                picked = file_picker.browse(0, r['label'], 'files', '', False, False, str(current or ''),
+                                            fallback=lambda: dialog.browse(0, r['label'], 'files', '', False, False, str(current or '')))
                 if not picked:
                     return
                 put(sid, picked)

@@ -1,4 +1,5 @@
 """ISSUE-281 (owner, build 442: an Umbrella episode sat at "Opening the video · 0 of 12 MB", then the app crashed on Resume)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path
@@ -23,6 +24,7 @@ class Fallback(unittest.TestCase):
     # Exercise the cache route explicitly; opening readiness is validated bytes, not a known file size.
     def setUp(self):
         on = mock.patch.object(rm, 'KODI_PLAYBACK', True); on.start(); self.addCleanup(on.stop)
+        cache = mock.patch.object(rm, 'DIRECT_ONLY', False); cache.start(); self.addCleanup(cache.stop)
 
     def run_for_kodi(self, states):
         calls, seen = [], iter(states)

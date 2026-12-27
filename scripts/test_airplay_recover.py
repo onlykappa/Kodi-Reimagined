@@ -1,5 +1,6 @@
 """A cast that sits still is started again once, then the person is told (owner, 2026-11-23). The sequences are shaped like the two real logs: 72c1c0ac / 7f62ba9c
 (TV waiting at 1101.4 s for minutes; the second start moved at once)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json, sys, unittest
 from pathlib import Path
 sys.dont_write_bytecode = True

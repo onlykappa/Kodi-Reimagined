@@ -1,4 +1,5 @@
 """The P2P "Finding peers" card (ISSUE-699; mockup docs/design/torrent-peers-mockups.html): what it publishes, what it says when a version is dropped, the Details page and the skin."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import sys
 import unittest

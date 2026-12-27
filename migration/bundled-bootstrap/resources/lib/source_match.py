@@ -31,6 +31,24 @@ import re
 import threading
 import time
 import unicodedata
+import os, sys   # this file is also loaded straight from disk
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+
+def t(english, ctx=''):
+    """The app's word in the chosen language. The build copies this file into another add-on, where the list is not on the path: it is looked for in the bootstrap add-on,
+    and the English given is the answer when it cannot be had. Never an import error (the Drive service ended at start over one, 1.3 build 1302)."""
+    try:
+        try:
+            import reimagined_words
+        except ImportError:
+            import xbmcaddon
+            sys.path.append(os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib'))
+            import reimagined_words
+        return reimagined_words.t(english, ctx)
+    except Exception:
+        return english
 
 VERSION = 1
 PROPERTY = 'KodiIOS.SourceMatch'          # Home window: the identity Burst checked, for the version page
@@ -391,14 +409,14 @@ def coverage(name, exp):
     # Movies]" and "(Collection of 500)" packs as if they were season packs. A whole-series pack is marked, ranked
     # after real season packs and never chosen automatically for a season.
     if WHOLE_SERIES.search(_s(name)):
-        return u'Whole series'
+        return t(u'Whole series')
     found, _ = interpretations(name, all_keys(exp), exp.get('kind') == 'anime')
     for info in found:
         if info['seasons'] or info['complete'] or (info['season'] is not None and not info['episodes']):
             return u''
         if info['episodes']:
             a, b = info['episodes']
-            return u'Episode %d only' % a if a == b else u'Episodes %d-%d only' % (a, b)
+            return t(u'Episode %d only') % a if a == b else t(u'Episodes %d-%d only') % (a, b)
     return None
 
 
@@ -662,10 +680,14 @@ def _enrich_show(exp, key, get):
         tmdb = _s(hits[0].get('id')) if hits else None
     if not tmdb:
         return
-    details = tmdb_get('/tv/%s' % tmdb, {'append_to_response': 'alternative_titles,translations'}, key, get)
+    details = tmdb_get('/tv/%s' % tmdb, {'append_to_response': 'alternative_titles,translations,external_ids'}, key, get)
     if not details:
         return
     exp['tmdb'] = _s(details.get('id') or tmdb)
+    # Sir 2026-12-26: Next Episode arrived without the show's IMDb number, so every site that is asked by that number was skipped (41 versions instead of 97, the season pack
+    # that had just played among the lost ones). A movie's number was already looked up here; a show's was not.
+    if not str(exp.get('imdb') or '').startswith('tt'):
+        exp['imdb'] = (details.get('external_ids') or {}).get('imdb_id') or exp.get('imdb') or None
     _add_titles(exp, [details.get('name'), details.get('original_name')])
     _add_titles(exp, [a.get('title') for a in ((details.get('alternative_titles') or {}).get('results') or ())])
     _add_titles(exp, [(t.get('data') or {}).get('name') for t in ((details.get('translations') or {}).get('translations') or ())])

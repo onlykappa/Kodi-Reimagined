@@ -1,4 +1,5 @@
 """ISSUE-294: C1 exact folding, N2 durable bounded timeline and Q2 progressive exact episode coverage, no layouts."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import copy
 import sys
 import tempfile

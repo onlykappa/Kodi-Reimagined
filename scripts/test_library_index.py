@@ -1,17 +1,20 @@
 """DEC-052 / ISSUE-276: the Library index, one record every screen reads. Built from the owner's state in log 8d661d6e
 (build 424): Naruto Shippuuden season 1 on Drive, season 2 landing and copying, an old failed copy of S1 E6 whose episode
 is on Drive ("S1 E6 · Unnamed download"), a real problem, a cancelled copy, and two movies/episodes kept as they are."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.modules.setdefault('xbmc', types.SimpleNamespace(log=lambda *a, **k: None, LOGINFO=1))
 import library_index as li  # noqa: E402
+li._pc = lambda: False   # these tests describe the phone, which converts; the PC's Ready rule is in test_windows_prepare_ready
 import problem_ignore  # noqa: E402
 
 MB = 1024 ** 2
@@ -263,6 +266,44 @@ class StalledFetchIsAProblemEverywhere(unittest.TestCase):
             self.assertEqual(li.counts(index, scope)['problems'], 1)
         problem = li.problems(index)[0]
         self.assertEqual((problem['episode'], problem['reason']), (7, why))
+
+
+class ShowWithOnlyHiddenFailures(unittest.TestCase):
+    """ISSUE-WIN-120: a show whose only episodes are hidden failed copies (never on Drive) was listed with "0 episodes"
+    and an empty page; it is not a show to list until something real is on its way or on Drive."""
+    def test_hidden_failures_only_is_not_listed(self):
+        entry = lambda **k: dict({'kind': 'episode', 'show': 'Crime in Progress', 'show_key': li.show_key('Crime in Progress'), 'tmdb': '',
+                                  'season': 1, 'episode': 1, 'state': li.PROBLEM, 'hidden': True, 'id': '', 'size': 0}, **k)
+        index = {'videos': [entry(), entry(episode=2)]}
+        self.assertEqual(li.shows(index), [])
+        self.assertEqual(li.show_rows(index), [])
+        index['videos'].append(entry(episode=3, hidden=False))   # one real problem the owner can act on: the show is listed
+        self.assertEqual([r['episodes'] for r in li.show_rows(index)], [1])
+
+
+class ReadWhileWritten(unittest.TestCase):
+    """Sir's log, 2026-12-23: PermissionError on .library-xxxx. Windows does not replace a file another page has open."""
+    def write(self, name, fails):
+        real, tries = li.os.replace, []
+
+        def replace(a, b):
+            tries.append(a)
+            if len(tries) <= fails:
+                raise PermissionError(13, 'Access is denied')
+            real(a, b)
+        with tempfile.TemporaryDirectory() as folder:
+            target = str(Path(folder) / 'x.json')
+            with mock.patch('os.replace', replace), mock.patch('time.sleep'), mock.patch.object(li.os, 'name', name):
+                try:
+                    li._write(target, {'a': 1})
+                except PermissionError:
+                    return None, len(tries), [f.name for f in Path(folder).iterdir()]
+            return li._read(target, {}), len(tries), [f.name for f in Path(folder).iterdir()]
+
+    def test_it_tries_again_on_windows_only(self):
+        self.assertEqual(self.write('nt', 3), ({'a': 1}, 4, ['x.json']))
+        self.assertEqual(self.write('nt', 99), (None, 10, []))
+        self.assertEqual(self.write('posix', 1), (None, 1, []))
 
 
 if __name__ == '__main__':

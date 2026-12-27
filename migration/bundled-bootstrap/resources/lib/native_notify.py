@@ -8,6 +8,7 @@ function returns False / None and the in-app notices and toasts carry on as befo
 import datetime
 import hashlib
 import time
+from reimagined_words import t
 
 NOT_ASKED, ALLOWED, REFUSED, ASKING = 0, 1, 2, 3
 WORDS = {NOT_ASKED: 'not asked yet', ALLOWED: 'allowed', REFUSED: 'refused in iPhone Settings', ASKING: 'waiting for your answer'}
@@ -47,12 +48,28 @@ def use(lib):
     _lib[0], _lib[1] = lib, lib is not None
 
 
+def _windows():
+    import os
+    return os.name == 'nt'
+
+
+def _folder():
+    import xbmcvfs
+    return xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
+
+
 def available():
-    return library() is not None
+    return library() is not None or _windows()
 
 
 def status():
     """NOT_ASKED, ALLOWED, REFUSED or ASKING; None without the framework."""
+    if _windows():   # PC: no permission to ask for. "Not asked" until the person has tried the test notice (the setup row), then allowed
+        import windows_toast
+        try:
+            return ALLOWED if windows_toast.tried(_folder()) else NOT_ASKED
+        except Exception:
+            return None
     lib = library()
     if lib is None:
         return None
@@ -64,6 +81,10 @@ def status():
 
 def ask():
     """iOS shows its "Allow notifications?" question (only the first time; later it just answers). False without the framework."""
+    if _windows():   # PC: a test notice now, so the person sees what an alert looks like
+        import windows_toast
+        windows_toast.mark_tried(_folder())
+        return windows_toast.post(t('Notifications are on'), t('Episodes, games and finished downloads will show up here.'))
     lib = library()
     if lib is None:
         return False
@@ -82,6 +103,13 @@ def ident_for(*parts):
 def send(title, text, when=0, ident=''):
     """Show a notification at `when` (epoch seconds; 0 or past: now). The first one asks iOS for permission. A second post with the same ident replaces the first.
     True when it was handed to iOS (not when it was shown: iOS shows it only if the person allowed notifications)."""
+    if _windows():
+        if not (title or text):
+            return False
+        import windows_toast
+        if when and float(when) > time.time() + 1:
+            return windows_toast.add(_folder(), ident or ident_for(title, text, when), when, title, text)
+        return windows_toast.post(title, text)
     lib = library()
     if lib is None or not (title or text):
         return False
@@ -95,6 +123,9 @@ def send(title, text, when=0, ident=''):
 
 
 def cancel(ident):
+    if _windows():
+        import windows_toast
+        return windows_toast.remove(_folder(), ident)
     lib = library()
     if lib is None or not ident:
         return False

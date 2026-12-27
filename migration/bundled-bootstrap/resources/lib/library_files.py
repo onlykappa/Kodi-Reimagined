@@ -13,6 +13,7 @@ an AI copy is an extra fact on a ready file. 'unknown' when nothing the app reco
 build prepared); it is drawn as ready-for-Kodi only when the Drive file carries the prepared marker.
 """
 import re
+from reimagined_words import say, t
 
 COPYING, CONVERTING, READY, PROBLEM, UNKNOWN = 'copying', 'converting', 'ready', 'problem', 'unknown'
 WORKING_PREP = ('waiting', 'running', 'paused', 'committing', 'new')
@@ -129,17 +130,17 @@ def chips(counts, ai, total):
     out = []
     ready = counts.get(READY, 0) + counts.get(UNKNOWN, 0)
     if total and ready == total:
-        out.append(('All ready', 'green'))
+        out.append((t('All ready'), 'green'))
     elif ready:
-        out.append(('%d ready' % ready, 'green'))
+        out.append((t('%d ready') % ready, 'green'))
     if counts.get(PROBLEM):   # never dropped by the three-chip limit: what needs the owner comes first
-        out.append(('%d problem%s' % (counts[PROBLEM], '' if counts[PROBLEM] == 1 else 's'), 'red'))
+        out.append(((t('%d problem') if counts[PROBLEM] == 1 else t('%d problems')) % counts[PROBLEM], 'red'))
     if counts.get(CONVERTING):
-        out.append(('%d converting' % counts[CONVERTING], 'orange'))
+        out.append((t('%d converting') % counts[CONVERTING], 'orange'))
     if counts.get(COPYING):
-        out.append(('%d copying' % counts[COPYING], 'blue'))
+        out.append((t('%d copying') % counts[COPYING], 'blue'))
     if ai:
-        out.append(('AI · %d' % ai, 'purple'))
+        out.append((t('AI · %d') % ai, 'purple'))
     return out[:3]
 
 
@@ -163,9 +164,9 @@ def episode_rows(show, files, prep_state, debrid_state=None, upscale_state=None,
             continue
         problem = (title, season, number) in failed
         state = {'state': PROBLEM if problem else COPYING, 'progress': pct, 'ai': False, 'ai_label': '',
-                 'problem': 'Not added' if problem else '', 'watched': False, 'job_id': '', 'probe': {}, 'ai_size': 0}
+                 'problem': t('Not added') if problem else '', 'watched': False, 'job_id': '', 'probe': {}, 'ai_size': 0}
         rows.append(dict(state, id=None, season=season, episode=number, size=0, name=names.get((season, number)) or '',
-                         line='Not added' if problem else ('Copying to Drive · %d %%' % pct if pct is not None else 'Copying to Drive'),
+                         line=t('Not added') if problem else (t('Copying to Drive · %d %%') % pct if pct is not None else t('Copying to Drive')),
                          repair=problem))
         have.add((season, number))
     rows.sort(key=lambda r: (r['season'], r['episode']))
@@ -177,12 +178,12 @@ def state_line(state, item=None):
     size = _size(int((item or {}).get('size') or 0))
     quality = (item or {}).get('quality') or ''
     if state['state'] == PROBLEM:
-        return 'Problem · ' + (state.get('problem') or 'tap for why')[:60]
+        return t('Problem · ') + (say(state.get('problem')) or t('tap for why'))[:60]
     if state['state'] == CONVERTING:
-        return 'Converting' + (' · %d %%' % state['progress'] if state.get('progress') is not None else '')
+        return t('Converting') + (' · %d %%' % state['progress'] if state.get('progress') is not None else '')
     if state['state'] == COPYING:
-        return 'Copying to Drive'
-    parts = ['Ready'] + ([quality] if quality else []) + ([size] if size else [])
+        return t('Copying to Drive')
+    parts = [t('Ready')] + ([quality] if quality else []) + ([size] if size else [])
     if state.get('ai'):
         parts.append('AI ' + (state.get('ai_label') or ''))
     return ' · '.join(p.strip() for p in parts if p.strip())
@@ -194,7 +195,7 @@ def movie_rows(movies, prep_state, upscale_state=None, watched=(), sort='recent'
     rows = []
     for m in movies:
         state = file_state(m, prep, copies, watched)
-        badge = {READY: 'Ready', UNKNOWN: 'Ready', CONVERTING: 'Converting', PROBLEM: 'Problem', COPYING: 'Copying'}[state['state']]
+        badge = {READY: t('Ready'), UNKNOWN: t('Ready'), CONVERTING: t('Converting'), PROBLEM: t('Problem'), COPYING: t('Copying')}[state['state']]
         if state['state'] == CONVERTING and state.get('progress') is not None:
             badge = '%d %%' % state['progress']   # board E: "42 %" on a movie still converting
         if state['ai']:
@@ -229,11 +230,11 @@ def free_up(show_rows_, episodes_by_show, movie_rows_, upscale_state=None, watch
     ai = [dict(e, original=k) for k, e in (upscale_state or {}).get('copies', {}).items() if e.get('status') == 'ready']
     largest = sorted(movie_rows_, key=lambda r: -r['size'])[:5]
     return [
-        {'key': 'watched', 'title': 'Watched episodes', 'count': len(watched_eps),
+        {'key': 'watched', 'title': t('Watched episodes'), 'count': len(watched_eps),
          'bytes': sum(int(f.get('size') or 0) for f in watched_eps), 'items': [f.get('id') for f in watched_eps]},
-        {'key': 'ai', 'title': 'AI Upscale copies', 'count': len(ai),
+        {'key': 'ai', 'title': t('AI Upscale copies'), 'count': len(ai),
          'bytes': sum(int(e.get('size') or 0) for e in ai), 'items': [e.get('copy_id') for e in ai]},
-        {'key': 'largest', 'title': 'Largest movies', 'count': len(largest),
+        {'key': 'largest', 'title': t('Largest movies'), 'count': len(largest),
          'bytes': sum(r['size'] for r in largest), 'items': [r['id'] for r in largest]},
     ]
 

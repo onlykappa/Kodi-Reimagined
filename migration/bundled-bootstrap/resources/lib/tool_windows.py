@@ -13,6 +13,7 @@ import time
 
 import library_tools as lt
 import library_tools_page as page
+from reimagined_words import t
 
 BACK = (9, 10, 92, 110)
 ADDON = 'service.kodi.ios.bootstrap'
@@ -72,7 +73,7 @@ def queue_snapshot(profile, now=None):
     model = work_state.current(profile, now)
     state = work_state.align(prepare_downloads.snapshot(profile), model)   # build 193: the status model
     state = prepare_downloads.apply_to(state, prepare_downloads.pending_requests(profile), now)
-    view = prepare_downloads.library_view(state, now=lambda: now)
+    view = prepare_downloads.library_view(state, now=lambda: now, pc_ready=os.name == 'nt')   # the PC never converts: a waiting video is Ready there
     import library_rows
     view=library_rows.with_model(view,model)
     return lt.queue_view(view, now=now)
@@ -121,14 +122,14 @@ def open_queue(profile=None):
                 q = queue_snapshot(profile)
                 model = work_state.current(profile)
                 self.view = v = lt.queue_page_view(model, q['line'])
-                props = {'edit.label': 'Done' if self.editing else 'Edit', 'editing': 'true' if self.editing else '',
-                         'drive.head': ('DOWNLOADING TO GOOGLE DRIVE · %d' % len(v['drive'])) if v['drive'] else '',
-                         'prep.head': ('PREPARING FOR KODI AND AIRPLAY · %d' % len(v['prep'])) if v['prep'] else '',
+                props = {'edit.label': t('Done') if self.editing else t('Edit'), 'editing': 'true' if self.editing else '',
+                         'drive.head': (t('DOWNLOADING TO GOOGLE DRIVE · %d') % len(v['drive'])) if v['drive'] else '',
+                         'prep.head': (t('PREPARING FOR KODI AND AIRPLAY · %d') % len(v['prep'])) if v['prep'] else '',
                          'cancelall': 'true' if any(r['hash'] for r in v['drive']) else '',
-                         'empty': '' if v['drive'] or v['prep'] else 'Nothing is waiting.',
-                         'more': ('and %d more' % (len(v['prep']) - qp.PREP_SLOTS)) if len(v['prep']) > qp.PREP_SLOTS else '',
-                         'foot': ('Tap the lines on the right to move a video. – keeps a video as it is (it still plays on this '
-                                  'iPhone); Library status can prepare it later.') if self.editing and v['prep'] else ''}
+                         'empty': '' if v['drive'] or v['prep'] else t('Nothing is waiting.'),
+                         'more': (t('and %d more') % (len(v['prep']) - qp.PREP_SLOTS)) if len(v['prep']) > qp.PREP_SLOTS else '',
+                         'foot': (t('Tap the lines on the right to move a video. – keeps a video as it is (it still plays on this '
+                                  'iPhone); Library status can prepare it later.')) if self.editing and v['prep'] else ''}
                 for group, slots, bars in (('drive', qp.DRIVE_SLOTS, qp.DRIVE_BARS), ('prep', qp.PREP_SLOTS, qp.PREP_BARS)):
                     rows = v[group][:slots]
                     for n in range(slots):
@@ -155,23 +156,24 @@ def open_queue(profile=None):
 
         def remove(self, group, r):
             import xbmcgui
-            dialog = xbmcgui.Dialog()
+            import win_dialogs   # Windows: yes/no is the approved card (board download-4)
+            dialog = win_dialogs.wrap(xbmcgui.Dialog())
             if group == 'drive':
                 if r['kind'] == 'down':
-                    if dialog.yesno('Cancel download', 'Stop downloading %s and delete what has downloaded so far?' % r['title'],
-                                    nolabel='Keep', yeslabel='Stop'):
+                    if dialog.yesno(t('Cancel download'), t('Stop downloading %s and delete what has downloaded so far?') % r['title'],
+                                    nolabel=t('Keep'), yeslabel=t('Stop')):
                         import notices
                         notices.engine_action('cancel', r['id'])
-                elif r['hash'] and dialog.yesno('Cancel download', 'Stop copying %s from AllDebrid to Google Drive? What has been '
-                                                'copied so far is dropped.' % r['title'], nolabel='Keep', yeslabel='Stop'):
+                elif r['hash'] and dialog.yesno(t('Cancel download'), t('Stop copying %s from AllDebrid to Google Drive? What has been '
+                                                'copied so far is dropped.') % r['title'], nolabel=t('Keep'), yeslabel=t('Stop')):
                     import transfer_control
                     transfer_control.cancel_copy(profile, r['hash'])
                 return
-            words = ('Stop converting %s? It stays in your library as it is and plays on this iPhone. Library status can '
-                     'convert it later for Play on TV.' if r['moving'] else
-                     '%s is kept as it is: it plays on this iPhone, and Library status can prepare it later.') % r['title']
-            if dialog.yesno('Stop converting' if r['moving'] else 'Keep as it is?', words, nolabel='Cancel',
-                            yeslabel='Stop' if r['moving'] else 'Keep As It Is'):
+            words = (t('Stop converting %s? It stays in your library as it is and plays on this iPhone. Library status can '
+                     'convert it later for Play on TV.') if r['moving'] else
+                     t('%s is kept as it is: it plays on this iPhone, and Library status can prepare it later.')) % r['title']
+            if dialog.yesno(t('Stop converting') if r['moving'] else t('Keep as it is?'), words, nolabel=t('Cancel'),
+                            yeslabel=t('Stop') if r['moving'] else t('Keep As It Is')):
                 prepare_downloads.request(profile, 'keep', r['id'])
 
         def onClick(self, control):
@@ -185,9 +187,9 @@ def open_queue(profile=None):
             elif control == qp.CANCEL_ALL:
                 import transfer_control
                 n = len(transfer_control.unfinished_copies(profile))
-                if xbmcgui.Dialog().yesno('Cancel all downloads', 'Stop the copy running now and remove all %d downloads to Google Drive '
-                                          'from the queue? Videos already on Google Drive stay.' % n, nolabel='Keep', yeslabel='Remove All'):
-                    xbmcgui.Dialog().notification('Kodi iOS', '%d downloads cancelled' % transfer_control.cancel_all_copies(profile),
+                if __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Cancel all downloads'), t('Stop the copy running now and remove all %d downloads to Google Drive '
+                                          'from the queue? Videos already on Google Drive stay.') % n, nolabel=t('Keep'), yeslabel=t('Remove All')):
+                    xbmcgui.Dialog().notification('Kodi iOS', t('%d downloads cancelled') % transfer_control.cancel_all_copies(profile),
                                                   xbmcgui.NOTIFICATION_INFO, 3000)
             elif qp.DRIVE_MINUS <= control < qp.DRIVE_MINUS + qp.DRIVE_SLOTS and control - qp.DRIVE_MINUS < len(v['drive']):
                 self.remove('drive', v['drive'][control - qp.DRIVE_MINUS])
@@ -195,17 +197,22 @@ def open_queue(profile=None):
                 self.remove('prep', v['prep'][control - qp.PREP_MINUS])
             elif qp.PREP_MOVE <= control < qp.PREP_MOVE + qp.PREP_SLOTS and control - qp.PREP_MOVE < len(v['prep']):
                 r = v['prep'][control - qp.PREP_MOVE]
-                pick = xbmcgui.Dialog().contextmenu(['Move to Top', 'Move Up', 'Move Down'])
+                import hold_menu   # Windows: our card (board popups-01, screen 4); the phone: Kodi's menu with its own words
+                pick = hold_menu.pick(r.get('title') or '', t('Waiting in line \u00b7 number %d') % (control - qp.PREP_MOVE + 1),
+                                      [(t('Move to top'), 'top'), (t('Move up'), 'up'), (t('Move down'), 'down')], phone=[t('Move to Top'), t('Move Up'), t('Move Down')])
                 if pick < 0:
                     return
                 prepare_downloads.request(profile, ('next', 'up', 'down')[pick], r['id'])
             elif qp.PREP_ROW <= control < qp.PREP_ROW + qp.PREP_SLOTS and control - qp.PREP_ROW < len(v['prep']):
                 r = v['prep'][control - qp.PREP_ROW]
-                labels = (['Prepare Next'] if r['movable'] else []) + ['Keep as It Is' if not r['moving'] else 'Stop Converting']
-                pick = xbmcgui.Dialog().contextmenu(labels)
+                labels = ([t('Prepare Next')] if r['movable'] else []) + [t('Keep as It Is') if not r['moving'] else t('Stop Converting')]
+                import hold_menu
+                rows = [(label[0] + label[1:].lower(), {'Prepare Next': 'next', 'Keep as It Is': 'keep'}.get(label, 'stop')) for label in labels]
+                pick = hold_menu.pick(r.get('title') or '', t('Converting') if r['moving'] else t('Waiting in line \u00b7 number %d') % (control - qp.PREP_ROW + 1),
+                                      rows, phone=labels)
                 if pick < 0:
                     return
-                if labels[pick] == 'Prepare Next':
+                if labels[pick] == t('Prepare Next'):
                     prepare_downloads.request(profile, 'next', r['id'])
                 else:
                     self.remove('prep', r)

@@ -1,4 +1,5 @@
 """Generated category clicks must respect the selected media filter and TMDb genre taxonomy."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs

@@ -1,5 +1,6 @@
 """A subtitle search for an Umbrella episode knows the show, season and episode (owner, build 639 log 9f7b4ab2: Kodi's item said only 'Episode 8', so SubDL was asked
 for 'Episode 8' with no season or episode and gave some other show's subtitle, which the owner found wrong)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,json,sys,time,unittest
 from pathlib import Path
 SRC=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/tracks.py').read_text()

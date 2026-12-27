@@ -4,6 +4,8 @@
 
 Add new issues at the bottom: what happened, the build, how to reproduce it, the cause once known, the fix and how it was retested. Move an issue to **Fixed since Version 1** once it's fixed and checked on a device. Don't delete it.
 
+Entries written on the Windows line for Versions 1.1 to 1.3 are in [ISSUES-HISTORY-1.3](archive/ISSUES-HISTORY-1.3.md).
+
 ## Open
 
 ### Windows

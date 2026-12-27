@@ -13,6 +13,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from reimagined_words import t
 
 API = 'https://api.torbox.app'
 BASE = API + '/v1/api'
@@ -101,7 +102,7 @@ def hash_of(magnet_or_hash):
 class TorBox(object):
     def __init__(self, token, request=default_request, observe=None):
         if not token:
-            raise Problem(ERRORS['NO_AUTH'], 'NO_AUTH')
+            raise Problem(t(ERRORS['NO_AUTH']), 'NO_AUTH')
         self.token = token
         self.request = request
         self.observe = observe       # observe(None) after a good answer, observe(error) after a failed one (torbox_account.record feeds source health)
@@ -200,11 +201,11 @@ def call(request, method, path, params=None, post=None, token=''):
         code = error.code
         raw = error.read() if hasattr(error, 'read') else b''
         if not raw:
-            busy = Busy('TorBox did not answer (HTTP %d).' % error.code)
+            busy = Busy(t('TorBox did not answer (HTTP %d).') % error.code)
             busy.kind = 'refused' if error.code in (403, 429, 451) else 'offline'
             raise busy
     except (OSError, ValueError) as error:
-        busy = Busy('TorBox could not be reached (%s).' % type(error).__name__)
+        busy = Busy(t('TorBox could not be reached (%s).') % type(error).__name__)
         busy.kind = 'timeout' if isinstance(error, TimeoutError) else 'offline'
         raise busy
     try:
@@ -216,8 +217,8 @@ def call(request, method, path, params=None, post=None, token=''):
     if not answer.get('success'):
         name = answer.get('error')
         if name == 'RATE_LIMIT_EXCEEDED':     # asked too often: not a "no" about this request
-            busy = Busy('TorBox asked this app to slow down.')
+            busy = Busy(t('TorBox asked this app to slow down.'))
             busy.kind = 'refused'
             raise busy
-        raise Problem(ERRORS.get(name, 'TorBox: %s' % (answer.get('detail') or 'unknown problem')), name)
+        raise Problem(t(ERRORS[name]) if name in ERRORS else 'TorBox: %s' % (answer.get('detail') or t('unknown problem')), name)
     return answer.get('data')

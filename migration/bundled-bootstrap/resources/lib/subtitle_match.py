@@ -9,6 +9,7 @@ import json
 import re
 import os
 import threading
+from reimagined_words import t
 
 LANGUAGES = {'eng': 'en', 'english': 'en', 'spa': 'es', 'spanish': 'es', 'fre': 'fr', 'fra': 'fr', 'french': 'fr',
              'ger': 'de', 'deu': 'de', 'german': 'de', 'ita': 'it', 'italian': 'it', 'por': 'pt', 'portuguese': 'pt',
@@ -175,7 +176,7 @@ def assess(track, video):
     wanted_language = language(video.get('language'))
     declared = language(track.get('language'))
     tagged = _file_language(name)
-    score, rejected, reason = 70, False, 'Timing not checked'
+    score, rejected, reason = 70, False, t('Timing not checked')
 
     def refuse(why):
         return {'score': 0, 'rejected': True, 'reason': why, 'timing_checked': checked,
@@ -190,18 +191,18 @@ def assess(track, video):
         episode = episode_identity(candidate)
         if episode and all(v is not None for v in expected):
             if episode != tuple(int(v) for v in expected):
-                return refuse('Different episode')
+                return refuse(t('Different episode'))
             score += 8
         absolute = ABSOLUTE.search(str(candidate or ''))
         wanted = video.get('absolute_episode')
         if wanted is None and video.get('season') in (1, '1'):
             wanted = video.get('episode')
         if absolute and wanted is not None and int(absolute[1] or absolute[2]) != int(wanted):
-            return refuse('Different episode')
+            return refuse(t('Different episode'))
     if tagged and declared and tagged != declared:
-        return refuse('Language tag does not match')
+        return refuse(t('Language tag does not match'))
     if wanted_language and (tagged or declared) and (tagged or declared) != wanted_language:
-        return refuse('Different language')
+        return refuse(t('Different language'))
     if wanted_language and (tagged or declared) == wanted_language:
         score += 10
     if video.get('dubbed'):   # ISSUE-339: the dub's own captions before a translation of the original script
@@ -209,34 +210,34 @@ def assess(track, video):
     forced = bool(track.get('isforced') or track.get('forced') or re.search(r'(?i)\bforced\b', name))
     duration = max(0.0, float(video.get('duration') or 0))
     if track.get('sample_count') is not None and int(track['sample_count']) <= 1 and not forced:
-        return refuse('Empty subtitle track')   # an embedded track the file itself holds no (or one) subtitle for (mp4_tracks)
+        return refuse(t('Empty subtitle track'))   # an embedded track the file itself holds no (or one) subtitle for (mp4_tracks)
     if checked and not cues:
-        return refuse('Empty subtitle track')
+        return refuse(t('Empty subtitle track'))
     if track.get('offset_s') is not None and float(track.get('offset_confidence') or 0) >= .75:
         offset, confidence = float(track['offset_s']), float(track['offset_confidence'])
         if abs(offset) >= 8:
-            return refuse('Subtitles are out of sync')
+            return refuse(t('Subtitles are out of sync'))
     if cues:
         if duration:
             beyond = sum(1 for a, b in cues if a >= duration + 2 or b > duration + max(15, duration * .03))
             if beyond and (beyond / len(cues) >= .1 or cues[-1][0] > duration + 60):
-                return refuse('Timing does not fit this video')
+                return refuse(t('Timing does not fit this video'))
             if not forced and duration >= 600 and (len(cues) < 5 or cues[-1][1] - cues[0][0] < min(30, duration * .03)):
-                return refuse('Subtitle track is too short')
+                return refuse(t('Subtitle track is too short'))
             far_start = cues[0][0] > max(180, duration * .2)
             far_end = cues[-1][1] < duration * .55
             score -= 12 * int(far_start) + 12 * int(far_end)
             if not forced and far_start and far_end:
-                return refuse('Timing does not fit this video')
+                return refuse(t('Timing does not fit this video'))
         if offset is None:
             offset, confidence = estimate_offset(cues, video.get('speech') or [])
         if offset is not None and abs(offset) >= 8 and confidence >= .75:
-            return refuse('Subtitles are out of sync')
+            return refuse(t('Subtitles are out of sync'))
         score += 10
-        reason = ('Matches this episode' if video.get('episode') is not None else 'Timing fits this video') if duration else 'Video duration not known'
+        reason = (t('Matches this episode') if video.get('episode') is not None else t('Timing fits this video')) if duration else t('Video duration not known')
         checked = bool(duration)
         if score < 75:
-            reason = 'Only part of this video has subtitles'
+            reason = t('Only part of this video has subtitles')
     return {'score': max(0, min(100, score)), 'rejected': rejected, 'reason': reason,
             'timing_checked': checked, 'cue_count': len(cues), 'offset_s': offset, 'offset_confidence': confidence}
 

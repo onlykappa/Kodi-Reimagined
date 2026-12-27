@@ -21,7 +21,9 @@ Rules decided once, here, for every screen:
 counts(index, scope) gives every screen the same numbers. Pure: no Kodi, no network, so it is host-tested against the
 owner's real states.
 """
+import os
 import time
+from reimagined_words import say, t
 
 COPYING, CONVERTING, READY, KEPT, PROBLEM, CANCELLED = 'copying', 'converting', 'ready', 'kept', 'problem', 'cancelled'
 STATES = (COPYING, CONVERTING, READY, KEPT, PROBLEM, CANCELLED)
@@ -57,6 +59,10 @@ def _quality(name):
         return ''
 
 
+def _pc():
+    return os.name == 'nt'
+
+
 def _prep_state(job):
     """(state, reason, problem key) for a video on Drive from its preparation job (None: no job, it is ready as it is)."""
     if not job:
@@ -68,12 +74,14 @@ def _prep_state(job):
     if job.get('blocked'):
         if job.get('repack_failed'):
             return READY, '', ''          # it plays; only its faster start failed (ISSUE-230)
-        return PROBLEM, error or 'Not made ready for AirPlay', 'prep:' + source_id
+        return PROBLEM, error or t('Not made ready for AirPlay'), 'prep:' + source_id
     status = job.get('status')
     if status in ('done', 'superseded'):
         return READY, '', ''
     if status == 'failed':
-        return PROBLEM, error or 'Preparation stopped', 'prep:' + source_id
+        return PROBLEM, error or t('Preparation stopped'), 'prep:' + source_id
+    if _pc():
+        return READY, '', ''          # the PC never converts (owner 2026-12-20): a video waiting to be prepared plays as it is, so it is Ready
     return CONVERTING, '', ''
 
 
@@ -124,7 +132,7 @@ def build(listing, prep_state, debrid_state, upscale_state=None, ignored=None, c
             continue          # deleted by the owner: gone from every page at once, before the next Drive scan
         state, reason, pkey = _prep_state(job)
         if not job and item.get('state') == 'unreadable':
-            state, reason, pkey = PROBLEM, 'Google Drive could not describe this video', 'prep:' + str(item.get('id') or '')
+            state, reason, pkey = PROBLEM, t('Google Drive could not describe this video'), 'prep:' + str(item.get('id') or '')
         copy = copies.get(str(item.get('id') or '')) or {}
         entry = {'key': video_key(kind, title, info.get('season'), info.get('episode'), info.get('year')),
                  'kind': kind, 'show': title if episode else '', 'show_key': show_key(title) if episode else '',
@@ -136,7 +144,7 @@ def build(listing, prep_state, debrid_state, upscale_state=None, ignored=None, c
                  'job_id': str(((job or {}).get('source') or {}).get('id') or ''), 'probe': dict((job or {}).get('probe') or {})}
         bad = invalid.get(entry['id'])
         if bad:
-            reason = bad.get('terminal_reason') or bad.get('error') or 'This Drive upload did not pass verification'
+            reason = bad.get('terminal_reason') or bad.get('error') or t('This Drive upload did not pass verification')
             pkey = debrid_drive.problem_key(bad)
             problem = failure_by_key.get(pkey) or {'kind': 'source', 'error': reason}
             entry.update(state=PROBLEM, reason=reason, problem_key=pkey, invalid_drive_id=entry['id'],
@@ -239,8 +247,8 @@ def shows(index):
     """Every show with episodes on Drive or on their way: [{'key', 'title', 'tmdb', 'seasons': {n: counts}}]."""
     out = {}
     for e in (index or {}).get('videos', []):
-        if e['kind'] != 'episode' or e['state'] == CANCELLED:
-            continue
+        if e['kind'] != 'episode' or e['state'] == CANCELLED or (e['state'] == PROBLEM and e.get('hidden') and not e.get('id')):
+            continue   # the same entries show_rows() and episode_rows() leave out: a show with only those read "0 episodes"
         s = out.setdefault(e['show_key'], {'key': e['show_key'], 'title': e['show'], 'tmdb': e['tmdb'], 'seasons': {}})
         s['tmdb'] = s['tmdb'] or e['tmdb']
         s['seasons'].setdefault(e['season'], None)
@@ -292,7 +300,15 @@ def _write(target, data):
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             json.dump(data, handle)
-        os.replace(tmp, target)
+        for left in range(9, -1, -1):
+            try:
+                os.replace(tmp, target)
+                break
+            except PermissionError:
+                # Windows refuses for as long as a page is reading the old file (Sir's log, 2026-12-23): a moment later it goes. Without this a press on Delete could be lost.
+                if os.name != 'nt' or not left:
+                    raise
+                time.sleep(.05)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -442,29 +458,29 @@ def intend(profile, keys, action, now=None):
 def entry_line(entry):
     """The one state line every page shows for a video (a pending action first)."""
     if entry.get('pending') and WORDS.get(entry['pending']):
-        return WORDS[entry['pending']]
+        return t(WORDS[entry['pending']])
     state = entry['state']
     if state == COPYING and entry.get('stage') == 'fetching':
-        return 'AllDebrid is fetching it · %d%%' % int(entry.get('fetched') or 0)
+        return t('AllDebrid is fetching it · %d%%') % int(entry.get('fetched') or 0)
     if state == COPYING and entry.get('stage') == 'waiting':
-        return 'Waiting to copy'
+        return t('Waiting to copy')
     if state == COPYING:
-        return 'Copying to Google Drive' + (' · %d%%' % entry['progress'] if entry.get('progress') is not None else '')
+        return t('Copying to Google Drive') + (' · %d%%' % entry['progress'] if entry.get('progress') is not None else '')
     if state == CONVERTING:
-        return 'Getting it ready for Kodi and AirPlay'
+        return t('Getting it ready for Kodi and AirPlay')
     if state == READY:
-        return ' · '.join(x for x in ('Ready', entry.get('quality') or '') if x)
+        return ' · '.join(x for x in (t('Ready'), entry.get('quality') or '') if x)
     if state == KEPT:
-        return 'Kept as it is'
+        return t('Kept as it is')
     if state == CANCELLED:
-        return 'Cancelled'
-    return entry.get('reason') or 'Needs you'
+        return t('Cancelled')
+    return say(entry.get('reason')) or t('Needs you')
 
 
 def entry_title(entry):
     """The same video title on Library status, Transfers and Notifications."""
     if entry['kind'] == 'episode':
-        return 'S%d E%d · %s' % (entry['season'], entry['episode'], entry['title'])
+        return t('S%d E%d · %s') % (entry['season'], entry['episode'], entry['title'])
     return entry['title'] + (' (%s)' % entry['year'] if entry.get('year') else '')
 
 
@@ -503,7 +519,7 @@ def show_rows(index, watched=()):
         rows.append({'id': s['key'], 'title': s['title'], 'year': '', 'tmdb': s['tmdb'], 'seasons': sorted(s['seasons']),
                      'season_counts': s['seasons'], 'episodes': total, 'size': sum(e['size'] for e in entries if e.get('id')),
                      'counts': legacy, 'ai': ai, 'chips': lf.chips(legacy, ai, total),
-                     'ready_text': '%d of %d ready' % (c['ready'] + c['kept'], total)})
+                     'ready_text': t('%d of %d ready') % (c['ready'] + c['kept'], total)})
     return rows
 
 
@@ -529,7 +545,7 @@ def movie_rows(index, watched=(), sort='recent'):
         if e['kind'] != 'movie' or e['state'] == CANCELLED or (e['state'] == PROBLEM and e.get('hidden') and not e.get('id')):
             continue
         row = _row(e, watched)
-        badge = {'ready': 'Ready', 'converting': 'Converting', 'problem': 'Problem', 'copying': 'Copying'}[row['state']]
+        badge = {'ready': t('Ready'), 'converting': t('Converting'), 'problem': t('Problem'), 'copying': t('Copying')}[row['state']]
         if row['state'] == 'copying' and e.get('progress') is not None:
             badge = '%d %%' % e['progress']
         if row['ai']:

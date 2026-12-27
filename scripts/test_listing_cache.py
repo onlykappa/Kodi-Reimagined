@@ -3,6 +3,7 @@
 The watch plugin's cached route only reads a copy (no JSON-RPC, no TMDb Helper); the skin picks cached or live per row
 from saved skin flags; the bootstrap service makes copies one at a time and sets a flag only after the copy reads back.
 """
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,os,re,sys,tempfile,time,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace

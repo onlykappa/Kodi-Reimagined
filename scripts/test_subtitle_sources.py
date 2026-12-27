@@ -1,6 +1,8 @@
 """Subtitles for every movie and episode (owner, 2026-11-12): SubDL and OpenSubtitles with the owner's free keys,
 Podnapisi last; ranked together; season-pack zips give the right episode; keys stay on the phone."""
-import io,json,sys,tempfile,unittest,zipfile,urllib.parse
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import io,json,os,sys,tempfile,unittest,zipfile,urllib.parse
+from unittest import mock
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
 import subtitle_sources as ss,track_menu as tm
@@ -12,6 +14,7 @@ def zipped(files):
  return b.getvalue()
 
 KEYS={'subdl':'K1','opensubtitles':'K2','opensubtitles_user':'','opensubtitles_password':''}
+NONE={k:'' for k in ss.KEY_NAMES}
 
 class Urls(unittest.TestCase):
  def test_subdl_movie_and_episode(self):
@@ -59,14 +62,40 @@ class Together(unittest.TestCase):
  def test_all_failing_raises_and_no_key_uses_podnapisi_only(self):
   def dead(url,headers):raise OSError('down')
   with self.assertRaises(OSError):ss.find(dead,dict(KEYS,opensubtitles=''),'en','X',2000)
-  self.assertEqual(ss.sources({k:'' for k in ss.KEY_NAMES}),[])
-  self.assertEqual(ss.find(dead,{k:'' for k in ss.KEY_NAMES},'en','X',2000),[])   # no key: nothing to ask
+  with mock.patch.object(os,'name','posix'):self.assertEqual(ss.sources(NONE),[])   # the phone, no key: nothing to ask
+  with mock.patch.object(os,'name','nt'):self.assertEqual((ss.sources(NONE),ss.sources(KEYS)),(['free'],['subdl','opensubtitles']))
  def test_opensubtitles_download_uses_the_link(self):
   posts=[]
   def post(url,body,headers):
    posts.append((url,json.loads(body),headers.get('Api-Key')));return json.dumps({'link':'https://dl.example/file/abc.srt','remaining':4}).encode()
   name,data=ss.fetch(lambda url,h:b'1\n00:00:01,000 --> 00:00:02,000\nHi\n',post,KEYS,{'source':'opensubtitles','id':'9'})
   self.assertEqual((name,posts[0][0].rsplit('/',1)[-1],posts[0][1],posts[0][2]),('abc.srt','download',{'file_id':9},'K2'))
+
+class NoKey(unittest.TestCase):
+ def answers(self,show='Naruto'):
+  asked=[]
+  def get(url,headers):
+   asked.append(url)
+   if '/search/tv' in url:return json.dumps({'results':[{'id':2,'name':'Naruto'}]}).encode()
+   if '/tv/' in url:return json.dumps({'name':show if '/tv/1?' in url else 'Naruto','external_ids':{'imdb_id':'tt0409591'}}).encode()
+   return json.dumps({'subtitles':[{'url':'https://subs5.strem.io/en/file/11','lang':'eng'},{'url':'https://subs5.strem.io/en/file/12','lang':'fre'},
+                                   {'url':'https://elsewhere.example/13','lang':'fre'}]}).encode()
+  return get,asked
+ def find(self,get,tmdb):
+  import source_match
+  with mock.patch.object(os,'name','nt'),mock.patch.object(source_match,'tmdb_key',return_value='k'):
+   return ss.find(get,NONE,'fr','Naruto',None,1,5,'',tmdb)
+ def test_the_episode_is_asked_by_imdb_id_and_only_that_language_and_host_come_back(self):
+  get,asked=self.answers()
+  self.assertEqual([r['id'] for r in self.find(get,1)],['https://subs5.strem.io/en/file/12'])
+  self.assertTrue(asked[-1].endswith('series/tt0409591:1:5.json'))
+ def test_a_number_that_belongs_to_another_show_is_not_believed(self):
+  get,asked=self.answers(show='Another Show')
+  self.find(get,1)
+  self.assertTrue(any('/search/tv' in url for url in asked))
+ def test_download_adds_the_ending(self):
+  self.assertEqual(ss.free_fetch(lambda url:b'x',{'id':'https://subs5.strem.io/en/file/12'}),('12.srt',b'x'))
+  with self.assertRaises(ValueError):ss.free_fetch(lambda url:b'x',{'id':'http://subs5.strem.io/a'})
 
 class Keys(unittest.TestCase):
  def test_saved_on_the_phone_only(self):

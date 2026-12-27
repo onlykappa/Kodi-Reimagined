@@ -1,4 +1,5 @@
 """Upload pacing (upload_pace.py): a Drive piece goes up in short bursts with rests, the caller sees what one request would have answered, and anything else is passed on untouched."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path

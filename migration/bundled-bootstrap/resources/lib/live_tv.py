@@ -8,6 +8,7 @@ import threading
 import time
 
 import live_playlist as lp
+from reimagined_words import t
 
 STORE = 'live_tv.json'
 CACHE = 'live_cache'
@@ -78,10 +79,10 @@ def check(url, request=default_request):
     try:
         raw = request(url)
     except Exception as error:
-        return False, 'The link did not answer (%s).' % type(error).__name__
+        return False, t('The link did not answer (%s).') % type(error).__name__
     channels = lp.parse_m3u(raw.decode('utf-8', 'replace') if isinstance(raw, (bytes, bytearray)) else str(raw))
     if not channels:
-        return False, 'The link answered, but it is not a channel list.'
+        return False, t('The link answered, but it is not a channel list.')
     return True, len(channels), len(lp.sports(channels))
 
 
@@ -92,7 +93,7 @@ def add(profile, name, url, guide='', request=default_request):
         return False, info[0]
     data = load(profile)
     items = [p for p in data.get('playlists', []) if p.get('url') != url]
-    items.append({'name': (name or '').strip() or 'My IPTV', 'url': url.strip(), 'guide': (guide or '').strip(), 'channels': info[0], 'sports': info[1]})
+    items.append({'name': (name or '').strip() or t('My IPTV'), 'url': url.strip(), 'guide': (guide or '').strip(), 'channels': info[0], 'sports': info[1]})
     data['playlists'] = items
     save(profile, data)
     return True, info
@@ -319,7 +320,7 @@ def page(profile, request=default_request, now=None, tz_offset=0, details=None, 
         return {'state': 'none', 'rows': [], 'chips': []}
     data = load(profile)
     fav, hidden, fails = set(data.get('fav', [])), set(data.get('hidden', [])), data.get('fails', {})
-    channels, guide, name, errors = [], {}, lists[0].get('name') or 'My IPTV', 0
+    channels, guide, name, errors = [], {}, lists[0].get('name') or t('My IPTV'), 0
     for pl in lists:
         try:
             got = fetch(profile, pl, request, now)
@@ -340,7 +341,7 @@ def page(profile, request=default_request, now=None, tz_offset=0, details=None, 
     hints = []
     favs = [make(c) for c in live if key_of(c) in fav]
     if favs:
-        rows.append(('Favourites', favs[:PER_ROW], len(favs), favs[:FULL]))
+        rows.append((t('Favourites'), favs[:PER_ROW], len(favs), favs[:FULL]))
     for group, members in lp.groups(live):
         # channels with a guide entry first: they show what is on now
         members = sorted(members, key=lambda c: 0 if (guide.get(c.get('id')) or {}).get('now') else 1)
@@ -348,7 +349,7 @@ def page(profile, request=default_request, now=None, tz_offset=0, details=None, 
             hints.append(lp.match_hint((guide.get(c.get('id')) or {}).get('now')))
         full = [make(c) for c in members[:FULL]]
         rows.append((group, full[:PER_ROW], len(members), full))
-    return {'state': 'ok', 'name': name, 'count': len(live), 'rows': rows[:ROWS], 'hints': [h for h in hints if h], 'chips': ['For you'] + [r[0] for r in rows[:ROWS]][:4]}
+    return {'state': 'ok', 'name': name, 'count': len(live), 'rows': rows[:ROWS], 'hints': [h for h in hints if h], 'chips': [t('For you')] + [r[0] for r in rows[:ROWS]][:4]}
 
 
 def tmdb_details(profile):
@@ -373,7 +374,7 @@ def hints_of(page_data):
 def sports_page(profile, request=default_request, now=None, tz_offset=0, network=True):
     """Library > Sports > Live channels: the sports channels of every playlist as one list."""
     now = time.time() if now is None else now
-    out, guide, name = [], {}, 'My IPTV'
+    out, guide, name = [], {}, t('My IPTV')
     data = load(profile)
     fav, hidden, fails = set(data.get('fav', [])), set(data.get('hidden', [])), data.get('fails', {})
     lists = sources(profile)

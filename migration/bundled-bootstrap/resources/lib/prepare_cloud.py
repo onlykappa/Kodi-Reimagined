@@ -12,6 +12,7 @@ import prepare_downloads as prep
 import preparation_runtime
 import diagnostics
 import resume_store
+from reimagined_words import t
 
 def _revive(q):
     """Starts the local Drive reader again if iOS closed its socket while the app slept (a test double without ensure() is left alone)."""
@@ -37,7 +38,7 @@ def native_verify_problem(q, error):
     try:read_trouble=bool((q.stream.stats() if q.stream and hasattr(q.stream,'stats') else {}).get('read_error'))
     except Exception:read_trouble=False
     if debrid_drive.network_error(error) or read_trouble:return error
-    return VerifyFailed(str(error) or 'Prepared Drive file validation failed')
+    return VerifyFailed(str(error) or t('Prepared Drive file validation failed'))
 
 
 def on_cellular(q, every=5.0):
@@ -63,12 +64,12 @@ def known_repack(job):
 def verify_problem(before, after):
     """Why the prepared file's probe is not acceptable (which check failed), or '' when it is."""
     if not after.get('ready'):
-        return 'The prepared file is not marked ready (its tracks or index are not what AirPlay needs); original retained'
+        return t('The prepared file is not marked ready (its tracks or index are not what AirPlay needs); original retained')
     was = (before.get('width'), before.get('height')); now = (after.get('width'), after.get('height'))
     if was != now:
-        return 'The prepared picture is %sx%s, the original is %sx%s; original retained' % (now + was)
+        return t('The prepared picture is %sx%s, the original is %sx%s; original retained') % (now + was)
     if before.get('hdr') != after.get('hdr'):
-        return 'HDR changed: the original is %s, the prepared video is %s; original retained' % (
+        return t('HDR changed: the original is %s, the prepared video is %s; original retained') % (
             'HDR' if before.get('hdr') else 'not HDR', 'HDR' if after.get('hdr') else 'not HDR')
     return ''
 
@@ -222,7 +223,7 @@ def _run(q, keep_going, lane, runtime, set_card, drop_card, card, candidates, sl
         except Exception as error:q.log('preparation: watch list not updated: %s'%error)
         driveupload.invalidate_library(str(prep.location(q.profile).parent));prep.request_check(q.profile)
         drop_card();q.commit()
-        q.notify('info','Ready for Kodi and AirPlay',drivelibrary.display_title(item['name']));return True
+        q.notify('info',t('Ready for Kodi and AirPlay'),drivelibrary.display_title(item['name']));return True
     try:
         q.log('preparation: %s — opening Drive file'%drivelibrary.display_title(item['name']))
         progress('Checking compatibility',None)
@@ -278,14 +279,14 @@ def _run(q, keep_going, lane, runtime, set_card, drop_card, card, candidates, sl
                 except Exception:
                     wanted=''
                 if wanted and prep.below_wanted(before,wanted):
-                    why='Not the quality you picked: %sx%s, you chose %s'%(before.get('width'),before.get('height'),wanted)
+                    why=t('Not the quality you picked: %sx%s, you chose %s')%(before.get('width'),before.get('height'),wanted)
                     debrid_drive.refuse_low_quality(q.profile,item['id'],why)
                     try:drive_prepare.bin(q.drive,item['id'])
                     except Exception as error:q.log('preparation: %s could not go to the Trash: %s'%(drivelibrary.display_title(item['name']),error))
                     job.update(status='superseded',error=why);q.state['last_scan']=0
                     driveupload.invalidate_library(str(prep.location(q.profile).parent))
                     q.log('preparation: %s — %s; moved to Google Drive\'s Trash, another version will be looked for'%(drivelibrary.display_title(item['name']),why))
-                    q.notify('problem','Not the quality you picked','%s is %sx%s, not %s. It went to Google Drive\'s Trash; another version will be looked for.'%(
+                    q.notify('problem',t('Not the quality you picked'),'%s is %sx%s, not %s. It went to Google Drive\'s Trash; another version will be looked for.'%(
                         drivelibrary.display_title(item['name']),before.get('width'),before.get('height'),wanted))
                     drop_card();q.commit();return True
                 if q.skip_compatible(slot,job,item,before):
@@ -352,14 +353,14 @@ def _run(q, keep_going, lane, runtime, set_card, drop_card, card, candidates, sl
                 # Build 192: a resumed movie shows where it got to (the mark's place in the film), not 0%, while it lines up.
                 duration=float((job.get('probe') or {}).get('duration') or 0)
                 converted=[min(80,80*resume_store.mark_seconds(checkpoint['mark'])/duration) if checkpoint and duration else 0]
-                def converted_progress(stage,n,t):
+                def converted_progress(stage,n,total):
                     if stage==4:   # r32: lining up after Kodi was closed
-                        progress('Finding where it left off',converted[0]);return
-                    doing='Making it start faster' if job.get('repack') else 'Converting'
+                        progress(t('Finding where it left off'),converted[0]);return
+                    doing=t('Making it start faster') if job.get('repack') else t('Converting')
                     if attempt['convert_start'] is None:attempt['convert_start']=q.clock()
-                    if stage in (0,2) and t:attempt['fraction']=max(attempt['fraction'],min(1.0,float(n)/t))
-                    if stage==3 or (stage in (0,2) and t and n>=t):sink.made_all=True   # ISSUE-202: the rest is the upload
-                    value=80 if stage==3 else (min(80,80*n/t) if t else converted[0])
+                    if stage in (0,2) and total:attempt['fraction']=max(attempt['fraction'],min(1.0,float(n)/total))
+                    if stage==3 or (stage in (0,2) and total and n>=total):sink.made_all=True   # ISSUE-202: the rest is the upload
+                    value=80 if stage==3 else (min(80,80*n/total) if total else converted[0])
                     converted[0]=max(converted[0],value)
                     progress(doing,converted[0])   # build 192 (owner): shorter, more fits on the page
                 try:
@@ -381,7 +382,7 @@ def _run(q, keep_going, lane, runtime, set_card, drop_card, card, candidates, sl
                 main=outputs['0']
             _revive(q)
             temp_id=main['id'];target=q.stream.url(temp_id)
-            progress('Verifying the Drive file and seek index',82)
+            progress(t('Verifying the Drive file and seek index'),82)
             try:
                 fresh=prep.metadata(q.drive,temp_id)
                 if (fresh['md5Checksum'].lower(),int(fresh['size'])) != (main['md5Checksum'].lower(),int(main['size'])):
@@ -423,7 +424,7 @@ def _run(q, keep_going, lane, runtime, set_card, drop_card, card, candidates, sl
             if not (job.get('cloud_replace') or {}).get('url'):
                 # Build 181 (owner: "upload once not twice"): the prepared file takes the original's place; no copy.
                 if not parents:raise RuntimeError('Drive did not describe the video folder')
-                progress('Putting it in place on Google Drive',95)
+                progress(t('Putting it in place on Google Drive'),95)
                 new=drive_prepare.promote(q.drive,item,main,parents[0],q.drive.folder([driveupload.TOP,'.Preparation']))
                 job['promoted']=new['id'];q.commit()
                 drive_prepare.bin(q.drive,item['id'])
@@ -445,7 +446,7 @@ def _run(q, keep_going, lane, runtime, set_card, drop_card, card, candidates, sl
         q.commit();clear_temps()
         driveupload.invalidate_library(str(prep.location(q.profile).parent));prep.request_check(q.profile)
         drop_card();q.commit()
-        q.notify('info','Ready for Kodi and AirPlay',drivelibrary.display_title(item['name']));return True
+        q.notify('info',t('Ready for Kodi and AirPlay'),drivelibrary.display_title(item['name']));return True
     except driveupload.Stop:
         if job.get('status')!='committing':job['status']='paused'
         job['retry_after']=0;return False
@@ -521,7 +522,7 @@ def _run(q, keep_going, lane, runtime, set_card, drop_card, card, candidates, sl
             import transfer_history;transfer_history.failed(q.profile,'conv',item['name'],"couldn't be made to start faster; it still plays",q.clock())
             job['error']=text;return False
         if job.get('error')!=text:
-            q.notify('problem','Video preparation paused',drivelibrary.display_title(item['name'])+': '+text[:200])
+            q.notify('problem',t('Video preparation paused'),drivelibrary.display_title(item['name'])+': '+text[:200])
             # Transfers › History: once per video and reason, like the notification (not a source changed meanwhile).
             if job.get('status')!='superseded':
                 import transfer_history;transfer_history.failed(q.profile,'conv',item['name'],prep.plain(text),q.clock())

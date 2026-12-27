@@ -1,6 +1,7 @@
 """Build 193, Phase 3 (owner: "stuff should ALWAYS be moving even if an AirPlay movie is playing, just slower … AirPlay
 must not stutter … Pause stays a real pause"): slowdown.py, its use by every worker, and the build-192 log's cause 1
 (the converter's own log lines counted as AirPlay playing and held everything)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,threading,time,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

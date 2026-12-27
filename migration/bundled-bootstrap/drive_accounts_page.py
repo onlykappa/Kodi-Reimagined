@@ -9,8 +9,10 @@ import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
+import device_words
 import drive_target
 import page_wait
+from reimagined_words import t
 
 BACK = (9, 10, 92, 110)
 ADD = 'RunPlugin(plugin://plugin.googledrive/?action=_add_account&content_type=video)'
@@ -108,13 +110,13 @@ def list_page(xbmc, xbmcgui):
             found = accounts_now()
             ids = list(found)
             current = drive_target.target_id(found)
-            spec = {'heading': 'Save downloads to', 'sub': "Finished downloads upload here, and the Library shows this account's files.", 'check': True,
+            spec = {'heading': t('Save downloads to'), 'sub': t("Finished downloads upload here, and the Library shows this account's files."), 'check': True,
                     'rows': [{'label': drive_target.name_of(found[i]), 'current': i == current} for i in ids]}
             pick = choice_sheet.choose(spec, xbmcgui=xbmcgui)
             if 0 <= pick < len(ids) and ids[pick] != current:
                 drive_target.switch(ids[pick], state_dir(), was=current)
                 self.refresh()
-                say(xbmcgui, 'Downloads now go to %s' % drive_target.name_of(found[ids[pick]]))
+                say(xbmcgui, t('Downloads now go to %s') % drive_target.name_of(found[ids[pick]]))
 
     page = Page('IOSDriveAccounts.xml', HERE, 'Default', '1080i')
     page.doModal()
@@ -124,6 +126,15 @@ def list_page(xbmc, xbmcgui):
 
 
 def account_page(xbmc, xbmcgui, account_id):
+    def browse(account, action, more, title, search=False):
+        """My Drive, Search and Exports: the app's own folder page on Windows, Kodi's stock Videos window on the phone as before."""
+        if os.name == 'nt':
+            import files_browser_rules
+            path = 'plugin://plugin.googledrive/?action=%s&content_type=video&driveid=%s%s' % (action, drive_target.drive_id(account), more)
+            xbmc.executebuiltin(files_browser_rules.command('%s \u00b7 %s' % (drive_target.name_of(account), title) if not search else drive_target.name_of(account), path, search))
+        else:
+            xbmc.executebuiltin(BROWSE % (action, drive_target.drive_id(account), more))
+
     class Page(xbmcgui.WindowXMLDialog):
         def onInit(self):
             self.refresh()
@@ -131,6 +142,11 @@ def account_page(xbmc, xbmcgui, account_id):
         def refresh(self):
             for key, value in drive_target.account_properties(accounts_now(), account_id).items():
                 self.setProperty(key, value)
+            try:                          # the place downloads go now, under "Where downloads go" (the full page, as on the Premiumize page)
+                import download_route as dr
+                self.setProperty('route', dr.LABEL.get(dr.current(state_dir(), True, dr.premiumize_signed(state_dir()), dr.pc_available()), ''))
+            except Exception:
+                self.setProperty('route', '')
 
         def onAction(self, action):
             if action.getId() in BACK:
@@ -139,6 +155,10 @@ def account_page(xbmc, xbmcgui, account_id):
         def onClick(self, control):
             found = accounts_now()
             account = found.get(account_id)
+            if control == 9614:
+                xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,download_route_page)', True)
+                self.refresh()
+                return
             if control == 9001:
                 self.close()
             elif account is None:
@@ -148,26 +168,26 @@ def account_page(xbmc, xbmcgui, account_id):
                 if was != account_id:
                     drive_target.switch(account_id, state_dir(), was=was)
                     self.refresh()
-                    say(xbmcgui, 'Downloads now go to %s' % drive_target.name_of(account))
+                    say(xbmcgui, t('Downloads now go to %s') % drive_target.name_of(account))
             elif control == 9612:
-                xbmc.executebuiltin(BROWSE % ('_list_folder', drive_target.drive_id(account), '&path=%2F'))
+                browse(account, '_list_folder', '&path=%2F', t('My Drive'))
             elif control == 9613:
-                xbmc.executebuiltin(BROWSE % ('_search', drive_target.drive_id(account), ''))
+                browse(account, '_search', '', 'Google Drive', search=True)
             elif control == 9002:
                 self.more(found, account)
 
         def more(self, found, account):
             import choice_sheet
             name = drive_target.name_of(account)
-            spec = {'heading': name, 'sub': 'Remove takes the account off this phone. Your videos in Google Drive stay where they are.',
-                    'rows': [{'label': 'Remove account', 'detail': 'Signs this phone out of %s.' % name, 'tint': 'FFFF453A', 'glyph': 'trash.png'},
-                             {'label': 'Exports', 'detail': 'The add-on\'s export folders.', 'tint': 'FF636366', 'glyph': 'folder.png'}],
-                    'button': 'Cancel'}
+            spec = {'heading': name, 'sub': t('Remove takes the account off %s. Your videos in Google Drive stay where they are.') % device_words.this_device('phone'),
+                    'rows': [{'label': t('Remove account'), 'detail': t('Signs %s out of %s.') % (device_words.this_device('phone'), name), 'tint': 'FFFF453A', 'glyph': 'trash.png'},
+                             {'label': t('Exports'), 'detail': t('The add-on\'s export folders.'), 'tint': 'FF636366', 'glyph': 'folder.png'}],
+                    'button': t('Cancel')}
             pick = choice_sheet.choose(spec, xbmcgui=xbmcgui)
             if pick == 0:
                 self.remove(found, name)
             elif pick == 1:
-                xbmc.executebuiltin(BROWSE % ('_list_exports', drive_target.drive_id(account), ''))
+                browse(account, '_list_exports', '', t('Exports'))
 
         def remove(self, found, name):
             try:
@@ -177,10 +197,10 @@ def account_page(xbmc, xbmcgui, account_id):
                 moved = drive_target.after_removal(left, account_id)
             except Exception as error:
                 xbmc.log('Kodi iOS Drive accounts: removing an account failed (%s)' % type(error).__name__, xbmc.LOGWARNING)
-                say(xbmcgui, "Couldn't remove the account. Try again.")
+                say(xbmcgui, t("Couldn't remove the account. Try again."))
                 return
-            xbmc.log('Kodi iOS Drive accounts: an account was removed from this phone', xbmc.LOGINFO)
-            say(xbmcgui, 'Removed. Downloads now go to %s' % moved if moved else 'Removed from this phone')
+            xbmc.log('Kodi iOS Drive accounts: an account was removed from this device', xbmc.LOGINFO)
+            say(xbmcgui, t('Removed. Downloads now go to %s') % moved if moved else t('Removed from ') + device_words.this_device('phone'))
             self.close()
 
     page = Page('IOSDriveAccount.xml', HERE, 'Default', '1080i')

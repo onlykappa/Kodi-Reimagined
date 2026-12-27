@@ -12,6 +12,7 @@ import re
 import time
 
 import source_match
+from reimagined_words import t
 
 # Clear mismatches only. For shows, only another show: when several episodes are chosen, each one's search follows
 # the last, so a season or episode mismatch may just be the previous episode's torrent.
@@ -44,13 +45,13 @@ class Guard(object):
     def tick(self, torrents, found):
         """torrents: Elementum's list ([{'id','name',...}]); found: identity() result. Returns the ids stopped."""
         now = self.clock()
-        ids = set(str(t.get('id', '')) for t in torrents)
+        ids = set(str(x.get('id', '')) for x in torrents)
         if self.baseline is None:
             self.baseline = ids
             return []
         stopped = []
-        for t in torrents:
-            tid = str(t.get('id', ''))
+        for torrent in torrents:
+            tid = str(torrent.get('id', ''))
             if not tid or tid in self.baseline or tid in self.done:
                 continue
             if tid not in self.first:
@@ -64,7 +65,7 @@ class Guard(object):
             if tid not in self.search:
                 continue                # not started from a recent search: nothing to compare it with
             exp, published = self.search[tid]
-            name = (t.get('name') or '').strip()
+            name = (torrent.get('name') or '').strip()
             if not name or HASH.match(name):
                 continue                # metadata not there yet
             ok, reason = source_match.check(name, exp)
@@ -76,8 +77,8 @@ class Guard(object):
             except Exception:
                 pass
             wanted = exp.get('titles', [''])[0] + (' (%s)' % exp['year'] if exp.get('year') else '')
-            self.notify('Wrong video stopped', '%s is not %s (%s). The download was stopped and removed; '
-                        'choose another version.' % (name, wanted, reason))
+            self.notify(t('Wrong video stopped'), t('%s is not %s (%s). The download was stopped and removed; '
+                        'choose another version.') % (name, wanted, reason))
             stopped.append(tid)
         for tid in list(self.first):
             if tid not in ids:

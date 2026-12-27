@@ -10,6 +10,8 @@ Kodi's own library rows (not downloads) get no Remove.
 
 plugin://plugin.video.kodi.ios.watch/?action=library_remove&kind=tv|movie&name=N[&drive=ID][&file=PATH][&show=T&year=Y&any=1]
 """
+try:from ios_words import t as _w
+except ImportError:_w=lambda english:english   # loaded by itself (a test): English
 import os,re,urllib.parse
 ME='plugin://plugin.video.kodi.ios.watch/'
 STOP=('Movies','TV Shows','Kodi Downloads','Elementum Downloads','Documents')
@@ -46,7 +48,7 @@ def target(path,label,info):
 def menu_entry(path,label,info):
     """('Remove', RunPlugin(...)) for addContextMenuItems, or None."""
     t=target(path,label,info)
-    return ('Remove','RunPlugin(%s?%s)'%(ME,urllib.parse.urlencode(dict(action='library_remove',**t)))) if t else None
+    return (_w('Remove'),'RunPlugin(%s?%s)'%(ME,urllib.parse.urlencode(dict(action='library_remove',**t)))) if t else None
 
 
 def local_files(params,completed,parse):
@@ -116,13 +118,14 @@ def run(params):
     from ios_library import STATE,boot_path
     boot_path(xbmcvfs)
     import drivelibrary as lib
-    name=params.get('name') or 'this download'
+    import device_words
+    name=params.get('name') or _w('this download')
     where=[]
-    if params.get('drive'):where.append('Google Drive (it stays in Drive’s Trash for 30 days)')
-    if params.get('file') or params.get('show'):where.append('this iPhone')
+    if params.get('drive'):where.append(_w('Google Drive (it stays in Drive’s Trash for 30 days)'))
+    if params.get('file') or params.get('show'):where.append(device_words.this_device())
     if not where:return
-    if not xbmcgui.Dialog().yesno('Remove “%s”?'%name,'Its files are deleted from %s. This cannot be undone here.'%' and '.join(where),
-                                  nolabel='Cancel',yeslabel='Remove'):
+    if not __import__('card_dialog').get().yesno(_w('Remove “%s”?')%name,_w('Its files are deleted from %s. This cannot be undone here.')%_w(' and ').join(where),
+                                  nolabel=_w('Cancel'),yeslabel=_w('Remove')):
         return
     problems=[];files=[]
     if params.get('file') or params.get('show'):
@@ -131,7 +134,7 @@ def run(params):
             files=local_files(params,completed_files(params.get('kind','tv')),lib.parse)
             delete_files(files)
         except Exception as error:
-            problems.append('iPhone');xbmc.log('Kodi iOS Remove: phone files failed: '+type(error).__name__,xbmc.LOGWARNING)
+            problems.append('this PC' if os.name=='nt' else 'iPhone');xbmc.log('Kodi iOS Remove: phone files failed: '+type(error).__name__,xbmc.LOGWARNING)
     state=xbmcvfs.translatePath(STATE)
     if params.get('drive'):
         try:
@@ -160,7 +163,7 @@ def run(params):
     except Exception:
         pass
     if problems:
-        xbmcgui.Dialog().ok('Could not remove everything','“%s” could not be removed from %s. Try again in a moment.'%(name,' and '.join(problems)))
+        __import__('card_dialog').get().ok(_w('Could not remove everything'),_w('“%s” could not be removed from %s. Try again in a moment.')%(name,_w(' and ').join(problems)))
     else:
-        xbmcgui.Dialog().notification('Removed',name,xbmcgui.NOTIFICATION_INFO,2500)
+        xbmcgui.Dialog().notification(_w('Removed'),name,xbmcgui.NOTIFICATION_INFO,2500)
     xbmc.executebuiltin('Container.Refresh')

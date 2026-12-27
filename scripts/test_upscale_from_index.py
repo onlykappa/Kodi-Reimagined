@@ -1,5 +1,6 @@
 """ISSUE-288 (owner, build 442: AI Upscale did not show Naruto season 2): the AI Upscale page and its copy planner list
 every 480p/720p/1080p video library_index has, not only the ones the preparation queue finished."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path

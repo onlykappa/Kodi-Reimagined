@@ -4,6 +4,7 @@ box's heading and text, parses them and sets Window(home) properties IOSTorrent.
 stays open (closing it could cancel the stream); Cancel on the card is the box's own Cancel. Free of Kodi apart from the callables passed in, so it is tested here.
 """
 import re
+from reimagined_words import t
 
 HEADING = 'elementum'
 PREFIX = 'IOSTorrent.'
@@ -50,20 +51,20 @@ def props(info, waited):
     quality = QUALITY.search(info['name'] or '')
     slow = not moving and waited >= SLOW_AFTER
     out = {key: '' for key in KEYS}
-    out.update({'Active': '1', 'Kicker': kicker(info['name']), 'Title': 'Taking longer than usual' if slow else 'Starting your stream',
-                'Line.1.Text': 'Found a version', 'Line.1.Count': (quality.group(1).upper() if quality.group(1).lower() == '4k' else quality.group(1).lower()) if quality else '', 'Line.1.State': 'ok'})
+    out.update({'Active': '1', 'Kicker': kicker(info['name']), 'Title': t('Taking longer than usual') if slow else t('Starting your stream'),
+                'Line.1.Text': t('Found a version'), 'Line.1.Count': (quality.group(1).upper() if quality.group(1).lower() == '4k' else quality.group(1).lower()) if quality else '', 'Line.1.State': 'ok'})
     if moving or (info['seeds'] and info['seeds'][0] > 0):   # S:a/b are the seeds Elementum is connected to; P:a/b are peers it knows (8 of 10 known, none connected in the photo)
-        out.update({'Line.2.Text': 'Connected to peers', 'Line.2.Count': '%d of %d' % peers if peers else '', 'Line.2.State': 'ok'})
+        out.update({'Line.2.Text': t('Connected to peers'), 'Line.2.Count': t('%d of %d') % peers if peers else '', 'Line.2.State': 'ok'})
     elif slow:
         seeds = info['seeds']
         none = bool(seeds) and seeds[0] == 0   # the engine knows N swarm members and none of them answers
-        out.update({'Line.2.Text': 'No peers answering' if none else 'Looking for peers', 'Line.2.Count': '%d of %d' % seeds if seeds else '', 'Line.2.State': 'wait', 'Hint': NO_PEERS_HINT if none else HINT})
+        out.update({'Line.2.Text': t('No peers answering') if none else t('Looking for peers'), 'Line.2.Count': t('%d of %d') % seeds if seeds else '', 'Line.2.State': 'wait', 'Hint': t(NO_PEERS_HINT if none else HINT)})
     else:
-        out.update({'Line.2.Text': 'Connecting to peers', 'Line.2.Count': '%d of %d' % peers if peers else '', 'Line.2.State': 'wait'})
+        out.update({'Line.2.Text': t('Connecting to peers'), 'Line.2.Count': t('%d of %d') % peers if peers else '', 'Line.2.State': 'wait'})
     if moving and (pct or 0) > 0 and info['speed'] <= 0 and peers and peers[0] == 0:   # the buffer started and the peers left (owner log de77f70f: 52 % then nothing)
-        out.update({'Line.2.Text': 'Peers went quiet', 'Line.2.Count': '%d known' % peers[1], 'Line.2.State': 'wait'})
+        out.update({'Line.2.Text': t('Peers went quiet'), 'Line.2.Count': t('%d known') % peers[1], 'Line.2.State': 'wait'})
     if not slow:
-        out.update({'Line.3.Text': 'Filling the buffer', 'Line.3.Count': '%d%%' % int(pct) if pct else '', 'Line.3.State': 'wait' if moving else 'none'})
+        out.update({'Line.3.Text': t('Filling the buffer'), 'Line.3.Count': '%d%%' % int(pct) if pct else '', 'Line.3.State': 'wait' if moving else 'none'})
     out['Pct'] = str(int(pct or 0))
     return out
 

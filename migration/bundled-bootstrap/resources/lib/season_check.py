@@ -1,5 +1,6 @@
 """Live, exact season-quality coverage. A scan of one episode checks every offered quality."""
 import threading
+from reimagined_words import t
 
 QUALITIES = ('4k', '1080p', '720p')
 LABELS = {'4k': '4K', '1080p': '1080p', '720p': '720p'}
@@ -41,9 +42,9 @@ def properties(model):
     for n, row in enumerate(model['qualities'], 1):
         prefix = 'check.quality.%d.' % n
         props.update({prefix + k: str(row[k]) for k in ('key', 'label', 'found', 'total', 'checked', 'pending', 'unknown', 'state')})
-        props[prefix + 'text'] = '%d of %d episodes found' % (row['found'], row['total'])
+        props[prefix + 'text'] = t('%d of %d episodes found') % (row['found'], row['total'])
         props['check.q.%d' % n] = '%s · %s%s' % (row['label'], props[prefix + 'text'],
-                                                ' · checking' if row['state'] == 'checking' else '')
+                                                t(' · checking') if row['state'] == 'checking' else '')
     props.update(chips(model))
     return props
 
@@ -61,19 +62,19 @@ def chips(model):
     for n in range(1, CHIPS + 1):
         r = found[n - 1] if n <= len(found) else None
         whole = bool(r) and r['found'] >= r['total']
-        out['check.chip.%d.text' % n] = '' if not r else '%s · %s' % (r['label'], 'all %d' % r['total'] if whole else '%d of %d' % (r['found'], r['total']))
+        out['check.chip.%d.text' % n] = '' if not r else '%s · %s' % (r['label'], t('all %d') % r['total'] if whole else t('%d of %d') % (r['found'], r['total']))
         out['check.chip.%d.whole' % n] = 'true' if whole else ''
         out['check.chip.%d.part' % n] = 'true' if r and not whole else ''
     pending = model['pending'] > 0
     missing = [r['label'] for r in rows if r['found'] < r['total']]
     none = [r['label'] for r in rows if r['found'] == 0]
-    out['check.found'] = 'Found so far:' if found else ''
-    out['check.intro'] = '' if found else ('Looking through the sources for whole-season and single-episode versions. '
-                                           'This takes about half a minute.')
+    out['check.found'] = t('Found so far:') if found else ''
+    out['check.intro'] = '' if found else (t('Looking through the sources for whole-season and single-episode versions. '
+                                           'This takes about half a minute.'))
     if pending:
-        out['check.looking'] = 'Still looking \u00b7 %s' % ', '.join(missing) if missing else 'Still looking'
+        out['check.looking'] = t('Still looking \u00b7 %s') % ', '.join(missing) if missing else t('Still looking')
     elif none:
-        out['check.looking'] = 'None found \u00b7 %s' % ', '.join(none)
+        out['check.looking'] = t('None found \u00b7 %s') % ', '.join(none)
     else:
         out['check.looking'] = ''
     out['check.busy'] = 'true' if pending else ''

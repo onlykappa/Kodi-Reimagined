@@ -30,7 +30,8 @@ def _log(message, level=None):
 def _approved_url(url, domain, allow_feed_redirect=False):
     try:
         p = urlparse(url)
-        host = (p.hostname or '').lower().removeprefix('www.')
+        host = (p.hostname or '').lower()
+        host = host[4:] if host.startswith('www.') else host
         if host != domain or p.scheme not in ('https', 'http') or p.username or p.password or p.port not in (None, 80, 443):
             return False
         if allow_feed_redirect and (p.path.rstrip('/') != _RSS_PATH or p.query):

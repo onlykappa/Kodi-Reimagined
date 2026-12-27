@@ -7,7 +7,7 @@ this add-on. Without a page this is the recovery script, as the add-on's script 
 """
 import os,runpy,sys
 HERE=os.path.dirname(os.path.abspath(__file__))
-PAGES=('stop_cut','onboarding','source_watch','drive_accounts_page','addon_changelog','addon_search','addon_zip','notify_test','setup_open','setup_banner_action','open_url','drive_attention','debrid_signin_page','torbox_signin_page','live','live_edit','playlist_page','tabs_sync','debrid_choose_page','export_logs','notifications','cast','airplay_settings','speed','accounts_page','profiles_page','favourites_page','item_state','how_it_works_page','providers_page','favourites_manager','favourites_import_page','anticipated_bell','settings_search','addon_updates','navigation_menu','check_updates','download','season_menu','library_scan','prepare_check','library_status','tool_pages','refresh_rows','customise_counts','customise_rows','sports','sports_live','sports_jet_run','next_episode','tracks','resume_uploads','section_page','settings_category','subtitle_test','addon_settings','skin_settings_page','upscale_test','upscale_settings','library_manager','library_repair_page','picture_page','copy_problems','quality_choice','sports_upcoming','sports_leagues','sports_edit','sports_game','sports_league','peer_details','recover')
+PAGES=('stop_cut','files_browser','reimagined_values','onboarding','source_watch','drive_accounts_page','addon_changelog','addon_search','addon_zip','notify_test','setup_open','setup_home','setup_banner_action','open_url','drive_attention','debrid_signin_page','torbox_signin_page','more_signin_page','premiumize_cloud_page','simkl_signin_page','simkl_page','trakt_page','watch_history_page','download_route_page','live','live_edit','playlist_page','tabs_sync','debrid_choose_page','export_logs','notifications','cast','airplay_settings','speed','accounts_page','profiles_page','favourites_page','item_state','how_it_works_page','providers_page','favourites_manager','favourites_import_page','anticipated_bell','settings_search','addon_updates','navigation_menu','check_updates','download','season_menu','library_scan','prepare_check','library_status','tool_pages','refresh_rows','customise_counts','customise_rows','sports','sports_live','sports_jet_run','next_episode','tracks','resume_uploads','section_page','settings_category','subtitle_test','addon_settings','skin_settings_page','upscale_test','upscale_settings','library_manager','library_repair_page','picture_page','copy_problems','quality_choice','sports_upcoming','sports_leagues','sports_edit','sports_game','sports_league','peer_details','p2p_page','recover')
 
 def target(argv):
  """(script path, its argv) for RunScript's arguments."""
@@ -23,7 +23,7 @@ if __name__=='__main__':
  import diagnostics
  diagnostics.attach(HERE,xbmcvfs.translatePath('special://profile/'))
  write=lambda message:xbmc.log(message,xbmc.LOGINFO)
- page=os.path.basename(path).removesuffix('.py');begun=time.monotonic()
+ page=os.path.basename(path);page=page[:-3] if page.endswith('.py') else page;begun=time.monotonic()   # not str.removesuffix: Kodi on Windows runs Python 3.8
  diagnostics.event(write,'ui','open',page=page)
  if page.startswith('sports') and page not in ('sports_jet_run','sports_remind'):   # a Sports page was opened: source prefetch may run for a few hours (sports_sources_prefetch)
   try:
@@ -38,7 +38,17 @@ if __name__=='__main__':
    if began_at and time.time()-float(began_at)<6:twice=True
    else:home.setProperty(mark,str(time.time()))
   except Exception:pass
- if twice:write('Kodi iOS page: %s is already opening, extra tap ignored'%page)
+ guard=None
+ if os.name=='nt':   # Windows: one tap opens one page, for every page with a window (page_guard.py); the phone keeps its own way
+  try:
+   import page_guard,xbmcgui;guard=page_guard.start(xbmc,xbmcgui,page,sys.argv[1:])
+   if guard is False:twice=True
+  except Exception as error:   # page_guard.py itself did not load: the page opens without the tap guard, but never past the app lock
+   guard=None;write('Kodi iOS page: tap guard not used (%s)'%type(error).__name__)
+   try:twice=bool(xbmc.getCondVisibility('System.HasLocks') and not xbmc.getCondVisibility('System.IsMaster'))
+   except Exception:twice=True
+ if twice:
+  if guard is not False:write('Kodi iOS page: %s not opened again (already opening) or locked'%page)   # page_guard has logged its own reason
  else:
   counted=page.startswith('sports') and page not in ('sports_jet_run','sports_remind')   # a Sports page: source searching runs only while one is open (sports_presence)
   if counted:
@@ -52,6 +62,7 @@ if __name__=='__main__':
    diagnostics.log_exception(xbmc,'ui',error,page=page);raise
   finally:
    diagnostics.event(write,'ui','close',page=page,elapsed_s=round(time.monotonic()-begun,3))
+   if guard:guard.end()
    if counted:
     try:import sports_presence,xbmcgui;sports_presence.leave(xbmcgui.Window(10000),time.time())
     except Exception:pass

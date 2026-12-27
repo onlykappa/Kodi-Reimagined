@@ -4,6 +4,7 @@ Draws IOSLibraryFiles.xml: back, large title, a TV Shows / Movies switch, the st
 pooled row per show (or movie): poster, title, one grey line, up to three state chips and a chevron. library_manager.py
 fills it from library_files.py. Kodi skin XML, portrait units (2.687 per pt); existing tokens and helpers only.
 """
+from reimagined_words import t
 WINDOW = 'IOSLibraryFiles.xml'
 BACK, TAB_SHOWS, TAB_MOVIES, SEARCH, SORT, VIEW = 9001, 9101, 9102, 9103, 9104, 9105
 STORE_BAR = 9120
@@ -110,7 +111,7 @@ def page(p):
     import status_ui as u
     W, S, w = p.WIDTH, p.SIDE, p.WIDTH - 2 * p.SIDE
     P = u.P
-    body = p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', [('true', 'Close')])
+    body = p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', [('true', t('Close'))])
     body += u.text(p, S, 150, w - 160, 110, P('title'), 'p_large')
     # Owner (L7 review): "i like the list version … make it so i can change the view at anytime". On the Movies side a
     # button beside the title switches list / grid (the glyph shows the view it switches to); the choice is kept.
@@ -120,8 +121,8 @@ def page(p):
     body += p.nav_button(VIEW + 1, W - S - 108, 152, 'list.png', [('true', 'noop')],
                          visible='String.IsEqual(Window().Property(view),grid)')
     # Board A: the switch.
-    switch = (u.card(p, 0, 0, w, 96, u.SURF2) + _tab(p, u, TAB_SHOWS, 6, w // 2 - 12, 'TV Shows', 'tv') +
-              _tab(p, u, TAB_MOVIES, w // 2 + 6, w // 2 - 12, 'Movies', 'movie'))
+    switch = (u.card(p, 0, 0, w, 96, u.SURF2) + _tab(p, u, TAB_SHOWS, 6, w // 2 - 12, t('TV Shows'), 'tv') +
+              _tab(p, u, TAB_MOVIES, w // 2 + 6, w // 2 - 12, t('Movies'), 'movie'))
     body += '<control type="group"><left>%d</left><top>%d</top>%s</control>' % (S, 300, switch)
     # The storage card: the line, one bar (library of quota, or shows/movies/AI split by the script), the legend.
     store = (u.card(p, S, 0, w, STORE_H) + u.tap(p, STORE, S, 0, w, STORE_H) + u.text(p, S + 38, 34, w - 76, 56, P('store.line'), 'p_body') +
@@ -135,7 +136,7 @@ def page(p):
     # Search (a tap opens the keyboard) and sort (Recent / Name / Size).
     search = (u.card(p, S, 0, w - 330, 118, u.SURF2) + u.glyph(p, S + 40, 41, 36, 'magnifying-glass.png', p.GREY) +
               u.group(p, 118, u.text(p, S + 100, 0, w - 460, 118, P('search'), 'p_sub'), u.has('search')) +
-              u.group(p, 118, u.text(p, S + 100, 0, w - 460, 118, 'Search downloads', 'p_sub', p.GREY), u.neg(u.has('search'))) +
+              u.group(p, 118, u.text(p, S + 100, 0, w - 460, 118, t('Search downloads'), 'p_sub', p.GREY), u.neg(u.has('search'))) +
               u.tap(p, SEARCH, S, 0, w - 330, 118) +
               u.link(p, SORT, S + w - 300, 0, 250, 118, P('sort.label')) +
               p.image(S + w - 40, 41, 36, 36, p.ICONS + 'chevron-down.png', p.ACCENT))   # the font has no \u25be

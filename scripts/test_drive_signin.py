@@ -3,6 +3,7 @@ The log: the Google token endpoint's refresh answered 400 from Kodi's start (Goo
 threads asked again every 5-10 s until the server answered 429. Now a refused sign-in is never asked again until
 the owner signs in (a new refresh token), a busy answer holds every refresh for HOLD_S, the message says to sign in
 again, and diagnostic lines read as sentences."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import concurrent.futures,sys,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

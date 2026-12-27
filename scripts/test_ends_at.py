@@ -1,5 +1,6 @@
 """The controls' "Ends at" (owner, 2026-11-24): tap the time left to see when the video ends; it must follow seeking, pausing, skipping 10 s and a speed change, live. Kodi's own
 Player.FinishTime covers everything but a drag in progress; ends_at.py covers the drag. The service's loop is run here on a virtual clock."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import datetime, sys, unittest
 from pathlib import Path
 sys.dont_write_bytecode = True

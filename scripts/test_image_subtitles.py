@@ -1,6 +1,7 @@
 """Owner (build 160): "Interstellar isnt being transferred ... It needs to be ready for airplay". KodiAirPlay r15 keeps
 Blu-ray picture subtitles (PGS) in .sup files beside the prepared MP4; the queue saves them next to the video on Google
 Drive (before the video is replaced) and gives videos kept only for that one new try."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

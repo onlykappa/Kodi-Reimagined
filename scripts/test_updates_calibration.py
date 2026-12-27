@@ -1,3 +1,4 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,json,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -157,7 +158,7 @@ class AlreadyDownloaded(unittest.TestCase):
  """Owner (build 152): check for duplicates before downloading."""
  def test_wording_and_marks(self):
   dl=load('elementum_download')
-  self.assertEqual(dl.where({'source':'local','path':'x'}),'on this iPhone');self.assertEqual(dl.where({'source':'drive'}),'on Google Drive')
+  self.assertEqual(dl.where({'source':'local','path':'x'}),'on this PC' if __import__('os').name=='nt' else 'on this iPhone');self.assertEqual(dl.where({'source':'drive'}),'on Google Drive')
   self.assertEqual(dl.mark_owned(['1. Pilot','2. Two'],[True,False]),['1. Pilot  ·  Downloaded','2. Two'])
   self.assertIsNone(dl.season_question('1',0,10))
   self.assertIn('All 10 episodes',dl.season_question('1',10,10)[1]);self.assertIn('3 of 10',dl.season_question('1',3,10)[1])
@@ -167,6 +168,24 @@ class AlreadyDownloaded(unittest.TestCase):
   # every check happens before Elementum is asked: the first start() call comes after the movie/episode checks
   self.assertLess(source.index("check('movie')"),source.index("start(kind,episode)"))   # d058ca2: seasons go through season_sources
   self.assertIn('return None',source.split('def owned_copy',1)[1].split('\ndef ',1)[0])   # a failed check never blocks
+
+class EmptyEngineLibrary(unittest.TestCase):
+ def test_the_engine_syncs_its_library_only_while_there_is_something_in_it(self):
+  """PC 2026-12-26: five minutes after each start the engine asked Kodi to scan though its library was empty, and Kodi reloaded every Home row."""
+  with tempfile.TemporaryDirectory() as t:
+   library,marker=Path(t)/'elementum_library',Path(t)/'marker'
+   (library/'Movies').mkdir(parents=True)
+   s={'library_sync_enabled':'true'};run=lambda:bootstrap.elementum_idle_library(library,marker,s.get,s.__setitem__)
+   self.assertTrue(run());self.assertEqual(s['library_sync_enabled'],'false')
+   self.assertFalse(run())
+   (library/'Shows'/'A').mkdir(parents=True);(library/'Shows'/'A'/'e1.strm').write_text('x')
+   self.assertTrue(run());self.assertEqual(s['library_sync_enabled'],'true')
+   self.assertFalse(marker.exists())
+ def test_a_person_who_turned_syncing_off_keeps_it_off(self):
+  with tempfile.TemporaryDirectory() as t:
+   library=Path(t)/'lib';library.mkdir();(library/'a.strm').write_text('x')
+   s={'library_sync_enabled':'false'}
+   self.assertFalse(bootstrap.elementum_idle_library(library,Path(t)/'marker',s.get,s.__setitem__));self.assertEqual(s['library_sync_enabled'],'false')
 
 class DownloadFolders(unittest.TestCase):
  def test_movies_and_shows_folders_for_elementum_and_umbrella_unless_owner_chose(self):

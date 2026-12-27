@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 
 import provider_fallback
 import source_contract
+import torrent_gate
 
 PROVIDER = 'local'
 DOMAINS = ('https://1337x.to',)
@@ -100,9 +101,18 @@ def default_fetch(url, timeout):
 
 
 def search(request, fetch=default_fetch, cancel=None, timeout=TOTAL_SECONDS, clock=time.monotonic, domains=DOMAINS):
-    """Returns (outcome, candidates). Candidates are normalized and identity-verified; magnets stay in-memory only."""
+    """Returns (outcome, candidates). Candidates are normalized and identity-verified; magnets stay in-memory only.
+    Behind the torrent gate (torrent_gate.py): closed, or lost on the way, is `offline` with nothing asked."""
     if not provider_fallback.eligible(request):
         return source_contract.UNSUPPORTED, []
+    with torrent_gate.search(fetch) as gate:
+        if not gate.ok():
+            return source_contract.OFFLINE, []
+        outcome, candidates = _search(request, gate, gate.guard(fetch), cancel, timeout, clock, domains)
+        return (outcome, candidates) if gate.ok() else (source_contract.OFFLINE, [])
+
+
+def _search(request, gate, fetch, cancel, timeout, clock, domains):
     deadline = clock() + max(0, float(timeout))
     last = source_contract.OFFLINE
     for base in domains:
@@ -130,7 +140,13 @@ def search(request, fetch=default_fetch, cancel=None, timeout=TOTAL_SECONDS, clo
         pool = ThreadPoolExecutor(max_workers=MAX_WORKERS)
         try:
             jobs = {pool.submit(fetch, r['detail'], max(.5, min(FETCH_SECONDS, deadline - clock()))): r for r in rows}
-            done, pending = wait(jobs, timeout=max(0, deadline - clock()))
+            done, pending = set(), set(jobs)
+            while pending and gate.ok():
+                step = min(.5, max(0, deadline - clock()))
+                finished, pending = wait(pending, timeout=step)
+                done |= finished
+                if step <= 0:
+                    break
             for job in pending:
                 job.cancel()
             for job in done:
@@ -142,7 +158,10 @@ def search(request, fetch=default_fetch, cancel=None, timeout=TOTAL_SECONDS, clo
                 if detail:
                     found.append(dict(row, **detail, resolver=None))
         finally:
-            pool.shutdown(wait=False, cancel_futures=True)
+            try:
+                pool.shutdown(wait=False, cancel_futures=True)
+            except TypeError:   # Python 3.8 (Kodi on Windows) has no cancel_futures
+                pool.shutdown(wait=False)
         if cancel and cancel():
             return source_contract.CANCELED, []
         candidates = provider_fallback.verified([{'name': r['name'], 'torrent_hash': r['torrent_hash'], 'magnet': r['magnet'], 'size': r['size'], 'seeders': r['seeders']} for r in found], request, PROVIDER)

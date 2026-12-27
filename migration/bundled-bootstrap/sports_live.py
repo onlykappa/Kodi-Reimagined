@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import sports_live_page as lp  # noqa: E402
 import sports_model as sm  # noqa: E402
+from reimagined_words import t
 
 BACK_KEYS = (9, 10, 92, 110)
 EVERY = 30   # seconds between automatic refreshes while the page is open (a fresh score batch, about every 8 s, refreshes it sooner)
@@ -34,8 +35,8 @@ def also_text(names):
     if not names:
         return ''
     if len(names) <= 2:
-        return 'Also on ' + ', '.join(names)
-    return 'Also on %d add-ons' % len(names)
+        return t('Also on ') + ', '.join(names)
+    return t('Also on %d add-ons') % len(names)
 
 
 LEAGUE_ORDER = ('NFL', 'NBA', 'NHL', 'MLB', 'WNBA', 'NCAAF', 'NCAAB', 'MLS', 'EPL', 'UCL', 'LIGA', 'BUN', 'SERA', 'LIG1')   # the big leagues first, the rest after
@@ -68,6 +69,13 @@ def league_title(game):
 def grouped(games):
     """The games with each league's games together, the leagues in the order their first game appears (the provider lists the games closest to the end first, DEC-055,
     so the league with the nearest finish leads, as in the owner-approved mockup of 2026-12-08); the order inside a league is kept."""
+    if os.name == 'nt':
+        # Desktop: the cursor sits on a row, so the order must not change as clocks run or sources arrive. Leagues by their earliest start, games by start then id.
+        first = {}
+        for game in games:
+            league = game.get('league')
+            first[league] = min(first.get(league, game.get('start') or 0), game.get('start') or 0)
+        return sorted(games, key=lambda game: (first[game.get('league')], str(game.get('league')), game.get('start') or 0, str(game.get('id'))))
     order = {}
     for game in games:
         order.setdefault(game.get('league'), len(order))
@@ -76,12 +84,27 @@ def grouped(games):
 
 def _empty_game(g):
     props = {}
-    for k in ('id', 'clock', 'et', 'el', 'pos', 'pg', 'wide', 'gn', 'gc', 'half'):
+    for k in ('id', 'clock', 'et', 'el', 'pos', 'pg', 'wide', 'gn', 'gc', 'half', 'src', 'srcok'):
         props['g.%d.%s' % (g, k)] = ''
     for t in 'ah':
-        for k in ('name', 'short', 'crest', 'rec', 'score'):
+        for k in ('name', 'short', 'crest', 'rec', 'score', 'code'):
             props['g.%d.%s.%s' % (g, t, k)] = ''
     return props
+
+
+def _badge(team):
+    """The letters of the round badge a team shows when its logo is missing or not yet loaded (owner, 2026-12-17: never an empty box or ring)."""
+    code = str(team.get('code') or '').strip()
+    if code and code != '???':
+        return code[:4].upper()
+    words = [w for w in str(team.get('short') or team.get('name') or '').replace('-', ' ').split() if w]
+    return (''.join(w[0] for w in words[:3]) or '?').upper()
+
+
+def sources_text(game):
+    """(text, found) for the right of a Live Now row: "3 sources" in green, or "No sources yet"."""
+    count = len(game.get('sources') or [])
+    return (t('%d source' if count == 1 else '%d sources') % count, True) if count else (t('No sources yet'), False)
 
 
 def game_props(g, game, first=False):
@@ -92,7 +115,7 @@ def game_props(g, game, first=False):
     props['g.%d.id' % g] = game.get('id') or ''
     for t, team in (('a', away), ('h', home)):
         props.update({'g.%d.%s.name' % (g, t): team.get('name') or '', 'g.%d.%s.crest' % (g, t): team.get('crest') or '',
-                      'g.%d.%s.short' % (g, t): team_label(team), 'g.%d.%s.rec' % (g, t): str(team.get('record') or ''),
+                      'g.%d.%s.short' % (g, t): team_label(team), 'g.%d.%s.code' % (g, t): _badge(team), 'g.%d.%s.rec' % (g, t): str(team.get('record') or ''),
                       'g.%d.%s.score' % (g, t): '' if team.get('score') is None or not home.get('name') else str(team.get('score'))})
     if not home.get('name'):   # a race weekend, a tournament: one title, no two teams (Formula 1, golf): the row draws the title and the session
         props['g.%d.et' % g] = game.get('title') or away.get('name') or ''
@@ -101,6 +124,8 @@ def game_props(g, game, first=False):
             props['g.%d.el' % g] = sports_rows.league_url(game)   # the league's logo takes the crests' place (with_crests turns it into the file)
         except Exception:
             pass
+    props['g.%d.src' % g], found = sources_text(game)
+    props['g.%d.srcok' % g] = 'true' if found else ''
     scores = [away.get('score'), home.get('score')]
     props['g.%d.half' % g] = 'true' if str(props['g.%d.clock' % g]).lower() in ('halftime', 'half') else ''   # the tag says HALFTIME, in grey, in place of LIVE
     left = game.get('left')
@@ -152,7 +177,7 @@ def _chips(codes, chosen):
 
 def sub_text(count, updated):
     """'4 games on now · updated just now' (the board: the second half in lower case)."""
-    return '%s on now · %s' % (sm.count_text(count, 'game'), updated[0].lower() + updated[1:])
+    return t('%s on now · %s') % (sm.count_text(count, 'game'), updated[0].lower() + updated[1:])
 
 
 def props_for(games, chosen, upcoming, now, offset, updated):
@@ -165,15 +190,15 @@ def props_for(games, chosen, upcoming, now, offset, updated):
     props = {'state': 'ok', 'none.title': '', 'none.text': '', 'none.button': '', 'more': ''}
     if not games:
         props['state'] = 'none'
-        props['sub'] = 'Nothing on right now · ' + sm.updated_text(updated, now, offset)[0].lower() + sm.updated_text(updated, now, offset)[1:]
+        props['sub'] = t('Nothing on right now · ') + sm.updated_text(updated, now, offset)[0].lower() + sm.updated_text(updated, now, offset)[1:]
         coming = sorted((g for g in upcoming or [] if g.get('start', 0) >= now), key=lambda game: game['start'])[:lp.SOON]
-        props.update({'none.title': 'No live games right now', 'none.button': '',
-                      'none.text': 'Games appear here as soon as they start. What starts next is below.' if coming else 'Nothing is scheduled yet.'})
+        props.update({'none.title': t('No live games right now'), 'none.button': '',
+                      'none.text': t('Games appear here as soon as they start. What starts next is below.') if coming else t('Nothing is scheduled yet.')})
         for n in range(1, lp.SOON + 1):
             game = coming[n - 1] if n <= len(coming) else None
             away, home = (game['away'], game['home']) if game else ({}, {})
             name = lambda team: team.get('short') or team.get('name') or ''
-            props.update({'u.%d.title' % n: ('%s at %s' % (name(away), name(home)) if home.get('name') else game.get('title') or name(away)) if game else '',
+            props.update({'u.%d.title' % n: (t('%s at %s') % (name(away), name(home)) if home.get('name') else game.get('title') or name(away)) if game else '',
                           'u.%d.sub' % n: (game.get('league_name') or game.get('league') or '') if game else '',
                           'u.%d.time' % n: sm.clock_text(game['start'], offset).lower() if game else '',
                           'u.%d.crest' % n: (away.get('crest') or '') if game else '',
@@ -200,7 +225,7 @@ def props_for(games, chosen, upcoming, now, offset, updated):
             props['g.%d.gc' % g] = sm.count_text(leagues.count(game.get('league')), 'game')
     extra = len(shown) - lp.GAMES
     if extra > 0:
-        props['more'] = '%s not shown.' % sm.count_text(extra, 'more game')
+        props['more'] = t('%s not shown.') % sm.count_text(extra, 'more game')
     return props, chosen
 
 
@@ -215,8 +240,14 @@ def load(provider, chosen='All', now=None, offset=None, refresh=False):
         updated = provider.overview().get('updated', now)
         upcoming = [] if games else provider.upcoming_games()
     except sm.SportsUnavailable:
-        return dict(ERROR), chosen, {}
+        return {k: t(v) for k, v in ERROR.items()}, chosen, {}
     props, chosen = props_for(games, chosen, upcoming, now, offset, updated)
+    try:
+        import sports_filter
+        if props.get('state') == 'none' and sports_filter.none_selected(provider):
+            props.update({'none.title': sports_filter.NONE_TITLE, 'none.text': sports_filter.NONE_TEXT})
+    except Exception:
+        pass
     LAST.clear()
     LAST.update({g.get('id'): g for g in games})
     return props, chosen, {}
@@ -236,6 +267,9 @@ def control_target(control):
 
 def play_source(source, provider, finish, xbmc, notify, log):
     """Close the Sports modal stack before dispatching a native source."""
+    import tv_busy
+    if tv_busy.blocks('this game'):      # Windows: a film is on the TV; its card says so
+        return
     pending = []
     try:
         path = provider.play(source, log, launch=lambda *args: pending.append(args))
@@ -257,6 +291,7 @@ def play_source(source, provider, finish, xbmc, notify, log):
                 notify()
         threading.Thread(target=handoff, daemon=True).start()
     elif isinstance(path, str) and path and not path.startswith('sample://'):
+        __import__('p2p_leave').first(xbmc)
         xbmc.Player().play(path)
 
 
@@ -295,7 +330,8 @@ def first_frame(page, provider_module, chosen, profile, clock=None):
             clock.lap('crests on the phone')
         for key, value in props.items():
             page.setProperty(key, value)
-        lp.fill_bars(page, props)
+        # The progress bars are controls, and the window has no controls until it opens: onInit fills them (PC #137: 30 "Non-Existent Control 9801..9830" lines before Live Now)
+        page.bars_pending = props
         page.chosen, page.slots, page.drawn = chosen_now, slots, True
         return True
     except Exception:
@@ -327,9 +363,13 @@ def run(args=()):
             home = xbmcgui.Window(10000)
             initial_owner = home.getProperty('KodiIOS.SportsNativeOwner')
             threading.Thread(target=watch_handoff,args=(self.stop,home,initial_owner,self.finish),daemon=True).start()
+            pending = getattr(self, 'bars_pending', None)
+            if pending is not None:
+                self.bars_pending = None
+                lp.fill_bars(self, pending)   # now the bars exist
             if not getattr(self, 'drawn', False):
                 self.chosen, self.codes, self.slots = (args[0] if args else 'All'), [], {}   # a league page starts on its chip
-                self.setProperty('sub', 'Updating')
+                self.setProperty('sub', t('Updating'))
             self.codes = getattr(self, 'codes', [])
             self.busy = threading.Lock()
             clock.done('first frame' if getattr(self, 'drawn', False) else 'opened empty (nothing saved to draw)')
@@ -385,12 +425,12 @@ def run(args=()):
                             log('live crests (%s)' % type(error).__name__)
                     except Exception as error:   # the page must never stay on "Updating"
                         log('live now could not load (%s)' % type(error).__name__)
-                        props, chosen, slots = dict(ERROR), self.chosen, {}
+                        props, chosen, slots = {k: t(v) for k, v in ERROR.items()}, self.chosen, {}
                     if not self.stop.is_set():
                         self.chosen, self.slots = chosen, slots
                         self.show(props)
             if refresh and not quiet:
-                self.setProperty('sub', 'Updating')
+                self.setProperty('sub', t('Updating'))
             threading.Thread(target=work, daemon=True).start()
 
         def onAction(self, action):
@@ -409,7 +449,7 @@ def run(args=()):
                 if sports_routes.available('sports_upcoming'):
                     xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,sports_upcoming)')
                 else:
-                    xbmcgui.Dialog().notification('Sports', 'That page is coming in an update.', xbmcgui.NOTIFICATION_INFO, 3000, False)
+                    xbmcgui.Dialog().notification('Sports', t('That page is coming in an update.'), xbmcgui.NOTIFICATION_INFO, 3000, False)
             else:
                 target = control_target(control)
                 if target and target[0] == 'chip':
@@ -419,7 +459,7 @@ def run(args=()):
                         self.fetch(False, quiet=True)
                 elif target and target[0] == 'source' and (target[1], target[2]) in self.slots:
                     play_source(self.slots[(target[1], target[2])], sports_provider, self.finish, xbmc,
-                                lambda: xbmcgui.Dialog().notification('Sports', "Can't open the player right now. Try again.", xbmcgui.NOTIFICATION_WARNING, 4000), log)
+                                lambda: xbmcgui.Dialog().notification('Sports', t("Can't open the player right now. Try again."), xbmcgui.NOTIFICATION_WARNING, 4000), log)
                 elif target and target[0] == 'search':
                     game_id = self.getProperty('g.%d.id' % target[1])
                     try:
@@ -431,7 +471,7 @@ def run(args=()):
                         sports_game.run(game, provider=provider, search=True)
                     except Exception as error:
                         log('live game search could not open (%s)' % type(error).__name__)
-                        xbmcgui.Dialog().notification('Sports', "Can't search for this game right now. Try again.", xbmcgui.NOTIFICATION_WARNING, 4000)
+                        xbmcgui.Dialog().notification('Sports', t("Can't search for this game right now. Try again."), xbmcgui.NOTIFICATION_WARNING, 4000)
 
         def finish(self):
             self.stop.set()

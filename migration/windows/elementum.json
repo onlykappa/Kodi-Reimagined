@@ -1,0 +1,6 @@
+{
+  "version": "0.1.119",
+  "url": "https://github.com/elgatito/plugin.video.elementum/releases/download/v0.1.119/plugin.video.elementum-0.1.119.windows_x64.zip",
+  "sha256": "e87357f63d08ff8e39c6e6f8555dea72d475e8bd6c5cf4e242f9a0d052f7bdd2",
+  "purpose": "Native Windows engine investigation; not an accepted production dependency"
+}

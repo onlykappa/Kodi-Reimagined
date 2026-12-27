@@ -2,6 +2,7 @@
 
 Fixture URLs and credentials are invented. These host checks do not establish the owner's iPhone outcome.
 """
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import http.server
 import json
 import select
@@ -92,6 +93,7 @@ class OpeningFallback(unittest.TestCase):
   self.broker=remote.Broker(source_factory=factory)
   self.home=SimpleNamespace(getProperty=lambda key:self.broker.url)
   self.enabled=mock.patch.object(remote,'KODI_PLAYBACK',True);self.enabled.start()
+  self.cache_on=mock.patch.object(remote,'DIRECT_ONLY',False);self.cache_on.start();self.addCleanup(self.cache_on.stop)
   self.budget=mock.patch.object(remote,'FIRST_ANSWER',.3);self.budget.start()
   self.selected=mock.patch.object(remote.umbrella_recovery,'selected',return_value=None);self.selected.start()
  def tearDown(self):

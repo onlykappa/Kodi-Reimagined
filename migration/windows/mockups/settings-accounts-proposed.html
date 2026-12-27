@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows Settings, Accounts and a settings sub-page (proposed mockup)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Proposed design mockup of the Settings home, Accounts page, a one-column Player settings sub-page and the sign-in code sheet for the Windows edition of a Kodi-based media app: dark, grouped rows, one column, smaller type.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* MOCKUP, not the app. Four 1920x1080 boards (the skin's canvas), scaled to fit. Tokens are the app's own (portrait.py / APPLE-UI-POLICY 4.3). */
+:root{--bg:#000;--surface:#1c1c1e;--surface2:#2c2c2e;--fg:#fff;--grey:rgba(235,235,245,.6);--sep:rgba(235,235,245,.14);
+  --blue:#0a84ff;--blue-text:#4fa8ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--page:#0b0b0d;--note:#c7c7cc;
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--fg);font-family:var(--font);margin:0;padding:24px max(16px,env(safe-area-inset-left,0px)) 56px}
+.wrap{max-width:1500px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1{font-size:28px;margin:0;font-weight:700;text-wrap:balance}
+.lede{color:var(--note);font-size:16px;line-height:1.55;max-width:75ch;margin:8px 0 0}
+.tag{display:inline-block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--blue-text);font-weight:600;margin-bottom:8px}
+section.b{display:flex;flex-direction:column;gap:12px;min-width:0}
+section.b h2{font-size:18px;margin:0;font-weight:600}
+section.b p.cap{margin:0;color:var(--note);font-size:14px;line-height:1.5;max-width:85ch}
+.frame{border-radius:10px;border:1px solid #2a2a2e;background:#000;overflow:hidden;width:100%}
+.board{position:relative;width:1920px;height:1080px;transform-origin:0 0;background:var(--bg);overflow:hidden}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.notes div{background:var(--surface);border-radius:14px;padding:16px}
+.notes b{display:block;font-size:15px;margin-bottom:6px}
+.notes span{color:var(--note);font-size:14px;line-height:1.5}
+/* ---- board pieces (board pixels) ---- */
+.col{position:absolute;left:72px;top:0;width:1776px}
+.head{position:absolute;left:0;top:56px;width:100%;display:flex;align-items:center;gap:20px}
+.back{width:56px;height:56px;border-radius:50%;background:var(--surface2);display:grid;place-items:center}
+.back svg{width:24px;height:24px}
+.title{font-size:42px;font-weight:700;letter-spacing:-.01em}
+.lead{position:absolute;left:0;top:124px;width:100%;font-size:20px;line-height:1.5;color:var(--grey)}
+.grp{position:absolute;left:0;width:100%}
+.gl{font-size:15px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--grey);margin:0 0 12px 24px}
+.card{background:var(--surface);border-radius:22px;overflow:hidden}
+.row{position:relative;height:68px;display:flex;align-items:center;padding:0 28px 0 24px;gap:22px}
+.row+.row::before{content:"";position:absolute;left:84px;right:0;top:0;height:1px;background:var(--sep)}
+.row.f{background:var(--surface2);box-shadow:inset 0 0 0 3px #fff;border-radius:22px;z-index:2}
+.row.f::before,.row.f+.row::before{display:none}
+.tile{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;flex:none}
+.tile svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rt{flex:1;font-size:24px;font-weight:600}
+.rt small{display:block;font-size:18px;font-weight:400;color:var(--grey);margin-top:2px}
+.val{font-size:20px;color:var(--grey)}
+.chev{width:12px;height:20px;stroke:var(--grey);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pill{font-size:18px;font-weight:600;padding:8px 18px;border-radius:999px}
+.ok{color:var(--green);background:rgba(48,209,88,.14)}
+.go{color:#000;background:#fff}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--green);margin-right:10px}
+.sw{width:56px;height:34px;border-radius:17px;background:#3a3a3c;position:relative;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff}
+.sw.on{background:var(--green)}.sw.on i{left:25px}
+.chips{position:absolute;left:0;top:132px;display:flex;gap:12px}
+.chip{font-size:20px;font-weight:600;padding:10px 22px;border-radius:999px;background:var(--surface2);color:var(--fg)}
+.chip.on{background:#fff;color:#000}
+.foot{position:absolute;left:24px;right:24px;font-size:18px;line-height:1.5;color:var(--grey)}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.sheet{position:absolute;left:560px;top:190px;width:800px;background:var(--surface);border-radius:34px;padding:48px 56px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.sheet h3{margin:0 0 10px;font-size:38px}
+.sheet p{margin:0;font-size:23px;line-height:1.5;color:var(--grey)}
+.code{margin:34px 0;background:var(--surface2);border-radius:22px;padding:30px 0;text-align:center;font-size:76px;font-weight:700;letter-spacing:.12em}
+.btns{display:flex;gap:16px;margin-top:34px}
+.btn{flex:1;text-align:center;padding:22px 0;border-radius:999px;font-size:25px;font-weight:600;background:var(--surface2)}
+.btn.p{background:#fff;color:#000}
+.wait{display:flex;align-items:center;gap:14px;margin-top:26px;font-size:21px;color:var(--grey)}
+.spin{width:26px;height:26px;border-radius:50%;border:4px solid #3a3a3c;border-top-color:var(--blue-text);animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+</style></head><body>
+<div class="wrap">
+<header>
+  <div class="tag">Proposed mockup, not the app</div>
+  <h1>Settings, Accounts and a settings sub-page: one clean column</h1>
+  <p class="lede">Today's pages run margin to margin with big rows, and Kodi's own settings windows (Player, Interface, System) split the screen in two columns. This is the proposed look: one centred column, smaller type, rows grouped in rounded cards, and the second column replaced by a row of category chips. All boards are 1920 x 1080, the skin's canvas. Names, values and the code are examples.</p>
+</header>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+ <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></symbol>
+ <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.4c2 .8 3.2 2.6 3.2 5.6"/></symbol>
+ <symbol id="brush" viewBox="0 0 24 24"><path d="M4 20c3 0 5-1 5-3.5L7.5 15C5 15 4 17 4 20z"/><path d="M9 15l9.5-9.5a2 2 0 0 1 3 3L12 18"/></symbol>
+ <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+ <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/></symbol>
+ <symbol id="film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></symbol>
+ <symbol id="tower" viewBox="0 0 24 24"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M7.5 6.5a6.4 6.4 0 0 0 0 9M16.5 6.5a6.4 6.4 0 0 1 0 9M4.5 4a10.5 10.5 0 0 0 0 14M19.5 4a10.5 10.5 0 0 1 0 14"/></symbol>
+ <symbol id="wave" viewBox="0 0 24 24"><path d="M3 12h3l2-6 4 12 3-9 2 3h4"/></symbol>
+ <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3.1 2.3"/></symbol>
+ <symbol id="net" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></symbol>
+ <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 4.9 4.9L21 13l-8 8-3-3 8-8z"/><path d="M5 19l-2 2"/></symbol>
+ <symbol id="cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5 4.3 4.3 0 0 1 17.5 18z"/></symbol>
+ <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></symbol>
+ <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+ <symbol id="chev" viewBox="0 0 12 20"><path d="M2 2l8 8-8 8"/></symbol>
+</defs></svg>
+
+<section class="b"><h2>1 · Settings</h2><p class="cap">One column from margin to margin, smaller type. Accounts first, with a line saying what is signed in. Then Kodi, Device, and one "Tools and help" row that holds what is ten separate rows today (updates, how it works, add-ons, file manager, event log, diagnostics, information, favourites). A grey value on the right says what is set. The focused row has the white rim. The whole page fits without scrolling.</p><div class="frame"><div class="board" data-board><div class="col"><div class="head" style="top:44px"><div class="back"><svg viewBox="0 0 12 20" style="width:12px;height:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round"><path d="M10 2L2 10l8 8"/></svg></div><div class="title">Settings</div></div><div class="grp" style="top:124px"><div class="card"><div class="row f"><div class="tile" style="background:#30a14e"><svg><use href="#user"/></svg></div><div class="rt">Accounts<small>AllDebrid, Trakt and Google Drive signed in · TorBox not yet</small></div><svg class="chev"><use href="#chev"/></svg></div></div></div><div class="grp" style="top:230px"><div class="gl">Kodi</div><div class="card"><div class="row"><div class="tile" style="background:#0a84ff"><svg><use href="#users"/></svg></div><div class="rt">Profiles</div><div class="val">Master profile</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="tile" style="background:#bf5af2"><svg><use href="#brush"/></svg></div><div class="rt">Skin</div><div class="val">Menus and looks</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="tile" style="background:#0a84ff"><svg><use href="#sliders"/></svg></div><div class="rt">Interface</div><div class="val">Language, screensaver</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="tile" style="background:#30a14e"><svg><use href="#play"/></svg></div><div class="rt">Player</div><div class="val">Playback, subtitles</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="tile" style="background:#ff9f0a"><svg><use href="#film"/></svg></div><div class="rt">Media</div><div class="val">Library, metadata</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="tile" style="background:#32ade6"><svg><use href="#tower"/></svg></div><div class="rt">Providers</div><div class="val">Where sources come from</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="tile" style="background:#bf5af2"><svg><use href="#wave"/></svg></div><div class="rt">Library status</div><div class="val">What is ready or waiting</div><svg class="chev"><use href="#chev"/></svg></div></div></div><div class="grp" style="top:776px"><div class="gl">Device</div><div class="card"><div class="row"><div class="tile" style="background:#8e8e93"><svg><use href="#gear"/></svg></div><div class="rt">System</div><div class="val">Display, audio, internet</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="tile" style="background:#32ade6"><svg><use href="#net"/></svg></div><div class="rt">Services</div><div class="val">Control, UPnP, weather</div><svg class="chev"><use href="#chev"/></svg></div></div></div><div class="grp" style="top:960px"><div class="card"><div class="row"><div class="tile" style="background:#8e8e93"><svg><use href="#wrench"/></svg></div><div class="rt">Tools and help</div><div class="val">Updates, add-ons, logs, favourites</div><svg class="chev"><use href="#chev"/></svg></div></div></div></div></div></div></section>
+<section class="b"><h2>2 · Accounts</h2><p class="cap">One list, three groups, one status on the right of each row: a green "Signed in" or a white "Sign in" button. No two columns, no hidden state. Enter or a click on a row signs in (the code sheet is board 4) or, when already signed in, offers Sign out. The foot line keeps the "do it later" promise from the set-up checklist.</p><div class="frame"><div class="board" data-board><div class="col"><div class="head" style="top:44px"><div class="back"><svg viewBox="0 0 12 20" style="width:12px;height:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round"><path d="M10 2L2 10l8 8"/></svg></div><div class="title">Accounts</div></div><div class="lead">Sign in once and the app finds, streams and keeps your shows. You can skip any of these and come back.</div><div class="grp" style="top:236px"><div class="gl">Sources</div><div class="card"><div class="row"><div class="tile" style="background:#0a84ff"><svg><use href="#key"/></svg></div><div class="rt">AllDebrid<small>Fast cached streams</small></div><span class="pill ok">Signed in</span></div><div class="row f"><div class="tile" style="background:#ff9f0a"><svg><use href="#key"/></svg></div><div class="rt">TorBox<small>Not signed in</small></div><span class="pill go">Sign in</span></div></div></div><div class="grp" style="top:446px"><div class="gl">Tracking</div><div class="card"><div class="row"><div class="tile" style="background:#ff9f0a"><svg><use href="#check"/></svg></div><div class="rt">Trakt<small>Progress and recommendations</small></div><span class="pill ok">Signed in</span></div></div></div><div class="grp" style="top:580px"><div class="gl">Storage</div><div class="card"><div class="row"><div class="tile" style="background:#0a84ff"><svg><use href="#cloud"/></svg></div><div class="rt">Google Drive<small>Your Kodi Downloads folder</small></div><span class="pill ok">Signed in</span></div></div></div><div class="foot" style="top:716px">Accounts stay on this PC. Signing out removes the sign-in from this PC only.</div></div></div></div></section>
+<section class="b"><h2>3 · A settings sub-page: Player</h2><p class="cap">Kodi's own Player, Interface, System and Skin windows are two columns today (categories at the left, settings at the right). Proposed: the categories become a row of chips under the title, and the settings are one column of grouped rows, switches on the right for on/off, a grey value and chevron for choices. The same pattern covers every Kodi settings window, so one layout is built once. "Picture size and zoom" is the new row for the small picture on big screens (View mode, Zoom, Pixel ratio).</p><div class="frame"><div class="board" data-board><div class="col"><div class="head" style="top:44px"><div class="back"><svg viewBox="0 0 12 20" style="width:12px;height:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round"><path d="M10 2L2 10l8 8"/></svg></div><div class="title">Player</div></div><div class="chips"><span class="chip on">Videos</span><span class="chip">Playback</span><span class="chip">Subtitles</span><span class="chip">Audio</span><span class="chip">Discs</span></div><div class="grp" style="top:216px"><div class="gl">Picture</div><div class="card"><div class="row f"><div class="rt">Picture size and zoom<small>View mode, zoom and pixel ratio</small></div><div class="val">Fit to screen</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="rt">Adjust display refresh rate<small>Match the screen to the video's frame rate</small></div><div class="sw"><i></i></div></div><div class="row"><div class="rt">Sync playback to display<small>Smoother motion on some screens</small></div><div class="sw"><i></i></div></div></div></div><div class="grp" style="top:470px"><div class="gl">Playback</div><div class="card"><div class="row"><div class="rt">Play the next episode automatically<small>Go straight on when an episode ends</small></div><div class="sw on"><i></i></div></div><div class="row"><div class="rt">Resume points<small>When you start something you stopped</small></div><div class="val">Ask</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="rt">Hardware decoding<small>Uses the graphics chip to play video</small></div><div class="sw on"><i></i></div></div></div></div><div class="grp" style="top:724px"><div class="gl">Videos</div><div class="card"><div class="row"><div class="rt">Render method<small>How the picture is drawn</small></div><div class="val">Automatic</div><svg class="chev"><use href="#chev"/></svg></div><div class="row"><div class="rt">Deinterlacing<small>For older interlaced video</small></div><div class="val">Automatic</div><svg class="chev"><use href="#chev"/></svg></div></div></div></div></div></div></section>
+<section class="b"><h2>4 · Sign-in code sheet</h2><p class="cap">What opens from Sign in: a centred sheet over the dimmed page. The code is large, the steps are two plain lines, Open page is the one primary button, Cancel closes only this sheet and leaves Accounts open (the bug fixed in package #82). The code shown is an example.</p><div class="frame"><div class="board" data-board><div class="col"><div class="head" style="top:44px"><div class="back"><svg viewBox="0 0 12 20" style="width:12px;height:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round"><path d="M10 2L2 10l8 8"/></svg></div><div class="title">Accounts</div></div><div class="grp" style="top:236px"><div class="gl">Sources</div><div class="card"><div class="row"><div class="tile" style="background:#0a84ff"><svg><use href="#key"/></svg></div><div class="rt">AllDebrid<small>Fast cached streams</small></div><span class="pill ok">Signed in</span></div><div class="row"><div class="tile" style="background:#ff9f0a"><svg><use href="#key"/></svg></div><div class="rt">TorBox<small>Not signed in</small></div><span class="pill go">Sign in</span></div></div></div></div><div class="dim"></div><div class="sheet"><h3>Sign in to TorBox</h3><p>On any device, open the page below and enter this code.</p><div class="code">K7Q2-M9XD</div><p>torbox.app/pin</p><div class="wait"><div class="spin"></div>Waiting for you to enter the code. This closes by itself when it works.</div><div class="btns"><div class="btn p">Open page</div><div class="btn">Copy code</div><div class="btn">Cancel</div></div></div></div></div></section>
+<section class="b"><h2>What changes, and what it costs</h2><div class="notes">
+<div><b>Looks</b><span>One full-width column on the 1920 canvas (72 px margins, no empty sides), 24 px titles and 18 px grey lines (today about 30 and 24), rows 68 px high, rounded grouped cards, white focus rim. Dark tokens, Inter, blue only for the progress and the spinner.</span></div>
+<div><b>Settings home and Accounts</b><span>Our own pages: a direct rewrite of settings.py and accountspage.py. Smaller, and ten tool rows move into one Tools and help page.</span></div>
+<div><b>Kodi's own settings windows</b><span>Player, Interface, System, Skin and Services keep Kodi's controls and values; only their layout changes (chips for the categories, one grouped column). One template, applied to all of them. Not every Kodi setting type is as simple as a switch, so each window needs a check on the rig.</span></div>
+<div><b>Other pages that would follow</b><span>Profiles, Providers, Library status, Favourites and the other full-width pages use the same card and row. After this is approved, the list is checked page by page.</span></div>
+</div></section>
+</div>
+<script>
+function fit(){document.querySelectorAll('.frame').forEach(function(f){var b=f.querySelector('[data-board]');var k=f.clientWidth/1920;b.style.transform='scale('+k+')';f.style.height=(1080*k)+'px'})}
+addEventListener('resize',fit);fit();
+</script></body></html>

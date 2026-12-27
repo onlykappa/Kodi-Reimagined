@@ -1,5 +1,6 @@
 """Performance budgets from the 2026-11-02 performance pass. Each test names the regression it prevents; the measured
 numbers behind them are in docs/PERFORMANCE.md (scripts/perf_rig_bench.py repeats them in the desktop rig)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,re,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

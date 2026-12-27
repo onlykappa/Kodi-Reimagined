@@ -1,3 +1,4 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,importlib.util,json,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'
@@ -17,6 +18,39 @@ class NoticeTests(unittest.TestCase):
   items=notices.load(self.profile);self.assertEqual([i['title'] for i in items],['B','A']);self.assertEqual(items[0]['kind'],'info')
   for n in range(60):notices.add(self.profile,'info','m%d'%n,now=300+n*100)
   self.assertEqual(len(notices.load(self.profile)),notices.MAX)
+ def test_a_finished_or_failed_download_replaces_its_saving_row(self):
+  P=self.profile
+  notices.add(P,'download','Saving to This PC','Charade \u00b7 It is in Library when it finishes',now=100)
+  notices.add(P,'download','Saving to This PC','Smallville \u00b7 S01 E01 \u00b7 It is in Library when it finishes',now=200)
+  notices.add(P,'download','Saved to this PC','Charade \u00b7 in Library',now=300)
+  notices.add(P,'problem',"Couldn't download this",'Smallville \u00b7 S01 E01: Choose another source.',now=400)
+  self.assertEqual([i['title'] for i in notices.load(P)],["Couldn't download this",'Saved to this PC'])
+  notices.add(P,'download','Saving to This PC','Other \u00b7 It is in Library when it finishes',now=500)
+  notices.add(P,'download','Saved to this PC','Charade \u00b7 in Library',now=600)
+  self.assertEqual(sum(1 for i in notices.load(P) if i['title']=='Saving to This PC'),1)      # another download's row stays
+
+ def test_a_download_that_is_already_on_this_pc_replaces_its_saving_row(self):
+  P=self.profile
+  notices.add(P,'download','Saving to This PC','Moon \u00b7 It is in Library when it finishes',now=100)
+  notices.add(P,'download','Saving to This PC','Breaking Bad \u00b7 S02 E01 \u00b7 It is in Library when it finishes',now=150)
+  notices.add(P,'download','Saving to This PC','Other \u00b7 It is in Library when it finishes',now=200)
+  notices.add(P,'download','Already on this PC','Moon \u00b7 It is in Library',now=300)          # own_download's wording
+  notices.add(P,'download','Already on this PC','Breaking Bad \u00b7 S02 E01',now=400)            # pc_downloads' wording
+  self.assertEqual([(i['title'],i['text']) for i in notices.load(P)],[('Already on this PC','Breaking Bad \u00b7 S02 E01'),('Already on this PC','Moon \u00b7 It is in Library'),('Saving to This PC','Other \u00b7 It is in Library when it finishes')])
+
+ def test_a_final_failure_takes_its_trying_another_source_rows_and_a_cancel_takes_all_of_them(self):
+  P=self.profile
+  notices.add(P,'download','Trying another source (2 of 3)','Smallville \u00b7 S01 E01',now=100)
+  notices.add(P,'download','Trying another source (3 of 3)','Smallville \u00b7 S01 E01',now=200)
+  notices.add(P,'download','Trying another source (2 of 3)','Other \u00b7 S01 E01',now=300)
+  notices.add(P,'problem',"Couldn't download this",'Smallville \u00b7 S01 E01: Choose another source.',now=400)
+  self.assertEqual([(i['title'],i['text']) for i in notices.load(P)],[("Couldn't download this",'Smallville \u00b7 S01 E01: Choose another source.'),('Trying another source (2 of 3)','Other \u00b7 S01 E01')])
+  notices.add(P,'download','Saving to This PC','Moon \u00b7 It is in Library when it finishes',now=500)
+  notices.dismiss_download(P,'Moon');notices.dismiss_download(P,'Other \u00b7 S01 E01')
+  self.assertEqual([i['title'] for i in notices.load(P)],["Couldn't download this"])
+  notices.dismiss_download(P,'');notices.dismiss_download(P,'Nothing')      # nothing to drop: no error, nothing lost
+  self.assertEqual(len(notices.load(P)),1)
+
  def test_unread_and_clear(self):
   notices.add(self.profile,'problem','X',now=1);notices.add(self.profile,'update','Y',now=2)
   self.assertEqual(notices.unread(self.profile),2);notices.mark_all_read(self.profile);self.assertEqual(notices.unread(self.profile),0)
@@ -162,6 +196,10 @@ class OverlapTests(unittest.TestCase):
   self.assertEqual(notices.drivelibrary.display_title('Lanterns.S01E01.Pilot.2160p.10bit.WEB-DL.mkv'),'Lanterns · S1 E1')
   self.assertEqual(notices.drivelibrary.display_title('INCEPTION.2010.PROPER.1080p.BluRay.x264'),'Inception (2010)')
   self.assertEqual(notices.drivelibrary.display_title('Movies and shows'),'Movies and shows')
+  # PC 2026-12-19: a P2P row read "www UIndex org - The Office US · S2 E1"
+  self.assertEqual(notices.drivelibrary.display_title('www.Example.org - The.Office.US.S02E01.720p.mkv'),'The Office US · S2 E1')
+  self.assertEqual(notices.drivelibrary.display_title('[ www.example.com ] - Inception.2010.1080p.mkv'),'Inception (2010)')
+  self.assertEqual(notices.drivelibrary.display_title('Agent.Smith - The.Movie.2019.mkv'),'Agent Smith - The Movie (2019)')
 
 class BellMatchesPage(unittest.TestCase):
  def test_every_job_the_bell_counts_has_a_card(self):

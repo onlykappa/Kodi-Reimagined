@@ -1254,9 +1254,11 @@ def stream_quality_sheet(p):
    ''.join(box(n) for n in (1,2,3,4))+
    p.image(pad,btn_y,cw-2*pad,bt,M+'qc_btn.png','24FF453A' if busy else p.SURFACE,border=bt//2)+
    p.label(pad,btn_y,cw-2*pad,bt,'[B]Cancel[/B]','p_h3','FFFF453A' if busy else p.WHITE,'center','<scroll>false</scroll>')+
-   '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>137</height><texturefocus border="68" colordiffuse="1AFFFFFF">%sqc_btn.png</texturefocus><texturenofocus /><onup>9803</onup></control>'%(9813 if busy else 9811,pad,btn_y,cw-2*pad,M))   # one Cancel per state: ids stay unique (9813 while opening)
+   '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>137</height><texturefocus border="68" colordiffuse="1AFFFFFF">%sqc_btn.png</texturefocus><texturenofocus /><onup>9803</onup><ondown>9814</ondown></control>'%(9813 if busy else 9811,pad,btn_y,cw-2*pad,M))   # one Cancel per state: ids stay unique (9813 while opening)
   if not busy:
    body+=p.label(pad,foot_y,cw-2*pad,46,P('note'),'p_foot',p.GREY,'center','<scroll>false</scroll>')
+   # Download: the foot reads "Saves to Premiumize cloud · Change" and a tap on it opens Where downloads go (stream_quality.CHANGE, Version 1.1)
+   body+='<control type="button" id="9814"><left>%d</left><top>%d</top><width>%d</width><height>46</height><texturefocus border="23" colordiffuse="1AFFFFFF">%sqc_btn.png</texturefocus><texturenofocus /><onup>9811</onup><visible>%s</visible></control>'%(pad,foot_y,cw-2*pad,M,has('save'))
   return ('<control type="group"><left>%d</left><top>%d</top><width>%d</width><height>%d</height>%s%s</control>'%(cx,H-bottom-ch,cw,ch,vis(has('busy') if busy else no('busy')),body))
  anim='<animation effect="fade" start="100" end="0" time="160">WindowClose</animation>'      # no fade-in: the page behind (the show page, or the held get-it page) must not show through while the card arrives (owner, build 1098)
  # The page behind the card (watch-and-live-now-redesign mockups, 2026-12-08: the dimming is gone, so Stream and the picker share one page): the title's own poster, its name and the year, at full brightness.

@@ -5,6 +5,7 @@ credential, release URL or absolute source path is written into user-visible err
 """
 import json,os,re,stat,time
 import driveupload,drivelibrary
+from reimagined_words import t
 
 PARTIAL=re.compile(r'(?:^|[._ -])(?:sample|partial|incomplete|downloading)(?:[._ -]|$)|\.(?:part|tmp|download)(?:\.|$)',re.I)
 IGNORE={'userdata','addons','packages','temp','cache','thumbnails'}
@@ -109,7 +110,7 @@ Duplicate means identical bytes (size + MD5), even if the filename differs. Name
  for index,path in enumerate(paths):
   if not keep_going():result['cancelled']=True;break
   try:
-   progress('Checking',index,len(paths))
+   progress(t('Checking'),index,len(paths))
    if os.path.islink(path) or not stat.S_ISREG(os.stat(path,follow_symlinks=False).st_mode):
     result['kept']+=1;continue
    before=driveupload.fingerprint(path)
@@ -133,17 +134,17 @@ Duplicate means identical bytes (size + MD5), even if the filename differs. Name
      if os.path.islink(path) or driveupload.fingerprint(path)!=before:continue
      digests.pop(path,None);sessions.pop(path,None);save()
      os.remove(path);result['deleted']+=1;result['same_media']+=1;continue
-    progress('Uploading',index,len(paths))
+    progress(t('Uploading'),index,len(paths))
     if digests.get(path)!=digest:sessions.pop(path,None)
     digests[path]=digest;save()
     item=drive.upload(path,drive.folder(drivelibrary.show_folder(drive,destination(path))),sessions,save,keep_going,
-                      lambda done,total:progress('Uploading',index,len(paths)))
+                      lambda done,total:progress(t('Uploading'),index,len(paths)))
     result['uploaded']+=1
     if driveupload.confirmed(drive,item.get('id'),before[2],digest):
      drivelibrary.trash_worse(drive,os.path.basename(path),os.path.basename(os.path.dirname(path)),candidates,item.get('id'))
    else:result['duplicates']+=1
    # Re-read the source after any lengthy upload and compare current remote metadata before deletion.
-   progress('Verifying',index,len(paths))
+   progress(t('Verifying'),index,len(paths))
    if not keep_going():raise driveupload.Stop()
    if os.path.islink(path) or driveupload.fingerprint(path)!=before or driveupload.checksum(path,keep_going)!=digest:
     result['kept']+=1;continue
@@ -159,7 +160,7 @@ Duplicate means identical bytes (size + MD5), even if the filename differs. Name
   except (OSError,RuntimeError,ValueError,KeyError):
    result['failed']+=1;result['kept']+=1
  result['kept']=len(paths)-result['deleted']
- progress('Finished',len(paths),len(paths))
+ progress(t('Finished'),len(paths),len(paths))
  return result
 
 def run():
@@ -167,17 +168,17 @@ def run():
  from pathlib import Path
  home=xbmcvfs.translatePath('special://home/')
  documents=next((p for p in (Path(home),*Path(home).parents) if p.name=='Documents'),Path(home).parent)
- choice=xbmcgui.Dialog().select('Scan iPhone files',['Kodi Downloads','Choose another accessible folder'])
+ choice=xbmcgui.Dialog().select(t('Scan iPhone files'),['Kodi Downloads',t('Choose another accessible folder')])
  if choice<0:return
  selected=str(documents/'Kodi Downloads')
  if choice==1:
-  selected=xbmcgui.Dialog().browseSingle(0,'Folder to scan for movies and shows','files',defaultt=str(documents))
+  selected=xbmcgui.Dialog().browseSingle(0,t('Folder to scan for movies and shows'),'files',defaultt=str(documents))
   if not selected:return
   selected=xbmcvfs.translatePath(selected)
   if not os.path.isabs(selected) or '://' in selected:
-   xbmcgui.Dialog().ok('Library','Choose a local folder available to Kodi.');return
+   xbmcgui.Dialog().ok(t('Library'),t('Choose a local folder available to Kodi.'));return
  monitor=xbmc.Monitor();dialog=xbmcgui.DialogProgress()
- dialog.create('Library scan','Checking completed videos. Verified Drive copies will be removed from this folder.')
+ dialog.create(t('Library scan'),t('Checking completed videos. Verified Drive copies will be removed from this folder.'))
  keep=lambda:not monitor.abortRequested() and not dialog.iscanceled() and not xbmc.Player().isPlayingVideo()
  state_dir=xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
  try:
@@ -197,9 +198,9 @@ def run():
    if not keep():return
    drive,_=drivelibrary.client()
    if not drive:
-    xbmcgui.Dialog().ok('Library','Sign in to Google Drive from Settings › Accounts, then scan again.');return
+    xbmcgui.Dialog().ok(t('Library'),t('Sign in to Google Drive from Settings › Accounts, then scan again.'));return
    result=scan(paths,drive,state_dir,keep,lambda stage,index,total:dialog.update(int(index*100/max(1,total)),stage+' videos…'))
-  status='Scan stopped' if result['cancelled'] else 'Scan finished'
+  status=t('Scan stopped') if result['cancelled'] else t('Scan finished')
   message='%d uploaded, %d duplicates checked, %d phone copies removed, %d kept.'%(
            result['uploaded'],result['duplicates'],result['deleted'],result['kept'])
   if result['failed']:message+=' %d files could not be checked; their phone copies were kept.'%result['failed']
@@ -209,8 +210,8 @@ def run():
   if result['deleted'] or result['uploaded']:xbmc.executebuiltin('Container.Refresh')
  except driveupload.Stop:
   stopped=not keep();dialog.close()
-  xbmcgui.Dialog().ok('Library','Scan stopped. Unverified phone files were kept.' if stopped else 'Another Drive transfer is running. Try the scan when it finishes.')
+  xbmcgui.Dialog().ok(t('Library'),t('Scan stopped. Unverified phone files were kept.') if stopped else t('Another Drive transfer is running. Try the scan when it finishes.'))
  except Exception as error:
   xbmc.log('Kodi iOS Library scan failed: '+type(error).__name__,xbmc.LOGWARNING)
-  dialog.close();xbmcgui.Dialog().ok('Library','The scan could not finish. Unverified phone files were kept. Check your Drive connection and try again.')
+  dialog.close();xbmcgui.Dialog().ok(t('Library'),t('The scan could not finish. Unverified phone files were kept. Check your Drive connection and try again.'))
  finally:dialog.close()

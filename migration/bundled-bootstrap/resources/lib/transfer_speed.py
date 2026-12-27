@@ -2,7 +2,12 @@
 import math
 
 WINDOW = 30.0
-SAMPLES = 60
+SAMPLES = 120          # Transfers' graph shows about the last two minutes; samples come once a second or once a page refresh
+GRAPH_SECONDS = 120.0
+FORGET = 300          # a job not seen for this long loses its remembered samples and peak
+DOWN_KINDS = ('copy', 'upload', 'down')   # a 'down' job is a This PC download (Premiumize cloud rows have only a percent and no graph)
+_MEMORY = {}         # lane identity -> its samples, in memory only: the PC never publishes a snapshot, so every page refresh would start a new history
+_PEAK = {}           # lane identity -> the fastest rate seen
 QUIET = 60.0
 
 
@@ -45,37 +50,47 @@ class History:
         if self.last is not None and stamp < self.last:
             self.lanes.clear(); self.total.clear()
         append = self.last != stamp
-        seen, total_rate = set(), 0.0
+        seen, seen_up, total_rate = set(), set(), 0.0
         for j in state.get('jobs') or []:
-            if j.get('kind') not in ('copy', 'upload'):
+            if j.get('kind') not in DOWN_KINDS or j.get('cloud'):
                 continue
             identity = '%s|%s' % (j.get('key') or '', j.get('id') or j.get('job') or j.get('name') or j['title'])
             seen.add(identity)
+            if j.get('kind') != 'down':
+                seen_up.add(identity)
             rate = float(j.get('rate') or 0) if j.get('state') in ('running', 'slowed') else 0.0
             measured = float(j.get('measured_at') or 0)
             if measured and now - measured > QUIET:
                 rate = 0.0
-            points = self.lanes.setdefault(identity, [])
-            if append:
+            if identity not in self.lanes:
+                self.lanes[identity] = list(_MEMORY.get(identity) or [])
+            points = self.lanes[identity]
+            if append and not (points and points[-1][0] == stamp):
                 points.append([stamp, rate]); del points[:-SAMPLES]
             remaining = (max(0.0, float(j.get('upload_total') or 0) - float(j.get('out_bytes') or 0))
                          if j.get('ready_copy') else
                          max(0.0, float(j.get('total') or 0) - float(j.get('confirmed_bytes', j.get('sent') or 0))))
+            _PEAK[identity] = max(_PEAK.get(identity, 0.0), rate)
             j.update(rate=rate, speed_mb_s=rate / 1048576.0, speed_history=list(points),
                      eta_s=remaining / rate if rate else 0.0,
-                     progress_pct=float(j.get('pct') or 0), lane_id=identity)
-            total_rate += rate
+                     progress_pct=float(j.get('pct') or 0), lane_id=identity, peak=_PEAK[identity])
+            if j.get('kind') != 'down':
+                total_rate += rate
         self.lanes = {k: v for k, v in self.lanes.items() if k in seen}
+        _MEMORY.update({k: list(v) for k, v in self.lanes.items()})
+        for old in [k for k, v in _MEMORY.items() if k not in seen and (not v or stamp - v[-1][0] > FORGET)]:
+            del _MEMORY[old]
+            _PEAK.pop(old, None)
         if append:
             self.total.append([stamp, total_rate]); del self.total[:-SAMPLES]
         self.last = stamp
         state['upload'] = {'rate': total_rate, 'speed_mb_s': total_rate / 1048576.0,
-                           'speed_history': list(self.total), 'lane_count': len(seen),
+                           'speed_history': list(self.total), 'lane_count': len(seen_up),
                            'eta_s': float(state.get('copy_left') or 0) / total_rate if total_rate else 0.0,
                            'lanes': [{k: j.get(k) for k in ('lane_id', 'key', 'title', 'speed_mb_s', 'rate', 'eta_s',
                                                           'progress_pct', 'sent', 'total', 'piece_bytes', 'piece_seconds',
                                                           'measured_at', 'speed_history')}
-                                     for j in state.get('jobs') or [] if j.get('lane_id') in seen]}
+                                     for j in state.get('jobs') or [] if j.get('lane_id') in seen_up]}
         return state
 
 

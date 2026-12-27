@@ -1,4 +1,5 @@
 """Library status: the live check card, posters and "Next" on Up next (approved mockups library-status-live / library-status-upnext). No Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import types
 import unittest

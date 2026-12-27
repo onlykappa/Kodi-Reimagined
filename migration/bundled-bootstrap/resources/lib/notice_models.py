@@ -4,6 +4,7 @@ import os
 import tempfile
 import threading
 import time
+from reimagined_words import t
 
 _LOCK = threading.Lock()
 COLOURS = {'copying': 'blue', 'problem': 'orange', 'retry': 'orange', 'ready': 'green', 'info': 'blue'}
@@ -82,7 +83,7 @@ def record_step(profile, job, kind, text, at=None):
             identities = old.setdefault('identities', [])
             if identity not in identities:
                 identities.append(identity)
-                old['text'] = '%d episodes started copying' % len(identities)
+                old['text'] = t('%d episodes started copying') % len(identities)
         else:
             event = {'at': at, 'kind': kind, 'text': text}
             if kind == 'copying': event['identities'] = [identity]

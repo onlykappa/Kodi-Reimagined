@@ -1,4 +1,5 @@
 """own_download (DEC-103 step b): find -> check -> rank -> the quality card -> the Drive queue, for a movie, an episode and a season. Doubles only: no site, no Kodi, no AllDebrid."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import unittest
@@ -9,6 +10,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import own_pipeline as p  # noqa: E402
 import own_download as d  # noqa: E402
+import download_route  # noqa: E402
+
+download_route.pc_available = lambda: False      # these tests are about the Google Drive route; on a Windows host This PC would otherwise be a place too
 
 GB = 1 << 30
 
@@ -32,6 +36,38 @@ class CardLine(unittest.TestCase):
             'pool': [], 'cancel': lambda: False})
         self.assertEqual(subs[0], 'Season 1 \u00b7 Searching 0 of 2')
         self.assertIn('Season 1 \u00b7 Searching 2 of 2', subs)
+
+
+class PickMatchesTheCard(unittest.TestCase):
+    def test_an_episode_downloads_the_single_file_its_card_showed_not_the_pack_ranked_first(self):
+        pack = dict(row('a', '1080p', 9.2), name='Breaking.Bad.Season.1.1080p.BluRay')
+        single = dict(row('b', '1080p', 1.1), name='Breaking.Bad.S01E03.1080p')
+        self.assertIs(d.pick_for([pack, single], '1080p', True)[0], single)
+        film = [dict(row('a', '1080p', 9.2), name='Charade.1963.Remux'), dict(row('b', '1080p', 1.1), name='Charade.1963.x265')]
+        self.assertIs(d.pick_for(film, '1080p', False)[0], film[0])      # a film keeps the ranking
+        self.assertIs(d.pick_for([pack], '1080p', True)[0], pack)      # a pack alone is still downloaded
+
+    def test_a_film_downloads_its_own_file_not_the_collection_ranked_first(self):
+        collection = dict(row('a', 'sd', 62.4), name='Night.of.the.Living.Dead.Collection.480p')
+        heavy = dict(row('c', 'sd', 55.2), name='Moon.2009.480p')
+        film = dict(row('b', 'sd', 1.3), name='Night.of.the.Living.Dead.1968.480p')
+        self.assertIs(d.pick_for([collection, film], 'sd', False)[0], film)
+        self.assertIs(d.pick_for([heavy, film], 'sd', False)[0], film)
+        self.assertIs(d.pick_for([collection], 'sd', False)[0], collection)      # only a collection: still what there is
+        blade = dict(row('d', 'sd', 2.2), name='Blade.Runner.2049.2017.480p')
+        other = dict(row('e', 'sd', 1.4), name='Blade.Runner.2049.2017.480p.x265')
+        self.assertIs(d.pick_for([blade, other], 'sd', False, {'title': 'Blade Runner 2049', 'year': '2017'})[0], blade)      # its title's year is not a second film
+
+
+class SeasonCardSizes(unittest.TestCase):
+    def test_a_season_card_adds_up_single_episodes_not_packs_ranked_first(self):
+        def ep(n):
+            pack = dict(row('a', '1080p', 40), name='Breaking.Bad.Season.1.Complete.1080p')
+            single = dict(row('b', '1080p', 1.5), name='Breaking.Bad.S01E0%d.1080p' % n)
+            return [pack, single]
+        cards = d.season_cards({1: ep(1), 2: ep(2)})
+        self.assertEqual(round(cards[0]['size'] / float(1 << 30), 1), 3.0)
+        self.assertEqual(cards[0]['episodes'], 2)
 
 
 class SurveyOrder(unittest.TestCase):
@@ -308,8 +344,9 @@ class Glue(unittest.TestCase):
         self.assertEqual(len(debrid_drive.load(self.tmp.name)['jobs']), 1)
         self.assertEqual(self.told[0][0], 'Queued for Google Drive')
 
-    def test_no_source_or_no_service_carries_on_with_elementum_and_still_closes_the_card(self):
-        self.assertFalse(d.start_one({'type': 'movie'}, self.deps(lambda r: [], request=movie())))
+    def test_no_service_carries_on_with_elementum_and_still_closes_the_card(self):
+        # nothing found WITH a service signed in is handled by the blank card (scripts/test_download_fallback.py), no longer by this hand-back
+        self.assertFalse(d.start_one({'type': 'movie'}, self.deps(lambda r: [], request=movie(), pool=[])))
         self.assertFalse(d.start_one({'type': 'movie'}, self.deps(lambda r: [row('a', '1080p', 3)], request=movie(), pool=[])))
         self.assertEqual(self.closed, [1, 1])
 
@@ -336,8 +373,8 @@ class Glue(unittest.TestCase):
         self.assertEqual(self.told, [('Show season 1', '2 episodes queued in 1080p \u00b7 not found yet: E03')])
         self.assertEqual(self.closed, [1])
 
-    def test_a_season_with_nothing_hands_back_to_elementum(self):
-        deps = self.deps(lambda r: [], request_for=episode)
+    def test_a_season_with_nothing_and_no_service_hands_back_to_elementum(self):
+        deps = self.deps(lambda r: [], request_for=episode, pool=[])
         self.assertFalse(d.start_season({'title': 'Show', 'season': '1', 'tmdb': '1399'}, [1, 2], deps=deps))
 
     def test_an_episode_whose_request_cannot_be_built_is_left_out_not_fatal(self):

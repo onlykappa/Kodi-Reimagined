@@ -3,6 +3,7 @@ running(): whether it answers on its local port. restart(): start it now when th
 ensure(): the engine is not started at launch (performance 1E.1: ~300 log lines, a libtorrent listener and a Go
 runtime for nothing); whoever needs it asks here. The patched Elementum service (build_customized_ipa.py) waits for
 the window property below and then starts the engine in the same session, without restarting the add-on."""
+import source_fence  # noqa: F401  from the source folder the engine on this PC is out of reach
 import urllib.error,urllib.request
 ADDON='plugin.video.elementum'
 PORT=18220   # the engine's HTTP port; Elementum's own default 65220 lies in iOS's range for outgoing connections and was found taken three launches in a row (ISSUE-567)
@@ -66,7 +67,10 @@ def died_at_start(path=None,newer_than=0):
 
 def ensure_here(attempts=45,cancel=None):
  """ensure() for code running inside Kodi: the property goes on the Home window, waiting follows Kodi's abort."""
- import time,xbmc,xbmcgui
+ import os,time,xbmc,xbmcgui
+ if os.name=='nt':      # off until P2P is on (engine_hold.py starts it then); a debrid search may ask for it
+  import engine_want
+  if not engine_want.ask():return False
  monitor=xbmc.Monitor()
  began=time.time();DIED[0]=False
  def wait():
@@ -75,7 +79,7 @@ def ensure_here(attempts=45,cancel=None):
   return False
  def dead():
   if died_at_start(newer_than=began):DIED[0]=True
-  return DIED[0]
+  return DIED[0] or __import__('engine_want').state()=='failed'      # Windows: it was started and did not come up
  def want():
   home=xbmcgui.Window(10000)
   # The engine opens its network sockets now and keeps them: note whether a VPN was carrying the phone at this moment (the service warns if that changes, vpn_change.py).

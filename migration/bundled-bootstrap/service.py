@@ -6,6 +6,7 @@ try:   # first thing: every add-on builds its SSL contexts later, and the phone'
 except Exception:_TLS_ROOTS=''
 from pathlib import Path
 sys.path.insert(0,os.path.join(os.path.dirname(__file__),'resources','lib'))
+from reimagined_words import t
 # Request the navigation UI before importing the setup/generator/provider stack. Recovery runs beside the existing
 # service and must not create a second owner. Every controller/action still has one implementation.
 _EARLY_UI_STARTED=False
@@ -62,6 +63,9 @@ def run():
  diagnostics.event(lambda message:xbmc.log(message,xbmc.LOGINFO),'startup','installed_build',
   kodi=xbmc.getInfoLabel('System.BuildVersion'),os=xbmc.getInfoLabel('System.OSVersion'),python=sys.version.split()[0])
  window=xbmcgui.Window(10000);state={'stage':'prepare'};generated=False;stage_times=[]
+ try:
+  import hosted_transport;hosted_transport.start(xbmc,xbmcgui,xbmcvfs,monitor)
+ except Exception as error:xbmc.log('Kodi hosted transport: not started (%s)'%type(error).__name__,xbmc.LOGWARNING)
  # The Loop, The Crew and Umbrella are retired (owner, 2026-12-06: "we can uninstall them", "lets get umbrella gone"): the IPA does not carry them, and a phone that still has them gets them removed once
  # (retired_addons.remove_once: switched off, folder and saved data deleted, Kodi asked to rescan). Nothing else of theirs is read, installed or hidden.
  try:
@@ -93,7 +97,9 @@ def run():
   class BingeWatcher(xbmc.Monitor):
    def onNotification(self,sender,method,data):
     if method=='Player.OnAVStart':binger.started()
-    elif method=='Player.OnStop':binger.stopped(data)
+    elif method=='Player.OnStop':
+     binger.stopped(data)
+     __import__('p2p_ask').stopped(data)
   watcher=BingeWatcher()   # kept referenced for the life of run()
  except Exception as error:xbmc.log('Kodi iOS binge: not started (%s)'%type(error).__name__,xbmc.LOGWARNING)
  # The patched Fuse Home schedules ReloadSkin() on every load while Home.FirstRun is unset unless this lock is set: on a fresh install that reloaded the skin about once a second (iPhone 7 log,
@@ -113,7 +119,7 @@ def run():
     # AirPlay playback has its own lifetime, even when background downloads are switched off.
     if airplay.playback_active(lib,xbmcgui.Window(10000),time.time()):return 'AirPlay'
     try:   # a Google sign-in is open (google_direct.py): Safari reaches its one-time page on this phone only while the app is awake
-     if 0<=time.time()-float(xbmcgui.Window(10000).getProperty('KodiIOS.GoogleSignIn') or 0)<300:return 'Google sign-in'
+     if 0<=time.time()-float(xbmcgui.Window(10000).getProperty('KodiIOS.GoogleSignIn') or 0)<300:return t('Google sign-in')
     except ValueError:pass
     if not xbmcaddon.Addon().getSettingBool('background_transfers'):return ''
     if xbmc.Player().isPlayingAudio():return ''  # Kodi's own music keeps it running; the silence would make it mixable
@@ -121,7 +127,7 @@ def run():
     # so Kodi stays awake while AirPlay plays, even with nothing else to do.
     uploading=xbmcaddon.Addon().getSettingBool('drive_upload') and xbmc.getCondVisibility('System.HasAddon(plugin.googledrive)')
     import prepare_downloads,preparation_runtime,debrid_drive
-    if debrid_drive.active(profile):return 'AllDebrid download or Drive transfer'
+    if debrid_drive.active(profile):return t('AllDebrid download or Drive transfer')
     preparing=xbmcaddon.Addon().getSettingBool('prepare_downloads') and (preparation_runtime.active() or preparation_runtime.pending(prepare_downloads.load(profile)))
     return ('video preparation' if preparing else background.reason(notices.downloads(),notices.uploads(profile),uploading and background.videos_waiting(kept)))
    threading.Thread(target=background.watch,args=(lib.kodi_background_keep,why,monitor.waitForAbort,lambda m:xbmc.log(m,xbmc.LOGINFO)),kwargs={"status":getattr(lib,"kodi_background_state",lambda:0),"notify":lambda title,text:notices.note("info",title,text)},daemon=True).start()
@@ -208,13 +214,14 @@ def run():
     item=state['item'] or xbmcgui.ListItem(path=url)
     try:item.setProperty('StartOffset',str(int(position)))
     except Exception:pass
+    __import__('p2p_leave').first(xbmc)
     xbmc.Player().play(url,item);return True
    def fresh(position):
     ios_continue,entry=current()
     if entry.get('player')!='own' or not entry.get('tmdb_id'):return False   # only our own route can find a fresh link here; anything else ends in the message
     xbmc.executebuiltin('PlayMedia(%s)'%ios_continue.own_url(entry));return True   # own_play resumes from the saved position
    def tell(text):
-    try:xbmcgui.Dialog().notification('Kodi',text,xbmcgui.NOTIFICATION_WARNING,6000)
+    try:xbmcgui.Dialog().notification(t('Kodi'),text,xbmcgui.NOTIFICATION_WARNING,6000)
     except Exception:pass
    watcher=stream_recovery.Watcher(reopen,fresh,tell,log_tail,log=log)
    class RecoveryMonitor(xbmc.Monitor):
@@ -239,7 +246,7 @@ def run():
    return RecoveryMonitor()
   recovery_monitor=recovery_wiring()   # kept referenced while the guard loop below runs
   continue_guard.watch(home,playing,box,
-   lambda:player.stop(),close_boxes,lambda url:xbmc.executebuiltin('PlayMedia(%s)'%url),lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO),monitor.waitForAbort,
+   lambda:__import__('p2p_leave').first(xbmc) or player.stop(),close_boxes,lambda url:xbmc.executebuiltin('PlayMedia(%s)'%url),lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO),monitor.waitForAbort,
    opened=lambda:bool(xbmc.getCondVisibility('Player.HasVideo')),circle=circle,probe=continue_guard.Probe(__import__('link_warm').link_answers),forget=forget,has_media=lambda:bool(xbmc.getCondVisibility('Player.HasMedia')),
    demuxing=lambda since:continue_guard.demuxer_started(log_tail(),since),resume=resume,restore=restore)
  threading.Thread(target=continue_guard_loop,daemon=True).start()
@@ -432,6 +439,16 @@ def run():
       # Wi-Fi keeps the whole opening plan; mobile data keeps only the 12 MiB the cache needs to hand Kodi the link at once (ee23c441: 25 s first open on cellular, nothing kept).
       return resume_cache.capture(link,None,lambda l:remote_media.Foreground(l),log=lambda text:log('Kodi iOS '+text),stop=lambda:cancel() or bool(xbmcgui.Window(10000).getProperty('KodiIOS.Open')),idle=lambda:xbmc.getGlobalIdleTime()>=resume_cache.IDLE_SECONDS,light=kind=='cellular')
      own_prefetch.unlock_best(store,key,request,rows,debrid_token.get(),integrated_stream.resolve,keep,cancel,log=lambda text:log(text),episode=values.get('type')=='episode')
+    try:
+     import free_http
+     if free_http.eligible(str(profile),has_debrid=bool(pool)):      # the free HTTP route (no service signed in, P2P off) never searches torrents, also not ahead of a tap
+      log('Kodi iOS own: prefetch: not run (free HTTP route, no torrent search)');return
+    except Exception:pass
+    import torrent_gate,p2p_ask
+    if p2p_ask.holds():      # board p2p-ask-01: no torrent site is asked before the person says yes
+     log('Kodi iOS own: prefetch: not run (it is asked before P2P)');return
+    if not torrent_gate.may_search():      # in silence; an older saved list stays as it is
+     log('Kodi iOS own: prefetch: not run (P2P off or VPN not confirmed)');return
     own_prefetch.prefetch(values,store,lambda v:own_pipeline.request_from_params(v,enrich=own_play.tv_details if v.get('type')=='episode' else None,offset=own_play.season_offset),
                           lambda request,cancel=None,timeout=0:independent_sites.search_all(request,cancel=cancel,timeout=timeout),pool,cancel,log=lambda text:log(text),
                           lookup=lambda v:own_prefetch.tmdb_title(v,__import__('source_match').tmdb_key(),lambda url:__import__('urllib.request').request.urlopen(url,timeout=6).read()),
@@ -485,7 +502,7 @@ def run():
   # Before generation, so the rebuilt menus include Drive/recovery in the gear menu.
   stage('phone_menus');update_nodes(profile);phone_defaults(lambda id:xbmc.getInfoLabel('Skin.String('+id+')'),invoke)
   skin=Path(xbmcvfs.translatePath('special://skin/')).resolve()
-  if skin.name!=FUSE or not skin.is_relative_to(home):raise RuntimeError('Writable Fuse path not selected')
+  if skin.name!=FUSE or home not in (skin,)+tuple(skin.parents):raise RuntimeError('Writable Fuse path not selected')
   try:   # a phone with no Trakt sign-in gets Home without the Trakt rows from the start, not a second skin reload later (build 971: 401 errors and empty rows)
    import trakt_rows,setup_state
    trakt_rows.sync(profile,setup_state.trakt_state(xbmc,xbmcaddon)[0])
@@ -500,7 +517,7 @@ def run():
   except Exception as error:diagnostics.log_exception(xbmc,'portrait_files',error)
  try:
   if len(sys.argv)>1 and sys.argv[1]=='--recover':
-   if xbmcgui.Dialog().yesno('Recover Kodi setup','Restore pre-setup files and return to Estuary?'):restore(profile,api)
+   if xbmcgui.Dialog().yesno(t('Recover Kodi setup'),t('Restore pre-setup files and return to Estuary?')):restore(profile,api)
    return
   # The patched Home onloads honor this lock before Settings changes the skin.
   window.setProperty(LOCK,'true')
@@ -529,7 +546,7 @@ def run():
      else:raise RuntimeError('Writable skin did not load after rescan')
    xbmc.log('Kodi iOS startup: skin rescan and reload took %.3fs'%(time.monotonic()-rescan_begun),xbmc.LOGINFO)
   home=Path(xbmcvfs.translatePath('special://home/')).resolve()
-  if not profile.is_relative_to(home):raise RuntimeError('Profile is outside the app home')
+  if home not in (profile,)+tuple(profile.parents):raise RuntimeError('Profile is outside the app home')
   # Completed installations bypass initialization, so update their writable descriptor independently.
   try:
    if brand_writable_skin(home):invoke('UpdateLocalAddons')
@@ -552,8 +569,8 @@ def run():
     # A set-up the last launch only started (the app was closed or suspended part-way, e.g. while signing in in Safari) is put back and run again once, without asking (iPhone 7 fresh install, build 933).
     if not auto_retried and result=='IN PROGRESS':
      auto_retried=True;xbmc.log('Kodi iOS startup: the last set-up was interrupted; retrying it once',xbmc.LOGINFO);retry_initialization(profile,api);continue
-    answer=choice_sheet.choose({'heading':'Kodi iOS Reimagined','sub':'Setup could not finish. Your accounts and library are kept.',
-     'rows':[{'label':'Retry setup','detail':'Try initialization again'},{'label':'Export diagnostic log','detail':'Save a redacted report'}],'button':'Close'})
+    answer=choice_sheet.choose({'heading':t('Kodi iOS Reimagined'),'sub':t('Setup could not finish. Your accounts and library are kept.'),
+     'rows':[{'label':t('Retry setup'),'detail':t('Try initialization again')},{'label':t('Export diagnostic log'),'detail':t('Save a redacted report')}],'button':t('Close')})
     if answer==1:
      invoke('RunScript(service.kodi.ios.bootstrap,export_logs)')
      continue
@@ -608,7 +625,7 @@ def run():
     except Exception as error:xbmc.log('Kodi iOS Elementum questions skipped: '+type(error).__name__,xbmc.LOGWARNING)
   except Exception as error:xbmc.log('Kodi iOS download folders skipped: '+type(error).__name__,xbmc.LOGWARNING);diagnostics.log_exception(xbmc,'service',error)
   if result=='IN PROGRESS':
-   restore(profile,api);xbmcgui.Dialog().ok('Setup interrupted','Original files restored. Estuary remains available. Record this failure before retrying.')
+   restore(profile,api);xbmcgui.Dialog().ok(t('Setup interrupted'),t('Original files restored. Estuary remains available. Record this failure before retrying.'))
   elif not generated and xbmc.getSkinDir()==FUSE:
    # One repair per revision on old COMPLETE profiles; preserve owner preferences.
    ready=profile/'addon_data/service.kodi.ios.bootstrap/startup-ready.json'
@@ -628,7 +645,7 @@ def run():
   receipt=failure(error,state['stage']);dest=profile/'addon_data/service.kodi.ios.bootstrap/startup-error.json'
   dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(json.dumps(receipt,indent=2)+'\n')
   xbmc.log('Kodi iOS setup failed: '+json.dumps(receipt),xbmc.LOGERROR)
-  xbmcgui.Dialog().ok('Kodi iOS Reimagined','Automatic setup failed at '+state['stage']+'. Settings and Recovery remain available. Report startup-error.json; do not share credentials.')
+  xbmcgui.Dialog().ok(t('Kodi iOS Reimagined'),t('Automatic setup failed at ')+state['stage']+'. Settings and Recovery remain available. Report startup-error.json; do not share credentials.')
  finally:
   # On a first open that finished, the lock stays until the approved checklist page below has been shown and closed (never reload the skin under a person signing in).
   welcome_next=bool(first_open and state['stage']=='complete')
@@ -656,22 +673,31 @@ def run():
    while first_open and not window.getProperty('KodiIOS.RowsReady') and time.monotonic()-rows_wait<45:
     if monitor.waitForAbort(0.5):break
    xbmc.log('Kodi iOS startup: Home rows %s after %.1f s'%('ready' if window.getProperty('KodiIOS.RowsReady') else 'not ready',time.monotonic()-rows_wait),xbmc.LOGINFO)
-   ready_screen.finish()
+   if not welcome_next:ready_screen.finish()   # with the Welcome page next, the cover stays up until that page is on screen (owner 2026-12-22: Home flashed between the two)
   window.clearProperty('KodiIOS.FirstRun')
   if not welcome_next:uncover()
   if welcome_next:
    def welcome():
+    window.clearProperty('KodiIOS.WelcomeShown')
     try:
      for _ in range(120):
       if home_ready():
        if onboarding_state.pending(welcome_folder):
         xbmc.log('Kodi iOS startup: first-run checklist page',xbmc.LOGINFO)
         threading.Timer(1.5,uncover).start()   # the checklist page has its own backdrop by then
+        if ready_screen:
+         def close_cover():   # the Welcome page draws its own black backdrop: take the cover down once it is up (at most 8 s)
+          for _ in range(32):
+           if window.getProperty('KodiIOS.WelcomeShown') or monitor.waitForAbort(0.25):break
+          ready_screen.finish()
+         threading.Thread(target=close_cover,daemon=True).start()
         import onboarding;onboarding.run()
        break
       if monitor.waitForAbort(0.25):return
     except Exception as error:diagnostics.log_exception(xbmc,'welcome',error)
-    finally:uncover();window.clearProperty(LOCK)
+    finally:
+     uncover();window.clearProperty(LOCK)
+     if ready_screen:ready_screen.finish()   # a no-op when the Welcome page already closed it below
    threading.Thread(target=welcome,daemon=True).start()
   setup_done.set()
   # After any reload has settled: the one-time calibration reset, then a quiet check for a newer build. In the
@@ -777,7 +803,7 @@ def run():
       parts=[]
       try:
        player=xbmc.Player()
-       parts.append('phone player %s'%('not playing' if not player.isPlaying() else 'paused at %.0f s'%player.getTime() if xbmc.getCondVisibility('Player.Paused') else 'PLAYING at %.0f s'%player.getTime()))
+       parts.append('phone player %s'%('not playing' if not player.isPlaying() else 'paused at %.0f s'%player.getTime() if xbmc.getCondVisibility('Player.Paused') else t('PLAYING at %.0f s')%player.getTime()))
       except Exception:pass
       try:
        import remote_media
@@ -895,6 +921,13 @@ def run():
   trakt_patch.ensure(folder,lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO))
   return 600
  housekeeping.add('trakt page',600,trakt_page_step,first=0)
+ # Version 1.1: Trakt is paused (its own scrobble / sync switches off, originals saved in watch-history-paused.json) while Simkl is the Watch history service in use, and put back when Trakt is
+ # turned back on or Simkl signs out (watch_history_pause.py). Checked at start (a file left behind by a crash is put back) and every 15 s (the person switching Trakt's scrobbling back on by hand).
+ def watch_history_pause_step():
+  import watch_history_pause
+  watch_history_pause.apply(str(profile/'addon_data/service.kodi.ios.bootstrap'),log=lambda text:xbmc.log('Kodi iOS '+text,xbmc.LOGINFO))
+  return 15
+ housekeeping.add('watch history pause',15,watch_history_pause_step,first=0)
  # Roadmap 1C.1: "open timing" log line per video (tap to picture).
  import open_timing
  import cache_tune   # roadmap 1B.3: Kodi's cache read factor follows Wi-Fi / cellular, set as a video is about to open
@@ -973,7 +1006,7 @@ def run():
  # ISSUE-287: no activity pill. Elementum Burst's error lines in Kodi's (invisible) background box still reach Notifications.
  import background_box
  housekeeping.add('burst errors',2,background_box.stepper(lambda:background_box.read_box(xbmc,xbmcgui),
-  lambda text:notices.add(profile,'problem','Elementum Burst',text)))
+  lambda text:notices.add(profile,'problem',t('Elementum Burst'),text)))
  # Add-on install progress for the add-on page (install_progress.py): Kodi's background box copied into Window(Home) properties.
  import install_progress
  housekeeping.add('install progress',3,install_progress.stepper(lambda:install_progress.read(xbmc,xbmcgui),window.setProperty,window.clearProperty))
@@ -1019,7 +1052,7 @@ def run():
                                xbmcvfs.translatePath('special://temp/shadowed-addons/'),log=write)
    if moved:
     xbmc.executebuiltin('UpdateLocalAddons');monitor.waitForAbort(3)
-    notices.add(profile,'general','Add-ons put back',"%s had been updated from a repository without the app's fixes; the app's own copies are back. Restart Kodi iOS to finish."%
+    notices.add(profile,'general',t('Add-ons put back'),"%s had been updated from a repository without the app's fixes; the app's own copies are back. Restart Kodi iOS to finish."%
                 ' and '.join({'plugin.googledrive':'Google Drive','script.module.clouddrive.common':'its library',
                               'plugin.video.elementum':'Elementum','script.elementum.burst':'Burst'}.get(a,a) for a,_,_ in moved))
   except Exception as error:diagnostics.log_exception(xbmc,'pinned_addons',error)
@@ -1048,14 +1081,14 @@ def run():
    def slow_note(lines):
     # E18: a stream too slow for AirPlay says so once, instead of a long silent wait.
     if airplay.slow_source(lines,xbmcgui.Window(10000),time.time()):
-     notices.note('problem','AirPlay: this stream is too slow',airplay.SLOW_TEXT)
+     notices.note('problem',t('AirPlay: this stream is too slow'),airplay.SLOW_TEXT)
      xbmcgui.Dialog().notification('AirPlay',airplay.SLOW_TEXT,xbmcgui.NOTIFICATION_WARNING,10000)
    import airplay_recover
    def cast_stuck(position):
-    notices.note('problem','AirPlay: the TV is not receiving',airplay_recover.TEXT)
+    notices.note('problem',t('AirPlay: the TV is not receiving'),airplay_recover.TEXT)
     xbmcgui.Dialog().notification('AirPlay',airplay_recover.TEXT,xbmcgui.NOTIFICATION_WARNING,10000)
    def cast_dropped(position):
-    notices.note('problem','AirPlay: the TV connection dropped',airplay_recover.RECONNECT_FAILED)
+    notices.note('problem',t('AirPlay: the TV connection dropped'),airplay_recover.RECONNECT_FAILED)
     xbmcgui.Dialog().notification('AirPlay',airplay_recover.RECONNECT_FAILED,xbmcgui.NOTIFICATION_WARNING,10000)
    def cast_reconnecting(position,number):
     xbmcgui.Dialog().notification('AirPlay',airplay_recover.RECONNECT_TEXT,xbmcgui.NOTIFICATION_INFO,6000)
@@ -1115,8 +1148,8 @@ def keep_copying(monitor,home,profile,run=None,wait=None):
    failures+=1
    diagnostics.log_exception(xbmc,'drive_uploads',error)
    why=diagnostics.redact(error)[:140] if hasattr(diagnostics,'redact') else type(error).__name__
-   notices.add(profile,'problem','Downloads stopped',"The download and upload service stopped (%s). It starts again by itself; if this keeps "
-               "coming back, share the log."%why,group='downloads-stopped')
+   notices.add(profile,'problem',t('Downloads stopped'),t("The download and upload service stopped (%s). It starts again by itself; if this keeps "
+               "coming back, share the log.")%why,group='downloads-stopped')
    delay=min(600,30*2**min(failures-1,5))
    # ISSUE-282 (log 6cf2a4c5: "downloads stopped (NameError)" on every start, with no hint which name): the message too.
    xbmc.log('Kodi iOS Drive: downloads stopped (%s: %s); starting again in %d s (try %d)'%(type(error).__name__,diagnostics.redact(str(error))[:200],delay,failures),xbmc.LOGWARNING)
@@ -1239,7 +1272,7 @@ def drive_uploads(monitor,home,profile):
    lifted=transfer_control.reset_once(profile)
    if lifted:
     xbmc.log('Kodi iOS transfers: build 224 resumed paused %s'%', '.join(lifted),xbmc.LOGINFO)
-    notices.note('info','Downloads resumed','Uploads to Google Drive were paused from an earlier build; they are running again.')
+    notices.note('info',t('Downloads resumed'),t('Uploads to Google Drive were paused from an earlier build; they are running again.'))
   except Exception as error:xbmc.log('Kodi iOS transfers: pause reset skipped: %s'%diagnostics.error_text(error),xbmc.LOGWARNING)
   quiet=[None]
   elementum_down=[0]
@@ -1259,7 +1292,7 @@ def drive_uploads(monitor,home,profile):
     _w=xbmcgui.Window(10000);lifted=transfer_control.release_airplay(profile,airplay_busy() or airplay.starting(_w) or airplay.busy(_w,time.time()),quiet_since=quiet)
     if lifted:
      xbmc.log('Kodi iOS transfers: AirPlay is over, resumed %s'%', '.join(lifted),xbmc.LOGINFO)
-     notices.note('info','Uploads running again','AirPlay is over, so downloads and uploads to Google Drive continue.')
+     notices.note('info',t('Uploads running again'),t('AirPlay is over, so downloads and uploads to Google Drive continue.'))
    except Exception as error:xbmc.log('Kodi iOS transfers: AirPlay pause check failed: %s'%diagnostics.error_text(error),xbmc.LOGWARNING)
    try:
     import debrid_pick;token=debrid_pick.signed_in()   # AllDebrid or TorBox signed in (the name `token` stays; it is only a yes/no here)
@@ -1300,6 +1333,12 @@ def drive_uploads(monitor,home,profile):
    try:
     def done(job):
      remember_shows([job])
+     if os.name=='nt':   # PC: "download finished" as a Windows notice (native_notify is the PC's own sender here)
+      try:
+       import native_notify
+       name=str(job.get('title') or job.get('name') or job.get('file') or t('Your download'))
+       native_notify.send(t('Download finished'),name[:120]+' is on Google Drive.',0,native_notify.ident_for('download-done',name))
+      except Exception:pass
      try:   # DEC-047 board D: a Better Version saved; the old file goes to Drive's Trash
       import better_version,drivelibrary
       better_version.finished(profile,job,lambda i:drivelibrary.trash(drive,i),lambda ids:prepare_downloads.forget(profile,ids),
@@ -1327,7 +1366,7 @@ def drive_uploads(monitor,home,profile):
                             log=lambda text:xbmc.log('Kodi iOS AllDebrid: '+text,xbmc.LOGWARNING)) or 20
    except alldebrid.Problem as problem:
     diagnostics.log_exception(xbmc,'alldebrid_to_drive',problem)
-    notices.add(profile,'problem',"Couldn't download to Google Drive",str(problem));delay=300
+    notices.add(profile,'problem',t("Couldn't download to Google Drive"),str(problem));delay=300
    except Exception as error:
     diagnostics.log_exception(xbmc,'alldebrid_to_drive',error);delay=60
  threading.Thread(target=defer(30,debrid_loop),daemon=True).start()
@@ -1364,9 +1403,162 @@ def drive_uploads(monitor,home,profile):
    except (driveupload.SignedOut,driveupload.RefreshBusy):monitor.waitForAbort(60)   # the uploads loop tells the owner
    except Exception as error:
     # ISSUE-276 (log 8d661d6e: this failed 207 times and every page kept old numbers in silence): the index says so.
-    drive_health.update(ok=False,error="Can't reach Google Drive")
+    drive_health.update(ok=False,error=t("Can't reach Google Drive"))
     diagnostics.log_exception(xbmc,'library_lists',error)
  threading.Thread(target=defer(25,library_lists),daemon=True).start()
+ # Version 1.1: signed in to Premiumize, the cloud's videos are in the Library like Drive's: the saved list is made now and scanned again when it is older than premiumize_library.TTL
+ def premiumize_lists():
+  import premiumize_library
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  failed=0
+  while not calm.waitForAbort(10 if not failed else min(300,60*failed)):
+   try:
+    done=premiumize_library.refresh_stale(state_dir)
+    if premiumize_library.signed(state_dir):__import__('premiumize_account').refresh(state_dir)      # the Accounts row's used space and premium date
+    failed=0
+    if done:
+     log('Library list refreshed from Premiumize cloud')
+     xbmcgui.Window(10000).setProperty('KodiIOS.LibRefreshedAt',repr(time.time()))
+   except Exception as error:
+    failed+=1
+    diagnostics.log_exception(xbmc,'premiumize_lists',error)
+ threading.Thread(target=defer(30,premiumize_lists),daemon=True).start()
+ # Version 1.1: downloads sent to Premiumize cloud: ask how far Premiumize is while one is open (premiumize_transfers.py); the pages read the saved rows. When one finishes the cloud's list is made again
+ # at once, so the title is in the Library without waiting for the next scan.
+ def premiumize_transfers_loop():
+  import premiumize_transfers,premiumize_library,more_stream,notices
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  while not calm.waitForAbort(4):
+   try:
+    if not premiumize_transfers.open_jobs(premiumize_transfers.load(state_dir)):continue
+    api=more_stream.Premiumize(state_dir)
+    import premiumize_cloud,download_fallback
+    ended=premiumize_transfers.poll(state_dir,api.call,send=lambda digest,kind,title:premiumize_cloud.send(state_dir,digest,kind,title))      # a stuck or failed transfer is deleted and the next source is sent (download_fallback)
+    for job,how in ended:
+     name=premiumize_transfers.label(job)
+     if how=='done':notices.note('download',t('In Premiumize cloud'),'%s \u00b7 in Library'%name)
+     elif how=='switched':notices.note('download',download_fallback.trying(job),name)
+     elif job.get('error')==download_fallback.FAILED_TEXT:notices.note('download',t(download_fallback.FAILED_HEAD),t('%s: Choose another source.')%name)
+     else:notices.note('download',t("Premiumize couldn't finish it"),name)
+    if any(how=='done' for _,how in ended):
+     premiumize_library.refresh(state_dir)
+     __import__('premiumize_account').refresh(state_dir,force=True)      # the Accounts row's "used" space moved; its ten-minute copy would show the old size
+     xbmcgui.Window(10000).setProperty('KodiIOS.LibRefreshedAt',repr(time.time()))
+     log('Library list refreshed from Premiumize cloud (a transfer finished)')
+   except Exception as error:
+    diagnostics.log_exception(xbmc,'premiumize_transfers',error)
+ threading.Thread(target=defer(35,premiumize_transfers_loop),daemon=True).start()
+ # Version 1.1, Windows only: downloads sent to This PC are fetched here, one at a time, into Videos\Kodi Downloads (pc_downloads.py); the Library lists them when they are done.
+ def pc_downloads_loop():
+  if os.name!='nt':return
+  import pc_downloads
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  pc_downloads.recover(state_dir)
+  while not calm.waitForAbort(5):
+   try:
+    job=pc_downloads.next_job(state_dir)
+    if not job:continue
+    import integrated_stream,debrid_token,notices,own_download
+    def resolve(item,request):
+     pool=own_download._services({})
+     def fetching(label,fraction):pc_downloads.update(state_dir,job['id'],fetch=int(max(0,min(1,fraction))*100),fetch_service=label)
+     return integrated_stream.resolve(item,request,debrid_token.get(),pool=pool,timeout=600,progress=fetching,stall=120)
+    log('PC download: %s'%pc_downloads.label(job))
+    result=pc_downloads.run_one(state_dir,job,resolve,notify=lambda head,text:notices.note('problem' if str(head).startswith("Couldn't") else 'download',head,text),cancel=monitor.abortRequested)      # a failure is a problem row: the warning icon, red, under Problems
+    log('PC download %s: %s'%(result,pc_downloads.label(job)))
+   except Exception as error:
+    diagnostics.log_exception(xbmc,'pc_downloads',error)
+ threading.Thread(target=defer(40,pc_downloads_loop),daemon=True).start()
+ # Version 1.1, "Simkl alongside Trakt" (simkl_sync.py): while Simkl is signed in, a finished title is marked there, playback is scrobbled (resume points) and every 15 minutes, or when Sync now is
+ # pressed, the offline queue is sent and Simkl's resume points and history are brought into Continue Watching / the Library. Trakt's own path is not touched. Nothing happens until a client id is set (simkl_api).
+ def simkl_loops():
+  import simkl_api,simkl_sync,simkl_settings,notices,importlib.util,xbmcaddon
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  cache={}
+  def store():
+   if 'store' not in cache:
+    lib=xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.kodi.ios.watch').getAddonInfo('path'))+'/resources/lib/ios_continue.py'
+    spec=importlib.util.spec_from_file_location('ios_continue',lib);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    def read(location):
+     source=xbmcvfs.File(location)
+     try:return source.read()
+     finally:source.close()
+    def write(location,text):
+     target=xbmcvfs.File(location,'w')
+     try:target.write(text)
+     finally:target.close()
+    cache['store']=simkl_sync.ContinueStore(module,read,write)
+   return cache['store']
+  def rpc(method,params):
+   return json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}))).get('result') or {}
+  notify=lambda head,text:notices.note('info',head,text)
+  def position():
+   player=xbmc.Player()
+   return (player.getTime(),player.getTotalTime()) if player.isPlayingVideo() else None
+  def spawn(work):
+   def guarded():
+    try:work()
+    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
+   threading.Thread(target=guarded,daemon=True).start()
+  runtime=simkl_sync.Runtime(state_dir,simkl_api,None,position,spawn,log,notify)
+  class SimklWatcher(xbmc.Monitor):
+   def onNotification(self,sender,method,data):
+    if not method.startswith('Player.On') or not (runtime.item is not None or simkl_api.signed_in(state_dir)):return
+    try:
+     if runtime.store is None:runtime.store=store()
+     runtime.event(method)      # signed_in() is a file check; the network work is spawned
+    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
+  watcher=SimklWatcher()
+  def player_ticks():
+   while not calm.waitForAbort(5):
+    try:runtime.tick()
+    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
+  threading.Thread(target=player_ticks,daemon=True).start()
+  retry_at=0
+  while not calm.waitForAbort(5):
+   try:
+    asked=simkl_settings.sync_requested(state_dir)
+    if not asked and time.time()<retry_at:continue
+    if not asked and time.time()-simkl_settings.last_sync(state_dir)<900:continue
+    if not simkl_api.signed_in(state_dir):
+     if asked:simkl_settings.clear_request(state_dir)
+     continue
+    answer=simkl_sync.run_cycle(state_dir,simkl_api,store(),simkl_sync.library_marker(rpc),log,notify,playing=lambda:bool(xbmc.Player().isPlayingVideo()))
+    if answer=='busy':continue
+    if answer=='paused':simkl_settings.clear_request(state_dir);continue      # Trakt is the service in use (watch_history_choice): Simkl waits
+    simkl_settings.clear_request(state_dir)
+    if answer!='done':retry_at=time.time()+900
+   except Exception as error:
+    retry_at=time.time()+900
+    diagnostics.log_exception(xbmc,'simkl',error)
+ threading.Thread(target=defer(45,simkl_loops),daemon=True).start()
+ # PC #119 hot fix 5 (Windows only): posters of new Drive titles were grey until the Library page had been open 15 s or more (the page asks TMDb 6 titles per 15 s, and only while
+ # it is open). This fetches them in the background as soon as a title is in the saved Drive lists, so the page opens with its posters. Not while a video plays. The iPhone is unchanged.
+ def library_art_prefetch():
+  import drivelibrary,urllib.request
+  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
+  art_path=os.path.join(state_dir,'drive-library-art.json')
+  def get(url):
+   with urllib.request.urlopen(url,timeout=5) as response:return response.read(1024*1024)
+  while not calm.waitForAbort(12):
+   try:
+    if not accounts.get_accounts() or xbmc.Player().isPlayingVideo():continue
+    lib=drivelibrary.load_json(os.path.join(state_dir,'drive-library.json'),{})
+    cache=drivelibrary.load_json(art_path,{});before=dict(cache);began=time.time();asked=0
+    key=drivelibrary.tmdb_key(xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.themoviedb.helper').getAddonInfo('path')))
+    if not key:continue
+    for slot,kind in (('movie:','movie'),('tv:','tv')):
+     for entry in (lib.get(slot) or {}).get('entries') or []:
+      title=entry.get('title') or '';year=(entry.get('year') or '') if kind=='movie' else ''
+      if not title or '%s:%s:%s'%(kind,title.lower(),year) in cache:continue
+      if time.time()-began>30 or xbmc.Player().isPlayingVideo() or calm.waitForAbort(0):break
+      asked+=1;drivelibrary.artwork(kind,title,year,key,cache,get)
+    updates={k:v for k,v in cache.items() if k not in before or before[k]!=v}
+    if updates:
+     latest=drivelibrary.load_json(art_path,{});latest.update(updates);drivelibrary.save_json(art_path,latest)
+     xbmc.log('Kodi iOS Library posters fetched ahead: %d asked, %d stored, %.1f s'%(asked,len(updates),time.time()-began),xbmc.LOGINFO)
+   except Exception as error:diagnostics.log_exception(xbmc,'library_art_prefetch',error)
+ if os.name=='nt':threading.Thread(target=defer(40,library_art_prefetch),daemon=True).start()
  # Owner (2026-11-25): tapping outside the Resume / Play from beginning menu took them out of the show. One line whenever the page's folder changes, with what was going on (page_watch.py).
  def page_watch_loop():
   import page_watch
@@ -1403,9 +1595,14 @@ def drive_uploads(monitor,home,profile):
  import library_scan,prepare_downloads,work_state
  preparation=None
  def preparation_queue():
-  path=airplay.library_path(xbmcvfs.translatePath('special://xbmc/'))
-  if not path:raise RuntimeError('AirPlay preparation framework is missing')
-  native=prepare_downloads.Native(airplay.load(path))
+  if os.name=='nt':
+   # PC #119: Windows has no native iPhone converter; ffmpeg (packed by scripts/windows_ffmpeg.py) writes a plain MP4 with the index first, which Kodi opens in one read.
+   import windows_convert
+   native=windows_convert.load(xbmcvfs.translatePath,os.path.join(str(profile),'addon_data','service.kodi.ios.bootstrap','prepare-tmp'))
+  else:
+   path=airplay.library_path(xbmcvfs.translatePath('special://xbmc/'))
+   if not path:raise RuntimeError('AirPlay preparation framework is missing')
+   native=prepare_downloads.Native(airplay.load(path))
   # r25 (owner, build 178): "keep our audio only and original if different": Kodi's audio language (or Kodi's own).
   def setting(name):
    try:return json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc':'2.0','id':1,'method':'Settings.GetSettingValue','params':{'setting':name}}))).get('result',{}).get('value','')
@@ -1428,15 +1625,32 @@ def drive_uploads(monitor,home,profile):
     download_file=lambda *args:prepare_downloads.download(*args,context=tls_context()),
     notify=lambda kind,title,text:notices.add(profile,kind,title,text),stream=stream,log=log)
  # Start automatically after 5 s; discover new idle work within 20 s without opening Library status.
- delay=5;last_schedule=None;upload_note=['']
+ delay=5;last_schedule=None;upload_note=[''];windows_listed=[0.0]
  import scan_calm   # a new scan waits for a calm phone (owner log 3d2571b0: it delayed a stream's opening to 17 s and the Sports hub's first frame to 4 s)
  scan_gate=scan_calm.Calm(lambda:xbmc.getCondVisibility('Player.HasMedia'),xbmc.getGlobalIdleTime,time.time)
  def scan_gate_poll():
   while not monitor.waitForAbort(1):scan_gate.poll()
  threading.Thread(target=scan_gate_poll,daemon=True).start()
+ # PC #130: after sign-in this loop never logged again and never scanned, so something in a tick blocks. A watchdog names the line it is stuck on (no data, only file, function and line).
+ tick=[time.time(),threading.get_ident()]
+ def loop_watchdog():
+  import sys,traceback
+  said=0
+  while not monitor.waitForAbort(30):
+   if time.time()-tick[0]<90 or time.time()-said<300:continue
+   frame=sys._current_frames().get(tick[1])
+   if frame is None:continue
+   said=time.time()
+   where=' <- '.join('%s:%s %s'%(os.path.basename(x.filename),x.lineno,x.name) for x in reversed(traceback.extract_stack(frame)[-5:]))
+   log('background loop: no pass for %d s, stuck at %s'%(time.time()-tick[0],where))
+ threading.Thread(target=loop_watchdog,name='kodi-loop-watchdog',daemon=True).start()
  while not monitor.waitForAbort(delay):
-  delay=20
-  if not idle() or not scan_gate.ok():continue
+  delay=20;tick[0]=time.time()
+  if not idle() or not scan_gate.ok():
+   waiting_why='busy' if not idle() else 'not calm'   # PC #127: a scan that never started said nothing; now the reason is logged when it changes
+   if waiting_why!=getattr(preparation_queue,'why',None):preparation_queue.why=waiting_why;diagnostics.event(log,'preparation','scheduler',reason='waiting_'+waiting_why.replace(' ','_'))
+   continue
+  if getattr(preparation_queue,'why',None):preparation_queue.why=None;diagnostics.event(log,'preparation','scheduler',reason='calm_now')
   if not accounts.get_accounts():
    schedule={'reason':'drive_account_missing'}
    if schedule!=last_schedule:
@@ -1445,7 +1659,7 @@ def drive_uploads(monitor,home,profile):
   # Finished torrents still seeding in Elementum's folder go to Drive too (owner: nothing should stay on the phone).
   seeding=[]
   try:
-   torrents=json.loads(urllib.request.urlopen('http://127.0.0.1:%d/torrents/list'%__import__('elementum_engine').PORT,timeout=5).read())
+   torrents=[] if __import__('engine_want').off() else json.loads(urllib.request.urlopen('http://127.0.0.1:%d/torrents/list'%__import__('elementum_engine').PORT,timeout=5).read())
    download=xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.elementum').getSetting('download_path') or '')
    import p2p_streams,p2p_engine_rest
    state_dir0=str(profile/'addon_data/service.kodi.ios.bootstrap')
@@ -1479,6 +1693,16 @@ def drive_uploads(monitor,home,profile):
                               lambda:driveupload.invalidate_library(state_dir),seeding,driveupload.remove_torrent,
                               remote=lambda:library_scan.remote_files(drive,idle),pace=1,
                               notify=lambda title,text:notices.add(profile,'drive',title,text))
+    if os.name=='nt' and not xbmcaddon.Addon().getSettingBool('prepare_downloads') and (time.time()-windows_listed[0]>=300 or prepare_downloads.check_requested(profile)):
+     # PC #127/#130/#132 (found in the code): the PC's own settings file says prepare_downloads=false, and the Drive listing that fills the Library lives inside that gate, so after sign-in nothing was
+     # ever listed (index 'checked 0.0', no scan line, the loop alive and silent). Converting stays off on the PC (it would rewrite files on Drive); only the listing runs, every 5 minutes and when Check now asks.
+     windows_listed[0]=time.time()
+     if preparation is None:preparation=preparation_queue()
+     try:
+      preparation.scan(idle,force=True,listing_only=True)
+      log('library scan result: listing only (converting is off on this PC)')
+     except driveupload.Stop:pass
+     except Exception as error:diagnostics.log_exception(xbmc,'library_listing',error)
     if xbmcaddon.Addon().getSettingBool('prepare_downloads'):
      if preparation is None:
       preparation=preparation_queue()
@@ -1567,7 +1791,7 @@ def drive_uploads(monitor,home,profile):
        try:upscale_measure.run(preparation,measure,log,notify=lambda kind,title,text:notices.add(profile,kind,title,text),keep_going=can_prepare)
        except Exception as error:
         diagnostics.log_exception(xbmc,'upscale_measure',error)
-        notices.add(profile,'problem','AI Upscale test stopped',diagnostics.redact(error)[:160])
+        notices.add(profile,'problem',t('AI Upscale test stopped'),diagnostics.redact(error)[:160])
        finally:preparation.busy=False
       if transfer_control.paused(profile,'conv') and not (prepare_downloads.load(profile).get('current') or {}).get('running'):delay=30
       else:
@@ -1579,7 +1803,7 @@ def drive_uploads(monitor,home,profile):
         # while 23 videos waited. Upscaling starts only when no video waits to be prepared.
         import upscale_cloud
         if delay==20 and not transfer_control.paused(profile,'conv') and (getattr(preparation,'running_slots',None) or upscale_cloud._prep_waiting(preparation)):
-         upscale_cloud.hold(profile,'Waits while a video is made ready for Kodi')   # ISSUE-265: the real reason
+         upscale_cloud.hold(profile,t('Waits while a video is made ready for Kodi'))   # ISSUE-265: the real reason
         if delay==20 and not transfer_control.paused(profile,'conv') and not getattr(preparation,'running_slots',None) and not upscale_cloud._prep_waiting(preparation):
          import upscale_cloud,upscale_queue,drivelibrary
          if not getattr(preparation,'upscale_recovered',False):
@@ -1595,7 +1819,7 @@ def drive_uploads(monitor,home,profile):
           diagnostics.log_exception(xbmc,'upscale',error)
        finally:preparation.busy=False
      preparation.runtime=None
-   if count:notices.add(profile,'drive','Uploaded to Google Drive','%d video%s in Kodi Downloads'%(count,'' if count==1 else 's'))
+   if count:notices.add(profile,'drive',t('Uploaded to Google Drive'),(t('%d video in Kodi Downloads') if count==1 else t('%d videos in Kodi Downloads'))%count)
   except driveupload.Stop as error:
    schedule={'reason':'transfer_lock_busy' if str(error)=='A Drive transfer is already running' else 'stop_requested',
              'conversion_paused':transfer_control.paused(profile,'conv'),'uploads_paused':transfer_control.paused(profile,'up')}
@@ -1605,15 +1829,15 @@ def drive_uploads(monitor,home,profile):
    # Once per refused sign-in, then quiet until the owner signs in again (no new refresh is tried meanwhile).
    if not getattr(drive_uploads,'told_signed_out',False):
     diagnostics.log_exception(xbmc,'drive_upload',error)
-    notices.add(profile,'problem','Sign in to Google Drive again',str(error));drive_uploads.told_signed_out=True
+    notices.add(profile,'problem',t('Sign in to Google Drive again'),str(error));drive_uploads.told_signed_out=True
    work_state.need('drive_signin')   # build 193: the orange card with Sign in on Library status and Notifications
    delay=max(delay,60)
   except driveupload.RefreshBusy as error:
    xbmc.log('Kodi iOS Drive: %s'%diagnostics.error_text(error),xbmc.LOGINFO);delay=max(delay,60)
-   work_state.network('drive',driveupload.HOLD.get('until') or time.time()+60,'Google Drive is busy')
+   work_state.network('drive',driveupload.HOLD.get('until') or time.time()+60,t('Google Drive is busy'))
   except Exception as error:
    diagnostics.log_exception(xbmc,'drive_upload',error)
-   notices.add(profile,'problem','Google Drive upload paused',diagnostics.redact(error)[:160])
+   notices.add(profile,'problem',t('Google Drive upload paused'),diagnostics.redact(error)[:160])
   else:
    drive_uploads.told_signed_out=False
    work_state.need('drive_signin',False);work_state.network('drive')

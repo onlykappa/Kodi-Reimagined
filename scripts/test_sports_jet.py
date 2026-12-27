@@ -1,5 +1,6 @@
 """Sports from JetExtractors (DEC-061, ISSUE-363): JetItems become merged games with sources; slow or failing scrapers never fail the rest; play
 descriptors round-trip; the JetProxy path keeps '?' inside the address out of the query."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import sys
 import time
@@ -332,3 +333,21 @@ class LiveClockStamps(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ScanLock(unittest.TestCase):
+    """The scan lock works on Windows (no fcntl there): a second holder is refused with BlockingIOError, and closing the first releases it."""
+    def test_a_second_holder_is_refused_until_the_first_closes(self):
+        import os, tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'scan.lock')
+            first = open(path, 'a')
+            sj._lock_scan(first)
+            second = open(path, 'a')
+            with self.assertRaises(BlockingIOError):
+                sj._lock_scan(second)
+            second.close()
+            first.close()
+            third = open(path, 'a')
+            sj._lock_scan(third)
+            third.close()

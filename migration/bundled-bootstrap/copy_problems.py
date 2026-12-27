@@ -11,6 +11,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources', 'lib'))
 import debrid_drive
+from reimagined_words import say, t
 
 WHY_FIT = 28     # characters of the grey/coloured reason line (DEC-050: longer ones wrap)
 TITLE_FIT = 22   # characters of a row title on one line beside the poster and the action (rig render, build 406)
@@ -51,11 +52,11 @@ def prep_problems(state, caps=None, profile_work=None):
     for p in prepare_downloads.preparation_problems(state):
         error = p['error']
         low = error.lower()
-        reason = next((words for key, words in PREP_PLAIN if key in low), '')
+        reason = next((t(words) for key, words in PREP_PLAIN if key in low), '')
         if not reason:
-            reason = ('Stopped · it will try again' if not p['blocked'] else (error.split(': ', 1)[-1].split('; ')[0][:50] or 'Kept as it is'))
+            reason = (t('Stopped · it will try again') if not p['blocked'] else (error.split(': ', 1)[-1].split('; ')[0][:50] or t('Kept as it is')))
         info = drivelibrary.parse(p['name'])
-        what_ = 'Episode' if info.get('season') else 'Movie'
+        what_ = t('Episode') if info.get('season') else t('Movie')
         retryable = not prepare_downloads.cannot_prepare(error, caps or {})
         out.append({'kind': 'prepare', 'title': drivelibrary.display_title(p['name']), 'reason': reason, 'error': error, 'id': p['id'],
                     'name': p['name'], 'key': 'prep:' + p['id'], 'job_kind': 'episode' if info.get('season') else 'movie',
@@ -69,15 +70,15 @@ def plain(problem):
     if problem['kind'] == 'prepare':
         return problem['reason'], 'prepare'
     if problem['kind'] == 'cancelled':
-        return 'Cancelled', 'cancelled'
+        return t('Cancelled'), 'cancelled'
     if problem['kind'] == 'network':
-        return 'The connection dropped', 'retry'
+        return t('The connection dropped'), 'retry'
     text = str(problem.get('error') or problem.get('reason') or '').lower()
     for words, reason, group in PLAIN:
         if words in text:
-            return reason, group
-    first = str(problem.get('reason') or 'Stopped').split('. ')[0].rstrip('.')
-    return (first or 'Stopped'), 'source'   # DEC-050: never cut; a long reason wraps onto a second line
+            return t(reason), group
+    first = str(problem.get('reason') or t('Stopped')).split('. ')[0].rstrip('.')
+    return (say(first) or t('Stopped')), 'source'   # DEC-050: never cut; a long reason wraps onto a second line
 
 
 def ago(then, now):
@@ -85,30 +86,32 @@ def ago(then, now):
         return ''
     minutes = max(0, int((now - float(then)) // 60))
     if minutes < 60:
-        return 'just now' if minutes < 2 else '%d min ago' % minutes
+        return t('just now') if minutes < 2 else t('%d min ago') % minutes
     hours = minutes // 60
     if hours < 24:
-        return '%d h ago' % hours
+        return t('%d h ago') % hours
     days = hours // 24
-    return 'yesterday' if days == 1 else '%d days ago' % days
+    return t('yesterday') if days == 1 else t('%d days ago') % days
 
 
 def what(problem):
     kind = problem.get('job_kind')
     if kind == 'episode':
-        return 'Episode'
+        return t('Episode')
     if kind == 'season':
         n = int(problem.get('count') or 0)
-        return 'Season · %d episode%s' % (n, '' if n == 1 else 's') if n else 'Season'
+        return t('Season · %d episode' if n == 1 else 'Season · %d episodes') % n if n else t('Season')
     if kind == 'movie':
-        return 'Movie'
-    return 'Download' if problem.get('title') != 'Unnamed download' else 'No title came with it'
+        return t('Movie')
+    return t('Download') if problem.get('title') != 'Unnamed download' else t('No title came with it')
 
 
 def short_title(problem):
     """ISSUE-257 (owner: "Naruto Shippuuden · S…" was cut off): an episode reads "S1 E5 · Naruto Shippuuden", so what is cut
     is the show's name, which the poster already shows, never the episode."""
-    title = str(problem.get('title') or '')
+    title = problem.get('title') or ''
+    if title == 'Unnamed download':
+        return t(title)
     head, sep, tail = title.rpartition(' \u00b7 ')
     if sep and tail.startswith('S') and ' E' in tail:
         return '%s \u00b7 %s' % (tail, head)
@@ -134,15 +137,15 @@ def model(found, filter_='all', now=None, slots=40, poster=lambda problem: ''):
              'sum.prepare': str(len(groups['prepare'])), 'sum.cancelled': str(len(groups['cancelled'])), 'retry.label': '', 'clear.label': '', 'foot': '', 'more': '', 'none': ''}
     entries = []
     shown = [key for key, _ in GROUPS if filter_ in ('all', key)]
-    for key, title in GROUPS:
+    for key, title in ((key, t(words)) for key, words in GROUPS):
         if key not in shown or not groups[key]:
             continue
-        entries.append({'head': ('%s · %d' % (title, len(groups[key]))).upper(), 'headclear': 'Clear' if key == 'cancelled' else ''})
+        entries.append({'head': ('%s · %d' % (title, len(groups[key]))).upper(), 'headclear': t('Clear') if key == 'cancelled' else ''})
         entries += [dict(p, pos='') for p in groups[key]]
     over = max(0, len(entries) - slots)
     entries = entries[:slots]
     if over:
-        props['more'] = 'And %d more · use the filter to see them' % over
+        props['more'] = t('And %d more · use the filter to see them') % over
     # Rounded ends: a row is first / last / only within its group (section headers break the groups).
     for n, e in enumerate(entries):
         if 'head' in e:
@@ -164,28 +167,28 @@ def model(found, filter_='all', now=None, slots=40, poster=lambda problem: ''):
         # DEC-050: a title longer than one line wraps onto two (the row grows), never "…".
         props[k + 'two'] = ''   # set below once the reason is known
         props[k + 'sub'] = e.get('sub') or what(e)
-        props[k + 'why'] = ('Cancelled %s' % when) if e['group'] == 'cancelled' and when else e['why']
+        props[k + 'why'] = (t('Cancelled %s') % when) if e['group'] == 'cancelled' and when else e['why']
         props[k + 'whyc'] = TINT[e['group']]
         import choice_sheet
         lines = min(3, choice_sheet.lines(props[k + 'title'], TITLE_FIT))
         long_why = choice_sheet.lines(props[k + 'why'], WHY_FIT) > 1
         props[k + 'two'] = str(max(2, lines)) if lines > 1 or long_why else ''   # the title's lines in the taller row
-        props[k + 'act'] = ('Retry' if e.get('retryable') else 'Find') if e['group'] == 'prepare' else ACTION[e['group']]
+        props[k + 'act'] = (t('Retry') if e.get('retryable') else t('Find')) if e['group'] == 'prepare' else t(ACTION[e['group']])
         props[k + 'pos'] = e['pos']
         props[k + 'poster'] = poster(e)
     if groups['retry'] and filter_ in ('all', 'retry'):
-        props['retry.label'] = 'Retry %d' % len(groups['retry'])
+        props['retry.label'] = t('Retry %d') % len(groups['retry'])
     again = [p for p in groups['prepare'] if p.get('retryable')]
     if again and filter_ == 'prepare':
-        props['retry.label'] = 'Try Again %d' % len(again)
+        props['retry.label'] = t('Try Again %d') % len(again)
     if groups['prepare'] and filter_ == 'prepare':
-        props['foot'] = ('These are on Google Drive and play in Kodi. Preparing only makes them fast to open and ready for AirPlay.')
+        props['foot'] = (t('These are on Google Drive and play in Kodi. Preparing only makes them fast to open and ready for AirPlay.'))
     if groups['cancelled'] and filter_ == 'cancelled':
-        props['foot'] = ('Cancelled copies stay listed so you can restart them. Clearing removes them from this list only; '
-                         'nothing on Google Drive changes.')
-        props['clear.label'] = 'Clear Cancelled (%d)' % len(groups['cancelled'])
+        props['foot'] = (t('Cancelled copies stay listed so you can restart them. Clearing removes them from this list only; '
+                         'nothing on Google Drive changes.'))
+        props['clear.label'] = t('Clear Cancelled (%d)') % len(groups['cancelled'])
     if found and not any('title' in e for e in entries):
-        props['none'] = 'Nothing here.'
+        props['none'] = t('Nothing here.')
     return props, entries
 
 
@@ -195,18 +198,18 @@ def sheet(problem):
     rows, actions = [], []
     if group == 'prepare':
         # Board E2: nothing is deleted, so nothing is red.
-        rows = [{'label': 'Find Another Version'}, {'label': 'Try Again'}, {'label': 'Keep as It Is'}, DONT_SHOW]
-        why = ("It has DVD picture subtitles or a second video track an MP4 can't keep, so it isn't made ready for AirPlay. "
+        rows = [{'label': t('Find Another Version')}, {'label': t('Try Again')}, {'label': t('Keep as It Is')}, {key: t(value) if key in ('label', 'detail') else value for key, value in DONT_SHOW.items()}]
+        why = (t("It has DVD picture subtitles or a second video track an MP4 can't keep, so it isn't made ready for AirPlay. ")
                if 'cannot preserve' in str(problem.get('error') or '') else '%s. ' % problem['why'])
-        return {'heading': problem['title'], 'sub': (why + 'Nothing was lost: it is on Google Drive and still plays in Kodi.')[:220],
+        return {'heading': problem['title'], 'sub': (why + t('Nothing was lost: it is on Google Drive and still plays in Kodi.'))[:220],
                 'rows': rows}, ['find', 'retry', 'keep', 'ignore']
     if group != 'cancelled':
-        rows.append({'label': 'Find Another Source'});actions.append('find')
-    rows.append({'label': 'Restart' if group == 'cancelled' else 'Try This Source Again'});actions.append('retry')
-    rows.append(DONT_SHOW);actions.append('ignore')
-    rows.append({'label': 'Remove From List', 'tint': 'FFFF453A', 'glyph': 'trash.png'});actions.append('remove')
+        rows.append({'label': t('Find Another Source')});actions.append('find')
+    rows.append({'label': t('Restart') if group == 'cancelled' else t('Try This Source Again')});actions.append('retry')
+    rows.append({key: t(value) if key in ('label', 'detail') else value for key, value in DONT_SHOW.items()});actions.append('ignore')
+    rows.append({'label': t('Remove From List'), 'tint': 'FFFF453A', 'glyph': 'trash.png'});actions.append('remove')
     if show_of(problem):   # ISSUE-257: once a season is done, its leftovers go in one tap
-        rows.append({'label': 'Clear All for This Show', 'detail': show_of(problem), 'tint': 'FFFF453A', 'glyph': 'trash.png'});actions.append('clear_show')
+        rows.append({'label': t('Clear All for This Show'), 'detail': show_of(problem), 'tint': 'FFFF453A', 'glyph': 'trash.png'});actions.append('clear_show')
     return {'heading': problem['title'], 'sub': detail_text(problem)[:220], 'rows': rows}, actions
 
 
@@ -308,19 +311,19 @@ def run():
                 self.setProperty(key, str(value))
 
         def note(self, text):
-            xbmcgui.Dialog().notification('Download problems', text, xbmcgui.NOTIFICATION_INFO, 3000)
+            xbmcgui.Dialog().notification(t('Download problems'), text, xbmcgui.NOTIFICATION_INFO, 3000)
 
         def act_prepare(self, action, problem):
             import prepare_downloads
             if action == 'retry':
                 why = prepare_downloads.cannot_prepare(problem.get('error'), self.caps)
                 if why:   # P6: not tried again for nothing
-                    if xbmcgui.Dialog().yesno('Can\'t be prepared yet', "This video can't be made ready for AirPlay yet: %s.\nIt still plays in Kodi as it is." % why,
-                                              nolabel='OK', yeslabel='Find Another Version'):
+                    if xbmcgui.Dialog().yesno(t('Can\'t be prepared yet'), t("This video can't be made ready for AirPlay yet: %s.\nIt still plays in Kodi as it is.") % why,
+                                              nolabel='OK', yeslabel=t('Find Another Version')):
                         self.act('find', problem)
                     return
                 prepare_downloads.request(profile, 'retry', problem['id'])
-                self.note('Preparing it again')
+                self.note(t('Preparing it again'))
             elif action == 'keep':
                 prepare_downloads.request(profile, 'keep', problem['id'])
                 self.note('Kept as it is')
@@ -331,7 +334,7 @@ def run():
             if action == 'ignore':
                 import problem_ignore
                 problem_ignore.ignore(profile, problem)
-                self.note("Hidden · it comes back only if something else goes wrong")
+                self.note(t("Hidden · it comes back only if something else goes wrong"))
                 return
             if problem.get('kind') == 'prepare':
                 return self.act_prepare(action, problem)
@@ -340,20 +343,20 @@ def run():
                     import transfer_control
                     transfer_control.clear_cancelled(profile, problem.get('hash') or '')
                 n = debrid_drive.retry_failed(profile, ('network', 'source', 'cancelled'), only={problem['key']})
-                self.note('Back in line' if n else 'Already on Google Drive')
+                self.note(t('Back in line') if n else t('Already on Google Drive'))
             elif action == 'remove':
                 debrid_drive.clear_failed(profile, only={problem['key']})
             elif action == 'clear_show':
                 show = show_of(problem)
                 keys = {p['key'] for p in self.found if p.get('kind') != 'prepare' and show_of(p) == show}
-                if xbmcgui.Dialog().yesno('Clear all for %s?' % show, '%d leave this list. Nothing on Google Drive changes.' % len(keys),
-                                          nolabel='Cancel', yeslabel='Clear All'):
+                if __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Clear all for %s?') % show, t('%d leave this list. Nothing on Google Drive changes.') % len(keys),
+                                          nolabel=t('Cancel'), yeslabel=t('Clear All')):
                     debrid_drive.clear_failed(profile, only=keys)
             elif action == 'find':
                 args = auto_find(profile, problem)
                 if args:
                     xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,library_repair_page,%s)' % ','.join(args))
-                    self.note('Looking for the best version with seeds')
+                    self.note(t('Looking for the best version with seeds'))
                     return
                 xbmc.executebuiltin('ActivateWindow(Videos,%s,return)' % search_path(problem))
                 return
@@ -376,9 +379,9 @@ def run():
                 self.note('%d back in line' % debrid_drive.retry_failed(profile, ('network', 'source'), only=keys))
             elif control == page.CLEAR or page.HEAD_CLEAR <= control < page.HEAD_CLEAR + page.SLOTS:
                 n = sum(1 for p in self.found if p['kind'] == 'cancelled')
-                if not xbmcgui.Dialog().yesno('Clear %d cancelled downloads?' % n,
-                                              'They leave this list. Videos already on Google Drive stay, and AllDebrid keeps its copy.',
-                                              nolabel='Cancel', yeslabel='Clear'):
+                if not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(t('Clear %d cancelled downloads?') % n,
+                                              t('They leave this list. Videos already on Google Drive stay, and AllDebrid keeps its copy.'),
+                                              nolabel=t('Cancel'), yeslabel=t('Clear')):
                     return
                 debrid_drive.clear_failed(profile, ('cancelled',))
             elif page.ACT <= control < page.ACT + page.SLOTS or page.ACT2 <= control < page.ACT2 + 50 + page.SLOTS:
@@ -397,8 +400,8 @@ def run():
                 pick = choice_sheet.choose(spec, xbmcgui=xbmcgui, xbmc=xbmc, path=here)
                 if not 0 <= pick < len(actions):
                     return
-                if actions[pick] == 'remove' and not xbmcgui.Dialog().yesno(
-                        'Remove %s?' % e['title'], 'It leaves this list. Nothing on Google Drive changes.', nolabel='Cancel', yeslabel='Remove'):
+                if actions[pick] == 'remove' and not __import__('win_dialogs').wrap(xbmcgui.Dialog()).yesno(
+                        t('Remove %s?') % e['title'], t('It leaves this list. Nothing on Google Drive changes.'), nolabel=t('Cancel'), yeslabel=t('Remove')):
                     return
                 self.act(actions[pick], e)
             else:

@@ -471,7 +471,7 @@ def _send_airplay(xbmc,dialog,player,library,url,title,playing,lib=None,source_o
   import xbmcgui,airplay_flow
   ui=FlowUI(xbmc,xbmcgui,dialog,title);ui.ask(airplay_flow.problem_view('mirroring',title,cast.MIRRORING%cast.format_name(url,playing)),xbmc.Monitor());ui.close();return
  if not hasattr(lib,'kodi_airplay_state'):
-  player.stop();xbmc.sleep(500);lib.kodi_airplay_play(url.encode('utf-8'),(title or '').encode('utf-8'));return
+  __import__('p2p_leave').first(xbmc) or player.stop();xbmc.sleep(500);lib.kodi_airplay_play(url.encode('utf-8'),(title or '').encode('utf-8'));return
  if not xbmc.getCondVisibility('Player.Paused'):player.pause()
  # Converting reads the video on the phone itself, so it uses the link Kodi plays (Drive's and Elementum's helpers
  # answer on 127.0.0.1 only: owner build-132 log, "Connection refused" on the Wi-Fi address).
@@ -895,7 +895,7 @@ def _send_tv(xbmc,dialog,player,library,tv,url,title,needs_phone,playing='',pres
   try:_BANNER[0].done(start if tv['kind'] in ('roku','dlna','chromecast') else None)
   except Exception:pass
   _BANNER[0]=None
- player.stop();notices.note('info',('Streaming to ' if served else 'Sent to ')+tv['name'],title or '')
+ __import__('p2p_leave').first(xbmc) or player.stop();notices.note('info',('Streaming to ' if served else 'Sent to ')+tv['name'],title or '')
  if served:
   import time,xbmcgui
   airplay.mark_busy(xbmcgui.Window(10000),time.time())

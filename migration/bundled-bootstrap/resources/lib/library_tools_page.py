@@ -9,6 +9,7 @@ properties; library_tools.py says what goes in them.
 Built from the same pieces as Library status and Transfers (backdrop, nav button, SURFACE cards). Every portrait control
 is at least 118 units (44 pt); the landscape sheet's at least 100 (44 pt on its 1920 canvas).
 """
+from reimagined_words import t
 QUEUE, HISTORY, AIRPLAY = 'IOSQueue.xml', 'IOSHistory.xml', 'IOSAirPlayCheck.xml'
 BACK, LIST = 9001, 9300
 UP, DOWN = 9810, 9830          # line row n: ▲ 9810+n, ▼ 9830+n
@@ -44,7 +45,7 @@ def _head(p, title, sub, right='', scroll=False):
     """Back, the page's large title (a short fixed name, so it always fits) and the line under it; `scroll` lets a
     line with a video's name of any length scroll instead of being cut off."""
     S, w = p.SIDE, p.WIDTH - 2 * p.SIDE
-    return (p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', 'Close') + right +
+    return (p.backdrop() + p.nav_button(BACK, S, 36, 'chevron-left.png', t('Close')) + right +
             p.label(S, 160, w, 110, title, 'p_large', p.WHITE, 'left', NOLABEL) +
             p.label(S, 268, w, 56, sub, 'p_sub', p.GREY, 'left', '<scroll>true</scroll>' if scroll else NOLABEL))
 
@@ -143,13 +144,13 @@ def queue_page(p):
     rows += u.group(p, 105, u.text(p, S + 10, 0, w - 330, 62, 'DOWNLOADING TO DRIVE', 'p_pill', p.GREY) +
                     '<control type="group"><visible>%s</visible>%s</control>' % (_has('cancel_all'), cancel), _has('drive.1.title'))
     rows += ''.join(_card_row(p, 'drive.%d.' % n, p.GREY) for n in range(1, DRIVE_SLOTS + 1))
-    rows += u.group(p, 124, u.tap(p, QPREV, S, 0, w // 2, 118, 'Previous',enabled=_has('page.previous')) + u.tap(p, QNEXT, S + w // 2, 0, w // 2, 118, 'More',enabled=_has('page.more')), _has('pages'))
-    rows += u.group(p, 160, u.paragraph(p, S + 10, 0, w - 20, 150, 'Moving a video to the top makes it next. Faster-start jobs are already Ready, so they wait behind new movies on their own.', 'p_foot'))
+    rows += u.group(p, 124, u.tap(p, QPREV, S, 0, w // 2, 118, t('Previous'),enabled=_has('page.previous')) + u.tap(p, QNEXT, S + w // 2, 0, w // 2, 118, t('More'),enabled=_has('page.more')), _has('pages'))
+    rows += u.group(p, 160, u.paragraph(p, S + 10, 0, w - 20, 150, t('Moving a video to the top makes it next. Faster-start jobs are already Ready, so they wait behind new movies on their own.'), 'p_foot'))
     rows += u.group(p, 100, u.text(p, S, 0, w, 60, _P('empty'), 'p_foot', p.GREY), _has('empty'))
     rows += u.group(p, 200, '')
     listing = ('<control type="grouplist" id="9300"><top>365</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
                '<usecontrolcoords>true</usecontrolcoords>%s</control>') % (W, rows)
-    return _window(p, 'library queue', BACK, _head(p, 'Queue', _P('subtitle')) + listing)
+    return _window(p, 'library queue', BACK, _head(p, t('Queue'), _P('subtitle')) + listing)
 
 
 def history_page(p):
@@ -157,7 +158,7 @@ def history_page(p):
     import status_ui as u
     import notifications_skin
     S, W, w = p.SIDE, p.WIDTH, p.WIDTH - 2 * p.SIDE
-    switch = notifications_skin.segmented(p, DAYS, prop='day', base=DAY + 1)
+    switch = notifications_skin.segmented(p, [t(day) for day in DAYS], prop='day', base=DAY + 1)
     header = lambda title, cond, h: u.group(p, h, u.text(p, S + 10, 0, w - 20, 62, title, 'p_pill', p.GREY), cond)
     rows = header("DIDN'T FINISH", _has('unfinished'), 99)
     for n in range(1, HISTORY_SLOTS + 1):
@@ -168,7 +169,7 @@ def history_page(p):
         shown = _has(key + 'title') + ' + ' + _is(key + 'section', 'unfinished')
         # Board 8: the card holds "Try again" only when it can be retried; otherwise it ends under the reason.
         retry = (p.image(S + 129, 161, 269, 97, p.MEDIA + 'pill_96.png', u.SURF2, border=48) +
-                 u.link(p, RETRY + n, S + 129, 151, 269, 118, 'Try again', 'center', 'p_pill'))
+                 u.link(p, RETRY + n, S + 129, 151, 269, 118, t('Try again'), 'center', 'p_pill'))
         rows += u.group(p, 290 + 21, u.card(p, S, 0, w, 290) + b + retry, shown + ' + ' + _has(key + 'retry'))
         rows += u.group(p, 172 + 21, u.card(p, S, 0, w, 172) + b, shown + ' + String.IsEmpty(Window().Property(%sretry))' % key)
     rows += u.group(p, 17, '', _has('unfinished'))
@@ -180,12 +181,12 @@ def history_page(p):
         b += u.text(p, S + 129, 32, w - 129 - 230, 54, _P(key + 'title'), 'p_body') + u.text(p, S + w - 230, 32, 192, 54, _P(key + 'when'), 'p_foot', p.GREY, 'right')
         b += u.text(p, S + 129, 89, w - 167, 43, _P(key + 'result'), 'p_foot', p.GREY)
         rows += u.group(p, 163, b, _has(key + 'title') + ' + ' + _is(key + 'section', 'finished'))
-    rows += u.group(p, 124, u.tap(p, HPREV, S, 0, w // 2, 118, 'Previous') + u.tap(p, HNEXT, S + w // 2, 0, w // 2, 118, 'More'), _has('pages'))
+    rows += u.group(p, 124, u.tap(p, HPREV, S, 0, w // 2, 118, t('Previous')) + u.tap(p, HNEXT, S + w // 2, 0, w // 2, 118, t('More')), _has('pages'))
     rows += u.group(p, 160, u.text(p, S, 40, w, 70, _P('empty'), 'p_foot', p.GREY), _has('empty'))
     rows += u.group(p, 200, '')
     listing = ('<control type="grouplist" id="9300"><top>443</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
                '<usecontrolcoords>true</usecontrolcoords>%s</control>') % (W, rows)
-    return _window(p, 'transfer history', BACK, _head(p, 'History', '') + switch + listing)
+    return _window(p, 'transfer history', BACK, _head(p, t('History'), '') + switch + listing)
 
 
 def airplay_page(p):
@@ -214,7 +215,7 @@ def airplay_page(p):
                ''.join(step(n) for n in range(1, STEPS + 1)) + tip + _foot(p, _P('empty'), _has('empty'), 200) + '</control>')
     # Owner (build 173): titles must fit. The page's own name is the large title; the video's (any length) goes under it.
     sub = '[COLOR %s]%s[/COLOR] · %s' % (p.WHITE, _P('title'), _P('when'))
-    return _window(p, 'airplay check', BACK, _head(p, 'AirPlay check', sub, scroll=True) + headline + listing)
+    return _window(p, 'airplay check', BACK, _head(p, t('AirPlay check'), sub, scroll=True) + headline + listing)
 
 
 def airplay_sheet(close_button_1080=None):
@@ -264,7 +265,7 @@ def airplay_sheet(close_button_1080=None):
             close_button_1080(CLOSE, w - 130, 28, '<onclick>Close</onclick>') +
             ''.join(step(n) for n in range(1, STEPS + 1)) +
             '<control type="group"><top>%d</top><visible>%s</visible>' % (150 + STEPS * row + 10, _has('try')) +
-            lab(40, 0, 300, 40, 'What to try', 'font_mini', '99EBEBF5') +
+            lab(40, 0, 300, 40, t('What to try'), 'font_mini', '99EBEBF5') +
             '<control type="textbox"><left>40</left><top>40</top><width>%d</width><height>90</height><font>font_mini</font>'
             '<textcolor>FFFFFFFF</textcolor><label>%s</label></control></control>' % (w - 80, _P('try')) +
             '</control>')

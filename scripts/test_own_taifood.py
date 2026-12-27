@@ -1,4 +1,5 @@
 """The issuer's answer (pure-Python ChaCha20-Poly1305, protobuf, shifted ASCII) and the CrackStreams extractor built on it (owner's link list, 2026-12-05)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import base64, os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
 import own_sources as o  # noqa: E402

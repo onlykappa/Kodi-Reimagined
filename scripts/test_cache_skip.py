@@ -1,5 +1,6 @@
 """A server that was too slow for the cache's opening a moment ago is played directly at once, not waited on for 2 s again (owner, build 639 log 9f7b4ab2: both
 Umbrella opens logged route=direct wait_ms=2008 ready=False)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,unittest
 from pathlib import Path
 LIB=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'

@@ -7,6 +7,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import how_it_works_rows as hw
+from reimagined_words import t
 
 BACK = (9, 10, 92, 110)
 ROW_BASE = 9600     # IOSSection.xml: row n is button 9600+n
@@ -22,7 +23,7 @@ def show_steps(xbmcgui, key):
 
         def fill(self):
             for name, value in hw.properties(key, self.variant).items():
-                self.setProperty(name, value)
+                self.setProperty(name, t(value))
 
         def onAction(self, action):
             if action.getId() in BACK:
@@ -44,7 +45,7 @@ def show_list(xbmcgui):
     class Rows(xbmcgui.WindowXMLDialog):
         def onInit(self):
             for name, value in hw.list_properties().items():
-                self.setProperty(name, value)
+                self.setProperty(name, t(value))
 
         def onAction(self, action):
             if action.getId() in BACK:

@@ -1,5 +1,6 @@
 """Roadmap 2.4/2.5: the Kodi patch drops the "- " sub-setting prefix and sends number/PIN prompts to the iPhone's
 keyboard on iOS only (other platforms keep Kodi's behaviour)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import unittest
 from pathlib import Path
 

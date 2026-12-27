@@ -1,4 +1,5 @@
 """DEC-103 (c): downloads through TorBox. A season pack and an episode through a TorBox double, the cached service going first, and the delete-after-upload rules."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import time

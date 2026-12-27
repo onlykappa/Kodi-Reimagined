@@ -1,5 +1,6 @@
 """ISSUE-311: the reviewer's low items: the video controls' Continue Watching panel refreshes on a removal like the hub
 rows; the removed activity pill leaves no settings strings or rig checks behind."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re
 import sys
 import unittest

@@ -7,6 +7,7 @@ where a row is a dict with 'kind' (header / row / row2 / poster / stats / note /
 'action' (what favourites_manager.py does on a tap) and the properties favourites_manager_page.py draws. Nothing here talks
 to Kodi or the network."""
 import time
+from reimagined_words import day_month, t
 
 POSTER_URL = 'https://image.tmdb.org/t/p/w342'
 ORANGE, GREY, RED, BLUE, GREEN = 'FFFF9F0A', '99EBEBF5', 'FFFF453A', 'FF4FA8FF', 'FF30D158'
@@ -20,7 +21,7 @@ def poster(path):
 
 
 def kind_word(kind):
-    return 'TV Show' if kind == 'tv' else 'Movie' if kind == 'movie' else ''
+    return t('TV Show') if kind == 'tv' else t('Movie') if kind == 'movie' else ''
 
 
 def grouped(rows):
@@ -91,58 +92,58 @@ def landing(shown, items, report, own_count, sort_label):
     movies = sum(1 for r in shown if r.get('kind') == 'movie')
     shows = sum(1 for r in shown if r.get('kind') == 'tv')
     need = need_count(report)
-    rows = [stats([(len(shown), 'Favourites', WHITE), (movies, 'Movies', WHITE), (shows, 'Shows', WHITE),
-                   (need, 'Need a look', ORANGE if need else WHITE)])]
+    rows = [stats([(len(shown), t('Favourites'), WHITE), (movies, t('Movies'), WHITE), (shows, t('Shows'), WHITE),
+                   (need, t('Need a look'), ORANGE if need else WHITE)])]
     questions, missing = report.get('questions') or [], report.get('missing') or []
     dups = len(report.get('duplicates') or []) + len([t for t in report.get('already') or [] if t])
     if questions or missing or dups:
-        rows.append(header('Needs a look'))
+        rows.append(header(t('Needs a look')))
         if questions:
-            rows.append(row('Needs your answer', 'Close to more than one title', 'ask', glyph='circle-question.png', tint='33FF9F0A',
+            rows.append(row(t('Needs your answer'), t('Close to more than one title'), 'ask', glyph='circle-question.png', tint='33FF9F0A',
                             count=str(len(questions)), count_kind='o', go='1'))
         if missing:
             failed = sum(1 for m in missing if m.get('failed'))
-            line = ('%d no match · %d not checked' % (len(missing) - failed, failed)) if failed else 'No title had these names'
-            rows.append(row('Not found', line, 'missing', glyph='circle-exclamation.png', tint='33FF453A',
+            line = (t('%d no match · %d not checked') % (len(missing) - failed, failed)) if failed else t('No title had these names')
+            rows.append(row(t('Not found'), line, 'missing', glyph='circle-exclamation.png', tint='33FF453A',
                             count=str(len(missing)), count_kind='o', go='1'))
         if dups:
-            rows.append(row('Duplicates', 'Each was added once', 'dups', glyph='equals.png', tint='1FEBEBF5', count=str(dups), go='1'))
-    rows.append(header('Your lists'))
+            rows.append(row(t('Duplicates'), t('Each was added once'), 'dups', glyph='equals.png', tint='1FEBEBF5', count=str(dups), go='1'))
+    rows.append(header(t('Your lists')))
     for name, titles in lists(items):
-        rows.append(row(name, '%d title%s' % (len(titles), '' if len(titles) == 1 else 's'), 'list:' + name,
+        rows.append(row(t(name), t('%d title' if len(titles) == 1 else '%d titles') % len(titles), 'list:' + name,
                         glyph='list.png', tint='330A84FF', go='1'))
-    rows.append(row('Added by hand', '%d from a poster’s menu' % own_count if own_count else 'None yet: hold a poster, Add to favourites',
+    rows.append(row(t('Added by hand'), t('%d from a poster’s menu') % own_count if own_count else t('None yet: hold a poster, Add to favourites'),
                     'grid', glyph='star.png', tint='33FF9F0A', go='1'))
-    rows.append(header('Manage'))
-    rows.append(row('Import a List', 'Paste or share from Notes', 'import', ltint=BLUE, go='1'))
-    rows.append(row('Order', 'How the poster grid is sorted', 'sort', value=sort_label, go='1'))
-    rows.append(row('Open Favourites', 'The poster grid in the Library', 'grid', go='1'))
+    rows.append(header(t('Manage')))
+    rows.append(row(t('Import a List'), t('Paste or share from Notes'), 'import', ltint=BLUE, go='1'))
+    rows.append(row(t('Order'), t('How the poster grid is sorted'), 'sort', value=sort_label, go='1'))
+    rows.append(row(t('Open Favourites'), t('The poster grid in the Library'), 'grid', go='1'))
     rows.append(gap())
-    return {'back': 'Settings', 'title': 'Favourites', 'sub': '', 'rows': grouped(rows)}
+    return {'back': t('Settings'), 'title': t('Favourites'), 'sub': '', 'rows': grouped(rows)}
 
 
 def best_line(choice):
     if not choice:
         return ''
-    return 'Best guess: %s · %s%s' % (choice.get('title', ''), kind_word(choice.get('kind')), ' · %s' % choice['year'] if choice.get('year') else '')
+    return t('Best guess: %s · %s%s') % (choice.get('title', ''), kind_word(choice.get('kind')), ' · %s' % choice['year'] if choice.get('year') else '')
 
 
 def questions_page(report):
     """K2: each name with its best guess and how many titles are close; Answer One by One under them."""
     questions = (report or {}).get('questions') or []
-    rows = [note('Each name matched more than one title. Tap one to pick the right title, or skip it.')]
+    rows = [note(t('Each name matched more than one title. Tap one to pick the right title, or skip it.'))]
     for n, q in enumerate(questions):
         entry, choices = q['entry'], q.get('choices') or []
         first = choices[0] if choices else {}
         rows.append({'kind': 'poster', 'label': '“%s”' % entry.get('title', ''), 'label2': best_line(first),
-                     'em': '%d choices' % len(choices) if len(choices) != 1 else '1 choice', 'rank': str(entry.get('line', '')),
+                     'em': t('%d choices') % len(choices) if len(choices) != 1 else t('1 choice'), 'rank': str(entry.get('line', '')),
                      'thumb': poster(first.get('poster')), 'poster_box': '1', 'go': '1', 'action': 'ask:%d' % n})
     if questions:
-        rows.append(button('Answer One by One', 'ask_all'))
-        rows.append(note('Your answers are added to Favourites as you go.'))
+        rows.append(button(t('Answer One by One'), 'ask_all'))
+        rows.append(note(t('Your answers are added to Favourites as you go.')))
     else:
-        rows.append(note('Nothing is waiting for an answer.'))
-    return {'back': 'Favourites', 'title': 'Needs Your Answer', 'sub': '', 'rows': grouped(rows)}
+        rows.append(note(t('Nothing is waiting for an answer.')))
+    return {'back': t('Favourites'), 'title': t('Needs Your Answer'), 'sub': '', 'rows': grouped(rows)}
 
 
 def missing_page(report, failed):
@@ -153,41 +154,41 @@ def missing_page(report, failed):
     shown = unchecked if failed else none
     rows = []
     if failed:
-        rows.append(note('The lookup did not answer for these (the connection dropped or TMDb was busy). They have not been checked yet.'))
+        rows.append(note(t('The lookup did not answer for these (the connection dropped or TMDb was busy). They have not been checked yet.')))
         if unchecked:
-            rows.append(button('Try All %d Again' % len(unchecked), 'retry_all'))
+            rows.append(button(t('Try All %d Again') % len(unchecked), 'retry_all'))
     else:
-        rows.append(note('TMDb has nothing close to these names. Search by hand with a different spelling, or skip them.'))
+        rows.append(note(t('TMDb has nothing close to these names. Search by hand with a different spelling, or skip them.')))
     for n, m in shown:
         rows.append({'kind': 'poster', 'label': ('“%s”' % m.get('title', '')) if not failed else m.get('title', ''),
-                     'label2': 'Not checked yet' if failed else 'No title close to this name', 'rank': str(m.get('line', '')),
-                     'act': 'Try Again' if failed else 'Search', 'action': ('retry:%d' if failed else 'search:%d') % n})
+                     'label2': t('Not checked yet') if failed else t('No title close to this name'), 'rank': str(m.get('line', '')),
+                     'act': t('Try Again') if failed else t('Search'), 'action': ('retry:%d' if failed else 'search:%d') % n})
     if not shown:
-        rows.append(note('Nothing here.'))
+        rows.append(note(t('Nothing here.')))
     elif not failed:
-        rows.append(link('Skip All %d' % len(shown), 'skip_all'))
-        rows.append(note('Skipping only takes them off this page.'))
-    return {'back': 'Favourites', 'title': 'Not Found', 'sub': '', 'seg': ['No match · %d' % len(none), 'Not checked · %d' % len(unchecked)],
+        rows.append(link(t('Skip All %d') % len(shown), 'skip_all'))
+        rows.append(note(t('Skipping only takes them off this page.')))
+    return {'back': t('Favourites'), 'title': t('Not Found'), 'sub': '', 'seg': [t('No match · %d') % len(none), t('Not checked · %d') % len(unchecked)],
             'seg_on': 2 if failed else 1, 'rows': grouped(rows)}
 
 
 def duplicates_page(report):
     """K4: information only: names on the list twice, and titles that were already favourites."""
     report = report or {}
-    rows = [note('The same title was on your list more than once, or was already in Favourites. Each is in Favourites once, at its first place in the list.')]
+    rows = [note(t('The same title was on your list more than once, or was already in Favourites. Each is in Favourites once, at its first place in the list.'))]
     dups = report.get('duplicates') or []
     if dups:
-        rows.append(header('Twice on the list'))
+        rows.append(header(t('Twice on the list')))
         for d in dups:
             lines = [str(x) for x in d.get('lines') or []]
-            rows.append(row(d.get('title', ''), 'Lines %s · kept at line %s' % (' and '.join(lines), lines[0] if lines else ''), ''))
-    already = [t for t in report.get('already') or [] if t]
+            rows.append(row(d.get('title', ''), t('Lines %s · kept at line %s') % (t(' and ').join(lines), lines[0] if lines else ''), ''))
+    already = [title for title in report.get('already') or [] if title]
     if already:
-        rows.append(header('Already in Favourites'))
-        for t in already:
-            rows.append(row(t, 'Was in Favourites before the import', ''))
-    rows.append(note('Nothing to do here: this page only explains.'))
-    return {'back': 'Favourites', 'title': 'Duplicates', 'sub': '', 'rows': grouped(rows)}
+        rows.append(header(t('Already in Favourites')))
+        for title in already:
+            rows.append(row(title, t('Was in Favourites before the import'), ''))
+    rows.append(note(t('Nothing to do here: this page only explains.')))
+    return {'back': t('Favourites'), 'title': t('Duplicates'), 'sub': '', 'rows': grouped(rows)}
 
 
 def list_page(name, items, report, view='all'):
@@ -199,35 +200,35 @@ def list_page(name, items, report, view='all'):
     missing = list(own_report.get('missing') or [])
     need = len(asks) + len(missing)
     when = min([float(i.get('added') or 0) for i in mine] or [float(own_report.get('time') or 0)])
-    rows = [stats([(own_report.get('lines') or len(mine) + need, 'Names', WHITE), (len(mine), 'Added', GREEN),
-                   (need, 'Need a look', ORANGE if need else WHITE)])]
+    rows = [stats([(own_report.get('lines') or len(mine) + need, t('Names'), WHITE), (len(mine), t('Added'), GREEN),
+                   (need, t('Need a look'), ORANGE if need else WHITE)])]
     if when:
-        rows.append(note('Imported %s.' % time.strftime('%d %b at %H:%M', time.localtime(when))))
+        rows.append(note(t('Imported %s.') % t('%s at %s') % (day_month(time.localtime(when), '%02d %s'), time.strftime('%H:%M', time.localtime(when)))))
     entries = []
     if view in ('all', 'added'):
         for i in mine:
             entries.append((int(i.get('rank') or 0), {'kind': 'poster', 'label': i.get('title', ''),
                             'label2': '%s%s' % (kind_word(i.get('kind')), ' · %s' % i['year'] if i.get('year') else ''),
                             'rank': str(i.get('rank', '')), 'thumb': poster(i.get('poster')), 'poster_box': '1',
-                            'chip': 'Added', 'chip_back': '2E30D158', 'chip_tint': GREEN, 'action': 'open:%s:%s' % (i.get('kind'), i.get('tmdb'))}))
+                            'chip': t('Added'), 'chip_back': '2E30D158', 'chip_tint': GREEN, 'action': 'open:%s:%s' % (i.get('kind'), i.get('tmdb'))}))
     if view in ('all', 'need'):
         for n, q in enumerate(asks):
             e = q['entry']
             entries.append((int(e.get('rank') or 0), {'kind': 'poster', 'label': '“%s”' % e.get('title', ''),
-                            'label2': '%d titles close to this name' % len(q.get('choices') or []), 'rank': str(e.get('line', '')),
-                            'chip': 'Answer', 'chip_back': '2EFF9F0A', 'chip_tint': ORANGE, 'action': 'ask:%d' % n}))
+                            'label2': t('%d titles close to this name') % len(q.get('choices') or []), 'rank': str(e.get('line', '')),
+                            'chip': t('Answer'), 'chip_back': '2EFF9F0A', 'chip_tint': ORANGE, 'action': 'ask:%d' % n}))
         for n, m in enumerate(missing):
             entries.append((int(m.get('rank') or 0), {'kind': 'poster', 'label': '“%s”' % m.get('title', ''),
-                            'label2': 'Not checked yet' if m.get('failed') else 'No title close to this name', 'rank': str(m.get('line', '')),
-                            'chip': 'Not found', 'chip_back': '2EFF453A', 'chip_tint': RED,
+                            'label2': t('Not checked yet') if m.get('failed') else t('No title close to this name'), 'rank': str(m.get('line', '')),
+                            'chip': t('Not found'), 'chip_back': '2EFF453A', 'chip_tint': RED,
                             'action': ('retry:%d' if m.get('failed') else 'search:%d') % n}))
     rows += [r for _, r in sorted(entries, key=lambda e: e[0])]
     if not entries:
-        rows.append(note('Nothing to show here.'))
+        rows.append(note(t('Nothing to show here.')))
     if mine:
-        rows.append(link('Remove This List', 'remove_list'))
-        rows.append(note('Takes this list’s %d title%s out of Favourites. Favourites added by hand stay.' % (len(mine), '' if len(mine) == 1 else 's')))
-    return {'back': 'Favourites', 'title': name, 'sub': '', 'seg': ['All', 'Added', 'Need a look'],
+        rows.append(link(t('Remove This List'), 'remove_list'))
+        rows.append(note(t('Takes this list’s %d title out of Favourites. Favourites added by hand stay.' if len(mine) == 1 else 'Takes this list’s %d titles out of Favourites. Favourites added by hand stay.') % len(mine)))
+    return {'back': t('Favourites'), 'title': t(name), 'sub': '', 'seg': [t('All'), t('Added'), t('Need a look')],
             'seg_on': {'all': 1, 'added': 2, 'need': 3}.get(view, 1), 'rows': grouped(rows)}
 
 
@@ -237,12 +238,12 @@ def kind_line(c, details=None):
     d = details or {}
     genres = {g.get('id') for g in d.get('genres') or []} | set(c.get('genre_ids') or [])
     japanese = 'JP' in (d.get('origin_country') or c.get('origin_country') or []) or (d.get('original_language') or c.get('original_language')) == 'ja'
-    word = 'Anime' if 16 in genres and japanese else kind_word(c.get('kind'))
+    word = t('Anime') if 16 in genres and japanese else kind_word(c.get('kind'))
     parts = [word, str(c.get('year') or '')]
     if c.get('kind') == 'tv':
         seasons, episodes = int(d.get('number_of_seasons') or 0), int(d.get('number_of_episodes') or 0)
         if seasons > 1:
-            parts.append('%d seasons' % seasons)
+            parts.append(t('%d seasons') % seasons)
         elif seasons == 1 and episodes:
             parts.append('%d episodes' % episodes)
     return ' · '.join(p for p in parts if p)
@@ -255,12 +256,12 @@ def picker(name, line, choices, details=None, search='', mode='ask'):
     for n, c in enumerate(choices):
         key = '%s:%s' % (c.get('kind'), c.get('tmdb'))
         cells.append({'label': c.get('title', ''), 'label2': kind_line(c, details.get(key)), 'poster': poster(c.get('poster')),
-                      'best': ('Most likely' if mode == 'ask' else 'Best match') if n == 0 else ''})
-    sub = ('Line %s · Which one did you mean? Tap its poster.' % line) if mode == 'ask' else \
-          ('Line %s · No title had this name. Change the spelling to search again.' % line if not choices or search == name else
-           'Line %s · Tap the right poster, or change the search.' % line)
+                      'best': (t('Most likely') if mode == 'ask' else t('Best match')) if n == 0 else ''})
+    sub = (t('Line %s · Which one did you mean? Tap its poster.') % line) if mode == 'ask' else \
+          (t('Line %s · No title had this name. Change the spelling to search again.') % line if not choices or search == name else
+           t('Line %s · Tap the right poster, or change the search.') % line)
     if mode == 'search' and not choices:
-        sub = 'Line %s · Nothing was found for “%s”. Change the spelling to search again.' % (line, search or name)
-    return {'back': 'Needs Your Answer' if mode == 'ask' else 'Not Found', 'title': '“%s”' % name, 'sub': sub,
+        sub = t('Line %s · Nothing was found for “%s”. Change the spelling to search again.') % (line, search or name)
+    return {'back': t('Needs Your Answer') if mode == 'ask' else t('Not Found'), 'title': '“%s”' % name, 'sub': sub,
             'search': '1' if mode == 'search' else '', 'query': search or name,
-            'other': 'Search Another Name' if mode == 'ask' else '', 'cells': cells}
+            'other': t('Search Another Name') if mode == 'ask' else '', 'cells': cells}

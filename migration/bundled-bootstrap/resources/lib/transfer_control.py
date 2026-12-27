@@ -11,6 +11,7 @@ A cancelled conversion is Keep as it is (prepare_downloads 'keep'); Elementum do
 """
 import os,time
 from pathlib import Path
+from reimagined_words import t
 
 KINDS=('conv','up')
 
@@ -107,16 +108,16 @@ def menu(kind,item,up_paused=False,conv_paused=False,queued=0):
  kind 'down' (an Elementum download: item has 'paused'), 'up' (the Drive upload: item has 'source'), 'conv'.
  queued: unfinished AllDebrid -> Drive copies; two or more add 'Cancel all downloads to Drive'."""
  if kind=='down':
-  return [('Resume download' if item.get('paused') else 'Pause download','toggle'),('Cancel download','cancel'),('Show speed','speed')]
+  return [(t('Resume download') if item.get('paused') else t('Pause download'),'toggle'),(t('Cancel download'),'cancel'),(t('Show speed'),'speed')]
  if kind=='up':
-  rows=[('Resume uploads' if up_paused else 'Pause uploads','toggle')]
-  if item.get('source')=='debrid' and item.get('hash'):rows.append(('Cancel this download','cancel'))
-  if queued>1:rows.append(('Cancel all downloads to Drive (%d)'%queued,'cancel_all'))
-  return rows+[('Show speed','speed')]
+  rows=[(t('Resume uploads') if up_paused else t('Pause uploads'),'toggle')]
+  if item.get('source')=='debrid' and item.get('hash'):rows.append((t('Cancel this download'),'cancel'))
+  if queued>1:rows.append((t('Cancel all downloads to Drive (%d)')%queued,'cancel_all'))
+  return rows+[(t('Show speed'),'speed')]
  if kind=='conv':
-  rows=[('Resume converting' if conv_paused else 'Pause converting','toggle')]
-  if item.get('id'):rows.append(('Cancel conversion','cancel'))
-  return rows+[('Show speed','speed')]
+  rows=[(t('Resume converting') if conv_paused else t('Pause converting'),'toggle')]
+  if item.get('id'):rows.append((t('Cancel conversion'),'cancel'))
+  return rows+[(t('Show speed'),'speed')]
  return []
 
 def row_menu(row,up_paused=False,queued=0):

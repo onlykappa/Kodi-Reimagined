@@ -1,4 +1,5 @@
 """Exercise actual source filtering, strict quality queue receipts, durable retries and pre-transfer visibility."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import datetime,http.server,importlib.util,io,json,sys,tempfile,threading,time,types,unittest,urllib.error,urllib.parse
 from pathlib import Path
 from unittest.mock import patch
@@ -71,6 +72,7 @@ class Rows(unittest.TestCase):
 
 class Batch(unittest.TestCase):
  def setUp(self):
+  was=season.windows;season.windows=lambda:False;self.addCleanup(setattr,season,'windows',was)      # these tests drive the list-box path; the Windows card has its own tests (test_win_pick_card)
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
   self.notes=[];self.labels=[];self.pick=0;self.calls=[];self.cancel=False
   owner=self

@@ -1,4 +1,5 @@
 """Preparation records belong to the Google account that listed them: another account's scan does not drop them (owner, 2026-11-30, log 16b27a52). No Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import unittest

@@ -3,9 +3,10 @@
 Requests use the existing Elementum picker and cloud redirect interception. Scans never select/download media.
 Only a queue receipt counts as success. No credentials or source URLs are persisted.
 """
-import datetime,json,time,uuid,urllib.parse,urllib.request
+import datetime,json,os,time,uuid,urllib.parse,urllib.request
 import episode_watch as watch
 import elementum_download as dl
+from reimagined_words import t
 
 QUALITY_NAMES={'4k':'4K','1440p':'1440p','1080p':'1080p','720p':'720p','480p':'480p','sd':'SD'}
 ORDER=tuple(QUALITY_NAMES)
@@ -67,12 +68,12 @@ def quality_rows(choices,sources,remaining):
  for q,count in choices:
   name='[B]%s[/B]'%FULL_NAMES.get(q,QUALITY_NAMES.get(q,q))
   if count>=len(remaining):
-   detail='[COLOR %s]All %d episode%s[/COLOR]'%(GREEN,count,'' if count==1 else 's')
+   detail='[COLOR %s]%s[/COLOR]'%(GREEN,t('All %d episode' if count==1 else 'All %d episodes')%count)
   else:
    have=[n for n in remaining if q in sources.get(n,[])];wait=[n for n in remaining if n not in have]
    # Kept short enough for one line on the phone (rig: the longer wording was cut off).
-   detail='[COLOR %s]%d of %d[/COLOR] \u00b7 %s now, %s wait%s'%(ORANGE,count,len(remaining),spans(have),spans(wait),
-    's' if len(wait)==1 else '')
+   detail='[COLOR %s]%s[/COLOR] \u00b7 %s'%(ORANGE,t('%d of %d')%(count,len(remaining)),t('%s now, %s waits' if len(wait)==1 else '%s now, %s wait')%(spans(have),spans(wait)))
+
   rows.append((name,detail))
  return rows
 
@@ -84,21 +85,57 @@ def sheet_spec(title,season,choices,sources,remaining):
  for q,count in choices:
   full=count>=len(remaining)
   have=[n for n in remaining if q in sources.get(n,[])];wait=[n for n in remaining if n not in have]
-  rows.append({'label':FULL_NAMES.get(q,QUALITY_NAMES.get(q,q)),'tag':'ALL %d'%count if full else '%d OF %d'%(count,len(remaining)),
+  rows.append({'label':FULL_NAMES.get(q,QUALITY_NAMES.get(q,q)),'tag':t('ALL %d')%count if full else t('%d OF %d')%(count,len(remaining)),
                'tag_kind':'best' if full else 'warn',
-               'detail':'%d of %d episodes'%(count,len(remaining)) if full else 'Episodes %s now \u00b7 %s wait'%(spans(have),spans(wait)),
+               'detail':t('%d of %d episodes')%(count,len(remaining)) if full else t('Episodes %s now \u00b7 %s wait')%(spans(have),spans(wait)),
                'cover':100.0*count/max(1,len(remaining))})
- return {'heading':'%s \u00b7 Season %s'%(title,season),'sub':'No full-season pack found. These get each episode separately.',
-         'rows':rows,'foot':FOOT}
+ return {'heading':'%s \u00b7 %s'%(title,t('Season %s')%season),'sub':t('No full-season pack found. These get each episode separately.'),
+         'rows':rows,'foot':t(FOOT)}
+
+def windows():
+ return os.name=='nt'
+
+WINDOW_ORDER=('4k','1080p','720p','sd')
+
+def window_rows(choices,sources,remaining):
+ """Board download-5 (Windows): 4K, 1080p, 720p and SD always listed; green ALL n when a quality has every episode, orange k OF n with what is ready now and what waits,
+ a quality with nothing dimmed and skipped. Each row carries `q` (its quality key) so the pick maps back to `choices`."""
+ counts=dict(choices);order=[q for q in WINDOW_ORDER]+[q for q,_ in choices if q not in WINDOW_ORDER]
+ rows=[]
+ for q in order:
+  name=QUALITY_NAMES.get(q,q);count=counts.get(q,0)
+  if not count:
+   if q in WINDOW_ORDER:rows.append({'q':q,'label':name,'lead':'','detail':t('None found'),'kind':'dim','ok':False})
+   continue
+  have=[n for n in remaining if q in sources.get(n,[])];wait=[n for n in remaining if n not in have]
+  if count>=len(remaining):rows.append({'q':q,'label':name,'lead':t('ALL %d')%count,'detail':t('%d of %d episodes')%(count,count),'kind':'ok','ok':True})
+  else:rows.append({'q':q,'label':name,'lead':t('%d OF %d')%(count,len(remaining)),'detail':t('Episodes %s now \u00b7 %d wait')%(spans(have),len(wait)),'kind':'warn','ok':True})
+ return rows
 
 def pick_quality(gui,dialog,title,season,choices,sources,remaining):
+ if windows():
+  # Windows (board download-5): the wide card; never Kodi's plain list. A card that cannot open takes the best quality, and says so in the log.
+  try:
+   import win_download_flow,xbmc
+   rows=window_rows(choices,sources,remaining)
+   index=win_download_flow.pick_versions(xbmc,title,season,rows,xbmc.getInfoLabel('ListItem.Art(tvshow.poster)') or xbmc.getInfoLabel('ListItem.Art(poster)') or xbmc.getInfoLabel('Window(10000).Property(IOSSeason.Poster)'))
+   if index==win_download_flow.CANCEL:return -1
+   if index is not None:
+    keys=[q for q,_ in choices]
+    return keys.index(rows[index]['q']) if rows[index]['q'] in keys else -1
+   xbmc.log('Kodi iOS download: season versions card unavailable, taking the best quality',xbmc.LOGWARNING)
+   return 0
+  except Exception as error:
+   try:__import__('xbmc').log('Kodi iOS download: season versions card failed (%s), taking the best quality'%error,2)
+   except Exception:pass
+   return 0
  try:
   import choice_sheet
   if hasattr(gui,'WindowXMLDialog'):return choice_sheet.choose(sheet_spec(title,season,choices,sources,remaining),xbmcgui=gui)
  except ImportError:pass
  rows=quality_rows(choices,sources,remaining)
  items=[gui.ListItem(label=n,label2=d) for n,d in rows] if hasattr(gui,'ListItem') else ['%s\x1f%s'%r for r in rows]
- return dialog.select('%s \u00b7 Season %s'%(title,season),items)
+ return dialog.select(t('%s \u00b7 Season %s')%(title,season),items)
 
 def pending_episodes(profile,tmdb,season,numbers):
  """Already accepted episodes must not get another source while their transfer is waiting or paused."""
@@ -209,7 +246,7 @@ def request(home,tmdb,season,episode=None,purpose='scan',quality=None,follow=Non
 def run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search=None):
  """An explicit season interaction owns the search lane until its chooser/queueing finishes."""
  if watch.batch_active(home) or watch.active_request(home):
-  dialog.ok('Download season','Another episode search is running. Try again when it finishes.');return []
+  dialog.ok(t('Download season'),t('Another episode search is running. Try again when it finishes.'));return []
  lease=str(time.time()+600*(len(numbers)+1))
  home.setProperty(watch.BATCH,lease)
  try:return _run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search)
@@ -221,9 +258,9 @@ def _run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search=Non
  have=set(owned)|pending_episodes(profile,tmdb,season,numbers)
  remaining=[n for n in numbers if n not in have]
  if not remaining:
-  dialog.ok('Download season','Every aired episode is already downloaded or queued.');return []
+  dialog.ok(t('Download season'),t('Every aired episode is already downloaded or queued.'));return []
  batch='season:%s:%s:%d'%(tmdb,season,int(time.time()))   # ISSUE-268: one message for this season's downloads
- progress=gui.DialogProgress();progress.create('Checking available sources','Finding episode qualities…')
+ progress=__import__('loading').progress(gui);progress.create(t('Checking available sources'),t('Finding episode qualities…'))
  sources={};deadline=time.monotonic()+SCAN_SECONDS;monitor=xbmc.Monitor()
  def canceled():return progress.iscanceled() or monitor.abortRequested()
  def lookup(n,purpose,q=None):
@@ -236,7 +273,7 @@ def _run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search=Non
   for i,n in enumerate(remaining):
    if canceled():return []
    if time.monotonic()>=deadline:break
-   progress.update(int(100*i/len(remaining)),'Episode %d · %d of %d'%(n,i+1,len(remaining)))
+   progress.update(int(100*i/len(remaining)),t('Episode %d · %d of %d')%(n,i+1,len(remaining)))
    try:sources[n]=lookup(n,'scan').get('qualities') or []
    except Exception as error:
     note(xbmc,'scan_deferred',episode=n,error=type(error).__name__);sources[n]=[]
@@ -245,22 +282,23 @@ def _run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search=Non
  choices=availability(sources,remaining)
  note(xbmc,'scan_complete',episodes=len(remaining),coverage=dict(choices))
  if not choices:
-  dialog.ok('Download season','No usable episode sources were found. Try again later.');return []
+  dialog.ok(t('Download season'),t('No usable episode sources were found. Try again later.'));return []
  index=pick_quality(gui,dialog,title,season,choices,sources,remaining)
  if index<0 or index>=len(choices):return []
  quality=choices[index][0]
  import transfer_control
  if transfer_control.paused(profile,'up'):
-  action=dialog.select('Uploads paused',['Download now · resume uploads','Keep queued · uploads stay paused'])
+  import win_dialogs
+  action=win_dialogs.paused(dialog) if windows() else dialog.select(t('Uploads paused'),[t('Download now · resume uploads'),t('Keep queued · uploads stay paused')])
   if action<0:return []
   if action==0:transfer_control.set_paused(profile,'up',False)
  watch.plan_season(profile,tmdb,title,season,remaining,quality)
- queued=[];processed=0;progress=gui.DialogProgress();progress.create('Downloading season %s'%season,'Queueing episodes…')
+ queued=[];processed=0;progress=__import__('loading').progress(gui);progress.create(t('Downloading season %s')%season,t('Queueing episodes…'))
  try:
   for i,n in enumerate(remaining):
    if progress.iscanceled() or xbmc.Monitor().abortRequested():
     watch.cancel_planned(profile,tmdb,season,remaining[i:]);break
-   progress.update(int(100*i/len(remaining)),'Episode %d · %s'%(n,QUALITY_NAMES[quality]))
+   progress.update(int(100*i/len(remaining)),t('Episode %d · %s')%(n,QUALITY_NAMES[quality]))
    result={}
    if quality in sources.get(n,[]):
     try:result=lookup(n,'queue',quality)
@@ -274,8 +312,8 @@ def _run(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,search=Non
    processed+=1
    if success:queued.append(n)
  finally:progress.close()
- text='%d queued · %d waiting for %s'%(len(queued),processed-len(queued),QUALITY_NAMES[quality])
- dialog.notification('Season %s'%season,text,gui.NOTIFICATION_INFO,6000)
+ text=t('%d queued · %d waiting for %s')%(len(queued),processed-len(queued),QUALITY_NAMES[quality])
+ dialog.notification(t('Season %s')%season,text,gui.NOTIFICATION_INFO,6000)
  return queued
 
 
@@ -284,7 +322,7 @@ def build(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,names=Non
  quality, look up every episode at it (the next quality down when an episode only exists lower), show what was found,
  then queue each episode. Returns the queued episode numbers."""
  if watch.batch_active(home) or watch.active_request(home):
-  dialog.ok('Download season','Another episode search is running. Try again when it finishes.');return []
+  dialog.ok(t('Download season'),t('Another episode search is running. Try again when it finishes.'));return []
  lease=str(time.time()+600*(len(numbers)+1))
  home.setProperty(watch.BATCH,lease)
  try:return _build(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,names or {},search)
@@ -326,7 +364,7 @@ def _build(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,names,se
  have=set(owned)|pending_episodes(profile,tmdb,season,numbers)
  remaining=[n for n in numbers if n not in have]
  if not remaining:
-  dialog.ok('Download season','Every aired episode is already downloaded or queued.');return []
+  dialog.ok(t('Download season'),t('Every aired episode is already downloaded or queued.'));return []
  monitor=xbmc.Monitor();halt={'stop':False};card=None
  batch='season:%s:%s:%d'%(tmdb,season,int(time.time()))   # ISSUE-268: one message for this season's downloads
  def lookup(n,purpose,q=None,lane='',timeout=None):
@@ -392,7 +430,7 @@ def _build(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,names,se
  note(xbmc,'build_scanned',episodes=len(remaining),quality=quality,found=len(model['episodes']),
       lower=sum(1 for n in model['episodes'] if picks[n][0]!=quality))
  if not model['episodes']:
-  dialog.ok('Download season','No episode of Season %s was found. Try again later.'%season);return []
+  dialog.ok(t('Download season'),t('No episode of Season %s was found. Try again later.')%season);return []
  if not ss.confirm_ready(gui,model):return []
  import transfer_control
  if transfer_control.paused(profile,'up'):transfer_control.set_paused(profile,'up',False)   # Download All means now
@@ -429,7 +467,7 @@ def _build(xbmc,gui,dialog,home,profile,tmdb,title,season,numbers,owned,names,se
    debrid_drive.order_season(profile,tmdb,season)   # added three at a time: back into episode order
   except Exception as error:note(xbmc,'order_failed',error=type(error).__name__)
  if queued or stop():
-  dialog.notification('Season %s'%season,'%d episode%s added to your downloads'%(len(queued),'' if len(queued)==1 else 's'),gui.NOTIFICATION_INFO,6000)
+  dialog.notification(t('Season %s')%season,t('%d episode added to your downloads' if len(queued)==1 else '%d episodes added to your downloads')%len(queued),gui.NOTIFICATION_INFO,6000)
  else:   # owner log 15e6cbc4: "0 episodes added" read like success
-  dialog.notification('Season %s'%season,'No episode could be added. Try again in a moment.',gui.NOTIFICATION_WARNING,8000)
+  dialog.notification(t('Season %s')%season,t('No episode could be added. Try again in a moment.'),gui.NOTIFICATION_WARNING,8000)
  return queued

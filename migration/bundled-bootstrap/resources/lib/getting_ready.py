@@ -4,6 +4,7 @@ Kodi's own K mark on black, one thin blue line, a percentage and one status line
 is the precedent) and written to the skin as extras/portrait/kodi_k.png. The service sets three Home window properties as set-up moves on (set_stage); the window only reads them.
 Plain Python apart from the Screen class: no Kodi modules are imported at the top."""
 import math
+from reimagined_words import t
 
 WINDOW = 'IOSGettingReady.xml'
 PCT, STATUS, LEAD = 'KodiIOS.Ready.Pct', 'KodiIOS.Ready.Status', 'KodiIOS.Ready.Lead'
@@ -25,7 +26,7 @@ STAGES = {
 def progress(stage, last=0):
     """(percent, status) for a startup stage. Never goes backwards; a stage the table does not know keeps where it was."""
     pct, status = STAGES.get(stage, (last, ''))
-    return max(pct, last), status
+    return max(pct, last), t(status) if status else ''
 
 
 # --- the K, from its four shapes ------------------------------------------------------------------------------------
@@ -141,7 +142,7 @@ def body(p, fallback=False):
     body += ('<control type="image"><centerleft>50%%</centerleft><centertop>40%%</centertop><width>%d</width><height>%d</height><texture>%s%s</texture></control>'
              % (k_w, k_h, p.MEDIA, TEXTURE))
     body += '<control type="group"><bottom>330</bottom><width>%d</width><height>340</height>' % p.WIDTH
-    body += p.label(side, 0, width, 100, 'Getting Kodi ready', 'p_title', p.WHITE, 'center')
+    body += p.label(side, 0, width, 100, t('Getting Kodi ready'), 'p_title', p.WHITE, 'center')
     body += p.label(side, 104, width, 60, '$INFO[Window(Home).Property(%s)]' % LEAD, 'p_sub', p.GREY, 'center')
     if fallback:
         body += p.label(side, 104, width, 60, FIRST_LEAD, 'p_sub', p.GREY, 'center', '<visible>String.IsEmpty(Window(Home).Property(%s))</visible>' % LEAD)
@@ -152,14 +153,14 @@ def body(p, fallback=False):
         body += p.image(x0, 232, x1 - x0 + 1, 8, p.MEDIA + 'white.png', BLUE, '<visible>Integer.IsGreater(Window(Home).Property(%s),%d)</visible>' % (PCT, i))
     body += p.label(side, 262, width - 200, 56, '$INFO[Window(Home).Property(%s)]' % STATUS, 'p_foot', p.GREY)
     if fallback:
-        body += p.label(side, 262, width - 200, 56, 'Preparing the app', 'p_foot', p.GREY, 'left', '<visible>String.IsEmpty(Window(Home).Property(%s))</visible>' % STATUS)
+        body += p.label(side, 262, width - 200, 56, t('Preparing the app'), 'p_foot', p.GREY, 'left', '<visible>String.IsEmpty(Window(Home).Property(%s))</visible>' % STATUS)
     body += p.label(side + width - 200, 262, 200, 56, '$INFO[Window(Home).Property(%s)] %%' % PCT, 'p_foot', p.GREY, 'right', '<visible>!String.IsEmpty(Window(Home).Property(%s))</visible>' % PCT if fallback else '')
     if fallback:
         body += p.label(side + width - 200, 262, 200, 56, '0 %', 'p_foot', p.GREY, 'right', '<visible>String.IsEmpty(Window(Home).Property(%s))</visible>' % PCT)
     body += '</control>'
     # Bottom middle, centred, in the same two-weight style as the approved board.
     body += '<control type="group"><bottom>96</bottom><width>%d</width><height>150</height>' % p.WIDTH
-    body += p.label(side, 0, width, 64, 'Stay in Kodi', 'p_foot_b', p.WHITE, 'center')
+    body += p.label(side, 0, width, 64, t('Stay in Kodi'), 'p_foot_b', p.WHITE, 'center')
     body += p.label(side, 64, width, 64, 'until this finishes. Leaving pauses it.', 'p_foot', p.GREY, 'center')
     body += '</control>'
     return body
@@ -198,9 +199,9 @@ class Screen:
 
     def start(self, resume=False):
         import threading
-        self.home.setProperty(LEAD, RESUME_LEAD if resume else FIRST_LEAD)
+        self.home.setProperty(LEAD, t(RESUME_LEAD if resume else FIRST_LEAD))
         self.home.setProperty(PCT, '0')
-        self.home.setProperty(STATUS, 'Resuming set-up' if resume else 'Preparing the app')
+        self.home.setProperty(STATUS, t('Resuming set-up') if resume else t('Preparing the app'))
         threading.Thread(target=self._keep, daemon=True).start()
 
     def _open(self):

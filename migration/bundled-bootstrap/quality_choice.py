@@ -7,6 +7,7 @@ pick now takes the best version (or the chosen one) and copies it without refusi
 """
 import os
 import sys
+from reimagined_words import t
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
@@ -33,7 +34,7 @@ def run(argv):
     profile = xbmcvfs.translatePath('special://profile/')
     record = quality_choice.load(profile)['seasons'].get(quality_choice.key(tmdb, season)) or {}
     if not tmdb or not season or not record.get('quality'):
-        xbmcgui.Dialog().notification('Quality', 'Nothing waits for a choice here', xbmcgui.NOTIFICATION_INFO, 3000)
+        xbmcgui.Dialog().notification(t('Quality'), t('Nothing waits for a choice here'), xbmcgui.NOTIFICATION_INFO, 3000)
         return
     while True:
         spec, actions = quality_choice.sheet(record, season)
@@ -44,7 +45,7 @@ def run(argv):
         if what == 'versions':
             vspec, names = quality_choice.versions_sheet(record, season)
             if not names:
-                xbmcgui.Dialog().ok('Choose Another Version', 'No other version was found for this season. Repair can look again later.')
+                __import__('win_dialogs').wrap(xbmcgui.Dialog()).ok(t('Choose Another Version'), t('No other version was found for this season. Repair can look again later.'))
                 continue
             chosen = choice_sheet.choose(vspec, xbmcgui=xbmcgui, xbmc=xbmc, path=HERE)
             if not 0 <= chosen < len(names):
@@ -54,7 +55,7 @@ def run(argv):
     held = quality_choice.answer(profile, tmdb, season, what, name)
     title = record.get('title') or ''
     if what == 'looking':
-        xbmcgui.Dialog().notification('Season %d' % season, 'Asks again tomorrow · nothing downloads', xbmcgui.NOTIFICATION_INFO, 4000)
+        xbmcgui.Dialog().notification(t('Season %d') % season, t('Asks again tomorrow · nothing downloads'), xbmcgui.NOTIFICATION_INFO, 4000)
         return
     # The answer lets this season's fallbacks through: the copy is not refused for its quality (ISSUE-258).
     debrid_drive.remember_fallback(profile, tmdb, season, record.get('quality'))
@@ -63,7 +64,7 @@ def run(argv):
         xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,library_repair_page,%s)' % ','.join(
             library_repair.script_args(tmdb, title, rows, record.get('quality'))))
     else:
-        xbmcgui.Dialog().notification('Season %d' % season, 'Later episodes use it', xbmcgui.NOTIFICATION_INFO, 4000)
+        xbmcgui.Dialog().notification(t('Season %d') % season, t('Later episodes use it'), xbmcgui.NOTIFICATION_INFO, 4000)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 """The desktop Kodi rig (scripts/kodi_rig.py) stays usable: its scenarios build the states the approved boards
 show, the add-on entry it patches still exists, and every board has a recipe. No Kodi needed."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import os
 import sys

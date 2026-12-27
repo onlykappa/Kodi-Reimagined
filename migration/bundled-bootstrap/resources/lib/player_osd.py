@@ -154,7 +154,7 @@ def window():
    (7123,'closed-captioning.png',TRACKS%'subtitles','<onleft>7122</onleft><onright>7102</onright><ondown>7112</ondown>'),
    (7122,'file-waveform.png',TRACKS%'audio','<onleft>7121</onleft><onright>7123</onright><ondown>7112</ondown>'),
    (7121,'gauge-high.png',SPEED,'<onleft>7124</onleft><onright>7122</onright><ondown>7112</ondown>'),
-   (7124,'wand-magic-sparkles.png',PICTURE,'<onleft>7101</onleft><onright>7121</onright><ondown>7112</ondown>')]))
+   (7124,'gear.png',PICTURE,'<onleft>7101</onleft><onright>7121</onright><ondown>7112</ondown>')]))
  head=back+group('right',rw,icons)
  # Centre row in a group 1200 wide centred on the screen; the "10" sits inside the arrows ($NUMBER: a bare 10
  # would be read as a Kodi string id).

@@ -4,6 +4,7 @@ The WebVTT cue files said MPEGTS:900000 <-> LOCAL 0 (Apple's segmenter value for
 video and audio segments keep the source's own absolute times, so every subtitle was 10 s late; and a line the subtitle
 file draws on stacked layers became two cues. The C host tests (tests/test_remux.c, fixture h264_aac_layers.mkv) check
 the served files; this checks the wiring."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re
 import unittest
 from pathlib import Path

@@ -7,10 +7,12 @@ really found. Nothing here is sample data:
 * a scraper never checked says "Not checked", with no numbers.
 
 A check is manual only (owner, 2026-12-05): nothing here runs on its own. Pure Python; the page is providers_page.py."""
+from file_lock import replace as atomic_replace
 import json
 import os
 import re
 import time
+from reimagined_words import t
 
 FILE = 'own-providers.json'
 LIVE_BACK = 4 * 3600      # a game that started within this many seconds ago is "on now" for a check
@@ -46,7 +48,7 @@ def save(profile, data):
     tmp = target + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(data, handle, separators=(',', ':'))
-    os.replace(tmp, target)
+    atomic_replace(tmp, target)
 
 
 def profile_dir():
@@ -83,17 +85,17 @@ def reason_of(error):
     """Plain words for why a request failed. The site's own reply (the HTTP number) is the only code shown."""
     code = getattr(error, 'code', None)
     if code in BLOCKED:
-        return 'The site refused this phone (HTTP %d).' % code, code
+        return t('The site refused this phone (HTTP %d).') % code, code
     if isinstance(code, int):
-        return 'The site answered with an error (HTTP %d).' % code, code
+        return t('The site answered with an error (HTTP %d).') % code, code
     kind = type(error).__name__
     if kind in ('timeout', 'TimeoutError') or 'timed out' in str(error).lower():
-        return 'The site did not answer in time.', 0
+        return t('The site did not answer in time.'), 0
     if kind in ('URLError', 'ConnectionError', 'gaierror', 'SSLError'):
-        return 'Kodi could not reach the site.', 0
+        return t('Kodi could not reach the site.'), 0
     if kind in ('JSONDecodeError', 'ValueError', 'KeyError', 'IndexError', 'AttributeError', 'TypeError'):
-        return 'The site answered, but not in a form Kodi can read. It may have changed.', 0
-    return 'The check failed (%s).' % kind, 0
+        return t('The site answered, but not in a form Kodi can read. It may have changed.'), 0
+    return t('The check failed (%s).') % kind, 0
 
 
 def is_on(event, now):
@@ -131,7 +133,7 @@ def check(extractor, fetch, now=None, clock=time.monotonic):
         live = undated
     if not live:
         record['state'] = 'listing'
-        record['reason'] = 'No game was on right now, so no stream could be tried.' if events else 'The site listed no games.'
+        record['reason'] = t('No game was on right now, so no stream could be tried.') if events else t('The site listed no games.')
         return record
     last_error = None
     for event in live[:TRY]:
@@ -155,7 +157,7 @@ def check(extractor, fetch, now=None, clock=time.monotonic):
             if record['http'] in BLOCKED:
                 record['state'] = 'blocked'
         else:
-            record['reason'] = 'Games were on, but no stream could be opened for them.'
+            record['reason'] = t('Games were on, but no stream could be opened for them.')
     return record
 
 

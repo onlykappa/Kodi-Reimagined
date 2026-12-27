@@ -24,6 +24,10 @@ def run(args=()):
     code = args[0] if args else ''
     if not re.fullmatch(r'[A-Za-z0-9_-]+', code):
         return
+    if os.name == 'nt':   # the Windows desktop league page (approved board, round 3): live games, then the next 7 days, one list
+        import sports_league_desk
+        sports_league_desk.run([code])
+        return
     import sports_provider
     page = choose(sports_provider.get(), code)
     if page == 'live':

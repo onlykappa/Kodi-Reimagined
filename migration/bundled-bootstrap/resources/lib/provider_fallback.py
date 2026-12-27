@@ -16,6 +16,7 @@ import time
 import urllib.parse
 
 import source_contract
+from reimagined_words import t
 
 PROVIDERS = ('jacktook', 'pov', 'otaku', 'prism')
 ADDONS = {'jacktook': 'plugin.video.jacktook', 'pov': 'plugin.video.pov',
@@ -187,6 +188,8 @@ def search(request, primary='elementum', cancel=None, timeout=TOTAL_SECONDS, tra
         _check(cancel, deadline, clock)
         if provider in skipped or (provider == 'otaku' and request.get('media_type') != 'episode'):
             continue
+        if isinstance(transport, KodiTransport) and not _may_search():      # an add-on backup searches torrent sites by itself
+            return []
         if not transport.available(provider):
             note(provider, 'unconfigured')
             continue
@@ -213,6 +216,11 @@ def search(request, primary='elementum', cancel=None, timeout=TOTAL_SECONDS, tra
         if found:
             return found
     return _independent(request, independent, transport, cancel, deadline, skipped, clock)
+
+
+def _may_search():
+    import torrent_gate
+    return torrent_gate.may_search()
 
 
 def _independent(request, search_fn, transport, cancel, deadline, skipped, clock):
@@ -457,11 +465,11 @@ def queue_download(candidate, url, request, auto=None, cancel=None):
         import elementum_cloud, transfer_control
         profile = xbmcvfs.translatePath('special://profile/')
         held = transfer_control.paused(profile, 'up')
-        rows = [('Download now', 'Uploads resume'), ('Download and watch', 'Uploads resume; plays when ready'),
-                ('Keep it queued', 'Uploads stay paused')] if held else [
-                ('Download only', 'Saved to Google Drive · watch any time'),
-                ('Download and watch', 'Plays as soon as it is ready on Drive')]
-        mode = elementum_cloud.ask(xbmcgui.Dialog(), 'Uploads are paused' if held else 'Save to Google Drive', rows)
+        rows = [(t('Download now'), t('Uploads resume')), (t('Download and watch'), t('Uploads resume; plays when ready')),
+                (t('Keep it queued'), t('Uploads stay paused'))] if held else [
+                (t('Download only'), t('Saved to Google Drive · watch any time')),
+                (t('Download and watch'), t('Plays as soon as it is ready on Drive'))]
+        mode = elementum_cloud.ask(xbmcgui.Dialog(), t('Uploads are paused') if held else t('Save to Google Drive'), rows)
         if mode < 0: raise Canceled('Download canceled')
         if held and mode in (0, 1): transfer_control.set_paused(profile, 'up', False)
         watch = mode == 1

@@ -2,6 +2,7 @@
 import sports_edit_button as edit_button
 import status_ui as u
 import math
+from reimagined_words import t
 
 WINDOW = 'IOSSportsUpcoming.xml'
 WINDOW_LONG = 'IOSSportsUpcomingLong.xml'
@@ -40,8 +41,8 @@ def _warning(x,y):
 def _states(p):
     out=''
     for state,glyph,fill,tint,ident,title,width,detail_h in (
-        ('empty','sports_calendar.png','1FEBEBF5',p.GREY,LEAGUES,'See Leagues',445,56),
-        ('error','sports_warning.png','2EFF9F0A',u.ORANGE,RETRY,'Try again',367,112)):
+        ('empty','sports_calendar.png','1FEBEBF5',p.GREY,LEAGUES,t('See Leagues'),445,56),
+        ('error','sports_warning.png','2EFF9F0A',u.ORANGE,RETRY,t('Try again'),367,112)):
         body=p.image(459,163,161,161,p.MEDIA+'pill_170.png',fill)
         body+=p.image(499,203,81,81,p.MEDIA+glyph,tint)
         body+=u.text(p,p.SIDE,345,972,65,u.P('empty.title'),'p_state_title',align='center')
@@ -142,7 +143,7 @@ def page(p, slots=SLOTS):
     header = p.nav_button(BACK,32,5,'chevron-left.png','noop')
     # No refresh button: ESPN's answer is kept fresh by the service (sports_data loop), so nothing needs refreshing by hand (owner, build 619)
     header += edit_button.xml(p,p.WIDTH-p.SIDE-edit_button.W,22)
-    header += u.text(p,p.SIDE,124,972,110,'Upcoming','p_large')
+    header += u.text(p,p.SIDE,124,972,110,t('Upcoming'),'p_large')
     header += u.text(p,p.SIDE,239,972,51,u.P('subtitle'),'p_sub',p.GREY)
     content = u.group(p,315,header) + _chips(p) + _rows(p, slots)
     content += _states(p)

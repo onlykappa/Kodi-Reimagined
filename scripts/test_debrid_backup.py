@@ -1,6 +1,7 @@
 """Automatic retry on the other debrid service (stream resolve and Drive downloads) and TorBox downloads to Google Drive: debrid_pick.py.
 Against controlled fakes; neither AllDebrid nor TorBox is contacted. What these tests cannot show (a real TorBox account, the phone) is listed in
 the module's docstring."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re,sys,unittest
 from pathlib import Path
 from unittest.mock import patch

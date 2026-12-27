@@ -1,4 +1,5 @@
 """Own scrapers on the Sports page: the only source of a game's streams, results stream in, nothing changes while the switch is off."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import time
 import unittest

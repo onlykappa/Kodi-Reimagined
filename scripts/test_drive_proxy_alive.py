@@ -1,5 +1,6 @@
 """ISSUE-355 (owner log 46025e07, build 545): the Drive proxy that plays Library copies stopped answering after the app had been in the
 background (iOS closes listening sockets) and nothing started it again, so every Drive copy failed with "Could not connect to server"."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path

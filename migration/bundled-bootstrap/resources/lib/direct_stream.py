@@ -53,7 +53,15 @@ def magnet_with_trackers(found, candidate=None):
         trackers = swarm_scan.trackers_of([candidate or {}])
     except Exception:
         trackers = ()
-    return 'magnet:?xt=urn:btih:' + found + ''.join('&tr=' + urllib.parse.quote(t, safe='') for t in trackers)
+    peers = ()
+    try:      # Windows: who our own DHT look (after the torrent question) just saw in this swarm, so the engine need not find them again (BEP 9 x.pe; written raw)
+        import p2p_switch
+        if p2p_switch.windows():
+            import dht_peers
+            peers = dht_peers.hints(found)
+    except Exception:
+        peers = ()
+    return 'magnet:?xt=urn:btih:' + found + ''.join('&tr=' + urllib.parse.quote(t, safe='') for t in trackers) + ''.join('&x.pe=' + peer for peer in peers)
 
 
 def plan(candidate, request, health=None, force=False):
@@ -63,8 +71,10 @@ def plan(candidate, request, health=None, force=False):
     import flow_trace as trace
     found = backup_playback.verify_torrent(candidate)
     trace.mark('p2p', 'plan: hash verified')
+    # The saved expiry is not used here: a torrent named by its verified hash is no handle that goes stale (the swarm is looked at just before), and a saved search is used
+    # for 48 h while its rows carry 30 min (2026-12-25: every version ended 'expired' in 0 s, shown as 'No peers answered'). Links and debrid handles keep their 30 min.
     source_contract.check_usable(dict(candidate, capabilities=candidate.get('capabilities') or source_contract.capabilities(candidate),
-                                      expires_at=candidate.get('expires_at') or source_contract.expiry(candidate)), dict(request, purpose='download'))
+                                      expires_at=source_contract.expiry({})), dict(request, purpose='download'))
     trace.mark('p2p', 'plan: usable')
     import debrid_pick
     if not (force or not debrid_pick.usable(health=health)):
@@ -72,8 +82,9 @@ def plan(candidate, request, health=None, force=False):
     return found
 
 
-def stream(candidate, request, playback, home, gate, health=None, force=False, cancel=None, wait=WAIT, now=None, tick=None):
-    """Ask, approve, hand Elementum's play URL to the player. Returns 'playing' / 'duplicate' or raises Outcome (refused if declined, canceled, timeout...)."""
+def stream(candidate, request, playback, home, gate, health=None, force=False, cancel=None, wait=WAIT, now=None, tick=None, files=None):
+    """Ask, approve, hand Elementum's play URL to the player. Returns 'playing' / 'duplicate' or raises Outcome (refused if declined, canceled, timeout...).
+    files (Windows, p2p_direct): opens the film from its first pieces; when that way cannot be used, the engine's play URL follows once with the same torrent."""
     import flow_trace as trace
     trace.mark('p2p', 'plan')
     found = plan(candidate, request, health, force)
@@ -87,8 +98,19 @@ def stream(candidate, request, playback, home, gate, health=None, force=False, c
     if cancel and cancel():
         raise source_contract.Outcome(source_contract.CANCELED)
     trace.mark('p2p', 'gate passed')
+    magnet = magnet_with_trackers(found, candidate)
+    if files is not None:
+        import p2p_direct
+        try:
+            return files(candidate, found, magnet, playback, cancel, wait, tick)
+        except p2p_direct.NotThisWay as error:
+            trace.mark('p2p', 'not from its first pieces, the engine plays it', why=str(error))
+            if getattr(wait, 'lost', False):
+                raise source_contract.Outcome(source_contract.TIMEOUT)
+            if getattr(wait, 'restart', None):
+                wait.restart()
     grant(home, found, now)
-    url = ELEMENTUM + urllib.parse.quote(magnet_with_trackers(found, candidate), safe='')
+    url = ELEMENTUM + urllib.parse.quote(magnet, safe='')
 
     def resolve():
         import fresh_resolve

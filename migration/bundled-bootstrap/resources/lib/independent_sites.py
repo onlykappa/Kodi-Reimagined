@@ -18,6 +18,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import independent_search
 import provider_fallback
 import source_contract
+import torrent_gate
 
 MAX_ROWS = 40
 EARLY_CANDIDATES = 5      # once this many verified candidates are in, ...
@@ -636,6 +637,14 @@ def _trail(adapter, host, error, text=''):
 
 
 def _one(adapter, request, fetch, deadline, clock):
+    """Rows for one adapter behind the torrent gate (torrent_gate.py), or raises. Gate closed: nothing is asked and the outcome is `offline`."""
+    with torrent_gate.search(fetch) as gate:
+        if not gate.ok():
+            raise source_contract.Outcome(source_contract.OFFLINE)
+        return _ask_one(adapter, request, gate.guard(fetch), deadline, clock)
+
+
+def _ask_one(adapter, request, fetch, deadline, clock):
     """Rows for one adapter, or raises. Each adapter makes its own requests and nothing else. An adapter with `mirrors` (the same site on several domains) tries them in order until one
     answers; when none does, the last error is the answer (a refusal stays a refusal)."""
     if getattr(adapter, 'mirrors', None):
@@ -698,6 +707,13 @@ def search_all(request, fetch=independent_search.default_fetch, cancel=None, tim
     candidates in hand, when EARLY_CANDIDATES are in and the grace starts (own_pipeline checks them in the debrid cache while the slower sites finish)."""
     if not provider_fallback.eligible(request):
         return source_contract.UNSUPPORTED, [], {}
+    with torrent_gate.search(fetch) as gate:      # P2P on and a confirmed VPN, unless a debrid service is in use
+        if not gate.ok():
+            return source_contract.OFFLINE, [], {}
+        return _search_all(request, gate, gate.guard(fetch), cancel, timeout, clock, disabled, health, on_early)
+
+
+def _search_all(request, gate, fetch, cancel, timeout, clock, disabled, health, on_early):
     deadline = clock() + max(0, float(timeout))
     cooling = {a.name for a in SIMPLE + (Leet(),) if health is not None and health.state(a.name) == 'cooldown'}
     disabled = tuple(disabled) + tuple(cooling)            # a source cooling down is not asked again until its cooldown ends
@@ -716,7 +732,7 @@ def search_all(request, fetch=independent_search.default_fetch, cancel=None, tim
         waiting, first_at, began = set(jobs), None, clock()
         while waiting:
             left = deadline - clock()
-            if left <= 0:
+            if left <= 0 or not gate.ok():
                 break
             if first_at is not None and clock() - first_at >= GRACE and (good_enough(found) or clock() - began >= PATIENT):
                 break                                         # enough candidates, the grace has passed and they are healthy (or the patience is spent): the slow ones are not waited for
@@ -736,9 +752,14 @@ def search_all(request, fetch=independent_search.default_fetch, cancel=None, tim
             # Late, not failed: a site still answering when we had enough (or when time ran out) is not penalised in health.
             report[jobs[job].name] = source_contract.TIMEOUT if clock() >= deadline else 'pending'
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        try:
+            pool.shutdown(wait=False, cancel_futures=True)
+        except TypeError:   # Python 3.8 (Kodi on Windows) has no cancel_futures
+            pool.shutdown(wait=False)
     if cancel and cancel():
         return source_contract.CANCELED, [], report
+    if not gate.ok():                  # the VPN went while searching: what came in is dropped, and no site is marked down for it
+        return source_contract.OFFLINE, [], report
     if health is not None:
         for site, outcome in report.items():
             health.record(site, outcome, waits.get(site, 0))

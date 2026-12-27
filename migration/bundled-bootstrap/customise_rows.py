@@ -7,6 +7,7 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0,os.path.join(HERE,'resources','lib'))
 import rows_editor as re_
 import rows_page as page
+from reimagined_words import t
 
 BACK_ACTIONS=(9,10,92,110)
 
@@ -27,9 +28,9 @@ class Editor:
   self.empty=re_.empty_rows(self.profile,self.rows,self.count_folder,self.fresh)
  def props(self):
   out=re_.properties(self.rows,page.SLOTS,self.empty)
-  out.update({'title':self.name if self.current is None else (self.rows[self.current].get('label') or 'Row'),
-              'sub':out['count'] if self.current is None else 'On %s'%self.name,
-              'edit_label':'Done' if self.editing else 'Edit','editing':'true' if self.editing else '',
+  out.update({'title':self.name if self.current is None else (self.rows[self.current].get('label') or t('Row')),
+              'sub':out['count'] if self.current is None else t('On %s')%self.name,
+              'edit_label':t('Done') if self.editing else t('Edit'),'editing':'true' if self.editing else '',
               'page':'' if self.current is None else 'row'})
   out.update(re_.row_properties(self.rows[self.current]) if self.current is not None else
              {k:'' for k in ('one.title','one.on','one.style','one.source','one.path')})
@@ -56,42 +57,42 @@ class Editor:
   elif n(page.DOWN):self._set(re_.move_shown(self.rows,at(page.DOWN),1))
   elif n(page.REMOVE):
    i=at(page.REMOVE)
-   if self.ui.confirm('Delete "%s"?'%(self.rows[i].get('label') or 'this row')):self._set(re_.delete(self.rows,i))
+   if self.ui.confirm(t('Delete "%s"?')%(self.rows[i].get('label') or t('this row'))):self._set(re_.delete(self.rows,i))
   elif control==page.ADD:self.add()
   elif control==page.RESTORE:
-   if self.ui.confirm('Put back the rows %s had before you changed them here?'%self.name) and re_.restore(self.profile,self.list):
+   if self.ui.confirm(t('Put back the rows %s had before you changed them here?')%self.name) and re_.restore(self.profile,self.list):
     self.rows=re_.load(self.profile,self.list);self.changed=True
-   elif not os.path.exists(os.path.join(self.profile,re_.DEFAULTS%self.list)):self.ui.notify('These are already the rows it came with.')
+   elif not os.path.exists(os.path.join(self.profile,re_.DEFAULTS%self.list)):self.ui.notify(t('These are already the rows it came with.'))
   elif self.current is not None:
    i=self.current;row=self.rows[i]
    if control==page.SHOW:self._set(self.rows[:i]+[re_.set_on(row,not re_.is_on(row))]+self.rows[i+1:])
    elif control==page.RENAME:
-    name=self.ui.text('Name',row.get('label',''))
+    name=self.ui.text(t('Name'),row.get('label',''))
     if name:self._set(re_.rename(self.rows,i,name))
    elif control==page.STYLE:
-    names=[n for _,n in re_.STYLES];pick=self.ui.select('Row Style',names,names.index(re_.style_name(row)))
+    names=[n for _,n in re_.STYLES];pick=self.ui.select(t('Row Style'),names,names.index(re_.style_name(row)))
     if pick>=0:self._set(re_.set_style(self.rows,i,re_.STYLES[pick][0]))
    elif control==page.DELETE:
-    if self.ui.confirm('Delete "%s"?'%(row.get('label') or 'this row')):self.current=None;self._set(re_.delete(self.rows,i))
+    if self.ui.confirm(t('Delete "%s"?')%(row.get('label') or t('this row'))):self.current=None;self._set(re_.delete(self.rows,i))
  def add(self):
-  items=re_.CATALOGUE[self.key];names=[n for n,_ in items]+['From an add-on or folder…']
-  pick=self.ui.select('Add Row',names,-1)
+  items=re_.CATALOGUE[self.key];names=[n for n,_ in items]+[t('From an add-on or folder…')]
+  pick=self.ui.select(t('Add Row'),names,-1)
   if pick<0:return
   if pick<len(items):label,path=items[pick]
   else:
-   path=self.ui.browse('Choose the folder that fills the row')
+   path=self.ui.browse(t('Choose the folder that fills the row'))
    if not path:return
-   label=self.ui.text('Name',os.path.basename(path.rstrip('/')) or 'New Row')
+   label=self.ui.text(t('Name'),os.path.basename(path.rstrip('/')) or t('New Row'))
    if not label:return
   rows=re_.add(self.rows,label,path);at=next(i for i,r in enumerate(rows) if r.get('path')==path and r.get('label')==label and r not in self.rows)
   self._set(rows,fresh=rows[at]);self.focus=page.ROW_BASE+re_.slot_of(self.rows,at)
-  self.ui.notify('Added "%s" at the bottom of %s'%(label,self.name))
+  self.ui.notify(t('Added "%s" at the bottom of %s')%(label,self.name))
 
 class KodiUI:
  def __init__(self):
   import xbmcgui;self.d=xbmcgui.Dialog()
- def confirm(self,text):return self.d.yesno('Rows',text)
- def notify(self,text):self.d.notification('Rows',text,time=2500)
+ def confirm(self,text):return self.d.yesno(t('Rows'),text)
+ def notify(self,text):self.d.notification(t('Rows'),text,time=2500)
  def text(self,heading,default):return self.d.input(heading,default)
  def select(self,heading,names,preselect):return self.d.select(heading,names,preselect=preselect)
  def browse(self,heading):

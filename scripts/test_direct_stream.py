@@ -1,4 +1,5 @@
 """Peer-to-peer stream route (roadmap step 18): host tests with a fake player and prompt. The iOS engine, real swarms and a VPN are not involved."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,sys,unittest,urllib.parse
 from pathlib import Path
 from unittest.mock import MagicMock,patch
@@ -110,7 +111,12 @@ class Hook(unittest.TestCase):
  def test_dispatch_streams_a_magnet_from_peers_only_when_debrid_is_marked_unavailable(self):
   import provider_fallback_hooks as hooks,types
   sel={'candidate':CAND,'url':'magnet:?xt=urn:btih:'+HASH,'request':dict(REQ,purpose='stream')}
-  import debrid_token,debrid_account
+  import debrid_token,debrid_account,p2p_switch
+  with patch.object(p2p_switch,'windows',return_value=True):      # the PC: whatever the switch allows, and nothing else
+   for answer in (True,False):
+    with patch.object(p2p_switch,'allowed',return_value=answer):self.assertIs(hooks.direct_wanted(),answer)
+  phone=patch.object(p2p_switch,'windows',return_value=False)      # the rest is the phone's rule
+  phone.start();self.addCleanup(phone.stop)
   with patch.object(debrid_token,'has',return_value=True),patch.object(debrid_account,'is_unavailable',return_value=False):
    self.assertFalse(hooks.direct_wanted(),'a working key keeps the old refusal')
    with patch.dict(sys.modules,{'xbmc':MagicMock()}):
@@ -121,7 +127,7 @@ class Hook(unittest.TestCase):
    self.assertTrue(hooks.direct_wanted())
   calls=[]
   fake_direct=types.SimpleNamespace(stream=lambda *a,**k:calls.append(k.get('health')) or 'playing')
-  mods={'xbmc':MagicMock(),'xbmcgui':MagicMock(),'elementum_download':types.SimpleNamespace(_torrent_gate=lambda:None,Canceled=Canceled),'p2p_rules':types.SimpleNamespace(stream_best=lambda *a,**k:calls.append(k.get('health')) or (CAND,'playing'),STATUS='s'),'backup_playback':MagicMock()}
+  mods={'xbmc':MagicMock(),'xbmcgui':MagicMock(),'elementum_download':types.SimpleNamespace(_torrent_gate=lambda stream=False:None,Canceled=Canceled),'p2p_rules':types.SimpleNamespace(stream_best=lambda *a,**k:calls.append(k.get('health')) or (CAND,'playing'),STATUS='s'),'backup_playback':MagicMock()}
   with patch.object(hooks,'direct_wanted',return_value=True),patch.dict(sys.modules,mods):
    self.assertTrue(hooks.dispatch(sel,cancel=lambda:False))
   self.assertEqual(len(calls),1)

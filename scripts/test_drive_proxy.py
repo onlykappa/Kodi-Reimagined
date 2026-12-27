@@ -1,4 +1,5 @@
 """Roadmap 1A.1: the app's own Drive streaming proxy (replaces the Google Drive add-on's for Library playback)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,threading,time,unittest,urllib.request
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
@@ -262,3 +263,15 @@ class StartingMark(unittest.TestCase):
         self.assertLess(src.index('airplay.mark_starting(home,time.time())'),src.index("airplay.clear_starting(home)"))
 
 if __name__=='__main__':unittest.main()
+
+
+class ContainerKind(unittest.TestCase):
+    """PC #139: 69 hops to open one film; the proxy now logs what each hop read and what the file is (Windows only)."""
+    def test_kinds_from_the_first_bytes(self):
+        import drive_proxy
+        self.assertEqual(drive_proxy.container_kind(b'\x00\x00\x00\x20ftypisom'), 'mp4')
+        self.assertEqual(drive_proxy.container_kind(b'\x1a\x45\xdf\xa3\x01\x00\x00\x00'), 'mkv')
+        self.assertEqual(drive_proxy.container_kind(b'RIFF....AVI '), 'avi')
+        self.assertEqual(drive_proxy.container_kind(b'\x47\x40\x00\x10'), 'ts')
+        self.assertEqual(drive_proxy.container_kind(b'hello world!'), 'other')
+        self.assertEqual(drive_proxy.container_kind(b''), 'other')

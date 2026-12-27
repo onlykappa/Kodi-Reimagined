@@ -6,6 +6,7 @@ Saturation, the AirPlay states (upscale_queue.menu_state) and what each tap chan
 script) draws it in 1080i/IOSPictureMenu.xml (picture_osd.py). No Kodi imports, so it is host-tested.
 """
 import picture
+from reimagined_words import t
 import upscale_queue as uq
 
 MEDIA_PROPERTY = 'KodiIOS.PictureMedia'   # Window(home): the download playing now, set by ios_library.upscaled_path
@@ -17,10 +18,10 @@ SHORT = {'720p': '720p', '1080p': '1080p', '1440p': '1440p', '4K UHD': '4K'}
 def scope_words(scope, media):
     """The header link (board A): who keeps this picture."""
     if scope == 'video':
-        return 'This video'
+        return t('This video')
     if scope == 'show':
-        return 'This movie' if (media or {}).get('type') == 'movie' else 'This show'
-    return 'All videos'
+        return t('This movie') if (media or {}).get('type') == 'movie' else t('This show')
+    return t('All videos')
 
 
 def source_tag(width, height):
@@ -42,7 +43,7 @@ def model(media, width, height, settings, upscale_data=None, airplay=False, ai_a
     a stream, which is not upscaled: DEC-039 makes copies of downloads)."""
     media = media or {}
     scope, entry = picture.resolve(settings, media)
-    out = {'scope': scope, 'scope_words': scope_words(scope, media), 'title': 'Picture',
+    out = {'scope': scope, 'scope_words': scope_words(scope, media), 'title': t('Picture'),
            'saturation': entry['saturation'], 'saturation_text': ('%+d' % entry['saturation']) if entry['saturation'] else '0',
            'upscale': entry['upscale'], 'src': source_tag(width, height), 'stops': [], 'sel': 0, 'chosen': 'Off',
            'show_upscale': False, 'note': '', 'airplay': None}
@@ -55,12 +56,12 @@ def model(media, width, height, settings, upscale_data=None, airplay=False, ai_a
     out['sel'] = offered.index(target) if target in offered else 0
     out['chosen'] = SHORT.get(target, 'Off') if target else 'Off'
     if not media.get('drive_id'):
-        out['note'] = 'AI Upscale works on downloads (a copy is made on Google Drive).'
+        out['note'] = t('AI Upscale works on downloads (a copy is made on Google Drive).')
         return out
     if airplay:
         out['airplay'] = uq.menu_state(upscale_data or {}, media['drive_id'], width, height, entry['upscale'], ai_available)
     elif not ai_available:
-        out['note'] = 'AI Upscale is not available on this iPhone.'
+        out['note'] = t('AI Upscale is not available on this iPhone.')
     return out
 
 
@@ -70,25 +71,25 @@ def airplay_lines(state):
         return '', '', ''
     label = state.get('label', '')
     if state['state'] == 'ready':
-        return '%s copy ready on Google Drive' % label, 'The TV gets the upscaled copy; nothing is worked out live.', ''
+        return t('%s copy ready on Google Drive') % label, t('The TV gets the upscaled copy; nothing is worked out live.'), ''
     if state['state'] == 'preparing':
-        bits = ['Upscaling to %s' % label, '%d %%' % int(state.get('progress') or 0)] + ([state['eta']] if state.get('eta') else [])
-        return 'Preparing', ' · '.join(bits), ''
+        bits = [t('Upscaling to %s') % label, '%d %%' % int(state.get('progress') or 0)] + ([state['eta']] if state.get('eta') else [])
+        return t('Preparing'), ' · '.join(bits), ''
     if state['state'] == 'unavailable':
-        return 'Not available on this iPhone', 'The TV plays the original.', ''
-    return '', 'Made in the background like a conversion (best while charging). About 2.5× the file size on Drive.', \
-        'Prepare a %s copy' % label
+        return t('Not available on this iPhone'), t('The TV plays the original.'), ''
+    return '', t('Made in the background like a conversion (best while charging). About 2.5× the file size on Drive.'), \
+        t('Prepare a %s copy') % label
 
 
 def props(m):
     """Window properties for 1080i/IOSPictureMenu.xml."""
-    out = {'title': m['title'], 'scope': m['scope_words'], 'src': m['src'], 'chosen': m['chosen'],
+    out = {'title': m['title'], 'scope': m['scope_words'], 'src': m['src'], 'chosen': t(m['chosen']),
            'sat': m['saturation_text'], 'satpct': str(int((m['saturation'] - picture.SATURATION[0]) * 100 /
                                                           (picture.SATURATION[1] - picture.SATURATION[0]))),
            'upscale': 'true' if m['show_upscale'] else '', 'stops': str(len(m['stops'])), 'sel': str(m['sel']),
            'note': m['note']}
     for k in range(MAX_STOPS):
-        out['stop.%d' % k] = m['stops'][k] if k < len(m['stops']) else ''
+        out['stop.%d' % k] = t(m['stops'][k]) if k < len(m['stops']) else ''
     head, line, button = airplay_lines(m['airplay'])
     out.update({'tv': 'true' if m['airplay'] else '', 'tv.state': (m['airplay'] or {}).get('state', ''),
                 'tv.head': head, 'tv.line': line, 'tv.button': button,
@@ -127,10 +128,10 @@ def apply_to(settings, media, target):
 def apply_rows(m, media):
     """Board B's rows: (key, label, ticked)."""
     show = (media or {}).get('show') or (media or {}).get('title') or ''
-    kind = 'This movie' if (media or {}).get('type') == 'movie' else 'This show'
-    rows = [('video', 'This video only', m['scope'] == 'video'),
+    kind = t('This movie') if (media or {}).get('type') == 'movie' else t('This show')
+    rows = [('video', t('This video only'), m['scope'] == 'video'),
             ('show', '%s · %s' % (kind, show) if show else kind, m['scope'] == 'show'),
-            ('default', 'All videos (my default)', m['scope'] == 'default')]
+            ('default', t('All videos (my default)'), m['scope'] == 'default')]
     if not (media or {}).get('drive_id'):
         rows = [r for r in rows if r[0] != 'video']   # a stream has no file of its own to remember
     return rows

@@ -1,5 +1,6 @@
 """Settings › Library › Library status (owner-approved mockup, build 158): prepare_downloads.library_view and its
 requests, library_rows (what the page lists and the details sheet says), library_page (the skin XML) and the wiring."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,os,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
@@ -8,6 +9,8 @@ sys.path.insert(0,str(LIB))
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 import prepare_downloads as prep
+import library_index as _li
+_li._pc = lambda: False   # these tests describe the phone's waiting queue; the PC never waits (test_windows_prepare_ready)
 import library_rows as rows
 portrait=load('portrait_libstatus',LIB/'portrait.py')
 library_page=load('library_page_t',LIB/'library_page.py')
@@ -51,6 +54,15 @@ class View(unittest.TestCase):
  def test_problem_reason_in_plain_words(self):
   f1=[x for x in self.view['rows']['waiting'] if x['id']=='f1'][0]
   self.assertEqual(f1['reason'],'Google Drive did not answer');self.assertIn('in 10 min',f1['sub'])
+ def test_a_peer_download_is_counted_as_working_on_the_pc(self):
+  import peer_view
+  from unittest import mock
+  v=prep.library_view({});v['rows']['downloading']=[{'id':'p','peer':True,'state':'downloading'}]
+  with mock.patch.object(peer_view,'windows',return_value=True):
+   props=rows.page_properties(v,index={'ready':0,'working':0,'kept':0,'total':0,'problems':0,'videos':[]})
+   self.assertEqual((props['count.working'],props['headline']),('1','1 downloading from peers'))
+  with mock.patch.object(peer_view,'windows',return_value=False):
+   self.assertEqual(rows.page_properties(v)['headline'],'Not checked yet')
  def test_empty_library(self):
   v=prep.library_view({});self.assertEqual((v['total'],v['pct'],v['checked']),(0,0,'not checked yet'))
   self.assertEqual(rows.page_properties(v)['headline'],'Not checked yet')

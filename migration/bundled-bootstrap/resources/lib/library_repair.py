@@ -7,6 +7,7 @@ show's other episodes have is tried first, then any quality. library_repair_page
 Library pages stay usable while it searches.
 """
 import collections
+from reimagined_words import t
 
 KEYS = {'4k': '4k', '2160p': '4k', 'uhd': '4k', '1440p': '1440p', '1080p': '1080p', '720p': '720p', '480p': '480p', 'sd': 'sd'}
 
@@ -54,7 +55,7 @@ def tries_for(quality):
 
 def repair(request, home, tmdb, title, season, episode, tries, log=lambda text: None):
     """Look the episode up again and queue the best version. Returns ('queued', quality or 'any') or ('none', why)."""
-    why = 'No version with seeds was found for it.'
+    why = t('No version with seeds was found for it.')
     for quality in tries:
         try:
             result = request(home, tmdb, season, episode, 'queue', quality, title=title)
@@ -62,14 +63,14 @@ def repair(request, home, tmdb, title, season, episode, tries, log=lambda text: 
             return 'none', str(error)
         except Exception as error:
             log('Kodi iOS repair: S%02dE%02d %s failed (%s)' % (season, episode, quality or 'any', type(error).__name__))
-            why = 'The search did not finish. Try again in a moment.'
+            why = t('The search did not finish. Try again in a moment.')
             continue
         if result.get('queued'):
             log('Kodi iOS repair: S%02dE%02d queued (%s)' % (season, episode, quality or 'any quality'))
             return 'queued', quality or 'any'
         if result.get('held'):   # DEC-049: no real version of the chosen quality; the season asks the owner once
             log('Kodi iOS repair: S%02dE%02d waits for the quality choice' % (season, episode))
-            return 'held', 'Waiting for your choice'
+            return 'held', t('Waiting for your choice')
         log('Kodi iOS repair: S%02dE%02d nothing at %s' % (season, episode, quality or 'any quality'))
     return 'none', why
 

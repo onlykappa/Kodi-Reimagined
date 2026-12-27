@@ -1,5 +1,6 @@
 """Owner-approved Subtitles / Audio menus (mockup docs/design/player-subtitles-audio-mockups.html round 2): the rows,
 Download and apply's Podnapisi search, ranking and zip, the window XML and the video-controls wiring."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,json,sys,unittest,zipfile,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'

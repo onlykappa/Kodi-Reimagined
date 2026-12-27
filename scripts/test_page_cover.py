@@ -1,6 +1,7 @@
 """Opaque full-screen pages stop the window under them drawing while they are open (owner, 2026-11-21: keep the current UI, scroll smoothly; build 621
 log 5b1f4222: Sports pages 21-34 fps against Home's 60). Desktop Kodi rig, wheel-scrolling with the window under hidden: Upcoming (120 games) 65 -> 118-133
 fps, Favourites 78 -> 159, Notifications 84 -> 169, each with less CPU; screenshots of the pages unchanged; Home back at once on close."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re,sys,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'

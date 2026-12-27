@@ -14,6 +14,11 @@ today need a free key, so the app asks, in order:
   {file_id} answers {link, remaining}; the link is the subtitle file itself.
 - Podnapisi is no longer asked (it does not resolve; each search waited 32 s for it, owner log 20b1ca76).
 
+On the PC with no key at all (Version 1.3, Sir 2026-12-24: "no account would be sick") one more source is asked: the public OpenSubtitles server of a
+Stremio add-on (the one a4kSubtitles calls "OpenSubtitles Quick"): GET <FREE>movie/<tt>.json or series/<tt>:<season>:<episode>.json answers
+subtitles[] {id, url, lang (three letters)}. It is not OpenSubtitles' own service and names no owner: it may stop at any time. It knows titles by IMDb
+id only, so TMDb is asked for that first; it matches the title or episode, never the exact file.
+
 Keys live only on the phone (profile/addon_data/service.kodi.ios.bootstrap/subtitle-keys.json), never in Git. A
 search runs every source that has a key, ranks all results together against the playing file (track_menu.rank) and
 the best one is downloaded; when it fails, the next one is tried. These API shapes come from the services' public
@@ -21,6 +26,7 @@ documentation; this sandbox cannot reach either site, so the phone's log ('Kodi 
 """
 import json
 import os
+import re
 import urllib.parse
 
 import track_menu as tm
@@ -29,6 +35,10 @@ SUBDL = 'https://api.subdl.com/api/v1/subtitles'
 SUBDL_FILES = 'https://dl.subdl.com'
 OPENSUBS = 'https://api.opensubtitles.com/api/v1'
 UA = 'KodiIOS v1.0'
+FREE = 'https://opensubtitles-v3.strem.io/subtitles/'
+FREE_HOST = '.strem.io'     # a download is only taken from the same place
+FREE_LIMIT = 30
+TMDB = 'https://api.themoviedb.org/3'
 KEYS_FILE = 'subtitle-keys.json'
 KEY_NAMES = ('subdl', 'opensubtitles', 'opensubtitles_user', 'opensubtitles_password')
 
@@ -64,6 +74,8 @@ def sources(keys):
         out.append('opensubtitles')
     # Podnapisi is no longer asked: its name does not resolve anywhere, and each search waited 32 s for it to fail
     # (owner log 20b1ca76).
+    if not out and os.name == 'nt':
+        out.append('free')
     return out
 
 
@@ -185,6 +197,92 @@ def os_fetch(get, post, keys, result):
     return name, data
 
 
+# --- no key (PC) ------------------------------------------------------------------------------------------------------
+def _plain(text):
+    return re.sub(r'\W+', '', str(text or '').lower())
+
+
+def free_imdb(get, title, year=None, episode=None, tmdb_id=None):
+    """The IMDb id ('tt...') of the movie, or of the episode's show; '' when TMDb does not know it for certain. An episode's `tmdb_id` is only
+    believed when its name is the show's: some callers hold the episode's own number."""
+    import reimagined_words
+    import source_match
+    key = source_match.tmdb_key()
+    if not key:
+        return ''
+    kind = 'tv' if episode else 'movie'
+    languages = [''] + [code for code in [reimagined_words.tmdb_language()] if code]      # Kodi's labels may be translated
+
+    def ask(path, language='', **query):
+        query['api_key'] = key
+        if language:
+            query['language'] = language
+        try:
+            return json.loads(get(TMDB + path + '?' + urllib.parse.urlencode(query), None).decode('utf-8', 'replace'))
+        except Exception:
+            return {}
+
+    def named(item):
+        return _plain(title) in {_plain(item.get(k)) for k in ('name', 'title', 'original_name', 'original_title')} - {''}
+
+    def details(ident, language=''):
+        return ask('/%s/%s' % (kind, ident), language, append_to_response='external_ids')
+
+    found = {}
+    if tmdb_id:
+        for language in languages:
+            found = details(tmdb_id, language)
+            if found.get('external_ids') and (kind == 'movie' or named(found)):
+                break
+            found = {}
+    if not found and title:
+        extra = {'year': year} if year and kind == 'movie' else {}
+        for language in languages:
+            match = next((r for r in ask('/search/' + kind, language, query=title, **extra).get('results') or [] if named(r)), None)
+            if match:
+                found = details(match['id'])
+                break
+    imdb = str((found.get('external_ids') or {}).get('imdb_id') or '')
+    return imdb if imdb.startswith('tt') else ''
+
+
+def free_url(imdb, season=None, episode=None):
+    if season and episode:
+        return '%sseries/%s:%d:%d.json' % (FREE, imdb, int(season), int(episode))
+    return '%smovie/%s.json' % (FREE, imdb)
+
+
+def _free_link(url):
+    parts = urllib.parse.urlsplit(str(url or ''))
+    return parts.scheme == 'https' and str(parts.hostname or '').endswith(FREE_HOST)
+
+
+def free_parse(body, lang):
+    import subtitle_match
+    try:
+        data = json.loads(body if isinstance(body, str) else body.decode('utf-8', 'replace'))
+    except ValueError:
+        return []
+    out, brazilian = [], []
+    for s in (data.get('subtitles') if isinstance(data, dict) else None) or []:
+        code, url = str(s.get('lang') or '').lower(), s.get('url')
+        into = out if subtitle_match.language(code) == lang else brazilian if lang == 'pt' and code == 'pob' else None
+        if into is None or not _free_link(url):
+            continue
+        releases = [str(r) for r in (s.get('subtitleFileName'), s.get('movieReleaseName')) if r]
+        into.append({'source': 'free', 'id': url, 'releases': releases, 'language': lang, 'impaired': False})
+    return (out + brazilian)[:FREE_LIMIT]
+
+
+def free_fetch(get, result):
+    if not _free_link(result['id']):
+        raise ValueError('not a link of this source')
+    name = urllib.parse.urlsplit(result['id']).path.rsplit('/', 1)[-1] or 'subtitle'
+    if not name.lower().endswith(('.srt', '.ass', '.ssa', '.vtt', '.sub')):
+        name += '.srt'
+    return name, get(result['id'])
+
+
 # --- all together ----------------------------------------------------------------------------------------------------
 def find(get, keys, lang, title, year=None, season=None, episode=None, filename='', tmdb_id=None, log=lambda m: None, dubbed=False):
     """Ranked results from every source with a key. get(url, headers) -> bytes. A source that fails is logged and
@@ -200,6 +298,9 @@ def find(get, keys, lang, title, year=None, season=None, episode=None, filename=
                 found = os_parse(get(os_url(lang, title, year, season, episode, tmdb_id), os_headers(keys)), lang)
                 if not found and tmdb_id:
                     found = os_parse(get(os_url(lang, title, year, season, episode), os_headers(keys)), lang)
+            elif source == 'free':
+                imdb = free_imdb(get, title, year, episode, tmdb_id)
+                found = free_parse(get(free_url(imdb, season, episode), None), lang) if imdb else []
             else:
                 found = [dict(r, source='podnapisi') for r in tm.find(lambda url: get(url, None), lang, title, year, season, episode, filename)]
             log('%s: %d found' % (source, len(found)))
@@ -219,6 +320,8 @@ def fetch(get, post, keys, result, season=None, episode=None):
         got = subdl_fetch(lambda url: get(url, None), result, season, episode)
     elif result.get('source') == 'opensubtitles':
         got = os_fetch(lambda url: get(url, None), post, keys, result)
+    elif result.get('source') == 'free':
+        got = free_fetch(lambda url: get(url, None), result)
     else:
         got = tm.fetch(lambda url: get(url, None), result)
     return subtitle_format.usable(*got) if got else None

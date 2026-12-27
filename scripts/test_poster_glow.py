@@ -1,4 +1,5 @@
 """poster_glow: the colour behind the get-it and quality pages is read from the poster's own JPEG (owner, build 1098). No Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io
 import sys
 import tempfile
@@ -64,6 +65,15 @@ class Files(unittest.TestCase):
             g.warm('https://image.tmdb.org/t/p/w500/a.jpg', ready.append, folder, lambda url: asked.append(url) or data, wait=True)
             self.assertEqual((len(asked), len(ready)), (1, 2))      # known now: no second download
             self.assertEqual(g.cached_path('https://image.tmdb.org/t/p/w500/a.jpg', folder), ready[0])
+
+    def test_an_unreadable_poster_gets_the_neutral_glow_not_black(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = jpeg(poster((200, 20, 40)), progressive=True)
+            ready = []
+            g._memory.clear()
+            g.warm('https://x/prog.jpg', ready.append, folder, lambda url: data, wait=True)
+            self.assertEqual(len(ready), 1)
+            self.assertEqual(g._memory['https://x/prog.jpg'], g.NEUTRAL)
 
     def test_a_failed_download_leaves_no_glow(self):
         def broken(url):

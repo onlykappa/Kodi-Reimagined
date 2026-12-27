@@ -1,6 +1,7 @@
 """Leagues grouped by sport: approved boards 16–17 and the board 20 provider failure."""
 import status_ui as u
 import sports_edit_button as edit_button
+from reimagined_words import t
 
 WINDOW = 'IOSSportsLeagues.xml'
 BACK, REFRESH, RETRY, LIST = 9001, 9002, 9003, 9300
@@ -53,7 +54,7 @@ def _error(p):
     for n in range(2):
         body += p.textbox(150,431+n*56,780,56,u.P('error.text.%d'%n),'p_sub',p.GREY).replace(
             '<autoscroll>','<align>center</align><autoscroll>')
-    body += p.pill_button(RETRY,356,591,367,134,'Try again',[('','noop')],'primary',
+    body += p.pill_button(RETRY,356,591,367,134,t('Try again'),[('','noop')],'primary',
                          extra='<animation effect="fade" start="100" end="75" time="0" condition="Control.HasFocus(%d)">Conditional</animation>'%RETRY)
     return u.group(p,760,body,'String.IsEqual(Window().Property(state),error)')
 
@@ -62,7 +63,7 @@ def page(p):
     header = p.nav_button(BACK,32,5,'chevron-left.png','noop')
     # No refresh button: ESPN's answer is kept fresh by the service (sports_data loop), so nothing needs refreshing by hand (owner, build 619)
     header += edit_button.xml(p,p.WIDTH-p.SIDE-edit_button.W,22)
-    header += u.text(p,p.SIDE,124,972,110,'Leagues','p_large')
+    header += u.text(p,p.SIDE,124,972,110,t('Leagues'),'p_large')
     header += u.text(p,p.SIDE,239,972,51,u.P('subtitle'),'p_sub',p.GREY)
     empty = u.group(p,118,u.text(p,p.SIDE,30,972,60,u.P('empty.text'),'p_sub',p.GREY,'center'),u.has('empty.text'))
     content = u.group(p,315,header) + _rows(p) + _error(p) + empty

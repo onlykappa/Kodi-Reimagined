@@ -8,6 +8,7 @@ permanent delete; an AI Upscale copy goes too only when the owner ticks it in th
 import os
 
 import library_files as lf
+from reimagined_words import t
 
 
 def totals(items, picked, with_ai=False):
@@ -25,15 +26,16 @@ def ai_bytes(items, picked):
 
 def bar_label(count, size):
     """Board D1's red button: 'Delete 3 · 3.9 GB'."""
-    return 'Delete %d · %s' % (count, lf.size_text(size) or '0 MB') if count else ''
+    return t('Delete %d · %s') % (count, lf.size_text(size) or '0 MB') if count else ''
 
 
 def alert(count, noun='episode'):
     """Board D2: (heading, text, yes label)."""
-    plural = '%d %s%s' % (count, noun, '' if count == 1 else 's')
-    return ('Delete %s?' % plural,
-            'They go to Google Drive\'s Trash, where they stay for 30 days. Nothing else is touched.',
-            'Delete %s' % plural.title() if count > 1 else 'Delete')
+    one, more = {'movie': ('%d movie', '%d movies'), 'copy': ('%d copy', '%d copies')}.get(noun, ('%d episode', '%d episodes'))
+    plural = t(one if count == 1 else more) % count
+    return (t('Delete %s?') % plural,
+            t('They go to Google Drive\'s Trash, where they stay for 30 days. Nothing else is touched.'),
+            t('Delete %s') % (plural.title() if t('Delete') == 'Delete' else plural) if count > 1 else t('Delete'))
 
 
 def watched_ids(items, watched):
@@ -89,8 +91,8 @@ def ai_items(upscale, names=None):
         if e.get('status') != 'ready' or not e.get('copy_id'):
             continue
         name = (names or {}).get(original) or e.get('name') or original
-        out.append({'id': str(e['copy_id']), 'original': str(original), 'title': '%s · %s copy' % (_title(name), e.get('label', 'AI')),
-                    'line': lf.size_text(int(e.get('size') or 0)) + ' · the original stays', 'size': int(e.get('size') or 0), 'ai': None})
+        out.append({'id': str(e['copy_id']), 'original': str(original), 'title': t('%s · %s copy') % (_title(name), e.get('label', 'AI')),
+                    'line': lf.size_text(int(e.get('size') or 0)) + t(' · the original stays'), 'size': int(e.get('size') or 0), 'ai': None})
     return out
 
 
@@ -109,7 +111,7 @@ def free_up_groups(shows, episodes_by_show, movies, upscale, watched=()):
     ai = ai_items(upscale)
     if ai:
         size = sum(i['size'] for i in ai)
-        groups.append({'key': 'ai', 'title': 'AI Upscale copies', 'sub': '%s · the originals stay' % lf.size_text(size),
+        groups.append({'key': 'ai', 'title': t('AI Upscale copies'), 'sub': t('%s · the originals stay') % lf.size_text(size),
                        'bytes': size, 'items': ai, 'noun': 'copy'})
     big = sorted([m for m in movies if m.get('id')], key=lambda r: -int(r.get('size') or 0))[:5]
     if big:
@@ -117,7 +119,7 @@ def free_up_groups(shows, episodes_by_show, movies, upscale, watched=()):
         size = sum(i['size'] for i in items)
         names = ' · '.join('%s %s' % (m.get('title'), lf.size_text(int(m.get('size') or 0))) for m in big[:2])
         more = len(big) - 2
-        groups.append({'key': 'largest', 'title': 'Largest movies', 'sub': names + (' · %d more' % more if more > 0 else ''),
+        groups.append({'key': 'largest', 'title': t('Largest movies'), 'sub': names + (t(' · %d more') % more if more > 0 else ''),
                        'bytes': size, 'items': items, 'noun': 'movie'})
     seen = []
     for show in shows:
@@ -127,7 +129,7 @@ def free_up_groups(shows, episodes_by_show, movies, upscale, watched=()):
     if seen:
         items = items_from_rows(seen, upscale)
         size = sum(i['size'] for i in items)
-        groups.append({'key': 'watched', 'title': 'Watched episodes', 'sub': '%d episodes · %s' % (len(items), lf.size_text(size)),
+        groups.append({'key': 'watched', 'title': t('Watched episodes'), 'sub': t('%d episodes') % len(items) + ' · ' + lf.size_text(size),
                        'bytes': size, 'items': items, 'noun': 'episode'})
     return sorted(groups, key=lambda g: -g['bytes'])
 
@@ -145,12 +147,12 @@ def items_from_rows(rows, upscale=None, title=None):
         size = int(r.get('size') or 0)
         bits = [lf.size_text(size) or '']
         if ai:
-            bits = ['%s + AI copy %s' % (lf.size_text(size), lf.size_text(ai['size']))]
+            bits = [t('%s + AI copy %s') % (lf.size_text(size), lf.size_text(ai['size']))]
         if r.get('watched'):
-            bits.append('watched')
+            bits.append(t('watched'))
         name = title(r) if title else (r.get('title') or '')
         out.append({'id': str(r['id']), 'title': name, 'line': ' · '.join(b for b in bits if b), 'size': size, 'ai': ai,
-                    'name': r.get('file') or r.get('name') or ''})
+                    'watched': bool(r.get('watched')), 'name': r.get('file') or r.get('name') or ''})
     return out
 
 
@@ -173,8 +175,8 @@ def notify_drive_problems(cache, seen_path, add):
     new = [i for i in ids if i not in seen]
     if new:
         n = len(found)
-        add('Problems on Google Drive', '%d item%s to tidy: films saved as episodes, episodes saved twice or empty '
-            'download folders. Tap to review.' % (n, '' if n == 1 else 's'), DRIVE_CHECK)
+        add(t('Problems on Google Drive'), t('%d item to tidy: films saved as episodes, episodes saved twice or empty download folders. Tap to review.' if n == 1
+                                             else '%d items to tidy: films saved as episodes, episodes saved twice or empty download folders. Tap to review.') % n, DRIVE_CHECK)
     try:
         with open(seen_path, 'w', encoding='utf-8') as f:
             json.dump(ids, f)
@@ -207,7 +209,7 @@ def drive_problems(cache):
         name = show.get('title') or show.get('name') or ''
         if not entries:
             if is_hash(name):
-                out.append({'id': folder, 'title': 'Empty folder %s…' % name[:12], 'line': 'Named after a download, nothing in it',
+                out.append({'id': folder, 'title': t('Empty folder %s…') % name[:12], 'line': t('Named after a download, nothing in it'),
                             'size': 0, 'ai': None, 'kind': 'folder'})
             continue
         sizes = [int(e.get('size') or 0) for e in entries if int(e.get('size') or 0) > 0]
@@ -218,7 +220,7 @@ def drive_problems(cache):
             label = e.get('name') or ''
             if re.search(r'(?i)\bmovie\b|\bthe[ ._-]movie\b|\bfilm\b', label) or (median and size > 6 * median):
                 out.append({'id': str(e['id']), 'title': drivelibrary.display_title(label) or label,
-                            'line': '%s · looks like a film, not an episode' % lf.size_text(size), 'size': size, 'ai': None})
+                            'line': t('%s · looks like a film, not an episode') % lf.size_text(size), 'size': size, 'ai': None})
                 continue
             show_key, season, episode = prepare_downloads.line_key(label)[:3]
             if e.get('season') and e.get('episode'):
@@ -232,6 +234,6 @@ def drive_problems(cache):
             smaller, kept = (e, other) if size <= int(other.get('size') or 0) else (other, e)
             seen[(season, episode)] = kept
             out.append({'id': str(smaller['id']), 'title': drivelibrary.display_title(smaller.get('name') or '') or smaller.get('name'),
-                        'line': '%s · S%d E%d is here twice' % (lf.size_text(int(smaller.get('size') or 0)), season, episode),
+                        'line': t('%s · S%d E%d is here twice') % (lf.size_text(int(smaller.get('size') or 0)), season, episode),
                         'size': int(smaller.get('size') or 0), 'ai': None})
     return out

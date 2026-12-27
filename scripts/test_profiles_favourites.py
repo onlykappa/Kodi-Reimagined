@@ -3,6 +3,7 @@
 Pure logic (profiles_rows.py, favourites_rows.py), the XML the page builders write (settings_page.profiles_page and
 favourites_page, built through portrait.build), and the scripts that fill it (profiles_page.py, favourites_page.py):
 their ids, window properties and JSON-RPC calls must agree with the XML."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import re
 import tempfile

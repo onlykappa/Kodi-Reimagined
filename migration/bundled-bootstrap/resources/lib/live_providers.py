@@ -13,6 +13,7 @@ import re
 import time
 
 import live_playlist as lp
+from reimagined_words import t
 
 FAST = 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/'
 IPTV = 'https://raw.githubusercontent.com/iptv-org/iptv/master/streams/'
@@ -192,7 +193,7 @@ def station_channels(profile, request, now=None, force=False, area=None):
     urls = station_urls(profile, request, now, force, mine)
     saved = _read(profile)
     return [{'name': s['name'], 'group': 'Local news', 'id': 'station-' + s['key'], 'logo': ls.LOGOS.get(s['key']) or saved.get(s['key'], {}).get('logo', ''), 'url': urls[s['key']],
-             'quality': '%s · Local news' % s['net']} for s in mine if urls.get(s['key'])]
+             'quality': t('%s · Local news') % s['net']} for s in mine if urls.get(s['key'])]
 
 
 def refresh_station(profile, request, url, now=None):

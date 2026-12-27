@@ -1,4 +1,5 @@
 """Packaging without upstream hosts (roadmap step 12): preserved inputs are used by digest, tampering is refused, a staged bundle searches on its own."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,shutil,socket,subprocess,sys,tempfile,textwrap,unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -65,6 +66,7 @@ class Staged(unittest.TestCase):
    import json,sys
    sys.path[:0]=[sys.argv[1]+'/resources/lib']
    import independent_sites as s, provider_fallback as f, source_contract as c
+   import torrent_gate;torrent_gate.needed=lambda profile=None:False      # about the packaged bundle, on a fake page: the gate has its own tests
    H='%040x'
    page=json.dumps([{'id':'1','name':'Example.Film.2024.1080p.WEB-DL.x264','info_hash':H%1,'seeders':'40','size':'2000000000'}])
    def fetch(url,timeout):

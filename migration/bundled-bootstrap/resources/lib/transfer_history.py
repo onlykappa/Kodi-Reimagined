@@ -19,6 +19,7 @@ import struct
 import threading
 import time
 import zlib
+from reimagined_words import t
 
 FILE = 'transfer-history.json'
 KINDS = ('down', 'up', 'conv')
@@ -72,16 +73,16 @@ def activity(torrents, debrid_current, prep_current, lanes=None, now=None):
     """What is moving right now: {kind: {'title', 'rate' (bytes/s), 'done', 'total'}} for each kind that runs."""
     out = {}
     live = []
-    for t in torrents or []:
+    for torrent in torrents or []:
         try:
-            if str(t.get('status', '')).lower() in ('paused', 'finished', 'seeding') or float(t.get('progress') or 0) >= 100:
+            if str(torrent.get('status', '')).lower() in ('paused', 'finished', 'seeding') or float(torrent.get('progress') or 0) >= 100:
                 continue
-            live.append(t)
+            live.append(torrent)
         except (AttributeError, TypeError, ValueError):
             pass
     if live:
         size = sum(float(t.get('size_bytes') or 0) for t in live)
-        out['down'] = {'title': _title(live[0].get('name', '')) + (' and %d more' % (len(live) - 1) if len(live) > 1 else ''),
+        out['down'] = {'title': _title(live[0].get('name', '')) + (t(' and %d more') % (len(live) - 1) if len(live) > 1 else ''),
                        'rate': sum(float(t.get('download_rate') or 0) for t in live) * 1024,   # Elementum reports KB/s
                        'done': sum(float(t.get('size_bytes') or 0) * float(t.get('progress') or 0) / 100 for t in live),
                        'total': size}
@@ -276,13 +277,13 @@ def size(value):
 def ago(seconds):
     m = int(max(0, seconds) // 60)
     if m < 1:
-        return 'just now'
-    return '%d min ago' % m if m < 60 else '%d h %d min ago' % (m // 60, m % 60) if m % 60 else '%d h ago' % (m // 60)
+        return t('just now')
+    return t('%d min ago') % m if m < 60 else t('%d h %d min ago') % (m // 60, m % 60) if m % 60 else t('%d h ago') % (m // 60)
 
 
 def took(seconds):
     m = int(max(0, seconds) // 60)
-    return 'under a minute' if m < 1 else '%d min' % m if m < 60 else '%d h %d min' % (m // 60, m % 60)
+    return t('under a minute') if m < 1 else t('%d min') % m if m < 60 else t('%d h %d min') % (m // 60, m % 60)
 
 
 # --- the graph -------------------------------------------------------------------------------------------------------
@@ -324,7 +325,7 @@ def axis_top(points):
 def ago_text(seconds):
     """'10 min ago', '1 h 5 min ago' for the graph's left time."""
     minutes = max(1, int(round(seconds / 60.)))
-    return ('%d min ago' % minutes) if minutes < 60 else ('%d h %d min ago' % divmod(minutes, 60)).replace(' 0 min', '')
+    return (t('%d min ago') % minutes) if minutes < 60 else t('%d h %d min ago') % divmod(minutes, 60) if minutes % 60 else t('%d h ago') % (minutes // 60)
 
 
 def graph_labels(points, start=None, now=None):

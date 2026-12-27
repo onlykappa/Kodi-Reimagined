@@ -5,6 +5,7 @@ The activity pill used to read Kodi's background box (drawn invisible by skin_te
 only that report. Pure apart from read(), so it is host-tested.
 """
 import re
+from reimagined_words import t
 
 WINDOW=10151   # Kodi's DialogExtendedProgressBar
 HEADER,TEXT=30,31
@@ -19,7 +20,7 @@ def clean(text):
 def burst_problem(heading,text):
  """The Notifications text for a Burst error line, else ''."""
  h=clean(heading).lower()
- if 'burst' in h and 'error' in h:return clean(text) or 'Some torrent sites did not answer'
+ if 'burst' in h and 'error' in h:return clean(text) or t('Some torrent sites did not answer')
  return ''
 
 

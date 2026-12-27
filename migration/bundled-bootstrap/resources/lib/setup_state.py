@@ -2,6 +2,7 @@
 Everything reads local state only; no network. The rig can force states with the Home property KodiIOS.SetupSample ("drive:attention,trakt:done")."""
 import accounts
 import setup_items
+from reimagined_words import english, t
 
 SAMPLE = 'KodiIOS.SetupSample'
 SNOOZED = 'KodiIOS.SetupSnoozed'      # keys the person chose "Remind me later" for; a window property, so it lasts until the app is closed
@@ -13,7 +14,7 @@ def sample_states(text):
     out = {}
     for part in str(text or '').replace(';', ',').split(','):
         key, _, state = part.strip().partition(':')
-        if key in [i[0] for i in setup_items.ITEMS] and state in VALID:
+        if key in [i[0] for i in setup_items.items()] and state in VALID:
             out[key] = state
     return out
 
@@ -53,6 +54,15 @@ def trakt_state(xbmc, xbmcaddon):
     return trakt, present
 
 
+def simkl_ready():
+    """True when this build can sign in to Simkl (a client id is set), so the Watch history step is worth offering even without the Trakt add-on."""
+    try:
+        import simkl_api
+        return bool(simkl_api.client_id())
+    except Exception:
+        return False
+
+
 def gather(xbmc, xbmcgui, xbmcaddon, xbmcvfs, drive_accounts, own_signed):
     """{key: state} for setup_items.ITEMS. drive_accounts() and own_signed() are the same readers the Accounts page uses."""
     home = xbmcgui.Window(10000)
@@ -63,10 +73,31 @@ def gather(xbmc, xbmcgui, xbmcaddon, xbmcvfs, drive_accounts, own_signed):
         drive = 'refused' if accounts.refused(home.getProperty('KodiIOS.DriveSignedOut'), accts) else 'signed'
     trakt, present = trakt_state(xbmc, xbmcaddon)
     import native_notify
-    states = setup_items.states_from(bool(own_signed('alldebrid')), drive, trakt, native_notify.status(), installed_trakt=present,
-                                     alldebrid_refused=bool(alldebrid_refused(xbmcvfs)), alldebrid_unpaid=alldebrid_unpaid(xbmcvfs))
+    states = setup_items.states_from(bool(own_signed('alldebrid') or own_signed('torbox') or own_signed('realdebrid') or own_signed('premiumize')), drive, trakt, native_notify.status(), installed_trakt=present,
+                                     alldebrid_refused=bool(alldebrid_refused(xbmcvfs)), alldebrid_unpaid=alldebrid_unpaid(xbmcvfs),
+                                     simkl_signed=bool(own_signed('simkl')), simkl_ready=simkl_ready())
+    if setup_items.on_windows():   # the PC's two extra steps, read the way its Set up Kodi sheet reads them (onboarding.py)
+        profile = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
+        states.update(windows_states(profile))
     states.update(sample_states(home.getProperty(SAMPLE)))
     return states
+
+
+def windows_states(profile):
+    """{'home': done once the home network is saved, 'subtitles': done once a subtitle key is saved, else left out}."""
+    out = {}
+    try:
+        import vpn_check
+        out['home'] = setup_items.DONE if vpn_check.load_home(profile.rstrip('/\\'))[0] else setup_items.TODO
+    except Exception:
+        out['home'] = setup_items.TODO
+    try:
+        import subtitle_sources
+        if any(subtitle_sources.load_keys(profile).values()):      # without a key subtitles still come, so it is never left to do
+            out['subtitles'] = setup_items.DONE
+    except Exception:
+        pass
+    return out
 
 
 def alldebrid_was_paid(xbmcvfs):
@@ -200,6 +231,9 @@ def own_signed(key):
         if key == 'torbox':
             import torbox_token
             return torbox_token.has()
+        if key in ('realdebrid', 'premiumize', 'simkl'):    # Version 1.1: the app's own sign-in file (more_token)
+            import more_token
+            return more_token.has(key)
         import debrid_token
         return debrid_token.has()
     except Exception:
@@ -233,12 +267,12 @@ def loop(xbmc, xbmcgui, xbmcaddon, xbmcvfs, monitor, time_source=None):
                 profile = xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/')
                 if _time.time() >= setup_banner.hidden_until(profile):
                     rows = [{'key': props['KodiIOS.Setup.%d.key' % n], 'kind': props['KodiIOS.Setup.%d.kind' % n], 'action': props['KodiIOS.Setup.%d.action' % n], 'tag': props['KodiIOS.Setup.%d.tag' % n]}
-                            for n in range(1, setup_items.MAX_ROWS + 1) if props.get('KodiIOS.Setup.%d.kind' % n)]
+                            for n in range(1, setup_items.max_rows() + 1) if props.get('KodiIOS.Setup.%d.kind' % n)]
                     chosen = setup_banner.pick(rows)
                     if chosen is None:     # nothing needs the person again: suggest the other debrid service when the one they use is not working
                         chosen = debrid_advice_now(xbmcvfs)
-                    if chosen and chosen['key'] == 'alldebrid' and chosen['title'].startswith('Your AllDebrid') and not alldebrid_was_paid(xbmcvfs):
-                        chosen.update(title='AllDebrid needs a subscription', sub='Without one, Kodi uses torrents. Use a VPN.')   # a free account, not an ended trial
+                    if chosen and chosen['key'] == 'alldebrid' and english(chosen['title']).startswith('Your AllDebrid') and not alldebrid_was_paid(xbmcvfs):
+                        chosen.update(title=t('AllDebrid needs a subscription'), sub=t('Without one, Kodi uses torrents. Use a VPN.'))   # a free account, not an ended trial
                     props.update(setup_banner.properties(chosen))
             for key, value in props.items():
                 if shown.get(key) != value:

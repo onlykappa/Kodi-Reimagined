@@ -1,6 +1,7 @@
 """ISSUE-306 (owner, build 475, log eadd0349): Umbrella handed six sources over one after another and none played.
 The address Kodi opens ends in the file's name with a video type, the bytes Kodi really reads are counted, and a hand-off
 after one that Kodi never read goes direct."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io
 import sys
 import unittest
@@ -56,7 +57,7 @@ class Address(unittest.TestCase):
 
 class Loop(unittest.TestCase):
     def setUp(self):
-        for patcher in (mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, '_LAST', [0.0]),
+        for patcher in (mock.patch.object(rm, 'KODI_PLAYBACK', True), mock.patch.object(rm, 'DIRECT_ONLY', False), mock.patch.object(rm, '_LAST', [0.0]),
                         mock.patch.object(rm.umbrella_recovery, 'selected', lambda *a: None)):
             patcher.start()
             self.addCleanup(patcher.stop)

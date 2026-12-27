@@ -7,16 +7,18 @@ import os,sys,time
 HERE=os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0,os.path.join(HERE,'resources','lib'))
 import zip_install
+from reimagined_words import t
 
 PICK_WAIT=600     # seconds the Files picker may stay open
 DEP_WAIT=180      # seconds each dependency may take
 TITLE='Install from zip file'
+WINDOWS=os.name=='nt'   # the Windows edition has no Share sheet, AirDrop or Files app (shared file, guarded: the phone's wording is unchanged)
 
 def roots(xbmcvfs):
  from pathlib import Path
  home=Path(xbmcvfs.translatePath('special://home/'))
  docs=next((p for p in (home,*home.parents) if p.name=='Documents'),home.parent)
- return [(str(docs/'Inbox'),'Shared with Kodi'),(str(docs),'Kodi folder')]
+ return [(str(docs/'Inbox'),t('Shared with Kodi')),(str(docs),t('Kodi folder'))]
 
 def picker():
  """The framework's iPhone Files picker (kodi_pick_zip / kodi_pick_take) when this build has it, else None."""
@@ -55,7 +57,7 @@ def choose_file(xbmc,xbmcgui,xbmcvfs,lib):
  import choice_sheet
  found=zip_install.find_zips(roots(xbmcvfs));rows=[];targets=[]
  if lib is not None:
-  rows.append({'label':'Choose from Files','detail':'Downloads, iCloud Drive and other apps','tint':'FF0A84FF','glyph':'folder-open-regular.png'});targets.append(None)
+  rows.append({'label':t('Choose from Files'),'detail':t('Downloads, iCloud Drive and other apps'),'tint':'FF0A84FF','glyph':'folder-open-regular.png'});targets.append(None)
  for item in found:
   # The add-on's own name and version when the zip is one (a file name has no spaces, so it cannot wrap and would be cut short).
   info=zip_install.inspect(item['path'])
@@ -64,10 +66,10 @@ def choose_file(xbmc,xbmcgui,xbmcvfs,lib):
   facts+=[zip_install.size_text(item['size']),zip_install.when_text(item['mtime']),item['where']]
   rows.append({'label':label,'detail':' · '.join(facts),'tint':'FFFF9F0A','glyph':'file-zipper.png'});targets.append(item['path'])
  if not rows:
-  xbmcgui.Dialog().ok(TITLE,'No zip files yet. Send one to Kodi with Share or AirDrop, or copy it into the Kodi folder with the Files app.')
+  xbmcgui.Dialog().ok(t(TITLE),t('No zip files yet. Copy one into the Kodi folder.') if WINDOWS else t('No zip files yet. Send one to Kodi with Share or AirDrop, or copy it into the Kodi folder with the Files app.'))
   return ''
- spec={'heading':TITLE,'sub':'Pick the file to install','rows':rows,
-       'foot':'Zips sent with Share or AirDrop and ones copied into the Kodi folder are listed, newest first.'}
+ spec={'heading':t(TITLE),'sub':t('Pick the file to install'),'rows':rows,
+       'foot':t('Zips copied into the Kodi folder are listed, newest first.') if WINDOWS else t('Zips sent with Share or AirDrop and ones copied into the Kodi folder are listed, newest first.')}
  index=choice_sheet.choose(spec,xbmcgui=xbmcgui,xbmc=xbmc)
  if not 0<=index<len(rows):return ''
  return pick_from_files(lib,xbmc) if targets[index] is None else targets[index]
@@ -75,7 +77,7 @@ def choose_file(xbmc,xbmcgui,xbmcvfs,lib):
 def allow_unknown_sources(xbmc,xbmcgui):
  current=rpc(xbmc,'Settings.GetSettingValue',{'setting':'addons.unknownsources'})
  if current is None or current.get('value'):return True
- if not xbmcgui.Dialog().yesno('Allow add-ons from zip files?',"Kodi is set to block add-ons that don't come from a repository. Allow it for this install?",nolabel='Not now',yeslabel='Allow'):
+ if not xbmcgui.Dialog().yesno(t('Allow add-ons from zip files?'),t("Kodi is set to block add-ons that don't come from a repository. Allow it for this install?"),nolabel=t('Not now'),yeslabel=t('Allow')):
   return False
  rpc(xbmc,'Settings.SetSettingValue',{'setting':'addons.unknownsources','value':True})
  return True
@@ -91,31 +93,31 @@ def wait_for(xbmc,condition,seconds,cancelled=lambda:False):
 def install(xbmc,xbmcgui,xbmcvfs,path,info):
  """Unpack, let Kodi see it, install what it needs, switch it on. (True, '') or (False, plain-words reason)."""
  import shutil
- progress=xbmcgui.DialogProgress();progress.create('Installing %s'%info['name'],'Unpacking');unpacked=[]
+ progress=xbmcgui.DialogProgress();progress.create(t('Installing %s')%info['name'],t('Unpacking'));unpacked=[]
  def undo():
   # A failed install leaves nothing behind: the unpacked folder goes and Kodi looks again.
   for folder in unpacked:shutil.rmtree(folder,ignore_errors=True)
   if unpacked:xbmc.executebuiltin('UpdateLocalAddons')
  try:
   addons=xbmcvfs.translatePath('special://home/addons/')
-  unpacked.append(zip_install.unpack(path,info['folder'],addons));progress.update(25,'Adding it to Kodi')
+  unpacked.append(zip_install.unpack(path,info['folder'],addons));progress.update(25,t('Adding it to Kodi'))
   xbmc.executebuiltin('UpdateLocalAddons')
-  if not wait_for(xbmc,lambda:info['id'] in installed_ids(xbmc),15):undo();return False,'Kodi did not pick the add-on up.'
+  if not wait_for(xbmc,lambda:info['id'] in installed_ids(xbmc),15):undo();return False,t('Kodi did not pick the add-on up.')
   need=zip_install.missing(info['requires'],installed_ids(xbmc))
   for n,dep in enumerate(need):
-   progress.update(40+50*n//max(1,len(need)),'Adding what it needs: %d of %d'%(n+1,len(need)))
+   progress.update(40+50*n//max(1,len(need)),t('Adding what it needs: %d of %d')%(n+1,len(need)))
    xbmc.executebuiltin('InstallAddon(%s)'%dep)
    if not wait_for(xbmc,lambda:dep in installed_ids(xbmc),DEP_WAIT,progress.iscanceled):
     undo()
     if progress.iscanceled():return None,''
     xbmc.log('Kodi iOS zip install: dependency %s was not installed'%dep,xbmc.LOGWARNING)
-    return False,'One of the add-ons it needs could not be installed. Check your connection and try again.'
-  progress.update(95,'Switching it on')
+    return False,t('One of the add-ons it needs could not be installed. Check your connection and try again.')
+  progress.update(95,t('Switching it on'))
   rpc(xbmc,'Addons.SetAddonEnabled',{'addonid':info['id'],'enabled':True})
   return True,''
  except Exception as error:
   xbmc.log('Kodi iOS zip install: %s'%type(error).__name__,xbmc.LOGWARNING);undo()
-  return False,'The add-on could not be installed from this file.'
+  return False,t('The add-on could not be installed from this file.')
  finally:
   progress.close()
 
@@ -128,19 +130,19 @@ def run(argv=None):
  while True:
   info=zip_install.inspect(path)
   if not info['ok']:
-   xbmcgui.Dialog().ok(TITLE,info['reason']);return
+   xbmcgui.Dialog().ok(t(TITLE),info['reason']);return
   need=zip_install.missing(info['requires'],installed_ids(xbmc))
   lines=['%s.'%zip_install.describe(info)]
-  if need:lines.append('It also needs %d more add-on%s.'%(len(need),'' if len(need)==1 else 's'))
-  lines.append('Only install add-ons from people you trust. An add-on can read what you watch and use the internet.')
-  if not xbmcgui.Dialog().yesno('Install %s?'%info['name'],'[CR]'.join(lines),nolabel='Cancel',yeslabel='Install'):return
+  if need:lines.append(t('It also needs %d more add-on.' if len(need)==1 else 'It also needs %d more add-ons.')%len(need))
+  lines.append(t('Only install add-ons from people you trust. An add-on can read what you watch and use the internet.'))
+  if not xbmcgui.Dialog().yesno(t('Install %s?')%info['name'],'[CR]'.join(lines),nolabel=t('Cancel'),yeslabel=t('Install')):return
   if not allow_unknown_sources(xbmc,xbmcgui):return
   ok,reason=install(xbmc,xbmcgui,xbmcvfs,path,info)
   if ok is None:return   # cancelled: nothing was changed
   if ok:
-   if xbmcgui.Dialog().yesno('Installed %s'%info['name'],'It is installed and switched on.',nolabel='Done',yeslabel='Open'):
+   if xbmcgui.Dialog().yesno(t('Installed %s')%info['name'],t('It is installed and switched on.'),nolabel=t('Done'),yeslabel=t('Open')):
     xbmc.executebuiltin('RunAddon(%s)'%info['id'])
    return
-  if not xbmcgui.Dialog().yesno('Could not install',reason+'[CR]Nothing was changed.',nolabel='Close',yeslabel='Try again'):return
+  if not xbmcgui.Dialog().yesno(t('Could not install'),reason+'[CR]'+t('Nothing was changed.'),nolabel=t('Close'),yeslabel=t('Try again')):return
 
 if __name__=='__main__':run()

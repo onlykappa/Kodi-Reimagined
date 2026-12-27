@@ -5,7 +5,6 @@ Every successful read is mirrored into the app's profile (alldebrid.token, owner
 empty, that copy is used. The key lives only in the phone's profile folder: never in the repository, the IPA, a log or a diagnostic.
 """
 import os
-import tempfile
 
 NAME = 'alldebrid.token'
 OWN = 'alldebrid.own'          # present when the key was obtained by the app's own sign-in: it then wins over Umbrella's setting
@@ -71,25 +70,8 @@ def _read(path):
 
 
 def _write(path, token):
-    if not path:
-        return False
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.token-')
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-                handle.write(token)
-            os.replace(tmp, path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-        return True
-    except OSError:
-        return False
+    from private_file import write
+    return write(path, token)
 
 
 def save_own(token, profile=None):

@@ -1,6 +1,7 @@
 """ISSUE-161: every native AirPlay function the Python side calls must be in the framework's exported-symbols list.
 Build 224 shipped kodi_airplay_startup_budget unexported, so cast.py fell back to 60 s and cancelled Umbrella
 AirPlay while the native side still had its 100 s startup window."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import glob,re,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

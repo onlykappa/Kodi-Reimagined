@@ -1,3 +1,4 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -97,7 +98,7 @@ class ContinueTests(unittest.TestCase):
   self.assertEqual(len(module.entries(self.data(),'all',[dict(lib[0],played=200)])),1)   # played again in Kodi
  def test_every_row_offers_remove_and_the_route_exists(self):
   root=Path(__file__).resolve().parents[1]/'migration/import-overlays/plugin.video.kodi.ios.watch'
-  self.assertIn("li.addContextMenuItems(menu+[('Remove from Continue Watching',hide_action(entry))])",(root/'resources/lib/ios_continue.py').read_text())
+  self.assertIn("li.addContextMenuItems(menu+[(_w('Remove from Continue Watching'),hide_action(entry))])",(root/'resources/lib/ios_continue.py').read_text())
   self.assertIn("if params.get('action')=='continue_hide':",(root/'default.py').read_text())
  def test_completed_copy_preserves_original_provider_and_version(self):
   player=self.player('movie','1')
@@ -123,7 +124,7 @@ class OwnRouteArtwork(unittest.TestCase):
   import tempfile,os
   from pathlib import Path as P
   root=P(tempfile.mkdtemp());boot=root/'xbmc/addons/service.kodi.ios.bootstrap/resources/lib';boot.mkdir(parents=True)
-  import shutil;[shutil.copy(P(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'/n,boot) for n in ('drivelibrary.py','source_match.py')]
+  import shutil;[shutil.copy(P(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'/n,boot) for n in ('drivelibrary.py','source_match.py','reimagined_words.py')]
   helper=root/'xbmc/addons/plugin.video.themoviedb.helper/resources/tmdbhelper/lib/api/api_keys';helper.mkdir(parents=True)
   (helper/'tmdb.py').write_text('API_KEY = %r'%('ab'*16))
   profile=root/'profile/addon_data/service.kodi.ios.bootstrap/';profile.mkdir(parents=True)

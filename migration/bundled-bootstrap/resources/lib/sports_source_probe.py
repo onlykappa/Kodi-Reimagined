@@ -26,7 +26,8 @@ def fetch(url, headers, timeout, max_bytes):
     request = urllib.request.Request(url, headers=dict({'User-Agent': UA}, **(headers or {})))
     began = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as answer:
+        import own_tls
+        with urllib.request.urlopen(request, timeout=timeout, context=own_tls.context()) as answer:
             body = answer.read(max_bytes)
             return answer.status, body, time.monotonic() - began
     except urllib.error.HTTPError as error:

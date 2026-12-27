@@ -248,6 +248,45 @@ def elementum_stream_buffer(get_setting,set_setting):
  if current not in ('','20'):return False
  set_setting('buffer_size',STREAM_BUFFER_MB);return True
 
+def elementum_pc_buffer(get_setting,set_setting):
+ """PC (Sir, 2026-12-25: "grab first peer, begin playing and then build the rest as it plays"): the engine waits for the smallest start it takes (1 MB at each end, which it
+ rounds up to whole pieces) before the picture, then fills ahead while it plays. With 4 MB it waited for five whole pieces (21 to 34 MB). The engine's download text over the
+ paused picture is off (Sir). Only untouched values change (the engine's 20, 4 and overlay on, our earlier 12 and 4). -> True when something was set."""
+ changed=False
+ for key,want,untouched in (('buffer_size','1',('','20','12','4')),('end_buffer_size','1',('','4')),('enable_overlay_status','false',('','true'))):
+  if str(get_setting(key) or '').strip() in untouched:set_setting(key,want);changed=True
+ return changed
+
+def elementum_idle_library(library,marker,get_setting,set_setting):
+ """The engine checks its own library after every start and asks Kodi to scan even when nothing is in it; Kodi then loads every row of
+ Home again, and a show opened just then waits behind them. Its syncing is off while its library holds nothing, and on again (only if
+ we turned it off) once something is added. -> True when the setting changed."""
+ library,marker=Path(library),Path(marker)
+ used=library.is_dir() and next(library.rglob('*.strm'),None) is not None
+ now=str(get_setting('library_sync_enabled') or '').strip().lower()
+ if not used and now!='false':
+  marker.parent.mkdir(parents=True,exist_ok=True);marker.write_text('1');set_setting('library_sync_enabled','false');return True
+ if used and marker.exists():
+  marker.unlink()
+  if now=='false':set_setting('library_sync_enabled','true');return True
+ return False
+
+ENGINE_RETRY_FIRST='min_reconnect_time=5\npeer_connect_timeout=7\nmax_failcount=6\n'      # ours as first written: replaced, a person's own file is not
+# close_redundant_connections: until the engine has chosen its file it wants nothing, and libtorrent then dropped everyone who only sends (PC 2026-12-26)
+ENGINE_RETRY_SECOND=ENGINE_RETRY_FIRST+'close_redundant_connections=false\n'
+# The engine ran only 3 torrents at once and paused the rest of a race (libtorrent active_downloads; Elementum lifts it for memory storage only)
+ENGINE_RETRY=ENGINE_RETRY_SECOND+'active_downloads=10\nactive_seeds=10\n'
+
+def elementum_pc_retry(profile):
+ """PC (2026-12-25): the engine tried a person again only after a minute (libtorrent min_reconnect_time, 60 s), so the second sender joined at about 60 s in three runs.
+ The engine reads this file of its own; it is written only when missing or empty, so a person's own file stays. Retry numbers only: never an interface, proxy or DHT key.
+ profile: Elementum's addon_data folder. -> True when written."""
+ path=Path(profile)/'libtorrent.config'
+ if path.exists() and path.read_bytes().replace(b'\r\n',b'\n').strip() not in (b'',ENGINE_RETRY_FIRST.strip().encode('ascii'),ENGINE_RETRY_SECOND.strip().encode('ascii')):return False
+ path.parent.mkdir(parents=True,exist_ok=True)
+ path.write_bytes(ENGINE_RETRY.encode('ascii'))
+ return True
+
 def embuary_service_off(profile):
  """Roadmap 1E.3: set script.embuary.helper's own `service` switch to false in the profile (Kodi reads it at the next
  start). Other settings in the file are kept. True once the file says false."""

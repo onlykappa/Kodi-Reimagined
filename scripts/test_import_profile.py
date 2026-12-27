@@ -1,3 +1,4 @@
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,json,hashlib,stat,tempfile,unittest,zipfile
 from pathlib import Path
 from import_runtime.safe_import import prepare_export,apply_bundle,restore_clean,validate_bundle,snapshot_hashes,ImportFailure,MARKER,export_private_profile

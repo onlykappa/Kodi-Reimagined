@@ -53,6 +53,7 @@ SITES = {
     'crackstreams': {'known': ['crackstreams.io'], 'brands': ['crackstreams'], 'check': has('crack'), 'classes': []},
     'streameast_ga': {'known': ['v2.streameast.ga', 'streameast.ga'], 'brands': ['streameast'], 'check': has('streameast'), 'classes': ['StreamEast']},
     'streamcenter': {'known': ['streamcenter.st'], 'brands': ['streamcenter'], 'check': has('game-card'), 'classes': ['StreamsCenter']},
+    '4khdhub': {'known': ['4khdhub.lol'], 'brands': ['4khdhub'], 'check': has('movie-card'), 'classes': []},      # hosted_sources.py (films and shows), not a sports site
 }
 
 
@@ -146,7 +147,10 @@ class Domains:
         except Exception:
             pass
         finally:
-            pool.shutdown(wait=False, cancel_futures=True)
+            try:
+                pool.shutdown(wait=False, cancel_futures=True)
+            except TypeError:   # Python 3.8 (Kodi on Windows) has no cancel_futures
+                pool.shutdown(wait=False)
         with self.lock:
             self.tried[site] = set(todo)
             if found:

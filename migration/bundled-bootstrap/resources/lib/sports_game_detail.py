@@ -10,6 +10,7 @@ where team = {'id', 'abbr', 'name', 'logo'}. Every picture is an address on ESPN
 import re
 import threading
 import time
+from reimagined_words import t
 
 SUMMARY = 'https://site.api.espn.com/apis/site/v2/sports/%s/summary?event=%s'
 HEADSHOT = 'https://a.espncdn.com/combiner/i?img=%s&w=96&h=70'
@@ -192,7 +193,7 @@ def players_basketball(summary, away, home):
             (starters if a.get('starter') else bench).append(row)
         bench.sort(key=lambda r: -(_number(r['cells'][0]) or 0))
         out.append({'team': team['abbr'], 'name': team['name'], 'logo': team['logo'], 'head': [l for _, l in NBA_COLUMNS],
-                    'groups': [{'name': 'Starters', 'rows': starters[:5]}, {'name': 'Bench', 'rows': bench[:6]}]})
+                    'groups': [{'name': t('Starters'), 'rows': starters[:5]}, {'name': t('Bench'), 'rows': bench[:6]}]})
     out.sort(key=lambda t: 0 if t['team'] == away['abbr'] else 1)
     return out
 
@@ -252,7 +253,7 @@ def drives_football(summary, away, home):
             start = p.get('start') or {}
             plays.append({'down': _text(start.get('shortDownDistanceText') or start.get('downDistanceText')), 'clock': _text((p.get('clock') or {}).get('displayValue')),
                           'period': (p.get('period') or {}).get('number') or 0, 'text': _text(p.get('text')), 'spot': _text(start.get('possessionText'))})
-        out.append({'team': team['abbr'], 'name': team['name'], 'logo': team['logo'], 'result': _text(d.get('displayResult') or ('Live' if d.get('_current') else '')),
+        out.append({'team': team['abbr'], 'name': team['name'], 'logo': team['logo'], 'result': _text(d.get('displayResult') or (t('Live') if d.get('_current') else '')),
                     'live': bool(d.get('_current')), 'summary': _text(d.get('description')), 'plays': plays})
         if len(out) >= MAX_DRIVES:
             break

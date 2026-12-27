@@ -7,6 +7,7 @@ sports-reminders.json in the add-on's data folder. Pure apart from that file, so
 import time
 import json
 import os
+from reimagined_words import t
 
 FILE = 'sports-reminders.json'
 BEFORE = 15 * 60          # seconds before the start for the "15 minutes before" reminder
@@ -48,7 +49,7 @@ def native_before(gid, title, start, on, now=None):
         ident = 'sport-before-%s' % gid
         when = int(start or 0) - BEFORE
         if on and when > (time.time() if now is None else now):
-            return native_notify.send(title or 'Game', 'Starts in 15 minutes.', when, ident)
+            return native_notify.send(title or t('Game'), t('Starts in 15 minutes.'), when, ident)
         native_notify.cancel(ident)
     except Exception:
         pass
@@ -84,10 +85,10 @@ def due(reminders, games, now):
         game = games.get(gid)
         start = int((game or {}).get('start') or r.get('start') or 0)
         if r.get('on_source') and not r.get('told_source') and game and game.get('sources') and now < start + KEEP_AFTER:
-            out.append((gid, 'source', r.get('title', 'Game'), 'A source is ready. Tap to play.'))
+            out.append((gid, 'source', r.get('title', 'Game'), t('A source is ready. Tap to play.')))
         if r.get('before') and not r.get('told_before') and 0 < start - now <= BEFORE:
             minutes = max(1, int((start - now + 59) // 60))
-            out.append((gid, 'before', r.get('title', 'Game'), 'Starts in %d minute%s.' % (minutes, '' if minutes == 1 else 's')))
+            out.append((gid, 'before', r.get('title', 'Game'), t('Starts in %d minute.' if minutes == 1 else 'Starts in %d minutes.') % minutes))
     return out
 
 
@@ -117,11 +118,11 @@ def summary(reminder):
         return ''
     source, before = reminder.get('on_source'), reminder.get('before')
     if source and before:
-        return "We'll notify you when a source is ready, and 15 minutes before it starts."
+        return t("We'll notify you when a source is ready, and 15 minutes before it starts.")
     if source:
-        return "We'll notify you when a source is ready."
+        return t("We'll notify you when a source is ready.")
     if before:
-        return "We'll notify you 15 minutes before it starts."
+        return t("We'll notify you 15 minutes before it starts.")
     return ''
 
 

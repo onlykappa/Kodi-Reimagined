@@ -1,4 +1,5 @@
 """The AllDebrid sign-in screens, the stream wording and the peers line (UI wiring, host tests; the rig shows how they look)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,threading,time,types,unittest
 from pathlib import Path
 from unittest.mock import MagicMock,patch
@@ -104,6 +105,7 @@ class Wording(unittest.TestCase):
   self.assertEqual(tp.message(found)[1],'Download')
   for state in ('direct','unknown','tunnel'):
    body=tp.message({'state':state},stream=True)[0].split('\n\n')[0];self.assertLessEqual(len(body),100,'Kodi\'s question box shows about three lines of body; longer text is clipped (seen on the rig)')
+  phone=patch.object(tp,'os',types.SimpleNamespace(name='posix'));phone.start();self.addCleanup(phone.stop)      # the phone's question; the PC has a VPN card instead (test_p2p_windows.py)
   d=MagicMock();d.yesno.return_value=True;self.assertTrue(tp.ask(found,d,stream=True));self.assertEqual(d.yesno.call_args.args[0],tp.STREAM_HEADING);self.assertEqual(d.yesno.call_args.kwargs['nolabel'],'Cancel')
   tp._approved.clear()   # a yes is remembered for 90 s (torrent_prompt.REMEMBER): this check needs a fresh answer
   d.yesno.return_value=False;self.assertFalse(tp.ask({'state':'direct','route':'en0','tunnels':[]},d,stream=True))   # no VPN: still asked (a VPN looking active starts a stream without asking, 2026-12-06)

@@ -3,6 +3,7 @@ different styles ... then apply to all"). Kodi keeps one subtitle style for ever
 and Kodi redraws the sample itself, exactly as it will draw a downloaded file's subtitles; Cancel puts every value back. Pure functions over Kodi's own settings data
 (JSON-RPC Settings.GetSettings): a setting this Kodi does not have is simply not offered."""
 import json
+from reimagined_words import t
 
 SAMPLE = 'This is how subtitles look.\nChange anything, then tap Apply.'
 TABS = (
@@ -53,7 +54,7 @@ def auto_style(execute, meta):
     override = (rpc(execute, 'Settings.GetSettingValue', {'setting': 'subtitles.overridestyles'}) or {}).get('value')
     if override is None:
         return
-    style['options'] = [(AUTO, 'Auto')] + list(style['options'])
+    style['options'] = [(AUTO, t('Auto'))] + list(style['options'])
     if override == 0:
         style['value'] = AUTO
 
@@ -107,7 +108,7 @@ def _color_name(value):
     text = str(value or '').upper()
     for name, code in PALETTE:
         if code == text:
-            return name
+            return t(name)
     return '#' + text if text else ''
 
 
@@ -132,7 +133,7 @@ VALUE_CHARS = 14        # what the sheet's value column holds on one line at its
 
 def fit(label):
     """A choice's words on one line, never cut with dots (owner: "I never want it to say ..."): known long names are shortened, anything else loses its last words."""
-    label = SHORT.get(label, label)
+    label = t(SHORT.get(label, label))
     if label.startswith('Default ') and len(label) > VALUE_CHARS:
         return 'Default'
     words = label.split()
@@ -189,14 +190,14 @@ def rows(tab, meta):
             m = meta.get(sid)
             if not m:
                 continue
-            out.append({'id': sid, 'label': label, 'kind': kind, 'value': value_text(kind, m), 'swatch': str(m['value']).upper() if kind == 'color' else '',
+            out.append({'id': sid, 'label': t(label), 'kind': kind, 'value': value_text(kind, m), 'swatch': str(m['value']).upper() if kind == 'color' else '',
                         'dec': step(kind, m, -1) is not None, 'inc': step(kind, m, 1) is not None, 'enabled': bool(m.get('enabled', True))})
     return out[:ROWS_MAX]
 
 
 def tabs(meta):
     """[(key, label)] for the tabs that have at least one setting."""
-    return [(key, label) for key, label, _ in TABS if rows(key, meta)]
+    return [(key, t(label)) for key, label, _ in TABS if rows(key, meta)]
 
 
 def change(execute, meta, sid, direction):
@@ -215,4 +216,4 @@ def change(execute, meta, sid, direction):
 def srt(seconds=180):
     """The sample subtitle file: one cue for the whole clip."""
     end = seconds - 1
-    return '1\n00:00:00,000 --> %02d:%02d:%02d,000\n%s\n' % (end // 3600, end % 3600 // 60, end % 60, SAMPLE)
+    return '1\n00:00:00,000 --> %02d:%02d:%02d,000\n%s\n' % (end // 3600, end % 3600 // 60, end % 60, t(SAMPLE))

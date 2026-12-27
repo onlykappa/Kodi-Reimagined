@@ -1,5 +1,6 @@
 """Owner build-132: a downloaded movie opened from Home fetched the torrent again. The watch menu now plays the copy
 in Kodi Downloads (ios_downloaded) before offering players."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,tempfile,types,unittest
 from unittest import mock
 from pathlib import Path

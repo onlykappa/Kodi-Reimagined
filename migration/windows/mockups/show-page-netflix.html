@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Kodi Reimagined for Windows: show page, Netflix-style (MOCKUP)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#000;--s1:#1c1c1e;--s2:#2c2c2e;--grey:rgba(235,235,245,.6);--sep:rgba(235,235,245,.2);--blue:#0a84ff;--ablue:#4fa8ff;--green:#30d158}
+*{box-sizing:border-box;margin:0}
+body{background:#0b0b0c;color:#fff;font-family:Inter,"SF Pro Text",system-ui,Segoe UI,sans-serif;padding:24px}
+h1{font-size:22px;margin:0 0 4px}
+.note{color:var(--grey);font-size:14px;max-width:1100px;line-height:1.5;margin-bottom:18px}
+.tag{display:inline-block;background:#ff9f0a;color:#000;font-weight:700;font-size:12px;padding:3px 9px;border-radius:99px;margin-right:8px}
+.board{width:1920px;height:1080px;position:relative;overflow:hidden;background:var(--bg);margin:0 0 10px;transform-origin:0 0}
+.wrap{width:960px;height:540px;margin-bottom:34px;position:relative}
+.wrap .board{transform:scale(.5)}
+.cap{font-size:14px;color:var(--grey);margin:0 0 8px}
+.cap b{color:#fff}
+/* art: placeholder gradients, the real page uses the show's backdrop */
+.art{position:absolute;inset:0 0 auto 0;height:760px;background:
+ radial-gradient(900px 500px at 78% 30%,#c0392b 0,rgba(192,57,43,.0) 70%),
+ radial-gradient(700px 420px at 92% 70%,#5b1a12 0,rgba(0,0,0,0) 70%),
+ linear-gradient(120deg,#1a0606 0,#2a0b08 45%,#6b1d12 100%)}
+/* ONE soft fade only: from the bottom into the page and a light wash behind the text. No black bar down the left side. */
+.fade{position:absolute;inset:0 0 auto 0;height:760px;background:linear-gradient(to top,#000 0,rgba(0,0,0,.85) 14%,rgba(0,0,0,0) 62%),linear-gradient(to right,rgba(0,0,0,.55) 0,rgba(0,0,0,0) 48%)}
+.bar{position:absolute;left:0;right:0;top:0;height:120px;display:flex;align-items:center;padding:0 72px;gap:24px}
+.back{width:72px;height:72px;border-radius:50%;background:rgba(28,28,30,.55);backdrop-filter:blur(20px);display:grid;place-items:center;border:1px solid rgba(255,255,255,.14)}
+.back svg{width:30px;height:30px}
+.crumb{font-weight:700;font-size:26px;opacity:.0}
+.hero{position:absolute;left:72px;top:150px;width:900px}
+.logo{font-weight:900;font-size:128px;line-height:.86;letter-spacing:-2px;color:#e50914;text-transform:uppercase;text-shadow:0 4px 30px rgba(0,0,0,.5)}
+.logo small{display:block;font-size:128px}
+.meta{display:flex;align-items:center;gap:16px;margin-top:30px;font-size:26px;font-weight:600}
+.match{color:var(--green)}
+.chip{border:2px solid var(--sep);border-radius:8px;padding:1px 10px;font-size:22px;color:var(--grey);font-weight:600}
+.dot{color:var(--grey)}
+.tagline{margin-top:14px;font-size:24px;color:var(--grey)}
+.actions{display:flex;gap:16px;margin-top:34px;align-items:center}
+.btn{height:76px;border-radius:38px;display:flex;align-items:center;gap:14px;padding:0 36px;font-size:28px;font-weight:700}
+.btn svg{width:34px;height:34px}
+.primary{background:#fff;color:#000}
+.secondary{background:rgba(120,120,128,.42);backdrop-filter:blur(24px);color:#fff}
+.icon{width:76px;height:76px;border-radius:50%;background:rgba(120,120,128,.42);backdrop-filter:blur(24px);display:grid;place-items:center;border:2px solid rgba(255,255,255,.35)}
+.icon svg{width:34px;height:34px}
+.plot{margin-top:26px;font-size:24px;line-height:1.4;color:rgba(255,255,255,.9);width:900px}
+.side{position:absolute;right:72px;top:520px;width:520px;font-size:20px;line-height:1.7;color:var(--grey)}
+.side b{color:#fff;font-weight:600}
+.tabs{position:absolute;left:72px;right:72px;top:800px;display:flex;gap:44px;border-bottom:1px solid var(--sep);height:64px}
+.tab{font-size:28px;font-weight:700;color:var(--grey);height:64px;position:relative}
+.tab.on{color:#fff}.tab.on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:5px;background:#fff;border-radius:3px}
+.season{position:absolute;right:0;top:-2px;display:flex;align-items:center;gap:10px;background:var(--s2);padding:10px 22px;border-radius:99px;font-size:24px;font-weight:700}
+.season svg{width:22px;height:22px}
+.eps{position:absolute;left:72px;right:72px;top:880px}
+.ep{display:grid;grid-template-columns:70px 336px 1fr 150px;gap:28px;align-items:center;padding:0 24px;border-radius:26px;margin-bottom:8px;height:200px}
+.ep.focus{background:var(--s1);box-shadow:0 0 0 4px #fff inset}
+.num{font-size:40px;font-weight:600;color:var(--grey);text-align:center}
+.thumb{width:336px;height:189px;border-radius:16px;position:relative;overflow:hidden;background:linear-gradient(135deg,#2c3e50,#7b2d26)}
+.thumb:nth-child(2n){background:linear-gradient(135deg,#1b2a1f,#6c4a22)}
+.play{position:absolute;left:50%;top:50%;width:74px;height:74px;margin:-37px;border-radius:50%;background:rgba(0,0,0,.55);border:3px solid #fff;display:grid;place-items:center}
+.play svg{width:30px;height:30px;margin-left:4px}
+.prog{position:absolute;left:0;right:0;bottom:0;height:7px;background:rgba(255,255,255,.3)}.prog i{display:block;height:100%;background:var(--blue)}
+.et{font-size:30px;font-weight:700}
+.ed{font-size:21px;color:var(--grey);line-height:1.45;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rt{text-align:right;font-size:24px;color:var(--grey)}
+.dl{width:60px;height:60px;border-radius:50%;border:2px solid var(--sep);display:grid;place-items:center;margin-left:auto}
+.dl svg{width:26px;height:26px}
+.ctx{position:absolute;left:1120px;top:870px;width:470px;border-radius:26px;background:var(--s2);box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden}
+.ctx div{display:flex;justify-content:space-between;align-items:center;padding:0 26px;height:66px;font-size:24px;border-top:1px solid var(--sep)}
+.ctx div:first-child{border-top:0;background:#3a3a3c}
+.pop{position:absolute;width:232px;height:348px;border-radius:18px;background:linear-gradient(160deg,#16314f,#0f1b30)}
+.row-h{position:absolute;left:72px;font-size:34px;font-weight:700}
+@media (max-width:2000px){body{padding:12px}}
+</style></head><body>
+<h1><span class="tag">MOCKUP</span>Show page, Netflix-style (Windows)</h1>
+<p class="note">HTML mockup, not the app: no Kodi rendering, art is placeholder colour (the app uses the show's backdrop and clear logo). Changes from the current page: <b>no black bar down the left</b> (the art runs edge to edge and only fades at the bottom, with a light wash behind the text); Play is the only white button; <b>Download is a secondary capsule with an icon + a round icon next to it</b> (not a second big grey slab); a Netflix-style tab row (Episodes / More like this / Trailers); the season picker is a capsule at the right of the tab row; episode rows are cards with a 16:9 picture, number, title, runtime, plot, a download circle, and a white focus rim. Colours and radii are the app's tokens (BG 000000, SURFACE 1C1C1E, SURFACE2 2C2C2E, blue 0A84FF).</p>
+
+<p class="cap"><b>Board A.</b> Opening a show (focus on Play)</p>
+<div class="wrap"><div class="board">
+ <div class="art"></div><div class="fade"></div>
+ <div class="bar"><div class="back"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 7 12l8 8"/></svg></div></div>
+ <div class="hero">
+  <div class="logo">Stranger<small>Things</small></div>
+  <div class="meta"><span class="match">98% match</span><span>2016</span><span class="chip">TV-14</span><span>4 Seasons</span><span class="chip">HD</span></div>
+  <div class="tagline">Sci-Fi &amp; Fantasy · Mystery · Action &amp; Adventure</div>
+  <div class="actions">
+   <div class="btn primary"><svg viewBox="0 0 24 24" fill="#000"><path d="M7 4.5v15l13-7.5z"/></svg>Play Season 1</div>
+   <div class="btn secondary"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download</div>
+   <div class="icon" title="Alert me"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17h12l-1.5-2.2V10a4.5 4.5 0 0 0-9 0v4.8zM10 20a2 2 0 0 0 4 0"/></svg></div>
+   <div class="icon" title="Favourite"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3 7.4 18.8l.9-5.2L4.5 10l5.2-.7z"/></svg></div>
+  </div>
+  <div class="plot">Strange things are afoot in Hawkins, Indiana, where a young boy's sudden disappearance unearths a young girl with otherworldly powers.</div>
+ </div>
+ <div class="side"><b>Starring:</b> Winona Ryder, David Harbour, Millie Bobby Brown<br><b>Creators:</b> The Duffer Brothers<br><b>Network:</b> Netflix</div>
+ <div class="tabs"><div class="tab on">Episodes</div><div class="tab">More like this</div><div class="tab">Trailers &amp; more</div>
+  <div class="season">Season 1<svg viewBox="0 0 24 24" fill="none" stroke="#4fa8ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg></div></div>
+ <div class="eps">
+  <div class="ep"><div class="num">1</div><div class="thumb"><div class="play"><svg viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></div></div><div><div class="et">Chapter One: The Vanishing of Will Byers</div><div class="ed">On his way home from a friend's house, young Will sees something terrifying. Nearby, a sinister secret lurks in the depths of a government lab.</div></div><div class="rt">48m</div></div>
+ </div>
+</div></div>
+
+<p class="cap"><b>Board B.</b> Scrolled to the episodes: keyboard or mouse focus on episode 2 (white rim, like a poster), download circle, progress on a started episode</p>
+<div class="wrap"><div class="board">
+ <div class="bar" style="background:linear-gradient(#000 60%,rgba(0,0,0,0))"><div class="back"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 7 12l8 8"/></svg></div><div class="crumb" style="opacity:1">Stranger Things</div></div>
+ <div class="tabs" style="top:130px"><div class="tab on">Episodes</div><div class="tab">More like this</div><div class="tab">Trailers &amp; more</div>
+  <div class="season">Season 1<svg viewBox="0 0 24 24" fill="none" stroke="#4fa8ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg></div></div>
+ <div class="eps" style="top:230px">
+  <div class="ep"><div class="num">1</div><div class="thumb"><div class="play"><svg viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></div><div class="prog"><i style="width:100%;background:var(--green)"></i></div></div><div><div class="et">Chapter One: The Vanishing of Will Byers</div><div class="ed">On his way home from a friend's house, young Will sees something terrifying. Nearby, a sinister secret lurks in the depths of a government lab.</div></div><div class="rt">48m</div></div>
+  <div class="ep focus"><div class="num">2</div><div class="thumb"><div class="play"><svg viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></div><div class="prog"><i style="width:42%"></i></div></div><div><div class="et">Chapter Two: The Weirdo on Maple Street</div><div class="ed">Lucas, Mike and Dustin try to talk to the girl they found in the woods. Hopper questions an anxious Joyce about an unsettling phone call.</div></div><div style="display:flex;align-items:center;gap:22px;justify-content:flex-end"><div class="rt">56m</div><div class="dl"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></div></div></div>
+  <div class="ep"><div class="num">3</div><div class="thumb"><div class="play"><svg viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></div></div><div><div class="et">Chapter Three: Holly, Jolly</div><div class="ed">An increasingly concerned Nancy looks for Barb and finds out what Jonathan's been up to. Joyce is convinced Will is trying to talk to her.</div></div><div class="rt">52m</div></div>
+  <div class="ep"><div class="num">4</div><div class="thumb"><div class="play"><svg viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></div></div><div><div class="et">Chapter Four: The Body</div><div class="ed">Refusing to believe Will is dead, Joyce tries to connect with her son. The boys give Eleven a makeover. Nancy and Jonathan form an unlikely alliance.</div></div><div class="rt">51m</div></div>
+ </div>
+</div></div>
+
+<p class="cap"><b>Board C.</b> Right-click (or long-press) on an episode: the row keeps its white rim and the menu opens to the RIGHT of it</p>
+<div class="wrap"><div class="board">
+ <div class="bar" style="background:linear-gradient(#000 60%,rgba(0,0,0,0))"><div class="back"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 7 12l8 8"/></svg></div><div class="crumb" style="opacity:1">Stranger Things</div></div>
+ <div class="tabs" style="top:130px"><div class="tab on">Episodes</div><div class="tab">More like this</div><div class="tab">Trailers &amp; more</div></div>
+ <div class="eps" style="top:230px;opacity:.55">
+  <div class="ep"><div class="num">1</div><div class="thumb"></div><div><div class="et">Chapter One: The Vanishing of Will Byers</div><div class="ed">On his way home from a friend's house, young Will sees something terrifying.</div></div><div class="rt">48m</div></div>
+  <div class="ep focus" style="opacity:1;filter:none;opacity:1"><div class="num">2</div><div class="thumb"></div><div><div class="et">Chapter Two: The Weirdo on Maple Street</div><div class="ed">Lucas, Mike and Dustin try to talk to the girl they found in the woods.</div></div><div class="rt">56m</div></div>
+  <div class="ep"><div class="num">3</div><div class="thumb"></div><div><div class="et">Chapter Three: Holly, Jolly</div><div class="ed">An increasingly concerned Nancy looks for Barb.</div></div><div class="rt">52m</div></div>
+ </div>
+ <div class="ctx" style="left:1440px;top:452px;width:400px">
+  <div>Play<span>▶</span></div><div>Download<span>⬇</span></div><div>Mark as watched<span>✓</span></div><div>Details<span>ⓘ</span></div><div>Add to favourites<span>★</span></div>
+ </div>
+</div></div>
+<p class="cap"><b>Board D.</b> Home: right-click a poster. The poster keeps its white rim and the menu opens to the RIGHT of it (to the left for the last two posters, where there is no room)</p>
+<div class="wrap"><div class="board">
+ <div class="row-h" style="top:170px">Netflix Originals</div>
+ <div class="pop" style="left:72px;top:240px;background:linear-gradient(160deg,#5a1a14,#1a0806)"></div>
+ <div class="pop" style="left:328px;top:240px;box-shadow:0 0 0 4px #fff;background:linear-gradient(160deg,#1c2a3a,#0b1018)"></div>
+ <div class="pop" style="left:584px;top:240px;box-shadow:none;background:linear-gradient(160deg,#6a2a10,#220a04)"></div>
+ <div class="pop" style="left:840px;top:240px;box-shadow:none;background:linear-gradient(160deg,#0c4a5a,#071a22)"></div>
+ <div class="pop" style="left:1096px;top:240px;box-shadow:none;background:linear-gradient(160deg,#4a5a2a,#141a0a)"></div>
+ <div class="pop" style="left:1352px;top:240px;box-shadow:none;background:linear-gradient(160deg,#5a2a3a,#1a0a12)"></div>
+ <div style="position:absolute;inset:0;background:rgba(0,0,0,.0)"></div>
+ <div class="ctx" style="left:586px;top:240px;width:400px"><div>Play<span>▶</span></div><div>Details<span>ⓘ</span></div><div>Add to favourites<span>★</span></div><div>Download<span>⬇</span></div><div>Add to library<span>＋</span></div></div>
+</div></div>
+</body></html>

@@ -1,5 +1,6 @@
 """The strict source check (migration/bundled-bootstrap/resources/lib/source_match.py) and the routes that use it:
 the Deck's "Choose a version" page (Elementum and Umbrella), Burst's provider results and Umbrella's own list."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,tempfile,types,unittest
 from pathlib import Path
 from unittest import mock
@@ -185,6 +186,14 @@ class Identity(unittest.TestCase):
   with mock.patch.dict(sm._cache,clear=True),mock.patch.object(sm,'_cache_loaded',[1]),mock.patch.object(sm,'_save_cache',lambda:None):
    exp=sm.enrich(sm.expected('episode',['The Office'],season=2,episode=3,tmdb='2316'),key='k',get=get)
   self.assertEqual((exp['countries'],exp['show_year']),(['US'],2005));self.assertFalse(sm.check('The.Office.UK.S02E03',exp)[0])
+ def test_a_show_that_came_without_its_imdb_number_gets_it(self):
+  # Sir 2026-12-26: Next Episode passed none, and every site asked by that number was skipped
+  get,calls=self.tmdb({'/tv/456?':{'id':456,'name':'Made Up Show','first_air_date':'2001-01-01','external_ids':{'imdb_id':'tt0000456'}}})
+  with mock.patch.dict(sm._cache,clear=True),mock.patch.object(sm,'_cache_loaded',[1]),mock.patch.object(sm,'_save_cache',lambda:None):
+   for given,wanted in ((None,'tt0000456'),('','tt0000456'),('_','tt0000456'),('tt1111111','tt1111111')):
+    exp=sm.enrich(sm.expected('episode',['Made Up Show'],season=4,episode=2,tmdb='456',imdb=given),key='k',get=get)
+    self.assertEqual(exp['imdb'],wanted,given)
+  self.assertIn('external_ids',calls[0])
  def test_offline_leaves_the_identity_as_it_was(self):
   with mock.patch.dict(sm._cache,clear=True),mock.patch.object(sm,'_cache_loaded',[1]):
    exp=sm.enrich(sm.expected('movie',['Fall'],2022),key='')

@@ -17,6 +17,7 @@ import urllib.parse
 import zipfile
 
 import subtitle_match
+from reimagined_words import t
 
 SEARCH = 'https://www.podnapisi.net/subtitles/search/advanced'
 DOWNLOAD = 'https://www.podnapisi.net/subtitles/%s/download'
@@ -34,7 +35,7 @@ def language_name(code, name=''):
     """'English' from 'eng' / 'en' (or the stream's own name when it has one)."""
     code = str(code or '').lower().split('-')[0]
     two = THREE.get(code, code if len(code) == 2 else '')
-    base = LANGUAGES.get(two) or (str(name).strip() or (code.upper() if code else 'Unknown'))
+    base = (t(LANGUAGES[two]) if two in LANGUAGES else '') or (str(name).strip() or (code.upper() if code else t('Unknown')))
     return base
 
 
@@ -88,16 +89,16 @@ def subtitle_rows(streams, current, enabled, video=None):
     on_language = (subtitle_match.language(playing.get('language')) if playing else '') or None
     on_index = current if any(s.get('index') == current for s in streams) else next(
         (s.get('index') for s in streams if on_language and subtitle_match.language(s.get('language')) == on_language), None)
-    out = [{'label': 'Off', 'tag': '', 'on': not enabled or not streams, 'index': None}]
+    out = [{'label': t('Off'), 'tag': '', 'on': not enabled or not streams, 'index': None}]
     for s in streams:
-        tag = 'FORCED' if _forced(s) else 'CC' if _impaired(s) else ''
+        tag = t('FORCED') if _forced(s) else t('CC') if _impaired(s) else ''
         if not tag and s.get('downloaded'):
-            tag = 'NEW'
+            tag = t('NEW')
         row = {'label': language_name(s.get('language'), s.get('name')), 'tag': tag,
                'on': bool(enabled and on_index is not None and s.get('index') == on_index), 'index': s.get('index'),
                'language': s.get('language') or '', 'removable': bool(s.get('removable'))}
         row.update({k: v for k, v in s.items() if k.startswith('match_')})
-        row.setdefault('match_reason', 'Timing not checked')
+        row.setdefault('match_reason', t('Timing not checked'))
         out.append(row)
     return out
 
@@ -105,11 +106,11 @@ def subtitle_rows(streams, current, enabled, video=None):
 def channels_tag(s):
     name = _words(s.get('name'))
     if 'commentary' in name:
-        return 'COMMENTARY'
+        return t('COMMENTARY')
     if 'atmos' in name:
         return 'ATMOS'
     ch = int(s.get('channels') or 0)
-    return {8: '7.1', 6: '5.1', 2: 'STEREO', 1: 'MONO'}.get(ch, '')
+    return {8: '7.1', 6: '5.1', 2: t('STEREO'), 1: t('MONO')}.get(ch, '')
 
 
 def audio_rows(streams, current):
@@ -260,12 +261,12 @@ NOTE = {'none': 'No %s subtitles found for this video.', 'error': 'The subtitle 
 
 
 def cta(state, language):
-    text = CTA.get(state, CTA['idle'])
+    text = t(CTA.get(state, CTA['idle']))
     return text % language if '%s' in text else text
 
 
 def note(state, language):
-    text = NOTE.get(state, '')
+    text = t(NOTE.get(state, ''))
     return text % language if '%s' in text else text
 
 
@@ -282,7 +283,7 @@ def boost_change(current, up):
 
 
 def boost_text(db):
-    return 'Off' if not db else '+%d dB' % db
+    return t('Off') if not db else t('+%d dB') % db
 
 
 SPEEDS = (0.8, 0.9, 1.0, 1.1, 1.25, 1.5)
@@ -297,19 +298,19 @@ def speed_rows(current):
     if now <= 0:
         now = 1.0
     near = min(SPEEDS, key=lambda s: abs(s - now))
-    return [{'label': 'Normal' if s == 1.0 else '%g×' % s, 'tag': '', 'on': s == near, 'index': s} for s in SPEEDS]   # board 02
+    return [{'label': t('Normal') if s == 1.0 else '%g×' % s, 'tag': '', 'on': s == near, 'index': s} for s in SPEEDS]   # board 02
 
 
 def more_rows(found, always, keys_tag='', current='', removable=False):
     """Subtitles › More as rows (roadmap B.6): Find another, Add from a file, Remove (only for a subtitle that was
     downloaded or added from a file), Use for all videos, Subtitle keys. The way back is the header's blue link (board 02).
     `current` is the language shown now ('English'), so the first row reads "Find another English"."""
-    rows = [{'label': ('Find another %s' % current) if current else 'Choose another', 'tag': ('%d FOUND' % found) if found else '', 'on': False, 'index': 'choose'},
-            {'label': 'Add from a file', 'tag': '', 'on': False, 'index': 'file'}]
+    rows = [{'label': (t('Find another %s') % current) if current else t('Choose another'), 'tag': (t('%d FOUND') % found) if found else '', 'on': False, 'index': 'choose'},
+            {'label': t('Add from a file'), 'tag': '', 'on': False, 'index': 'file'}]
     if removable and current:
-        rows.append({'label': 'Remove %s from this video' % current, 'tag': '', 'on': False, 'index': 'remove', 'danger': True})
-    return rows + [{'label': 'Use for all videos', 'tag': 'ON' if always else 'OFF', 'on': bool(always), 'index': 'always'},
-                   {'label': 'Subtitle keys', 'tag': keys_tag, 'on': False, 'index': 'keys'}]
+        rows.append({'label': t('Remove %s from this video') % current, 'tag': '', 'on': False, 'index': 'remove', 'danger': True})
+    return rows + [{'label': t('Use for all videos'), 'tag': 'ON' if always else 'OFF', 'on': bool(always), 'index': 'always'},
+                   {'label': t('Subtitle keys'), 'tag': keys_tag, 'on': False, 'index': 'keys'}]
 
 
 def hold_options(row):
@@ -317,12 +318,12 @@ def hold_options(row):
     A track that is part of the video file cannot be removed, so it only offers Find another."""
     if row.get('index') is None:
         return None
-    return ('Find another %s' % row['label'], 'Remove from this video' if row.get('removable') else '')
+    return (t('Find another %s') % row['label'], t('Remove from this video') if row.get('removable') else '')
 
 
 def sure_text(row):
     """The question that comes before a removal: (title, text)."""
-    return ('Remove this subtitle?', '%s will be removed from this video. You can download it again any time.' % row['label'])
+    return (t('Remove this subtitle?'), t('%s will be removed from this video. You can download it again any time.') % row['label'])
 
 
 KEY_ROWS = (('subdl', 'SubDL key'), ('opensubtitles', 'OpenSubtitles key'), ('opensubtitles_user', 'OpenSubtitles username'),
@@ -332,7 +333,7 @@ KEY_ROWS = (('subdl', 'SubDL key'), ('opensubtitles', 'OpenSubtitles key'), ('op
 def keys_rows(keys):
     """Subtitles › More › Subtitle keys as rows of the menu (owner, 2026-11-12: Kodi's select box looked wrong):
     each key, SET or ADD; tapping one opens the keyboard."""
-    return [{'label': label, 'tag': 'SET' if keys.get(k) else 'ADD', 'on': False, 'index': 'key:' + k} for k, label in KEY_ROWS]
+    return [{'label': t(label), 'tag': t('SET') if keys.get(k) else t('ADD'), 'on': False, 'index': 'key:' + k} for k, label in KEY_ROWS]
 
 
 SUB_EXT = ('.srt', '.ass', '.ssa', '.vtt', '.sub')
@@ -367,7 +368,7 @@ def file_rows(paths):
     and the folder it is in; one plain row when there are none."""
     import os
     if not paths:
-        return [{'label': 'No subtitle files on this iPhone', 'tag': '', 'on': False, 'index': 'nofiles'}]
+        return [{'label': t('No subtitle files on this iPhone'), 'tag': '', 'on': False, 'index': 'nofiles'}]
     return [{'label': os.path.basename(p), 'tag': os.path.basename(os.path.dirname(p)).upper()[:18], 'on': False, 'index': 'sub:%d' % n}
             for n, p in enumerate(paths)]
 
@@ -395,10 +396,10 @@ def result_rows(results):
     """Found subtitles as rows (the way back is the header's link); index is the result's position."""
     rows = []
     for n, r in enumerate(results):
-        row = {'label': release_label(r['releases'][0]) if r['releases'] else 'Subtitle %s' % r['id'],
+        row = {'label': release_label(r['releases'][0]) if r['releases'] else t('Subtitle %s') % r['id'],
                'tag': 'SDH' if r['impaired'] else '', 'on': False, 'index': n}
         row.update({k: v for k, v in r.items() if k.startswith('match_')})
-        row.setdefault('match_reason', 'Timing not checked')
+        row.setdefault('match_reason', t('Timing not checked'))
         rows.append(row)
     return rows
 

@@ -7,6 +7,7 @@ import time
 
 import sports_merge
 import sports_stream_health as health_mod
+from reimagined_words import say, t
 
 GREEN, ORANGE, RED, GREY = 'green', 'orange', 'red', 'grey'
 CHIP_KEYS = ('A', 'B', 'C')   # resolution, frame rate, bitrate: a row's chips keep that order
@@ -16,14 +17,14 @@ def ago_text(seconds):
     """'12 min ago' / '2 h ago' / 'yesterday' / '3 d ago' for the line under a source."""
     seconds = max(0, int(seconds))
     if seconds < 90:
-        return 'just now'
+        return t('just now')
     if seconds < 3600:
-        return '%d min ago' % (seconds // 60)
+        return t('%d min ago') % (seconds // 60)
     if seconds < 86400:
-        return '%d h ago' % (seconds // 3600)
+        return t('%d h ago') % (seconds // 3600)
     if seconds < 2 * 86400:
-        return 'yesterday'
-    return '%d d ago' % (seconds // 86400)
+        return t('yesterday')
+    return t('%d d ago') % (seconds // 86400)
 
 
 def check_heading(snap, running):
@@ -32,12 +33,12 @@ def check_heading(snap, running):
     if not snap or not snap.get('total'):
         return None
     if not snap.get('checked'):
-        return 'Checked 0 of %d' % snap['total'] if running else None
+        return t('Checked 0 of %d') % snap['total'] if running else None
     if snap.get('found', 0) >= snap.get('target', 3) and snap.get('finished'):
-        return '%d best found' % snap['found']
+        return t('%d best found') % snap['found']
     if snap.get('finished'):
-        return '%d checked \u00b7 %d working' % (snap['checked'], snap['found'])
-    return 'Checked %d of %d' % (snap['checked'], snap['total'])
+        return t('%d checked \u00b7 %d working') % (snap['checked'], snap['found'])
+    return t('Checked %d of %d') % (snap['checked'], snap['total'])
 
 
 def check_bar(snap, running):
@@ -52,8 +53,8 @@ def check_bar(snap, running):
 def heading_text(searching, checked, now):
     """Beside "Sources": 'Checking…' while a search runs, then 'Based on past plays' (the rows say how each source did when it was played, not a test just now)."""
     if searching:
-        return 'Checking…'
-    return '' if checked is None else 'Based on past plays'
+        return t('Checking…')
+    return '' if checked is None else t('Based on past plays')
 
 
 WHY_WORDS = {'stopped before picture': 'no picture appeared', 'timed out': 'too slow to start'}   # what the app logged, in words a person reads
@@ -66,17 +67,17 @@ def record(item, now=None):
     worked, failed = int(item.get('ok') or 0), int(item.get('fail') or 0)
     total = worked + failed
     if not total:
-        return 'Checked when played', GREY
+        return t('Checked when played'), GREY
     last_ok, last_fail = float(item.get('ok_at') or 0), float(item.get('fail_at') or 0)
     if not failed:
-        return 'Worked %d of %d' % (worked, total), GREEN
+        return t('Worked %d of %d') % (worked, total), GREEN
     if not worked:
-        return 'Failed %d of %d' % (failed, total), RED
+        return t('Failed %d of %d') % (failed, total), RED
     if last_fail > last_ok:   # it has not worked since it last failed: say why
         why = str(item.get('why') or '').strip()
-        why = WHY_WORDS.get(why, why)
-        return 'Worked %d of %d%s' % (worked, total, ' \u00b7 ' + why if why else ''), ORANGE
-    return 'Worked %d of %d' % (worked, total), (GREEN if worked / total >= .75 else ORANGE)
+        why = say(WHY_WORDS.get(why, why))
+        return t('Worked %d of %d%s') % (worked, total, ' \u00b7 ' + why if why else ''), ORANGE
+    return t('Worked %d of %d') % (worked, total), (GREEN if worked / total >= .75 else ORANGE)
 
 
 def chips(item, reported=''):
@@ -100,11 +101,11 @@ def check_line(result):
     """(line, dot colour) for a source the checker measured (sports_source_check), or None when it said nothing usable."""
     state = (result or {}).get('state')
     if state == 'working':
-        return 'Working \u00b7 %.1f\u00d7 real time' % max(1.0, float(result.get('ratio') or 1.0)) if result.get('ratio') and result.get('ratio') != 1.0 else 'Working', GREEN
+        return t('Working \u00b7 %.1f\u00d7 real time') % max(1.0, float(result.get('ratio') or 1.0)) if result.get('ratio') and result.get('ratio') != 1.0 else t('Working'), GREEN
     if state == 'slow':
-        return 'Slow \u00b7 just under real time', ORANGE
+        return t('Slow \u00b7 just under real time'), ORANGE
     if state == 'dead':
-        return 'Not working \u00b7 %s' % (str(result.get('why') or 'no video').strip() or 'no video'), RED
+        return t('Not working \u00b7 %s') % say(str(result.get('why') or 'no video').strip() or 'no video'), RED
     return None
 
 
@@ -114,22 +115,22 @@ def sheet_rows(result, now=None):
     now = time.time() if now is None else now
     state = (result or {}).get('state')
     if not result or state in (None, 'untested'):
-        return 'Checked when you play it', [('none', label, '\u2013') for label in ('Found a stream', 'Playlist reads', 'Video arrives', 'Bitrate seen')]
+        return t('Checked when you play it'), [('none', label, '\u2013') for label in (t('Found a stream'), t('Playlist reads'), t('Video arrives'), t('Bitrate seen'))]
     age = max(0, int(now - float(result.get('at') or now)))
-    when = 'Checked %s' % ('just now' if age < 5 else '%d seconds ago' % age if age < 90 else ago_text(age))
+    when = t('Checked %s') % (t('just now') if age < 5 else t('%d seconds ago') % age if age < 90 else ago_text(age))
     why = str(result.get('why') or 'no video').strip()
     height, fps, kbps, ratio = int(result.get('height') or 0), int(result.get('fps') or 0), float(result.get('kbps') or 0), float(result.get('ratio') or 0)
     if state == 'dead' and why == 'could not open':
-        return when, [('bad', 'Found a stream', 'could not open'), ('none', 'Playlist reads', '\u2013'), ('none', 'Video arrives', '\u2013'), ('none', 'Bitrate seen', '\u2013')]
-    found = ('ok', 'Found a stream', '')
-    playlist = ('ok', 'Playlist reads', ' \u00b7 '.join(x for x in ('%dp' % height if height else '', '%d fps' % fps if fps else '') if x)) if height or fps else ('bad' if state == 'dead' else 'none', 'Playlist reads', '\u2013')
+        return when, [('bad', t('Found a stream'), t('could not open')), ('none', t('Playlist reads'), '\u2013'), ('none', t('Video arrives'), '\u2013'), ('none', t('Bitrate seen'), '\u2013')]
+    found = ('ok', t('Found a stream'), '')
+    playlist = ('ok', t('Playlist reads'), ' \u00b7 '.join(x for x in ('%dp' % height if height else '', '%d fps' % fps if fps else '') if x)) if height or fps else ('bad' if state == 'dead' else 'none', t('Playlist reads'), '\u2013')
     if state == 'working':
-        arrives = ('ok', 'Video arrives', '%.1f\u00d7 real time' % ratio if ratio else 'yes')
+        arrives = ('ok', t('Video arrives'), t('%.1f\u00d7 real time') % ratio if ratio else t('yes'))
     elif state == 'slow':
-        arrives = ('warn', 'Video arrives', 'slower than real time')
+        arrives = ('warn', t('Video arrives'), t('slower than real time'))
     else:
-        arrives = ('bad', 'Video arrives', why)
-    rate = ('ok', 'Bitrate seen', '%.1f Mbps' % (kbps / 1000)) if kbps else ('none', 'Bitrate seen', '\u2013')
+        arrives = ('bad', t('Video arrives'), say(why))
+    rate = ('ok', t('Bitrate seen'), '%.1f Mbps' % (kbps / 1000)) if kbps else ('none', t('Bitrate seen'), '\u2013')
     return when, [found, playlist, arrives, rate]
 
 
@@ -145,14 +146,14 @@ def sheet_history(item, now=None):
     tone = 'ok' if share >= .75 else 'warn' if share >= .4 else 'bad'
     last_ok, last_fail = float(item.get('ok_at') or 0), float(item.get('fail_at') or 0)
     if last_fail > last_ok:
-        why = WHY_WORDS.get(str(item.get('why') or '').strip(), str(item.get('why') or '').strip())
-        last = ('bad', 'Last play', ('failed \u00b7 ' + why) if why else 'failed')
+        why = say(WHY_WORDS.get(str(item.get('why') or '').strip(), str(item.get('why') or '').strip()))
+        last = ('bad', t('Last play'), (t('failed \u00b7 ') + why) if why else t('failed'))
     else:
-        last = ('ok', 'Last play', 'worked \u00b7 ' + ago_text(now - last_ok) if last_ok else 'worked')
+        last = ('ok', t('Last play'), t('worked \u00b7 ') + ago_text(now - last_ok) if last_ok else t('worked'))
     picture = ' \u00b7 '.join(x for x in ('%dp' % int(item['height']) if item.get('height') else '', '%d fps' % int(item['fps']) if item.get('fps') else '') if x)
-    return 'From past plays', [(tone, 'Worked', '%d of %d plays' % (worked, worked + failed)), last,
-                               ('ok' if picture else 'none', 'Picture', picture or '\u2013'),
-                               ('ok' if item.get('kbps') else 'none', 'Bitrate seen', '%.1f Mbps' % (float(item['kbps']) / 1000) if item.get('kbps') else '\u2013')]
+    return t('From past plays'), [(tone, t('Worked'), t('%d of %d plays') % (worked, worked + failed)), last,
+                               ('ok' if picture else 'none', t('Picture'), picture or '\u2013'),
+                               ('ok' if item.get('kbps') else 'none', t('Bitrate seen'), '%.1f Mbps' % (float(item['kbps']) / 1000) if item.get('kbps') else '\u2013')]
 
 
 def check_chips(result, fallback):

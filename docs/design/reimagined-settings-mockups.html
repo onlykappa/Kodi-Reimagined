@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reimagined settings: mockups</title>
+<style>
+  :root { --bg:#0b0b0c; --card:#1c1c1e; --line:#2c2c2e; --text:#fff; --grey:#8e8e93; --blue:#0a84ff; --green:#30d158; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0e0e10; color:var(--text); font:15px/1.45 -apple-system, "Segoe UI", Inter, sans-serif; padding:32px 40px 60px; }
+  .tag { display:inline-block; background:#ffd60a; color:#000; font-weight:700; font-size:12px; padding:3px 8px; border-radius:6px; }
+  h1 { font-size:30px; margin:10px 0 6px; }
+  h2 { font-size:21px; margin:0 0 6px; }
+  .kicker { color:var(--blue); font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin-top:44px; border-top:1px solid #222; padding-top:22px; }
+  p.lead { color:#c7c7cc; max-width:980px; margin:4px 0 18px; }
+  .row { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; }
+  .cap { font-weight:700; font-size:13px; margin:0 0 8px; }
+  .note { color:var(--grey); font-size:12.5px; max-width:640px; margin-top:8px; }
+
+  /* Windows canvas */
+  .win { width:960px; background:var(--bg); border:1px solid #2a2a2c; border-radius:14px; padding:26px 30px; }
+  .win .title { font-size:30px; font-weight:800; display:flex; align-items:center; gap:14px; margin-bottom:18px; }
+  .win .title .back { color:var(--blue); font-size:26px; }
+  .cols { display:grid; grid-template-columns: 1fr 1fr; gap:22px; }
+  .search { background:var(--card); border-radius:14px; padding:12px 16px; color:var(--grey); margin-bottom:14px; }
+  .group { background:var(--card); border-radius:16px; overflow:hidden; margin-bottom:14px; }
+  .ghead { color:var(--grey); font-size:11.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; margin:16px 4px 7px; }
+  .item { display:flex; align-items:center; gap:13px; padding:11px 14px; border-top:1px solid var(--line); }
+  .item:first-child { border-top:none; }
+  .item.focus { outline:2px solid var(--blue); outline-offset:-2px; border-radius:16px; }
+  .ico { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; font-size:16px; flex:none; color:#fff; }
+  .big .ico { width:54px; height:54px; border-radius:50%; font-size:22px; }
+  .t { flex:1; min-width:0; }
+  .t b { display:block; font-size:15.5px; }
+  .t span { color:var(--grey); font-size:12.5px; }
+  .big .t b { font-size:20px; }
+  .val { color:var(--grey); font-size:12.5px; white-space:nowrap; }
+  .val.ok { color:var(--green); }
+  .chev { color:#48484a; font-size:16px; }
+  .new { background:#0a84ff22; color:#64b5ff; font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:5px; margin-left:6px; vertical-align:2px; }
+  .hero { background:linear-gradient(135deg,#1f2a44,#1c1c1e 60%); }
+
+  /* iPhone canvas */
+  .phone { width:300px; height:640px; background:#000; border:9px solid #2a2a2c; border-radius:44px; padding:40px 14px 14px; overflow:hidden; }
+  .phone .ptitle { font-size:27px; font-weight:800; margin:6px 4px 10px; }
+  .phone .pnav { text-align:center; font-weight:700; font-size:16px; margin:4px 0 12px; position:relative; }
+  .phone .pnav .back { position:absolute; left:4px; color:var(--blue); }
+  .phone .item { padding:9px 11px; gap:10px; }
+  .phone .ico { width:28px; height:28px; border-radius:8px; font-size:13px; }
+  .phone .t b { font-size:14px; }
+  .phone .t span { font-size:11.5px; }
+  .phone .ghead { font-size:10.5px; margin:12px 4px 6px; }
+
+  .c-blue{background:#0a84ff}.c-green{background:#30d158}.c-teal{background:#40c8e0}.c-purple{background:#bf5af2}
+  .c-orange{background:#ff9f0a}.c-red{background:#ff375f}.c-silver{background:#636366}.c-pink{background:#ff2d55}.c-indigo{background:#5e5ce6}
+
+  table { border-collapse:collapse; margin-top:10px; font-size:13.5px; max-width:1000px; }
+  td,th { border:1px solid #2c2c2e; padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:#1c1c1e; }
+  .qs li { margin:4px 0; color:#d1d1d6; }
+</style>
+</head>
+<body>
+
+<span class="tag">MOCKUP, not Kodi</span>
+<h1>Reimagined settings: our own settings in one place</h1>
+<p class="lead">Owner idea, 2026-12-22: "instead of the tools and more I'd rather have our custom bank of settings in its own section." Today the app's own settings (Streaming, Library status, Providers, AI Upscale, Google Drive and more) are mixed in with Kodi's stock pages and hidden under <b>Tools and help</b>. Here they get one home, <b>Reimagined</b>, and Kodi's own pages sit together under <b>Kodi</b>. Two options are drawn; Windows and iPhone side by side. <p class="approval" style="margin:10px 0;padding:10px 14px;border-radius:10px;background:#12301d;color:#d7f5e0;font:14px system-ui">Approval record: Option A approved by the owner (Sir) on 2026-12-22 ("approved I love A"); Screen 3 (Debrid service row and quick switch) approved the same day ("approved"). Built in Version 1.1.</p><b>Status: Option A approved by the owner 2026-12-22 ("approved, I love A"), with a Debrid service row and quick switch added (Screen 3), approved the same day; NEW badge only on the Reimagined settings card. Timing to be set.</b></p>
+
+<!-- ===================== OPTION A ===================== -->
+<div class="kicker">Option A · approved 2026-12-22</div>
+<h2>A "Reimagined settings" card replaces Tools and help</h2>
+<p class="lead">Settings home keeps its shape. The left column has <b>Accounts</b>, <b>Finish setting up</b> and a new <b>Reimagined settings</b> card where <b>Tools and help</b> was. The right column becomes Kodi's own pages only. The card opens one page with all our settings, grouped.</p>
+
+<div class="row">
+  <div>
+    <div class="cap">Settings home (Windows)</div>
+    <div class="win">
+      <div class="title"><span class="back">‹</span>Settings</div>
+      <div class="cols">
+        <div>
+          <div class="search">⌕&nbsp; Search</div>
+          <div class="group big"><div class="item"><div class="ico c-indigo">👤</div><div class="t"><b>Accounts</b><span>Debrid services &amp; more</span></div><div class="chev">›</div></div></div>
+          <div class="group">
+            <div class="item"><div class="t"><b>Finish setting up</b></div><div class="val">2 left</div></div>
+            <div class="item"><div class="ico c-blue">⌂</div><div class="t"><b>Home network</b><span>Lets the app confirm your VPN</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-red">✓</div><div class="t"><b>Trakt</b><span>History and picks</span></div><div class="chev">›</div></div>
+          </div>
+          <div class="group hero"><div class="item focus"><div class="ico c-blue" style="width:44px;height:44px;border-radius:12px;font-size:20px">✦</div><div class="t"><b style="font-size:18px">Reimagined settings<span class="new">NEW</span></b><span>Real-Debrid in use · streaming, storage &amp; more</span></div><div class="chev">›</div></div></div>
+        </div>
+        <div>
+          <div class="ghead">Kodi</div>
+          <div class="group">
+            <div class="item"><div class="ico c-blue">👤</div><div class="t"><b>Profiles</b><span>Master profile, login screen</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-purple">🖌</div><div class="t"><b>Skin</b><span>Menus, looks and details</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-blue">☰</div><div class="t"><b>Customisation</b><span>Tabs, controls, badges, views</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-blue">◐</div><div class="t"><b>Interface</b><span>Language, regional, screensaver</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-green">▶</div><div class="t"><b>Player</b><span>Playback, subtitles</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-orange">▣</div><div class="t"><b>Media</b><span>Library and metadata</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-silver">⚙</div><div class="t"><b>System</b><span>Display, audio, internet</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-teal">⌘</div><div class="t"><b>Services</b><span>Control, UPnP, weather</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-orange">⧉</div><div class="t"><b>Add-ons</b><span>Install, update, manage</span></div><div class="chev">›</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="note">Streaming, Providers, Library status and AI Upscale leave the right column and move into Reimagined settings. Tools and help is gone from Home; its rows move as listed in the table below.</p>
+  </div>
+
+  <div>
+    <div class="cap">Reimagined settings (Windows)</div>
+    <div class="win">
+      <div class="title"><span class="back">‹</span>Reimagined settings</div>
+      <div class="cols">
+        <div>
+          <div class="ghead">Watching</div>
+          <div class="group">
+            <div class="item focus"><div class="ico c-blue">⚡</div><div class="t"><b>Debrid service</b><span>Which service streams and downloads</span></div><div class="val ok">● Real-Debrid in use</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-teal">▶</div><div class="t"><b>Streaming</b><span>Quality, seasons, next episode</span></div><div class="val">Best fit</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-teal">📡</div><div class="t"><b>Providers</b><span>Where sources come from</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-purple">✦</div><div class="t"><b>AI Upscale</b><span>Sharper new downloads</span></div><div class="val">Off</div><div class="chev">›</div></div>
+          </div>
+          <div class="ghead">Library &amp; storage</div>
+          <div class="group">
+            <div class="item"><div class="ico c-purple">≋</div><div class="t"><b>Library status</b><span>What is ready, waiting or paused</span></div><div class="val ok">130 ready</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-blue">↓</div><div class="t"><b>Where downloads go</b><span>This PC, Google Drive or Premiumize</span></div><div class="val">Google Drive</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-green">☁</div><div class="t"><b>Google Drive</b><span>Kodi Downloads folder</span></div><div class="val ok">1 account</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-pink">★</div><div class="t"><b>Premiumize cloud</b><span>My Files in Library</span></div><div class="val ok">12.4 GB of 1 TB</div><div class="chev">›</div></div>
+          </div>
+        </div>
+        <div>
+          <div class="ghead">App</div>
+          <div class="group">
+            <div class="item"><div class="ico c-orange">★</div><div class="t"><b>Favourites</b><span>Your lists and imports</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-red">🔔</div><div class="t"><b>Notifications</b><span>Episodes, games and downloads</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-green">⟳</div><div class="t"><b>Check for updates</b><span>Updates the app in place</span></div><div class="val">Version 1.1</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-silver">ⓘ</div><div class="t"><b>How it works</b><span>A short walk through the app</span></div><div class="chev">›</div></div>
+          </div>
+          <div class="ghead">Help</div>
+          <div class="group">
+            <div class="item"><div class="ico c-blue">⇪</div><div class="t"><b>Export diagnostic log</b><span>A log to share, no accounts in it</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-teal">▤</div><div class="t"><b>File manager</b><span>Folders and sources</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-silver">≡</div><div class="t"><b>Event log</b><span>What Kodi noted</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-silver">ⓘ</div><div class="t"><b>Information</b><span>Version, storage, hardware</span></div><div class="chev">›</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="note">Values on the right are live (quality in use, ready count, download place, cloud space). The PC-only build-test row "AirPlay test" is not shown to users.</p>
+  </div>
+</div>
+
+<div class="row" style="margin-top:26px">
+  <div>
+    <div class="cap">Settings home (iPhone)</div>
+    <div class="phone">
+      <div class="ptitle">Settings</div>
+      <div class="search" style="padding:8px 12px;font-size:13px">⌕&nbsp; Search</div>
+      <div class="group"><div class="item"><div class="ico c-indigo" style="border-radius:50%">👤</div><div class="t"><b>Accounts</b><span>Debrid services &amp; more</span></div><div class="chev">›</div></div></div>
+      <div class="group hero"><div class="item focus"><div class="ico c-blue">✦</div><div class="t"><b>Reimagined settings</b><span>Streaming, library, storage &amp; more</span></div><div class="chev">›</div></div></div>
+      <div class="ghead">Kodi</div>
+      <div class="group">
+        <div class="item"><div class="ico c-purple">🖌</div><div class="t"><b>Skin</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-blue">◐</div><div class="t"><b>Interface</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-blue">☰</div><div class="t"><b>Customisation</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-green">▶</div><div class="t"><b>Player</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-orange">▣</div><div class="t"><b>Media</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-silver">⚙</div><div class="t"><b>System</b></div><div class="chev">›</div></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="cap">Reimagined settings (iPhone)</div>
+    <div class="phone">
+      <div class="pnav"><span class="back">‹</span>Reimagined settings</div>
+      <div class="ghead">Watching</div>
+      <div class="group">
+        <div class="item focus"><div class="ico c-blue">⚡</div><div class="t"><b>Debrid service</b></div><div class="val ok">Real-Debrid</div></div>
+        <div class="item"><div class="ico c-teal">▶</div><div class="t"><b>Streaming</b></div><div class="val">Best fit</div></div>
+        <div class="item"><div class="ico c-teal">📡</div><div class="t"><b>Providers</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-purple">✦</div><div class="t"><b>AI Upscale</b></div><div class="val">Off</div></div>
+      </div>
+      <div class="ghead">Library &amp; storage</div>
+      <div class="group">
+        <div class="item"><div class="ico c-purple">≋</div><div class="t"><b>Library status</b></div><div class="val ok">130 ready</div></div>
+        <div class="item"><div class="ico c-blue">↓</div><div class="t"><b>Where downloads go</b></div><div class="val">Drive</div></div>
+        <div class="item"><div class="ico c-green">☁</div><div class="t"><b>Google Drive</b></div><div class="val ok">1</div></div>
+        <div class="item"><div class="ico c-pink">★</div><div class="t"><b>Premiumize cloud</b></div><div class="val ok">12 GB</div></div>
+      </div>
+      <div class="ghead">App</div>
+      <div class="group">
+        <div class="item"><div class="ico c-orange">★</div><div class="t"><b>Favourites</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-red">🔔</div><div class="t"><b>Notifications</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-green">⟳</div><div class="t"><b>Check for updates</b></div><div class="chev">›</div></div>
+      </div>
+      <div class="ghead">Help</div>
+      <div class="group">
+        <div class="item"><div class="ico c-blue">⇪</div><div class="t"><b>Export diagnostic log</b></div><div class="chev">›</div></div>
+        <div class="item"><div class="ico c-red">⛑</div><div class="t"><b>iPhone navigation / recovery</b></div><div class="chev">›</div></div>
+      </div>
+    </div>
+    <p class="note">On the phone, recovery stays under Help; there is no This PC download place.</p>
+  </div>
+</div>
+
+
+<!-- ===================== SCREEN 3 ===================== -->
+<div class="kicker">Screen 3 · added 2026-12-22</div>
+<h2>Debrid service in use, and a quick way to change it</h2>
+<p class="lead">The first row of Reimagined settings names the debrid service that streams and downloads (green dot). Pressing it opens a small <b>quick switch</b>: every signed-in service with one tap to make it the one in use (the others turn off, DEC-103), services not signed in greyed with <b>Sign in</b>, and <b>Manage in Accounts</b> for sign-out and details. The Home card's grey line also names the service, so it is visible without opening anything.</p>
+<div class="row">
+  <div>
+    <div class="cap">Quick switch (Windows)</div>
+    <div class="win" style="position:relative;height:620px">
+      <div class="title" style="opacity:.25"><span class="back">‹</span>Reimagined settings</div>
+      <div style="position:absolute;left:50%;top:70px;transform:translateX(-50%);width:560px;background:#242426;border-radius:22px;padding:22px 22px 16px;box-shadow:0 20px 60px #000c">
+        <div style="font-size:21px;font-weight:800">Debrid service</div>
+        <div style="color:var(--grey);font-size:13px;margin:2px 0 14px">One service streams and downloads at a time.</div>
+        <div class="group" style="background:#1c1c1e">
+          <div class="item focus"><div class="ico c-green">R</div><div class="t"><b>Real-Debrid</b><span>Premium until 6 Jan 2027</span></div><div class="val ok">In use</div><div style="width:22px;height:22px;border-radius:50%;background:var(--blue);border:5px solid #fff3"></div></div>
+          <div class="item"><div class="ico c-orange">A</div><div class="t"><b>AllDebrid</b><span>Premium until 29 Dec 2026</span></div><div class="val">Use this</div><div style="width:22px;height:22px;border-radius:50%;border:2px solid #636366"></div></div>
+          <div class="item"><div class="ico c-pink">★</div><div class="t"><b>Premiumize</b><span>Premium until 22 Jan 2027</span></div><div class="val">Use this</div><div style="width:22px;height:22px;border-radius:50%;border:2px solid #636366"></div></div>
+          <div class="item" style="opacity:.5"><div class="ico c-indigo">T</div><div class="t"><b>TorBox</b><span>Not signed in</span></div><div class="val" style="color:var(--blue);opacity:1">Sign in</div></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+          <span style="color:var(--blue);font-size:14px">Manage in Accounts ›</span>
+          <span style="background:#fff;color:#000;font-weight:700;border-radius:20px;padding:8px 26px">Done</span>
+        </div>
+      </div>
+    </div>
+    <p class="note">Picking a row switches straight away and shows a toast "Real-Debrid is now in use". No confirm step: it is one tap back.</p>
+  </div>
+  <div>
+    <div class="cap">Quick switch (iPhone)</div>
+    <div class="phone" style="position:relative">
+      <div class="pnav" style="opacity:.25"><span class="back">‹</span>Reimagined settings</div>
+      <div style="position:absolute;left:0;right:0;bottom:0;background:#1c1c1e;border-radius:22px 22px 0 0;padding:14px 12px 22px">
+        <div style="width:40px;height:5px;background:#48484a;border-radius:3px;margin:0 auto 12px"></div>
+        <div style="font-size:17px;font-weight:800;text-align:center">Debrid service</div>
+        <div style="color:var(--grey);font-size:11.5px;text-align:center;margin:2px 0 10px">One service at a time</div>
+        <div class="group" style="background:#2c2c2e">
+          <div class="item"><div class="ico c-green">R</div><div class="t"><b>Real-Debrid</b><span>In use</span></div><div style="color:var(--blue);font-size:18px">✓</div></div>
+          <div class="item"><div class="ico c-orange">A</div><div class="t"><b>AllDebrid</b><span>Signed in</span></div></div>
+          <div class="item"><div class="ico c-pink">★</div><div class="t"><b>Premiumize</b><span>Signed in</span></div></div>
+          <div class="item" style="opacity:.5"><div class="ico c-indigo">T</div><div class="t"><b>TorBox</b><span>Not signed in</span></div><div class="val" style="color:var(--blue)">Sign in</div></div>
+        </div>
+        <div style="color:var(--blue);font-size:13px;text-align:center;margin-top:10px">Manage in Accounts</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== OPTION B ===================== -->
+<div class="kicker">Option B</div>
+<h2>Two headed groups on Settings home: Reimagined and Kodi</h2>
+<p class="lead">No extra page: the right column of Settings home is split into <b>Reimagined</b> (our settings, first) and <b>Kodi</b> (stock pages, below). One click fewer to reach Streaming, but a longer Home. Tools and help still goes; its rows move the same way as Option A.</p>
+<div class="row">
+  <div>
+    <div class="cap">Settings home (Windows)</div>
+    <div class="win">
+      <div class="title"><span class="back">‹</span>Settings</div>
+      <div class="cols">
+        <div>
+          <div class="search">⌕&nbsp; Search</div>
+          <div class="group big"><div class="item"><div class="ico c-indigo">👤</div><div class="t"><b>Accounts</b><span>Debrid services &amp; more</span></div><div class="chev">›</div></div></div>
+          <div class="group">
+            <div class="item"><div class="t"><b>Finish setting up</b></div><div class="val">2 left</div></div>
+            <div class="item"><div class="ico c-blue">⌂</div><div class="t"><b>Home network</b><span>Lets the app confirm your VPN</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-red">✓</div><div class="t"><b>Trakt</b><span>History and picks</span></div><div class="chev">›</div></div>
+          </div>
+          <div class="ghead">Kodi</div>
+          <div class="group">
+            <div class="item"><div class="ico c-blue">👤</div><div class="t"><b>Profiles</b></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-purple">🖌</div><div class="t"><b>Skin</b></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-blue">☰</div><div class="t"><b>Customisation</b></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-blue">◐</div><div class="t"><b>Interface</b></div><div class="chev">›</div></div><div class="item"><div class="ico c-green">▶</div><div class="t"><b>Player</b></div><div class="chev">›</div></div><div class="item"><div class="ico c-orange">▣</div><div class="t"><b>Media</b></div><div class="chev">›</div></div><div class="item"><div class="ico c-silver">⚙</div><div class="t"><b>System</b></div><div class="chev">›</div></div><div class="item"><div class="ico c-orange">⧉</div><div class="t"><b>Add-ons</b></div><div class="chev">›</div></div>
+          </div>
+        </div>
+        <div>
+          <div class="ghead">Reimagined</div>
+          <div class="group">
+            <div class="item focus"><div class="ico c-teal">▶</div><div class="t"><b>Streaming</b><span>Quality, seasons, next episode</span></div><div class="val">Best fit</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-teal">📡</div><div class="t"><b>Providers</b><span>Where sources come from</span></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-purple">≋</div><div class="t"><b>Library status</b><span>Ready, waiting or paused</span></div><div class="val ok">130 ready</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-blue">↓</div><div class="t"><b>Where downloads go</b><span>This PC, Drive or Premiumize</span></div><div class="val">Google Drive</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-green">☁</div><div class="t"><b>Storage</b><span>Google Drive and Premiumize cloud</span></div><div class="val ok">2 places</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-purple">✦</div><div class="t"><b>AI Upscale</b><span>Sharper new downloads</span></div><div class="val">Off</div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-orange">★</div><div class="t"><b>Favourites</b></div><div class="chev">›</div></div><div class="item"><div class="ico c-red">🔔</div><div class="t"><b>Notifications</b></div><div class="chev">›</div></div><div class="item"><div class="ico c-green">⟳</div><div class="t"><b>Check for updates</b></div><div class="chev">›</div></div>
+            <div class="item"><div class="ico c-silver">⇪</div><div class="t"><b>Help and logs</b><span>How it works, diagnostic log, info</span></div><div class="chev">›</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="note">Services sits under System in this option to keep Home short.</p>
+  </div>
+</div>
+
+<!-- ===================== MOVES ===================== -->
+<div class="kicker">Where everything goes</div>
+<h2>Nothing is lost: every row today and its new place (Option A)</h2>
+<table>
+  <tr><th>Row today</th><th>Where it is today (Windows)</th><th>New place</th></tr>
+  <tr><td>Debrid service in use (new)</td><td>Accounts › Debrid services only</td><td>Reimagined settings › Watching (first row) with quick switch; full page stays in Accounts</td></tr>
+  <tr><td>Streaming, Providers, Library status, AI Upscale</td><td>Settings home, right column</td><td>Reimagined settings › Watching / Library &amp; storage</td></tr>
+  <tr><td>Google Drive</td><td>Tools and help</td><td>Reimagined settings › Library &amp; storage (also still in Accounts)</td></tr>
+  <tr><td>Where downloads go, Premiumize cloud</td><td>New in Version 1.1</td><td>Reimagined settings › Library &amp; storage (also reachable from Accounts)</td></tr>
+  <tr><td>Favourites, Notifications, Check for updates, How it works</td><td>Tools and help</td><td>Reimagined settings › App</td></tr>
+  <tr><td>Export diagnostic log, File manager, Event log, Information</td><td>Tools and help</td><td>Reimagined settings › Help</td></tr>
+  <tr><td>Add-ons</td><td>Tools and help</td><td>Settings home › Kodi (next to the other Kodi pages; the Add-ons rework in 1.1 lands here)</td></tr>
+  <tr><td>Profiles, Skin, Customisation, Interface, Player, Media, System, Services</td><td>Settings home, right column</td><td>Settings home › Kodi (unchanged)</td></tr>
+  <tr><td>AirPlay test (build test only)</td><td>Tools and help</td><td>Hidden from users</td></tr>
+</table>
+
+<div class="kicker">Open questions for the owner</div>
+<ul class="qs">
+  <li>Option A (own page behind one card) or Option B (two groups on Settings home)?</li>
+  <li>Name: "Reimagined settings", "Reimagined" or "Kodi Reimagined"?</li>
+  <li>Should Add-ons sit with Kodi's pages, or in Reimagined (since the 1.1 Add-ons section is ours)?</li>
+  <li>Search keeps finding every row in its new place; OK to show the section name in results (e.g. "Streaming · Reimagined")?</li>
+  <li>Timing: this is planned after Version 1.1 (or in 1.1 if you want it with the Add-ons rework).</li>
+</ul>
+
+</body>
+</html>

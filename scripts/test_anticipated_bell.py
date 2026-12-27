@@ -1,5 +1,6 @@
 """The anticipated-episodes bell (mockup board G): only for shows with an episode to come, two switches per show, alerts that
 never download, and the skin pieces (bell textures, show-page button, Library > Favourites)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import datetime
 import sys
 import tempfile

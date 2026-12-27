@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 import section_rows as sr
 import settings_catalog as cat
 import settings_category as sc
+from reimagined_words import t
 
 BACK = (9, 10, 92, 110)
 ROW_BASE = 9600
@@ -42,8 +43,8 @@ def run(section):
             import choice_sheet
             current = sc.level_of(profile)
             names = list(cat.LEVELS)
-            spec = {'heading': 'Settings level', 'check': True, 'foot': cat.LEVEL_NOTE[current],
-                    'rows': [{'label': cat.LEVEL_NAMES[lv], 'detail': cat.LEVEL_HELP[lv], 'current': lv == current} for lv in names]}
+            spec = {'heading': t('Settings level'), 'check': True, 'foot': t(cat.LEVEL_NOTE[current]),
+                    'rows': [{'label': t(cat.LEVEL_NAMES[lv]), 'detail': t(cat.LEVEL_HELP[lv]), 'current': lv == current} for lv in names]}
             pick = choice_sheet.choose(spec, xbmcgui=xbmcgui)
             if 0 <= pick < len(names) and names[pick] != current:
                 sc.save_level(profile, names[pick])

@@ -12,6 +12,7 @@ Page: hero (icon, name, author and type, status), one white primary capsule (Upd
 Settings beside it, rows for the switches, versions and dependencies, About, the description and what is new (full
 text; the whole page scrolls, nothing is cut off) and a red Uninstall at the end.
 """
+from reimagined_words import t
 RADIUS_CARD = 26          # RADIUS: cards and posters (policy 4.4)
 ROW = 140
 GAP = 14
@@ -102,11 +103,11 @@ def page_body(p):
     w = p.WIDTH - 2 * p.SIDE
     M = p.MEDIA
     status = lambda cond, text, color: p.label(0, 0, p.WIDTH, 60, text, 'p_foot_b', color, 'center', '<visible>%s</visible>' % cond)
-    st = (status('%s + ![%s]' % (NOT_INSTALLING, INSTALLED), 'Not installed · v%s' % VERSION, p.GREY) +
-          status('%s + %s + %s' % (NOT_INSTALLING, INSTALLED, UPDATE), 'Update available · v%s' % VERSION, p.ACCENT) +
-          status('%s + %s + ![%s] + %s' % (NOT_INSTALLING, INSTALLED, UPDATE, ENABLED), 'Enabled · v%s' % VERSION, p.GREY) +
-          status('%s + %s + ![%s] + ![%s]' % (NOT_INSTALLING, INSTALLED, UPDATE, ENABLED), 'Disabled · v%s' % VERSION, p.GREY) +
-          status(INSTALLING, 'Installing · v%s' % VERSION, p.ACCENT))
+    st = (status('%s + ![%s]' % (NOT_INSTALLING, INSTALLED), t('Not installed · v%s') % VERSION, p.GREY) +
+          status('%s + %s + %s' % (NOT_INSTALLING, INSTALLED, UPDATE), t('Update available · v%s') % VERSION, p.ACCENT) +
+          status('%s + %s + ![%s] + %s' % (NOT_INSTALLING, INSTALLED, UPDATE, ENABLED), t('Enabled · v%s') % VERSION, p.GREY) +
+          status('%s + %s + ![%s] + ![%s]' % (NOT_INSTALLING, INSTALLED, UPDATE, ENABLED), t('Disabled · v%s') % VERSION, p.GREY) +
+          status(INSTALLING, t('Installing · v%s') % VERSION, p.ACCENT))
     tile = 256
     hero = ('<control type="group"><width>%d</width><height>640</height>' % p.WIDTH +
             p.surface((p.WIDTH - tile) // 2, 0, tile, tile, 'tile100.png', 'FF0F0F10', 56) +
@@ -128,17 +129,17 @@ def page_body(p):
     actions = ('<control type="group"><width>%d</width><height>%d</height>' % (p.WIDTH, cap_h + 40) +
                '<control type="group"><left>%d</left><top>20</top>' % p.SIDE +
                # Update: wide when alone, half with Settings.
-               primary(9108, 'Update', 'SendClick(8)', '%s + %s + !Control.IsEnabled(9)' % (NOT_INSTALLING, UPDATE), 0, w, 'primary') +
-               primary(9118, 'Update', 'SendClick(8)', '%s + %s + Control.IsEnabled(9)' % (NOT_INSTALLING, UPDATE), 0, half, 'primary') +
+               primary(9108, t('Update'), 'SendClick(8)', '%s + %s + !Control.IsEnabled(9)' % (NOT_INSTALLING, UPDATE), 0, w, 'primary') +
+               primary(9118, t('Update'), 'SendClick(8)', '%s + %s + Control.IsEnabled(9)' % (NOT_INSTALLING, UPDATE), 0, half, 'primary') +
                primary(9112, '$INFO[Control.GetLabel(12)]', 'SendClick(12)', '%s + !Control.IsEnabled(9)' % open_cond, 0, w, 'primary') +
                primary(9122, '$INFO[Control.GetLabel(12)]', 'SendClick(12)', '%s + Control.IsEnabled(9)' % open_cond, 0, half, 'primary') +
                primary(9106, '$INFO[Control.GetLabel(6)]', 'SendClick(6)', install_cond, 0, w, 'primary') +
-               primary(9109, 'Settings', 'SendClick(9)', settings_here, half + 20, half, 'glass') +
+               primary(9109, t('Settings'), 'SendClick(9)', settings_here, half + 20, half, 'glass') +
                # While this add-on installs: a grey capsule that says so and cannot be pressed twice.
                ('<control type="group"><left>0</left><top>0</top><width>%d</width><height>%d</height><visible>%s</visible>' % (w, cap_h, INSTALLING) +
                 p.image(0, 0, w, cap_h, p.MEDIA + 'pill_128.png', 'FF2C2C2E', '', border='64') +
-                p.label(0, 0, w, cap_h, 'Installing', 'p_btn', p.GREY, 'center') + '</control>') +
-               primary(9119, 'Settings', 'SendClick(9)', '%s + Control.IsEnabled(9) + ![%s] + ![Control.IsEnabled(12)] + ![%s]' % (NOT_INSTALLING, UPDATE, install_cond), 0, w, 'primary') +
+                p.label(0, 0, w, cap_h, t('Installing'), 'p_btn', p.GREY, 'center') + '</control>') +
+               primary(9119, t('Settings'), 'SendClick(9)', '%s + Control.IsEnabled(9) + ![%s] + ![Control.IsEnabled(12)] + ![%s]' % (NOT_INSTALLING, UPDATE, install_cond), 0, w, 'primary') +
                '</control></control>')
     # Stages and one thin bar while this add-on installs (Kodi's hidden install box, install_progress.py).
     stage = HOME % 'Addon.Install.Stage'
@@ -169,7 +170,7 @@ def page_body(p):
                     stages + bar +
                     p.label(sx, bar_y + 14, w - 2 * PAD, 56, '$INFO[%s]%%' % pct, 'p_foot', p.GREY, 'left') + '</control></control>')
     rows = install_card
-    rows += card_row(p, 9107, 'Enabled', 'switch', 'Control.IsEnabled(7)', 'SendClick(7)', switch=ENABLED)
+    rows += card_row(p, 9107, t('Enabled'), 'switch', 'Control.IsEnabled(7)', 'SendClick(7)', switch=ENABLED)
     rows += ('<control type="group"><width>%d</width><height>%d</height><visible>Control.IsEnabled(13)</visible>' % (p.WIDTH, ROW + GAP) +
              '<control type="group"><left>%d</left>' % p.SIDE + p.surface(0, 0, w, ROW, 'round_s.png', p.SURFACE, RADIUS_CARD) +
              '<control type="radiobutton" id="13"><left>0</left><top>0</top><width>%d</width><height>%d</height>'
@@ -180,24 +181,24 @@ def page_body(p):
              '<textureradioonfocus>%stoggle_on.png</textureradioonfocus><textureradioonnofocus>%stoggle_on.png</textureradioonnofocus>'
              '<textureradioofffocus>%stoggle_off.png</textureradioofffocus><textureradiooffnofocus>%stoggle_off.png</textureradiooffnofocus>'
              '</control></control></control>') % (w, ROW, p.WHITE, p.WHITE, PAD, w - PAD - 130, (ROW - 58) // 2, M, M, M, M, M)
-    rows += card_row(p, 9114, 'Versions', 'chevron', 'Control.IsEnabled(14) + Control.IsVisible(14)', 'SendClick(14)', glyph='code-branch.png', tint=p.ACCENT,
+    rows += card_row(p, 9114, t('Versions'), 'chevron', 'Control.IsEnabled(14) + Control.IsVisible(14)', 'SendClick(14)', glyph='code-branch.png', tint=p.ACCENT,
                      value='$INFO[ListItem.AddonVersion]')
-    rows += card_row(p, 9110, 'Dependencies', 'chevron', 'Control.IsEnabled(10)', 'SendClick(10)', glyph='dependencies.png', tint='FFBF5AF2')
-    rows += card_row(p, 9115, 'Changelog', 'chevron', '!String.IsEmpty(ListItem.AddonNews)', 'RunScript(service.kodi.ios.bootstrap,addon_changelog)',
+    rows += card_row(p, 9110, t('Dependencies'), 'chevron', 'Control.IsEnabled(10)', 'SendClick(10)', glyph='dependencies.png', tint='FFBF5AF2')
+    rows += card_row(p, 9115, t('Changelog'), 'chevron', '!String.IsEmpty(ListItem.AddonNews)', 'RunScript(service.kodi.ios.bootstrap,addon_changelog)',
                      glyph='file-lines.png', tint='FFFF9F0A')
     rows += card_row(p, 9132, '$INFO[Control.GetLabel(12)]', 'chevron', '%s + Control.IsEnabled(12)' % UPDATE, 'SendClick(12)',
                      glyph='play3.png', tint='FF30D158')
-    about = [('Author', '$INFO[ListItem.AddonCreator]'), ('Category', '$INFO[ListItem.AddonType]'), ('Version', VERSION)]
-    about_date = about + [('Updated', '$VAR[Label_AddonInfo_LastUpdated]')]
+    about = [(t('Author'), '$INFO[ListItem.AddonCreator]'), (t('Category'), '$INFO[ListItem.AddonType]'), (t('Version'), VERSION)]
+    about_date = about + [(t('Updated'), '$VAR[Label_AddonInfo_LastUpdated]')]
     about_xml = (spacer(30) + '<control type="group"><width>%d</width><height>80</height>' % p.WIDTH +
-                 p.label(p.SIDE + 20, 0, w - 40, 70, 'About', 'p_h3', p.GREY) + '</control>' +
+                 p.label(p.SIDE + 20, 0, w - 40, 70, t('About'), 'p_h3', p.GREY) + '</control>' +
                  info_card(p, about_date, HAS_DATE) + info_card(p, about, '![%s]' % HAS_DATE.replace(' | ', '] + ![')))
-    uninstall = card_row(p, 9161, 'Uninstall', 'plain', '%s + Control.IsEnabled(6)' % UNINSTALL, 'SendClick(6)', red=True)
+    uninstall = card_row(p, 9161, t('Uninstall'), 'plain', '%s + Control.IsEnabled(6)' % UNINSTALL, 'SendClick(6)', red=True)
     controls = ''.join(carrier(i) for i in (6, 7, 8, 9, 10, 12, 14))
     lst = ('<control type="grouplist" id="9400"><left>0</left><top>0</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation>'
            '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords>' % p.WIDTH +
            spacer(200) + hero + actions + spacer(30) + rows + about_xml +
-           spacer(30) + text_block(p, 'Description', '$INFO[ListItem.AddonDescription]', '!String.IsEmpty(ListItem.AddonDescription)') +
+           spacer(30) + text_block(p, t('Description'), '$INFO[ListItem.AddonDescription]', '!String.IsEmpty(ListItem.AddonDescription)') +
            spacer(20) + uninstall + spacer(260) + '</control>')
     return controls, lst
 

@@ -6,13 +6,14 @@ plays silence, mixed with other apps' sound so your music is not interrupted, fr
 until the work is done or Kodi comes back. With no work it does nothing and iOS suspends Kodi as before. Swiping
 Kodi away in the app switcher still ends everything."""
 import os
+from reimagined_words import t
 
 def reason(downloads,uploads,waiting):
  """Why Kodi must stay awake, or '' when it may sleep. downloads: notices.downloads() cards; uploads:
  notices.uploads() cards; waiting: whether finished videos wait for the next Google Drive upload."""
  running=[d for d in downloads if not d.get('paused')]
  if running:return '%d Elementum download%s'%(len(running),'' if len(running)==1 else 's')
- if uploads:return 'Google Drive upload'
+ if uploads:return t('Google Drive upload')
  if waiting:return 'videos waiting for Google Drive'
  return ''
 
@@ -53,7 +54,7 @@ def watch(keep,why,wait,log=lambda message:None,every=1,status=lambda:0,idle_eve
    if lost_at is None:lost_at=clock()
    if not told and notify and clock()-lost_at>=patience:
     told=True
-    try:notify('Background work paused','iOS took the audio from Kodi (a call or another app), so downloads and uploads wait. They carry on when you open Kodi.')
+    try:notify(t('Background work paused'),'iOS took the audio from Kodi (a call or another app), so downloads and uploads wait. They carry on when you open Kodi.')
     except Exception:pass
   elif lost_at is not None and (observed==2 or not now):
    if observed==2 and now:log('Kodi iOS background: silent audio running again after %d s'%int(clock()-lost_at))

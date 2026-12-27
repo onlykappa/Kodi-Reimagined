@@ -12,6 +12,7 @@ record keeps a `dl_off` flag so the second switch needs no new storage. Pure Pyt
 import json
 import os
 import time
+from reimagined_words import t
 
 FILE = 'stream-providers.json'
 BLOCKED = (401, 403, 429)
@@ -134,9 +135,13 @@ def check(adapter, fetch, now=None, clock=time.monotonic):
     record = {'at': int(now), 'state': 'failed', 'found': 0, 'first': 0.0, 'sample': '', 'reason': '', 'http': 0}
     label, request = sample_for(adapter)
     if request is None:
-        record['reason'] = 'Nothing to try it with.'
+        record['reason'] = t('Nothing to try it with.')
         return record
     record['sample'] = label
+    import torrent_gate
+    if not torrent_gate.may_search():
+        record['reason'] = t('Nothing has been sent.')
+        return record
     began = clock()
     try:
         if adapter.name == '1337x':
@@ -155,7 +160,7 @@ def check(adapter, fetch, now=None, clock=time.monotonic):
         record['first'] = round(clock() - began, 1)
     else:
         record['state'] = 'broken'
-        record['reason'] = 'The site answered, but gave no source with a seeder for the test title.'
+        record['reason'] = t('The site answered, but gave no source with a seeder for the test title.')
     return record
 
 

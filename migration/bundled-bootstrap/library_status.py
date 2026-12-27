@@ -7,7 +7,8 @@ Check now (top right) asks the service to look at Google Drive again; a row open
 service applies on its next pass (prepare_downloads.request)."""
 import os,shutil,sys,threading,time
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib'))
-import page_wait,library_page,library_rows,prepare_downloads,tool_windows,transfer_control,transfer_history
+import page_wait,library_page,library_rows,prepare_downloads,tool_windows,transfer_control,transfer_history,hold_menu
+from reimagined_words import english, say, t
 p_side=54   # portrait.SIDE: the summary card's left edge
 
 BACK=(9,10,92,110)
@@ -16,6 +17,12 @@ LONG=(101,117)   # right click, context menu (a long press on the phone; it can 
 # cannot tell which add-on an Addon call without an id means (build 159: the page never opened).
 ADDON='service.kodi.ios.bootstrap'
 FILTER_BASE=9101
+
+
+def cancel_words(title):
+ """The Cancel download question. PC #122: the Windows dialog cut the long second sentence off, so there it is one short line."""
+ if os.name=='nt':return t('Stop copying %s? What was copied is dropped.')%title
+ return t('Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.')%title
 
 def folder_size(path):
  total=0
@@ -31,20 +38,35 @@ def quality_key(height):
  except (TypeError,ValueError):return ''
  return '4k' if height>=2000 else '1440p' if height>=1400 else '1080p' if height>=1000 else '720p' if height>=700 else '480p' if height>=400 else ''
 
+def _pc_torrents(downloads):
+ """The engine's rows on the PC, where no service writes them into the status model (work_state.current); None elsewhere."""
+ try:
+  import peer_view
+  rows=downloads() if peer_view.windows() else None
+  return rows or None      # nothing on the engine: the model as it is (the PC has no saved engine rows to replace)
+ except Exception:return None
+
+
 def snapshot(profile,downloads,uploads):
  """library_view() for the page right now (never raises: an empty library on any error)."""
  # Choices not yet applied by the service show at once (it applies them before its next video).
  import work_state
  # Build 193: "preparing" and its words come from the status model, as on every other page and the bell.
- model=work_state.current(profile)
+ torrents=_pc_torrents(downloads)
+ model=work_state.current(profile) if torrents is None else work_state.current(profile,torrents=torrents)
  state=work_state.align(prepare_downloads.snapshot(profile),model)
  state=prepare_downloads.apply_to(state,prepare_downloads.pending_requests(profile),time.time())
  work=prepare_downloads.location(profile).parent/'preparing-videos'
  import phone_space
  try:free=phone_space.free(str(work if work.exists() else work.parent))
  except OSError:free=None
- view=prepare_downloads.library_view(state,[],[],free,folder_size(work) if work.exists() else 0)
+ view=prepare_downloads.library_view(state,[],[],free,folder_size(work) if work.exists() else 0,pc_ready=os.name=='nt')
  view=library_rows.with_model(view,model)
+ if os.name=='nt':
+  try:
+   import pc_downloads
+   view=pc_downloads.add_to_view(view,[],pc_downloads.status_rows(os.path.join(str(profile),'addon_data','service.kodi.ios.bootstrap'))[1])   # downloads saved to This PC: Downloading while they run, Ready once they are in Library
+  except Exception:pass
  return state,view
 
 
@@ -101,6 +123,7 @@ def slim_rows(slots):
   speed,left=library_rows.speed_left(j) if j else ('','')
   step=j.get('step') or j.get('line') or j.get('fallback') or ''
   status=' \u00b7 '.join(x for x in map(part,(step,speed,left)) if x) if moving else part(j.get('line') or step)
+  if j.get('peer_line'):status=j['peer_line']      # Windows P2P board: down, up, peers and time left (peer_view.row_line)
   pct=0 if j.get('indeterminate') else float(j.get('pct') or 0)
   tint=(str(j.get('tint') if j.get('state')=='slowed' else j.get('tint_now','')) or
         ('FF0A84FF' if k.startswith('down.') else 'FFBF5AF2')) if j else ''
@@ -112,14 +135,14 @@ def slim_rows(slots):
   if title:live.append(k)
  for k,_ in slots:
   out[k+'pos']='' if k not in live else 'only' if len(live)==1 else 'first' if k==live[0] else 'last' if k==live[-1] else 'mid'
- out['run.heading']='WORKING NOW \u00b7 %d'%len(live) if live else ''
- out['run.resume']='true' if any('for playback' in str(out.get(k+'status','')) for k in live) else ''   # Resume now (ISSUE-483)
+ out['run.heading']=t('WORKING NOW \u00b7 %d')%len(live) if live else ''
+ out['run.resume']='true' if any('for playback' in english(out.get(k+'status','')) for k in live) else ''   # Resume now (ISSUE-483)
  return out
 
 def run(args=()):
  import xbmc,xbmcaddon,xbmcgui,xbmcvfs
  import drivelibrary,notices,transfer_artwork
- profile=xbmcvfs.translatePath('special://profile/');addon=xbmcaddon.Addon(ADDON);dialog=xbmcgui.Dialog()
+ profile=xbmcvfs.translatePath('special://profile/');addon=xbmcaddon.Addon(ADDON);import win_dialogs;dialog=win_dialogs.wrap(xbmcgui.Dialog())   # Windows: yes/no and OK are the approved card (board download-4)
  here=os.path.dirname(os.path.abspath(__file__))
  # Posters as in the Library: TMDb with TMDb Helper's key, cached; looked up in the background, one at a time.
  try:
@@ -164,6 +187,7 @@ def run(args=()):
    for n,(label,tint) in enumerate(s.get('steps',[])):
     self.setProperty('step%d.label'%n,label);self.setProperty('step%d.tint'%n,tint)
     pct=(100 if self.row['state']=='ready' else float(s.get('bar') or 0)) if n==2 else (100 if tint=='FF30D158' else 50)
+    if s.get('peer') and n==1:pct=float((s.get('live') or {}).get('pct') or (s.get('live') or {}).get('progress') or 0)   # a download from peers: the bar is the real percentage
     # Build 194: Kodi cannot size a progress bar from a window property, so the script sets each step bar.
     self.guard.percent(library_page.STEP_BARS+n,pct)
    for k in ('title','text','button'):self.setProperty('need.'+k,s.get('need',{}).get(k,''))
@@ -179,8 +203,14 @@ def run(args=()):
     label,action=s['actions'][n] if n<len(s['actions']) else ('','')
     self.setProperty('action%d.label'%(n+1),label)
     # "Keep as it is" stays red (it gives up on preparing); the others are ordinary buttons.
-    if n:self.setProperty('action%d.colour'%(n+1),'FFFF453A' if action in ('keep','') else 'FFFFFFFF')
-   if s.get('card'):self.speed(s)
+    if n:self.setProperty('action%d.colour'%(n+1),'FFFF453A' if action in ('keep','') or (s.get('peer') and action=='cancel') else 'FFFFFFFF')
+   # Windows P2P board (owner approved 2026-12-19): eight tiles and the VPN hint for a download from peers; empty otherwise
+   peer=s.get('peer') or []
+   self.setProperty('peer','true' if peer else '');self.setProperty('peer.hint',s.get('peer_hint','') if peer else '')
+   for n in range(8):
+    label,value=peer[n] if n<len(peer) else ('','')
+    self.setProperty('peer%d.label'%n,label);self.setProperty('peer%d.value'%n,value)
+   if s.get('card') and not peer:self.speed(s)
   def speed(self,s):
    import transfer_history
    history=transfer_history.load(profile)
@@ -203,7 +233,7 @@ def run(args=()):
       width=library_page.PLOT_W,height=library_page.GRAPH[3]-54,scale=transfer_history.device_scale(),start=j.get('start'),
       now=points[-1][0] if points else None) if ok else ''
    # No graph yet: the step while it moves, else the model's own line (a stale state reads 'Updating…').
-   props['card.wait']='' if ok else ((live.get('step') or 'Measuring…') if live.get('state') in ('running','slowed') else live.get('line','Updating…'))
+   props['card.wait']='' if ok else ((live.get('step') or t('Measuring…')) if live.get('state') in ('running','slowed') else say(live.get('line',t('Updating…'))))
    if ok:
     labels=transfer_history.graph_labels(points,j.get('start'))
     for k,v in labels.items():
@@ -219,7 +249,7 @@ def run(args=()):
      fresh=self.fresh() if self.fresh else None
      if fresh:self.sheet,self.row=fresh
      elif self.fresh:
-      self.sheet=dict(self.sheet,live={'state':'stale','line':'Updating…'},status='Updating…',actions=[])
+      self.sheet=dict(self.sheet,live={'state':'stale','line':t('Updating…')},status=t('Updating…'),actions=self.sheet['actions'] if self.sheet.get('peer') else [])   # a peer download keeps its Pause and Cancel when one refresh misses the row
      self.show(self.sheet)
     except Exception as error:
      import diagnostics;xbmc.log('Library status sheet: %s: %s'%(type(error).__name__,diagnostics.error_text(error)),xbmc.LOGWARNING)
@@ -255,7 +285,7 @@ def run(args=()):
    self.guard=live_window.Guard(self)   # ISSUE-123: controls only while this page is open
    self.offset=0;self.graphs=transfer_history.GraphCache('spark');self.filter=getattr(self,'filter','all');self.checking=0;self.shown=None;self.view=None
    self.stop=threading.Event();self.busy=threading.Lock()
-   self.setProperty('filter',self.filter);self.setProperty('title',library_rows.TITLES.get(self.filter,'Library status'))
+   self.setProperty('filter',self.filter);self.setProperty('title',t(library_rows.TITLES.get(self.filter,'Library status')))
    self.refresh(force=True)
    threading.Thread(target=self.loop,daemon=True).start()
   def check_card(self,state):
@@ -275,14 +305,14 @@ def run(args=()):
    left=''
    if time.time()-began>=15 and pct>first:   # the time left comes from how fast it has counted since this page saw it
     seconds=(time.time()-began)*(100-pct)/(pct-first)
-    left='%d min left'%max(1,round(seconds/60)) if seconds>=60 else 'under a minute left'
+    left=t('%d min left')%max(1,round(seconds/60)) if seconds>=60 else t('under a minute left')
    name=str(cur.get('stage') or '').split(' · ',1)[1] if ' · ' in str(cur.get('stage') or '') else ''
-   self.setProperty('check.title','Checking your library')
+   self.setProperty('check.title',t('Checking your library'))
    if found:self.check_last=found.groups()   # the compatibility stage names the video but not the count; the last count stays
    last=getattr(self,'check_last',None)
-   self.setProperty('check.count','%s of %s'%last if last else '')
+   self.setProperty('check.count',t('%s of %s')%last if last else '')
    self.setProperty('check.line',name)
-   self.setProperty('check.wait','Paused · waiting for Wi-Fi' if state.get('wifi_hold') else '')
+   self.setProperty('check.wait',t('Paused · waiting for Wi-Fi') if state.get('wifi_hold') else '')
    self.setProperty('check.left','' if state.get('wifi_hold') else left)
    self.bar(library_page.CHECK_BAR,pct)
   def loop(self):
@@ -310,18 +340,18 @@ def run(args=()):
     arc_title=lambda season:__import__('onepace_show').arc_name(profile,season)
     pools=library_rows.pools(library_rows.group_seasons(items,(view.get('rows') or {}).get('ready') or [],arc_title))   # ISSUE-501: a season is one row
     self.pools=pools
-    self.setProperty('empty','' if items or (view.get('model') or {}).get('jobs') or view.get('total') else 'No downloaded videos here yet.')
+    self.setProperty('empty','' if items or (view.get('model') or {}).get('jobs') or view.get('total') else t('No downloaded videos here yet.'))
     model=view.get('model') or {}
     self.check_card(state)
     self.setProperty('queue','true' if model.get('next') or model.get('drive_next') or any(j.get('kind') in ('copy','upload','down') for j in model.get('jobs',[])) else '')
-    self.setProperty('queue.label','Edit order' if model.get('next') else 'View queue')
+    self.setProperty('queue.label',t('Edit order') if model.get('next') else t('View queue'))
     for k in ('title','text','button'):self.setProperty('need.'+k,(model.get('needs') or [{}])[0].get(k,''))
     import work_state
     conv,lanes=preparation_slots(model)
     for k in ('title','line','step','state'):self.setProperty('work.'+k,str(conv.get(k,'')))
     # DEC-044 board D: the extra preparation lanes (F2), each its own row; the card's eyebrow counts them all.
     self.lanes=lanes
-    self.setProperty('work.eyebrow','WORKING ON NOW · %d'%(1+len(lanes)) if lanes else 'WORKING ON NOW')
+    self.setProperty('work.eyebrow',t('WORKING ON NOW · %d')%(1+len(lanes)) if lanes else t('WORKING ON NOW'))
     for n in range(library_page.LANES):
      j=lanes[n] if n<len(lanes) else {}
      values={'title':j.get('title',''),'pct':'%d%%'%int(j.get('pct') or 0) if j else '','sub':j.get('line') or j.get('step',''),
@@ -400,7 +430,7 @@ def run(args=()):
      self.guard.run(segment)
   def set_filter(self,key):
    # A folder (Waiting, Ready, Kept) or a filter: the page's title says which; Back returns to All.
-   self.offset=0;self.filter=key;self.setProperty('filter',key);self.setProperty('title',library_rows.TITLES.get(key,'Library status'))
+   self.offset=0;self.filter=key;self.setProperty('filter',key);self.setProperty('title',t(library_rows.TITLES.get(key,'Library status')))
    self.refresh(force=True)
   def finish(self):
    self.stop.set();self.guard.close()
@@ -417,8 +447,8 @@ def run(args=()):
     # ISSUE-247: Refresh opens only new, changed or not-ready videos; holding it offers to read every video again.
     if time.time()-getattr(self,'menu_done',0)<1.5:return
     self.menu_done=time.time()
-    if dialog.yesno('Check Every Video','Refresh opens only videos that are new, changed or not ready yet. Check every video '
-                    'on Google Drive again? It reads each one, which takes a while.',nolabel='Cancel',yeslabel='Check Every Video'):
+    if dialog.yesno(t('Check Every Video'),t('Refresh opens only videos that are new, changed or not ready yet. Check every video '
+                    'on Google Drive again? It reads each one, which takes a while.'),nolabel=t('Cancel'),yeslabel=t('Check Every Video')):
      self.checking=time.time();prepare_downloads.request_check(profile,inspect='full');self.refresh()
     return
    if code in LONG or code==10:
@@ -444,22 +474,23 @@ def run(args=()):
    return None
   def transfer_menu(self,row):
    # The same choices and words as the transfer cards' long press in Notifications.
-   kind,item,rows=transfer_control.row_menu(row,transfer_control.paused(profile,'up'),len(transfer_control.unfinished_copies(profile)))
-   pick=dialog.contextmenu([label for label,_ in rows])
+   queued=len(transfer_control.unfinished_copies(profile))
+   kind,item,rows=transfer_control.row_menu(row,transfer_control.paused(profile,'up'),queued)
+   pick=hold_menu.pick(item.get('title') or '',hold_menu.line(kind,item,queued),rows)   # Windows: our card (board popups-01); the phone: Kodi's menu
    if not 0<=pick<len(rows):return
-   action,title=rows[pick][1],item.get('title') or 'this video'
+   action,title=rows[pick][1],item.get('title') or t('this video')
    if kind=='down':
     if action=='toggle':command='resume' if item.get('paused') else 'pause'
-    elif dialog.yesno('Cancel download','Stop downloading %s and delete what has downloaded so far?'%title,nolabel='Keep',yeslabel='Stop'):command='cancel'
+    elif dialog.yesno(t('Cancel download'),t('Stop downloading %s and delete what has downloaded so far?')%title,nolabel=t('Keep'),yeslabel=t('Stop')):command='cancel'
     else:return
-    if not notices.engine_action(command,item['id']):dialog.notification('Elementum','The download engine did not answer',xbmcgui.NOTIFICATION_WARNING,3000)
+    if not notices.engine_action(command,item['id']):dialog.notification('Elementum',t('The download engine did not answer'),xbmcgui.NOTIFICATION_WARNING,3000)
    elif action=='toggle':
     now=not transfer_control.paused(profile,'up');transfer_control.set_paused(profile,'up',now)
-    dialog.notification('Kodi iOS','Uploads paused' if now else 'Uploads resumed',xbmcgui.NOTIFICATION_INFO,2500)
+    dialog.notification('Kodi iOS',t('Uploads paused') if now else t('Uploads resumed'),xbmcgui.NOTIFICATION_INFO,2500)
    elif action=='cancel_all':
     self.cancel_all();return
-   elif action=='cancel' and dialog.yesno('Cancel download','Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.'%title,
-                                         nolabel='Keep',yeslabel='Stop'):
+   elif action=='cancel' and dialog.yesno(t('Cancel download'),cancel_words(title),
+                                         nolabel=t('Keep'),yeslabel=t('Stop')):
     transfer_control.cancel_copy(profile,item['hash'])
    self.refresh(force=True)
   def conversion_menu(self,title=None):
@@ -469,20 +500,20 @@ def run(args=()):
    if not row:return
    rows=transfer_control.menu('conv',{'id':row.get('id')},conv_paused=transfer_control.paused(profile,'conv'))
    rows=[r for r in rows if r[1]!='speed']
-   pick=dialog.contextmenu([label for label,_ in rows])
+   pick=hold_menu.pick(row['title'],hold_menu.line('conv',dict(row,paused=transfer_control.paused(profile,'conv'))),rows)
    if pick<0:return
    if rows[pick][1]=='toggle':transfer_control.set_paused(profile,'conv',not transfer_control.paused(profile,'conv'))
-   elif dialog.yesno('Cancel conversion','Stop converting %s? It stays in your library as it is and plays on this iPhone. '
-                     'Library status can convert it later for Play on TV.'%row['title'],nolabel='Keep Converting',yeslabel='Stop'):
+   elif dialog.yesno(t('Cancel conversion'),t('Stop converting %s? It stays in your library as it is and plays on this iPhone. '
+                     'Library status can convert it later for Play on TV.')%row['title'],nolabel=t('Keep Converting'),yeslabel=t('Stop')):
     prepare_downloads.request(profile,'keep',row['id'])
    self.refresh(force=True)
   def cancel_all(self):
    # Every queued AllDebrid -> Drive copy goes, after one question (the heading's Cancel All and the copy's sheet).
    import transfer_control
    n=len(transfer_control.unfinished_copies(profile))
-   if dialog.yesno('Cancel all downloads','Stop the copy running now and remove all %d downloads to Google Drive from the queue? '
-                   'Videos already on Google Drive stay.'%n,nolabel='Keep',yeslabel='Remove All'):   # red: the alert marks Remove
-    dialog.notification('Kodi iOS','%d downloads cancelled'%transfer_control.cancel_all_copies(profile),xbmcgui.NOTIFICATION_INFO,3000)
+   if dialog.yesno(t('Cancel all downloads'),t('Stop the copy running now and remove all %d downloads to Google Drive from the queue? '
+                   'Videos already on Google Drive stay.')%n,nolabel=t('Keep'),yeslabel=t('Remove All')):   # red: the alert marks Remove
+    dialog.notification('Kodi iOS',t('%d downloads cancelled')%transfer_control.cancel_all_copies(profile),xbmcgui.NOTIFICATION_INFO,3000)
    self.refresh(force=True)
   def onClick(self,control):
    if control==library_page.BACK:self.go_back()
@@ -491,7 +522,7 @@ def run(args=()):
     import slowdown
     slowdown.force_run(xbmcgui.Window(10000))
     xbmc.log('Kodi iOS Library status: Resume now pressed; work that waited for a play goes on',xbmc.LOGINFO)
-    dialog.notification('Kodi iOS','Downloads and uploads go on',xbmcgui.NOTIFICATION_INFO,3000);self.refresh(force=True)
+    dialog.notification('Kodi iOS',t('Downloads and uploads go on'),xbmcgui.NOTIFICATION_INFO,3000);self.refresh(force=True)
    elif control in (library_page.EDIT,library_page.VIEW_QUEUE):
     # Waiting › Edit order: the Queue page (▲ ▼); this page shows the new order when it comes back.
     tool_windows.open_queue(profile);self.refresh(force=True)
@@ -525,8 +556,8 @@ def run(args=()):
    return library_page.WORK if item.get('props',{}).get('state')=='preparing' else None
   def check(self):
    if not addon.getSettingBool('prepare_downloads'):
-    if not dialog.yesno('Library status','Preparing videos for Kodi and AirPlay is turned off. Turn it on and check now?',
-                        nolabel='Cancel',yeslabel='Turn on'):return
+    if not dialog.yesno(t('Library status'),t('Preparing videos for Kodi and AirPlay is turned off. Turn it on and check now?'),
+                        nolabel=t('Cancel'),yeslabel=t('Turn on')):return
     addon.setSettingBool('prepare_downloads',True)
    self.checking=time.time();prepare_downloads.request_check(profile,inspect=True);self.refresh()
   def open_row(self,position):
@@ -566,15 +597,15 @@ def run(args=()):
     if kind=='down':
      command='resume' if live.get('state')=='paused_by_you' else 'pause'
      if action=='cancel':
-      if not dialog.yesno('Cancel download','Stop downloading %s and delete what has downloaded so far?'%live.get('title','this video')):return
+      if not dialog.yesno(t('Cancel download'),t('Stop downloading %s and delete what has downloaded so far?')%live.get('title',t('this video'))):return
       command='cancel'
      if live.get('id') and not notices.engine_action(command,live['id']):
-      dialog.notification('Elementum','The download engine did not answer',xbmcgui.NOTIFICATION_WARNING,3000)
+      dialog.notification('Elementum',t('The download engine did not answer'),xbmcgui.NOTIFICATION_WARNING,3000)
     elif action=='toggle':
      channel='conv' if kind in ('conv','repack') else 'up'
      transfer_control.set_paused(profile,channel,not transfer_control.paused(profile,channel))
     elif kind=='copy' and live.get('hash'):
-     if dialog.yesno('Cancel download','Stop copying %s from AllDebrid to Google Drive? What has been copied so far is dropped.'%live.get('title','this video')):
+     if dialog.yesno(t('Cancel download'),cancel_words(live.get('title',t('this video')))):
       transfer_control.cancel_copy(profile,live['hash'])
     self.refresh(force=True);return
    if chosen and chosen[1]=='quicker':
@@ -584,16 +615,16 @@ def run(args=()):
     state=prepare_downloads.load(profile);running=prepare_downloads.running_id(state)
     if running and running!=str(item['row']['id']):
      title=prepare_downloads.drivelibrary.display_title((state.get('current') or {}).get('title',''))
-     if not dialog.yesno('Start converting now','Start %s now? %s stops and starts again from the beginning later.'%(item['row']['title'],title),
-                         nolabel='Cancel',yeslabel='Start now'):return
+     if not dialog.yesno(t('Start converting now'),t('Start %s now? %s stops and starts again from the beginning later.')%(item['row']['title'],title),
+                         nolabel=t('Cancel'),yeslabel=t('Start now')):return
    if chosen:
     label,action=chosen
     if not addon.getSettingBool('prepare_downloads'):
-     if not dialog.yesno('Library status','Preparing videos for Kodi and AirPlay is turned off. Turn it on so this can happen?',
-                         nolabel='Cancel',yeslabel='Turn on'):return
+     if not dialog.yesno(t('Library status'),t('Preparing videos for Kodi and AirPlay is turned off. Turn it on so this can happen?'),
+                         nolabel=t('Cancel'),yeslabel=t('Turn on')):return
      addon.setSettingBool('prepare_downloads',True)
     prepare_downloads.request(profile,action,item['row']['id'])
-    dialog.notification('Library status','%s: %s'%(label,item['row']['title']),xbmcgui.NOTIFICATION_INFO,2500)
+    dialog.notification(t('Library status'),'%s: %s'%(label,item['row']['title']),xbmcgui.NOTIFICATION_INFO,2500)
     self.refresh(force=True)
 
  def find_quicker(row):
@@ -607,7 +638,7 @@ def run(args=()):
    import diagnostics;xbmc.log('Library status: TMDb lookup failed: %s'%diagnostics.error_text(error),xbmc.LOGWARNING);info,found={},{}
   tmdb=str((found or {}).get('tmdb_id') or '')
   if not tmdb:
-   dialog.ok('Find a version without converting','TMDb did not recognise "%s", so its other versions cannot be looked up.'%row.get('title',''));return
+   dialog.ok(t('Find a version without converting'),t('TMDb did not recognise "%s", so its other versions cannot be looked up.')%row.get('title',''));return
   quality=quality_key(drivelibrary.quality(row.get('name') or ''))
   xbmcgui.Window(10000).setProperty('KodiIOS.AvoidAV1','%s|%d'%(quality,int(time.time())))
   # Owner (build 185): once a replacement is picked, this one stops converting (elementum_cloud → 'replace').
@@ -623,8 +654,9 @@ def run(args=()):
   import navigation
   try:_,driveid=drivelibrary.client()
   except Exception:driveid=None
-  if not driveid:dialog.notification('Library status','Sign in to Google Drive first',xbmcgui.NOTIFICATION_WARNING,3000);return
+  if not driveid:dialog.notification(t('Library status'),t('Sign in to Google Drive first'),xbmcgui.NOTIFICATION_WARNING,3000);return
   page.finish()
+  __import__('p2p_leave').first(xbmc)
   xbmc.executebuiltin('PlayMedia(%s)'%drivelibrary.play_url(driveid,row['id']))
   if tv:
    def picker():

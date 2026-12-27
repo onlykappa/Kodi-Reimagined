@@ -1,4 +1,5 @@
 """The local Drive reader that preparation uses (drive_stream.DriveStream): iOS closes an app's sockets while it sleeps (build-854 log 57c23ca5: every video then failed to be inspected), so a job starts it again first."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import socket
 import sys
 import unittest

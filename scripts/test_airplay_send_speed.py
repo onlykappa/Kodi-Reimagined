@@ -1,5 +1,6 @@
 """Slow TV delivery needs evidence (ISSUE-619, owner 2026-12-05): every answer the phone's converter server gives is logged with the connection, how many
 were open, the speed the TV took the bytes at and, on iOS, the TCP round trip and resent bytes. The old log prefix stays, because cast_cache reads it."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re
 import sys
 import unittest

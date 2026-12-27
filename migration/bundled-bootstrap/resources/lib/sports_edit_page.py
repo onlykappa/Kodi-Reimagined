@@ -5,6 +5,7 @@ every league grouped by sport: a small caps heading and one row per league (its 
 only, the owner dropped the per-sport "Only" links). It scrolls; sports_edit.py fills the properties item.N.* and saves each flip at once. Existing tokens and helpers only.
 """
 import status_ui as u
+from reimagined_words import t
 
 WINDOW = 'IOSSportsEdit.xml'
 DONE, ALL_ON, ALL_OFF, LIST = 9203, 9201, 9202, 9300
@@ -51,11 +52,11 @@ def page(p):
     top = 150
     sheet = p.image(22, top, W - 44, H - top - 30, p.MEDIA + 'row_only.png', p.SURFACE, border=43)
     sheet += p.image((W - 120) // 2, top + 22, 120, 11, p.MEDIA + 'pill11.png', 'FF636366', border=5)
-    sheet += u.text(p, 76, top + 56, 600, 110, 'Leagues', 'p_h2')
-    sheet += p.pill_button(DONE, W - 76 - 250, top + 47, 250, 128, 'Done', [('', 'noop')], 'primary')
+    sheet += u.text(p, 76, top + 56, 600, 110, t('Leagues'), 'p_h2')
+    sheet += p.pill_button(DONE, W - 76 - 250, top + 47, 250, 128, t('Done'), [('', 'noop')], 'primary')
     sheet += p.textbox(76, top + 190, 928, 110, u.P('edit.help'), 'p_sub', p.GREY)
     sheet += '<control type="group"><left>76</left><top>%d</top><width>928</width><height>118</height>%s%s</control>' % (
-        top + 310, _chip(p, ALL_ON, 0, 'All on', 250), _chip(p, ALL_OFF, 274, 'All off', 262))
+        top + 310, _chip(p, ALL_ON, 0, t('All on'), 250), _chip(p, ALL_OFF, 274, t('All off'), 262))
     lst = ('<control type="grouplist" id="%d"><left>0</left><top>%d</top><width>%d</width><bottom>46</bottom><orientation>vertical</orientation>'
            '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime tween="cubic" easing="out">220</scrolltime>%s%s</control>'
            % (LIST, top + 450, W, _items(p), u.group(p, 120, '')))

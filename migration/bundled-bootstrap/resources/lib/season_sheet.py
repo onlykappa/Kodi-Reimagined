@@ -8,6 +8,7 @@ lower (board C, the building card); a ready sheet says what was found before any
 The models below are plain Python (scripts/test_season_sheet.py); the windows are portrait/IOSSeasonQuality.xml and
 portrait/IOSSeasonReady.xml (pages.season_quality_sheet / season_ready_sheet) and the card is IOSSearching.xml.
 """
+from reimagined_words import t
 # Board B3 (DEC-041): 4K, 1080p and 720p only (owner: "remove the 480P").
 QUALITIES = ('4k', '1080p', '720p')
 LABELS = {'4k': '4K', '1440p': '1440p', '1080p': '1080p', '720p': '720p', '480p': '480p', 'sd': 'SD'}
@@ -83,12 +84,12 @@ def checking_props(title, season, episodes, checked, done, states):
     if coverage is None:
         # Initial and older callers have not supplied per-episode evidence: keep counts unknown/zero.
         coverage = season_check.Survey(range(episodes)).model()
-    props = {'season.title': 'Season %s' % season,
-             'season.sub': ' · '.join(x for x in (title, '%d episode%s' % (episodes, '' if episodes == 1 else 's')) if x),
-             'checking': 'true', 'check.title': 'Finding versions of season %s' % season,
-             'check.sub': '%d of %d episodes checked' % (coverage['completed'], coverage['total']),
+    props = {'season.title': t('Season %s') % season,
+             'season.sub': ' · '.join(x for x in (title, t('%d episode' if episodes == 1 else '%d episodes') % episodes) if x),
+             'checking': 'true', 'check.title': t('Finding versions of season %s') % season,
+             'check.sub': t('%d of %d episodes checked') % (coverage['completed'], coverage['total']),
              'check.pct': str(int(100 * coverage['completed'] / max(1, coverage['total']))),
-             'how': '', 'button': 'Build Season', 'button.off': 'true'}
+             'how': '', 'button': t('Build Season'), 'button.off': 'true'}
     props.update(season_check.properties(coverage))
     return props
 
@@ -101,48 +102,49 @@ def quality_props(title, season, episodes, found=None, chosen=None):
     found = found or {}
     rec = None if unchecked else recommend(found, episodes)
     chosen = chosen or rec or '1080p'
-    props = {'season.title': 'Season %s' % season,
-             'season.sub': ' · '.join(x for x in (title, '%d episode%s' % (episodes, '' if episodes == 1 else 's')) if x),
+    props = {'season.title': t('Season %s') % season,
+             'season.sub': ' · '.join(x for x in (title, t('%d episode' if episodes == 1 else '%d episodes') % episodes) if x),
              'checking': ''}
     for n, q in enumerate(QUALITIES, 1):
         each = each_size(found.get(q))
         ok = unchecked or q in found
         props['q.%d.label' % n] = LABELS[q]
-        props['q.%d.rec' % n] = 'BEST FIT' if q == rec else ''
+        props['q.%d.rec' % n] = t('BEST FIT') if q == rec else ''
         props['q.%d.on' % n] = 'true' if q == chosen and ok else ''
         props['q.%d.off' % n] = '' if ok else 'true'
         if unchecked:
-            props['q.%d.size' % n], props['q.%d.each' % n] = 'Not checked', 'Sizes show once it is found'
+            props['q.%d.size' % n], props['q.%d.each' % n] = t('Not checked'), t('Sizes show once it is found')
         elif not ok:
-            props['q.%d.size' % n], props['q.%d.each' % n] = 'Not found', 'No copy exists'
+            props['q.%d.size' % n], props['q.%d.each' % n] = t('Not found'), t('No copy exists')
         elif each:
-            props['q.%d.size' % n], props['q.%d.each' % n] = '%s season' % season_size(each * episodes), '%s each' % size_text(each)
+            props['q.%d.size' % n], props['q.%d.each' % n] = t('%s season') % season_size(each * episodes), t('%s each') % size_text(each)
         else:
-            props['q.%d.size' % n], props['q.%d.each' % n] = 'Found', 'Size not known'
+            props['q.%d.size' % n], props['q.%d.each' % n] = t('Found'), t('Size not known')
     label = LABELS[chosen]
     total = season_size(each_size(found.get(chosen)) * episodes)
     higher = [q for q in QUALITIES[:QUALITIES.index(rec)]] if rec else []
     missing = [q for q in higher if q not in found]
     if unchecked:
-        how = ('The quick check did not answer, so every quality can be chosen. An episode only found lower comes a '
-               'quality down, marked.')
+        how = (t('The quick check did not answer, so every quality can be chosen. An episode only found lower comes a '
+               'quality down, marked.'))
     elif not found:
-        how = 'No copy of these episodes was found in 4K, 1080p or 720p. Try again later.'
+        how = t('No copy of these episodes was found in 4K, 1080p or 720p. Try again later.')
     elif chosen != rec:
-        how = ('Finds the best copy of each of the %d episodes in %s and downloads them in order. One only out lower '
-               'comes a quality down, marked.' % (episodes, label))
+        how = (t('Finds the best copy of each of the %d episodes in %s and downloads them in order. One only out lower '
+               'comes a quality down, marked.') % (episodes, label))
     elif not higher:
-        how = '[B]%s is small for this show[/B], so it is picked for you. Any episode only found lower comes a quality down, marked.' % label
+        how = t('[B]%s is small for this show[/B], so it is picked for you. Any episode only found lower comes a quality down, marked.') % label
     elif missing and len(missing) == len(higher):
-        how = 'No %s copy exists, so %s greyed and cannot be chosen. [B]%s[/B] is the best there is.' % (
-            ' or '.join(LABELS[q] for q in missing), 'it is' if len(missing) == 1 else 'they are', label)
+        how = t('No %s copy exists, so it is greyed and cannot be chosen. [B]%s[/B] is the best there is.' if len(missing) == 1
+                else 'No %s copy exists, so they are greyed and cannot be chosen. [B]%s[/B] is the best there is.') % (
+            t(' or ').join(LABELS[q] for q in missing), label)
     else:
         big = next(q for q in higher if q in found)
-        how = '[B]%s is very large[/B] here (%s), so %s is recommended. %s can still be chosen.' % (
-            LABELS[big], season_size(each_size(found[big]) * episodes) or 'over 40 GB', label, LABELS[big])
+        how = t('[B]%s is very large[/B] here (%s), so %s is recommended. %s can still be chosen.') % (
+            LABELS[big], season_size(each_size(found[big]) * episodes) or t('over 40 GB'), label, LABELS[big])
     props['how'] = how
     props['chosen'] = chosen
-    props['button'] = 'Build %s Season%s' % (label, ' \u00b7 ' + total if total else '')
+    props['button'] = t('Build %s Season%s') % (label, ' \u00b7 ' + total if total else '')
     props['button.off'] = 'true' if not unchecked and not found else ''
     return props
 
@@ -168,15 +170,15 @@ def card_props(kicker, title, lines, pct):
 
 
 def building_props(season, quality, title, done, total, found, looking):
-    lines = [('Episodes found', '%d of %d' % (found, total), 'ok' if found else 'none')]
+    lines = [(t('Episodes found'), t('%d of %d') % (found, total), 'ok' if found else 'none')]
     if looking:
-        lines.append(('Looking for episode %d' % looking, '', 'wait'))
-    return card_props('Building Season %s · %s' % (season, LABELS[quality]), title, lines, 100.0 * done / max(1, total))
+        lines.append((t('Looking for episode %d') % looking, '', 'wait'))
+    return card_props(t('Building Season %s · %s') % (season, LABELS[quality]), title, lines, 100.0 * done / max(1, total))
 
 
 def queueing_props(season, quality, title, done, total):
-    return card_props('Season %s · %s' % (season, LABELS[quality]), title,
-                      [('Adding episodes', '%d of %d' % (done, total), 'wait' if done < total else 'ok')],
+    return card_props(t('Season %s · %s') % (season, LABELS[quality]), title,
+                      [(t('Adding episodes'), t('%d of %d') % (done, total), 'wait' if done < total else 'ok')],
                       100.0 * done / max(1, total))
 
 
@@ -190,10 +192,10 @@ def full_rows(wanted, picks, names, details=None):
         q, size = picks[n]
         lower = bool(q) and q != wanted
         if q:
-            line = (LABELS.get(q, q) + (' only' if lower else '') + (' \u00b7 ' + details[n] if details.get(n) else ''))
+            line = (LABELS.get(q, q) + (t(' only') if lower else '') + (' \u00b7 ' + details[n] if details.get(n) else ''))
         else:
-            line = 'Not found in any quality yet'
-        rows.append({'no': str(n), 'name': names.get(n) or 'Episode %d' % n, 'size': size_text(size) if q else '',
+            line = t('Not found in any quality yet')
+        rows.append({'no': str(n), 'name': names.get(n) or t('Episode %d') % n, 'size': size_text(size) if q else '',
                      'low': LABELS.get(q, '') if lower else '', 'detail': line, 'gone': '' if q else 'true',
                      'kind': 'gone' if not q else ('lower' if lower else 'ok')})
     return rows
@@ -207,22 +209,22 @@ def ready_model(title, season, wanted, picks, names, details=None):
     lower = [n for n in got if picks[n][0] != wanted]
     total = sum(picks[n][1] or 0 for n in got)
     shown = (lower + [n for n in got if n not in lower])[:ROWS]
-    rows = [{'no': str(n), 'name': names.get(n) or 'Episode %d' % n, 'size': size_text(picks[n][1]),
+    rows = [{'no': str(n), 'name': names.get(n) or t('Episode %d') % n, 'size': size_text(picks[n][1]),
              'low': LABELS.get(picks[n][0], '') if n in lower else ''} for n in sorted(shown)]
     more = len(got) - len(rows)
     if missing and lower:
-        warn, ok = '%d only in a lower quality; %d not found, left out.' % (len(lower), len(missing)), False
+        warn, ok = t('%d only in a lower quality; %d not found, left out.') % (len(lower), len(missing)), False
     elif missing:
-        warn, ok = '%d episode%s not found in any quality, left out.' % (len(missing), '' if len(missing) == 1 else 's'), False
+        warn, ok = t('%d episode not found in any quality, left out.' if len(missing) == 1 else '%d episodes not found in any quality, left out.') % len(missing), False
     elif lower:
-        warn, ok = '%d episode%s only found in a lower quality.' % (len(lower), '' if len(lower) == 1 else 's'), False
+        warn, ok = t('%d episode only found in a lower quality.' if len(lower) == 1 else '%d episodes only found in a lower quality.') % len(lower), False
     else:
-        warn, ok = 'Every episode found in %s.' % LABELS[wanted], True
-    return {'title': 'Season %s is ready' % season, 'sub': '%s · Build Season' % title,
+        warn, ok = t('Every episode found in %s.') % LABELS[wanted], True
+    return {'back': '%s %s' % (t('Season'), season), 'title': t('Season %s is ready') % season, 'sub': t('%s · Build Season') % title,
             'count': str(len(got)), 'quality': LABELS[wanted], 'total': size_text(total) or '—',
-            'rows': rows, 'more': ('%d more episode%s' % (more, '' if more == 1 else 's')) if more > 0 else '',
-            'warn': warn + ' Everything goes to Google Drive in episode order.', 'ok': ok,
-            'button': ('Download All %d · %s' % (len(got), size_text(total))) if total else 'Download All %d' % len(got),
+            'rows': rows, 'more': (t('%d more episode' if more == 1 else '%d more episodes') % more) if more > 0 else '',
+            'warn': warn + t(' Everything goes to Google Drive in episode order.'), 'ok': ok,
+            'button': (t('Download All %d · %s') % (len(got), size_text(total))) if total else t('Download All %d') % len(got),
             'episodes': got, 'all': full_rows(wanted, picks, names, details),
             'counts': {'all': len(picks), 'lower': len(lower), 'gone': len(missing)}}
 
@@ -346,15 +348,15 @@ def filter_rows(rows, key):
 def episodes_props(model, key):
     """Window properties for board F: the season, the counts on the three filter buttons, the button."""
     c = model.get('counts') or {}
-    props = {'title': 'All %d episodes' % c.get('all', 0), 'back': '\u2039 ' + model['title'].replace(' is ready', ''),
+    props = {'title': t('All %d episodes') % c.get('all', 0), 'back': '\u2039 ' + model.get('back', model['title']),
              'sub': model['sub'].split(' \u00b7 ')[0] + ' \u00b7 %s \u00b7 %s' % (model['quality'], model['total']),
              'button': model['button'], 'filter': key}
     for k, label in FILTERS:
-        props['f.' + k] = '%s %d' % (label, c.get(k, 0)) if k != 'all' else '%s %d' % (label, c.get('all', 0))
+        props['f.' + k] = '%s %d' % (t(label), c.get(k, 0)) if k != 'all' else '%s %d' % (t(label), c.get('all', 0))
     lower, gone = c.get('lower', 0), c.get('gone', 0)
-    props['note'] = ' '.join(t for t in (
-        ('%d only exist%s in a lower quality and come in it.' % (lower, 's' if lower == 1 else '')) if lower else '',
-        ('%d %s left out; looked for again later.' % (gone, 'is' if gone == 1 else 'are')) if gone else '') if t)
+    props['note'] = ' '.join(part for part in (
+        (t('%d only exists in a lower quality and comes in it.' if lower == 1 else '%d only exist in a lower quality and come in it.') % lower) if lower else '',
+        (t('%d is left out; looked for again later.' if gone == 1 else '%d are left out; looked for again later.') % gone) if gone else '') if part)
     return props
 
 
@@ -477,7 +479,7 @@ class Card(object):
             except Exception:
                 pass
         try:
-            self.gui.Dialog().notification(self.home.getProperty('IOSSearch.Kicker') or 'Season', 'Working in the background',
+            self.gui.Dialog().notification(self.home.getProperty('IOSSearch.Kicker') or t('Season'), t('Working in the background'),
                                            self.gui.NOTIFICATION_INFO, 3000, False)
         except Exception:
             pass

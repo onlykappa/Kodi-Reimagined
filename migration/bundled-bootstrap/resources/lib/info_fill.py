@@ -29,9 +29,9 @@ def lookup(entry, key, cache, get, library):
         found = (library.season(tmdb, int(season), key, cache, get) or {}).get(str(int(episode))) or {}
         return {'plot': found.get('plot') or '', 'title': found.get('title') or ''}
     if entry.get('kind') == 'movie':
-        import json
         try:
-            data = json.loads(get('%s/movie/%s?api_key=%s' % (TMDB, tmdb, key)))
+            import reimagined_words   # its folder is on the path wherever this one is
+            data = reimagined_words.tmdb(get, '%s/movie/%s?api_key=%s' % (TMDB, tmdb, key))
         except Exception:
             return {}
         return {'plot': data.get('overview') or '', 'title': data.get('title') or ''}

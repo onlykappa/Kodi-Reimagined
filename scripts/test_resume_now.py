@@ -1,4 +1,5 @@
 """Library status says "Paused for playback" with nothing playing: Resume now (owner, 2026-11-25, build 698 log 8e545f74, screenshot IMG_0686)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, unittest
 from pathlib import Path
 from types import SimpleNamespace as NS

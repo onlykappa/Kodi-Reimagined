@@ -1,7 +1,8 @@
 """Boards 16/17/20: shared league ordering/wording, complete rows and asynchronous navigation/recovery."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import copy
 import sys
-import threading
+import os,threading
 import time
 import types
 import unittest
@@ -130,7 +131,10 @@ class Controller(unittest.TestCase):
         def held():entered.set();release.wait(2);return get_leagues()
         provider.leagues=held
         def scenario(w):
-            self.assertTrue(entered.wait(1));self.assertEqual(w.props['state'],'loading')
+            self.assertTrue(entered.wait(1))
+            if os.name=='nt':   # Windows (owner 2026-12-17): every league is on screen at once, only the times wait
+                self.assertEqual(w.props['state'],'ready');self.assertTrue(w.props['row.0.title']);self.assertIn('Updating',w.props['row.0.detail'])
+            else:self.assertEqual(w.props['state'],'loading')
             release.set();until(lambda:not w.fetching)
             self.assertEqual(w.props['row.0.code'],'UCL')
             stop=w.stop;data=w.data

@@ -11,6 +11,9 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
+from reimagined_words import t
+
 WINDOW = 'IOSSeasonMenu.xml'
 LIST = 9760
 CLOSE_MS = 500
@@ -68,7 +71,7 @@ def context(mode, info):
 
 
 def title_of(count):
-    return 'Seasons' if count != 1 else 'Season'
+    return t('Seasons') if count != 1 else t('Season')
 
 
 def run(argv=None, xbmc=None, xbmcgui=None):

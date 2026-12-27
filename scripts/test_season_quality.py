@@ -1,6 +1,7 @@
 """ISSUE-231 (owner, build 374: "I selected 1080p ... 480p is ass"): a season built at a chosen quality keeps it.
 Before the download the picker leaves out versions whose own name says a lower quality, that are upscales of a lower one
 or are far too small; after the copy, a file whose real picture is lower is not kept and its version is left out next time."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import json
 import sys

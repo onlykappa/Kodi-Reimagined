@@ -2,8 +2,8 @@
 """Delete old IPA builds (releases and tags named build-N), keeping the newest few.
 
 Component releases (kodi-airplay-*, kodi-ios-portrait-*, kodi-glassbar-*, elementum-engine-*) are only touched with
---components: every tag named anywhere in the repository (source locks, workflows, scripts) is kept, plus the newest
---keep-components of each kind. The *-sources-* releases are never touched. A build-N release that a file in this
+--components: every tag a source lock (migration/**/source-lock.json) or workflow names is kept, plus the newest
+--keep-components of each kind (default 0). The *-sources-* releases are never touched. A build-N release that a file in this
 repository pins by download URL is kept too.
 
 Default is a dry run that only lists what would be deleted. Add --delete to do it (asks to type yes first).
@@ -62,7 +62,7 @@ def all_tags(name):
 def components(tags, keep_n):
     """-> (to delete, to keep) among component release tags."""
     text = run('git', 'grep', '-h', '-o', '-E', r'kodi-airplay-r[0-9]+|kodi-ios-portrait-r[0-9]+|kodi-glassbar-r[0-9]+|elementum-engine-[0-9a-f]+-r[0-9]+',
-               '--', '.', ':!docs', ':!*.md', check=False)
+               '--', ':(glob)migration/**/source-lock.json', '.github', check=False)
     named = set(text.split())
     doomed, kept = [], []
     for fam, rx in FAMILIES.items():
@@ -76,7 +76,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--keep', type=int, default=3, help='newest builds to keep (default 3)')
     ap.add_argument('--components', action='store_true', help='also prune old component releases (airplay, portrait, glassbar, engine)')
-    ap.add_argument('--keep-components', type=int, default=2, help='newest of each component kind to keep besides pinned ones (default 2)')
+    ap.add_argument('--keep-components', type=int, default=0, help='newest of each component kind to keep besides the ones the source locks name (default 0)')
     ap.add_argument('--yes', action='store_true', help='with --delete: do not ask for confirmation (used by the workflow)')
     ap.add_argument('--delete', action='store_true', help='really delete (default is a preview)')
     args = ap.parse_args()

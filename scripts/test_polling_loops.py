@@ -1,5 +1,6 @@
 """Roadmap 1E.7: idle wake-ups per minute of the service's always-on loops, measured with a fake clock.
 Each loop is run for 60 simulated seconds with nothing to do; the count is the number of times it wakes."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
 from unittest.mock import patch

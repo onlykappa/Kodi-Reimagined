@@ -8,6 +8,7 @@ import os
 import time
 import zipfile
 import xml.etree.ElementTree as ET
+from reimagined_words import day_month, t
 
 LIMIT = 8
 KINDS = {'xbmc.service': 'Service', 'xbmc.python.script': 'Program add-on', 'xbmc.python.module': 'Add-on library',
@@ -49,10 +50,10 @@ def when_text(mtime, now=None):
     now = now if now is not None else time.time()
     day = time.localtime(mtime), time.localtime(now)
     if time.strftime('%Y%j', day[0]) == time.strftime('%Y%j', day[1]):
-        return 'Today'
+        return t('Today')
     if time.strftime('%Y%j', day[0]) == time.strftime('%Y%j', time.localtime(now - 86400)):
-        return 'Yesterday'
-    return time.strftime('%d %b', day[0]).lstrip('0')
+        return t('Yesterday')
+    return day_month(day[0])
 
 
 def kind_of(root):
@@ -62,11 +63,11 @@ def kind_of(root):
             provides = (ext.findtext('provides') or '').split()
             for key in provides:
                 if key in PROVIDES:
-                    return PROVIDES[key]
-            return 'Add-on'
+                    return t(PROVIDES[key])
+            return t('Add-on')
         if point in KINDS:
-            return KINDS[point]
-    return 'Add-on'
+            return t(KINDS[point])
+    return t('Add-on')
 
 
 def inspect(path):
@@ -77,15 +78,15 @@ def inspect(path):
             tops = {n.split('/')[0] for n in names if n and not n.startswith(('/', '__MACOSX'))}
             manifests = [n for n in names if n.count('/') == 1 and n.endswith('/addon.xml')]
             if len(tops) != 1 or len(manifests) != 1:
-                return {'ok': False, 'reason': 'This zip is not a single add-on.'}
+                return {'ok': False, 'reason': t('This zip is not a single add-on.')}
             if any(n.startswith('/') or '..' in n.replace('\\', '/').split('/') for n in names):
-                return {'ok': False, 'reason': 'This zip has unsafe file names.'}
+                return {'ok': False, 'reason': t('This zip has unsafe file names.')}
             root = ET.fromstring(z.read(manifests[0]))
     except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError):
-        return {'ok': False, 'reason': 'This file could not be read as an add-on zip.'}
+        return {'ok': False, 'reason': t('This file could not be read as an add-on zip.')}
     folder = manifests[0].split('/')[0]
     if root.tag != 'addon' or not root.get('id') or root.get('id') != folder:
-        return {'ok': False, 'reason': 'This zip is not a Kodi add-on (its id does not match its folder).'}
+        return {'ok': False, 'reason': t('This zip is not a Kodi add-on (its id does not match its folder).')}
     requires = [i.get('addon') for i in root.findall('requires/import') if i.get('addon') and i.get('optional') != 'true']
     optional = [i.get('addon') for i in root.findall('requires/import') if i.get('addon') and i.get('optional') == 'true']
     return {'ok': True, 'id': root.get('id'), 'name': root.get('name') or root.get('id'), 'version': root.get('version') or '',
@@ -99,7 +100,7 @@ def missing(requires, installed):
 
 
 def describe(info):
-    return ('Version %s · %s' % (info['version'], info['kind'])) if info.get('version') else info['kind']
+    return (t('Version %s · %s') % (info['version'], info['kind'])) if info.get('version') else info['kind']
 
 
 def unpack(path, folder, dest):

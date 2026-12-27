@@ -1,4 +1,5 @@
 """Sports league filter (owner-approved board B): one choice for every Sports page, default every league on."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import tempfile
 import unittest

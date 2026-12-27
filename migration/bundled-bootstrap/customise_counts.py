@@ -1,7 +1,9 @@
 """RunScript(service.kodi.ios.bootstrap,customise_counts): the values on Settings › Customisation and Tabs & Rows
 ("9 on", "13 rows", "Poster Grid"), from the same skin settings and row lists the pages change
 (settings_page.count_rules, rows_editor)."""
-import importlib.util,os
+import importlib.util,os,sys
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib'))
+from reimagined_words import t
 HERE=os.path.dirname(os.path.abspath(__file__))
 LIB=os.path.join(HERE,'resources','lib')
 
@@ -13,7 +15,7 @@ def rules():return module('settings_page').count_rules()
 
 def values(rules,visible,profile=None,settings=None,rows=None,count_folder=None):
  """{property: text}: switches on per page; with a profile, rows that show per tab and in all; the view type."""
- out={'custom.'+key:'%d on'%sum(1 for c in conds if visible(c)) for key,conds in rules.items()}
+ out={'custom.'+key:t('%d on')%sum(1 for c in conds if visible(c)) for key,conds in rules.items()}
  if profile is not None and rows is not None:
   total=0
   for key,_,lst in rows.TABS:

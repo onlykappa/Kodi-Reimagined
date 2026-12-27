@@ -1,4 +1,5 @@
 """ISSUE-702: a Sports page's first frame never waits for ESPN, whatever the age of the saved answer (iPhone 7 log bcaeff06: four hub opens took 5-6 s)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import os
 import sys

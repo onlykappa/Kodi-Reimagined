@@ -1,4 +1,5 @@
 """A hand download of one episode tells the cloud route what it is for, so the copy goes under TV Shows (ISSUE-557). No Kodi."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
 import unittest
 from pathlib import Path
@@ -44,11 +45,27 @@ class DownloadFor(unittest.TestCase):
         self.assertEqual(df.asked(w, 'Naruto - 001', now=1001), {})
 
     def test_the_route_and_the_download_page_use_it(self):
-        lib = (ROOT / 'migration/bundled-bootstrap/resources/lib/elementum_cloud.py').read_text()
-        page = (ROOT / 'migration/bundled-bootstrap/download.py').read_text()
+        lib = (ROOT / 'migration/bundled-bootstrap/resources/lib/elementum_cloud.py').read_text(encoding='utf-8')
+        page = (ROOT / 'migration/bundled-bootstrap/download.py').read_text(encoding='utf-8')
         self.assertIn('download_for.asked', lib)
         self.assertIn('download_for.say', page)
 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DownloadButtonPath(unittest.TestCase):
+    def test_an_empty_path_falls_back_to_the_page_and_logs_when_there_is_still_no_id(self):
+        page = (ROOT / 'migration/bundled-bootstrap/download.py').read_text(encoding='utf-8')
+        self.assertIn("if not path:", page)
+        self.assertIn("xbmc.getInfoLabel('Container(50).ListItem.FolderPath') or xbmc.getInfoLabel('Container.FolderPath')", page)
+        self.assertLess(page.index("if not path:"), page.index("dl.ids(kind,path,values)"))
+        self.assertIn("Kodi iOS download: no TMDb id", page)
+
+    def test_the_seasons_page_path_gives_the_show_id_and_the_button_season(self):
+        import sys
+        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        import elementum_download as dl
+        self.assertEqual(dl.ids('season', 'plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=99626', {'season': '1'}), ('99626', '1', None))
+

@@ -2,8 +2,10 @@
 Drive › Kodi Downloads › Movies / TV Shows, resuming interrupted uploads, then removes the phone copy once Drive
 reports the same size and checksum. Uses the Google Drive add-on's sign-in, which needs the drive.file permission from
 direct Google consent; drive.file only reaches files this app created."""
-import contextlib,fcntl,hashlib,json,os,re,threading,time,urllib.error,urllib.parse,urllib.request
+import contextlib,hashlib,json,os,re,threading,time,urllib.error,urllib.parse,urllib.request
 import copy_errors
+from file_lock import replace as atomic_replace
+from reimagined_words import t
 API='https://www.googleapis.com/drive/v3/files'
 UPLOAD='https://www.googleapis.com/upload/drive/v3/files'
 FOLDER='application/vnd.google-apps.folder'
@@ -45,11 +47,11 @@ class Stop(Exception):pass
 def transfer_lock(state_dir):
  """The automatic uploader and manual scan must not upload/delete the same phone file concurrently."""
  os.makedirs(state_dir,exist_ok=True)
- with open(os.path.join(state_dir,'drive-transfer.lock'),'a') as lock:
-  try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ from file_lock import exclusive
+ with contextlib.ExitStack() as stack:
+  try:stack.enter_context(exclusive(os.path.join(state_dir,'drive-transfer.lock'),blocking=False))
   except BlockingIOError:raise Stop('A Drive transfer is already running')
-  try:yield
-  finally:fcntl.flock(lock,fcntl.LOCK_UN)
+  yield
 
 def fingerprint(path):
  stat=os.stat(path,follow_symlinks=False)
@@ -87,7 +89,7 @@ def invalidate_library(state_dir):
    if isinstance(hit,dict):hit['time']=0
   tmp=path+'.tmp'
   with open(tmp,'w',encoding='utf-8') as f:json.dump(cache,f)
-  os.replace(tmp,path)
+  atomic_replace(tmp,path)
  except (OSError,ValueError,AttributeError):pass
  # Both automatic and manual uploads ask the idle preparation worker for a fresh scan.
  os.makedirs(state_dir,exist_ok=True)
@@ -282,7 +284,7 @@ class Drive(object):
     # Owner (build 168): 0.2 MB/s. Which side is slow, the source (AllDebrid) or Google Drive, for the next log.
     put_s=time.monotonic()-began;mb=len(chunk)/1048576.0
     chunks.observe(len(chunk),read_s,put_s)
-    _note('Drive copy: %.1f MB read in %.1f s (%.2f MB/s from the source), sent in %.1f s (%.2f MB/s to Google Drive), %.1f%% done'%(
+    _note(t('Drive copy: %.1f MB read in %.1f s (%.2f MB/s from the source), sent in %.1f s (%.2f MB/s to Google Drive), %.1f%% done')%(
      mb,read_s,mb/max(read_s,.001),put_s,mb/max(put_s,.001),100.0*(end+1)/size))
     if status in (200,201):
      receipt=_receipt(body,size)
@@ -347,7 +349,7 @@ class Drive(object):
    # Owner log 3b94b426 (build 319): after a timed-out piece, Drive went on to keep that piece's bytes, so the next answer
    # confirmed more than the piece just sent and the copy failed with "Invalid Drive confirmed position". Those bytes are
    # the same file at the same place: Drive's position is the truth, anywhere up to the file's size.
-   if confirmed>offset+count:_note('Drive copy native: Drive kept %.1f MB more from an earlier piece'%((confirmed-offset-count)/1048576))
+   if confirmed>offset+count:_note(t('Drive copy native: Drive kept %.1f MB more from an earlier piece')%((confirmed-offset-count)/1048576))
    if confirmed<=offset:
     failures+=1
     if failures>3:raise ConnectionError('Drive did not advance; upload session retained')
@@ -355,7 +357,7 @@ class Drive(object):
    chunks.observe(count,elapsed,0)
    pace.observe(max(0,confirmed-offset),elapsed)
    if confirmed>offset:LinkMemory.remember(link,chunks.current,pace.rate)
-   _note('Drive copy native: %.1f MB piece in %.1f s (deadline %.0f s); confirmed %.1f%%'%(count/1048576,elapsed,deadline,100.0*confirmed/size))
+   _note(t('Drive copy native: %.1f MB piece in %.1f s (deadline %.0f s); confirmed %.1f%%')%(count/1048576,elapsed,deadline,100.0*confirmed/size))
    _measured(progress,min(count,max(0,confirmed-offset)),elapsed,count)
    offset=confirmed;save();progress(offset,size);gate.after(elapsed,count,download=True)
   raise RuntimeError('Drive did not confirm the upload')
@@ -477,7 +479,7 @@ def run_once(root,drive,state_path,log,keep_going=lambda:True,delete_after=True,
  def save():
   temp=state_path+'.tmp'
   with open(temp,'w') as f:json.dump(state,f)
-  os.replace(temp,state_path)
+  atomic_replace(temp,state_path)
  count=0;torrent_files={};torrent_ok={}
  for path,parts,tid in seeding:torrent_files.setdefault(tid,set()).add(path)
  work=[(p,parts,None) for p,parts in pending(root)]+list(seeding)
@@ -533,11 +535,11 @@ def run_once(root,drive,state_path,log,keep_going=lambda:True,delete_after=True,
      else:
       os.remove(path);folder=os.path.dirname(path)
       while os.path.basename(folder) not in ('Movies','TV Shows') and not os.listdir(folder):os.rmdir(folder);folder=os.path.dirname(folder)
-     notify('Duplicate removed from the phone','%s is already in “%s” on Google Drive, so this copy was removed.'%(title,where))
+     notify(t('Duplicate removed from the phone'),'%s is already in “%s” on Google Drive, so this copy was removed.'%(title,where))
      continue
     noted[path]=list(before);save()
     log('%s: Google Drive already has it in “%s” (%s); not uploaded'%(os.path.basename(path),where,better.get('name','')))
-    notify('Already on Google Drive','%s is already in “%s”, so this copy was not uploaded. It stays on the phone.'%(title,where))
+    notify(t('Already on Google Drive'),'%s is already in “%s”, so this copy was not uploaded. It stays on the phone.'%(title,where))
     continue
    if duplicate is not None:
     meta=dict(duplicate,size=before[2])
@@ -547,7 +549,7 @@ def run_once(root,drive,state_path,log,keep_going=lambda:True,delete_after=True,
     # What is uploading now, for the notification center's Uploading card (notices.uploads).
     import transfer_speed
     pieces=transfer_speed.Pieces()
-    def progress(done,total,name=os.path.basename(path),folder=' › '.join(['Drive']+list(parts))):
+    def progress(done,total,name=os.path.basename(path),folder=' › '.join([t('Drive')]+list(parts))):
      state['current']={'name':name,'folder':folder,'sent':done,'total':total,
                        'updated':time.time(),**pieces.fields(time.time())};save()
     progress.piece=lambda advanced,elapsed,count:pieces.observe(advanced,elapsed,time.time(),count)
@@ -561,7 +563,7 @@ def run_once(root,drive,state_path,log,keep_going=lambda:True,delete_after=True,
     if remote is not None and digest and confirmed(drive,meta.get('id'),before[2],digest):
      # This copy is better than what Drive had for the same episode/movie: the old one goes to Drive's Trash.
      gone=drivelibrary.trash_worse(drive,os.path.basename(path),os.path.basename(os.path.dirname(path)),listing(),meta.get('id'))
-     if gone:notify('Duplicate removed from Google Drive','%s: uploaded a better copy; moved the older one in %s to Drive’s Trash.'%(
+     if gone:notify(t('Duplicate removed from Google Drive'),'%s: uploaded a better copy; moved the older one in %s to Drive’s Trash.'%(
       drivelibrary.display_title(os.path.basename(path)),', '.join('“%s”'%g for g in gone)))
     if index[0] is not None and digest:index[0].append(dict(meta,size=before[2],md5Checksum=digest))
     on_uploaded()  # each file, even when a later transfer fails or is interrupted
@@ -599,7 +601,7 @@ def run_once(root,drive,state_path,log,keep_going=lambda:True,delete_after=True,
    phone_failures.record(profile,path,before,reason,invalid_drive_id=invalid_drive_id)
    save()
    log('%s: upload stopped: %s'%(os.path.basename(path),reason))
-   notify('Upload stopped', '%s: %s'%(os.path.basename(path),reason))
+   notify(t('Upload stopped'), '%s: %s'%(os.path.basename(path),reason))
 
  return count
 
@@ -654,7 +656,7 @@ def sender(context,timeout=STALL,log=lambda message:None,native=None):
  def native_put(url,body,headers):
   begun=time.monotonic()
   fields=dict(method='PUT',host=urllib.parse.urlsplit(url).hostname,attempt=1,request_bytes=len(body),native=True)
-  try:status,answer_headers,answer=native('PUT',url,body,dict(headers,**{'User-Agent':'Kodi iOS Drive upload'}),request_timeout(timeout,body))
+  try:status,answer_headers,answer=native('PUT',url,body,dict(headers,**{'User-Agent':t('Kodi iOS Drive upload')}),request_timeout(timeout,body))
   except ConnectionError as e:
    diagnostics.exception(log,'drive_http',e,elapsed_s=round(time.monotonic()-begun,3),retry=False,**fields);raise
   elapsed=round(time.monotonic()-begun,3);rate=(len(body)/1048576/elapsed) if elapsed>0 else 0
@@ -678,8 +680,8 @@ TOKEN_LOCK=threading.RLock()
 def refresh_error(status):
  """The error for a refresh that did not answer 200 (owner, build 192: a refused sign-in was asked again every 5 s
  by two threads until the Google token endpoint answered 429)."""
- if status in (400,401):return SignedOut('Google no longer accepts the saved Drive sign-in. Sign in to Google Drive again (Settings › Accounts).')
- return RefreshBusy('Drive sign-in refresh: HTTP %s, trying again in a few minutes'%status)
+ if status in (400,401):return SignedOut(t('Google no longer accepts the saved Drive sign-in. Sign in to Google Drive again (Settings › Accounts).'))
+ return RefreshBusy(t('Drive sign-in refresh: HTTP %s, trying again in a few minutes')%status)
 
 def token_source(accounts,save_account,refresh,now=time.time):
  """Access token from the Google Drive add-on's first signed-in account, refreshed through the Google token endpoint.

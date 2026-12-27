@@ -1,5 +1,6 @@
 """A subtitle zip that SubDL itself says is for this episode is used when its file names the same episode number under another season (owner, build 646 log d8f39741:
 Black Clover S2E8, five SubDL results, "No subtitle file for this episode" every time)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,unittest,zipfile
 from pathlib import Path
 sys.dont_write_bytecode=True

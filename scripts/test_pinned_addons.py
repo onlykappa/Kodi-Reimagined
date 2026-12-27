@@ -1,6 +1,7 @@
 """ISSUE-267 (owner log b98d5fc2, build 421): Kodi's add-on updater put plugin.googledrive 1.6.13 and
 script.module.clouddrive.common 1.5.20 into special://home/addons over the app's patched copies; the copy thread died on
 "import tls_context" and no AllDebrid copy ran."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os
 import sqlite3
 import sys
@@ -58,7 +59,7 @@ class BlockUpdates(unittest.TestCase):
             self.assertEqual(pa.addons_database(t), db)
             self.assertEqual(sorted(pa.block_updates(db)), sorted(pa.PATCHED))
             self.assertEqual(pa.block_updates(db), [])
-            rows = sqlite3.connect(db).execute('SELECT addonID, updateRule FROM update_rules').fetchall()
+            c = sqlite3.connect(db);rows = c.execute('SELECT addonID, updateRule FROM update_rules').fetchall();c.close()   # left open, Windows cannot delete the folder
             self.assertEqual(sorted(rows), sorted((a, 1) for a in pa.PATCHED))
 
     def test_the_service_runs_the_guard_and_survives_an_unpatched_clouddrive(self):
@@ -75,7 +76,7 @@ class Watchdog(unittest.TestCase):
         tree = ast.parse(src)
         fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'keep_copying')
         notes, logs, waits = [], [], []
-        ns = {'diagnostics': types.SimpleNamespace(log_exception=lambda *a, **k: None, redact=lambda e: str(e)),
+        ns = {'t': lambda s: s, 'diagnostics': types.SimpleNamespace(log_exception=lambda *a, **k: None, redact=lambda e: str(e)),
               'notices': types.SimpleNamespace(add=lambda *a, **k: notes.append((a, k)))}
         sys.modules['xbmc'] = types.SimpleNamespace(log=lambda *a: logs.append(a), LOGWARNING=2)
         try:

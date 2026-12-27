@@ -5,6 +5,7 @@ A service is in trouble when its saved key was refused, its account has no paid 
 to call debrid unavailable). A suggestion is made only when one service is in trouble and the other is not signed in at all: someone with both signed in
 already has the fallback, and someone with neither is on the Set up page. Never invents a problem: no health entry, no advice.
 """
+from reimagined_words import t
 FAILS = 3
 SERVICE_DOWN = ('offline', 'timeout', 'refused')
 SERVICES = {
@@ -38,6 +39,6 @@ def advise(data, signed):
         why = trouble(data, key)
         if why and not signed.get(other):
             name, backup = SERVICES[key]['name'], SERVICES[other]['name']
-            return {'key': other, 'title': '%s %s' % (name, REASON[why]), 'sub': 'Sign in to %s to keep streaming.' % backup,
+            return {'key': other, 'title': '%s %s' % (name, t(REASON[why])), 'sub': t('Sign in to %s to keep streaming.') % backup,
                     'action': SERVICES[other]['action']}
     return None

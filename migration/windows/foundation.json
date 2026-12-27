@@ -1,0 +1,9 @@
+{
+  "version": "21.3",
+  "architecture": "x64",
+  "url": "https://mirrors.kodi.tv/releases/windows/win64/kodi-21.3-Omega-x64.exe",
+  "checksum_url": "https://mirrors.kodi.tv/releases/windows/win64/kodi-21.3-Omega-x64.exe.sha256",
+  "sha256": "2c46c2bd60b38bb60eb0a5e3468bfd43e9235521eae2910b8c81455e46335c5c",
+  "verified_on": "2026-12-09",
+  "status": "upstream foundation only; customized application packaging pending"
+}

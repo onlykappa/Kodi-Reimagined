@@ -8,6 +8,9 @@ window shrunk into the middle of the portrait screen, so nothing becomes unreach
 The same module builds the folder into the IPA (scripts/build_customized_ipa.py) and, on the phone,
 refreshes the rows from the owner's widget lists and reloads the skin when the phone rotates.
 """
+import os, sys   # this file is also loaded straight from disk (another add-on, the page builders)
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import sys
 import hashlib,json,os,re,struct,zlib,xml.etree.ElementTree as ET
 import importlib.util as _iu
@@ -322,6 +325,27 @@ def skip_arrow(size,stroke):
   return (255,255,255,int(255*hit/16))
  return png(size,size,pixel)
 
+def remote_icon(size=136):
+ """A small TV remote (Playing on TV page): a rounded body outline, one round button and two short keys, from the mockup's 24-unit drawing, white on clear."""
+ u=size/24.0
+ def pixel(x,y):
+  hit=0
+  for i in range(4):
+   for j in range(4):
+    px,py=(x+(i+.5)/4)/u,(y+(j+.5)/4)/u
+    bx,by=px-8,py-2   # body 8 wide, 20 high, corner 3, stroke 2 (drawn centred on the edge: 1 inside, 1 outside)
+    def box(inset):
+     w,h,r=8+inset*2,20+inset*2,3+inset;qx,qy=bx+inset,by+inset
+     if qx<0 or qy<0 or qx>w or qy>h:return False
+     cx=min(max(qx,r),w-r);cy=min(max(qy,r),h-r)
+     return (qx-cx)**2+(qy-cy)**2<=r*r
+    ring=box(1) and not box(-1)
+    dot=(px-12)**2+(py-8)**2<=1.6**2
+    key=any(abs(py-ky)<=1 and 10.5<=px<=13.5 or (px-10.5)**2+(py-ky)**2<=1 or (px-13.5)**2+(py-ky)**2<=1 for ky in (13,16.5))
+    if ring or dot or key:hit+=1
+  return (255,255,255,int(255*hit/16))
+ return png(size,size,pixel)
+
 def glass(size,radius,fill,stroke):
  """Frosted surface: translucent fill with a hairline light edge (iOS materials)."""
  def pixel(x,y):
@@ -484,7 +508,7 @@ def textures():
          'hero_fade.png':fade(lambda t:0 if t<0.3 else ((t-0.3)/0.7)**1.25),
          'poster_mask.png':rounded(POSTER[0],POSTER[1],RADIUS),'qc_card.png':rounded(256,256,96),'qc_track.png':loader_ring(132,20),'qc_arc.png':loader_ring(132,20,290),'qc_box.png':rounded(192,192,62),'qc_box_line.png':outline(192,192,62,7),'qc_tag.png':rounded(64,64,31),'qc_btn.png':rounded(200,200,75),   # the quality card (DEC-102): radii of the mockup at 3.42 units per px
          'card_mask.png':rounded(CARD[0],CARD[1],RADIUS),
-         'thumb_mask.png':rounded(400,225,20),'tile_mask.png':rounded(80,80,18),'dot.png':rounded(24,24,12),'scrub_card.png':scrub_card(470,264,26,5),'skip_arrow.png':skip_arrow(160,8),'knob.png':rounded(48,48,24),'clear48.png':png(4,48,lambda x,y:(0,0,0,0)),
+         'thumb_mask.png':rounded(400,225,20),'tile_mask.png':rounded(80,80,18),'dot.png':rounded(24,24,12),'scrub_card.png':scrub_card(470,264,26,5),'skip_arrow.png':skip_arrow(160,8),'remote.png':remote_icon(136),'pill_6.png':rounded(6,6,3),'badge6.png':rounded(24,24,6),'knob.png':rounded(48,48,24),'clear48.png':png(4,48,lambda x,y:(0,0,0,0)),
          'white.png':png(4,4,lambda x,y:(255,255,255,255)),'play.png':triangle(64),'airplay.png':player_osd.airplay_png(png),'ring.png':ring(132,7),'circle_line.png':circle_line(132,12),
          # Capsules per height: 9-slice borders of h/2 keep the ends perfectly round at any width.
          **{'pill_%d.png'%h:rounded(h,h,h/2) for h in CAPSULES},
@@ -586,7 +610,8 @@ def nav_button(id,x,y,glyph,actions,extra='',visible='',glyph_size=NAV_GLYPH):
  return ('<control type="group"><left>%s</left><top>%s</top><width>108</width><height>108</height>%s'%(x,y,'<visible>%s</visible>'%visible if visible else '')+
   '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height>'
   '<texturefocus /><texturenofocus />%s%s</control>'%(id,c-NAV_TOUCH//2,c-NAV_TOUCH//2,NAV_TOUCH,NAV_TOUCH,clicks,extra)+
-  icon(c-glyph_size//2,c-glyph_size//2,glyph_size,glyph,WHITE,dim)+'</control>')
+  icon(c-glyph_size//2,c-glyph_size//2,glyph_size,glyph,WHITE,'<visible>!Control.HasFocus(%d)</visible>'%id)+
+  icon(c-glyph_size//2,c-glyph_size//2,glyph_size,glyph,'FF0A84FF','<visible>Control.HasFocus(%d)</visible>'%id)+'</control>')      # focused (d-pad or tap): the glyph turns blue (owner 2026-12-22)
 
 NOTICES='RunScript(service.kodi.ios.bootstrap,notifications)'
 SETTINGS='ActivateWindow(settings)'
@@ -1262,7 +1287,7 @@ def show_header(ids_down):
   label(SIDE,672,WIDTH-2*SIDE,52,'[COLOR %s]$VAR[Portrait_Show_Rating,★ ]  [/COLOR]$VAR[Portrait_Show_Year]$VAR[Portrait_Show_Seasons,  ·  ]$VAR[Portrait_Show_Certificate,  ·  ]$VAR[Portrait_Show_Genres,  ·  ]'%ACCENT,'p_foot',GREY,'left')+'</control>')
  play_visible='Container.Content(seasons) | [Container.Content(episodes) + '+DOWNLOADED_SHOW+'] | ['+STREAM_EP+']'
  ONE_PACE='!String.IsEmpty(Container(50).ListItem.Property(onepace))'   # ISSUE-499: One Pace arcs download through the app's own route, not Elementum
- download_visible='[Container.Content(seasons) + !'+DOWNLOADED_SHOW+' + [System.HasAddon(plugin.video.elementum) | '+ONE_PACE+']] | [Container.Content(episodes) + !'+DOWNLOADED_SHOW+' + [['+TMDB_EP+' + System.HasAddon(plugin.video.elementum)] | '+ONE_PACE_EP+']]'
+ download_visible='[Container.Content(seasons) + !'+DOWNLOADED_SHOW+' + [[System.HasAddon(plugin.video.elementum) + '+DOWNLOAD_SHOWN+'] | '+ONE_PACE+']] | [Container.Content(episodes) + !'+DOWNLOADED_SHOW+' + [['+TMDB_EP+' + System.HasAddon(plugin.video.elementum) + '+DOWNLOAD_SHOWN+'] | '+ONE_PACE_EP+']]'
  # Owner-approved show page (2026-12-12): Play (Resume S1 · E3 when the show is in progress) and Download side by side; Play takes the whole row when there is no Download.
  w_all=WIDTH-2*SIDE;w_half=(w_all-24)//2
  downs=lambda c:'<ondown>9013</ondown>'
@@ -1291,6 +1316,7 @@ def show_header(ids_down):
  return header
 
 BELL_SIZE=112
+DOWNLOAD_SHOWN='String.IsEmpty(Window(Home).Property(KodiIOS.NoDownload))'   # Windows: hidden with no debrid service in use and P2P off (p2p_switch); never set elsewhere
 def bell_shown():
  """True while the open show is the one the bell service found something for (an upcoming episode, or a season announced with no date)."""
  prop='Window(Home).Property(KodiIOS.Bell.%s)'
@@ -1510,7 +1536,9 @@ def info_shown(key,setting):
  return 'System.AlwaysTrue'   # Seasons and Collection are not optional (owner, 2026-12-12: everyone needs those): no switch, and an old "disable" setting is ignored
 INFO_ID=5101
 INFO_KIND='[String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow)]'
-def info_variables():
+def info_variables(shown=None):
+ """`shown(key, setting)` -> when a row may load. The phone's rule (info_shown) is opt-in; the Windows title page passes its own: on unless switched off."""
+ shown=shown or info_shown
  tmdb='plugin://plugin.video.themoviedb.helper/?info=%s&'
  query=('<variable name="Portrait_Info_Query">'
   '<value condition="String.IsEqual(ListItem.DBType,tvshow) + !String.IsEmpty(ListItem.UniqueID(tmdb))">tmdb_type=tv&amp;tmdb_id=$INFO[ListItem.UniqueID(tmdb)]</value>'
@@ -1519,14 +1547,14 @@ def info_variables():
   '<value>tmdb_type=movie&amp;query=$INFO[ListItem.Title]&amp;year=$INFO[ListItem.Year]</value></variable>')
  rows=''
  for key,_,info,setting,only,_ in INFO_ROWS:
-  cond='%s + %s + System.HasAddon(plugin.video.themoviedb.helper)'%(info_shown(key,setting),'String.IsEqual(ListItem.DBType,%s)'%only if only else INFO_KIND)
+  cond='%s + %s + System.HasAddon(plugin.video.themoviedb.helper)'%(shown(key,setting),'String.IsEqual(ListItem.DBType,%s)'%only if only else INFO_KIND)
   # Empty while the switch is off, so a section that is off never asks TMDb Helper for anything.
   rows+='<variable name="Portrait_Info_%s"><value condition="%s">%s$VAR[Portrait_Info_Query]</value><value></value></variable>'%(key,e(cond),e(tmdb%info))
  show_q=('<variable name="Portrait_ShowInfo_Query"><value condition="!String.IsEmpty(Container(50).ListItem.Property(tvshow.tmdb_id))">tmdb_type=tv&amp;tmdb_id=$INFO[Container(50).ListItem.Property(tvshow.tmdb_id)]</value><value></value></variable>')
  show_rows=''
  for key,_,info,setting,only,_ in INFO_ROWS:
   if key in ('seasons','collection'):continue
-  cond='%s + System.HasAddon(plugin.video.themoviedb.helper) + !String.IsEmpty(Container(50).ListItem.Property(tvshow.tmdb_id))'%info_shown(key,setting)
+  cond='%s + System.HasAddon(plugin.video.themoviedb.helper) + !String.IsEmpty(Container(50).ListItem.Property(tvshow.tmdb_id))'%shown(key,setting)
   show_rows+='<variable name="Portrait_ShowInfo_%s"><value condition="%s">%s$VAR[Portrait_ShowInfo_Query]</value><value></value></variable>'%(key,e(cond),e(tmdb%info))
  return query+rows+show_q+show_rows
 CAPTION_H=144   # four lines of the 28-point caption: a title of up to three lines and the year or role under it
@@ -2261,14 +2289,14 @@ def refresh(skin,profile):
 
 # Written into 1080i by this module (portrait_files' '1080i/' entries, incl. pages.py's Play on TV), so they are not
 # inputs: as an input, any later rewrite of one (navigation's start-up patching) would rebuild and reload at each start.
-OWN_1080I={'IOSOnboarding.xml','IOSGettingReady.xml','VideoOSD.xml','DialogSeekBar.xml','Custom_1156_Buffering.xml','IOSPlayOnTV.xml','IOSSubtitleTest.xml','IOSTrackMenu.xml','IOSPictureMenu.xml','IOSUpNext.xml','IOSStillWatching.xml','IOSAirPlayFlow.xml','IOSTVBanner.xml','IOSTVCard.xml','IOSAirPlayCheck.xml','Includes.xml','Includes_Portrait.xml','DialogExtendedProgressBar.xml','DialogBusy.xml',pages.NOTIFY,pages.VOLUME,pages.INFO_WAIT}|set(player_osd.INSET)   # + skin_textures.py, pages.BUSY, player_osd.INSET
+OWN_1080I={'IOSOnboarding.xml','IOSWelcome.xml','IOSDebridPick.xml','IOSAllSet.xml','IOSGettingReady.xml','VideoOSD.xml','DialogSeekBar.xml','Custom_1156_Buffering.xml','IOSPlayOnTV.xml','IOSSubtitleTest.xml','IOSTrackMenu.xml','IOSPictureMenu.xml','IOSUpNext.xml','IOSStillWatching.xml','IOSAirPlayFlow.xml','IOSTVBanner.xml','IOSTVCard.xml','IOSAirPlayCheck.xml','Includes.xml','Includes_Portrait.xml','DialogExtendedProgressBar.xml','DialogBusy.xml',pages.NOTIFY,pages.VOLUME,pages.INFO_WAIT}|set(player_osd.INSET)   # + skin_textures.py, pages.BUSY, player_osd.INSET
 INPUTS='addon_data/service.kodi.ios.bootstrap/portrait-inputs.json'
 
 def fingerprint(skin,profile):
  """What the portrait folder is made from: this code (with player_osd and settings_page), Fuse's landscape files (except the two written here), its
  addon.xml and the owner's widget lists. Sizes and change times, so a start reads no file contents."""
  skin=Path(skin);h=hashlib.sha256(REVISION.encode())
- for code in (Path(__file__),Path(player_osd.__file__),Path(settings_page.__file__),*(Path(__file__).with_name(n) for n in ('profiles_rows.py','favourites_rows.py','choice_sheet.py')),Path(pages.__file__),Path(ios_tabs.__file__),Path(notice_page.__file__),Path(subtitle_test_page.__file__),Path(settings_category_page.__file__),Path(library_page.__file__),Path(library_files_page.__file__),Path(sports_page.__file__),Path(sports_live_page.__file__),Path(live_page.__file__),Path(live_edit_page.__file__),Path(playlist_sheet.__file__),Path(copy_problems_page.__file__),Path(favourites_report_page.__file__),Path(favourites_manager_page.__file__),Path(library_show_page.__file__),Path(library_item_page.__file__),Path(upscale_show_page.__file__),Path(upscale_main_page.__file__),Path(queue_page.__file__),Path(library_select_page.__file__),Path(library_freeup_page.__file__),Path(transfers_page.__file__),Path(library_tools_page.__file__),Path(skin_textures.__file__),Path(rows_page.__file__),Path(__file__).with_name('status_ui.py'),Path(__file__).with_name('notifications_skin.py'),Path(__file__).with_name('airplay_flow.py'),Path(sports_upcoming_page.__file__),Path(sports_game_page.__file__),*(Path(__file__).with_name(n) for n in ('sports_game_feed_page.py','sports_game_feed.py','sports_game_detail.py')),Path(sports_game_facts_page.__file__),Path(sports_leagues_page.__file__),Path(sports_edit_page.__file__),Path(sports_remind_page.__file__),Path(signin_dialogs.__file__),Path(__file__).with_name('onboarding_page.py'),Path(__file__).with_name('getting_ready.py')):h.update(code.read_bytes())
+ for code in (Path(__file__),Path(player_osd.__file__),Path(settings_page.__file__),*(Path(__file__).with_name(n) for n in ('profiles_rows.py','favourites_rows.py','choice_sheet.py')),Path(pages.__file__),Path(ios_tabs.__file__),Path(notice_page.__file__),Path(subtitle_test_page.__file__),Path(settings_category_page.__file__),Path(library_page.__file__),Path(library_files_page.__file__),Path(sports_page.__file__),Path(sports_live_page.__file__),Path(live_page.__file__),Path(live_edit_page.__file__),Path(playlist_sheet.__file__),Path(copy_problems_page.__file__),Path(favourites_report_page.__file__),Path(favourites_manager_page.__file__),Path(library_show_page.__file__),Path(library_item_page.__file__),Path(upscale_show_page.__file__),Path(upscale_main_page.__file__),Path(queue_page.__file__),Path(library_select_page.__file__),Path(library_freeup_page.__file__),Path(transfers_page.__file__),Path(library_tools_page.__file__),Path(skin_textures.__file__),Path(rows_page.__file__),Path(__file__).with_name('status_ui.py'),Path(__file__).with_name('notifications_skin.py'),Path(__file__).with_name('airplay_flow.py'),Path(sports_upcoming_page.__file__),Path(sports_game_page.__file__),*(Path(__file__).with_name(n) for n in ('sports_game_feed_page.py','sports_game_feed.py','sports_game_detail.py')),Path(sports_game_facts_page.__file__),Path(sports_leagues_page.__file__),Path(sports_edit_page.__file__),Path(sports_remind_page.__file__),Path(signin_dialogs.__file__),Path(__file__).with_name('onboarding_page.py'),Path(__file__).with_name('firstrun.py'),Path(__file__).with_name('getting_ready.py')):h.update(code.read_bytes())
  def stamp(path):
   try:st=path.stat();h.update(('%s:%d:%d;'%(path.name,st.st_size,st.st_mtime_ns)).encode())
   except OSError:h.update(('%s:-;'%path.name).encode())

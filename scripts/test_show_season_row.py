@@ -1,6 +1,7 @@
 """A downloaded (library) show's season page keeps the season row (owner, build 615: "when I scroll up I can't select a different
 season without backing out"). The row was only drawn for TMDb Helper shows (their folder path); a library show's episodes now carry
 KodiIOS.SeasonsPath and the page draws a second season list (id 47) from it. Checked in the desktop Kodi rig with a fake show."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re,sys,unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path

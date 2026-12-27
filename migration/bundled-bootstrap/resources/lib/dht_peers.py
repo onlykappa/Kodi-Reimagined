@@ -4,6 +4,8 @@ swarm_scan asks UDP trackers; a torrent that is only shared through the DHT look
 routers, ask the nodes closest to the info-hash, follow the closer nodes they name, and collect the peers they return. A few seconds at most, one UDP socket per torrent, no
 library. It only counts people (the engine finds and connects to them itself); a count of 0 is "nobody found in time", never "gone".
 Plain Python (socket, selectors, struct, os), no Kodi."""
+import p2p_stop
+import ipaddress
 import os
 import socket
 import struct
@@ -15,6 +17,9 @@ TIMEOUT = 2.5
 ENOUGH = 8            # peers that settle the question: the swarm is alive
 ALPHA = 8             # nodes asked at once
 MAX_ASKED = 60        # nodes asked at most, per torrent
+KEEP = 600            # seconds the peers a look found are still worth handing to the engine
+HINTS = 8             # at most so many per magnet
+FOUND = {}            # {info hash: (when, [(ip, port)])} of this script's own looks
 
 
 def bencode(value):
@@ -95,20 +100,39 @@ def lookup(info_hash, timeout=TIMEOUT, routers=ROUTERS, make_socket=None, clock=
         return set()
     if len(target) != 20:
         return set()
+    gate = None
     try:
-        sock = (make_socket or (lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM)))()
+        if make_socket is None:
+            # Sir's rule: nothing is asked of the DHT before the check of what others will see (peer_permit): no confirmed VPN and no yes from the person = no question; with a VPN the
+            # socket is bound to its address.
+            import torrent_gate
+            gate = torrent_gate.start()      # P2P on and a confirmed VPN (torrent_gate.py)
+            if not gate.ok():
+                gate.close()
+                return set()
+            import peer_permit
+            allowed, bind = peer_permit.permit()
+            if not allowed:
+                gate.close()
+                return set()
+            make_socket = lambda: peer_permit.make_socket(bind)
+        sock = make_socket()
         sock.setblocking(False)
     except OSError:
+        if gate:
+            gate.close()
         return set()
     me = os.urandom(20)
     peers, seen, asked = set(), set(), set()
     frontier = []              # (distance, node id, ip, port)
 
     def ask(ip, port):
-        if (ip, port) in asked or len(asked) >= MAX_ASKED:
+        if (ip, port) in asked or len(asked) >= MAX_ASKED or (gate and not gate.ok()):
             return
         asked.add((ip, port))
         try:
+            if p2p_stop.HALTED.is_set():
+                return
             sock.sendto(bencode({'t': b'gp', 'y': b'q', 'q': b'get_peers', 'a': {'id': me, 'info_hash': target}}), (ip, port))
         except OSError:
             pass
@@ -119,7 +143,7 @@ def lookup(info_hash, timeout=TIMEOUT, routers=ROUTERS, make_socket=None, clock=
             except OSError:
                 continue
         end = clock() + timeout
-        while clock() < end and len(peers) < enough:
+        while clock() < end and len(peers) < enough and not (gate and not gate.ok()):
             ready = __import__('swarm_scan').readable(sock, min(0.2, max(0.0, end - clock())))
             if ready:
                 try:
@@ -144,11 +168,33 @@ def lookup(info_hash, timeout=TIMEOUT, routers=ROUTERS, make_socket=None, clock=
                     ask(ip, port)
                 del frontier[:ALPHA]
     finally:
+        lost = bool(gate and not gate.ok())
+        if gate:
+            gate.close()
         try:
             sock.close()
         except OSError:
             pass
+    if lost:      # the gate was lost during the look (torrent_gate.py): nothing is returned or kept
+        return set()
+    # Only addresses out on the internet: a node may name anything, and nothing of the home network or of this PC is ever handed to the engine to connect to.
+    public = sorted((ip, port) for ip, port in peers if port and _public(ip))
+    if public:
+        FOUND[target.hex()] = (time.monotonic(), public)
     return peers
+
+
+def _public(ip):
+    address = ipaddress.ip_address(ip)
+    return address.is_global and not address.is_multicast
+
+
+def hints(info_hash):
+    """['ip:port', ...] the last look found for this torrent, for the magnet's x.pe; none when there was no look or it is old."""
+    when, peers = FOUND.get(str(info_hash).lower(), (0.0, []))
+    if not peers or time.monotonic() - when > KEEP:
+        return []
+    return ['%s:%d' % peer for peer in peers[:HINTS]]
 
 
 def look(hashes, timeout=TIMEOUT, find=None):

@@ -5,6 +5,7 @@ failures and their back-off, the copy that plays (choose), the Picture menu's Ai
 chips (upscale_page), a copy deleted on Drive being made again, and Remove the copies. KodiAirPlay, Drive and the
 phone are simulated (evidence class: host simulation, never the phone).
 """
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json, sys, tempfile, types, unittest
 from pathlib import Path
 from unittest import mock

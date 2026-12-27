@@ -1,5 +1,6 @@
 """Casting a Drive episode to a TV (owner log f93a3233, build 657: it froze after 40 s): the playback cache and the filler must survive Kodi's stop at
 the hand-off, and be cleared once the TV is done."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,sys,tempfile,time,unittest,urllib.request
 from pathlib import Path
 sys.dont_write_bytecode=True
