@@ -10,6 +10,7 @@ import threading
 import unittest
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
@@ -433,7 +434,7 @@ def mfra(tracks):
 class WindowsTrust(unittest.TestCase):
     def test_one_open_asks_drive_for_the_identity_once_on_the_pc(self):
         drive, logs, now = Drive(), [], [1]
-        with tempfile.TemporaryDirectory() as folder, patch.object(di, 'WINDOWS_TRUST', 10), patch.object(di.os, 'name', 'nt'):
+        with tempfile.TemporaryDirectory() as folder, patch.object(di, 'WINDOWS_TRUST', 10), patch.object(di, 'os', SimpleNamespace(**{**vars(di.os), 'name': 'nt'})):   # only this module: patching os.name breaks Path() on Linux
             cache = di.Cache(folder, logs.append, lambda: now[0])
             first = cache.begin('synthetic-file', drive, head=True)
             asked = drive.meta_calls
