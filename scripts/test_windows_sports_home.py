@@ -110,15 +110,23 @@ class UpcomingTile(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    def test_refresh_button_beside_edit_and_finished_row(self):
+    def test_no_back_or_refresh_button_and_finished_row(self):
         text = ui.xml()
         root = ET.fromstring(text)
         ids = [c.get('id') for c in root.iter('control') if c.get('id')]
-        self.assertIn(str(ctl.sp.REFRESH), ids)
-        self.assertIn('hdr_refresh.png', text)
+        self.assertNotIn(str(ctl.sp.REFRESH), ids)      # a tab now: games and scores update by themselves (board pages-03)
+        self.assertNotIn(str(ctl.sp.BACK), ids)
+        self.assertNotIn('hdr_refresh.png', text)
         self.assertIn('fin.count', text)
         self.assertEqual(len(ids), len(set(ids)))
 
+
+    def test_only_a_card_that_opens_something_draws_an_arrow(self):
+        row = ET.fromstring('<r>%s</r>' % ui.bottom_row())
+        finished = [g for g in row if 'fin.count' in (g.findtext('visible') or '')]
+        self.assertNotIn('chevron', ET.tostring(finished[0], encoding='unicode'))     # a plain count (Sir 2026-12-27)
+        channels = [g for g in row if 'live.channels' in (g.findtext('visible') or '')]
+        self.assertIn('chevron', ET.tostring(channels[0], encoding='unicode'))
 
 if __name__ == '__main__':
     unittest.main()

@@ -2,8 +2,8 @@
 "choose source works on Home but not in the TV show menu"). It plays the title with `ios_choose=1`, which always asks: the Download / Stream sheet, the quality list, the version
 list. Nothing saved (the last version, a completed copy, the remembered link) is used. The place to resume is asked for by the plugin's `choose_source` action when the title has one."""
 import os,sys,urllib.parse
-from reimagined_words import t
 sys.path.insert(0,os.path.join(os.path.dirname(__file__),'resources','lib'))
+from reimagined_words import t
 
 def target(kind,path,values,ids=None):
  """{'tmdb_type','tmdb_id'[,'season','episode']} for a movie or an episode, or None when the item carries no usable TMDb ids."""

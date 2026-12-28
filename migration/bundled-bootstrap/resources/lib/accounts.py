@@ -1,7 +1,7 @@
 """Accounts page (Settings › profile card): which provider add-ons are signed in, and what tapping each one does.
 
 Setting ids come from each add-on's own settings.xml (checked 2026-11-01 against Elementum master, Umbrella 6.7.99,
-script.trakt 3.9.0 and TMDb Helper 6.18.1). A login counts when its token (or user name) setting is not empty.
+script.trakt 3.9.0 and TMDb Helper 6.22.9, whose Trakt sign-in lives in an add-on of its own: setup_state.trakt_state). A login counts when its token (or user name) setting is not empty.
 Google Drive keeps its sign-ins in its own account store (clouddrive.common), so accounts_page.py passes those in.
 Sign-ins never leave the phone: this only reads whether they exist.
 """

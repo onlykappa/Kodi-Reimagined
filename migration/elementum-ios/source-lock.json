@@ -49,19 +49,19 @@
   ],
   "burst": {
     "id": "script.elementum.burst",
-    "version": "0.0.99",
-    "url": "https://github.com/elgatito/script.elementum.burst/releases/download/v0.0.99/script.elementum.burst-0.0.99.zip",
-    "sha256": "e05873d2c897e0c793569891cd5c6955bd93b12032e18bdcfc5fed2d37eb938d"
+    "version": "0.0.104",
+    "url": "https://github.com/elgatito/script.elementum.burst/releases/download/v0.0.104/script.elementum.burst-0.0.104.zip",
+    "sha256": "19322df655028668fae10540ed53501cc9a93672949a7c60b3114c61409f5598"
   },
   "engine_patches": [
     "Skip the parent-process watch in shared-library mode (Kodi hosts the engine on iOS)"
   ],
   "extras": {
     "script.module.resolveurl": {
-      "version": "5.1.212",
+      "version": "5.1.216",
       "install": "app",
-      "url": "https://raw.githubusercontent.com/Gujal00/smrzips/535d4dcc42145e2bfeaa3e0c6d5ec3d91a449c94/zips/script.module.resolveurl/script.module.resolveurl-5.1.212.zip",
-      "sha256": "28fb6b2340eccfb1337ba4421b6429aa1c8f2978834853d1229b42b2a947bc59"
+      "url": "https://raw.githubusercontent.com/Gujal00/smrzips/cbe5ac37f740b0e0f0ec1e50e1aed0e9244926c9/zips/script.module.resolveurl/script.module.resolveurl-5.1.216.zip",
+      "sha256": "27b56dbef19590506602dd207390b93fc2ff74ec6d69be21cc8bc9a654500ee6"
     },
     "repository.jurialmunkey": {
       "version": "3.4",

@@ -6,6 +6,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.modules.setdefault('xbmcaddon', None)      # without Kodi every translated word would search the disk for it, and that time is not the wait measured here
 import sports_espn as se
 
 

@@ -1,0 +1,441 @@
+{
+ "checks": {
+  "debrid": {
+   "animetosho": {
+    "at": 1798491642,
+    "count_kind": "unique-matching-results",
+    "first": 18.8,
+    "found": 7,
+    "sample": "anime",
+    "state": "working",
+    "tried": 2,
+    "verdict": ""
+   },
+   "apibay": {
+    "at": 1798491354,
+    "count_kind": "unique-matching-results",
+    "first": 5.3,
+    "found": 4,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "bitmagnet": {
+    "at": 1798491326,
+    "count_kind": "unique-matching-results",
+    "first": 0.4,
+    "found": 23,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "bitsearch": {
+    "at": 1798491361,
+    "count_kind": "unique-matching-results",
+    "first": 0.9,
+    "found": 30,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "comet": {
+    "at": 1798491317,
+    "count_kind": "unique-matching-results",
+    "first": 3.2,
+    "found": 21,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "eztv": {
+    "at": 1798491428,
+    "count_kind": "unique-matching-results",
+    "first": 5.7,
+    "found": 1,
+    "sample": "episode",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "kick4ss": {
+    "at": 1798491372,
+    "count_kind": "unique-matching-results",
+    "first": 5.0,
+    "found": 20,
+    "sample": "movie",
+    "state": "working",
+    "tried": 2,
+    "verdict": ""
+   },
+   "knaben": {
+    "at": 1798491310,
+    "count_kind": "unique-matching-results",
+    "first": 0.8,
+    "found": 0,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": "no-seeders"
+   },
+   "limetorrents": {
+    "at": 1798491367,
+    "count_kind": "unique-matching-results",
+    "first": 3.5,
+    "found": 39,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "magnetdl": {
+    "at": 1798491404,
+    "count_kind": "unique-matching-results",
+    "first": 0.0,
+    "found": 0,
+    "sample": "movie",
+    "state": "failed",
+    "tried": 2,
+    "verdict": ""
+   },
+   "mediafusion": {
+    "at": 1798491334,
+    "count_kind": "unique-matching-results",
+    "first": 0.0,
+    "found": 0,
+    "sample": "movie",
+    "state": "failed",
+    "tried": 0,
+    "verdict": ""
+   },
+   "meteor": {
+    "at": 1798491315,
+    "count_kind": "unique-matching-results",
+    "first": 0.4,
+    "found": 29,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "nekobt": {
+    "at": 1798491465,
+    "count_kind": "unique-matching-results",
+    "first": 1.0,
+    "found": 4,
+    "sample": "anime",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "nyaa": {
+    "at": 1798491436,
+    "count_kind": "unique-matching-results",
+    "first": 5.7,
+    "found": 5,
+    "sample": "anime",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "rutor": {
+    "at": 1798491379,
+    "count_kind": "unique-matching-results",
+    "first": 4.0,
+    "found": 19,
+    "sample": "movie",
+    "state": "working",
+    "tried": 2,
+    "verdict": ""
+   },
+   "tokyotosho": {
+    "at": 1798491480,
+    "count_kind": "unique-matching-results",
+    "first": 9.8,
+    "found": 0,
+    "sample": "anime",
+    "state": "working",
+    "tried": 1,
+    "verdict": "uncounted"
+   },
+   "torlock": {
+    "at": 1798491384,
+    "count_kind": "unique-matching-results",
+    "first": 1.0,
+    "found": 33,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "torrentfunk": {
+    "at": 1798491402,
+    "count_kind": "unique-matching-results",
+    "first": 0.5,
+    "found": 33,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "torrentgalaxy": {
+    "at": 1798491387,
+    "count_kind": "unique-matching-results",
+    "first": 0.6,
+    "found": 40,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "torrentio": {
+    "at": 1798491308,
+    "count_kind": "unique-matching-results",
+    "first": 0.4,
+    "found": 38,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "torrents-csv": {
+    "at": 1798491328,
+    "count_kind": "unique-matching-results",
+    "first": 4.1,
+    "found": 6,
+    "sample": "movie",
+    "state": "working",
+    "tried": 2,
+    "verdict": ""
+   },
+   "torrentsdb": {
+    "at": 1798491312,
+    "count_kind": "unique-matching-results",
+    "first": 1.1,
+    "found": 21,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "torz": {
+    "at": 1798491322,
+    "count_kind": "unique-matching-results",
+    "first": 0.8,
+    "found": 14,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   },
+   "tsukihime": {
+    "at": 1798491468,
+    "count_kind": "unique-matching-results",
+    "first": 3.7,
+    "found": 0,
+    "sample": "anime",
+    "state": "working",
+    "tried": 2,
+    "verdict": "uncounted"
+   },
+   "uindex": {
+    "at": 1798491336,
+    "count_kind": "unique-matching-results",
+    "first": 0.0,
+    "found": 0,
+    "sample": "movie",
+    "state": "failed",
+    "tried": 1,
+    "verdict": "changed"
+   },
+   "zilean": {
+    "at": 1798491324,
+    "count_kind": "unique-matching-results",
+    "first": 0.7,
+    "found": 8,
+    "sample": "movie",
+    "state": "working",
+    "tried": 1,
+    "verdict": ""
+   }
+  },
+  "hosted": {
+   "4khdhub": {
+    "at": 1798491491,
+    "first": 0.0,
+    "found": 0,
+    "state": "broken",
+    "tried": 2,
+    "type": "movie",
+    "verdict": "no-match"
+   },
+   "archive": {
+    "at": 1798491505,
+    "first": 5.9,
+    "found": 1,
+    "state": "working",
+    "tried": 1,
+    "type": "movie",
+    "verdict": ""
+   }
+  },
+  "sports": {
+   "a": {
+    "at": 1798491516,
+    "first": 3.6,
+    "listed": 15,
+    "on": 2,
+    "playable": 1,
+    "state": "working",
+    "tried": 1
+   },
+   "c": {
+    "at": 1798491522,
+    "first": 0.7,
+    "listed": 39,
+    "on": 0,
+    "playable": 1,
+    "state": "working",
+    "tried": 1
+   },
+   "d": {
+    "at": 1798491534,
+    "first": 0.0,
+    "listed": 114,
+    "on": 8,
+    "playable": 0,
+    "state": "broken",
+    "tried": 3,
+    "verdict": "no-stream"
+   },
+   "e": {
+    "at": 1798491548,
+    "first": 0.0,
+    "listed": 58,
+    "on": 1,
+    "playable": 0,
+    "state": "broken",
+    "tried": 1,
+    "verdict": "no-stream"
+   },
+   "g": {
+    "at": 1798491562,
+    "first": 2.4,
+    "listed": 48,
+    "on": 0,
+    "playable": 1,
+    "state": "working",
+    "tried": 1
+   },
+   "h": {
+    "at": 1798491569,
+    "first": 0.0,
+    "listed": 283,
+    "on": 5,
+    "playable": 0,
+    "state": "broken",
+    "tried": 3,
+    "verdict": "no-stream"
+   },
+   "i": {
+    "at": 1798491576,
+    "first": 0.0,
+    "listed": 1,
+    "on": 1,
+    "playable": 0,
+    "state": "broken",
+    "tried": 1,
+    "verdict": "no-stream"
+   },
+   "j": {
+    "at": 1798491579,
+    "first": 0.0,
+    "listed": 7,
+    "on": 1,
+    "playable": 0,
+    "state": "broken",
+    "tried": 1,
+    "verdict": "no-stream"
+   },
+   "k": {
+    "at": 1798491584,
+    "first": 0.0,
+    "listed": 0,
+    "on": 0,
+    "playable": 0,
+    "state": "failed",
+    "tried": 0,
+    "verdict": "changed"
+   },
+   "l": {
+    "at": 1798491587,
+    "first": 10.6,
+    "listed": 36,
+    "on": 0,
+    "playable": 1,
+    "state": "working",
+    "tried": 2
+   },
+   "m": {
+    "at": 1798491605,
+    "first": 0.0,
+    "listed": 0,
+    "on": 0,
+    "playable": 0,
+    "state": "listing",
+    "tried": 0
+   },
+   "n": {
+    "at": 1798491607,
+    "first": 0.0,
+    "listed": 73,
+    "on": 1,
+    "playable": 0,
+    "state": "broken",
+    "tried": 1,
+    "verdict": "no-stream"
+   },
+   "o": {
+    "at": 1798491613,
+    "first": 7.0,
+    "listed": 75,
+    "on": 2,
+    "playable": 1,
+    "state": "working",
+    "tried": 1
+   },
+   "p": {
+    "at": 1798491623,
+    "first": 1.6,
+    "listed": 2,
+    "on": 0,
+    "playable": 1,
+    "state": "working",
+    "tried": 1
+   },
+   "q": {
+    "at": 1798491628,
+    "first": 3.8,
+    "listed": 2,
+    "on": 2,
+    "playable": 1,
+    "state": "working",
+    "tried": 1
+   },
+   "r": {
+    "at": 1798491634,
+    "first": 2.9,
+    "listed": 74,
+    "on": 6,
+    "playable": 1,
+    "state": "working",
+    "tried": 1
+   }
+  }
+ },
+ "format": 1,
+ "made": "2026-12-28"
+}

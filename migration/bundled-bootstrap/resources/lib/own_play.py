@@ -1168,8 +1168,10 @@ def _main(argv, deps=None):
         if asked_not:
             own_pipeline.line(deps.get('log'), 'hosted: not searched (asked not to)')
         hosted = None if asked_not else start_hosted(deps, request, stop, debrid_on=debrid_on)      # free hosted files, only with no streaming service signed in (hosted_sources.py)
+        import hosted_providers
+        every_off = hosted is None and hosted_providers.all_off()      # all four switched off: the route stays what it was, with no hosted scan
         route_name = ''
-        if hosted is not None or asked_not:      # asked not to search: the route is still the same one, only without the scan (free: nothing found; P2P on: straight to the peers route)
+        if hosted is not None or asked_not or every_off:      # asked not to search: the route is still the same one, only without the scan (free: nothing found; P2P on: straight to the peers route)
             try:
                 import free_http
                 route_name = free_http.route(has_debrid=debrid_on)

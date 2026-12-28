@@ -16,6 +16,19 @@ PAGES = ('MyVideoNav.xml', 'MyMusicNav.xml', 'MyPrograms.xml', 'MyPics.xml', 'Ad
 BUSY = ('DialogBusy.xml',)                                                                          # under the spinner
 
 
+# The busy dialog's click-anywhere button cancels what is loading. Not while our trailer is being looked up (trailer_page.py): that would stop its add-on by force.
+TAP_GUARD = 'String.IsEmpty(Window(Home).Property(KodiIOS.Trailer.Resolving))'
+
+
+def guard_tap(text):
+    """The busy dialog with its button 9851 hidden while a trailer is looked up; unchanged without one or when done."""
+    at = text.find('id="9851"')
+    end = text.find('</control>', at)
+    if at < 0 or TAP_GUARD in text[at:end]:
+        return text
+    return text[:end] + '<visible>%s</visible>' % TAP_GUARD + text[end:]
+
+
 def place(text, under):
     """The page with the cover as its first control (under the rest) or its last (over them); unchanged when it has it."""
     if MARK in text:
@@ -34,6 +47,8 @@ def install(skin):
             continue
         text = path.read_bytes().decode('utf-8')
         new = place(text, name in BUSY)
+        if name in BUSY:
+            new = guard_tap(new)
         if name in MEDIA_PAGES and SOURCES_MARK not in new:
             at = new.rfind('</controls>')
             new = new[:at] + SOURCES_COVER + new[at:]

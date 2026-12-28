@@ -110,7 +110,7 @@ class Route(unittest.TestCase):
         self.assertFalse(m.warm_details({'tmdb_type': 'person', 'tmdb_id': '9'}, Broken))
         self.assertFalse(m.warm_details({'tmdb_type': 'movie', 'tmdb_id': 'x'}, Broken))
 
-    def test_the_build_adds_the_route_to_tmdb_helper_and_skips_quietly_when_the_anchor_moves(self):
+    def test_the_build_adds_the_route_to_tmdb_helper_and_stops_when_the_anchor_moves(self):
         from build_import_review import patch_helper
         prefix = 'plugin.video.themoviedb.helper/'
         tmdb = ROOT / 'scripts'
@@ -121,7 +121,7 @@ class Route(unittest.TestCase):
         p, files = case.fixture()
         router = p + 'resources/tmdbhelper/lib/items/router.py'
         files[router] = (b"class Router:\n    def run(self):\n        if self.params.get('info') == 'play':\n            return self.play_player()\n"
-                         b"        self.get_directory()\n    def play_player(self):\n"
+                         b"        self.get_held_directory()\n    def play_player(self):\n"
                          b"        play_player(handle=self.handle if self.handle != -1 else None, **self.params)\n")
         out, changes = patch_helper(files, 'plugin.video.themoviedb.helper')
         text = out[router].decode()
@@ -129,10 +129,10 @@ class Route(unittest.TestCase):
         compile(text, 'router.py', 'exec')
         self.assertTrue(any('titles on screen' in c for c in changes))
         p, files = case.fixture()
-        files[router] = b"class Router:\n    def run(self):\n        self.get_directory()\n    def play_player(self):\n" \
+        files[router] = b"class Router:\n    def run(self):\n        self.get_held_directory()\n    def play_player(self):\n" \
                         b"        play_player(handle=self.handle if self.handle != -1 else None, **self.params)\n"
-        out, changes = patch_helper(files, 'plugin.video.themoviedb.helper')
-        self.assertNotIn('ios_warm', out[router].decode())      # no failure, just no warm-up
+        with self.assertRaisesRegex(AssertionError, 'background details'):      # 6.22 lost four of our changes without a word
+            patch_helper(files, 'plugin.video.themoviedb.helper')
 
     def test_the_build_removes_the_fixed_two_second_wait_before_every_play(self):
         from build_import_review import patch_helper
@@ -151,8 +151,17 @@ class Route(unittest.TestCase):
         self.assertTrue(any('2 s wait' in c for c in changes))
         p, files = case.fixture()
         files[path] = b"class R:\n    def run(self):\n        self.xbmc_monitor.waitForAbort(3)\n"
-        out, changes = patch_helper(files, 'plugin.video.themoviedb.helper')
-        self.assertIn('waitForAbort(3)', out[path].decode())     # moved line: left alone, not a failure
+        with self.assertRaisesRegex(AssertionError, '2 s wait'):
+            patch_helper(files, 'plugin.video.themoviedb.helper')
+
+    def test_windows_line_endings_are_read_like_the_others(self):
+        from build_import_review import patch_helper
+        import test_import_builder as builder
+        p, files = builder.BuilderTests().fixture()
+        path = p + 'resources/tmdbhelper/lib/player/action/reupdate.py'
+        files[path] = (b"class R:\r\n    def run(self):\r\n        self.xbmc_monitor.waitForAbort(2)  # Wait a moment for kodi to update container properly\r\n        return\r\n")
+        out, _ = patch_helper(files, 'plugin.video.themoviedb.helper')
+        self.assertNotIn(b'waitForAbort', out[path])
 
 
 if __name__ == '__main__':

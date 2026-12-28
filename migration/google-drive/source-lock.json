@@ -2,12 +2,12 @@
   "schema_version": 1,
   "selected_architecture": "direct-google-pkce",
   "owner_approved": true,
-  "checked_date": "2026-10-29",
+  "checked_date": "2026-12-27",
   "repositories": [
     {
       "repository": "cguZZman/plugin.googledrive",
-      "commit": "f8229d0fbf2f6546536780c1e551caac6e7f8281",
-      "version": "1.6.8",
+      "commit": "4afe90331a9bb8aed4324e3686f2fb6d410f338d",
+      "version": "1.6.14",
       "addon_id": "plugin.googledrive",
       "license": "GPL-3.0-or-later",
       "files": [
@@ -15,6 +15,12 @@
           "path": ".gitattributes",
           "git_blob_sha": "8d5315402ebeef6015eb9ccf9e5ad1dd5f015025",
           "bytes": 437,
+          "mode": "100644"
+        },
+        {
+          "path": ".github/FUNDING.yml",
+          "git_blob_sha": "8f1fc096ebec364134464bd24a8178c05424eef0",
+          "bytes": 17,
           "mode": "100644"
         },
         {
@@ -61,14 +67,14 @@
         },
         {
           "path": "README.md",
-          "git_blob_sha": "03ca6fe2ea4e5c0779558d252bd030565e92ddc4",
-          "bytes": 3161,
+          "git_blob_sha": "c35e5774801d71f85b182ffc63450d494dbc0207",
+          "bytes": 6824,
           "mode": "100644"
         },
         {
           "path": "addon.xml",
-          "git_blob_sha": "d894c17c37f8d333905950a14becc65a8b24173c",
-          "bytes": 4437,
+          "git_blob_sha": "3740c5a8f29b81b584c7091320cb3142a28377e8",
+          "bytes": 4576,
           "mode": "100644"
         },
         {
@@ -97,8 +103,8 @@
         },
         {
           "path": "resources/language/resource.language.en_gb/strings.po",
-          "git_blob_sha": "cf7419dabea83de49e48c12946caa7700a500829",
-          "bytes": 2329,
+          "git_blob_sha": "774a8fde1918b303d80901630ea18d5513cae3ed",
+          "bytes": 2520,
           "mode": "100644"
         },
         {
@@ -127,8 +133,8 @@
         },
         {
           "path": "resources/language/resource.language.sv_se/strings.po",
-          "git_blob_sha": "9f89e94eef5cc209a223ad0e6482c076842ba597",
-          "bytes": 3180,
+          "git_blob_sha": "faa6f488574220073cbca30775beb692e358bdb5",
+          "bytes": 3482,
           "mode": "100644"
         },
         {
@@ -151,14 +157,14 @@
         },
         {
           "path": "resources/lib/provider/googledrive.py",
-          "git_blob_sha": "1b1254a4edd047c92651c0711171648aaa816d31",
-          "bytes": 18968,
+          "git_blob_sha": "16674b4204dd66d42b4b43e8bd11b58a8e05ec88",
+          "bytes": 23084,
           "mode": "100644"
         },
         {
           "path": "resources/settings.xml",
-          "git_blob_sha": "ea33981227b2a25fc527dae8667cfecb2393d598",
-          "bytes": 1633,
+          "git_blob_sha": "9390d0ef2c9fa344786eeba6fe2934eace64c2d3",
+          "bytes": 1783,
           "mode": "100644"
         },
         {
@@ -175,16 +181,16 @@
         },
         {
           "path": "tests/test_provider.py",
-          "git_blob_sha": "a8cdb4e1c1cd2e464639ddbdb4582eefcf8edbeb",
-          "bytes": 7647,
+          "git_blob_sha": "720564edede9ecdd7e89b9ed6a15bcee0b2067cb",
+          "bytes": 13385,
           "mode": "100644"
         }
       ]
     },
     {
       "repository": "cguZZman/script.module.clouddrive.common",
-      "commit": "7d22102557bb95b89abcd2f055597db6f54da05c",
-      "version": "1.5.11",
+      "commit": "35c94f265eab8324e504f3929ce05da359c17eed",
+      "version": "1.5.21",
       "addon_id": "script.module.clouddrive.common",
       "license": "GPL-3.0-or-later",
       "files": [
@@ -192,6 +198,12 @@
           "path": ".gitattributes",
           "git_blob_sha": "8d5315402ebeef6015eb9ccf9e5ad1dd5f015025",
           "bytes": 437,
+          "mode": "100644"
+        },
+        {
+          "path": ".github/FUNDING.yml",
+          "git_blob_sha": "8f1fc096ebec364134464bd24a8178c05424eef0",
+          "bytes": 17,
           "mode": "100644"
         },
         {
@@ -244,14 +256,14 @@
         },
         {
           "path": "README.md",
-          "git_blob_sha": "9c8a1cb9e8d6deac17c70db3442e412bd7336ec5",
-          "bytes": 506,
+          "git_blob_sha": "ff0923c121c144ba27f58fb3c23dcf59d3ea8573",
+          "bytes": 722,
           "mode": "100644"
         },
         {
           "path": "addon.xml",
-          "git_blob_sha": "17774ece54ac5218cee991ede0dcefc55f700147",
-          "bytes": 3257,
+          "git_blob_sha": "0affeca558c8cb89e16c7bc6b2d6480408cdb0d6",
+          "bytes": 3250,
           "mode": "100644"
         },
         {
@@ -334,26 +346,26 @@
         },
         {
           "path": "clouddrive/common/remote/oauth2.py",
-          "git_blob_sha": "3d79b46ba8d9de07e5a89c781008c21858748239",
-          "bytes": 5029,
+          "git_blob_sha": "206d8fb7fd40231b056336669a5e01a7d507387b",
+          "bytes": 5262,
           "mode": "100644"
         },
         {
           "path": "clouddrive/common/remote/provider.py",
-          "git_blob_sha": "2a488c301e4e0852c4f697e2916109d6e3e35561",
-          "bytes": 10136,
+          "git_blob_sha": "46fb416dd5ce56af27308f5d888b0b8c983c2ab8",
+          "bytes": 15113,
           "mode": "100644"
         },
         {
           "path": "clouddrive/common/remote/request.py",
-          "git_blob_sha": "9548c8c39ad38d493eb8124217aaa5baf98805cf",
-          "bytes": 9325,
+          "git_blob_sha": "bcbe3988246a1ce90194cf027e6f7b029b5f9618",
+          "bytes": 9560,
           "mode": "100644"
         },
         {
           "path": "clouddrive/common/remote/signin.py",
-          "git_blob_sha": "8d40be41b9593d5cb52647fc10000e201ad8432a",
-          "bytes": 7015,
+          "git_blob_sha": "f64123c5442340ad1c55a20db2e1204fecb3c3b2",
+          "bytes": 7236,
           "mode": "100644"
         },
         {
@@ -376,8 +388,8 @@
         },
         {
           "path": "clouddrive/common/service/export.py",
-          "git_blob_sha": "af52cf97a74757630eea1e7b7f24cd27320508f8",
-          "bytes": 28204,
+          "git_blob_sha": "0d415851e5c9bf5a01308b9c3e472daa9dca8e5c",
+          "bytes": 29125,
           "mode": "100644"
         },
         {
@@ -388,8 +400,8 @@
         },
         {
           "path": "clouddrive/common/service/source.py",
-          "git_blob_sha": "1af91f59fe10578ff25012e64fd03be1b4975b4e",
-          "bytes": 19265,
+          "git_blob_sha": "e20baccb5d697780a9edebc703bbe529f3261031",
+          "bytes": 19310,
           "mode": "100644"
         },
         {
@@ -412,8 +424,8 @@
         },
         {
           "path": "clouddrive/common/ui/addon.py",
-          "git_blob_sha": "88836671ef208981f97f9b171de479a1637cc81d",
-          "bytes": 34636,
+          "git_blob_sha": "c66418fcfe5679ce18638e5df3e0666209860343",
+          "bytes": 43266,
           "mode": "100644"
         },
         {
@@ -424,14 +436,20 @@
         },
         {
           "path": "clouddrive/common/ui/errors.py",
-          "git_blob_sha": "ba46890e44120058dadb406b7cb4bfea458bdf9b",
-          "bytes": 4763,
+          "git_blob_sha": "f43729cc74a5a6bdd7633d4fde945e6d81a962dc",
+          "bytes": 5041,
           "mode": "100644"
         },
         {
           "path": "clouddrive/common/ui/logger.py",
           "git_blob_sha": "d393c1a114aaa1c6ea8eefe85ec32f830881d578",
           "bytes": 1589,
+          "mode": "100644"
+        },
+        {
+          "path": "clouddrive/common/ui/nfo.py",
+          "git_blob_sha": "ad5d1891269255452a9d5a04d552cbb75c3cc930",
+          "bytes": 7643,
           "mode": "100644"
         },
         {
@@ -466,8 +484,8 @@
         },
         {
           "path": "resources/language/resource.language.en_gb/strings.po",
-          "git_blob_sha": "96e47efb31f5c00d5c3fc06faaa75740127a047b",
-          "bytes": 6911,
+          "git_blob_sha": "dbaec6a5e00cabcf51780c2b05c50e46b1be9e57",
+          "bytes": 7179,
           "mode": "100644"
         },
         {
@@ -478,8 +496,8 @@
         },
         {
           "path": "resources/language/resource.language.pt_br/strings.po",
-          "git_blob_sha": "9186d73c6fd153cb62ff04f8cde2a2c2840340dc",
-          "bytes": 7931,
+          "git_blob_sha": "f78e3c61c239d1afe0eca7daf33633bf1ed998d5",
+          "bytes": 8392,
           "mode": "100644"
         },
         {
@@ -568,20 +586,38 @@
         },
         {
           "path": "tests/test_errors.py",
-          "git_blob_sha": "d6d392d9bdc71e12087097d09d520bd24d59ba98",
-          "bytes": 2956,
+          "git_blob_sha": "14f7677c2e398e456d912f2394d3bca19307537d",
+          "bytes": 4733,
           "mode": "100644"
         },
         {
           "path": "tests/test_export_listing.py",
-          "git_blob_sha": "5fe6b14e404dc025a4d7fbdbccdb3ec8f0ab1429",
-          "bytes": 3099,
+          "git_blob_sha": "2c2a73dc56a9f1901890e8f4b37905b2ab6f56e3",
+          "bytes": 5621,
+          "mode": "100644"
+        },
+        {
+          "path": "tests/test_listing.py",
+          "git_blob_sha": "d5faf8f0ea1fe9c62d7711e9a1e3bf4cd9f98d05",
+          "bytes": 9825,
           "mode": "100644"
         },
         {
           "path": "tests/test_misc.py",
-          "git_blob_sha": "7fff9aa5cb4aed35c5ffdfa53db1d538be4cb99b",
-          "bytes": 5173,
+          "git_blob_sha": "11a6df83ab58d9e451ff0eadb98a4ec5cb058037",
+          "bytes": 5666,
+          "mode": "100644"
+        },
+        {
+          "path": "tests/test_nfo.py",
+          "git_blob_sha": "d17f3a12a7d354848fe73f2666879fd8e0f34dc9",
+          "bytes": 13531,
+          "mode": "100644"
+        },
+        {
+          "path": "tests/test_own_client.py",
+          "git_blob_sha": "c276941d6b8b35bc160eec2e73010f4e804cc2a6",
+          "bytes": 8706,
           "mode": "100644"
         },
         {

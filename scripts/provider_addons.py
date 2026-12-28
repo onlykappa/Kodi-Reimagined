@@ -9,6 +9,19 @@ NATIVE=('.so','.dll','.dylib','.exe','.pyd','.a','.framework')
 
 def digest(data):return hashlib.sha256(data).hexdigest()
 
+# Version 1.4 (Sir, 2026-12-27): the Windows package no longer brings Jacktook and its Radar, Magneto, or routing (only Jacktook and the already retired Embuary info use it).
+# The native pack also replaces Prism, POV and Otaku, including their context menus. Other add-ons and the phone's lock stay unchanged.
+WINDOWS_DROPPED=('plugin.video.jacktook','script.jacktook.radar','script.module.magneto','script.module.routing','plugin.video.pov','plugin.video.otaku','plugin.video.prism','context.prism','context.otaku')
+
+def windows_lock(lock=None):
+ """The reviewed lock without what Windows no longer brings."""
+ lock=dict(lock or json.loads(LOCK.read_text()))
+ lock['packages']=[p for p in lock['packages'] if p['id'] not in WINDOWS_DROPPED]
+ lock['roots']=[r for r in lock['roots'] if r not in WINDOWS_DROPPED]
+ lock['provider_packages']=[]   # no Prism scraper payload without its retired add-on
+ lock['license_texts']=[x for x in lock.get('license_texts',[]) if 'Jacktook' not in x['purpose']]
+ return lock
+
 # The Loop's repository only answers Kodi's own client (anything else gets a search-engine page). The owner approved fetching it as Kodi does (2026-11-15).
 KODI_CLIENT='Kodi/21.3 (Linux; Android 11) App_Bitness/64 Version/21.3'
 KODI_ONLY=('https://loopaddon.uk/',)
@@ -18,7 +31,7 @@ PRIVATE_RELEASE='https://github.com/onlykappa/kodi-reimagined-components/release
 def fetch(url):
  if url.startswith(PRIVATE_RELEASE):
   name=url[len(PRIVATE_RELEASE):]
-  if name not in ('plugin.video.pov-6.11.03.zip','script.module.magneto-6.11.01.zip'):
+  if name not in ('plugin.video.pov-6.11.03.zip','plugin.video.pov-6.12.14.zip','script.module.magneto-6.11.01.zip'):
    raise ValueError('Unapproved private provider asset')
   return subprocess.run(['gh','release','download','provider-sources-1','--repo','onlykappa/kodi-reimagined-components','--pattern',name,'--output','-'],check=True,stdout=subprocess.PIPE).stdout
  agent=KODI_CLIENT if url.startswith(KODI_ONLY) else 'Kodi-iOS-provider-build'

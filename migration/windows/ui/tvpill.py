@@ -1,8 +1,8 @@
 """The corner button while a film plays on the TV and its page is hidden (approved board airplay-01-hide-and-pill, 2026-12-23; Windows only).
 
 A small round button, bottom right on every full page: our TV sign inside a ring that fills as the film plays. The mouse on it (or the focus) opens it out with the title and the TV; a press opens
-the Playing on TV page again. playontv_ui.pill_props sets everything it shows (Home window, kw.tv.*). The arrow keys never land on it: no control points at it. It is not drawn in pop-ups and
-not over a video.
+the Playing on TV page again. playontv_ui.pill_props sets everything it shows (Home window, kw.tv.*). No control of a page points at it: with the arrow keys it is reached by Down from the bottom
+row (playontv_ui.watch_edges sees that Down had nowhere to go; board v1.2/player-01) or by V, and Up goes back to where the ring was. It is not drawn in pop-ups and not over a video.
 """
 import re
 import sys
@@ -41,9 +41,13 @@ def _ring(x, y):
 
 
 def pill(back):
-    """back: the page's own first control, where every arrow and Back go from here ('' when it names none)."""
+    """back: the page's own first control, where Left, Right, Down and Back go from here ('' when it names none). Up goes where the ring came from (kw.tv.from)."""
     on = 'Control.HasFocus(%d)' % ID
-    nav = ''.join('<on%s>SetFocus(%s)</on%s>' % (way, back, way) for way in ('left', 'right', 'up', 'down', 'back')) if back else ''
+    nav = ''.join('<on%s>SetFocus(%s)</on%s>' % (way, back, way) for way in ('left', 'right', 'down', 'back')) if back else ''
+    came = PROP % 'from'
+    nav += '<onup condition="!String.IsEmpty(%s)">SetFocus($INFO[%s])</onup>' % (came, came)
+    if back:
+        nav += '<onup condition="String.IsEmpty(%s)">SetFocus(%s)</onup>' % (came, back)
     small = '<control type="group"><visible>!%s</visible>%s</control>' % (on, _ring(OUT_W - RING, OUT_H - RING))
     y, x = (OUT_H - RING) // 2, OUT_W - RING - 10
     wide = p.surface(-4, -4, OUT_W + 8, OUT_H + 8, 'pill_132.png', 'FF0A84FF', 66) + p.surface(0, 0, OUT_W, OUT_H, 'pill_124.png', 'FF2C2C2E', 62)

@@ -117,6 +117,8 @@ def search(request,context):
  for name in ('torrentio','nyaa','animetosho'):
   context.check()
   if not control.getBool('provider.'+name):continue
+  import provider_network
+  if not provider_network.allowed(name,getattr(context,'profile',None)):continue
   if name!='torrentio' and not mapping.get('title'):continue  # no generic show-title guess for a specific MAL season
   module=context.import_module('resources.lib.pages.'+name)
   try:

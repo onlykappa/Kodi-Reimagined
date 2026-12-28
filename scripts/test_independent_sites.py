@@ -72,6 +72,13 @@ class Parsers(unittest.TestCase):
   self.assertEqual(s.Apibay().parse(apibay(('Example.Film.2024',H(1),'x','y')),MOVIE)[0]['seeders'],0)
 
 class Search(unittest.TestCase):
+ def setUp(self):
+  # These captures exercise the original adapters; the native pack has its own fixtures.
+  from unittest.mock import patch
+  import stream_providers
+  import provider_upstreams
+  p=patch.object(stream_providers,'off_keys',return_value=set(provider_upstreams.PACK)-{'dmm'})
+  p.start();self.addCleanup(p.stop)
  def test_movie_merges_and_dedupes_by_hash_and_rejects_wrong_matches(self):
   fx=Fetch(pages());out,found,report=s.search_all(MOVIE,fetch=fx)
   self.assertEqual(out,c.OK);names=[i['name'] for i in found]
@@ -127,6 +134,12 @@ class RealCaptures(unittest.TestCase):
   self.assertEqual(found,[]);self.assertTrue(all(report[k]==c.EMPTY for k in ('bitsearch','torrentdownload','limetorrents','kick4ss')),report)
   out,found,report=s.search_all(ONE,fetch=Fetch({'https://nyaa.si':CAPTURES['nyaa']}),disabled=('apibay','knaben','1337x','bitsearch','torrentdownload','limetorrents','kick4ss','eztv'))
   self.assertEqual([i['torrent_hash'] for i in found],['611e5b6bcfa317ea580a40da2e7befda5caf3a9f'],'only the exact S23E06 row; S01E1161 is another episode')
+ def test_bitsearch_reads_the_seeders_in_their_own_span(self):
+  # 2026-12-27: the number sits in one more span than in the capture above. An invented card in that form.
+  card=('<li class="torrent-result-card"><h3><a href="/t/1">Some Film 2000</a></h3><a href="/download/torrent/'+'a'*40+'">get</a>'
+        '<span class="font-medium"><span data-swarm-id="x" data-swarm-field="seeders">1,805</span></span>\n <span>seeders</span>'
+        '<span class="font-medium"><span data-swarm-id="x" data-swarm-field="leechers">135</span></span> <span>leechers</span></li>')
+  self.assertEqual([r['seeders'] for r in s.Bitsearch().parse(card,BBB)],[1805])
  def test_changed_layout_per_family_is_unsupported_and_feed_tricks_rejected(self):
   for a in (s.Bitsearch(),s.TorrentDownload(),s.Lime(),s.Kick()):
    with self.assertRaises(ValueError):a.parse('<html>redesigned</html>',BBB)

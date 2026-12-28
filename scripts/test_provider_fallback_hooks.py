@@ -19,7 +19,7 @@ class Home:
  def getProperty(self,k):return self.p.get(k,'')
  def setProperty(self,k,v):self.p[k]=v
  def clearProperty(self,k):self.p.pop(k,None)
-def candidate(provider='jacktook',quality='1080p',name='Film.2020.1080p.WEB-DL.H264'):
+def candidate(provider='pov',quality='1080p',name='Film.2020.1080p.WEB-DL.H264'):
  return {'provider':provider,'name':name,'quality':quality,'size':2,'seeders':30,'url':'https://video.example.test/source.mp4','resolver':{'id':provider},'_id':provider}
 def line(name,q='1080p',seeds=30):return '%s (%d/0) [2.0 GB] WEB-DL H264 - Primary\n%s'%(q,seeds,name)
 class Hooks(unittest.TestCase):
@@ -56,7 +56,7 @@ class Hooks(unittest.TestCase):
   bad=candidate(name='Film.2020.1080p.CAM');good=candidate('pov')
   with patch.object(pf,'search',side_effect=[[bad],[good]]) as search,patch.object(pf,'resolve',return_value=good['url']):
    result=hooks._resolved(self.profile,self.exp,'Film','stream',cancel=lambda:False)
-  self.assertEqual(result['candidate'],good);self.assertEqual(search.call_args_list[1].kwargs['exclude'],('jacktook',));self.profile.run.assert_called_once()
+  self.assertEqual(result['candidate'],good);self.assertEqual(search.call_args_list[1].kwargs['exclude'],('pov',));self.profile.run.assert_called_once()
   tiny=candidate();tiny['size']=.01;self.profile.run.reset_mock()
   with patch.object(pf,'search',side_effect=[[tiny],[good]]) as search,patch.object(pf,'resolve',return_value=good['url']):
    result=hooks._resolved(self.profile,self.exp,'Film','download',auto={'profile':{'strict_quality':True,'quality':'1080p','runtime':120}},cancel=lambda:False)
@@ -70,7 +70,7 @@ class Hooks(unittest.TestCase):
   with patch.object(pf,'search',side_effect=replaced),patch.object(pf,'resolve') as resolve:
    with self.assertRaises(pf.Canceled):hooks._resolved(self.profile,self.exp,'Film','stream',cancel=lambda:False)
   resolve.assert_not_called();self.profile.run.assert_not_called()
-  a=dict(candidate('jacktook'),torrent_hash='a'*40,seeders=3);b=dict(candidate('jacktook'),name='Film.2020.720p.WEB',torrent_hash='A'*40,seeders=9)
+  a=dict(candidate('pov'),torrent_hash='a'*40,seeders=3);b=dict(candidate('pov'),name='Film.2020.720p.WEB',torrent_hash='A'*40,seeders=9)
   self.assertEqual(hooks.dedupe([a,b,candidate('pov')]),[b,candidate('pov')])
  def test_episode_failure_goes_to_backup_once_and_healthy_primary_does_no_work(self):
   exp=source_match.expected('episode',['Show'],season=1,episode=2,tmdb='9');ep=candidate(name='Show.S01E02.1080p.WEB-DL.H264')
@@ -129,7 +129,7 @@ class Hooks(unittest.TestCase):
   first=candidate();second=candidate('pov')
   with patch.object(pf,'search',side_effect=[[first],[second]]) as search,patch.object(pf,'resolve',side_effect=[RuntimeError('expired'),second['url']]):
    result=hooks._resolved(self.profile,self.exp,'Film','stream',cancel=lambda:False)
-  self.assertEqual(result['candidate'],second);self.assertEqual(search.call_args.kwargs['exclude'],('jacktook',))
+  self.assertEqual(result['candidate'],second);self.assertEqual(search.call_args.kwargs['exclude'],('pov',))
  def test_stream_magnet_never_reaches_download_interception_or_player(self):
   magnet='magnet:?xt=urn:btih:'+'a'*40
   import debrid_token,debrid_account   # a working AllDebrid key (with no key, or a failing service, a Stream goes to peers instead: test_direct_stream)

@@ -221,6 +221,7 @@ class Drawing(unittest.TestCase):
             text = (pages / 'Home.xml').read_text(encoding='utf-8')
             ET.fromstring(text)
             self.assertIn('<onleft>SetFocus(9097)</onleft>', text)
+            self.assertIn('>SetFocus($INFO[Window(Home).Property(kw.tv.from)])</onup>', text)        # Up goes back to where the ring was
             self.assertNotIn('>%d<' % tvpill.ID, text)
 
 

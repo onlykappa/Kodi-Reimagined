@@ -20,6 +20,7 @@ OPENED = 'KodiIOS.EngineOpened'      # Home window property: when a pass of the 
 GRACE = 120                         # seconds after an opening in which the engine is not shut again (the first torrent is added a few seconds after the question)
 EVERY = 20                          # seconds between looks at the engine's torrents
 IDLE = ('paused', 'finished', 'seeding')      # a torrent in one of these states is not carrying a stream or a download
+IDLE_CODES = (4, 5, 8)      # the same by number: the words are in Kodi's language
 LOOPBACK = '127.0.0.1'
 LOCKED_BINDING = '%s %s' % (LOOPBACK, LOOPBACK)      # what vpn_check.engine_binding reads back while locked
 LOCK = (('disable_dht', 'true'), ('disable_lsd', 'true'), ('disable_upnp', 'true'), ('disable_natpmp', 'true'), ('autoload_torrents', 'false'),
@@ -45,7 +46,10 @@ def lock(get, put):
 
 def idle(rows):
     """True when no torrent of the engine's list (peer_download.Engine.torrents) is doing anything: none, or all paused / finished / seeding."""
-    return all(str(row.get('status') or '').lower() in IDLE for row in rows)
+    def still(row):
+        code = row.get('code')
+        return int(code) in IDLE_CODES if code is not None else str(row.get('status') or '').lower() in IDLE
+    return all(still(row) for row in rows)
 
 
 class Watch:

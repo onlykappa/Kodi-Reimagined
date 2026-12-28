@@ -80,7 +80,7 @@ class Profile(unittest.TestCase):
     def test_p2p_on_tries_hosted_files_then_searches_torrents_and_goes_to_peers(self):
         self.assertTrue(p2p_switch.write(True))      # as the P2P page saves it
         self.play()
-        self.assertEqual(self.events, ['4khdhub', 'archive', 'search', 'peers'])
+        self.assertEqual(self.events, ['4khdhub', 'archive', 'other', 'search', 'peers'])
 
     def test_p2p_on_plays_a_hosted_file_with_no_torrent_work(self):
         p2p_switch.write(True)
@@ -92,7 +92,7 @@ class Profile(unittest.TestCase):
     def test_p2p_off_is_hosted_only(self):
         p2p_switch.write(False)
         self.play()
-        self.assertEqual(self.events, ['4khdhub', 'archive', 'sooti'])
+        self.assertEqual(self.events, ['4khdhub', 'archive', 'sooti', 'other'])
 
     def test_an_unreadable_p2p_file_means_the_pathway_is_not_used(self):
         self.unreadable()

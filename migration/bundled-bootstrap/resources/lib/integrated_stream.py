@@ -62,6 +62,12 @@ def probe(candidate,request,token,pool=None):
     return bool(ready)
 
 
+def _dead(error):
+    """An answer about this very torrent (backup_links.about_torrent)."""
+    error.about_torrent=True
+    return error
+
+
 def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time.monotonic,
             sleep=time.sleep, timeout=90, pool=None, log=lambda text:None, progress=None, stall=None):
     """`progress(label, fraction)` is told how far the service's own fetch has got (Transfers and the bell show "Real-Debrid is fetching it \u00b7 37%"); `stall` is how many seconds
@@ -93,14 +99,14 @@ def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time
                 if fraction>best[0]+0.005:best[:]=[fraction,clock()]
                 elif stall and code<alldebrid.READY and clock()-best[1]>=stall:
                     _discard(api,ident,note)
-                    raise RuntimeError('%s could not fetch this version. Choose another source.'%label)
+                    raise _dead(RuntimeError('%s could not fetch this version. Choose another source.'%label))
                 mark=(code,words,int(fraction*100)//5)
                 if mark!=shown or clock()-last>=5:     # every change, and at least every 5 s: a stall shows as the same line repeating
                     shown,last=mark,clock()
                     note(_look(api,code,fraction,words))
                 if code>=alldebrid.FAILED:
                     _discard(api,ident,note)
-                    raise RuntimeError('%s could not fetch this version. Choose another source.'%label)
+                    raise _dead(RuntimeError('%s could not fetch this version. Choose another source.'%label))
                 ready=code==alldebrid.READY
                 if not ready:sleep(.5)
         except BaseException as error:
@@ -110,10 +116,11 @@ def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time
         note('ready')
         check(label)
         kind='episode' if request.get('media_type')=='episode' else 'movie'
-        picked=alldebrid.pick(api.files(ident),kind,request.get('season'),request.get('episode'),offset=request.get('absolute_base'))
+        picked=alldebrid.pick(api.files(ident),kind,request.get('season'),request.get('episode'),offset=request.get('absolute_base'),
+                             expected=request.get('expected'),release=candidate.get('name') or '')
         if not picked:
             _discard(api,ident,note)
-            raise ValueError('This version has no matching video')
+            raise _dead(ValueError('This version has no matching video'))
         check(label)
         url,_,_=api.unlock(picked[0][2])
         check(label)

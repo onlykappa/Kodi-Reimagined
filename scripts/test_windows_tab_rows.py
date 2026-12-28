@@ -90,5 +90,36 @@ class Gate(unittest.TestCase):
         self.assertEqual(home.lazy_tab_rows(out), out)
 
 
+class Collect(unittest.TestCase):
+    """Continue Watching empty after a start: hidden behind the previews before its answer came."""
+    def times(self, x, worth=True, until=40):
+        state, out = {}, []
+        for tick in range(until * 2):
+            out += [(tick / 2, c.split('(')[0]) for c in tab_rows.collect(x, state, tick / 2, lambda: worth)]
+        return out
+
+    def test_waiting_rows_are_let_in_a_second_at_a_time(self):
+        out = self.times(Fake())
+        self.assertEqual([t for t, c in out if c == 'SetProperty'], list(tab_rows.COLLECT_AT))
+        self.assertEqual([t for t, c in out if c == 'ClearProperty'], [t + tab_rows.COLLECT_FOR for t in tab_rows.COLLECT_AT])
+
+    def test_not_before_home_filled_nor_behind_a_video_nor_for_nothing(self):
+        self.assertEqual(self.times(Fake(filled=False)), [])
+        self.assertEqual(self.times(Fake(playing=True)), [])
+        self.assertEqual(self.times(Fake(), worth=False), [])
+
+    def test_an_open_moment_always_closes(self):
+        state = {'collect_until': 5.0}
+        self.assertEqual(tab_rows.collect(Fake(playing=True), state, 6, lambda: True), ['ClearProperty(Portrait.Collect,home)'])
+
+    def test_the_page_lets_only_a_waiting_row_in(self):
+        self.assertEqual(home.COLLECT, 'Window(Home).Property(%s)' % tab_rows.COLLECT)
+        rule = home.above_preview(5001, 0, 3, [5001, 5002, 5003, 5004], 'shown')
+        self.assertIn('Portrait.Preview.5004.0.poster', rule)
+        self.assertTrue(rule.endswith('+ [String.IsEmpty(%s) | !Container(5001).IsUpdating]]' % home.COLLECT))
+        self.assertEqual(rule.count('['), rule.count(']'))
+        self.assertEqual(home.above_preview(5004, 3, 3, [5001, 5002, 5003, 5004], 'shown'), 'shown')
+
+
 if __name__ == '__main__':
     unittest.main()

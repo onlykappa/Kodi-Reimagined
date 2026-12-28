@@ -12,7 +12,7 @@ import json
 import os
 import time
 
-HOSTS = ('taifood-blog.asia', 'v2.streameast.ga', 'thedaddy.li', 'mutstreams.pk', 'strmfree.st', 'streamcenter.st')
+HOSTS = ('taifood-blog.asia', 'streamer.st', 'v2.streameast.ga', 'thedaddy.li', 'mutstreams.pk', 'strmfree.st', 'streamcenter.st')
 FILE = 'dns-overrides.json'
 KEEP = 12 * 3600
 EVERY = 30 * 60

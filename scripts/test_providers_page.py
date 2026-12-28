@@ -29,6 +29,35 @@ class Page(unittest.TestCase):
         self.assertEqual(pp.line_of(row('listing', listed=40), NOW), '40 listed, none on now')
         self.assertEqual(pp.line_of(row('broken', on=3), NOW), '3 on now, no stream')
 
+    def test_a_file_count_names_its_title_and_says_when_there_may_be_more(self):
+        heat = dict(found=26, sample='movie', test_title='Heat')
+        self.assertEqual(pp.files(heat), '26 files for Heat')
+        self.assertEqual(pp.files(dict(heat, limited=True)), '26+ files for Heat')
+        self.assertEqual(pp.files(dict(heat, found=1)), '1 file for Heat')
+        self.assertEqual(pp.files({'found': 3, 'sample': 'anime'}), '3 files for Solo Leveling')   # an older record without the title
+        self.assertEqual(pp.files({'found': 3}), '3 results')                                      # nothing to name
+        r = row('working', **dict(heat, limited=True, first=2.0)); r['key'], r['name'] = 'torrentio', 'Torrentio'
+        self.assertIn('26+ files for Heat', pp.stream_line(r, NOW))
+        props = pp.stream_detail_properties(r, NOW, {'running': '', 'doing': {}}, 'torrentio')
+        self.assertIn(('Results', '26+ files for Heat'), [(props['fact.%d.label' % n], props['fact.%d.value' % n]) for n in range(1, int(props['facts']) + 1)])
+
+    def test_the_line_under_a_search_service_counts_the_site_names_seen(self):
+        self.assertEqual(pp.sites_seen(1), '1 site seen so far · open to browse')
+        self.assertEqual(pp.sites_seen(7), '7 sites seen so far · open to browse')
+
+    def test_the_new_words_are_in_all_six_languages(self):
+        import glob, re
+        folder = os.path.join(ROOT, '..', 'windows', 'service.kodi.windows.bootstrap', 'resources', 'language')
+        files = sorted(glob.glob(os.path.join(folder, '*', 'strings.po')))
+        self.assertEqual(len(files), 6)
+        for english in ('%d+ files for %s', '1 file for %s', '%d files for %s', '1 site seen so far · open to browse', '%d sites seen so far · open to browse'):
+            for path in files:
+                with open(path, encoding='utf-8') as handle:
+                    found = re.search(r'msgid "%s"\nmsgstr "(.*)"' % re.escape(english), handle.read())
+                self.assertTrue(found, (path, english))
+                if 'en_gb' not in path:
+                    self.assertEqual(re.findall(r'%[ds]', found.group(1)), re.findall(r'%[ds]', english), (path, english))
+
     def test_totals_line_counts_the_rows(self):
         text = pp.summary([row('working'), row('working'), row('blocked'), row('listing'), row('unchecked'), row('off')], NOW)
         self.assertTrue(text.startswith('6 providers: 2 working, 1 listed only, 1 need a look, 1 not checked, 1 off.'), text)

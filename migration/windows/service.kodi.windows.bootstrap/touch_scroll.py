@@ -1,13 +1,10 @@
-"""Windows vertical touch and trackpad scrolling on Home and the show page. Coordinates are in Kodi's 1920-wide skin units."""
+"""Windows vertical touch and trackpad scrolling of the show page. Coordinates are in Kodi's 1920-wide skin units. Home, Movies and TV step by row and Kodi glides
+there, as on Live (Sir, 2026-12-26: "keep what we have")."""
 import math
 import re
 import time
 
 CANVASES = (1080, 1200, 1280)   # the 1920-wide canvases the skin may declare (screenshape.py); the one nearest the window's shape is Kodi's
-
-TABS = {'': 9900, 'home': 9900, 'movies': 9901, 'tv': 9902}
-TAB = 'Window(Home).Property(Portrait.Tab)'
-
 
 def declared(addon_text):
     """The canvas heights the skin's addon.xml declares for its 1920-wide 1080i folder. Owner 2026-12-20 (#196 on a 3:2 screen, swipes "laggy"): the package kept only
@@ -21,53 +18,15 @@ def declared(addon_text):
 
 
 class Track:
-    def __init__(self, width, height, label, canvases=CANVASES, less=120, bar_less=None):
-        """The scrolled control is the canvas less `less` (Home's column: its 120 header; the show page: 0); its bar starts at y 130 and is the canvas less `bar_less`
-        (default: the control less 20). Both end at the canvas bottom, so a 16:10 or 3:2 canvas gives them its extra height."""
+    def __init__(self, width, height, label, canvases=CANVASES):
+        """The show page is as high as the canvas, so a 16:10 or 3:2 canvas gives it its extra height. label: 'offset/content'."""
         self.native, self.total = map(int, label.split('/'))
-        canvas = min(canvases, key=lambda h: abs(1920 * height / width - h))
-        self.scale = height / canvas
-        self.room = canvas - less
+        self.room = min(canvases, key=lambda h: abs(1920 * height / width - h))
+        self.scale = height / self.room
         self.limit = self.total - self.room
-        self.x = round(1907 * width / 1920)
-        self.ratio = ((self.room - 20) if bar_less is None else canvas - bar_less) / self.total if self.total else 0
         if self.limit <= 0 or not 0 <= self.native <= self.limit:
             raise ValueError('no scroll range')
 
-    def y(self, offset):
-        return round((130 + (offset + self.room / 2) * self.ratio) * self.scale)
-
-
-class Bar:
-    """Route a drag to our own Kodi window. Never hold a system button or move the Windows cursor."""
-    def __init__(self, hwnd, track):
-        import ctypes
-        from ctypes import wintypes
-        self.post = ctypes.WinDLL('user32', use_last_error=True).PostMessageW
-        self.post.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        self.hwnd, self.track = hwnd, track
-        self.last = track.y(track.native)
-        self.held = False
-
-    def event(self, code, y):
-        if not self.post(self.hwnd, code, int(code != 0x202 and self.held), (y << 16) | self.track.x):
-            raise OSError('Kodi scroll unavailable')
-
-    def move(self, offset):
-        y = self.track.y(offset)
-        if y == self.last:
-            return
-        if not self.held:
-            self.event(0x200, self.last)
-            self.held = True
-            self.event(0x201, self.last)
-        self.event(0x200, y)
-        self.last = y
-
-    def close(self):
-        if self.held:
-            self.event(0x202, self.last)
-            self.held = False
 
 class PageBar:
     """The show page has no native scroller: a stroke moves our own page (page_scroll)."""
@@ -81,64 +40,7 @@ class PageBar:
         pass
 
 
-class Column:
-    # A grouplist lays out the next child at y + height + gap. The empty
-    # bookends move the rows without moving the clip or changing the range.
-    def __init__(self, hwnd, track, ident, xbmc, valid):
-        import xbmcgui
-        self.track, self.ident, self.xbmc, self.valid = track, ident, xbmc, valid
-        self.window = xbmcgui.Window(10000)
-        first = 9800 + (ident - 9900) * 2
-        self.lead = self.window.getControl(first)
-        self.tail = self.window.getControl(first + 1)
-        self.bar = Bar(hwnd, track)
-        self.shift = 0
-        # Wake the idle timer just once. No pointer motion over the row or header.
-        self.bar.event(0x200, self.bar.last)
-
-    def move(self, offset):
-        shift = round(self.track.native - offset)
-        if self.shift == shift:
-            return
-        # Extend before shrinking. Kodi may render between the two GUI locks.
-        if shift > self.shift:
-            self.lead.setPosition(0, -21 + shift)
-            self.tail.setPosition(0, -21 - shift)
-        else:
-            self.tail.setPosition(0, -21 - shift)
-            self.lead.setPosition(0, -21 + shift)
-        self.shift = shift
-
-    def close(self):
-        if not self.shift:
-            return
-        try:
-            if (self.valid() and self.xbmc.getCondVisibility(HOME)
-                    and TABS.get(self.xbmc.getInfoLabel(TAB)) == self.ident
-                    and self.xbmc.getCondVisibility('Control.IsVisible(%d)' % self.ident)):
-                # Sync the native offset once when the finger and glide stop.
-                label = 'Control.GetLabel(%d)' % self.ident
-                target = self.track.native - self.shift
-                # Seen 2026-12-26: one press was not always taken in time, the rows went back and the next stroke started far from where this one ended. Press again.
-                for attempt in range(3):
-                    self.bar.move(target)
-                    self.bar.close()
-                    deadline = time.perf_counter() + .18
-                    taken = False
-                    while not taken and time.perf_counter() < deadline and self.valid():
-                        pos = self.xbmc.getInfoLabel(label).partition('/')[0]
-                        taken = bool(pos) and abs(int(pos) - target) <= 3
-                        if not taken:
-                            time.sleep(.002)
-                    if taken or not self.valid():
-                        break
-        finally:
-            self.bar.close()
-            self.move(self.track.native)
-
-
-VERSION = 'v5-column'
-HOME = 'Window.IsActive(home) + !System.HasModalDialog + !System.HasActiveModalDialog'
+VERSION = 'v6-page'
 # Owner 2026-12-20: "when i use touch screen on tv epsiode page it only drags the episode list not the whole page". The show page is one page we move ourselves
 # (page_scroll; ui/show.py: group 9900, bar 9990).
 SHOW = 'Window.IsActive(videos) + [Container.Content(seasons) | Container.Content(episodes)] + !System.HasModalDialog + !System.HasActiveModalDialog'
@@ -224,7 +126,7 @@ def drive(stroke, track, bar, valid, tick, clock=time.perf_counter):
     return (round(1000*(first - stroke.started)) if first else -1, ticks, late, round(offset))
 
 
-class HomeTouch:
+class PageTouch:
     """Only the hook publishes strokes. Never wait for a Kodi lock in a low-level input callback."""
     def __init__(self, page=None):
         import queue
@@ -237,24 +139,13 @@ class HomeTouch:
         self.canvases = CANVASES
 
     def pannable(self, xbmc):
-        """True on the page a vertical finger or trackpad stroke scrolls as a whole: the show page. Home, Movies and TV take a finger and the trackpad as Live
-        does, rows step and Kodi glides there (Sir, 2026-12-26: "keep what we have"). Their smooth stroke (Column) is unused since; its removal is 1.4's."""
+        """True on the page a vertical finger or trackpad stroke scrolls as a whole: the show page."""
         return bool(xbmc.getCondVisibility(SHOW))
 
-    def refresh(self, xbmc, window):
-        """Read the native range outside the frame loop. GUI info calls can wait a full render."""
-        if xbmc.getCondVisibility(HOME):
-            ident = TABS.get(xbmc.getInfoLabel(TAB))
-        elif xbmc.getCondVisibility(SHOW):
-            ident = SHOW_BAR
-        else:
-            ident = None
-        if ident == SHOW_BAR:
-            page = self.page
-            self.snapshot = (ident, '%d/%d' % (round(page.offset), page.content), time.perf_counter()) if page and page.limit else None
-        else:
-            self.snapshot = None if not ident or not xbmc.getCondVisibility('Control.IsVisible(%d)' % ident) else (
-                ident, xbmc.getInfoLabel('Control.GetLabel(%d)' % ident), time.perf_counter())
+    def refresh(self, shown, window):
+        """Where the page is, for the next stroke. shown: pannable()'s answer. Asks Kodi nothing itself."""
+        page = self.page
+        self.snapshot = ('%d/%d' % (round(page.offset), page.content), time.perf_counter()) if shown and page and page.limit else None
         if self.active != self.published:
             self.published = self.active
             if self.published:
@@ -267,7 +158,7 @@ class HomeTouch:
         as unseen after half a second and stopped under the finger. Every HOLD_ASK it is asked, and nothing else, whether that page is still in front: leaving it, or
         a card opening, ends the stroke at once."""
         snap = self.snapshot
-        if not snap or snap[0] != SHOW_BAR:
+        if not snap:
             return
         now = time.perf_counter()
         if now - self.asked >= HOLD_ASK:
@@ -275,7 +166,7 @@ class HomeTouch:
             if not self.pannable(xbmc):
                 self.snapshot = None
                 return
-        self.snapshot = (snap[0], snap[1], now)
+        self.snapshot = (snap[0], now)
 
     def press(self, hwnd, now):
         old = self.current
@@ -336,26 +227,18 @@ class HomeTouch:
                 continue
             try:
                 snap = self.snapshot
-                why = 'cancelled' if s.cancelled else 'no list seen' if not snap else 'list seen %.1f s ago' % (time.perf_counter() - snap[2]) if time.perf_counter() - snap[2] > .5 else None
+                why = 'cancelled' if s.cancelled else 'no list seen' if not snap else 'list seen %.1f s ago' % (time.perf_counter() - snap[1]) if time.perf_counter() - snap[1] > .5 else None
                 if why:
                     log('TouchScroll %s %s stroke dropped: %s' % (VERSION, 'trackpad' if s.wheel else 'finger', why))
                     continue
-                ident, label, _ = snap
                 rect = wintypes.RECT()
                 if user32.GetForegroundWindow() != s.hwnd or not user32.GetClientRect(s.hwnd, ctypes.byref(rect)):
                     continue
-                if ident == SHOW_BAR:
-                    track = Track(rect.right, rect.bottom, label, self.canvases, 0)
-                else:
-                    track = Track(rect.right, rect.bottom, label, self.canvases)
+                track = Track(rect.right, rect.bottom, snap[0], self.canvases)
                 def valid():
                     current = self.snapshot
-                    return (current and current[0] == ident and time.perf_counter() - current[2] < .5
-                            and user32.GetForegroundWindow() == s.hwnd)
-                if ident == SHOW_BAR:
-                    bar = PageBar(self.page)
-                else:
-                    bar = Column(s.hwnd, track, ident, xbmc, valid)
+                    return (current and time.perf_counter() - current[1] < .5 and user32.GetForegroundWindow() == s.hwnd)
+                bar = PageBar(self.page)
                 self.active = True
                 fast_timer = winmm.timeBeginPeriod(1) == 0
                 deadline = time.perf_counter()
@@ -366,10 +249,10 @@ class HomeTouch:
                     if fast_timer:
                         winmm.timeEndPeriod(1)
                 s.finished = True
-                if self.snapshot and self.snapshot[0] == ident and metrics[0] >= 0:
-                    self.snapshot = (ident, '%d/%d' % (metrics[3], track.total), time.perf_counter())
+                if self.snapshot and metrics[0] >= 0:
+                    self.snapshot = ('%d/%d' % (metrics[3], track.total), time.perf_counter())
                 log('TouchScroll %s bar=%s %s from=%s firstMs=%d ticks=%d gapsOver25ms=%d target=%d fps=%s' %
-                    ((VERSION, ident, 'trackpad' if s.wheel else 'finger', track.native) + metrics + (xbmc.getInfoLabel('System.FPS'),)))
+                    ((VERSION, SHOW_BAR, 'trackpad' if s.wheel else 'finger', track.native) + metrics + (xbmc.getInfoLabel('System.FPS'),)))
             except Exception as error:
                 log('TouchScroll %s skipped: %s' % (VERSION, type(error).__name__))
             finally:

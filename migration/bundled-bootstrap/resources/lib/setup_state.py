@@ -27,6 +27,9 @@ def snooze(text, key):
     return ','.join(sorted(snoozed(text) | {key}))
 
 
+HELPER_TRAKT = 'script.module.tmdbhelper.sync.trakt'
+
+
 def trakt_state(xbmc, xbmcaddon):
     """(signed in to Trakt through any of Trakt, Elementum or TMDb Helper, one of those add-ons is installed). Local state only."""
     def reader(addon):
@@ -49,7 +52,12 @@ def trakt_state(xbmc, xbmcaddon):
             continue
         if xbmc.getCondVisibility('System.HasAddon(%s)' % service['addon']):
             present = True
-            if accounts.status(service, True, reader(service['addon']))['signed']:
+            read = reader(service['addon'])
+            if key == 'tmdb' and xbmc.getCondVisibility('System.HasAddon(%s)' % HELPER_TRAKT):
+                moved = reader(HELPER_TRAKT)       # it keeps the sign-in since TMDb Helper 6.22; until it took it over, TMDb Helper's own setting still counts
+                if moved('credentials_migrated') == 'true':
+                    read = lambda key, moved=moved: moved('token') if key == 'trakt_token' else ''  # noqa: E731
+            if accounts.status(service, True, read)['signed']:
                 trakt = True
     return trakt, present
 

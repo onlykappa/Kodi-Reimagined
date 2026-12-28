@@ -18,6 +18,17 @@ OUTPUT = 'Kodi-Reimagined-Setup-x64-TEST'
 REMOVED = (
     'addons\\script.module.clouddrive.common\\resources\\__init__.py',      # 1.1: it hid an installed add-on's own `resources` (OneDrive)
 )
+# Whole add-ons an earlier release shipped (1.4: the two Embuary helpers). Only the program's own copy goes: their saved settings and a copy the person installed are in portable_data.
+RETIRED = ('script.embuary.helper', 'script.embuary.info',
+           'plugin.video.jacktook', 'script.jacktook.radar', 'script.module.magneto', 'script.module.routing', 'plugin.video.pov', 'plugin.video.otaku', 'plugin.video.prism', 'context.prism', 'context.otaku')      # 1.4 (Sir, 2026-12-27)
+# What one of ours needs: it stays as long as a person's add-on names the one that needs it.
+NEEDED_BY = {'script.jacktook.radar': ('plugin.video.jacktook',), 'script.module.routing': ('plugin.video.jacktook', 'script.embuary.info'),
+             'context.prism': ('plugin.video.prism',), 'context.otaku': ('plugin.video.otaku',)}
+
+
+def keeps(name):
+    """The Inno Setup condition under which the program's own copy of `name` may go."""
+    return ' and '.join("NobodyNeeds('%s')" % n for n in (name,) + NEEDED_BY.get(name, ()))
 
 
 def script(source, output_dir, version='0.1-test'):
@@ -69,6 +80,25 @@ begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
 end;
 
+{ An add-on of ours that is retired stays when one the person installed (a skin, say) names it. }
+function NobodyNeeds(Name: String): Boolean;
+var
+  Found: TFindRec;
+  Text: AnsiString;
+begin
+  Result := True;
+  if FindFirst(ExpandConstant('{app}\portable_data\addons\*'), Found) then
+  try
+    repeat
+      if LoadStringFromFile(ExpandConstant('{app}\portable_data\addons\') + Found.Name + '\addon.xml', Text) then
+        if Pos(Name, String(Text)) > 0 then
+          Result := False;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
 { An uninstall asks whether to remove the owner's data too; No (the default) and a silent uninstall keep it, as before. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
@@ -78,7 +108,8 @@ begin
       DelTree(ExpandConstant('{app}\portable_data'), True, True, True);
 end;
 ''' % {'id': APP_ID, 'name': NAME, 'version': version, 'out': output_dir, 'base': OUTPUT, 'src': source,
-       'removed': '\n'.join('Type: files; Name: "{app}\\%s"' % path for path in REMOVED)}
+       'removed': '\n'.join('Type: files; Name: "{app}\\%s"' % path for path in REMOVED) + ''.join(
+           '\nType: filesandordirs; Name: "{app}\\addons\\%s"; Check: %s' % (name, keeps(name)) for name in RETIRED)}
 
 
 def find_compiler():

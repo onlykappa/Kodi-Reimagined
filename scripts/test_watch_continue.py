@@ -13,6 +13,11 @@ class ContinueTests(unittest.TestCase):
  def record(self,*a,**k):
   self.t+=10;return module.record(self.player(*a,**k),self.read,self.write,lambda:self.t)
  def data(self):return json.loads(self.files[module.STORE])
+ def test_the_line_under_the_name(self):
+  """Board pages-01: "S1 E4 \u00b7 21m left", "1h 12m left"."""
+  for entry,want in (({'kind':'episode','season':'1','episode':'4','position':1500,'total':2760},'S1 E4 \u00b7 21m left'),({'kind':'movie','position':5680,'total':9999},'1h 12m left'),
+                     ({'kind':'episode','season':'3','episode':'2'},'S3 E2'),({'kind':'movie','year':'2024'},'2024'),({'kind':'movie','position':50,'total':20,'year':''},''),({'kind':'movie','position':0,'total':3600},'1h 0m left')):
+   self.assertEqual(module.under_name(entry),want)
  def test_started_titles_listed_newest_first_movies_and_episodes(self):
   self.record('movie','1',title='Movie');module.update(self.read,self.write,300,6000,lambda:self.t)
   self.record('tv','2','1','3',title='Ep',show='Show');module.update(self.read,self.write,100,2400,lambda:self.t+5)

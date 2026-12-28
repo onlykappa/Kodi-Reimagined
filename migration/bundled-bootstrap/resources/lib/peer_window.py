@@ -106,10 +106,14 @@ def info(mode, props):
 
 
 def busy(props, work):
-    """A 'choice' card that stays up while work(cancelled) runs beside it; its one button or Back cancels. -> work's answer, None when cancelled or no card could be shown."""
+    """A 'choice' card that stays up while work(cancelled) runs beside it; its one button or Back cancels. -> work's answer, None when cancelled or no card could be shown.
+
+    This thread opens, watches and closes the card. It was doModal with the worker closing it: work that finished before the card had opened closed nothing, and the card
+    stayed for good (2026-12-28, reproduced 4 of 4 in a test copy). Cancel also returns at once when the work does not answer."""
     if not available():
         return None
     try:
+        import xbmc
         win = _window('choice', props)
         done = threading.Event()
         box = []
@@ -121,12 +125,15 @@ def busy(props, work):
                 __import__('quiet').note('peer window work', error)
                 box.append(False)
             done.set()
-            win.close()
         worker = threading.Thread(target=go, daemon=True)
+        monitor = xbmc.Monitor()
+        win.show()
         worker.start()
-        win.doModal()
-        done.wait(2)
-        cancelled = win.answer is not None      # no del win here: after a cancel the worker may still be running, and it closes and reads this window
+        while not done.is_set() and win.answer is None:
+            if monitor.waitForAbort(.1):      # the callbacks of the card (its button, Back) arrive while we wait here
+                win.answer = CLOSE
+        cancelled = win.answer is not None      # no del win here: after a cancel the worker may still be running, and it reads this window
+        win.close()
         return None if cancelled or not box else box[0]
     except Exception as error:
         __import__('quiet').note('peer window busy', error)

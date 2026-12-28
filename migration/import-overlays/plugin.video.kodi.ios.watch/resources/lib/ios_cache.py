@@ -25,6 +25,7 @@ FORMAT=1
 MAX_AGE=3*3600          # the service refreshes copies older than this
 KEEP=3*86400            # the route stops serving a copy this old (the service has not refreshed it): live list again
 LIMIT=60
+OLD_SHIPPED=(',sync_trakt,',',sync_tmdb,')   # only the rows shipped up to 1.3 carry these: TMDb Helper's whole menu, too long for the menu's card
 STUCK_SKIP=86400        # a list whose fetch timed out is not tried again for a day
 # Files.GetDirectory fields (JSON-RPC v13, Kodi 21): what the rows, the hero, the info page and a long press read.
 PROPERTIES=['title','year','genre','rating','votes','plot','mpaa','art','uniqueid','showtitle','season','episode','runtime',
@@ -53,6 +54,7 @@ def parse(text,key,now=None):
  try:stamp=float(data.get('time'))
  except (TypeError,ValueError):return None
  if now is not None and now-stamp>KEEP:return None
+ if any(word in str(item.get('menu')) for item in items for word in OLD_SHIPPED):return None   # not served: seed() puts the cleaned list in its place
  return data
 
 # --- the cached route (watch plugin, one run per row) ---------------------------------------------------------

@@ -167,14 +167,16 @@ ROWS_SCRIPT='RunScript(service.kodi.ios.bootstrap,customise_rows,tab=%s)'
 TABS_SYNC='RunScript(service.kodi.ios.bootstrap,tabs_sync)'
 HAS_LIVE='Skin.HasSetting(Portrait.HasLive)'
 def tab_switch(id,text,key,**more):return S(id,text,'Portrait.TabOff.'+key,True,then=TABS_SYNC,**more)
-def tab_page(live):
+def tab_page(live,sports=False):
  """Settings › Tabs (mockup board 8 of live-tv-mockups.html): a switch per tab, Library always on, Live whenever it has channels (free ones or a playlist). Two variants swap on the
- playlist flag; the one without Live has its own ids (40 and 6 higher) so every id on the page stays unique."""
+ playlist flag; the one without Live has its own ids (40 and 6 higher) so every id on the page stays unique. `sports`: the Windows app's own Sports tab (the phone has none)."""
  a=0 if live else 40;b=0 if live else 6
  rows=[('value',R(9551+a,'Home','','','','Always on')),tab_switch(9552+a,'Movies','movies')]
  if live:rows.append(tab_switch(9553,'Live','live',sub='$INFO[Window(Home).Property(KodiIOS.LiveName)]'))
+ if sports:rows.append(tab_switch(9557+a,'Sports','sports'))
  rows+=[tab_switch(9554+a,'TV Shows','tv'),('value',R(9555+a,'Library','','','','Always on')),('value',R(9556+a,'Search','','','','Always on'))]
- return [('Tab Bar',rows,'Home, Library and Search are always there. Movies, Live and TV can be switched off. Live shows free channels and any playlist you add in Accounts.'),
+ return [('Tab Bar',rows,('Home, Library and Search are always there. Movies, Live, Sports and TV can be switched off.' if sports else 'Home, Library and Search are always there. Movies, Live and TV can be switched off.')+
+   ' Live shows free channels and any playlist you add in Accounts.'),
   ('Rows',[('value',R(9571+b,'Home Rows',ROWS_SCRIPT%'home','house.png',BLUE,COUNT('rows.home'))),
    ('value',R(9572+b,'Movies Rows',ROWS_SCRIPT%'movies','film.png',ORANGE,COUNT('rows.movies'))),
    ('value',R(9573+b,'TV Shows Rows',ROWS_SCRIPT%'tv','tv.png',PURPLE,COUNT('rows.tv')))],
@@ -520,7 +522,7 @@ def settings_window(p,original):
  body=('<controls>'+p.backdrop()+lst(9300,ON_ROOT,root_list(p),SETTINGS_TOP)+lst(9310,ON_CUSTOM,custom_list(p),SETTINGS_TOP)+
        lst(9320,ON_LIBRARY,library_list(p),SETTINGS_TOP)+lst(9390,ON_REIMAGINED,reimagined_list(p),SETTINGS_TOP)+
        lst(9330,ON_BADGES,switch_list(p,BADGES,top=badges_preview(p)),SETTINGS_TOP)+lst(9340,ON_OSD,switch_list(p,OSD),SETTINGS_TOP)+
-       lst(9350,ON_TABS,when(switch_list(p,TABS_PAGE_ROWS),HAS_LIVE)+when(switch_list(p,TABS_PAGE_NO_LIVE),'!'+HAS_LIVE),SETTINGS_TOP)+lst(9360,ON_INFO,switch_list(p,INFO),SETTINGS_TOP)+
+       lst(9350,ON_TABS,when(switch_list(p,tab_page(True,p.SPORTS_TAB)),HAS_LIVE)+when(switch_list(p,tab_page(False,p.SPORTS_TAB)),'!'+HAS_LIVE),SETTINGS_TOP)+lst(9360,ON_INFO,switch_list(p,INFO),SETTINGS_TOP)+
        lst(9370,ON_VIEWS,switch_list(p,VIEWS),SETTINGS_TOP)+lst(9380,ON_STREAM,switch_list(p,STREAM),SETTINGS_TOP)+
        header(p,back,[('Settings',ON_ROOT),('Customisation',ON_CUSTOM),('Library',ON_LIBRARY),('Reimagined settings',ON_REIMAGINED)]+[(t,c) for _,c,_,_,t in SUBPAGES],SETTINGS_Y,
               '<ondown condition="%s">9300</ondown><ondown condition="%s">9401</ondown><ondown condition="%s">9453</ondown><ondown condition="%s">9701</ondown>'%(ON_ROOT,ON_CUSTOM,ON_LIBRARY,ON_REIMAGINED)+
@@ -1421,7 +1423,7 @@ def drive_account_page(p):
 
 
 # --- Settings > Providers (mockup docs/design/providers-mockups.html boards 2-8, owner-approved 2026-12-05) ---------------------------------------------------------
-PROV_SLOTS=28;PROV_ROW=170
+PROV_SLOTS=36;PROV_ROW=170
 TONES=(('ok','FF30D158'),('warn','FFFF9F0A'),('dim','FF8E8E93'))
 def status_mark(p,x,y,w,key,align='right'):
  """A coloured dot and the status word, in the tone the property <key>.tone names (ok green, warn orange, dim grey)."""

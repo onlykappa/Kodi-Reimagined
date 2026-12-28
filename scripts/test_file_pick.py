@@ -174,5 +174,46 @@ class EngineQuestions(unittest.TestCase):
         self.assertIsNone(fp.confirm_answer('LOCALIZE[30100]', 'Something else?', {}, set()))
 
 
+class Languages(unittest.TestCase):
+    """The engine translates its questions itself since 0.1.120: they come without their number."""
+    PO = 'msgctxt "#%s"\nmsgid "x"\nmsgstr "%s"\n\n'
+
+    def setUp(self):
+        import tempfile
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name, rows in (('fr_fr', ('Fichiers: %s', "Continuer le téléchargement '%s'?", "Supprimer les fichiers téléchargés '%s'?", 'Mis en pause')),
+                           ('de_de', ('Dateien: %s', "'%s' weiter herunterladen?", "Heruntergeladene Dateien '%s' löschen?", 'Pausiert')),
+                           ('sv_se', ('Filer: %s', 'Fortsätt hämta \\"%s\\"?', '', 'Pausad'))):
+            path = Path(folder.name) / ('resource.language.' + name) / 'strings.po'
+            path.parent.mkdir()
+            path.write_text(''.join(self.PO % row for row in zip((fp.FILES, fp.KEEP_DOWNLOADING, fp.DELETE_FILES, fp.PAUSED), rows)), encoding='utf-8')
+        self.addCleanup(setattr, fp, '_texts', None)
+        fp.texts(folder.name)
+
+    def test_the_file_list_is_known_in_every_language(self):
+        for title in ('Fichiers: Dune', 'Dateien: S2E3', 'Filer: Dune', 'Files: Dune', 'LOCALIZE[30560];;Dune'):
+            self.assertTrue(fp.is_files_question(title), title)
+        for title in ('Elementum', 'Choisir', '', 'Supprimer les fichiers: %s'):
+            self.assertFalse(fp.is_files_question(title), title)
+
+    def test_the_two_questions_and_the_name_in_them(self):
+        name = "Bob's Film.2020 [x]"
+        ids = {name.lower(): 'a' * 40}
+        for text in ("Continuer le téléchargement '%s'?", "'%s' weiter herunterladen?", 'Fortsätt hämta "%s"?', "Keep downloading '%s'?"):
+            self.assertEqual(fp.confirm_answer(text % name, text % name, ids, {'a' * 40}), 1, text)
+            self.assertEqual(fp.confirm_answer(text % name, text % name, ids, set()), 0, text)
+        for text in ("Supprimer les fichiers téléchargés '%s'?", "Heruntergeladene Dateien '%s' löschen?", "Delete downloaded files '%s'?"):
+            self.assertEqual(fp.confirm_answer(text % name, text % name, ids, {'a' * 40}), 0, text)      # a download's files stay
+            self.assertEqual(fp.confirm_answer(text % name, text % name, ids, set(), {'a' * 40}), 1, text)
+        self.assertIsNone(fp.confirm_answer("Reprendre 'x'?", "Reprendre 'x'?", ids, {'a' * 40}))
+
+    def test_a_paused_engine_ends_the_hidden_box(self):
+        for text, over in (('Mis en pause (34.50%)', True), ('Pausiert (2%)', True), ('Paused (34.50%)', True), ('Tampon (3%)', False)):
+            box = fp.QuietProgress(clock=lambda: 0)
+            box.update(10, text)
+            self.assertEqual(box.iscanceled(), over, text)
+
+
 if __name__ == '__main__':
     unittest.main()

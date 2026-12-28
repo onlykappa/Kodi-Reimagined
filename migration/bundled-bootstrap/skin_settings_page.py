@@ -10,6 +10,8 @@ sys.path.insert(0, os.path.join(HERE, 'resources', 'lib'))
 from reimagined_words import t
 import section_rows as sr
 import skin_settings as ss
+sys.path.insert(0, HERE)
+from settings_category import set_title
 
 BACK = (9, 10, 92, 110)
 ROW_BASE = 9600
@@ -73,7 +75,8 @@ def run(section=None):
             # Fuse shows more settings at Advanced and Expert; this row cycles Standard > Advanced > Expert.
             rows.append({'id': 'level', 'name': t('Settings Level'), 'sub': t('%s · tap to show %s') % (t(ss.LEVEL_NAMES[lvl]), t('more') if lvl < 3 else t('fewer')),
                          'icon': 'sliders.png', 'tint': sr.SILVER})
-            props = {'title': t('Skin Settings'), 'foot': t('Kodi iOS Reimagined. Settings Level decides how many settings each section shows.'),
+            props = {'title': t('Skin Settings'), 'foot': t('Kodi Reimagined. Settings Level decides how many settings each section shows.' if os.name == 'nt' else
+                                  'Kodi iOS Reimagined. Settings Level decides how many settings each section shows.'),
                      'rows': str(max(1, min(len(rows), sr.MAX_ROWS)))}
             for n in range(1, sr.MAX_ROWS + 1):
                 r = rows[n - 1] if n <= len(rows) else {}
@@ -127,11 +130,15 @@ def run(section=None):
 
         def fill(self, keep=None):
             self.entries = self.current()
+            if os.name == 'nt':      # the large title is the list's first row on the PC (settings_category.titled)
+                self.entries = [{'kind': 'title', 'label': '', 'hero': {'title': name}}] + self.entries
             items = []
             for i, e in enumerate(self.entries):
                 label = plain(text(e['label']))
                 item = xbmcgui.ListItem(label)
                 item.setProperty('kind', e['kind'])
+                if e.get('hero'):
+                    set_title(item, e['hero'])
                 if e['kind'] != 'title':      # the rounded group: the first and last row of a run of rows are rounded
                     before = i > 0 and self.entries[i - 1]['kind'] != 'title'
                     after = i + 1 < len(self.entries) and self.entries[i + 1]['kind'] != 'title'

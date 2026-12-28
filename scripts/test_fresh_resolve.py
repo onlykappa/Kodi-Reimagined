@@ -47,7 +47,7 @@ class Transport:
   token=self.tokens.pop(0) if len(self.tokens)>1 else (self.tokens[0] if self.tokens else self.site.token)
   return {'url':self.site.url(self.path),'headers':{'X-Token':token}}
 MOVIE={'media_type':'movie','title':'Example Film','year':2024,'profile':{}}
-CAND={'provider':'jacktook','name':'Example.Film.2024.1080p.WEB','quality':'1080p','url':'https://saved.invalid/old','size':1,'seeders':0}
+CAND={'provider':'pov','name':'Example.Film.2024.1080p.WEB','quality':'1080p','url':'https://saved.invalid/old','size':1,'seeders':0}
 
 class Fresh(unittest.TestCase):
  def setUp(self):self.site=Site()

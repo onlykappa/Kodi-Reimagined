@@ -159,6 +159,22 @@ def run(root,profile,monitor,report):
             p2p_switch.show_download(window=window)
             p2p_waiting.playing(bool(xbmc.getCondVisibility('Player.HasVideo')))
             if monitor.waitForAbort(3):return
+    def trakt_sync():
+        import trakt_twice
+        trakt_twice.run(xbmc,monitor,str(Path(profile)/'addon_data/service.kodi.ios.bootstrap'),log)
+    def simkl_sync():
+        # Sir, 2026-12-27: Simkl keeps in step on the PC too. Only the sign-in file is looked at until it is signed in; signing in or out starts and stops it.
+        import simkl_worker
+        simkl_worker.run(xbmc,xbmcvfs,xbmcaddon,monitor,str(Path(profile)/'addon_data/service.kodi.ios.bootstrap'),log,
+                         lambda head,text:notices.note('info',head,text),lambda error:log('Kodi Windows Simkl: %s'%type(error).__name__),first=45)
+    def vpn_reminder():
+        # Torrent add-ons the person installed ask before they look for a video with no VPN seen (board addon-windows-08): their few lines go in, and back after an update.
+        import vpn_remind
+        vpn_remind.watch(monitor,vpn_remind.reminders(xbmcvfs,lambda text:log('Kodi Windows '+text)))
+    def osd_hold():
+        # The video controls stay while the film is paused, whatever paused it (board player-01).
+        import osd_keys
+        osd_keys.hold(xbmc, monitor)
     def notifications():
         notices.publish(window,Path(profile),monitor.waitForAbort,lambda:xbmc.Player().isPlayingVideo())
     slowdown.configure(lambda:slowdown.play_reason(False,xbmc.getCondVisibility('Player.Caching'),
@@ -167,7 +183,7 @@ def run(root,profile,monitor,report):
         for name,work in [('transfers',uploads),('drive_proxy',proxy),('continue_watching',history),
                           ('episode_watch',episodes),('setup_status',setup),('audio_language',tracks_language),
                           ('open_timing',timing),('notifications',notifications),('playback_pacing',lambda:slowdown.watch(monitor.waitForAbort,log=log)),
-                          ('p2p_look',p2p_look)]:
+                          ('p2p_look',p2p_look),('trakt_sync',trakt_sync),('vpn_reminder',vpn_reminder),('simkl_sync',simkl_sync),('osd_hold',osd_hold)]:
             workers.start(name,work)
         workers.run()
     finally:workers.close()

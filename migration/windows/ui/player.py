@@ -8,12 +8,15 @@ no volume keys under the glass, so a speaker (mute) with a quieter / louder pair
 Ids, actions and properties of every other control are the shared page's; the shared module is asked for its page, with only the margin changed.
 """
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import player_osd
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import focusring
 
 MARGIN = 90
 ICON_STEP = 207                      # the freed Play on TV slot: the other icons move this far to the right
@@ -43,24 +46,24 @@ def _volume():
     icons = 'special://skin/extras/icons/'
     media = 'special://skin/extras/portrait/'
 
-    def button(ident, x, action, nav):
+    def button(ident, x, action):
         clicks = ''.join('<onclick>%s</onclick>' % action for _ in range(STEP))        # Kodi's own step is 1; five is a step the ear notices
         return ('<control type="button" id="%d"><left>%d</left><top>0</top><width>100</width><height>100</height><texturefocus /><texturenofocus />'
-                '%s%s</control>' % (ident, x, clicks, nav))
+                '%s</control>' % (ident, x, clicks))
 
     def glyph(ident, x, icon, visible=''):
         vis = '<visible>%s</visible>' % visible if visible else ''
         return ('<control type="image"><left>%d</left><top>26</top><width>48</width><height>48</height><aspectratio>keep</aspectratio>'
                 '<texture colordiffuse="FFFFFFFF">%s%s</texture>%s<animation effect="fade" start="100" end="70" time="0" condition="Control.HasFocus(%d)">Conditional</animation></control>'
                 % (x + 26, icons, icon, vis, ident))
-    body = button(MUTE, 0, 'Action(Mute)', '<onleft>7142</onleft><onright>%d</onright><onup>7131</onup>' % QUIETER)
+    body = button(MUTE, 0, 'Action(Mute)')
     body += glyph(MUTE, 0, 'volume-high.png', '!Player.Muted') + glyph(MUTE, 0, 'volume-xmark.png', 'Player.Muted')
-    body += button(QUIETER, 110, 'Action(VolumeDown)', '<onleft>%d</onleft><onright>%d</onright><onup>7131</onup>' % (MUTE, LOUDER))
+    body += button(QUIETER, 110, 'Action(VolumeDown)')
     body += glyph(QUIETER, 110, 'minus.png')
     body += ('<control type="progress"><left>220</left><top>42</top><width>200</width><height>16</height><info>Player.Volume</info>'
              '<texturebg border="8" colordiffuse="4DFFFFFF">%sdot.png</texturebg><lefttexture /><midtexture border="8" colordiffuse="FFFFFFFF">%sdot.png</midtexture><righttexture /></control>'
              % (media, media))
-    body += button(LOUDER, 430, 'Action(VolumeUp)', '<onleft>%d</onleft><onup>7131</onup>' % QUIETER)
+    body += button(LOUDER, 430, 'Action(VolumeUp)')
     body += glyph(LOUDER, 430, 'plus.png')
     xml = player_osd.rearm('<control type="group"><right>%d</right><width>540</width><top>%d</top><height>100</height>%s</control>' % (MARGIN, ROW_TOP, body))
     return ET.fromstring(xml)
@@ -85,6 +88,192 @@ def fit_canvas(controls):
         bottom.append(node)
     controls.insert(at, centre)
     controls.insert(at + 1, bottom)
+
+
+RINGS = {'7101': 108, '7102': 108, '7121': 108, '7122': 108, '7123': 108, '7124': 108, '7111': 168, '7113': 168, '7112': 200, '7151': 84, '7152': 84, '7153': 84}      # the round buttons: the ring's size
+DIMMED = re.compile(r'^Control\.HasFocus\(\d+\)$')
+
+
+# --- The arrow keys (board v1.2/player-01-arrow-keys, approved 2026-12-27, choice A three times; Sir: "we need to ensure playback controls work with arrow keys") ---
+BACK, NEXT, PICTURE, SPEED, AUDIO, SUBS, TV = '7101', '7103', '7124', '7121', '7122', '7123', '7102'
+EARLIER, PLAY, LATER = '7111', '7112', '7113'
+SLIDER, BAR = '7131', '7133'          # the slider is the mouse's and the finger's; BAR is the same bar for the keys (Left / Right skip by the Skip steps)
+ENDS, INFO, CONTINUE, CARDS = '7132', '7141', '7142', '7201'
+CLOSER = '7134'                       # unseen, there only while the panel is open: Back goes to it, and it closes the panel
+TOP_ROW = (BACK, NEXT, PICTURE, SPEED, AUDIO, SUBS, TV)
+TOP = 'Window(Home).Property(kr.osd.top)'       # the top button Down was pressed on: Up from Play / Pause goes back to it
+PANEL = player_osd.PANEL
+SHUT = '!' + PANEL
+EPISODE, NO_EPISODE = player_osd.EPISODE, '![%s]' % player_osd.EPISODE
+CLOSING = player_osd.ARM_WHEN.replace('!' + PANEL, PANEL)     # Continue Watching is being closed: the hide time starts again
+DRAG = 'Player.Seeking + Control.HasFocus(%s)' % SLIDER
+SEEK = 'Player.Seeking + [Control.HasFocus(%s) | Control.HasFocus(%s)]' % (SLIDER, BAR)
+SKIP_BACK, SKIP_ON = 'Action(StepBack)', 'Action(StepForward)'
+TEXT_RING = 32                        # the ring round a text button is 64 tall, 24 wider than the words at each side
+
+
+def _down_from(ident):
+    keep = 'SetProperty(kr.osd.top,%s,home)' % ident
+    return [(keep, ''), (PLAY, SHUT), (CARDS, PANEL)]
+
+
+def _came_from():
+    others = [i for i in TOP_ROW if i != BACK]
+    return ([(i, 'String.IsEqual(%s,%s)' % (TOP, i)) for i in others]
+            + [(BACK, '![%s]' % ' | '.join('String.IsEqual(%s,%s)' % (TOP, i) for i in others))])
+
+
+def path():
+    """{button: {way: [(target or command, condition)]}}: the board's ring path table. A way that is not named is an edge."""
+    to = lambda ident: [(ident, '')]
+    return {
+        BACK: {'right': [(NEXT, EPISODE), (PICTURE, NO_EPISODE)], 'down': _down_from(BACK)},
+        NEXT: {'left': to(BACK), 'right': to(PICTURE), 'down': _down_from(NEXT)},
+        PICTURE: {'left': [(NEXT, EPISODE), (BACK, NO_EPISODE)], 'right': to(SPEED), 'down': _down_from(PICTURE)},
+        SPEED: {'left': to(PICTURE), 'right': to(AUDIO), 'down': _down_from(SPEED)},
+        AUDIO: {'left': to(SPEED), 'right': to(SUBS), 'down': _down_from(AUDIO)},
+        SUBS: {'left': to(AUDIO), 'right': [(TV, PLAY_ON_TV)], 'down': _down_from(SUBS)},
+        TV: {'left': to(SUBS), 'down': _down_from(TV)},
+        EARLIER: {'right': to(PLAY), 'up': to(BACK), 'down': to(BAR)},
+        PLAY: {'left': to(EARLIER), 'right': to(LATER), 'up': _came_from(), 'down': to(BAR)},
+        LATER: {'left': to(PLAY), 'up': [(TV, PLAY_ON_TV), (SUBS, NO_PLAY_ON_TV)], 'down': to(BAR)},
+        BAR: {'left': [(SKIP_BACK, '')], 'right': [(SKIP_ON, '')], 'up': [(PLAY, SHUT), (CARDS, PANEL)], 'down': to(INFO)},
+        INFO: {'right': to(CONTINUE), 'up': to(BAR)},
+        CONTINUE: {'left': to(INFO), 'right': to(ENDS), 'up': [(CARDS, PANEL), (BAR, SHUT)]},
+        ENDS: {'left': to(CONTINUE), 'right': to(str(MUTE)), 'up': to(BAR)},
+        str(MUTE): {'left': to(ENDS), 'right': to(str(QUIETER)), 'up': to(ENDS)},
+        str(QUIETER): {'left': to(str(MUTE)), 'right': to(str(LOUDER)), 'up': to(ENDS)},
+        str(LOUDER): {'left': to(str(QUIETER)), 'up': to(ENDS)},
+    }
+
+
+def _act(node, way, action, when=''):
+    child = ET.SubElement(node, way, {'condition': when} if when else {})
+    child.text = action
+
+
+def _rearm(node, way, when=player_osd.ARM_WHEN):
+    for action in player_osd.ARM:
+        _act(node, way, action, when)
+
+
+def _the_bar(controls, parents):
+    """Chosen with the keys, the bar is thick with a knob in the ring, and the frame card rides above it while it skips."""
+    slider = next(n for n in controls.iter('control') if n.get('id') == SLIDER)
+    bar = parents[slider]
+    for node in bar.findall('control'):
+        if node.get('type') == 'progress':
+            seen = node.find('visible')
+            seen.text = '%s + !Control.HasFocus(%s)' % (seen.text, BAR) if seen.text.startswith('!') else '[%s] | Control.HasFocus(%s)' % (seen.text, BAR)
+    for node in controls.iter('control'):
+        seen = node.find('visible')
+        if seen is None or DRAG not in (seen.text or ''):
+            continue
+        if node.findtext('label') in ('$INFO[Player.Time]', '$INFO[Player.SeekTime]') or 'Integer.IsEqual(Player.Progress,' in seen.text:
+            seen.text = seen.text.replace(DRAG, SEEK)
+    button = ET.fromstring('<control type="button" id="%s"><left>0</left><right>0</right><top>6</top><height>48</height><texturefocus /><texturenofocus />'
+                           '<onclick>PlayerControl(Play)</onclick>%s</control>' % (BAR, player_osd.LOCK))
+    bar.insert(list(bar).index(slider), button)          # under the slider, so a click or a finger still gets the slider
+    for percent in range(101):
+        knob = ET.SubElement(bar, 'control', {'type': 'group'})
+        ET.SubElement(knob, 'left').text = '%d%%' % percent
+        ET.SubElement(knob, 'width').text = '1'
+        ET.SubElement(knob, 'visible').text = 'Control.HasFocus(%s) + Integer.IsEqual(Player.Progress,%d)' % (BAR, percent)
+        knob.append(ET.fromstring('<control type="image"><left>-20</left><top>10</top><width>40</width><height>40</height><texture colordiffuse="FFFFFFFF">%sdot.png</texture></control>' % player_osd.MEDIA))
+        knob.append(ET.fromstring(focusring.image(-20, 10, 40, 40, 20, BAR, True)))
+
+
+def _text_ring(ident, x, y, words, when=''):
+    """The white ring round a text button's words: a picture that is as wide as the words (a disabled button of automatic width, its own words unseen)."""
+    seen = 'Control.HasFocus(%s)%s' % (ident, ' + %s' % when if when else '')
+    return ('<control type="button"><left>%d</left><top>%d</top><width max="640" min="40">auto</width><height>%d</height><label>%s</label><font>font_midi_bold</font>'
+            '<textcolor>00FFFFFF</textcolor><disabledcolor>00FFFFFF</disabledcolor><textoffsetx>24</textoffsetx><aligny>center</aligny><texturefocus />'
+            '<texturenofocus border="%d">%sfocus_%d.png</texturenofocus><enable>false</enable><visible>%s</visible></control>'
+            % (x, y, 2 * TEXT_RING, player_osd.e(words), TEXT_RING, player_osd.MEDIA, TEXT_RING, player_osd.e(seen)))
+
+
+def _text_rings(nodes, parents):
+    for ident in (NEXT, INFO, CONTINUE):
+        node = nodes[ident]
+        holder = parents[node]
+        holder.insert(list(holder).index(node), ET.fromstring(_text_ring(ident, _num(node, 'left') - 24, _num(node, 'top') + (_num(node, 'height') - 2 * TEXT_RING) // 2, node.findtext('label'))))
+    ends = nodes[ENDS]
+    holder = parents[ends]                 # the right-hand time: its words end at the group's right edge, so the ring is pushed there
+    row = ('<control type="grouplist"><left>-116</left><top>%d</top><width>640</width><height>%d</height><align>right</align><orientation>horizontal</orientation><itemgap>0</itemgap>%s%s</control>'
+           % ((50 - 2 * TEXT_RING) // 2, 2 * TEXT_RING,
+              _text_ring(ENDS, 0, 0, '-$INFO[Player.TimeRemaining]', '!Skin.HasSetting(ios_osd_ends)'),
+              _text_ring(ENDS, 0, 0, 'Ends at $INFO[Player.FinishTime]', 'Skin.HasSetting(ios_osd_ends)')))
+    holder.insert(0, ET.fromstring(row))
+
+
+def arrows(controls, root):
+    """The player with the arrow keys or a remote: every button is reached and left as the board's table draws it, the chosen one has the white ring, the bar is a stop, Back goes one step up, and
+    every key press starts the hide time again (the controls closed 3 seconds after they came up, whatever was being chosen)."""
+    parents = {c: q for q in controls.iter() for c in q}
+    _the_bar(controls, parents)
+    parents = {c: q for q in controls.iter() for c in q}
+    nodes = {n.get('id'): n for n in controls.iter('control') if n.get('type') == 'button' and n.get('id')}
+    for ident, ways in path().items():
+        node = nodes[ident]
+        for way in ('left', 'right', 'up', 'down'):
+            tag = 'on' + way
+            for old in node.findall(tag):
+                node.remove(old)
+            steps = ways.get(way) or []
+            for target, when in steps:
+                _act(node, tag, target, when)
+            if not steps or target.startswith('Action('):         # an edge or a skip: still a key press
+                _rearm(node, tag)
+    for ident, node in nodes.items():
+        if ident == '7100':
+            continue
+        for action in player_osd.ARM:
+            ET.SubElement(node, 'onfocus', {'condition': player_osd.ARM_WHEN}).text = action
+    cards = next(n for n in controls.iter('control') if n.get('id') == CARDS)
+    for old in cards.findall('ondown'):
+        cards.remove(old)
+    _act(cards, 'ondown', BAR)
+    # Back with Continue Watching open closes the panel first. A Back that only runs commands still closes the controls afterwards (Kodi keeps a Back only when it moves the ring),
+    # so it moves the ring to an unseen button, which closes the panel, puts the ring on Continue Watching and starts the hide time again. (Esc reads as Back here: the keymap.)
+    for node in [n for i, n in nodes.items() if i != '7100'] + [cards]:
+        _act(node, 'onback', CLOSER, PANEL)
+    closer = ET.SubElement(controls, 'control', {'type': 'button', 'id': CLOSER})
+    for tag, value in (('left', '-10'), ('top', '-10'), ('width', '1'), ('height', '1'), ('texturefocus', ''), ('texturenofocus', ''), ('visible', PANEL)):
+        ET.SubElement(closer, tag).text = value
+    _act(closer, 'onfocus', 'Skin.Reset(ios_osd_continue)')
+    _act(closer, 'onfocus', 'SetFocus(%s)' % CONTINUE)
+    _rearm(closer, 'onfocus', CLOSING)
+    toggle = nodes[CONTINUE]
+    at = next(i for i, c in enumerate(toggle) if c.tag == 'onclick' and c.text.startswith('Skin.ToggleSetting'))
+    extra = [('CancelAlarm(osd_timeout,true)', SHUT), ('RunScript(service.kodi.windows.bootstrap,osdcards)', SHUT)] + [(a, CLOSING) for a in player_osd.ARM]
+    for offset, (action, when) in enumerate(extra):
+        child = ET.Element('onclick', {'condition': when})
+        child.text = action
+        toggle.insert(at + offset, child)
+    for ident, size in RINGS.items():
+        node = nodes[ident]
+        holder = parents[node]
+        ring = ET.fromstring(focusring.image(_num(node, 'left') + (_num(node, 'width') - size) // 2, _num(node, 'top') + (_num(node, 'height') - size) // 2, size, size, size // 2, ident, True))
+        for extra in node.findall('visible') + node.findall('animation'):
+            ring.append(ET.fromstring(ET.tostring(extra, encoding='unicode')))
+        holder.insert(list(holder).index(node) + 1, ring)
+        for glyph in holder.iter('control'):
+            for fade in glyph.findall('animation'):
+                if fade.get('effect') == 'fade' and DIMMED.match(fade.get('condition') or ''):
+                    glyph.remove(fade)
+    _text_rings(nodes, parents)
+    ET.SubElement(root, 'onload').text = 'ClearProperty(kr.osd.top,home)'
+
+
+def holds(xml):
+    """A menu or card over the controls stops their hide time while it is up and starts it again when it goes (board player-01: the controls stay while any menu, sheet or card is open).
+    Run again on its own output it changes nothing."""
+    if 'kr.osd.sheet' in xml:
+        return xml
+    again = ''.join('<onunload condition="%s">%s</onunload>' % (player_osd.e(player_osd.ARM_WHEN), player_osd.e(a)) for a in player_osd.ARM)
+    tags = ('<onload>CancelAlarm(osd_timeout,true)</onload><onload>SetProperty(kr.osd.sheet,1,home)</onload>'
+            '<onunload>ClearProperty(kr.osd.sheet,home)</onunload>') + again
+    return re.sub(r'<window\b[^>]*>', lambda m: m.group(0) + tags, xml, count=1)
 
 
 def place(osd_xml=None):
@@ -119,8 +308,6 @@ def place(osd_xml=None):
             ET.SubElement(node, 'animation', {'effect': 'slide', 'end': '%d,0' % ICON_STEP, 'time': '0', 'condition': NO_PLAY_ON_TV}).text = 'Conditional'
     controls.append(_volume())
     for node in controls.iter('control'):
-        if node.get('id') == '7142':
-            ET.SubElement(node, 'onright').text = str(MUTE)
         if node.get('id') in ('7122', '7123'):    # Audio and Subtitles open the approved Windows sheets (board 9), not the phone's side menus (owner photo 2026-12-12)
             # PC #122: the phone's button carries three onclicks (two with an OSD_Timeout / Player.Paused condition, one plain). Every one was pointed at the Windows sheet, so one Enter
             # opened three stacked sheets and Back needed three presses. One plain onclick is kept.
@@ -130,12 +317,7 @@ def place(osd_xml=None):
             for click in clicks[-1:]:
                 click.attrib.pop('condition', None)
                 click.text = 'RunScript(service.kodi.windows.bootstrap,%s)' % ('audiosettings' if node.get('id') == '7122' else 'subtitlesettings')
-        if node.get('id') == '7123':
-            for old in node.findall('onright'):
-                node.remove(old)
-        if node.get('id') == '7113':
-            for old in node.findall('onup'):
-                old.text = '7123'
+    arrows(controls, root)
     fit_canvas(controls)
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s, desktop -->\n' % player_osd.MARKER + ET.tostring(root, encoding='unicode')
 
@@ -169,6 +351,10 @@ def info(info_xml):
             _set(node, 'left', left + INFO_WIDER)
         elif width == 1505 or (left == 704 and width) or width == 1429:
             _set(node, 'width', width + INFO_WIDER)       # the card's surface, the title and plot column, the tag row
+    parents = {c: q for q in root.iter() for c in q}
+    for node in [n for n in card.iter('control') if n.get('id') == '9500']:      # its Close, with the white ring while chosen
+        holder, w, h = parents[node], _num(node, 'width'), _num(node, 'height')
+        holder.insert(list(holder).index(node) + 1, ET.fromstring(focusring.image((_num(node, 'left') or 0) + (w - 84) // 2, (_num(node, 'top') or 0) + (h - 84) // 2, 84, 84, 42, '9500', True)))
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi-iOS player controls: info card (board 08), desktop -->\n' + ET.tostring(root, encoding='unicode') + '\n'
 
 
@@ -197,4 +383,10 @@ def install(skin):
         if 'desktop -->' not in old:
             card.write_text(info(old), encoding='utf-8')
             done.append(INFO_FILE)
+    for path in (folder / 'IOSTrackMenu.xml', card):
+        if path.is_file():
+            old = path.read_text(encoding='utf-8')
+            if holds(old) != old:
+                path.write_text(holds(old), encoding='utf-8')
+                done.append(path.name)
     return done

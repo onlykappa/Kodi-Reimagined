@@ -101,7 +101,8 @@ def run(xbmc, xbmcgui, monitor, root, log):
                 return 0
 
         def busy():
-            return bool(xbmc.Player().isPlayingVideo() or sports_presence.is_open(home) or stream_wait.waiting(xbmc, home))
+            return bool(xbmc.Player().isPlayingVideo() or sports_presence.is_open(home) or stream_wait.waiting(xbmc, home) or
+                        xbmc.getCondVisibility('Skin.HasSetting(Portrait.TabOff.sports)'))      # nothing is loaded for a tab that is switched off
         def pictures():
             import sports_crest_warm
             import xbmcvfs

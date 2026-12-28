@@ -169,7 +169,13 @@ class StreamsCenter:
     key = 'a'
 
     def events(self, fetch):
-        items = si.StreamsCenter(get=lambda url: fetch(url, {'Referer': si.BASE + '/'})).get_items()
+        pages = []
+
+        def get(url):
+            pages.append(fetch(url, {'Referer': si.BASE + '/'}))
+            return pages[-1]
+        items = si.StreamsCenter(get=get).get_items()
+        _saw(self, any('game-card' in str(p[1]) for p in pages), len(items))
         return [{'title': i.title, 'league': i.league, 'start': sports_jet.epoch_of(i.starttime), 'ref': i.links[0].address} for i in items if i.links]
 
     def streams(self, event, fetch):
@@ -206,7 +212,9 @@ class Streamed:
         except Exception:
             sports = {}
         out = []
-        for m in self._json(fetch, '/api/matches/all-today/popular'):
+        listed = self._json(fetch, '/api/matches/all-today/popular')
+        _saw(self, isinstance(listed, list), len(listed))
+        for m in listed:
             try:
                 date = int(m.get('date') or 0)
                 out.append({'title': str(m['title']), 'league': sports.get(m.get('category'), str(m.get('category') or '')), 'start': date // 1000 if date else None,
@@ -257,6 +265,7 @@ class FawaNews:
             playing = re.search(r'user-item__playing">([^<]*)<', block)
             out.append({'title': title, 'league': (html_lib.unescape(playing.group(1)).strip() if playing else ''), 'start': None, 'live_only': True,
                         'ref': urljoin(self.BASE, quote(href.group(1)))})
+        _saw(self, 'user-item' in page, len(out))
         return out
 
     def streams(self, event, fetch):
@@ -285,7 +294,7 @@ class TopSurge:
     def events(self, fetch):
         _, text = fetch(self.FEED, {'Referer': 'https://cdnsport.ru/'})
         out = []
-        for m in json.loads(text).get('matches') or []:
+        for m in _listed(self, json.loads(text), 'matches'):
             try:
                 start = int(m['timestamp']) // 1000
                 title = '%s vs %s' % (m['team1'].strip(), m['team2'].strip()) if m.get('team2') else ''
@@ -347,11 +356,48 @@ class TopSurge:
 _DOMAINS = [None]      # own_domains.Domains of this Kodi session (set by sources_for_game); None in tests: the address written in the extractor is used
 
 
+def _rules(extractor):
+    """The values that break when a site changes; a signed rules file may give others (reader_rules.py)."""
+    import reader_rules
+    return reader_rules.rules_for('sports:' + extractor.key, extractor.RULES)
+
+
+def _on_site(path):
+    """A link found on a page is put behind the site's own address, so it must be a plain path there."""
+    return path.startswith('/') and not path.startswith('//')
+
+
+# extractor key -> its name in own_domains.SITES, for those that ask base_of() where their site is now
+SITE_OF = {'c': 'fawanews', 'e': 'streamseast', 'g': 'streameast_cool', 'h': 'ondemand', 'i': 'streameast_ga', 'j': 'kingdome', 'k': 'streamfree', 'l': 'livetv',
+           'o': 'rockylive', 'p': 'sportsbite'}
+
+
+def resolver():
+    """The one own_domains.Domains of this Kodi session: a search, a check and a repair read a site at the same address."""
+    if _DOMAINS[0] is None:
+        import own_domains
+        import proven_addresses
+        _DOMAINS[0] = own_domains.Domains(real_fetch, proven=lambda site: proven_addresses.known(proven_addresses.folder(), 'sports:' + site))
+    return _DOMAINS[0]
+
+
 def base_of(site, default):
     """https://<current address of the site> (own_domains), or `default` when no resolver is set or none of its candidates serves the site."""
     resolver = _DOMAINS[0]
     host = resolver.resolve(site) if resolver is not None else ''
     return ('https://' + host) if host else default
+
+
+def _saw(extractor, form, games):
+    """What the listing looked like, for a check (own_providers.check): was it in the form we read, and how many games it named, also those not on yet. A search does not use it."""
+    extractor.seen = {'form': bool(form), 'games': int(games)}
+
+
+def _listed(extractor, data, key):
+    """The list (or groups) under `key` of a JSON answer, [] when it has none; `form` says whether the answer had it at all."""
+    value = data.get(key) if isinstance(data, dict) else None
+    _saw(extractor, isinstance(value, (list, dict)), 0)
+    return value or []
 
 
 def unpack(html):
@@ -378,12 +424,15 @@ def unpack(html):
 
 
 class StreamsEast:
-    """streamseast (.ws, which forwards to the live domain): one page per sport lists its matches (`<a class="matches" href="/nba/<ESPN id>/slug">`), so a game matches by
-    its ESPN id as well as by teams. A match page says `isLive = "in"` once it is on and names one embed page; the embed hides its player script in a packer that is plain
-    arithmetic (`unpack`) and the script names a plain HLS playlist: a direct address, no grant, no wrapper. Pages are large (1.4 MB), so a game asks only its own sport."""
+    """streamseast (.ws forwards to the live domain, .fans since 2026-12): one page per sport lists its games as `<a class="gm" href="/match/<id>-<slug>" data-ts="<epoch>"
+    data-api="up|ft|..">` with the two team names in bold. A game's page names one embed page (more behind tabs, `data-s`); the embed hides its player script in a packer
+    that is plain arithmetic (`unpack`), and once the game is on the script names a plain HLS playlist: a direct address, no grant, no wrapper. A game asks only its own sport."""
     key = 'e'
-    BASE = 'https://streamseast.ws'
-    PAGES = {'NBA': 'nba', 'NFL': 'nfl', 'NHL': 'nhl', 'MLB': 'mlb', 'UFC': 'mma', 'F1': 'f1'}
+    BASE = 'https://streamseast.fans'
+    PAGES = {'NBA': 'nba', 'NFL': 'nfl', 'NHL': 'nhl', 'MLB': 'mlb', 'UFC': 'ufc', 'F1': 'f1'}
+    MAX_FRAMES = 3
+    RULES = {'mark': 'class="gm', 'card': r'(<a\b[^>]*\bclass="gm\b[^>]*>)(.*?)</a>', 'link': r'href="(/match/[^"#?]+)"', 'time': r'data-ts="(\d{9,11})"',
+             'team': r'<span class="tm\b[^>]*>.*?<b>(.*?)</b>', 'league': r'class="lb">([^<]*)<'}
 
     def page_of(self, game):
         if game.get('league') in self.PAGES:
@@ -395,26 +444,31 @@ class StreamsEast:
         return self.events(fetch, [page] if page else [])
 
     def events(self, fetch, pages=None):
-        out = []
+        out, form = [], False
         self.BASE = base_of('streamseast', StreamsEast.BASE)
+        rules = _rules(self)
         for page in (list(self.PAGES.values()) + ['soccer'] if pages is None else pages):
             final, text = fetch('%s/%s' % (self.BASE, page), {'Referer': self.BASE + '/'})
             root = '%s://%s' % tuple(urlsplit(final)[:2])
-            for href, label, block in re.findall(r'<a[^>]+href="(/%s/\d+/[^"#?]+)"[^>]*\baria-label="([^"]+)"[^>]*>(.*?)</a>' % re.escape(page), text, re.S):
-                title, _, league = html_lib.unescape(label).partition(' - ')
-                when = re.search(r"moment\('(\d{4}-\d\d-\d\dT\d\d:\d\dZ)'\)", block)       # the start time the page shows
-                start = calendar.timegm(time.strptime(when.group(1), '%Y-%m-%dT%H:%MZ')) if when else None
-                out.append({'title': title.strip(), 'league': league.strip(), 'start': start, 'live_only': not start, 'espn': href.split('/')[2], 'ref': root + href})
+            form = form or 'id="sched"' in text or rules['mark'] in text
+            for tag, block in re.findall(rules['card'], text, re.S):
+                href, start = re.search(rules['link'], tag), re.search(rules['time'], tag)
+                teams = [html_lib.unescape(re.sub(r'<[^>]+>', '', x)).strip() for x in re.findall(rules['team'], block, re.S)]
+                league = re.search(rules['league'], block)
+                if not href or not _on_site(href.group(1)) or not start or len(teams) != 2 or not all(teams) or 'data-api="ft"' in tag:
+                    continue
+                out.append({'title': ' vs '.join(teams), 'league': html_lib.unescape(league.group(1)).strip() if league else page, 'start': int(start.group(1)), 'ref': root + href.group(1)})
+        _saw(self, form, len(out))
         return out
 
     def streams(self, event, fetch):
         final, page = fetch(event['ref'], {'Referer': self.BASE + '/'})
-        if (re.search(r'isLive\s*=\s*["\'](\w+)', page) or [None, ''])[1] != 'in':
-            return []
         out = []
-        for frame in dict.fromkeys(f for f in _IFRAME.findall(page) if 'streamseast' in host_of(f)):
+        frames = _IFRAME.findall(page) + re.findall(r'<iframe\b[^>]*\bdata-s\s*=\s*["\']([^"\']+)', page, re.I)
+        frames = [urljoin(final, html_lib.unescape(f)) for f in frames]
+        for frame in [f for f in dict.fromkeys(frames) if host_of(f) != host_of(final) and si.public_url(f)][:self.MAX_FRAMES]:
             embed, text = fetch(frame, {'Referer': final})
-            address = hls_in(unpack(text), embed)
+            address = hls_in(unpack(text), embed)       # before the game the script says there is no stream yet
             if not address or not si.public_url(address):
                 continue
             playlist_url, playlist = fetch(address, {'Referer': embed})
@@ -429,17 +483,22 @@ class StreamEastCool:
     cipher: the page is the whole answer); the playlist is a multi-quality HLS list."""
     key = 'g'
     BASE = 'https://streameast.cool'
+    RULES = {'mark': 'f1-podium', 'card': r'<li[^>]*f1-podium--item.*?</li>', 'live': r'card-live-pill', 'link': r'href="(https://[^"]+)"',
+             'name': r'f1-podium--driver[^>]*>(.*?)</span>\s*(?:<span|</a>)', 'league': r'f1-podium--rank[^>]*>([^<]*)<'}
 
     def events(self, fetch):
         self.BASE = base_of('streameast_cool', StreamEastCool.BASE)
         _, page = fetch(self.BASE + '/', {'Referer': self.BASE + '/'})
         out = []
-        for block in re.findall(r'<li[^>]*f1-podium--item.*?</li>', page, re.S):
-            if 'card-live-pill' not in block:
+        rules = _rules(self)
+        cards = re.findall(rules['card'], page, re.S)
+        _saw(self, rules['mark'] in page, len(cards))
+        for block in cards:
+            if not re.search(rules['live'], block):
                 continue
-            href = re.search(r'href="(https://[^"]+)"', block)
-            name = re.search(r'f1-podium--driver[^>]*>(.*?)</span>\s*(?:<span|</a>)', block, re.S)
-            league = re.search(r'f1-podium--rank[^>]*>([^<]*)<', block)
+            href = re.search(rules['link'], block)
+            name = re.search(rules['name'], block, re.S)
+            league = re.search(rules['league'], block)
             if not href or not name or host_of(href.group(1)) != host_of(self.BASE):
                 continue
             title = html_lib.unescape(re.sub(r'<[^>]+>', '', name.group(1))).strip()
@@ -477,7 +536,7 @@ class OnDemand:
         _, body = fetch(self.BASE + '/papi/api/streams', {'Referer': self.BASE + '/'})
         data = json.loads(body)
         out = []
-        for category in data.get('streams') or []:
+        for category in _listed(self, data, 'streams'):
             for item in category.get('streams') or []:
                 teams = item.get('teams') or {}
                 home, away = (teams.get('home') or {}).get('name') or '', (teams.get('away') or {}).get('name') or ''
@@ -507,13 +566,19 @@ class StreamEastGa:
     `const streamUrls=[...m3u8?st=..&e=..]` list: signed HLS addresses, no decoding."""
     key = 'i'
     BASE = 'https://v2.streameast.ga'
+    RULES = {'mark': 'm-card', 'card': r'<a class="m-card[^"]*m-card--live[^"]*" href="(/[^"]+)"[^>]*?data-time="(\d+)".*?m-card__title">([^<]*)',
+             'listed': r'<a class="m-card[ "]'}
 
     def events(self, fetch):
         self.BASE = base_of('streameast_ga', StreamEastGa.BASE)
         _, page = fetch(self.BASE + '/', {'Referer': self.BASE + '/'})
         out = []
-        for href, when, title in re.findall(r'<a class="m-card[^"]*m-card--live[^"]*" href="(/[^"]+)"[^>]*?data-time="(\d+)".*?m-card__title">([^<]*)', page, re.S):
+        rules = _rules(self)
+        for href, when, title in re.findall(rules['card'], page, re.S):
+            if not _on_site(href) or not when.isdigit():
+                continue
             out.append({'title': html_lib.unescape(title).strip(), 'league': href.strip('/').split('/')[0], 'start': int(when), 'ref': self.BASE + href})
+        _saw(self, rules['mark'] in page, len(re.findall(rules['listed'], page)))
         return out
 
     def streams(self, event, fetch):
@@ -538,7 +603,9 @@ class Kingdome:
         self.BASE = base_of('kingdome', Kingdome.BASE)
         _, body = fetch(self.BASE + '/api/matches', {'Referer': self.BASE + '/'})
         out = []
-        for category in json.loads(body):
+        listed = json.loads(body)
+        _saw(self, isinstance(listed, list), 0)
+        for category in listed:
             for m in category.get('matches') or []:
                 try:
                     start = calendar.timegm(time.strptime(m['kick'], '%Y-%m-%dT%H:%M:%SZ'))
@@ -575,7 +642,7 @@ class StreamFree:
         self.BASE = base_of('streamfree', StreamFree.BASE)
         _, body = fetch(self.BASE + '/api/v1/streams', {'Referer': self.BASE + '/', 'Accept': 'application/json'})
         out = []
-        for s in json.loads(body).get('streams') or []:
+        for s in _listed(self, json.loads(body), 'streams'):
             iframe = str(s.get('iframe') or '')
             if s.get('name') and iframe.startswith('https://') and isinstance(s.get('match_timestamp'), int):
                 out.append({'title': str(s['name']), 'league': str(s.get('league') or s.get('category') or ''), 'start': s['match_timestamp'], 'ref': iframe})
@@ -623,21 +690,26 @@ class LiveTV:
     key = 'l'
     BASE = 'https://livetv.sx'
     LINKS = 3      # channel links read per event: a few, not every mirror
+    RULES = {'card': r'<a class="live" href="(/enx/eventinfo/[^"]+)">([^<]+)</a>', 'listed': r'href="(/enx/eventinfo/[^"]+)"',
+             'link': r'href="(/webplayer2\.php\?t=tvope&[^"]+)"'}
 
     def events(self, fetch):
         self.BASE = base_of('livetv', LiveTV.BASE)
         _, page = fetch(self.BASE + '/enx/', {'Referer': self.BASE + '/'})
         out, seen = [], set()
-        for href, title in re.findall(r'<a class="live" href="(/enx/eventinfo/[^"]+)">([^<]+)</a>', page):
-            if href not in seen and '&ndash;' in title:
+        rules = _rules(self)
+        for href, title in re.findall(rules['card'], page):
+            if _on_site(href) and href not in seen and '&ndash;' in title:
                 seen.add(href)
                 out.append({'title': html_lib.unescape(title).replace(' – ', ' vs '), 'league': '', 'start': None, 'live_only': True, 'ref': self.BASE + href})
+        named = set(re.findall(rules['listed'], page))
+        _saw(self, named, len(named))
         return out
 
     def streams(self, event, fetch):
         final, page = fetch(event['ref'], {'Referer': self.BASE + '/enx/'})
         out = []
-        for href in list(dict.fromkeys(re.findall(r'href="(/webplayer2\.php\?t=tvope&[^"]+)"', page)))[:self.LINKS]:
+        for href in [h for h in dict.fromkeys(re.findall(_rules(self)['link'], page)) if _on_site(h)][:self.LINKS]:
             _, player = fetch(self.BASE + html_lib.unescape(href), {'Referer': final})
             frame = next((f for f in _IFRAME.findall(player) if '/p2p/' in f), '')
             frame = ('https:' + frame) if frame.startswith('//') else frame
@@ -671,8 +743,9 @@ class CdnLive:
     def events(self, fetch):
         _, body = fetch(self.API, {'Referer': self.BASE + '/'})
         try:
-            groups = json.loads(body).get('cdn-live-tv') or {}
+            groups = _listed(self, json.loads(body), 'cdn-live-tv') or {}
         except (ValueError, AttributeError):
+            _saw(self, False, 0)
             return []
         out = []
         for sport, items in groups.items():
@@ -730,7 +803,7 @@ class CdnLive:
 
 class CrackStreams:
     """crackstreams.st (the methstreams / foxtrend family): a sport page lists events as `<a class="ev ... is-live" href="/event/..." title=".." data-start="epoch">`; an event
-    page names up to a few feeds (`.../event/<slug>/main/N`); a feed page embeds a relay page which embeds the issuer's player (taifood-blog.asia/embed-noads/<ref>). The issuer
+    page names up to a few feeds (`.../event/<slug>/main/N`); a feed page embeds a relay page which embeds the issuer's player (own_taifood.HOST/embed-noads/<ref>). The issuer
     (own_taifood) hands out a short-lived 1080p playlist for <ref>, so the source is `taifood:<ref>`: own_proxy asks for a fresh address on every refresh. Events carry a start
     time and both teams, so they are matched by those alone (`any_league`)."""
     key = 'n'
@@ -752,7 +825,7 @@ class CrackStreams:
         return self.events(fetch, ['home'] + ([page] if page else []))
 
     def events(self, fetch, pages=None):
-        out, seen = [], set()
+        out, seen, form = [], set(), False
         for page in (['home'] + list(dict.fromkeys(self.PAGES.values())) + ['Soccer'] if pages is None else pages):
             final, text = fetch('%s/%s' % (self.BASE, page), {'Referer': self.BASE + '/'})
             for tag in re.findall(r'<a\b[^>]*href="/event/[^"#?]+"[^>]*>', text, re.S):
@@ -765,6 +838,8 @@ class CrackStreams:
                 live = 'is-live' in tag      # the site's own start time can be an hour or two off ESPN's: a game on now is matched by its two teams alone
                 out.append({'title': html_lib.unescape(title.group(1)).strip(), 'league': page if page != 'home' else '', 'start': None if live else int(start.group(1)),
                             'live_only': live, 'any_league': True, 'live': live, 'ref': self.BASE + href})
+            form = form or '/event/' in text
+        _saw(self, form, len(out))
         return out
 
     def streams(self, event, fetch):
@@ -809,9 +884,8 @@ class CrackStreams:
             final, body = fetch(url, {'Referer': referer})
             for frame in _IFRAME.findall(body or '') + re.findall(r"""\.src\s*=\s*["'](https://[^"']+)["']""", body or ''):
                 frame = urljoin(final, frame.replace('&amp;', '&'))
-                if host_of(frame) == host_of(own_taifood.HOST):
-                    match = re.search(r'/embed(?:-noads)?/(.+?)/?$', urlsplit(frame).path)
-                    return match.group(1) if match else ''
+                if own_taifood.issuer(frame):
+                    return own_taifood.ref_of(frame)
             frames = [urljoin(final, f.replace('&amp;', '&')) for f in _IFRAME.findall(body or '') if si.public_url(urljoin(final, f))]
             frames += [f for f in re.findall(r"""\.src\s*=\s*["'](https://[^"']+)["']""", body or '') if si.public_url(f)]
             if not frames:
@@ -821,43 +895,48 @@ class CrackStreams:
 
 
 class RockyLive:
-    """rockylive.st: a JSON list of events (`/api/events.php?limit=1000`: id, title, league, start_timestamp in epoch seconds, `always_live` for 24/7 channels). The event id is the
-    reference the taifood issuer (own_taifood) mints a fresh 1080p playlist for, so the source is `taifood:<id>` and own_proxy mints again on every refresh. 24/7 channels are not
-    games and are skipped."""
+    """rockylive.st, now rockyvideo.st: the front page lists its games as `<a class="event-card .." data-fav-title data-fav-league data-fav-start="<epoch>" href="/watch/<id>/..">`.
+    A game's page has a button per source (`data-source-url`, a page of the site itself) and that page frames the player. A frame of the taifood issuer names the reference
+    own_taifood mints a fresh playlist for, so own_proxy mints again on every refresh; any other frame is followed like every embed chain (walk)."""
     key = 'o'
-    BASE = 'https://rockylive.st'
+    BASE = 'https://rockyvideo.st'
+    MAX_STREAMS = 3
 
     def events(self, fetch):
         self.BASE = base_of('rockylive', RockyLive.BASE)
-        _, body = fetch(self.BASE + '/api/events.php?limit=1000', {'Referer': self.BASE + '/'})
-        try:
-            listed = json.loads(body).get('events') or []
-        except (ValueError, AttributeError):
-            return []
-        out = []
-        for item in listed:
-            if not isinstance(item, dict) or item.get('always_live') or not item.get('id') or not item.get('title'):
+        final, page = fetch(self.BASE + '/', {'Referer': self.BASE + '/'})
+        out, seen = [], set()
+        for tag in re.findall(r'<a\b[^>]*\bdata-fav-start=[^>]*>', page, re.S):
+            value = dict(re.findall(r'([a-z-]+)="([^"]*)"', tag))
+            href, title = value.get('href', ''), html_lib.unescape(value.get('data-fav-title', '')).strip()
+            if not href.startswith('/watch/') or href in seen or not title or not re.fullmatch(r'\d{9,11}', value.get('data-fav-start', '')):
                 continue
-            start = item.get('start_timestamp')
-            if not isinstance(start, int):
-                continue
-            out.append({'title': html_lib.unescape(str(item['title'])).strip(), 'league': ('%s %s' % (item.get('league') or '', item.get('league_slug') or '')).strip(),
-                        'start': start, 'ref': str(item['id'])})
+            seen.add(href)
+            out.append({'title': title.replace(' - ', ' vs ', 1), 'league': html_lib.unescape(value.get('data-fav-league', '')).strip(), 'start': int(value['data-fav-start']),
+                        'ref': urljoin(final, href)})
+        _saw(self, 'data-fav-start=' in page or 'class="rv-index"' in page, len(out))
         return out
 
     def streams(self, event, fetch):
         import own_taifood
-        address = own_taifood.mint(event['ref'])
-        if not address:
-            return []
-        try:
-            playlist_url, playlist = fetch(address, {'Referer': own_taifood.HOST + '/'})
-        except Exception:
-            return []
-        if not is_playlist(playlist):
-            return []
-        return [{'address': playlist_url, 'referer': own_taifood.HOST + '/', 'body': playlist, 'embed': TAIFOOD + event['ref'], 'embed_referer': own_taifood.HOST + '/',
-                 'viewers': 0, 'quality': sports_jet.quality_of(playlist), 'language': ''}]
+        final, page = fetch(event['ref'], {'Referer': self.BASE + '/'})
+        out = []
+        for path in list(dict.fromkeys(re.findall(r'data-source-url="(/[^"]+)"', page)))[:self.MAX_STREAMS]:
+            url = urljoin(final, html_lib.unescape(path))
+            try:
+                embed, body = fetch(url, {'Referer': final})
+            except Exception:
+                continue
+            frame = next((urljoin(embed, html_lib.unescape(f)) for f in _IFRAME.findall(body)), '')
+            if not si.public_url(frame):
+                continue
+            ref = own_taifood.ref_of(frame)
+            found = walk(fetch, TAIFOOD + ref if ref else frame, embed)
+            if found:
+                again, referer = (TAIFOOD + ref, own_taifood.HOST + '/') if ref else (frame, embed)
+                out.append({'address': found[0], 'referer': found[1], 'body': found[2], 'embed': again, 'embed_referer': referer, 'viewers': 0,
+                            'quality': sports_jet.quality_of(found[2]), 'language': ''})
+        return out
 
 
 class SportsBite:
@@ -871,8 +950,9 @@ class SportsBite:
         self.BASE = base_of('sportsbite', SportsBite.BASE)
         _, body = fetch(self.BASE + '/api/forestgump/matches', {'Referer': self.BASE + '/'})
         try:
-            days = json.loads(body).get('days') or []
+            days = _listed(self, json.loads(body), 'days')
         except (ValueError, AttributeError):
+            _saw(self, False, 0)
             return []
         out = []
         for day in days:
@@ -932,7 +1012,9 @@ class ReedStreams:
         try:
             listed = json.loads(body)
         except ValueError:
+            _saw(self, False, 0)
             return []
+        _saw(self, isinstance(listed, list), len(listed) if isinstance(listed, list) else 0)
         out = []
         for item in listed if isinstance(listed, list) else []:
             if not isinstance(item, dict) or not item.get('title') or not isinstance(item.get('date'), int):
@@ -940,10 +1022,9 @@ class ReedStreams:
             refs = []
             for source in item.get('sources') or []:
                 address = str(source.get('embedUrl') or '') if isinstance(source, dict) else ''
-                if host_of(address) == host_of(own_taifood.HOST):
-                    match = re.search(r'/embed(?:-noads)?/(.+?)/?$', urlsplit(address).path)
-                    if match:
-                        refs.append((match.group(1), str(source.get('name') or '')))
+                ref = own_taifood.ref_of(address)
+                if ref:
+                    refs.append((ref, str(source.get('name') or '')))
             if refs:
                 out.append({'title': html_lib.unescape(str(item['title'])).strip(), 'league': '%s %s' % (item.get('league_name') or '', item.get('category') or ''),
                             'start': item['date'] // 1000, 'any_league': True, 'ref': refs})
@@ -978,7 +1059,9 @@ class GolyGoals:
         import own_strm
         _, text = fetch('%s?t=%s' % (own_strm.FEED, time.strftime('%Y%m%d%H%M', time.gmtime())), {'Referer': own_strm.SITE})
         out = []
-        for m in own_strm.decode(text).get('matches') or []:
+        listed = _listed(self, own_strm.decode(text), 'matches')
+        _saw(self, self.seen['form'], sum(1 for m in listed if not m.get('finished')))
+        for m in listed:
             streams = [x for x in (m.get('streams') or []) if isinstance(x, dict)]
             if not m.get('live') or m.get('finished') or not streams:
                 continue
@@ -1439,9 +1522,7 @@ def sources_for_game(game, emit=None, skip=(), checked=None):
     import own_proxy
     if not enabled():
         return []
-    if _DOMAINS[0] is None:
-        import own_domains
-        _DOMAINS[0] = own_domains.Domains(real_fetch)
+    resolver()
     return find(game, real_fetch, proxy=own_proxy.shared(), emit=emit, note=_log, skip=skip, checked=checked)
 
 

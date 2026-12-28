@@ -146,6 +146,14 @@ class Run(unittest.TestCase):
         self.up.set()
         self.assertTrue(until(lambda: self.state() == 'up'))
 
+    def test_the_search_stays_with_the_provider_addons(self):
+        values = {}
+        addon = types.SimpleNamespace(getSetting=lambda key: values.get(key, ''), setSetting=lambda key, value: values.__setitem__(key, value))
+        note = types.SimpleNamespace(note=lambda: values.setdefault('noted', dict(values)))
+        with patch.dict(sys.modules, {'xbmcaddon': types.SimpleNamespace(Addon=lambda ident: addon), 'engine_reload': note}):
+            self.assertTrue(engine_hold.lock_settings())
+        self.assertEqual((values['providers_source'], values['noted']['providers_source']), ('2', '2'))      # also for a person who had an older Elementum
+
     def test_an_engine_that_cannot_be_locked_is_never_started(self):
         for lock in (lambda: False, lambda: 1 / 0):
             self.start(lock=lock)
@@ -230,14 +238,22 @@ MONITOR = """class Monitor(object):
 
 
 class ElementumMonitor(Monitor):
-    def read_properties(self):
+    batch = False
+
+    def read_settings(self):
         return {'a': 1}
 
     def onSettingsChanged(self):
+        if self.batch:
+            return
         asked.append('/reload')
 
     def onNotification(self, sender, method, data):
         asked.append('/notification')
+"""
+SETTINGS_FILE = """def write_settings_file():
+    \"\"\"Collect and write; returns the file path, or None on failure (value-free logging).\"\"\"
+    return 'settings.json'
 """
 NAVIGATION = """def run():
     try:
@@ -270,7 +286,7 @@ class Patch(unittest.TestCase):
         site.mkdir(parents=True)
         (self.addons / 'repository.elementumorg').mkdir()
         for path, text in ((self.addons / 'plugin.video.elementum/service.py', SERVICE), (site / 'service.py', INNER), (site / 'daemon.py', DAEMON), (site / 'monitor.py', MONITOR),
-                           (site / 'navigation.py', NAVIGATION), (site / 'rpc.py', RPC), (self.addons / 'repository.elementumorg/service.py', REPOSITORY)):
+                           (site / 'navigation.py', NAVIGATION), (site / 'settings_file.py', SETTINGS_FILE), (site / 'rpc.py', RPC), (self.addons / 'repository.elementumorg/service.py', REPOSITORY)):
             path.write_bytes(text.encode())
         self.site = site
         self.done = windows_payload.patch_engine_hold(self.addons)
@@ -280,7 +296,7 @@ class Patch(unittest.TestCase):
         return {'xbmcaddon': types.SimpleNamespace(Addon=lambda ident: addon), 'xbmc': types.SimpleNamespace(log=lambda *a: None, LOGWARNING=2), 'engine_hold': hold}
 
     def test_a_second_run_changes_nothing_and_an_unknown_elementum_stops_the_build(self):
-        self.assertEqual(len(self.done), 7)
+        self.assertEqual(len(self.done), 8)
         self.assertEqual(windows_payload.patch_engine_hold(self.addons), [])
         (self.site / 'daemon.py').write_text('def something(): pass\n')
         with self.assertRaises(AssertionError):

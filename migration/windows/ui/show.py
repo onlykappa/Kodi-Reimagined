@@ -63,6 +63,19 @@ def capsule(shared, ident, x, y, w, h, text, style, glyph):
     return group
 
 
+def either_play(shared, group):
+    """The phone has two Play buttons, half a row beside Download (9002) and a whole row when there is none (9008). The PC draws one, so it shows whenever either would: with only the
+    first one's rule, a show with no Download (nobody signed in, P2P off) had no Play at all, in 1.3 too (page check, 2026-12-27)."""
+    half, full = (find(shared, ident) for ident in (9002, 9008))
+    if half is None or full is None or half.find('visible') is None or full.find('visible') is None:
+        return
+    either = '[%s] | [%s]' % (half.findtext('visible'), full.findtext('visible'))
+    for node in [group, find(group, 9002)]:
+        for visible in node.findall('visible'):
+            if visible.text == half.findtext('visible'):
+                visible.text = either
+
+
 RESUME = (word('Resume') + ' S$INFO[Window(Home).Property(KodiIOS.ShowContinueSeason)] \u00b7 E$INFO[Window(Home).Property(KodiIOS.ShowContinueEpisode)]')
 # Only for the show the property was set for (favourites_import_page.mark_show writes KodiIOS.ShowContinueTmdb with it): another show says Play, not Resume.
 HAS_RESUME = ('!String.IsEmpty(Window(Home).Property(KodiIOS.ShowContinueEpisode)) + '
@@ -201,8 +214,7 @@ def show_row(n, key, heading, up, down):
                 p.icon(x + 14, ROW_TITLE + 11, 24, p.ICONS + glyph, p.WHITE) + '</control>')
 
     shown = '[Integer.IsGreater(Container(%d).NumItems,0) | Container(%d).IsUpdating] + Container.Content(seasons)' % (ident, ident)
-    opens = ('<onclick>SetProperty(PlayTrailer,$ESCINFO[ListItem.FileNameAndPath],Home)</onclick><onclick>SetProperty(PlayTrailerTitle,$ESCINFO[ListItem.Label],Home)</onclick>'
-             '<onclick>ActivateWindow(1123)</onclick>') if key == 'videos' else ''
+    opens = __import__('trailer').opens(ident) if key == 'videos' else __import__('person').opens(ident, key) if key in ('cast', 'crew') else ''     # our own pages on top of this one
     ready = 'Integer.IsGreater(Container(%d).NumItems,0) + !Container(%d).IsUpdating' % (ident, ident)
     right = ROW_RIGHT - ARROW
     return ('<control type="group"><visible>%s</visible><height>%d</height>' % (shown, height) +
@@ -218,24 +230,26 @@ def show_row(n, key, heading, up, down):
             arrow(ARROW_ID + 2 * n + 1, 'Container(%d).HasNext' % ident, right, 'chevron-right.png', 'pagedown') + '</control></control>')
 
 
+def ring_picture(w, h, radius):
+    """The white ring round a picked picture of w x h with these corners: 4 clear, then 6 white, outside the picture."""
+    W2, H2 = w + 2 * RING, h + 2 * RING
+
+    def alpha(x, y):
+        r = radius + RING
+        dx, dy = max(r - (x + .5), (x + .5) - (W2 - r), 0), max(r - (y + .5), (y + .5) - (H2 - r), 0)
+        inside = r - (dx * dx + dy * dy) ** .5 if dx or dy else min(x + .5, y + .5, W2 - x - .5, H2 - y - .5)
+        return (255, 255, 255, int(255 * max(0, min(1, inside + .5, 6.5 - inside))))
+    return p.png(W2, H2, alpha)
+
+
 def row_pictures():
-    """The white rings round the picked card (4 clear, then 6 white, outside the picture) and the figure for a person with no photo."""
-    def ring(w, h, radius):
-        W2, H2 = w + 2 * RING, h + 2 * RING
-
-        def alpha(x, y):
-            r = radius + RING
-            dx, dy = max(r - (x + .5), (x + .5) - (W2 - r), 0), max(r - (y + .5), (y + .5) - (H2 - r), 0)
-            inside = r - (dx * dx + dy * dy) ** .5 if dx or dy else min(x + .5, y + .5, W2 - x - .5, H2 - y - .5)
-            return (255, 255, 255, int(255 * max(0, min(1, inside + .5, 6.5 - inside))))
-        return p.png(W2, H2, alpha)
-
+    """The white rings round the picked card and the figure for a person with no photo."""
     def person(x, y):
         head = 24 - ((x + .5 - 105) ** 2 + (y + .5 - 84) ** 2) ** .5
         body = min(48 - ((x + .5 - 105) ** 2 + ((y + .5 - 164) * 1.25) ** 2) ** .5, 158 - y)
         edge = max(min(1, 4 - abs(head - 3), 1), min(1, 4 - abs(body - 3), 1), 0)
         return (142, 142, 147, int(200 * edge))
-    out = {'show_ring_%s.png' % kind: ring(w, h, w // 2 if kind == 'people' else 20) for kind, (w, h, _, _, _) in ROW_LOOK.items()}
+    out = {'show_ring_%s.png' % kind: ring_picture(w, h, w // 2 if kind == 'people' else 20) for kind, (w, h, _, _, _) in ROW_LOOK.items()}
     out['show_person.png'] = p.png(210, 210, person)
     return out
 
@@ -272,7 +286,9 @@ def hero(shared):
                    'wd_body', p.GREY, 'left') +
            p.label(X, 452, 900, 32, '$INFO[Window(Home).Property(KodiIOS.ShowContinueLeft)]', 'wd_caption', p.GREY, 'left', '<visible>%s</visible>' % HAS_RESUME))
     group = parse('<control type="group"><width>%d</width><height>%d</height>%s</control>' % (W, HERO, xml))[0]
-    group.append(capsule(shared, 9002, X, 368, 330, 72, '$VAR[Windows_Show_Play_Label]', 'primary', p.MEDIA + 'play.png'))
+    play = capsule(shared, 9002, X, 368, 330, 72, '$VAR[Windows_Show_Play_Label]', 'primary', p.MEDIA + 'play.png')
+    either_play(shared, play)
+    group.append(play)
     download = capsule(shared, 9003, X + 346, 368, 300, 72, word('Download'), 'glass', p.ICONS + 'download.png')
     group.append(download)
     chevron = parse(p.icon(X + 346 + 300 - 52, 368 + 24, 24, p.ICONS + 'chevron-down.png', p.WHITE))[0]
@@ -340,10 +356,10 @@ SLIDER = ('<control type="image"><left>72</left><top>136</top><width>1776</width
 BODY_GROUP = 9561
 ROWS_GROUP = 9562    # the rows under the episodes (episode_fit.ROWS_AT)
 BODY_HEIGHT = 400000   # never scrolls: taller than any season and every row under it
-PLOT_BOX = 120         # three lines; a longer plot scrolls inside them
+PLOT_BOX = 132         # four whole lines of 31.5 and room for the tails of the last one (cut at 126); a longer plot scrolls inside them
 SEASONS_TOP = HERO + 14 + PLOT_BOX + 10
 LIST_TOP = SEASONS_TOP + 150
-BACK_X = -14
+BACK_X = 4           # Back's ring is 96 wide from 6 right of here: whole on the screen with air (Sir's photo, 2026-12-27: it was cut by the left edge), clear of the titles at 111
 CHIP_H = 52
 CHIP_RING = 'wd_focus_52.png'     # the title page's blue outline at a season chip's height
 
@@ -482,6 +498,16 @@ def show_list(shared_page):
         ET.SubElement(lists, tag).text = text
     for ident in (50, 60, 52):
         node = deepcopy(find(old, ident))
+        if ident == 50:
+            # The phone's own season list: it feeds the episodes and takes the season chips' clicks, but is never seen on the PC, where its pills lay over Back (page check,
+            # 2026-12-27; in 1.3 too). Off the screen rather than hidden: hidden, it would stop being the page's view.
+            node.find('left').text = str(-2 * W)
+            for tag in ('onup', 'ondown'):     # unseen, so a key pressed while the page still loads must lead to something with a ring
+                for o in node.findall(tag):
+                    node.remove(o)
+            node.append(ET.fromstring('<onup>9002</onup>'))
+            node.append(ET.fromstring('<ondown condition="Control.IsVisible(60)">60</ondown>'))
+            node.append(ET.fromstring('<ondown>9002</ondown>'))
         if ident != 50:
             restyle_list(node)
             node.find('height').text = str(BODY_HEIGHT)   # so tall it never scrolls by itself: Kodi counts its rows per page once (episode_fit.py)
@@ -665,12 +691,24 @@ def place(page_xml):
     for node in root.iter('control'):                      # Back sits at the page's left edge, not inside the phone column
         if node.get('type') == 'group' and any(c.get('id') == '9001' for c in node.findall('control')):
             node.find('left').text = str(BACK_X - 420)   # in the left margin, clear of the episode numbers when the page is scrolled to them (owner, PC screenshots)
+    fit_bell_ring(root)
     column[list(column).index(old)] = new
     add_cover(root, new)
     clear_plain_list(root)
     root.find('controls').extend(row_fetchers())
     add_bars(root)
     return ET.tostring(root, encoding='unicode')
+
+
+def fit_bell_ring(root):
+    """The bell sits 16 down the page and its button is 150 high: the ring the keyboard step draws round the whole button began above the screen. It gets its own 128 ring
+    here, still round the 112 bell, and the keyboard step leaves a button that has one alone. The bell does not move."""
+    import focusring
+    for holder in root.iter():
+        for button in list(holder):
+            if button.tag == 'control' and button.get('type') == 'button' and button.get('id') == '9004' and button.findtext('height') == '150':
+                left, top = int(button.findtext('left') or 0), int(button.findtext('top') or 0)
+                holder.insert(list(holder).index(button) + 1, ET.fromstring(focusring.image(left + 11, top + 11, 128, 128, 64, 9004)))
 
 
 # Sir 2026-12-26: a show's listing that Kodi holds without its kind drew the skin's plain list ("Season 1, Season 2") after Stop. show_watch.py asks for it again; meanwhile the

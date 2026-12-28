@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import portrait as p
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import focusring
 from reimagined_wordsui import X, maybe
 
 # Desktop coordinates: the portrait typography is about twice as dense in its
@@ -26,9 +27,12 @@ FONTS = [('wd_title', 'Inter-Bold.ttf', 64), ('wd_heading', 'Inter-Bold.ttf', 34
          ('wd_s_row', 'Inter-Bold.ttf', 28), ('wd_s_sub', 'Inter-Regular.ttf', 18), ('wd_s_cap', 'Inter-Bold.ttf', 15),
          ('wd_v12_name', 'Inter-Bold.ttf', 33), ('wd_v12_body', 'Inter-Regular.ttf', 33),
          ('wd_v12_title', 'Inter-Bold.ttf', 40), ('wd_v12_row', 'Inter-Bold.ttf', 30), ('wd_v12_small', 'Inter-Regular.ttf', 24), ('wd_v12_text', 'Inter-Regular.ttf', 28),
-         ('wd_v12_page', 'Inter-Bold.ttf', 56), ('wd_v12_head', 'Inter-Bold.ttf', 52), ('wd_v12_tip', 'Inter-Regular.ttf', 30), ('wd_v12_opt', 'Inter-Bold.ttf', 36)]   # the 1.2 boards' 11 px x 3 (capsule.NAME_FONT, BODY_FONT)
+         ('wd_v12_page', 'Inter-Bold.ttf', 56), ('wd_v12_head', 'Inter-Bold.ttf', 52), ('wd_v12_tip', 'Inter-Regular.ttf', 30), ('wd_v12_opt', 'Inter-Bold.ttf', 36), ('wd_tab', 'Inter-Bold.ttf', 38),
+         # the person page (board person-01)
+         ('wd_pe_name', 'Inter-Bold.ttf', 66), ('wd_pe_facts', 'Inter-Regular.ttf', 25), ('wd_pe_bio', 'Inter-Regular.ttf', 27), ('wd_pe_more', 'Inter-Bold.ttf', 24),
+         ('wd_pe_head', 'Inter-Bold.ttf', 42), ('wd_pe_story', 'Inter-Regular.ttf', 29)]   # the 1.2 boards' 11 px x 3 (capsule.NAME_FONT, BODY_FONT)
 # Kodi spaces a text box's lines by the font (Inter: about 1.21 x its size); the text reader's board sets 1.55 x 14 px = 43 px a line at 28 px.
-LINESPACING = {'wd_v12_text': '1.27', 'wd_v12_tip': '1.24'}   # the boards' notes run 1.5 lines: 45 px a line at 30 px
+LINESPACING = {'wd_v12_text': '1.27', 'wd_v12_tip': '1.24', 'wd_pe_bio': '1.255', 'wd_pe_story': '1.31'}   # the boards' notes run 1.5 lines: 45 px a line at 30 px
 
 
 def label(x, y, w, h, text, font='wd_body', color=p.WHITE, extra=''):
@@ -75,65 +79,144 @@ EDGE_SKIP = 4      # the next shown row is at most four after it
 EDGE_TOP = 1060    # where the strip starts: under the last row that lies wholly on screen (rows end at 1050 on a 1080 canvas), over whatever peeks in below it on a taller one
 
 
-def edge_scroller(ident, visible, rows):
+def edge_scroller(ident, visible, rows, tab):
     """Kodi sends the mouse only to a column child that lies wholly inside the column, so the row that peeks in at the bottom of a screen taller than 16:9 (owner, 3:2: "tap Society of
     the Snow and it won't work if you're scrolled at top") never reacted until the page was scrolled. While no row has focus (the page is at the top), an invisible strip over that edge
     takes the pointer and moves focus to the second row that is shown (empty rows are hidden), which scrolls the column until that row is wholly inside; its posters then answer the mouse
-    and the strip is gone (a row has focus). Kodi caches a condition within a frame, so each move stands alone instead of counting through earlier ones. Nothing is drawn."""
+    and the strip is gone (a row has focus). Kodi caches a condition within a frame, so each move stands alone instead of counting through earlier ones. Nothing is drawn.
+
+    The strip is there only while one of those moves fits. At a start the rows are still empty, and with the pointer resting on that edge the strip took the focus, moved it nowhere
+    and had no arrows, so the keys were dead (1.4 test, 2026-12-27). Its arrows lead somewhere too: up, left and right to the page's tab, down to the first shown row."""
     none_focused = ''.join(' + !Control.HasFocus(%d)' % row for row in rows)
-    after = ''
+    after, moves = '', []
     for a in range(min(EDGE_FIRST, len(rows))):
         for b in range(a + 1, min(a + 1 + EDGE_SKIP, len(rows))):
             before = ''.join('!%s + ' % seen(earlier) for earlier in rows[:a])
             gap = ''.join(' + !' + seen(between) for between in rows[a + 1:b])
-            after += '<onfocus condition="%s%s + %s%s">SetFocus(%d)</onfocus>' % (before, seen(rows[a]), seen(rows[b]), gap, rows[b])
+            moves.append('%s%s + %s%s' % (before, seen(rows[a]), seen(rows[b]), gap))
+            after += '<onfocus condition="%s">SetFocus(%d)</onfocus>' % (moves[-1], rows[b])
+    after += '<onup>%d</onup><onleft>%d</onleft><onright>%d</onright>' % (tab, tab, tab)
+    for a in range(min(EDGE_FIRST, len(rows))):
+        after += '<ondown condition="%s%s">%d</ondown>' % (''.join('!%s + ' % seen(earlier) for earlier in rows[:a]), seen(rows[a]), rows[a])
     return ('<control type="button" id="%d"><left>0</left><top>%d</top><width>1890</width><bottom>0</bottom><label></label><texturefocus></texturefocus><texturenofocus></texturenofocus>'
-            '<visible>%s%s</visible>%s</control>' % (ident, EDGE_TOP, visible, none_focused, after))
+            '<visible>%s%s + [%s]</visible>%s</control>' % (ident, EDGE_TOP, visible, none_focused, ' | '.join('[%s]' % move for move in moves), after))
+
+
+# The rows (board pages-01, approved by Sir 2026-12-26 "yeah thats nice"): whole cards from 72 to 1848, like the rows under the episodes (show.ROW_LOOK), so nothing lies under
+# the drag bar. wide: (picture width, height, one card's step, cards in view, the picture's place inside its item, the row's height in the column without the gap).
+# Kodi scrolls a list by whole cards and never draws the next one at rest when the list is exactly `in view` steps wide; it starts RING or more before the first picture,
+# or the white ring round the picked card is cut off.
+LOOK = {False: (234, 351, 257, 7, 11, 470), True: (336, 189, 360, 5, 10, 328)}
+ROW_LEFT, ROW_RIGHT, RING = 72, 1848, 10
+ROW_LIST, ROW_PIC = 58, 10  # the list's top under the row's title; the picture's top inside its item (68 together)
+ARROW = 52
+
+
+def ring(wide, extra):
+    w, h, _, _, pad, _ = LOOK[wide]
+    return p.image(pad - RING, ROW_PIC - RING, w + 2 * RING, h + 2 * RING, p.MEDIA + 'show_ring_%s.png' % ('videos' if wide else 'posters'), p.WHITE, extra)
 
 
 def card(focused=False, ident=None):
-    xml = p.surface(0, 0, 320, 292, 'round_s.png', p.SURFACE, 16)
+    """Continue Watching: the picture with how far it is, the name, and "S1 E4 · 21m left" under it (the watch add-on writes that line)."""
+    w, h, _, _, x, _ = LOOK[True]
+    y = ROW_PIC
+    xml = p.image(x, y, w, h, p.MEDIA + 'white.png', p.SURFACE, diffuse=p.MEDIA + 'thumb_mask.png')
     # The card's picture: the landscape art, else the backdrop, else the poster (a Continue Watching item can arrive with only a poster; it drew blank).
     for key, shown in (('landscape', '!String.IsEmpty(ListItem.Art(landscape))'),
                        ('fanart', 'String.IsEmpty(ListItem.Art(landscape)) + !String.IsEmpty(ListItem.Art(fanart))'),
                        ('poster', 'String.IsEmpty(ListItem.Art(landscape)) + String.IsEmpty(ListItem.Art(fanart))')):
-        xml += p.image(0, 0, 320, 180, '$INFO[ListItem.Art(%s)]' % key, extra='<visible>%s</visible>' % shown, aspect='>scale',
-                       diffuse=p.MEDIA + 'card_mask.png', background=True)
-    xml += label(18, 188, 284, 30, '$INFO[ListItem.Year]', 'wd_caption', p.GREY)
-    xml += p.textbox(18, 219, 284, 66, '$INFO[ListItem.Label]', 'wd_button')      # whole title on two lines, never cut to "..."
-    xml += ('<control type="progress"><left>12</left><top>168</top><width>296</width><height>5</height>'
+        xml += p.image(x, y, w, h, '$INFO[ListItem.Art(%s)]' % key, extra='<visible>%s</visible>' % shown, aspect='>scale',
+                       diffuse=p.MEDIA + 'thumb_mask.png', background=True)
+    xml += ('<control type="progress"><left>%d</left><top>%d</top><width>%d</width><height>7</height><visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible>'
             '<info>ListItem.PercentPlayed</info><texturebg colordiffuse="59FFFFFF">%swhite.png</texturebg>'
-            '<midtexture colordiffuse="FFFFFFFF">%swhite.png</midtexture></control>') % (p.MEDIA, p.MEDIA)
+            '<midtexture colordiffuse="FFFFFFFF">%swhite.png</midtexture></control>') % (x + 16, y + h - 21, w - 32, p.MEDIA, p.MEDIA)
     if focused:
-        # A 40 % wash (was 15 %, too faint to see on a PC monitor) drawn with its own alpha. It was the full accent colour dimmed by a `Focus` animation, which does not play for the item a
-        # list opens on, so the first card of Home drew as a solid blue square that hid its picture and title (rig, review 2026-12-10).
-        xml += p.image(0, 0, 320, 292, p.MEDIA + 'white.png', '66' + p.ACCENT[2:], extra='<visible>%s</visible>' % marked(ident) if ident else '',
-                       diffuse=p.MEDIA + 'card_mask.png')
-    return xml
+        xml += ring(True, '<visible>%s</visible>' % marked(ident) if ident else '')
+    return xml + names(x, y + h + 12, w, 'ListItem')
+
+
+def names(x, y, w, item):
+    return (label(x, y, w, 33, '$INFO[%s.Label]' % item, 'wd_caption') +
+            label(x, y + 33, w, 33, '$INFO[%s.Property(KodiIOS.Left)]' % item, 'wd_caption', p.GREY, '<visible>!String.IsEmpty(%s.Property(KodiIOS.Left))</visible>' % item) +
+            label(x, y + 33, w, 33, '$INFO[%s.Year]' % item, 'wd_caption', p.GREY, '<visible>String.IsEmpty(%s.Property(KodiIOS.Left))</visible>' % item))
 
 
 def poster(focused=False, ident=None):
-    # Focus must be easy to see (PC agent, 2026-12-11: "no visible focus highlight on posters"; the old wash was 13 % white). The focused poster sits in a 4 px
-    # white rim, drawn INSIDE the item (a list clips what it draws outside its own box, so a rim around the first poster would be cut off).
-    # Kodi draws the SELECTED item of a row that has lost focus in the focused layout too, so with `ident` (the row's list id) the rim shows only while that row
-    # has focus and the plain full-size poster otherwise (PC agent: "a stale rim stays on the previous row, two posters show a rim at once").
-    has = '<visible>%s</visible>' % marked(ident) if ident else ''
-    lost = '<visible>![%s]</visible>' % marked(ident) if ident else ''
-    full = lambda extra: p.image(0, 0, 232, 348, '$INFO[ListItem.Art(poster)]', extra=extra, aspect='>scale', diffuse=p.MEDIA + 'poster_mask.png', background=True)
+    """The poster with its name on one line ("..." when it is longer: every row stays the same height). Kodi draws the SELECTED item of a row that has lost focus in the focused
+    layout too, so with `ident` (the row's list id) the ring shows only while that row has focus (PC agent: "a stale rim stays on the previous row, two posters show a rim at once")."""
+    w, h, _, _, x, _ = LOOK[False]
+    xml = p.image(x, ROW_PIC, w, h, '$INFO[ListItem.Art(poster)]', aspect='>scale', diffuse=p.MEDIA + 'poster_mask.png', background=True)
     if focused:
-        xml = p.image(0, 0, 232, 348, p.MEDIA + 'white.png', 'FFFFFFFF', extra=has, diffuse=p.MEDIA + 'poster_mask.png')
-        xml += p.image(4, 4, 224, 340, '$INFO[ListItem.Art(poster)]', extra=has, aspect='>scale', diffuse=p.MEDIA + 'poster_mask.png', background=True)
-        if ident:
-            xml += full(lost)
-    else:
-        xml = full('')
-    xml += p.textbox(0, 359, 232, 84, '$INFO[ListItem.Label]', 'wd_caption')     # a list draws a label on one line: a textbox wraps, so no "..."
-    return xml
+        xml += ring(False, '<visible>%s</visible>' % marked(ident) if ident else '')
+    return xml + label(x, ROW_PIC + h + 14, w, 34, '$INFO[ListItem.Label]', 'wd_caption')
+
+
+def arrows(ident):
+    """A row's two round arrows at the end of its title: one full row each, faded at that end, gone when everything fits. Mouse and finger; the keys never go there."""
+    nav = '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % ((ident,) * 4)
+    out = ''
+    for number, ready, x, glyph, command in ((ident + 2000, 'Container(%d).HasPrevious' % ident, ROW_RIGHT - ARROW - 66, 'chevron-left.png', 'pageup'),
+                                             (ident + 3000, 'Container(%d).HasNext' % ident, ROW_RIGHT - ARROW, 'chevron-right.png', 'pagedown')):
+        out += ('<control type="group"><animation effect="fade" start="100" end="35" time="0" condition="!%s">Conditional</animation>'
+                '<control type="button" id="%d"><left>%d</left><top>0</top><width>%d</width><height>%d</height><label></label>'
+                '<texturefocus colordiffuse="FF48484A">%savatar_s.png</texturefocus><texturenofocus colordiffuse="FF2C2C2E">%savatar_s.png</texturenofocus>'
+                '<enable>%s</enable><onclick>SetFocus(%d)</onclick><onclick>Action(%s)</onclick>%s</control>%s</control>'
+                % (ready, number, x, ARROW, ARROW, p.MEDIA, p.MEDIA, ready, ident, command, nav, p.icon(x + 14, 14, 24, p.ICONS + glyph, p.WHITE)))
+    return '<control type="group"><visible>%s + [Container(%d).HasNext | Container(%d).HasPrevious]</visible>%s</control>' % (seen(ident), ident, ident, out)
+
+
+def name_keys(ident):
+    """Down from a Continue Watching picture goes to the bar of that same card (the keys only: the wheel and a swipe are Down too, and go on down the page)."""
+    count = LOOK[True][3]
+    return ''.join('<ondown condition="%s + Integer.IsEqual(Container(%d).Position,%d)">%d</ondown>' % (WHEEL_NOW, ident, slot, ident + 1000 + 100 * slot) for slot in range(count))
+
+
+def _moves(tag, condition, *builtins):
+    return ''.join('<%s condition="%s">%s</%s>' % (tag, condition, b, tag) if condition else '<%s>%s</%s>' % (tag, b, tag) for b in builtins)
+
+
+def name_buttons(ident, up, down):
+    """Continue Watching (Sir, 2026-12-26: "if they click the name of the show or this area it bring them to the show page ... if they tap the video box above it it brings them to
+    the video like normal"): the two lines under each picture are a button of their own, over the list. Chosen, they light up with a small arrow and the white ring. A show
+    opens its page, a film its own page; never the video (Enter on the picture still plays). The keys reach them too (Sir, 2026-12-27: "THIS part doesnt select via d pad"):
+    Down from a picture, Up back to it, Left and Right to the neighbour's (the row moves on by one card at its edge, never onto an empty place), Down again to the next row.
+    The wheel and a swipe arrive as Up / Down and never stop here. `up` / `down`: what Up and Down do on the row."""
+    w, h, step, count, pad, _ = LOOK[True]
+    y = ROW_LIST + ROW_PIC + h + 6
+    out = ''
+    for slot in range(count):
+        number, x = ident + 1000 + 100 * slot, ROW_LEFT + step * slot
+        item = 'Container(%d).ListItemPosition(%d)' % (ident, slot)
+        path = '%s.Property(KodiIOS.ShowPath)' % item
+        on = 'Control.HasFocus(%d)' % number
+        # the row's own selection goes with the bar, so Up returns to the same card
+        if slot:
+            left = _moves('onleft', '', 'SetFocus(%d,%d)' % (ident, slot - 1), 'SetFocus(%d)' % (number - 100))
+        else:
+            left = _moves('onleft', 'Container(%d).HasPrevious' % ident, 'SetFocus(%d,0)' % ident, 'Action(Left)', 'SetFocus(%d)' % number)
+        if slot < count - 1:
+            right = _moves('onright', '!String.IsEmpty(Container(%d).ListItemPosition(%d).Label)' % (ident, slot + 1), 'SetFocus(%d,%d)' % (ident, slot + 1), 'SetFocus(%d)' % (number + 100))
+        else:
+            right = _moves('onright', 'Container(%d).HasNext' % ident, 'SetFocus(%d,%d)' % (ident, slot), 'Action(Right)', 'SetFocus(%d)' % number)
+        # Down on the last row stays on the bar; a wheel there goes back to the row
+        last = '<ondown>%d</ondown>' % ident
+        below = down[:-len(last)] + '<ondown condition="%s">%d</ondown>' % (WHEEL_NOW, number) + last if down.endswith(last) else down
+        out += ('<control type="group"><visible>!String.IsEmpty(%s.Label)</visible>'
+                '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>80</height><label></label>'
+                '<texturefocus border="16" colordiffuse="%s">%sround_s.png</texturefocus><texturenofocus />'
+                '<onclick condition="!String.IsEmpty(%s)">ActivateWindow(Videos,$ESCINFO[%s],return)</onclick>'
+                '<onclick condition="String.IsEmpty(%s)">SetFocus(%d,%d)</onclick><onclick condition="String.IsEmpty(%s)">Action(Info)</onclick>'
+                '<onup condition="%s">%d</onup>%s%s%s%s</control>%s<control type="group"><visible>%s</visible>%s%s</control></control>'
+                % (item, number, x - 12, y, step, p.SURFACE2, p.MEDIA, path, path, path, ident, slot, path, WHEEL_NOW, ident, up, below, left, right,
+                   focusring.image(x - 12, y, step, 80, 16, number), on, names(x, y + 6, w - 40, item),
+                   p.icon(x + w - 28, y + 26, 28, p.ICONS + 'chevron-right.png', p.ACCENT)))
+    return out
 
 
 MENU_ROW = 'Portrait.MenuRow'            # the row that was focused last (the long-press menu's dialog cannot ask the page, so the row says it)
 MENU_SHOW = 'Portrait.MenuShow'          # set while the focused item is a show
-MENU_WIDE = 'Portrait.MenuWide'          # 1 for a row of cards (344 apart), 0 for posters (256 apart); the service adds Portrait.MenuSlot, the item's place across the row
+MENU_WIDE = 'Portrait.MenuWide'          # 1 for a row of cards (360 apart), 0 for posters (257 apart); the service adds Portrait.MenuSlot, the item's place across the row
 TAB = 'Window(Home).Property(Portrait.Tab)'
 HUB_BAR = 9900              # Each hub owns a bar; hidden columns must not overwrite the visible hub's range.
 WHEEL_NOW = 'String.IsEmpty(Window(Home).Property(Windows.WheelNow))'     # set by input_feel for 0.6 s after a wheel notch or a touch swipe: those arrive as Up / Down too
@@ -152,8 +235,6 @@ HEROES = {'home': 4000, 'movies': 14000, 'tv': 24000}      # the phone's own ids
 TAB_IDS = {'home': 101, 'movies': 102, 'tv': 104}          # the tab buttons (Home, Movies, Live, TV, ...)
 STYLE_CARD = 'card'
 PAGED = re.compile(r'[&?]page=\d+$')
-ROW_FIT = 24                # see the row group below
-ROW_GAP = 74                # a row's list sits this far under its title (title 54 high plus the column's 20 gap)
 ICON = '[COLOR'
 
 
@@ -264,7 +345,7 @@ WARM_TIME = None           # no longer cleared (see above)
 def warm(key):
     """A column that is not shown is not processed, so its rows never fetched (a row hiding itself is not the same as its column hiding). For WARM_TIME after Home loads the Movies and
     TV columns count as shown, drawn fully transparent by unseen(), so every row fetches its saved listing before the tab is opened."""
-    return '' if key == 'home' else ' | [!String.IsEmpty(Window(Home).Property(Portrait.Warm)) + String.IsEmpty(Window(Home).Property(Windows.TouchScroll))]'
+    return '' if key == 'home' else ' | [!String.IsEmpty(Window(Home).Property(Portrait.Warm))]'
 
 
 def unseen(key):
@@ -301,7 +382,7 @@ def open_rows(key):
 
 
 PREVIEW_ROWS = 2            # the first screen: the hero and two poster rows; the rest load behind it
-PREVIEW_POSTERS = 8         # 1776 / 256 = 6.9 posters across
+PREVIEW_POSTERS = LOOK[False][3]      # as many as a row shows
 
 
 def live_path(source, variables=''):
@@ -368,54 +449,43 @@ def preview_strip(ident, posters):
     """The row's pictures and names, drawn while the real row (list `ident`) has nothing in it: the service's copy of what the row will show (PREVIEW, the same
     picture addresses, so cached copies draw at once), else the shipped copy's posters (`posters`, a picture's fallback) on a profile the service has not read yet."""
     empty = 'Integer.IsEqual(Container(%d).NumItems,0)' % ident
+    w, h, step, _, _, _ = LOOK[False]
+    top, under = ROW_LIST + ROW_PIC, ROW_LIST + ROW_PIC + h + 14
     xml = ''
     for index in range(PREVIEW_POSTERS):
         title, url = posters[index] if index < len(posters) else ('', '')
-        x = 72 + 256 * index
+        x = ROW_LEFT + step * index
         poster, name = PREVIEW % (ident, '%d.poster' % index), PREVIEW % (ident, '%d.label' % index)
-        picture = p.image(x, ROW_GAP, 232, 348, '$INFO[%s]' % poster, extra='<visible>%s</visible>' % empty, aspect='>scale', diffuse=p.MEDIA + 'poster_mask.png', background=True)
+        picture = p.image(x, top, w, h, '$INFO[%s]' % poster, extra='<visible>%s</visible>' % empty, aspect='>scale', diffuse=p.MEDIA + 'poster_mask.png', background=True)
         if url:
             picture = picture.replace('<texture background="true"', '<texture background="true" fallback="%s"' % escape(url), 1)
         xml += picture
-        xml += p.label(x, ROW_GAP + 359, 232, 34, '$INFO[%s]' % name, 'wd_caption', p.WHITE, 'left', '<visible>%s + !String.IsEmpty(%s)</visible>' % (empty, name))
+        xml += p.label(x, under, w, 34, '$INFO[%s]' % name, 'wd_caption', p.WHITE, 'left', '<visible>%s + !String.IsEmpty(%s)</visible>' % (empty, name))
         if title:
-            xml += p.label(x, ROW_GAP + 359, 232, 34, escape(title), 'wd_caption', p.WHITE, 'left', '<visible>%s + String.IsEmpty(%s)</visible>' % (empty, name))
+            xml += p.label(x, under, w, 34, escape(title), 'wd_caption', p.WHITE, 'left', '<visible>%s + String.IsEmpty(%s)</visible>' % (empty, name))
     return xml
+
+
+COLLECT = 'Window(Home).Property(Portrait.Collect)'      # = tab_rows.COLLECT
 
 
 def above_preview(ident, n, first, ids, shown):
     """A row above its tab's first preview strip takes no room while it is empty and that strip is still drawn. PC 2026-12-18 (screenshots 0.5 s apart, Movies tapped 2 s
     after a cold start): the hero's preview was there at once but black below it for 4 s, because Continue Watching and the library row, both still loading, held their
     full height and pushed the Popular Movies preview off the bottom; on a new profile both then turned out empty. Not tied to the strip's own list: when Popular Movies
-    arrived first the two empty rows took their room back while still loading and the page went black below the hero again for 2 s. A row with items always shows."""
+    arrived first the two empty rows took their room back while still loading and the page went black below the hero again for 2 s. A row with items always shows.
+    Kodi hands a list its answer only while the row is processed, so a row hidden here before its answer came stayed empty until Home was left and opened again (Continue Watching
+    after a start, 1.2 and 1.3: a race between the row and the previews). While COLLECT is set (tab_rows.collect, a second at a time) a row that is still updating shows and gets it."""
     if first is None or n >= first:
         return shown
     strip = ids[first]
-    return '[%s] + ![Integer.IsEqual(Container(%d).NumItems,0) + !String.IsEmpty(%s)]' % (shown, ident, PREVIEW % (strip, '0.poster'))
+    return '[%s] + ![Integer.IsEqual(Container(%d).NumItems,0) + !String.IsEmpty(%s) + [String.IsEmpty(%s) | !Container(%d).IsUpdating]]' % (
+        shown, ident, PREVIEW % (strip, '0.poster'), COLLECT, ident)
 
 
 def previewing(ident):
     """A row with a preview strip stays in the column while the strip is drawn (its list is still empty and the service has its copy)."""
     return ' | [Integer.IsEqual(Container(%d).NumItems,0) + !String.IsEmpty(%s)]' % (ident, PREVIEW % (ident, '0.poster'))
-
-
-def touch_spacer(ident):
-    """A 1-unit group cancelling its own height and the 20-unit gap. See touch_scroll.Column."""
-    return '<control type="group" id="%d"><left>0</left><top>-21</top><width>1</width><height>1</height></control>' % ident
-
-
-TOUCH_AWAKE = '!String.IsEmpty(Window(Home).Property(Windows.TouchScroll))'
-
-
-def touch_keepalive():
-    """A full-canvas, all but transparent image whose fade pulses while a finger or trackpad stroke scrolls Home (touch_scroll publishes Windows.TouchScroll).
-    Owner 2026-12-21 ("its kinda laggy when i swipe"): PresentMon on #196 showed Home drawing about 10 frames a second during a swipe, the show page about 58; Kodi's main
-    thread sat in SleepEx. Kodi redraws only what it marks changed, and the columns moved by touch_scroll (spacer positions, scrolltime 1) were not marked, so Kodi idled
-    between frames and drew the new position only when something else changed. While this pulses the whole canvas is redrawn each frame: on the owner's #196 Home then
-    held 45-50 frames a second mid-swipe (GPU 9 %). Only during a stroke, so an idle Home still costs nothing; a 2-unit version did not help (only its own spot redrew)."""
-    return ('<control type="image"><left>0</left><top>0</top><width>1920</width><height>1280</height><texture colordiffuse="01FFFFFF">%swhite.png</texture>'
-            '<visible>%s</visible><animation effect="fade" start="100" end="50" time="500" pulse="true" condition="true">Conditional</animation></control>'
-            % (p.MEDIA, TOUCH_AWAKE))
 
 
 POINTER_WRAP = '<controls><control type="group"><visible>String.IsEmpty(Window(Home).Property(Windows.TouchScroll))</visible>'
@@ -428,6 +498,9 @@ def touch_pointer(text):
     if POINTER_WRAP not in text:
         return text
     return text.replace(POINTER_WRAP, '<controls>').replace('</control></controls>', '</controls>')
+
+
+HERO_H, HERO_X = 450, 680   # the big picture's height, and where it starts
 
 
 def home_xml(fixture=False, hubs=None, previews=None):
@@ -446,22 +519,23 @@ def home_xml(fixture=False, hubs=None, previews=None):
         # While the list has no items (a cold start: Kodi starts one Python plugin per list, Movies' and TV's heroes came 4-5 s after Home) the service's copy of its first item is drawn
         # (tab_preview.py): the same picture and words, so nothing changes when the list arrives. Pictures and text only: Play and Info wait for the real list.
         waiting = 'Integer.IsEqual(Container(%d).NumItems,0) + !String.IsEmpty(%s)' % (base, PREVIEW % (base, 'label'))
-        art = p.image(0, 0, 1920, 440, '$INFO[%s]' % (PREVIEW % (base, 'fanart')), aspect='>scale', background=True, extra='<visible>Integer.IsEqual(Container(%d).NumItems,0)</visible>' % base)
-        art += p.image(0, 0, 1920, 440, '$INFO[%s.Art(fanart)]' % info, aspect='>scale', background=True)
-        art += p.image(0, 0, 1920, 440, p.MEDIA + 'white.png', '45000000')
-        art += p.image(0, 0, 1250, 440, 'special://skin/extras/windows/hero_left.png')
-        art += p.image(0, 230, 1920, 210, p.MEDIA + 'hero_fade.png')
+        # The picture stands on the right and fades to black on the left, under the rows and before the drag bar (board pages-01).
+        art = p.image(HERO_X, 0, 1920 - HERO_X, HERO_H, '$INFO[%s]' % (PREVIEW % (base, 'fanart')), aspect='>scale', background=True, extra='<visible>Integer.IsEqual(Container(%d).NumItems,0)</visible>' % base)
+        art += p.image(HERO_X, 0, 1920 - HERO_X, HERO_H, '$INFO[%s.Art(fanart)]' % info, aspect='>scale', background=True)
+        art += p.image(HERO_X, 0, 510, HERO_H, 'special://skin/extras/windows/hero_left.png')
+        art += p.image(1652, 0, 268, HERO_H, 'special://skin/extras/windows/hero_right.png')
+        art += p.image(0, HERO_H - 180, 1920, 180, p.MEDIA + 'hero_fade.png')
         play = ('PlayMedia($ESCINFO[%s.FileNameAndPath])' if kind_movie else 'ActivateWindow(Videos,$ESCINFO[%s.FileNameAndPath],return)') % info
-        return ('<control type="group"><left>0</left><top>0</top><width>1920</width><height>440</height>' + art +
+        return ('<control type="group"><left>0</left><top>0</top><width>1920</width><height>%d</height>' % HERO_H + art +
             content(base, -4, -4, 1, 1, source, 1, 1, lambda focused: '', tab_id, base + 1, target) +
-            label(72, 48, 1500, 90, '$INFO[%s.Label]' % info, 'wd_title', extra=ready) +
-            label(74, 146, 800, 42, '$INFO[%s.Genre]$INFO[%s.Year,  ·  ]$INFO[%s.MPAA,  ·  ]' % (info, info, info), color=p.GREY, extra=ready) +
-            '<control type="group"><visible>%s</visible>%s</control>' % (ready[len('<visible>'):-len('</visible>')], p.textbox(74, 207, 900, 100, '$INFO[%s.Plot]' % info, 'wd_body', p.GREY)) +
-            button(base + 1, 72, 325, 240, X('Play') if kind_movie else X('Open'), play, True, ready + keyup(tab_id, base + 1) + '<onright>%d</onright>' % (base + 2) + down, glyph=p.MEDIA + 'play.png') +
-            button(base + 2, 330, 325, 240, X('Info'), 'SetFocus(%d)' % base, extra=ready + '<onclick>Action(Info)</onclick>' + keyup(tab_id, base + 2) + '<onleft>%d</onleft>' % (base + 1) + down, glyph='circle-info.png') +
-            label(72, 48, 1500, 90, '$INFO[%s]' % (PREVIEW % (base, 'label')), 'wd_title', extra='<visible>%s</visible>' % waiting) +
-            label(74, 146, 800, 42, '$INFO[%s]' % (PREVIEW % (base, 'sub')), color=p.GREY, extra='<visible>%s</visible>' % waiting) +
-            '<control type="group"><visible>%s</visible>%s</control>' % (waiting, p.textbox(74, 207, 900, 100, '$INFO[%s]' % (PREVIEW % (base, 'plot')), 'wd_body', p.GREY)) +
+            label(72, 50, 1500, 90, '$INFO[%s.Label]' % info, 'wd_title', extra=ready) +
+            label(72, 144, 800, 42, '$INFO[%s.Genre]$INFO[%s.Year,  ·  ]$INFO[%s.MPAA,  ·  ]' % (info, info, info), color=p.GREY, extra=ready) +
+            '<control type="group"><visible>%s</visible>%s</control>' % (ready[len('<visible>'):-len('</visible>')], p.textbox(72, 204, 700, 100, '$INFO[%s.Plot]' % info, 'wd_body', p.GREY)) +
+            button(base + 1, 72, 320, 240, X('Play') if kind_movie else X('Open'), play, True, ready + keyup(tab_id, base + 1) + '<onright>%d</onright>' % (base + 2) + down, glyph=p.MEDIA + 'play.png') +
+            button(base + 2, 330, 320, 240, X('Info'), 'SetFocus(%d)' % base, extra=ready + '<onclick>Action(Info)</onclick>' + keyup(tab_id, base + 2) + '<onleft>%d</onleft>' % (base + 1) + down, glyph='circle-info.png') +
+            label(72, 50, 1500, 90, '$INFO[%s]' % (PREVIEW % (base, 'label')), 'wd_title', extra='<visible>%s</visible>' % waiting) +
+            label(72, 144, 800, 42, '$INFO[%s]' % (PREVIEW % (base, 'sub')), color=p.GREY, extra='<visible>%s</visible>' % waiting) +
+            '<control type="group"><visible>%s</visible>%s</control>' % (waiting, p.textbox(72, 204, 700, 100, '$INFO[%s]' % (PREVIEW % (base, 'plot')), 'wd_body', p.GREY)) +
             label(72, 90, 820, 90, X('Find something to watch'), 'wd_heading', extra=empty) +
             label(72, 190, 820, 70, X('Browse Movies or TV to explore titles.'), color=p.GREY, extra=empty) + '</control>')
 
@@ -485,31 +559,34 @@ def home_xml(fixture=False, hubs=None, previews=None):
                   '<onup condition="Integer.IsGreater(Container(%d).NumItems,0)">%d</onup>' % (base, base + 1) + keyup(tab_id, ident))
             down = toward('ondown', ids[n + 1:], ident)   # the last row: Down stays on it (PC #102: three more Downs wrapped back to the hero)
             # Kodi sends the mouse only to a column child that lies WHOLLY inside the column (CGUIControlGroupList::IsControlOnScreen: pos + size <= scroll + height).
-            # The column is 960 high; the hero takes 440 + a 20 gap, so a poster row must fit in 500 or the first row never gets a hover, a click or a right-click
-            # until the page is scrolled (PC test: "poster clicks, hover rim and right-click do nothing"; found on the rig, the row was 519 high). 74 + 420 = 494.
-            height = 292 if wide else 420
+            # The column is 960 high; the hero takes 450 + a 20 gap, so a poster row must fit in 490 or the first row never gets a hover, a click or a right-click
+            # until the page is scrolled (PC test: "poster clicks, hover rim and right-click do nothing"). A group that sticks out of the TOP gets no mouse either, so two rows and
+            # their gap must fit the 960 as well (PC #122: the row above the last one was dead). 470 + 20 + 470 = 960.
+            _, _, step, count, pad, room = LOOK[wide]
+            height = room - ROW_LIST if not wide else 280          # a card's second line ends 10 under the room its row takes, in the gap
             hide = '<visible allowhiddenfocus="true">%s%s</visible>' % (seen(ident), wanted(key))
+            named = wide and ('action=continue' in source or fixture)
             # Title and row are ONE group child of the column. Lists placed straight in a column's grouplist took Left and Right but swallowed Up and
             # Down (rig, review 2026-12-10: focus stuck on Continue Watching); inside a group the explicit onup / ondown targets are followed.
             # The row's GROUP hides with the row. A group keeps its declared height in the column even when everything inside it is hidden, so on a PC with
             # no watch history and no library the empty rows (5001-5003) pushed the first row with items below the bottom of the screen: hero, then black
             # (owner PC 2026-12-11: rows 5001-5003 = 0 items, 5004 = 21, screenshot with nothing under the hero). While a row is loading it counts as shown, as
             # the phone's own rows do (portrait.row), so Kodi keeps loading it.
-            # PC #122 (real pointer): 24 shorter, so two rows and the gap (470 + 20 + 470) fit the 960 column at the bottom stop. A group that sticks out of the top of the column gets no
-            # mouse (IsControlOnScreen wants the whole group inside), and the row above the last one was dead. The list inside is untouched; it overflows by 24 px of empty margin.
-            out += ('<control type="group"><left>0</left><top>0</top><width>1920</width><height>%d</height>' % (ROW_GAP + height - ROW_FIT) +
+            out += ('<control type="group"><left>0</left><top>0</top><width>1920</width><height>%d</height>' % room +
                     '<visible allowhiddenfocus="true">%s</visible>' % above_preview(ident, n, first_preview, ids, '%s | Container(%d).IsUpdating%s%s' % (
                         seen(ident), ident, wanted(key), previewing(ident) if previews and (key, n) in previews else '')) +
-                    label(72, 0, 1200, 54, maybe(title), 'wd_heading', extra='<visible>%s</visible>' % seen(ident)) +
-                    ((label(72, 0, 1200, 54, maybe(title), 'wd_heading', extra='<visible>Integer.IsEqual(Container(%d).NumItems,0)</visible>' % ident) +
+                    label(72, 0, 1200, 52, maybe(title), 'wd_heading', extra='<visible>%s</visible>' % seen(ident)) +
+                    ((label(72, 0, 1200, 52, maybe(title), 'wd_heading', extra='<visible>Integer.IsEqual(Container(%d).NumItems,0)</visible>' % ident) +
                       preview_strip(ident, previews[(key, n)])) if previews and (key, n) in previews else '') +
-                    content(ident, 72, ROW_GAP, 1848, height, source, 344 if wide else 256, height, row_item(ident, wide), up, down, target,
+                    content(ident, ROW_LEFT - pad, ROW_LIST, step * count, height, source, step, height, row_item(ident, wide), up,
+                            (name_keys(ident) if named else '') + down, target,
                             hide + '<onfocus>SetProperty(%s,%d,home)</onfocus><onfocus>SetProperty(%s,%d,home)</onfocus>' % (MENU_ROW, ident, MENU_WIDE, 1 if wide else 0) +
                             # The long-press menu is a dialog and cannot read the row, so the row says whether the item is a show (its "Details" row then reads Episodes).
                             # The item's place across the row, for the menu to open right beside it (the service also keeps this up to date as the pointer moves).
                             '<onfocus>SetProperty(Portrait.MenuSlot,$INFO[Container(%d).Position],home)</onfocus>' % ident +
                             '<onfocus condition="String.IsEqual(Container(%d).ListItem.DBType,tvshow)">SetProperty(%s,1,home)</onfocus>'
                             '<onfocus condition="!String.IsEqual(Container(%d).ListItem.DBType,tvshow)">ClearProperty(%s,home)</onfocus>' % (ident, MENU_SHOW, ident, MENU_SHOW) + movie_click(ident)) +
+                    arrows(ident) + (name_buttons(ident, up, down) if named else '') +
                     '</control>')
         return out
 
@@ -524,50 +601,41 @@ def home_xml(fixture=False, hubs=None, previews=None):
         'movies': [('', 'SetProperty(Portrait.Seen.movies,1,home)'), ('', 'SetProperty(Portrait.Tab,movies,home)')] + open_rows('movies') + to_hero(102, 14001, 14000),
         'tv': [('', 'SetProperty(Portrait.Seen.tv,1,home)'), ('', 'SetProperty(Portrait.Tab,tv,home)')] + open_rows('tv') + to_hero(104, 24001, 24000),
         'live': [('', 'RunScript(service.kodi.ios.bootstrap,live)')],
+        'sports': [('', SPORTS_ACTION)],
         'library': [('', 'ActivateWindow(1103)')],
         'search': [('', 'ActivateWindow(1105)')]}
-    on = {'movies': '!Skin.HasSetting(Portrait.TabOff.movies)', 'tv': '!Skin.HasSetting(Portrait.TabOff.tv)',
-          'live': '[Skin.HasSetting(Portrait.HasLive) + !Skin.HasSetting(Portrait.TabOff.live)]'}
-    # The tab pill follows the phone's tab switches: Live only with a playlist (Portrait.HasLive), Movies / Live / TV also off with their
-    # Settings > Tabs switch (Portrait.TabOff.<key>). The tabs sit in a horizontal grouplist so hidden ones leave no gap, and the pill is drawn
-    # at the width of the tabs that are shown (one pill per combination, only the matching one visible).
-    nav = ''
-    for flags in range(8):
-        shown = [key for bit, key in enumerate(('movies', 'tv', 'live')) if flags >> bit & 1]
-        off = {'movies': on['movies'][1:], 'tv': on['tv'][1:], 'live': '!' + on['live']}
-        cond = ' + '.join(on[key] if key in shown else off[key] for key in ('movies', 'tv', 'live'))
-        width = (3 + len(shown)) * 154 + (2 + len(shown)) * 12 + 36
-        nav += p.surface((1920 - width) // 2, 18, width, 88, 'glass_96.png', border=44, extra='<visible>%s</visible>' % cond)
+    on = SWITCHED
+    # The tab pill follows the tab switches: Live only with a playlist (Portrait.HasLive), Movies / Live / Sports / TV also off with their Settings > Tabs switch
+    # (Portrait.TabOff.<key>). The tabs sit in a horizontal grouplist so hidden ones leave no gap, and the pill is drawn at the width of the tabs that are shown.
+    nav = menu_pills(on)
     tabs = ''
-    below = ''.join('<ondown condition="%s">%d</ondown>' % (SHOWN[k], HEROES[k] + 1) for k in ('movies', 'tv')) + '<ondown>4001</ondown>'
-    keys = [k for k, _, _ in p.ios_tabs.ALL]
-
-    def sideways(index, step, tag):
-        """Right / Left from a pill to the next pill that is shown (PC #124: Right on a pill did nothing). The pills sit one per group, so Kodi does not step between them itself."""
-        out = ''
-        for other in range(index + step, len(keys) if step > 0 else -1, step):
-            if keys[other] in on:
-                out += '<%s condition="%s">%d</%s>' % (tag, on[keys[other]], 101 + other, tag)
-            else:
-                return out + '<%s>%d</%s>' % (tag, 101 + other, tag)
-        return out
-    for index, (key, title, glyph) in enumerate(p.ios_tabs.ALL):
-        ident = 101 + index
-        group = ET.fromstring(p.pill_button(ident, 0, 0, 154, 72, '', actions[key], 'glass',
+    # Right after a start the ring is on the Home tab and the big Play button is hidden until its list arrives, so Down did nothing although rows below were already there
+    # (arrow keys "did nothing on Home right after a start", seen once on 1.2). Until then Down goes to the first row that has something.
+    early = ''
+    for k in ('home', 'movies', 'tv'):
+        ahead = '%s + !%s' % (SHOWN[k], seen(HEROES[k]))
+        for row in (HEROES[k] + 1001 + n for n in range(len(hubs[k]['rows']))):
+            early += '<ondown condition="%s + %s">%d</ondown>' % (ahead, seen(row), row)
+            ahead += ' + !%s' % seen(row)
+    below = early + ''.join('<ondown condition="%s">%d</ondown>' % (SHOWN[k], HEROES[k] + 1) for k in ('movies', 'tv')) + '<ondown>4001</ondown>'
+    sideways = lambda index, step, tag: beside(101, on, index, step, tag)
+    for index, (place, key, title, glyph) in enumerate(TABS):
+        ident = 101 + place
+        group = ET.fromstring(p.pill_button(ident, 0, 0, TAB_W, 72, '', actions[key], 'glass',
             extra=below + sideways(index, 1, 'onright') + sideways(index, -1, 'onleft') + ('<visible>%s</visible>' % on[key] if key in on else '')).replace('p_btn', 'wd_button'))
         for control in group.iter('control'):
             if control.get('type') == 'button':
                 tex = control.find('texturenofocus')
                 if tex is not None:
                     tex.text = ''
-                control.find('texturefocus').set('colordiffuse', p.SURFACE2)
+                _tab_ring(control.find('texturefocus'))
         selected = SHOWN.get(key)
-        mark = p.surface(0, 0, 154, 72, 'pill_72.png', p.SURFACE2, 36, '<visible>%s</visible>' % selected) if selected else ''
-        words = (p.label(0, 0, 154, 72, '[B]%s[/B]' % maybe(title), 'wd_button', p.WHITE, 'center', '<visible>!%s</visible>' % selected if selected else '') +
-                 (p.label(0, 0, 154, 72, '[B]%s[/B]' % maybe(title), 'wd_button', p.ACCENT, 'center', '<visible>%s</visible>' % selected) if selected else ''))
+        mark = p.surface(0, 0, TAB_W, 72, 'pill_72.png', p.SURFACE2, 36, '<visible>%s</visible>' % selected) if selected else ''
+        words = (p.label(0, 0, TAB_W, 72, '[B]%s[/B]' % maybe(title), 'wd_button', p.WHITE, 'center', '<visible>!%s</visible>' % selected if selected else '') +
+                 (p.label(0, 0, TAB_W, 72, '[B]%s[/B]' % maybe(title), 'wd_button', p.ACCENT, 'center', '<visible>%s</visible>' % selected) if selected else ''))
         visible = '<visible>%s</visible>' % on[key] if key in on else ''
-        tabs += '<control type="group"><width>154</width><height>72</height>%s%s%s%s</control>' % (visible, mark, ET.tostring(group, encoding='unicode'), words)
-    nav += '<control type="grouplist"><left>0</left><top>26</top><width>1920</width><height>72</height><orientation>horizontal</orientation><align>center</align><itemgap>12</itemgap>%s</control>' % tabs
+        tabs += '<control type="group"><width>150</width><height>72</height>%s%s%s%s</control>' % (visible, mark, ET.tostring(group, encoding='unicode'), words)
+    nav += '<control type="grouplist"><left>0</left><top>26</top><width>1920</width><height>72</height><orientation>horizontal</orientation><align>center</align><itemgap>4</itemgap>%s</control>' % tabs
     header = label(72, 25, 300, 70, X('Home'), 'wd_heading', extra='<visible>%s</visible>' % SHOWN['home']) + nav
     header += label(72, 25, 300, 70, X('Movies'), 'wd_heading', extra='<visible>%s</visible>' % SHOWN['movies'])
     header += label(72, 25, 300, 70, X('TV'), 'wd_heading', extra='<visible>%s</visible>' % SHOWN['tv'])
@@ -580,16 +648,69 @@ def home_xml(fixture=False, hubs=None, previews=None):
         bar = HUB_BAR + offset
         body += ('<control type="grouplist" id="%d"><left>0</left><top>120</top><width>1920</width><bottom>0</bottom><orientation>vertical</orientation>'
                  '<itemgap>20</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime tween="cubic" easing="out">220</scrolltime><pagecontrol>%d</pagecontrol><visible>%s</visible>%s%s</control>'
-                 % (ident, bar, SHOWN[key] + warm(key), unseen(key), touch_spacer(9800 + 2 * offset) + hub(key) + touch_spacer(9801 + 2 * offset)))
+                 % (ident, bar, SHOWN[key] + warm(key), unseen(key), hub(key)))
         body += scrollbar(bar, 130, None, SHOWN[key])
-        body += edge_scroller(900 + offset, SHOWN[key], [HEROES[key] + 1001 + n for n in range(len(hubs[key]['rows']))])
-    body += p.image(0, 0, 1920, 120, p.MEDIA + 'white.png', p.BG) + header + touch_keepalive()
+        body += edge_scroller(900 + offset, SHOWN[key], [HEROES[key] + 1001 + n for n in range(len(hubs[key]['rows']))], TAB_IDS[key])
+    body += p.image(0, 0, 1920, 120, p.MEDIA + 'white.png', p.BG) + header
     # The hero's Play button (4001) is hidden until the hero list has loaded, so Kodi could not focus it at open ("Control 4001 in window 10000 ... can't", three times in the PC log
     # 2026-12-12) and nothing had focus: clicks and keys on the tabs were then ignored after returning to Home. The Home tab is always there; Down reaches the hero.
     return '<window><defaultcontrol>101</defaultcontrol>' + SEEN_ON_LOAD + '<controls>' + body + '</controls></window>'
 
 
-NAV_BASE = 9301          # tab buttons of the top bar on other pages (Library, Search): 9301 + the tab's place in the shared tab list
+NAV_BASE = 9301          # tab buttons of the top bar on other pages (Library, Search): 9301 + the tab's place in the ids
+TAB_W, TAB_GAP = 150, 4
+# The menu as the PC draws it, left to right: (place in the ids, key, title, glyph). Sports is the PC's own tab (the phone's bar reads ios_tabs, which stays as it is); it takes the
+# next free id, so 101-106 and 9301-9306 keep meaning what they did.
+TABS = [(place, key, title, glyph) for place, (key, title, glyph) in enumerate(p.ios_tabs.ALL)]
+TABS.insert(3, (len(TABS), 'sports', 'Sports', 'trophy.png'))
+SWITCHED = {'movies': '!Skin.HasSetting(Portrait.TabOff.movies)', 'tv': '!Skin.HasSetting(Portrait.TabOff.tv)',
+            'live': '[Skin.HasSetting(Portrait.HasLive) + !Skin.HasSetting(Portrait.TabOff.live)]', 'sports': '!Skin.HasSetting(Portrait.TabOff.sports)'}
+
+
+def _tab_ring(look):
+    """A menu tab chosen with the arrows: the white ring on its inside, no fill, so it is not taken for the page you are on (board pages-02-focus-ring, Sir 2026-12-27)."""
+    look.text = p.MEDIA + 'focus_36.png'
+    look.attrib.clear()
+    look.attrib.update(border='36', colordiffuse='FFFFFFFF')
+
+
+def beside(base, on, index, step, tag):
+    """Right / Left from the pill drawn at `index` to the next pill that is shown (PC #124: Right on a pill did nothing). The pills sit one per group, so Kodi does not step between
+    them itself."""
+    out = ''
+    for other in range(index + step, len(TABS) if step > 0 else -1, step):
+        place, key = TABS[other][0], TABS[other][1]
+        if key in on:
+            out += '<%s condition="%s">%d</%s>' % (tag, on[key], base + place, tag)
+        else:
+            return out + '<%s>%d</%s>' % (tag, base + place, tag)
+    return out
+
+
+def menu_pills(on):
+    """The glass pill behind the tabs, one for every combination of switched tabs, always in the middle of the screen (board pages-03: tabs 150 wide, 4 between, 36 extra)."""
+    nav, switched = '', ('movies', 'tv', 'live', 'sports')
+    for flags in range(2 ** len(switched)):
+        shown = [key for bit, key in enumerate(switched) if flags >> bit & 1]
+        cond = ' + '.join(on[key] if key in shown else ('!' + on[key]).replace('!!', '') for key in switched)
+        count = len(TABS) - len(switched) + len(shown)
+        width = count * TAB_W + (count - 1) * TAB_GAP + 36
+        nav += p.surface((1920 - width) // 2, 18, width, 88, 'glass_96.png', border=44, extra='<visible>%s</visible>' % cond)
+    return nav
+
+
+SPORTS_ACTION = 'RunScript(service.kodi.ios.bootstrap,sports)'
+
+
+def close_first(nodes):
+    """Live and Sports are windows of their own that hold the screen: a click on their menu or rings that opens something else closes them first."""
+    for node in nodes:
+        for ctl in node.iter('control'):
+            first = next((c for c in ctl.findall('onclick') if re.search(r'ActivateWindow\(|bootstrap,(live|sports)\)', c.text or '')), None)
+            if first is not None:
+                shut = ET.Element('onclick')
+                shut.text = 'Dialog.Close(all,true)'            # at once: a plain Close is queued and Kodi refused the next window with a modal dialog still open
+                ctl.insert(list(ctl).index(first), shut)
 
 
 def top_nav(active, down=None):
@@ -598,37 +719,32 @@ def top_nav(active, down=None):
     own window. Ids are NAV_BASE + place; the one for the current page is marked and does nothing."""
     to_home = lambda tab: [('', ('SetProperty(Portrait.Tab,%s,home)' % tab) if tab else 'ClearProperty(Portrait.Tab,home)'), ('', 'ActivateWindow(Home)')]
     actions = {'home': to_home(''), 'movies': to_home('movies'), 'tv': to_home('tv'),
-               'live': [('', 'RunScript(service.kodi.ios.bootstrap,live)')],
+               'live': [('', 'RunScript(service.kodi.ios.bootstrap,live)')], 'sports': [('', SPORTS_ACTION)],
                'library': [('', 'ActivateWindow(1103)')], 'search': [('', 'ActivateWindow(1105)')]}
-    on = {'movies': '!Skin.HasSetting(Portrait.TabOff.movies)', 'tv': '!Skin.HasSetting(Portrait.TabOff.tv)',
-          'live': '[Skin.HasSetting(Portrait.HasLive) + !Skin.HasSetting(Portrait.TabOff.live)]'}
-    nav = ''
-    for flags in range(8):
-        shown = [key for bit, key in enumerate(('movies', 'tv', 'live')) if flags >> bit & 1]
-        off = {'movies': on['movies'][1:], 'tv': on['tv'][1:], 'live': '!' + on['live']}
-        cond = ' + '.join(on[key] if key in shown else off[key] for key in ('movies', 'tv', 'live'))
-        width = (3 + len(shown)) * 154 + (2 + len(shown)) * 12 + 36
-        nav += p.surface((1920 - width) // 2, 18, width, 88, 'glass_96.png', border=44, extra='<visible>%s</visible>' % cond)
+    on = SWITCHED
+    nav = menu_pills(on)
     tabs = ''
-    for index, (key, title, glyph) in enumerate(p.ios_tabs.ALL):
-        ident = NAV_BASE + index
-        group = ET.fromstring(p.pill_button(ident, 0, 0, 154, 72, '', actions[key] if key != active else [('', 'noop')], 'glass',
-                                            extra=('<visible>%s</visible>' % on[key] if key in on else '')).replace('p_btn', 'wd_button'))
+    for index, (place, key, title, glyph) in enumerate(TABS):
+        ident = NAV_BASE + place
+        group = ET.fromstring(p.pill_button(ident, 0, 0, TAB_W, 72, '', actions[key] if key != active else [('', 'noop')], 'glass',
+                                            extra=beside(NAV_BASE, on, index, 1, 'onright') + beside(NAV_BASE, on, index, -1, 'onleft') +
+                                                  ('<onright>9207</onright>' if index == len(TABS) - 1 else '') +       # the last tab, then the bell, Settings and Power (header.py)
+                                                  ('<visible>%s</visible>' % on[key] if key in on else '')).replace('p_btn', 'wd_button'))
         for control in group.iter('control'):
             if control.get('type') == 'button':
                 tex = control.find('texturenofocus')
                 if tex is not None:
                     tex.text = ''
-                control.find('texturefocus').set('colordiffuse', p.SURFACE2)
+                _tab_ring(control.find('texturefocus'))
                 if down:
                     ET.SubElement(control, 'ondown').text = str(down)
-        mark = p.surface(0, 0, 154, 72, 'pill_72.png', p.SURFACE2, 36) if key == active else ''
+        mark = p.surface(0, 0, TAB_W, 72, 'pill_72.png', p.SURFACE2, 36) if key == active else ''
         colour = p.ACCENT if key == active else p.WHITE
-        words = p.label(0, 0, 154, 72, '[B]%s[/B]' % maybe(title), 'wd_button', colour, 'center', '')
+        words = p.label(0, 0, TAB_W, 72, '[B]%s[/B]' % maybe(title), 'wd_button', colour, 'center', '')
         visible = '<visible>%s</visible>' % on[key] if key in on else ''
-        tabs += '<control type="group"><width>154</width><height>72</height>%s%s%s%s</control>' % (visible, mark, ET.tostring(group, encoding='unicode'), words)
+        tabs += '<control type="group"><width>150</width><height>72</height>%s%s%s%s</control>' % (visible, mark, ET.tostring(group, encoding='unicode'), words)
     nav += ('<control type="grouplist"><left>0</left><top>26</top><width>1920</width><height>72</height><orientation>horizontal</orientation><align>center</align>'
-            '<itemgap>12</itemgap>%s</control>' % tabs)
+            '<itemgap>4</itemgap>%s</control>' % tabs)
     return nav
 
 
@@ -705,4 +821,9 @@ def install(skin, fixture=False):
     assets = skin / 'extras/windows'
     assets.mkdir(exist_ok=True)
     # Same shared PNG helper, a horizontal form of the hero's existing black fade.
-    (assets / 'hero_left.png').write_bytes(p.png(256, 32, lambda x, y: (0, 0, 0, int(255 * (1 - x / 255) ** .45))))
+    (assets / 'hero_left.png').write_bytes(p.png(256, 32, lambda x, y: (0, 0, 0, int(255 * (1 - x / 255)))))
+    (assets / 'hero_right.png').write_bytes(p.png(268, 32, lambda x, y: (0, 0, 0, int(255 * min(1, x / 220)))))
+    import show                 # the same white rings as the rows under the episodes
+    for name, data in show.row_pictures().items():
+        if name in ('show_ring_posters.png', 'show_ring_videos.png'):
+            (skin / 'extras/portrait' / name).write_bytes(data)

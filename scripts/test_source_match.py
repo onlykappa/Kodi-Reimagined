@@ -280,12 +280,13 @@ class BurstHook(unittest.TestCase):
   import build_customized_ipa as b
   self.b=b
  def fixture(self):
-  """The four places BURST_PATCHES change in Burst 0.0.99's burst/burst.py, as a runnable file."""
+  """The four places BURST_PATCHES change in Burst 0.0.104's burst/burst.py, as a runnable file."""
   return (b'from kodi_six import xbmc, xbmcgui\n'
           b'provider_results = []\n\n'
           b'def search(payload, method="general"):\n'
           b'    global provider_results\n'
-          b'    request_time = time.time()\n\n'
+          b'    request_time = time.time()\n'
+          b'    clear_errors()\n\n'
           b"    cookie_sync(payload['silent'])\n"
           b'    provider_results = []\n'
           b'    p_dialog = xbmcgui.DialogProgressBG()\n'
@@ -295,7 +296,7 @@ class BurstHook(unittest.TestCase):
           b'    total = float(available_providers)\n'
           b'    while available_providers > 0:\n'
           b'        available_providers -= 1\n'
-          b'        time.sleep(0.25)\n'
+          b'        providers_done.wait(0.25)\n'
           b"    if not payload['silent']:\n"
           b'        p_dialog.close()\n'
           b'    del p_dialog\n'
@@ -320,7 +321,7 @@ class BurstHook(unittest.TestCase):
   xbmcvfs=types.ModuleType('xbmcvfs');xbmcvfs.translatePath=lambda p:str(LIB)
   six=types.ModuleType('kodi_six');six.xbmc=types.ModuleType('xbmc');six.xbmcgui=xbmcgui
   log=types.SimpleNamespace(info=lambda m:None,warning=lambda m:notes.append(('warning',m)),debug=lambda m:None)
-  ns={'time':__import__('time'),'Thread':__import__('threading').Thread,'cookie_sync':lambda s:None,'apply_filters':lambda r:list(r),'cleanup_results':lambda r:list(r),
+  ns={'time':__import__('time'),'Thread':__import__('threading').Thread,'cookie_sync':lambda s:None,'clear_errors':lambda:None,'providers_done':__import__('threading').Event(),'apply_filters':lambda r:list(r),'cleanup_results':lambda r:list(r),
       'definitions':{p:{} for p,_ in providers},'get_alias':lambda d,a:d,'get_setting':lambda k:'','PROVIDERS':providers,'PY3':True,
       'log':log,'notify':lambda m,i=None:notes.append(('notify',m)),'ADDON_ICON':'icon'}
   with mock.patch.dict(sys.modules,{'kodi_six':six,'xbmcgui':xbmcgui,'xbmcvfs':xbmcvfs,'source_match':sm}),mock.patch.object(sm,'log',lambda m:None),\
@@ -328,6 +329,18 @@ class BurstHook(unittest.TestCase):
    exec(compile(text,'burst.py','exec'),ns)
    out=ns['search']({'title':'Fall','year':2022,'titles':{'source':'Fall'},'silent':silent},'movie')
   return out,notes,dialogs,props
+ def test_the_hooks_meet_the_real_burst(self):
+  import os,zipfile
+  archive=Path(os.environ.get('KODI_PROVIDER_FIXTURES') or '/none')/'script.elementum.burst.zip'
+  if not archive.is_file():raise unittest.SkipTest('The pinned Burst archive is not supplied')
+  with tempfile.TemporaryDirectory() as tmp:
+   file=Path(tmp)/self.b.BURST/'burst/burst.py';file.parent.mkdir(parents=True)
+   with zipfile.ZipFile(archive) as z:file.write_bytes(z.read(self.b.BURST+'/burst/burst.py'))
+   self.b.patch_burst(Path(tmp));text=file.read_text(encoding='utf-8')
+  compile(text,'burst.py','exec');search=text[text.index('def search(payload'):text.index('def got_results(')]
+  steps=['clear_errors()','_kios_start(','_kios_card(','_kios_card_tick(','_kios_card_done()','apply_filters(','_kios_finish(']
+  self.assertEqual(sorted(steps,key=search.index),steps)
+  self.assertLess(text.index('_kios_prefilter(provider, results)  #'),text.index('sorted_results = sorted('))
  def test_other_titles_never_reach_elementum_and_cannot_crowd_out_this_one(self):
   # The 2026 film first in the provider's answer: without the check, Burst's per-provider cut would keep only it.
   out,notes,dialogs,props=self.burst([('yts',[{'name':'Fall.2026.1080p'},{'name':'Fall.2026.2160p'},{'name':'Fall.2022.1080p'}]),

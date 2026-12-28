@@ -147,6 +147,22 @@ class State(unittest.TestCase):
             Addon = Fake
         self.assertEqual(ss.trakt_state(Kodi, Addons), (True, True))
 
+    def test_trakt_state_follows_the_sign_in_to_tmdb_helpers_trakt_add_on(self):
+        """TMDb Helper 6.22: the sign-in lives in an add-on of its own, and the Helper's old copy stays behind after signing out."""
+        helper, own = 'plugin.video.themoviedb.helper', ss.HELPER_TRAKT
+
+        def state(saved):
+            class Addons:
+                @staticmethod
+                def Addon(ident):
+                    return type('A', (), {'getSetting': staticmethod(lambda key: saved.get((ident, key), ''))})
+            kodi = type('K', (), {'getCondVisibility': staticmethod(lambda text: helper in text or own in text)})
+            return ss.trakt_state(kodi, Addons)
+        old = {(helper, 'trakt_token'): 'made-up'}
+        self.assertEqual(state(old), (True, True))                                                        # not taken over yet
+        self.assertEqual(state({**old, (own, 'credentials_migrated'): 'true'}), (False, True))             # signed out since
+        self.assertEqual(state({(own, 'credentials_migrated'): 'true', (own, 'token'): 'made-up'}), (True, True))
+
     def test_rig_sample_overrides(self):
         self.assertEqual(ss.sample_states('drive:attention; trakt:done,bogus:todo,notify:nope'), {'drive': si.ATTENTION, 'trakt': si.DONE})
         self.assertEqual(ss.snooze('trakt', 'notify'), 'notify,trakt')

@@ -34,7 +34,7 @@
    "group": "outage",
    "scenario": "shared backend failure: two add-on providers fail for the same reason",
    "expected": "chain continues to a third provider; both cool down",
-   "observed": "thecrew answered; jacktook, pov cooling",
+   "observed": "prism answered; pov, otaku cooling",
    "status": "pass"
   },
   {
@@ -55,8 +55,8 @@
    "group": "outage",
    "scenario": "complete offline mode (network-less namespace, real sockets)",
    "expected": "typed offline for every request; staged bundle still imports and searches fixtures",
-   "observed": "offline",
-   "status": "pass"
+   "observed": "skipped: no unshare here",
+   "status": "skipped"
   },
   {
    "group": "outage",
@@ -83,7 +83,7 @@
    "group": "outage",
    "scenario": "absent peers: no swarm starts",
    "expected": "timeout within the total bound; player stopped; each swarm cooled",
-   "observed": "timeout after 3 swarms in 211 s",
+   "observed": "timeout after 4 swarms in 96 s",
    "status": "pass"
   },
   {
@@ -153,7 +153,7 @@
    "group": "privacy",
    "scenario": "no secret-bearing line: logs, health file, notices and reports carry no key or link",
    "expected": "zero lines contain the key, a URL, a header or a magnet",
-   "observed": "6 log lines, 1 notices, health file: clean",
+   "observed": "9 log lines, 1 notices, health file: clean",
    "status": "pass"
   },
   {

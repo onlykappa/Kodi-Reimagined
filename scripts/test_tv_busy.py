@@ -147,11 +147,44 @@ class TheKey(unittest.TestCase):
         for beat, focused, did in ((time.time(), False, ['SetFocus(9890)']), (time.time(), True, ['Action(Back)']), (0, False, [])):
             home, ran = Home(), []
             home.props['kw.tv.beat'] = '%d' % beat
-            with mock.patch.dict(sys.modules, {'xbmc': types.SimpleNamespace(executebuiltin=ran.append, getCondVisibility=lambda c: focused),
+            with mock.patch.dict(sys.modules, {'xbmc': types.SimpleNamespace(executebuiltin=ran.append, getCondVisibility=lambda c: focused, getInfoLabel=lambda label: '55'),
                                                'xbmcgui': types.SimpleNamespace(Window=lambda n: home)}):
                 pt.pill_key()
             self.assertEqual(ran, did)
+            self.assertEqual(home.props.get('kw.tv.from'), '55' if did == ['SetFocus(9890)'] else None)
         self.assertIn('<v>RunScript(service.kodi.windows.bootstrap,pillkey)</v>', (ROOT / 'migration/windows/keymaps/desktop.xml').read_text(encoding='utf-8'))
+
+
+class DownFromTheBottomRow(unittest.TestCase):
+    def fake(self, ring, visible=True):
+        ran = []
+
+        def label(name):
+            return {'System.CurrentWindow': 'Home', 'System.CurrentControlID': ring[0], 'System.CurrentControl': ring[1]}.get(name, ring[2])
+        return types.SimpleNamespace(getInfoLabel=label, getCondVisibility=lambda c: visible, executebuiltin=ran.append), ran
+
+    def test_a_down_that_moved_nothing_goes_to_the_button(self):
+        ring = ['500', 'Fall', '3']
+        xbmc, ran = self.fake(ring)
+        home, before = Home(), pt.ring_at(xbmc)
+        self.assertTrue(pt.down_at_edge(xbmc, home, before))
+        self.assertEqual((ran, home.props['kw.tv.from']), (['SetFocus(9890)'], '500'))
+
+    def test_a_down_that_moved_the_ring_or_a_list_is_left_alone(self):
+        for moved in (['600', 'Fall', '3'], ['500', 'Heat', '4']):
+            ring = ['500', 'Fall', '3']
+            xbmc, ran = self.fake(ring)
+            before = pt.ring_at(xbmc)
+            ring[:] = moved
+            self.assertFalse(pt.down_at_edge(xbmc, Home(), before))
+            self.assertEqual(ran, [])
+
+    def test_nothing_happens_where_the_button_is_not_drawn_or_is_already_chosen(self):
+        xbmc, ran = self.fake(['500', 'Fall', '3'], visible=False)
+        self.assertFalse(pt.down_at_edge(xbmc, Home(), pt.ring_at(xbmc)))
+        xbmc, ran = self.fake(['9890', '', ''])
+        self.assertFalse(pt.down_at_edge(xbmc, Home(), pt.ring_at(xbmc)))
+        self.assertEqual(ran, [])
 
 
 class ExitCard(unittest.TestCase):

@@ -9,6 +9,9 @@ TABS = ('movies', 'tv')
 QUIET = 6.0           # seconds Home has been filled and idle before the first tab loads
 GAP = 8.0             # seconds between one tab's load and the next
 POLL = 0.5
+COLLECT = 'Portrait.Collect'       # = ui/home.py COLLECT
+COLLECT_AT = (1.0, 5.0, 12.0, 25.0)   # seconds after Home's first poster row filled
+COLLECT_FOR = 1.0
 
 
 def mark(xbmc, tab):
@@ -50,6 +53,45 @@ def step(xbmc, state, now):
     return out
 
 
+def collect(xbmc, state, now, worth):
+    """Continue Watching (and the library rows) empty after a start: they are hidden while the previews are drawn, and Kodi hands a list its answer only while its row is
+    processed (ui/home.py, above_preview). A few times after Home filled, rows still waiting for an answer are let in for a second: one frame is enough when the answer is there.
+    A second only, because a waiting row holds its room and pushes the posters down. `worth()`: is there anything such a row could show. Returns the commands to run."""
+    if state.get('collect_until') is not None:
+        if now < state['collect_until']:
+            return []
+        state['collect_until'] = None
+        return ['ClearProperty(%s,home)' % COLLECT]
+    filled = (xbmc.getCondVisibility('Window.IsActive(home)') and not xbmc.getCondVisibility('Player.HasVideo')
+              and int(xbmc.getInfoLabel('Container(5004).NumItems') or 0) > 0)
+    if not filled:
+        state['collect_since'], state['collected'] = None, 0
+        return []
+    if state.get('collect_since') is None:
+        state['collect_since'], state['collected'] = now, 0
+    done = state['collected']
+    if done >= len(COLLECT_AT) or now - state['collect_since'] < COLLECT_AT[done]:
+        return []
+    state['collected'] = done + 1
+    if not worth():
+        return []
+    state['collect_until'] = now + COLLECT_FOR
+    return ['SetProperty(%s,1,home)' % COLLECT]
+
+
+def something_to_show(xbmc):
+    """The saved Continue Watching list has titles, or the library has any."""
+    if xbmc.getCondVisibility('Library.HasContent(Movies)') or xbmc.getCondVisibility('Library.HasContent(TVShows)'):
+        return True
+    try:
+        import json
+        import xbmcvfs
+        with open(xbmcvfs.translatePath('special://profile/addon_data/plugin.video.kodi.ios.watch/continue.json'), encoding='utf-8') as handle:
+            return bool(json.load(handle).get('items'))
+    except Exception:
+        return False
+
+
 def run(xbmc, monitor, log):
     state = {}
     while not monitor.abortRequested():
@@ -57,6 +99,8 @@ def run(xbmc, monitor, log):
             for command in step(xbmc, state, time.monotonic()):
                 xbmc.executebuiltin(command)
                 log('Kodi Windows tab rows: %s' % command.split('(')[0] + ' ' + command.split('.')[-1].split(',')[0])
+            for command in collect(xbmc, state, time.monotonic(), lambda: something_to_show(xbmc)):
+                xbmc.executebuiltin(command)
         except Exception:
             pass
         if monitor.waitForAbort(POLL):

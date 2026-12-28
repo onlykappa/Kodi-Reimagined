@@ -122,30 +122,38 @@ class Crack(unittest.TestCase):
         self.assertIsNone(o.walk(fetch, o.TAIFOOD + 'unknown', ''))
 
 
-API = {'events': [
-    {'id': 33191, 'title': 'Manchester United vs. Coventry City', 'league': 'Premier League', 'league_slug': 'premier-league', 'always_live': False, 'start_timestamp': 1796488200},
-    {'id': 18172, 'title': 'NFL Network', 'league': 'NFL Channels', 'league_slug': 'american-football', 'always_live': True, 'start_timestamp': None},
-    {'id': 5, 'title': 'No Time FC vs Nobody', 'league': 'X', 'league_slug': 'x', 'always_live': False, 'start_timestamp': None}]}
+def rocky_card(ident, title, league, start):
+    return ('<a class="event-card premium-card rv-premium-event "\n  style="--rv-home:#111;"\n  data-fav-id="%s"\n data-fav-title="%s"\n data-fav-league="%s"\n data-fav-start="%s"\n'
+            ' data-sport="soccer" href="/watch/%s/x-vs-y/">card</a>' % (ident, title, league, start, ident))
+
+
+FRONT = ('<body class="rv-index">' + rocky_card('4320', 'Manchester United - Coventry City', 'PREMIER LEAGUE', 1796488200) + rocky_card('4320', 'Manchester United - Coventry City', 'PREMIER LEAGUE', 1796488200) +
+         rocky_card('5', 'No Time FC - Nobody', 'X', ''))
+WATCH = ('<button class="rocky-source-tab active" data-source-url="/embed/alpha.php?id=4320">Alpha</button><button class="rocky-source-tab" data-source-url="/fetch/rocky.php?hd=233">Delta</button>')
 
 
 class Rocky(unittest.TestCase):
     def setUp(self):
+        self.issuing = True
         self.real = t.mint
-        t.mint = lambda ref, **k: 'https://x.indianservers.st/secure/q/index.m3u8' if ref == '33191' else ''
+        t.mint = lambda ref, **k: 'https://x.indianservers.st/secure/q/index.m3u8' if ref == 'pl/2026-12-05/mun-cov' and self.issuing else ''
 
     def tearDown(self):
         t.mint = self.real
 
     def fetch(self, url, headers=None, timeout=None):
-        import json
-        if url.endswith('/api/events.php?limit=1000'):
-            return url, json.dumps(API)
+        pages = {'https://rockyvideo.st/': FRONT, 'https://rockyvideo.st/watch/4320/x-vs-y/': WATCH,
+                 'https://rockyvideo.st/embed/alpha.php?id=4320': '<iframe\n src="https://streamer.st/embed/pl/2026-12-05/mun-cov" allowfullscreen></iframe>',
+                 'https://rockyvideo.st/fetch/rocky.php?hd=233': '<iframe src="https://relay.example/p.php?stream=x"></iframe>', 'https://relay.example/p.php?stream=x': '<b>nothing here</b>'}
+        if url in pages:
+            return url, pages[url]
         if url == 'https://x.indianservers.st/secure/q/index.m3u8':
             return url, MASTER
         raise OSError(url)
 
     def test_only_timed_games_are_listed(self):
-        self.assertEqual([e['ref'] for e in o.RockyLive().events(self.fetch)], ['33191'])
+        self.assertEqual([(e['title'], e['ref']) for e in o.RockyLive().events(self.fetch)],
+                         [('Manchester United vs Coventry City', 'https://rockyvideo.st/watch/4320/x-vs-y/')])
 
     def test_a_live_game_gets_a_minted_source_the_proxy_can_re_mint(self):
         game = {'id': 'espn:EPL:1', 'league': 'EPL', 'sport': 'Soccer', 'state': 'live', 'away': {'name': 'Coventry City'}, 'home': {'name': 'Manchester United'}, 'start': 1796488500}
@@ -153,7 +161,22 @@ class Rocky(unittest.TestCase):
         self.assertEqual(len(out), 1)
 
     def test_a_refusal_from_the_issuer_means_no_source(self):
-        self.assertEqual(o.RockyLive().streams({'ref': '5'}, self.fetch), [])
+        self.issuing = False
+        self.assertEqual(o.RockyLive().streams({'ref': 'https://rockyvideo.st/watch/4320/x-vs-y/'}, self.fetch), [])
+
+    def test_the_source_is_minted_again_by_the_proxy(self):
+        stream = o.RockyLive().streams({'ref': 'https://rockyvideo.st/watch/4320/x-vs-y/'}, self.fetch)
+        self.assertEqual([x['embed'] for x in stream], [o.TAIFOOD + 'pl/2026-12-05/mun-cov'])
+        self.assertEqual(stream[0]['quality'], '1080p')
+
+
+class Issuer(unittest.TestCase):
+    def test_a_reference_is_read_from_the_present_and_the_old_host_only(self):
+        for host in ('streamer.st', 'taifood-blog.asia'):
+            self.assertEqual(t.ref_of('https://%s/embed/nhl/2026-12-28/a-b' % host), 'nhl/2026-12-28/a-b')
+            self.assertEqual(t.ref_of('https://%s/embed-noads/nhl/2026-12-28/a-b/' % host), 'nhl/2026-12-28/a-b')
+        self.assertEqual(t.ref_of('https://streamer.st.evil.example/embed/x'), '')
+        self.assertEqual(t.ref_of('https://streamer.st/about'), '')
 
 
 REED = [{'title': 'Manchester United vs. Coventry City', 'date': 1796488200000, 'league_name': 'English Premier League', 'category': 'football',

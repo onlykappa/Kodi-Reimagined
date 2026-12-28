@@ -76,8 +76,10 @@ class Base(gate.Kodi):
         return scan
 
     def assertAsked(self, ending):
-        self.assertEqual(len(self.asked), 1, (self.asked, self.lines))
-        self.assertTrue(self.asked[0].endswith(ending), self.asked[0].rsplit('/stream/', 1)[-1])
+        self.assertEqual(len(self.asked), 2, (self.asked, self.lines))      # sooti, then 111477, by the same id
+        self.assertTrue(self.asked[0].startswith(ss.CANDIDATE[0]) and not self.asked[1].startswith(ss.CANDIDATE[0]), self.lines)
+        for url in self.asked:
+            self.assertTrue(url.endswith(ending), url.rsplit('/stream/', 1)[-1])
 
 
 class LookedUp(Base):
@@ -107,7 +109,7 @@ class LookedUp(Base):
         self.scan(dict(FILM))
         self.scan(dict(FILM))
         self.assertEqual(self.lookups, [FILM_LOOKUP])
-        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(len([u for u in self.asked if u.startswith(ss.CANDIDATE[0])]), 2)
 
     def test_the_lookup_uses_none_of_the_request_budget(self):
         self.scan(dict(FILM))
@@ -186,10 +188,17 @@ class NotWhenNotAsked(Base):
         self.assertEqual(ss.scan(dict(FILM), log=self.lines.append, **kw), [])
         self.nothing_sent()
 
-    def test_p2p_on_or_unreadable(self):
-        for text in ('{"on": true}', 'not json'):
-            self.p2p(text)
-            self.direct()
+    def test_p2p_unreadable(self):
+        self.p2p('not json')
+        self.direct()
+
+    def test_p2p_on_asks_111477_only(self):
+        self.p2p('{"on": true}')
+        self.only_111477()
+
+    def only_111477(self):
+        self.assertEqual(ss.scan(dict(FILM), log=self.lines.append), [])
+        self.assertEqual([u.startswith(ss.CANDIDATE[0]) for u in self.asked], [False], self.lines)
 
     def test_debrid_signed_in(self):
         self.assertTrue(debrid_token.save_own('made-up-key', self.data))
@@ -197,23 +206,24 @@ class NotWhenNotAsked(Base):
 
     def test_resting_in_memory_or_saved(self):
         ss.rest_endpoint(ss.CANDIDATE[0], 600)
-        self.direct()
+        self.only_111477()      # only sooti is resting
         ss._rest.clear()
+        self.asked.clear()
         ss.rest_endpoint(ss.CANDIDATE[0], 600, store=ss.state_path())
         ss._rest.clear()
-        self.direct()
+        self.only_111477()
 
     def test_no_request_budget_left_in_memory(self):
         budget = ss.budget_for(ss.CANDIDATE[0])
         while budget.take():
             pass
-        self.direct()
+        self.only_111477()      # its own budget
 
     def test_no_request_budget_left_saved_by_an_earlier_interpreter(self):
         store, budget = ss.state_path(), ss.budget_for(ss.CANDIDATE[0])
         while ss.saved_take(store, ss.CANDIDATE[0], budget):
             pass
-        self.direct()
+        self.only_111477()      # its own budget
 
     def test_cancelled_before(self):
         self.direct(cancel=lambda: True)

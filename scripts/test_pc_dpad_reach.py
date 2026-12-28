@@ -114,8 +114,9 @@ class AddonPageRows(unittest.TestCase):
     def test_down_from_the_actions_reaches_the_first_row_and_the_rest_in_order(self):
         ad = self.ad
         self.assertIn(str(ad.ENABLED), self.targets(ad.CONFIGURE, 'ondown'))
-        self.assertEqual([t for t in self.targets(ad.ENABLED, 'ondown') if t != str(ad.ENABLED)][:2], [str(ad.AUTO), str(ad.UNINSTALL)])
-        self.assertEqual([t for t in self.targets(ad.AUTO, 'ondown') if t != str(ad.AUTO)][:1], [str(ad.UNINSTALL)])
+        self.assertEqual([t for t in self.targets(ad.ENABLED, 'ondown') if t != str(ad.ENABLED)][:3], [str(ad.AUTO), str(ad.REMIND), str(ad.UNINSTALL)])
+        self.assertEqual([t for t in self.targets(ad.AUTO, 'ondown') if t != str(ad.AUTO)][:2], [str(ad.REMIND), str(ad.UNINSTALL)])
+        self.assertEqual([t for t in self.targets(ad.REMIND, 'ondown') if t != str(ad.REMIND)][:1], [str(ad.UNINSTALL)])
 
     def test_up_comes_back_the_same_way(self):
         ad = self.ad
@@ -125,7 +126,7 @@ class AddonPageRows(unittest.TestCase):
 
     def test_every_row_reaches_the_facts_on_the_right_and_back(self):
         ad = self.ad
-        for row in (ad.ENABLED, ad.AUTO, ad.UNINSTALL):
+        for row in (ad.ENABLED, ad.AUTO, ad.REMIND, ad.UNINSTALL):
             self.assertIn(str(ad.DEPS), self.targets(row, 'onright'))      # the facts list: a group lands on its first row
             self.assertIn(str(ad.BACK), reach(str(row), self.edges))
 
@@ -183,6 +184,109 @@ class DpadCompletion(unittest.TestCase):
         dpad_xml, _ = None, None
         first = dpad.fix(self.PAGE)
         self.assertIsNone(dpad.fix(first))
+
+
+
+class AlwaysSeen(unittest.TestCase):
+    """Sir, 2026-12-27: "I want to ensure FULL d pad support this is critical for android tv and apple tv versions"."""
+    PAGE = '<window><controls><control type="group">%s</control></controls></window>'
+    SAME = '<texturefocus colordiffuse="FFFFFFFF">a.png</texturefocus><texturenofocus colordiffuse="FFFFFFFF">a.png</texturenofocus>'
+    SIZE = '<left>40</left><top>20</top><width>700</width><height>80</height>'
+
+    def shown(self, body):
+        import dpad
+        root = ET.fromstring(self.PAGE % body)
+        return dpad.show_focus(root), root
+
+    def test_a_button_that_looks_the_same_gets_the_ring_once(self):
+        for look in (self.SAME, '<texturefocus /><texturenofocus />'):
+            done, root = self.shown('<control type="button" id="7">%s%s</control>' % (self.SIZE, look))
+            self.assertEqual(done, ['7'])
+            ring = [c for c in root.iter('control') if c.get('type') == 'image'][0]
+            self.assertEqual([ring.findtext(t) for t in ('left', 'top', 'width', 'height', 'visible')], ['40', '20', '700', '80', 'Control.HasFocus(7)'])
+            import dpad
+            self.assertEqual(dpad.show_focus(root), [])
+
+    def test_one_with_its_own_look_and_a_page_wide_layer_stay_as_they_are(self):
+        own = '<texturefocus colordiffuse="FF48484A">a.png</texturefocus><texturenofocus colordiffuse="FF2C2C2E">a.png</texturenofocus>'
+        self.assertEqual(self.shown('<control type="button" id="7">%s%s</control>' % (self.SIZE, own))[0], [])
+        self.assertEqual(self.shown('<control type="button" id="7"><left>0</left><top>0</top><width>1920</width><height>1080</height>%s</control>' % self.SAME)[0], [])
+
+    def test_a_button_sized_by_its_list_turns_blue_and_a_list_rings_its_row(self):
+        done, root = self.shown('<control type="grouplist"><control type="button" id="8"><width>auto</width><height>80</height>%s</control></control>' % self.SAME)
+        self.assertEqual((done, root.find('.//texturefocus').get('colordiffuse')), (['8'], 'FF0A84FF'))
+        row = '<%s width="600" height="90"><control type="label" /></%s>'
+        done, root = self.shown('<control type="list" id="9"><left>0</left><width>600</width><height>900</height>%s%s</control>' % (row % (('itemlayout',) * 2), row % (('focusedlayout',) * 2)))
+        self.assertEqual((done, len(root.findall('.//focusedlayout/control')), len(root.findall('.//itemlayout/control'))), (['9'], 2, 1))
+
+    def test_a_button_of_one_state_is_reached_while_it_is_there(self):
+        import dpad
+        page = ('<window><defaultcontrol>1</defaultcontrol><controls><control type="button" id="1"><ondown>3</ondown></control><control type="group"><visible>A</visible>'
+                '<control type="button" id="2"><visible>B</visible><onup>1</onup></control></control><control type="list" id="3"><onup>1</onup></control></controls></window>')
+        root = ET.fromstring(page)
+        self.assertEqual(dpad.ways_back(root), [('1', 'ondown', '2')])
+        one, two = (next(c for c in root.iter('control') if c.get('id') == i) for i in '12')
+        self.assertEqual([(n.text, n.get('condition')) for n in one.findall('ondown')], [('2', '[B] + [A]'), ('3', None)])
+        self.assertEqual([n.text for n in two.findall('ondown')], ['3'])            # it stands between the two now
+        self.assertEqual(dpad.ways_back(root), [])
+
+    def test_two_buttons_side_by_side_in_a_row(self):
+        import dpad
+        row = ('<control type="group"><left>30</left><control type="group"><left>%d</left><control type="button" id="%d"><width>100</width><height>90</height></control></control>'
+               '<control type="group"><left>%d</left><control type="button" id="%d"><width>100</width><height>90</height></control></control></control>')
+        root = ET.fromstring('<window><controls><control type="grouplist" id="5">%s%s</control></controls></window>' % (row % (700, 11, 880, 21), row % (700, 12, 880, 22)))
+        self.assertTrue(dpad.chain(root))
+        ways = {c.get('id'): {n.tag: n.text for n in c if n.tag.startswith('on')} for c in root.iter('control') if c.get('type') == 'button'}
+        self.assertEqual((ways['11']['onright'], ways['21']['onleft'], ways['11']['ondown']), ('21', '11', '12'))
+
+    def test_the_approved_ring(self):
+        """Board pages-02-focus-ring, choice A: white, 4 thick, 2 clear of a round button; inside a menu tab; the Back arrow blue in it."""
+        import focusring
+        import portrait
+        ring = ET.fromstring(focusring.image(0, 0, 84, 84, 42, 9207, True))
+        self.assertEqual([ring.findtext(k) for k in ('left', 'top', 'width', 'height')], ['-6', '-6', '96', '96'])
+        self.assertEqual((ring.find('texture').get('colordiffuse'), ring.findtext('texture')[-15:]), ('FFFFFFFF', 'focusout_48.png'))
+        page = ET.fromstring('<window>%s</window>' % portrait.nav_button(9001, 0, 0, 'chevron-left.png', 'Close'))
+        self.assertEqual((focusring.back(page), focusring.back(page)), (1, 0))
+        self.assertEqual(page.find('control/control').findtext('visible'), 'Control.HasFocus(9001)')
+        self.assertIn('FF0A84FF', ET.tostring(page, encoding='unicode'))
+
+    def test_a_ring_never_stays_without_its_button(self):
+        import dpad
+        import updatespage
+        page = updatespage.page()
+        root = ET.fromstring(page[page.index('<window'):])
+        dpad.no_ring_alone(root)
+        rings = [c for c in root.iter('control') if c.get('type') == 'image' and 'Control.HasFocus(9613)' in [v.text for v in c.findall('visible')]]
+        self.assertEqual(len(rings), 2)
+        for ring in rings:
+            self.assertIn(updatespage.IS('ready'), [v.text for v in ring.findall('visible')])
+        self.assertEqual(dpad.no_ring_alone(root), 0)
+
+    def test_the_player(self):
+        """Every button of the video controls is reached, the round ones show the ring, and moving between them keeps the controls open."""
+        import dpad
+        import player
+        page = player.place()
+        root = ET.fromstring(page[page.index('<window'):])
+        default, ids, edges = dpad.graph(ET.tostring(root, encoding='unicode'), live=True)
+        self.assertEqual([i for i in ids if i not in dpad.reach(default, edges) and i != player.CLOSER], ['7100', '7131'])         # a click beside the controls, and the bar's slider (the mouse's and the finger's; the keys use 7133)
+        text = ET.tostring(root, encoding='unicode')
+        for ident in player.RINGS:
+            self.assertIn('<visible>Control.HasFocus(%s)</visible>' % ident, text)
+        for node in root.iter('control'):
+            if node.get('type') == 'button' and node.get('id') not in ('7100', player.CLOSER, None):
+                self.assertEqual([a.text for a in node.findall('onfocus')], list(player.player_osd.ARM), node.get('id'))
+
+    def test_library_and_search_reach_the_bell_settings_and_power(self):
+        import home
+        nav = ET.fromstring('<g>%s</g>' % home.top_nav('library', 5000))
+        buttons = {c.get('id'): c for c in nav.iter('control') if c.get('type') == 'button'}
+        ids = [str(home.NAV_BASE + n) for n in range(len(home.p.ios_tabs.ALL))]
+        for here, there in zip(ids, ids[1:]):
+            self.assertIn(there, [n.text for n in buttons[here].findall('onright')])
+            self.assertIn(here, [n.text for n in buttons[there].findall('onleft')])
+        self.assertEqual([n.text for n in buttons[ids[-1]].findall('onright')], ['9207'])
 
 
 if __name__ == '__main__':

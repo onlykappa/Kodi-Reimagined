@@ -37,6 +37,14 @@ def load(code):
 
 # Words put into pages while the app runs: (English, box width, font size, bold, lines). A finished row's word stands after a tick (255 of 300).
 RUN_TIME = (
+    # the VPN reminder (board addon-windows-08): the card, its buttons and the row on the add-on's page
+    ('Use a VPN with %s?', 1040, 40, True, 2), ("%s gets its videos from other people's computers (torrents). They can see your home address, and no VPN seems to be on.", 1040, 28, False, 4),
+    ('Turn on your VPN app, then come back', 1040, 40, True, 2), ('Kodi cannot turn your VPN on for you. When it is on, press Check again.', 1040, 28, False, 4),
+    ('Still not seen. Turn it on, then press Check again.', 890, 24, False, 1), ('Turn on my VPN first', 1000, 30, True, 1), ('Stream directly anyway', 1000, 30, True, 1),
+    ("Don't ask again for %s", 1040, 30, True, 1), ('Check again', 490, 30, True, 1), ('Ask before %s plays without a VPN.', 624, 24, False, 1), ('%s plays without asking.', 624, 24, False, 1),
+    # the update card, 1120 wide: titles at wd_v12_title (40), the line under them at wd_v12_body (33)
+    ('Downloading %s', 1120, 40, True, 1), ('Restarting to update', 1120, 40, True, 1), ('Update did not finish', 1120, 40, True, 1),
+    ('Kodi closes and opens again in a minute or two', 1120, 33, False, 1), ('Kodi closes, updates and opens again by itself', 1120, 33, False, 1),
     ('Welcome to Kodi Reimagined', 1200, 64, True, 1), ('Films, shows and live sports in one place. Sign in to the services you use and you are ready in about two minutes.', 900, 26, False, 3),
     ('Get started', 460, 26, True, 1), ('I already have a backup \u00b7 Restore', 600, 26, False, 1), ('Language: %s', 480, 26, False, 1),
     ('Add key', 260, 26, True, 1), ('Sign in', 260, 26, True, 1), ('In use \u2713', 260, 26, True, 1), ('Signed in \u2713', 260, 26, True, 1), ('Choose \u203a', 300, 26, True, 1),

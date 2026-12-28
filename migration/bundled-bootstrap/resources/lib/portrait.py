@@ -134,6 +134,7 @@ CONTINUE_STAMP='&stamp=$INFO[Window(Home).Property(KodiIOS.ContinueStamp)]'
 # switching between them only changes Window(Home).Property(Portrait.Tab); Custom_1101/1102 forward to it.
 _spec=_iu.spec_from_file_location('ios_tabs',os.path.join(os.path.dirname(os.path.abspath(__file__)),'ios_tabs.py'))
 ios_tabs=_iu.module_from_spec(_spec);_spec.loader.exec_module(ios_tabs)
+SPORTS_TAB=False      # set by the Windows build: its menu has a Sports tab, so Settings > Tabs gets the switch
 TAB_PROPERTY,HUB_TABS,HUB_OFFSET=ios_tabs.TAB_PROPERTY,ios_tabs.HUB_TABS,ios_tabs.HUB_OFFSET
 tab_actions=ios_tabs.tab_actions
 def tab_visible(key):

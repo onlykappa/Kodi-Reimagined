@@ -19,6 +19,7 @@ import independent_search
 import provider_fallback
 import source_contract
 import torrent_gate
+import source_provenance
 
 MAX_ROWS = 40
 EARLY_CANDIDATES = 5      # once this many verified candidates are in, ...
@@ -152,7 +153,7 @@ class Knaben:
                 raise ValueError('layout changed')
             found = _hash(item.get('hash'))
             if found and item.get('title'):
-                rows.append({'name': str(item['title']), 'torrent_hash': found, 'seeders': int(_num(item.get('seeders'))), 'size': _num(item.get('bytes'))})
+                rows.append({'name': str(item['title']), 'torrent_hash': found, 'seeders': int(_num(item.get('seeders'))), 'size': _num(item.get('bytes')), 'origin_sites': source_provenance.reported(item)})
         return rows
 
 
@@ -186,39 +187,52 @@ class _Html:
     def applies(self, request):
         return True
 
+    def rules(self):
+        """The values that break when a site changes; a signed rules file may give others (reader_rules.py)."""
+        import reader_rules
+        return reader_rules.rules_for('p2p:' + self.name, self.RULES)
+
     def check(self, text):
-        if not isinstance(text, str) or self.marker not in text:
+        mark = self.rules()['mark'] if getattr(self, 'RULES', None) else self.marker      # not every family takes part in reader_rules.py
+        if not isinstance(text, str) or mark not in text:
             raise ValueError('layout changed')
 
-    def _rows(self, text, pattern, link_group_hash=1, link_group_name=2):
-        rows = []
-        for row in re.findall(r'<tr[^>]*>(.*?)</tr>', text, re.S):
-            link = re.search(pattern, row, re.S)
+    def _url(self, words, host=None):
+        return (host or self.host) + self.rules()['path'].replace('{q}', words)
+
+    def _rows(self, text, link_group_hash=1, link_group_name=2):
+        rows, rules = [], self.rules()
+        for row in re.findall(rules['row'], text, re.S):
+            link = re.search(rules['link'], row, re.S)
             if not link:
                 continue
             found = _hash(link.group(link_group_hash))
             if found:
                 rows.append({'name': _text(link.group(link_group_name)), 'torrent_hash': found,
-                             'seeders': _count(re.search(r'class="(?:tdseed|green center)">\s*([\d,]+)\s*<', row)),
-                             'size': _size((re.search(r'class="(?:tdnormal|nobr center)">\s*([\d.,]+\s*[KMGT]B)', row) or [None, ''])[1])})
+                             'seeders': _count(re.search(rules['seeds'], row)),
+                             'size': _size((re.search(rules['size'], row) or [None, ''])[1])})
         return rows[:MAX_ROWS]
 
 
 # ---- Bitsearch (captured 2026-11-26): cards with the info hash in the torrent download link ----
 class Bitsearch(_Html):
-    name, host, marker = 'bitsearch', 'https://bitsearch.eu', 'torrent-result-card'
+    name, host = 'bitsearch', 'https://bitsearch.eu'
+    RULES = {'path': '/search?limit=100&q={q}', 'mark': 'torrent-result-card',
+             'title': r'<h3[^>]*>.*?<a [^>]*>(.*?)</a>', 'link': r'/download/torrent/([0-9A-Fa-f]{40})', 'magnet': r'btih(?:&#x3D;|=|:)([0-9A-Fa-f]{40})',
+             'seeds': r'<span class="font-medium">\s*(?:<span[^>]*data-swarm-field="seeders"[^>]*>)?\s*([\d,]+)\s*(?:</span>\s*)+<span>seeders',
+             'size': r'fa-download"></i>\s*<span>([^<]+)</span>'}
 
     def plan(self, request):
-        return ['%s/search?limit=100&q=%s' % (self.host, urllib.parse.quote_plus(_words(request)))]
+        return [self._url(urllib.parse.quote_plus(_words(request)))]
 
     def parse(self, text, request):
         self.check(text)
-        rows = []
-        for card in text.split('torrent-result-card')[1:MAX_ROWS + 1]:
-            title = re.search(r'<h3[^>]*>.*?<a [^>]*>(.*?)</a>', card, re.S)
-            link = re.search(r'/download/torrent/([0-9A-Fa-f]{40})', card) or re.search(r'btih(?:&#x3D;|=|:)([0-9A-Fa-f]{40})', card)
-            seeds = re.search(r'<span class="font-medium">\s*([\d,]+)\s*</span>\s*<span>seeders', card)
-            size = re.search(r'fa-download"></i>\s*<span>([^<]+)</span>', card)
+        rows, rules = [], self.rules()
+        for card in text.split(rules['mark'])[1:MAX_ROWS + 1]:
+            title = re.search(rules['title'], card, re.S)
+            link = re.search(rules['link'], card) or re.search(rules['magnet'], card)
+            seeds = re.search(rules['seeds'], card)
+            size = re.search(rules['size'], card)
             if title and link and _hash(link.group(1)):
                 rows.append({'name': _text(title.group(1)), 'torrent_hash': _hash(link.group(1)), 'seeders': _count(seeds), 'size': _size(size.group(1)) if size else 0.0})
         return rows
@@ -226,46 +240,78 @@ class Bitsearch(_Html):
 
 # ---- TorrentDownload (captured 2026-11-26): rows whose link is /<40-hex hash>/<release-name> ----
 class TorrentDownload(_Html):
-    name, host, marker = 'torrentdownload', 'https://www.torrentdownload.info', 'tt-name'
+    name, host = 'torrentdownload', 'https://www.torrentdownload.info'
+    RULES = {'path': '/search?q={q}', 'mark': 'tt-name', 'row': r'<tr[^>]*>(.*?)</tr>', 'link': r'<a href="/([0-9A-Fa-f]{40})/[^"]*">(.*?)</a>',
+             'seeds': r'class="(?:tdseed|green center)">\s*([\d,]+)\s*<', 'size': r'class="(?:tdnormal|nobr center)">\s*([\d.,]+\s*[KMGT]B)'}
 
     def plan(self, request):
-        return ['%s/search?q=%s' % (self.host, urllib.parse.quote_plus(_words(request)))]
+        return [self._url(urllib.parse.quote_plus(_words(request)))]
 
     def parse(self, text, request):
         self.check(text)
-        return self._rows(text, r'<a href="/([0-9A-Fa-f]{40})/[^"]*">(.*?)</a>')
+        return self._rows(text)
+
+    def parse_recent(self, text):
+        """Official /feed_latest: recent releases, not a full-history search API."""
+        if not isinstance(text, str) or '<!DOCTYPE' in text.upper() or '<!ENTITY' in text.upper():
+            raise ValueError('Unexpected feed')
+        # Captured 2026-12-28: the server appends a script AFTER </rss>.
+        # Read only the already returned RSS document; never execute the script.
+        end = text.find('</rss>')
+        if end < 0:
+            raise ValueError('Unexpected feed')
+        root = ET.fromstring(text[:end + 6])
+        if root.tag != 'rss':
+            raise ValueError('Unexpected feed')
+        rows = []
+        for item in list(root.iter('item'))[:200]:
+            name, link = item.findtext('title') or '', item.findtext('link') or ''
+            digest = re.search(r'(?:^|/)([0-9a-fA-F]{40})(?:/|$)', urllib.parse.urlsplit(link).path)
+            body = item.findtext('description') or ''
+            if digest and name.strip():
+                seeds = re.search(r'\bSeeds:\s*([\d,]+)', body, re.I)
+                rows.append({'name': name, 'torrent_hash': digest.group(1).lower(), 'size': _size(body),
+                             'seeders': _count(seeds), 'seeders_known': seeds is not None,
+                             'origin_sites': ['TorrentDownload'], 'catalog_scope': 'recent-feed'})
+        return rows
 
 
 # ---- LimeTorrents (captured 2026-11-26; the .lol host redirects to another domain): hash in the itorrents link ----
 class Lime(_Html):
-    name, host, marker = 'limetorrents', 'https://www.limetorrents.lol', 'tt-name'
+    name, host = 'limetorrents', 'https://www.limetorrents.lol'
+    RULES = dict(TorrentDownload.RULES, path='/search/all/{q}/', link=r'/torrent/([0-9A-Fa-f]{40})\.torrent[^>]*>\s*</a>\s*<a href="[^"]*">(.*?)</a>')
 
     def plan(self, request):
-        return ['%s/search/all/%s/' % (self.host, urllib.parse.quote(re.sub(r'\s+', '-', _words(request))))]
+        return [self._url(urllib.parse.quote(re.sub(r'\s+', '-', _words(request))))]
 
     def parse(self, text, request):
         self.check(text)
-        return self._rows(text, r'/torrent/([0-9A-Fa-f]{40})\.torrent[^>]*>\s*</a>\s*<a href="[^"]*">(.*?)</a>')
+        return self._rows(text)
 
 
 # ---- Kick4ss (captured 2026-11-26): the hash is inside the URL-encoded magnet of each row ----
 class Kick(_Html):
     """Kickass Torrents. The same pages answer on several domains and the phone's connection is refused by some of them (HTTP 403 on kick4ss.com in the build 1057 log while the
     cloud container got 200), so the first domain that answers wins and is tried first next time (ISSUE-646). Checked 2026-12-06: each lists 60 rows with the hash in the link."""
-    name, host, marker = 'kick4ss', 'https://kick4ss.com', 'cellMainLink'
-    mirrors = ('https://kick4ss.com', 'https://kickasstorrents.id', 'https://kickasstorrents.bz', 'https://kkat.net', 'https://thekat.cc', 'https://kickasst.net')
+    name, host = 'kick4ss', 'https://kickasstorrents.id'
+    RULES = dict(TorrentDownload.RULES, path='/usearch/{q}/', mark='cellMainLink', link=r'btih(?:%3A|:)([0-9A-Fa-f]{40}).*?class="cellMainLink">(.*?)</a>')
+    # .com is a registrar-expired page (captured 2026-12-28). Both .id and
+    # kkat.net returned real rows. Keep the old address as historical metadata.
+    retired_mirrors = ('https://kick4ss.com',)
+    mirrors = ('https://kickasstorrents.id', 'https://kkat.net', 'https://kickasstorrents.bz', 'https://thekat.cc', 'https://kickasst.net', 'https://kick4ss.com')
     good = None
 
     def plan(self, request, host=None):
-        return ['%s/usearch/%s/' % (host or self.host, urllib.parse.quote(_words(request)))]
+        return [self._url(urllib.parse.quote(_words(request)), host)]
 
     def parse(self, text, request):
         self.check(text)
-        return self._rows(text, r'btih(?:%3A|:)([0-9A-Fa-f]{40}).*?class="cellMainLink">(.*?)</a>')
+        return self._rows(text)
 
     def order(self):
         """The domains, the one that worked last first."""
-        return ((self.good,) if self.good else ()) + tuple(h for h in self.mirrors if h != self.good)
+        return ((self.good,) if self.good and self.good not in self.retired_mirrors else ()) + tuple(
+            h for h in self.mirrors if h != self.good and h not in self.retired_mirrors)
 
 
 # ---- Nyaa RSS (captured 2026-11-26): anime releases; the info hash is in the feed ----
@@ -276,8 +322,15 @@ class Nyaa:
     def applies(self, request):
         return request.get('media_type') == 'episode'
 
+    extra_optional = True      # the second query may fail without losing what the first one found
+
     def plan(self, request):
-        return ['%s/?page=rss&q=%s' % (self.host, urllib.parse.quote_plus(_words(request)))]
+        words = [_words(request)]
+        exp = provider_fallback.expected(request)
+        if exp.get('numbering'):   # releases number this episode differently (anime_match.py): ask by their numbering too
+            import anime_match
+            words += [w for w in [anime_match.search_words(exp)] if w]
+        return ['%s/?page=rss&q=%s' % (self.host, urllib.parse.quote_plus(w)) for w in words]
 
     def parse(self, text, request):
         if not isinstance(text, str) or '<rss' not in text[:500]:
@@ -326,7 +379,7 @@ class Torrentio:
             tail = ' '.join(lines[1:])
             seeds = re.search(r'\U0001F464\s*([\d,]+)', tail)
             size = re.search(r'\U0001F4BE\s*([\d.,]+\s*[KMGT]B)', tail)
-            rows.append({'name': name, 'torrent_hash': found, 'seeders': _count(seeds), 'size': _size(size.group(1)) if size else 0.0})
+            rows.append({'name': name, 'torrent_hash': found, 'seeders': _count(seeds), 'size': _size(size.group(1)) if size else 0.0, 'origin_sites': source_provenance.reported(item)})
         return rows[:MAX_ROWS]
 
 
@@ -380,7 +433,7 @@ class _Stremio(Torrentio):
                 continue
             seeds = re.search(r'(?:\U0001F464|\U0001F465)\s*([\d,]+)', body) or re.search(r'([\d,]+)\s*seeders', body)
             size = re.search(r'\U0001F4BE\s*([\d.,]+\s*[KMGT]i?B)', body)
-            rows.append({'name': name, 'torrent_hash': found, 'seeders': _count(seeds) or self.assumed_seeders, 'size': _size(size.group(1)) if size else _num(hint.get('videoSize'))})
+            rows.append({'name': name, 'torrent_hash': found, 'seeders': _count(seeds) or self.assumed_seeders, 'size': _size(size.group(1)) if size else _num(hint.get('videoSize')), 'origin_sites': source_provenance.reported(item)})
         return rows[:MAX_ROWS]
 
 
@@ -455,7 +508,8 @@ class Comet(_Stremio):
 
 # ---- StremThru's torrent index: one lookup by IMDb id (with season and episode), JSON with hash, name, size and seeders ----
 class Torz:
-    name, host = 'torz', 'https://stremthru.stremio.ru'
+    # moved: stremthru.stremio.ru answers 301 to this address (2026-12-28). The request carries the film's public id only, no account, key or token.
+    name, host = 'torz', 'https://stremthrufortheweebs.midnightignite.me'
 
     def applies(self, request):
         return bool(re.fullmatch(r'tt\d{5,9}', str(request.get('imdb') or '')))
@@ -594,10 +648,21 @@ class Leet:
         return True
 
 
-SIMPLE = (Apibay(), Yts(), Eztv(), Knaben(), Bitsearch(), TorrentDownload(), Lime(), Kick(), Nyaa(), Torrentio(), TorrentsCsv(), TorrentsDb(), Meteor(), Zilean(), Rutor(), Comet(), Torz(), BitMagnet(), Torlock(), TorrentGalaxy(), Torrentz2())
+from provider_candidate_uindex import UIndex
+
+SIMPLE = (UIndex(), Apibay(), Yts(), Eztv(), Knaben(), Bitsearch(), TorrentDownload(), Lime(), Kick(), Nyaa(), Torrentio(), TorrentsCsv(), TorrentsDb(), Meteor(), Zilean(), Rutor(), Comet(), Torz(), BitMagnet(), Torlock(), TorrentGalaxy(), Torrentz2())
+from provider_native import adapters as native_adapters
+SIMPLE += native_adapters()
 SITES = tuple(a.name for a in SIMPLE) + (Leet.name,)
+MAX_WORKERS = max(MAX_WORKERS, len(SITES))
+
+
+def source_hosts():
+    """{host name: source} for the sites our search asks. Names only: whoever reads this asks nothing with it (provider_network)."""
+    return {urllib.parse.urlsplit(origin).hostname: a.name for a in SIMPLE for origin in (getattr(a, 'mirrors', None) or (a.host,))}
 # family -> (media, transport, needs, notes): the coverage matrix kept in docs/SOURCE-COVERAGE.md
 COVERAGE = {
+    'uindex': ('movie+episode', 'public HTML lists', 'none', 'homepage and weekly/yearly/all-time top lists'),
     'apibay': ('movie+episode', 'public JSON API', 'none', 'remote index'),
     'yts': ('movie', 'public JSON API', 'none', 'remote index'),
     'eztv': ('episode (IMDb id)', 'public JSON API', 'none', 'remote index'),
@@ -623,6 +688,14 @@ COVERAGE = {
 }
 
 
+from provider_upstreams import PACK as PACK14
+for _key, _spec in PACK14.items():
+    if _key != 'dmm':
+        COVERAGE[_key] = ('episode' if _spec[2] in ('anime', 'episode') else 'movie+episode',
+                         'first-party discovery', 'configuration' if _key == 'mediafusion' else 'none',
+                         'default off pending owner testing; unknown peers require cache proof')
+
+
 def _trail(adapter, host, error, text=''):
     """One log line per domain that did not work (build 1062: Kick4ss said `unsupported` and the log could not tell which domain or what page came back). The domain and the answer's kind, and for a page
     that was not the expected one its <title> (a site's own words; never a URL, a query or an account)."""
@@ -636,17 +709,38 @@ def _trail(adapter, host, error, text=''):
         pass
 
 
-def _one(adapter, request, fetch, deadline, clock):
+def _one(adapter, request, fetch, deadline, clock, cancel=None):
     """Rows for one adapter behind the torrent gate (torrent_gate.py), or raises. Gate closed: nothing is asked and the outcome is `offline`."""
     with torrent_gate.search(fetch) as gate:
         if not gate.ok():
             raise source_contract.Outcome(source_contract.OFFLINE)
-        return _ask_one(adapter, request, gate.guard(fetch), deadline, clock)
+        def guarded(url, seconds):
+            if cancel and cancel():
+                raise source_contract.Outcome(source_contract.CANCELED)
+            return gate.guard(fetch)(url, seconds)
+        guarded.gate_session = gate
+        return _ask_one(adapter, request, guarded, deadline, clock, cancel)
 
 
-def _ask_one(adapter, request, fetch, deadline, clock):
+def _ask_one(adapter, request, fetch, deadline, clock, cancel=None):
     """Rows for one adapter, or raises. Each adapter makes its own requests and nothing else. An adapter with `mirrors` (the same site on several domains) tries them in order until one
     answers; when none does, the last error is the answer (a refusal stays a refusal)."""
+    if cancel and cancel():
+        raise source_contract.Outcome(source_contract.CANCELED)
+    if getattr(adapter, 'pack14', False):
+        return adapter.run(request, fetch, deadline, clock, cancel)
+    import provider_addresses
+    import own_providers
+    session = getattr(fetch, 'gate_session', None)
+    fetch = provider_addresses.routed_fetch(adapter.name, fetch, own_providers.profile_dir())
+    if getattr(adapter, 'public_lists', False):
+        import provider_check
+        proof = {'requests': 0}
+        budget = provider_check.Budget(fetch, clock, cancel or (lambda: False), proof, site=adapter.name)
+        if session is not None:
+            budget.permission = session.ok
+        budget.deadline = min(budget.deadline, deadline)
+        return adapter.collect(budget.get, request)
     if getattr(adapter, 'mirrors', None):
         failure = None
         for host in adapter.order():
@@ -665,9 +759,14 @@ def _ask_one(adapter, request, fetch, deadline, clock):
                 _trail(adapter, host, error, text)
         raise failure
     rows = []
-    for url in adapter.plan(request)[:2]:
-        text = fetch(url, max(.5, min(independent_search.FETCH_SECONDS, deadline - clock())))
-        rows.extend(adapter.parse(text, request))
+    for number, url in enumerate(adapter.plan(request)[:2]):
+        try:
+            text = fetch(url, max(.5, min(independent_search.FETCH_SECONDS, deadline - clock())))
+            rows.extend(adapter.parse(text, request))
+        except Exception:
+            if number and getattr(adapter, 'extra_optional', False):
+                break
+            raise
     return rows
 
 
@@ -694,6 +793,13 @@ def absorb(job, adapter, request, report, found, waits):
         item['magnet'] = 'magnet:?xt=urn:btih:' + item['torrent_hash']
         item['site'] = adapter.name
         found.append(source_contract.stamp(item))
+    try:
+        import provider_upstreams
+        import own_providers
+        provider_upstreams.Registry(own_providers.profile_dir()).observe(adapter.name,
+            [name for item in kept for name in item.get('origin_sites', [])])
+    except (OSError, ValueError, TypeError):
+        pass
 
 
 def good_enough(found):
@@ -705,12 +811,55 @@ def search_all(request, fetch=independent_search.default_fetch, cancel=None, tim
                clock=time.monotonic, disabled=(), health=None, on_early=None):
     """-> (outcome, candidates, {site: outcome}). `disabled` skips a site entirely (used by tests and a future setting). `on_early(found)` is called once, with the
     candidates in hand, when EARLY_CANDIDATES are in and the grace starts (own_pipeline checks them in the debrid cache while the slower sites finish)."""
+    if cancel and cancel():
+        return source_contract.CANCELED, [], {}
     if not provider_fallback.eligible(request):
         return source_contract.UNSUPPORTED, [], {}
     with torrent_gate.search(fetch) as gate:      # P2P on and a confirmed VPN, unless a debrid service is in use
         if not gate.ok():
             return source_contract.OFFLINE, [], {}
-        return _search_all(request, gate, gate.guard(fetch), cancel, timeout, clock, disabled, health, on_early)
+        result = _search_all(request, gate, gate.guard(fetch), cancel, timeout, clock, disabled, health, on_early)
+        kept = []
+        if not result[1] and result[0] != source_contract.CANCELED and gate.ok() and not (cancel and cancel()):
+            kept = _backups(request, disabled)      # only now, when the search found nothing (backup_links.py)
+    _remember(result[1])
+    _keep(request, result[1])
+    if kept:
+        return source_contract.OK, kept, result[2]
+    return result
+
+
+def _backups(request, disabled=()):
+    try:
+        import backup_links
+        import source_contract
+        off = set(disabled)
+        try:      # switched off on Settings > Providers: its links are not offered either
+            import stream_providers
+            off |= set(stream_providers.off_keys())
+        except Exception:
+            pass
+        return [source_contract.stamp(c) for c in backup_links.candidates(request, off=off)]
+    except Exception:
+        return []
+
+
+def _keep(request, found):
+    try:
+        import backup_links
+        backup_links.note(request, found)
+    except Exception:
+        pass
+
+
+def _remember(found):
+    """After the results are in: the history behind "sources known" (link_history.py). Nothing here can change or hold up the search."""
+    try:
+        import link_history
+        import own_providers
+        link_history.note(link_history.folder_of(own_providers.profile_dir()), found)
+    except Exception:
+        pass
 
 
 def _search_all(request, gate, fetch, cancel, timeout, clock, disabled, health, on_early):
@@ -726,11 +875,13 @@ def _search_all(request, gate, fetch, cancel, timeout, clock, disabled, health, 
     report, found, waits = {}, [], {}
     pool = ThreadPoolExecutor(max_workers=MAX_WORKERS)
     try:
-        jobs = {pool.submit(_one, a, request, fetch, deadline, clock): a for a in adapters}
+        jobs = {pool.submit(_one, a, request, fetch, deadline, clock, cancel): a for a in adapters}
         if '1337x' not in disabled:
             jobs[pool.submit(lambda: independent_search.search(request, fetch=fetch, cancel=cancel, timeout=max(.5, deadline - clock())))] = Leet()
         waiting, first_at, began = set(jobs), None, clock()
         while waiting:
+            if cancel and cancel():
+                break
             left = deadline - clock()
             if left <= 0 or not gate.ok():
                 break
@@ -763,13 +914,24 @@ def _search_all(request, gate, fetch, cancel, timeout, clock, disabled, health, 
     if health is not None:
         for site, outcome in report.items():
             health.record(site, outcome, waits.get(site, 0))
-    best = {}
+    best, gave = {}, {}
     for item in found:
         key = str(item.get('torrent_hash') or '').lower()
+        gave.setdefault(key, set()).add(item.get('site') or '1337x')
         if key not in best or (item.get('seeders') or 0) > (best[key].get('seeders') or 0):
             best[key] = item
     merged = sorted(best.values(), key=lambda i: -(i.get('seeders') or 0))
+    for item in merged:      # every site that gave this link, for the history (one row is offered)
+        item['sites'] = sorted(gave[str(item.get('torrent_hash') or '').lower()])
     if merged:
+        try:
+            import provider_recovery
+            failed = [key for key, result in report.items() if result in source_contract.OUTCOMES and result not in (source_contract.OK, source_contract.EMPTY, source_contract.CANCELED)]
+            winner = merged[0].get('site') or '1337x'
+            if failed:
+                provider_recovery.default().event(winner, 'alternative', previous=failed[0])
+        except Exception:
+            pass
         return source_contract.OK, merged, report
     outcomes = set(report.values())
     if source_contract.EMPTY in outcomes or not outcomes:

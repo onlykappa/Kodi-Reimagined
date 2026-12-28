@@ -75,10 +75,10 @@ class Page(unittest.TestCase):
         for ident in install_card.layout(cards.working(2, ['b', 'a']))[1]:
             self.assertIn('id="%d"' % ident, text)
 
-    def test_three_buttons_with_their_own_ids(self):
+    def test_every_button_has_its_own_id(self):
         root = ET.fromstring(installcard.page().split('\n', 1)[1])
         ids = sorted(int(c.get('id')) for c in root.iter('control') if c.get('type') == 'button')
-        self.assertEqual(ids, [install_card.LEFT, install_card.RIGHT, install_card.ONE])
+        self.assertEqual(ids, [install_card.LEFT, install_card.RIGHT, install_card.ONE, install_card.TOP, install_card.LOW, install_card.LINK])
 
 
 if __name__ == '__main__':

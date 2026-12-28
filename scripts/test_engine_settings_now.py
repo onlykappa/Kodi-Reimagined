@@ -111,5 +111,80 @@ class Shut(unittest.TestCase):
                 self.assertIs(engine_ready.locked({}, limit=0), answer)
 
 
+@unittest.skipUnless(os.environ.get('PROVIDER_FIXTURES'), 'needs the published Elementum')
+class Published(unittest.TestCase):
+    """The published Elementum with our lines in it, run with a stand-in Kodi. Its engine is not started."""
+    def setUp(self):
+        import zipfile
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        with zipfile.ZipFile(Path(os.environ['PROVIDER_FIXTURES']) / 'plugin.video.elementum.zip') as z:
+            for name in z.namelist():
+                if name.endswith(('.py', '.po', 'settings.xml')) and '..' not in name:
+                    z.extract(name, self.root)
+        windows_payload.patch_file_pick(self.root)
+        self.assertEqual(len(windows_payload.patch_engine_hold(self.root)), 7)
+        self.site = self.root / 'plugin.video.elementum/resources/site-packages/elementum'
+
+    def module(self, name, **known):
+        """One of its files on its own: every import it makes is a stand-in unless given."""
+        fakes = {'elementum.' + n: mock.MagicMock() for n in ('addon', 'logger', 'osarch', 'util', 'config', 'daemon', 'provider', 'rpc', 'settings_file')}
+        fakes.update({'elementum': mock.MagicMock(), 'kodi_six': mock.MagicMock(), 'six': mock.MagicMock(), 'six.moves': mock.MagicMock()})
+        fakes.update(known)
+        space = {'__name__': 'elementum.' + name, '__file__': str(self.site / (name + '.py'))}
+        patcher = mock.patch.dict(sys.modules, fakes)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        exec(compile((self.site / (name + '.py')).read_text(encoding='utf-8'), name, 'exec'), space)
+        return space
+
+    def test_the_engine_is_never_started_from_a_settings_file(self):
+        space = self.module('settings_file')
+        self.assertIsNone(space['write_settings_file']())
+        text = (self.site / 'daemon.py').read_text(encoding='utf-8')
+        self.assertIn('if config_file and force_library', text)      # without a file: neither -configPath nor its environment name
+        self.assertIn('if config_file and library_supports_config_path', text)
+        for path in self.site.glob('*.py'):
+            if path.name != 'settings_file.py':
+                self.assertNotIn('_write_settings_file', path.read_text(encoding='utf-8'))
+
+    def test_a_changed_setting_goes_through_our_part(self):
+        class Kodi:
+            Monitor = object
+            log = staticmethod(lambda *a: None)
+        settings, hold = {'disable_dht': 'false'}, mock.MagicMock()
+        six = mock.MagicMock(xbmc=Kodi)
+        space = self.module('monitor', kodi_six=six, xbmc=Kodi, engine_hold=hold)
+        reads, calls = [], []
+        monitor = object.__new__(space['ElementumMonitor'])
+        monitor.read_settings = lambda: reads.append(1) or dict(settings)
+        monitor.current_settings = dict(settings)
+        space['call_elementum'] = lambda url, timeout=None: calls.append(url)
+        hold.off.return_value, hold.settings_changed.return_value = False, True
+        settings['disable_dht'] = 'true'
+        monitor.onSettingsChanged()
+        self.assertEqual((calls, monitor.current_settings), ([], {'disable_dht': 'true'}))      # ours saw to it
+        hold.off.return_value = True
+        monitor.onSettingsChanged()
+        self.assertEqual(hold.settings_changed.call_count, 1)
+        hold.off.return_value, hold.settings_changed.return_value = False, False      # ours could not: Elementum's own way
+        settings['disable_dht'] = 'false'
+        monitor.onSettingsChanged()
+        self.assertEqual(len(calls), 2)
+        monitor.batch = True
+        hold.settings_changed.reset_mock()
+        monitor.onSettingsChanged()
+        hold.settings_changed.assert_not_called()
+
+    def test_its_own_words_are_all_known(self):
+        sys.path.insert(0, str(ROOT / 'migration/windows'))
+        import file_pick
+        self.addCleanup(setattr, file_pick, '_texts', None)
+        words = file_pick.texts(self.root / 'plugin.video.elementum/resources/language')
+        self.assertGreater(min(len(rows) for rows in words.values()), 14)
+        self.assertTrue(all('%s' in row for number, rows in words.items() if number != file_pick.PAUSED for row in rows))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -16,6 +16,9 @@ sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import portrait as p
 import status_ui as u
 import library_page as lp
+sys.path.insert(0, str(HERE))
+import onepage
+import scrollbars
 
 W, H = 1920, 1080
 PX, PW = 410, 1100                 # the panel
@@ -24,6 +27,7 @@ PAD = 40
 INNER = PW - 2 * PAD               # 1020
 X0 = PX + PAD
 FACT_H = 72
+LIST, BAR = 9320, 9321             # the sheet's column and its drag bar
 
 
 def tile(x, w, label, value):
@@ -67,7 +71,7 @@ def column():
     need = p.image(X0, 0, INNER, 200, p.MEDIA + 'row_only.png', u.SURF2, border=43) + u.glyph(p, X0 + 28, 30, 44, 'triangle-exclamation.png', 'FFFF9F0A')
     need += u.text(p, X0 + 100, 22, INNER - 460, 44, P('need.title'), 'wd_button', p.WHITE)
     need += p.textbox(X0 + 100, 70, INNER - 460, 110, P('need.text'), 'wd_caption', p.GREY)
-    need += p.pill_button(9004, X0 + INNER - 330, 52, 300, 96, P('need.button'), [('', 'noop')], 'primary', extra=u.NOS)
+    need += p.pill_button(9004, X0 + INNER - 330, 52, 300, 96, P('need.button'), [('', 'noop')], 'primary', extra=u.NOS + '<ondown>9201</ondown>')
     out += item(224, need, u.has('need.title'))
     return out
 
@@ -85,25 +89,32 @@ def xml():
     body = u.tap(p, 9099, 0, 0, W, H).replace('<texturefocus colordiffuse="14FFFFFF">', '<texturefocus colordiffuse="00FFFFFF">', 1)
     body += p.image(0, 0, W, H, p.MEDIA + 'white.png', 'F20B0B0C')
     body += p.image(PX, PY, PW, PH, p.MEDIA + 'r27.png', p.SURFACE, border=27)
-    body += p.image(X0, top + PAD, 150, 225, p.MEDIA + 'white.png', u.SURF2, diffuse=p.MEDIA + 'poster27.png')
-    body += u.glyph(p, X0 + 75, top + PAD + 112, 56, 'film.png', p.GREY, '<visible>%s</visible>' % u.neg(u.has('poster')))   # no poster found: a film glyph on the dark card, not a blank one
-    body += p.image(X0, top + PAD, 150, 225, P('poster'), p.WHITE, '', '>scale', p.MEDIA + 'poster27.png', background=True)
+    head = p.image(X0, top + PAD, 150, 225, p.MEDIA + 'white.png', u.SURF2, diffuse=p.MEDIA + 'poster27.png')
+    head += u.glyph(p, X0 + 75, top + PAD + 112, 56, 'film.png', p.GREY, '<visible>%s</visible>' % u.neg(u.has('poster')))   # no poster found: a film glyph on the dark card, not a blank one
+    head += p.image(X0, top + PAD, 150, 225, P('poster'), p.WHITE, '', '>scale', p.MEDIA + 'poster27.png', background=True)
     tx = X0 + 150 + 30
-    body += p.textbox(tx, top + PAD, PX + PW - PAD - 130 - tx, 120, P('title'), 'wd_page', p.WHITE)
-    body += u.text(p, tx, top + PAD + 130, PX + PW - PAD - tx, 44, P('quality'), 'wd_body', p.GREY)
-    body += p.close_button(9200, PX + PW - PAD - 100, top + PAD - 6)
+    head += p.textbox(tx, top + PAD, PX + PW - PAD - 130 - tx, 120, P('title'), 'wd_page', p.WHITE)
+    head += u.text(p, tx, top + PAD + 130, PX + PW - PAD - tx, 44, P('quality'), 'wd_body', p.GREY)
     cw = (INNER - 2 * 20) // 3
     sy = top + PAD + 255
     for i in range(3):
         key = 'step%d.' % i
         x = X0 + i * (cw + 20)
-        body += u.id_bar(p, lp.STEP_BARS + i, x, sy, cw, 8, P(key + 'tint'), texture='pill11.png', border=4)
-        body += p.label(x, sy + 16, cw, 70, P(key + 'label'), 'wd_caption', p.GREY, 'left',
+        head += u.id_bar(p, lp.STEP_BARS + i, x, sy, cw, 8, P(key + 'tint'), texture='pill11.png', border=4)
+        head += p.label(x, sy + 16, cw, 70, P(key + 'label'), 'wd_caption', p.GREY, 'left',
                         '<wrapmultiline>true</wrapmultiline><aligny>top</aligny><scroll>false</scroll>')
     cy = sy + 110
     by = top + PH - PAD - 96
-    body += ('<control type="grouplist"><left>0</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
-             '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords>%s</control>') % (cy, W, by - cy - 20, column())
+    # One page inside the sheet (Sir, 2026-12-26): the poster, the title and the steps move with the rest; the close button and the actions stay.
+    # The unseen stop (onepage) comes first, so the needs-you button is the last one that takes focus and Kodi scrolls to the end for it, not to the top.
+    lt = top + 20
+    head = ('<control type="group"><width>%d</width><height>%d</height><control type="group"><top>%d</top>%s</control>%s</control>') % (
+        W, cy - lt, -lt, head, onepage.STOP_XML % (onepage.STOP, 9200, 9200))
+    body += ('<control type="grouplist" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
+             '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime tween="cubic" easing="out">220</scrolltime><pagecontrol>%d</pagecontrol>%s</control>') % (
+        LIST, lt, W, by - lt - 20, BAR, head + column())
+    body += scrollbars.bar(BAR, PX + PW - 30, lt + 130, '<height>%d</height>' % (by - lt - 150), [], 9200)
+    body += p.close_button(9200, PX + PW - PAD - 100, top + PAD - 6)
     body += ('<control type="grouplist"><left>%d</left><top>%d</top><width>%d</width><height>96</height><orientation>horizontal</orientation><itemgap>16</itemgap>'
              '<usecontrolcoords>true</usecontrolcoords>%s%s%s</control>') % (
         X0, by, INNER,
@@ -114,8 +125,12 @@ def xml():
              '<label></label></control>') % lp.PEAK
     text = ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Library transfer / movie sheet, Windows desktop (mockup of 2026-12-13, Boards B and E) -->\n'
             '<window><defaultcontrol always="true">9200</defaultcontrol><controls>%s</controls></window>' % body)
-    ET.fromstring(text.split('?>', 1)[1])
-    return text
+    root = ET.fromstring(text.split('?>', 1)[1])
+    onepage.links(root, next(c for c in root.iter('control') if c.get('id') == str(LIST)), onepage.STOP, '9200')
+    close = next(c for c in root.iter('control') if c.get('id') == '9200')
+    close.find('ondown').set('condition', u.has('need.title'))       # the needs-you button when there is one, else the actions
+    ET.SubElement(close, 'ondown').text = '9201'
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Library transfer / movie sheet, Windows desktop (mockup of 2026-12-13, Boards B and E) -->\n' + ET.tostring(root, encoding='unicode')
 
 
 def install(skin):

@@ -1,5 +1,6 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -10,6 +11,59 @@ import held_back
 import heldback
 
 SHOW = 'plugin://plugin.video.themoviedb.helper/?info=seasons'
+
+
+class Trailer(unittest.TestCase):
+    def run_once(self, props):
+        said, ran = [], []
+
+        class Window:
+            def __init__(self, ident): pass
+            def getProperty(self, name): return props.get(name, '')
+            def setProperty(self, name, value): props[name] = value
+            def clearProperty(self, name): props.pop(name, None)
+
+        class Monitor:
+            turns = 0
+            def waitForAbort(self, seconds):
+                Monitor.turns += 1
+                if Monitor.turns == 1:
+                    props[held_back.PROPERTY] = '1'            # the press, after run() has cleared what was left over
+                return Monitor.turns > 1
+
+        class Xbmc:
+            getCondVisibility = staticmethod(lambda text: text == held_back.BUSY)
+            getInfoLabel = staticmethod(lambda text: '')
+            executebuiltin = staticmethod(ran.append)
+
+        held_back.run(Xbmc, type('Gui', (), {'Window': Window}), Monitor(), said.append)
+        return ran, said
+
+    def test_a_mark_left_by_a_stopped_script_does_not_swallow_back(self):
+        for mark in (str(time.monotonic() - held_back.TRAILER_OLD - 1), 'junk'):
+            props = {held_back.TRAILER: mark}
+            ran, _ = self.run_once(props)
+            self.assertEqual(ran, ['Action(Back)'])
+            self.assertNotIn(held_back.TRAILER, props)
+
+    def test_back_while_our_trailer_is_looked_up_cancels_nothing(self):
+        props = {held_back.TRAILER: str(time.monotonic())}
+        ran, said = self.run_once(props)
+        self.assertEqual((ran, props.get(held_back.TRAILER_LEAVE), said), ([], '1', ['Kodi Windows held Back: trailer']))
+
+    def test_without_a_trailer_back_is_what_it_was(self):
+        props = {}
+        ran, _ = self.run_once(props)
+        self.assertEqual(ran, ['Action(Back)'])
+        self.assertNotIn(held_back.TRAILER_LEAVE, props)
+
+    def test_the_tap_on_the_spinner_is_off_only_while_a_trailer_is_looked_up(self):
+        page = '<window><controls><control type="button" id="9851"><visible>x</visible></control></controls></window>'
+        done = heldback.guard_tap(page)
+        ET.fromstring(done)
+        self.assertIn('<visible>%s</visible></control>' % heldback.TAP_GUARD, done)
+        self.assertEqual(heldback.guard_tap(done), done)
+        self.assertEqual(heldback.guard_tap('<window><controls/></window>'), '<window><controls/></window>')
 
 
 class Held(unittest.TestCase):
@@ -71,7 +125,7 @@ class Keys(unittest.TestCase):
         self.assertIsNone(root.find('busydialognocancel'))          # Back did nothing there before, and still does
         for name in ('busydialog',):
             keys = {k.tag: k.text for k in root.find(name).iter() if k.text and k.text.strip()}
-            self.assertEqual(set(keys), {'backspace', 'escape', 'browser_back', 'back', 'b'})
+            self.assertEqual(set(keys), {'backspace', 'escape', 'browser_back', 'back', 'b', 'rightclick'})
             self.assertEqual(set(keys.values()), {'SetProperty(%s,1,home)' % held_back.PROPERTY})
 
 

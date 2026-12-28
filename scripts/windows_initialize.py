@@ -75,13 +75,15 @@ def keep_ours(addons, source):
     ours = [i for i in json.loads(receipt.read_text(encoding='utf-8')).get('changed', ())]
     missing = [i for i in data.INTEGRATED if not (addons / i / 'addon.xml').is_file()]
     if missing:raise ValueError('Pre-integrated add-ons are not in the package: ' + ', '.join(missing))
-    kept = sorted(set(ours) | set(data.KEPT))
+    kept = sorted((set(ours) | set(data.KEPT)) - set(data.UPDATABLE))      # YouTube has a path of ours in the built-in copy, and still takes newer versions
     unknown = [i for i in kept if not (addons / i / 'addon.xml').is_file()]
     if unknown:raise ValueError('Add-ons to keep are not in the package: ' + ', '.join(unknown))
     import sys
     sys.path.insert(0, str(ROOT / 'scripts'))
     import windows_kept
     windows_kept.keep(addons, kept)
+    import windows_fixpacks
+    windows_fixpacks.write(addons, source.parent, addons / ID / 'fixpacks')
     (addons / ID / data.KEPT_FILE).write_text('\n'.join(kept) + '\n', encoding='utf-8')
     return kept
 
@@ -156,6 +158,18 @@ def lock_first_ssl_load(install):
     return True
 
 
+def no_version_check(addons):
+    """Kodi's own version check tells the person to fetch a newer Kodi from kodi.tv, which is not this app. Off by default here; the service switches the add-on itself off, as on the phone."""
+    path = addons / 'service.xbmc.versioncheck/resources/settings.xml'
+    if not path.is_file():
+        return
+    tree = ET.parse(path)
+    for setting in tree.getroot().iter('setting'):
+        if setting.get('id') == 'versioncheck_enable':
+            setting.find('default').text = 'false'
+    tree.write(path, encoding='utf-8', xml_declaration=True)
+
+
 def _stage(install, source):
     install, source = Path(install).resolve(), Path(source).resolve()
     if install == ROOT or ROOT in install.parents:raise ValueError('Stage outside checkout')
@@ -189,6 +203,7 @@ def _stage(install, source):
         # Shared transfer functions use Addon() for these existing preferences. drive_upload_delete is read every upload pass (service.py); without it getSettingBool raised TypeError 'Invalid setting type' every 20 s on the PC (2026-12-20). True (owner 2026-12-20): with Drive signed in the PC deletes its copy of a download after the upload is verified, like the phone; only the shared upload pass does it and it checks the upload first.
         settings=addons/ID/'resources/settings.xml';settings.parent.mkdir(exist_ok=True)
         settings.write_text('<settings><setting id="drive_upload" type="bool" default="true"/><setting id="prepare_downloads" type="bool" default="false"/><setting id="follow_episodes" type="bool" default="true"/><setting id="drive_upload_delete" type="bool" default="true"/></settings>',encoding='utf-8')
+    no_version_check(addons)
     keep_ours(addons, source)
     required = closure(addons, [SKIN, ID] + [p.name for p in source.iterdir() if (p / 'addon.xml').is_file() and p.name != 'service.kodi.ios.bootstrap'])
     if not (addons / SKIN / '1080i/Home.xml').is_file():raise ValueError('Generated landscape Home required')

@@ -8,6 +8,101 @@ Entries written on the Windows line for Versions 1.1 to 1.3 are in [ISSUES-HISTO
 
 ## Open
 
+### Provider health conflated coverage, availability and parsing (2026-12-28)
+
+Original checks treated exhausted historical test titles as broken sites. Tokyo
+RSS hashes in escaped descriptions were missed; kick4ss.com was an expired
+domain; TorrentDownload RSS had an appended script. Raw reader proof, separate
+self lookup, honest-empty detection and bounded coverage checks address these
+causes. Captured reader regression tests fail four assertions on original
+512c7bfc and pass on the new code. Refusals remain refusals; unreachable endpoints
+and unverified parsers are not claimed fixed. Native acceptance remains pending.
+
+During validation, importing old suites together contaminated global gate fakes;
+the offline runner now isolates suites in separate interpreters with sockets
+blocked. Python 3.8 HTTPError empty-header behavior required a defensive retry
+lookup. UIndex import-order testing exposed a circular import, fixed by deferring
+parser helper imports. Browse mocks found missing category menu labels; corrected.
+Windows text rewrites introduced mojibake in modified lines; restored UTF-8 and
+retested existing wording. A worker budget initially rechecked thread-local
+debrid state instead of its owned Session; it now uses that Session's permission,
+and the VPN/debrid regression suite passes. Finally, verdict detail text hid a
+server-requested wait; waiting instructions now take precedence, with regression
+coverage. None of these intermediate failures is treated as successful evidence.
+
+The full project scanner retains the existing baseline findings; compare the
+sanitized baseline and current reports rather than claiming a clean whole repo.
+
+### Provider-pack build follow-up: retired add-on packaging helpers
+
+Private run 52211064810 failed before packaging because `addon_own_paths.run`
+still unconditionally patched the removed Prism add-on. `addon_signins.run` had
+the same stale assumption. Both helpers now skip only absent retired add-ons,
+while retaining validation for present copies and kept add-ons. Regression
+checks pass: path helpers 5, sign-in helpers 21, Windows payload 12. The run's
+evidence upload also hit account artifact quota; this is a separate failure.
+The owner delegated further storage cleanup to Claude. Hold the next build
+until that cleanup is complete; storage accounting may lag.
+
+Follow-up, 2026-12-28: the owner requested another manual Windows package run
+and authorized a release in this private repository only, without a merge.
+The lock still shipped `context.prism` and `context.otaku`; both are now omitted
+with their retired source add-ons. The base-plan acquisition uses the same
+exclusion list. Upgrade cleanup names both bundled context folders and retains
+the existing user-profile/dependency protection. Other add-ons remain packed.
+The obsolete Windows exclusion test now reflects the native-provider pack.
+The package workflow runs exclusion, own-path and sign-in regressions; a new
+missing-YouTube test confirms that kept add-on validation remains mandatory.
+Host validation: 54 native-provider/installer/payload/updater tests, 29
+exclusion/path/sign-in tests, and 9 package tests pass. Native packaging and
+artifact upload must still pass before publishing the private installer.
+No desktop Google client variable or secret is configured in this private repo;
+the current build cannot offer desktop Google Drive sign-in. Values were not
+read or recorded. The repo lists zero Actions artifacts after the earlier
+cleanup, but account quota accounting can lag independently of code correctness.
+
+Run 52224525177, commit `953b247`, passed the native Windows package probe:
+startup, eight page opens without Python errors, installer checks and retained
+profile on uninstall. Its evidence upload then failed with artifact storage
+quota, skipping installer/portable uploads. No code failure is claimed from
+that upload failure (the probe records Kodi's process exit as 1).
+The owner has authorized a private release. A new manual-only `private_release`
+input publishes directly to release assets in `onlykappa/kodi-reimagined-builds`
+after the probe passes. The publisher checks repository privacy, commit,
+installer size/digest and uploaded draft assets before publishing a prerelease.
+Five host tests cover wrong/public repositories, failed probes, changed bytes,
+existing tags, missing uploads and the successful draft-to-published sequence. The ordinary
+artifact-only path remains the default. Private release delivery needs its
+next live workflow run; it does not wait for Actions quota accounting.
+
+### Provider integration checks on final 1.4 (local fixes; device acceptance pending)
+
+At base `b3ce542`, Sources control 9620 had no detail-page handler, and the main
+search checked cancellation after its wait loop without forwarding it to queued
+workers. The integration handles the Sources action and checks cancellation both
+before dispatch and before subsequent requests. Increasing provider concurrency
+also exposed late workers using a closed torrent-gate session: `close()` stopped
+the watcher, but `ok()` did not refuse new requests. Closed sessions now refuse
+before any VPN refresh or network call. A regression asserts zero late requests;
+the complete 35-test gate suite passes after this fix.
+
+Intermediate checks found a registry-row formatting error after removing its
+old add-on route, stale 22/11 count assertions, historical updater fixtures that
+assumed retired production feeds, and an anime cache-proof fixture missing its
+explicit expected identity. These are corrected and retested. The native suite
+passes ten tests, updater suite 22 and provider-board suite 27. Historical
+compatibility helpers are tested with explicit stand-ins, without reactivating
+retired Windows add-ons. Actual app/upgrade acceptance is pending.
+
+`test_provider_addons.py` has three Windows errors that reproduce using the exact
+baseline production module; they are retained separately from new failures.
+Project-scan findings also remain baseline work. The owner's subsequent Home
+focus and automatic-check patch has now been applied without code changes, and
+its tests pass. A standalone pack-runner regression caused by checking an already
+closed gate is corrected: gate-loss state is captured before closure. The
+15-test pack suite passes after retest. A private test build is authorized;
+native provider playback and upgrade acceptance remain pending.
+
 ### Windows
 
 | ID | Issue | Next step |

@@ -240,6 +240,27 @@ class RefreshTests(Base):
   self.assertEqual(cache.prune(self.store,[(key,TRENDING)],lambda:os.path.getmtime(self.store.path(old))+8*86400),[old])
   self.assertIsNotNone(self.store.load(key))
 
+class ShippedMenuTests(unittest.TestCase):
+ def test_the_shipped_lists_carry_no_row_set_up_switches_off(self):
+  # A first launch shows these lists as they are: with those rows the menu did not fit its card (first install of 1.3, 2026-12-28).
+  lists=cache.load_seeds(str(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch'));self.assertTrue(lists)
+  items=[item for rows in lists.values() for item in rows]
+  labels={row[0] for item in items for row in item.get('menu',[])}
+  self.assertEqual([l for l in labels if l=='Add node' or re.search(r' (32235|32295|32522|32549|32233|32118)\]$',l)],[])
+  self.assertLessEqual(max(len(item.get('menu',[])) for item in items),4)
+  self.assertEqual([item['label'] for item in items if re.search(r'\[/?(COLOR|I|B)\b',item['label'])],[])
+
+ def test_a_row_still_holding_the_old_shipped_menu_gives_way_to_the_cleaned_one(self):
+  # Someone who updates from 1.3 before the first refresh still has the old copy on disk.
+  key=cache.row_key(TRENDING);old=[{'label':'A','path':'plugin://x/a','menu':[['Trakt options','RunScript(plugin.video.themoviedb.helper,sync_trakt,tmdb_id=1)']]}]
+  clean=[{'label':'A','path':'plugin://x/a','menu':[['Select player','RunPlugin(plugin://x/play)']]}]
+  with tempfile.TemporaryDirectory() as folder:
+   store=cache.Store(os.path.join(folder,'listings'));store.write(key,TRENDING,old,1000)
+   self.assertIsNone(store.load(key,1000))
+   flags=cache.Flags(lambda c:False,lambda c:'',lambda c:None)
+   cache.seed([(key,TRENDING)],store,flags,{cache.unpaged(TRENDING):clean},lambda:2000)
+   self.assertEqual(json.loads(store.read(key))['items'],clean)
+
 class SkinTests(unittest.TestCase):
  def hubs(self):
   widgets=[{'label':'Continue','path':portrait.CONTINUE+'all'},{'label':'Trending','path':TRENDING},{'label':'Mine','path':'videodb://movies/titles/'}]

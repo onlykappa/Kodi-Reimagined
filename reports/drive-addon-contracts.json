@@ -5,10 +5,10 @@
   "addons": [
     {
       "id": "plugin.googledrive",
-      "version": "1.6.8",
+      "version": "1.6.14",
       "repository": "cguZZman/plugin.googledrive",
-      "commit": "f8229d0fbf2f6546536780c1e551caac6e7f8281",
-      "manifest_git_blob": "d894c17c37f8d333905950a14becc65a8b24173c",
+      "commit": "4afe90331a9bb8aed4324e3686f2fb6d410f338d",
+      "manifest_git_blob": "3740c5a8f29b81b584c7091320cb3142a28377e8",
       "requires": [
         {
           "id": "xbmc.python",
@@ -17,7 +17,7 @@
         },
         {
           "id": "script.module.clouddrive.common",
-          "minimum_version": "1.5.10",
+          "minimum_version": "1.5.21",
           "optional": false
         }
       ],
@@ -28,10 +28,10 @@
     },
     {
       "id": "script.module.clouddrive.common",
-      "version": "1.5.11",
+      "version": "1.5.21",
       "repository": "cguZZman/script.module.clouddrive.common",
-      "commit": "7d22102557bb95b89abcd2f055597db6f54da05c",
-      "manifest_git_blob": "17774ece54ac5218cee991ede0dcefc55f700147",
+      "commit": "35c94f265eab8324e504f3929ce05da359c17eed",
+      "manifest_git_blob": "0affeca558c8cb89e16c7bc6b2d6480408cdb0d6",
       "requires": [
         {
           "id": "xbmc.python",

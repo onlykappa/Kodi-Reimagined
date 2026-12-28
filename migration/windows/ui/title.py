@@ -213,14 +213,17 @@ def row(n, key, title, landscape, up='', down='', movie=False, ident=None, sourc
     w, h = MOVIE_VIDEO if movie and landscape else (PERSON, PERSON) if person else POSTER if movie else (320, 180) if landscape else CARD
     mask = 'thumb_mask.png' if landscape else 'avatar_s.png' if person else 'poster_mask.png'
     art = 'thumb' if landscape else 'poster'
+    # A round portrait cuts its 2:3 photo to the square first and lays the circle on that (as on the actor page). Without scalediffuse="false" the circle covers the whole
+    # photo before the cut, and its top and bottom come out flat.
+    fit = ' aligny="top" scalediffuse="false">scale' if person else '>scale'
 
     def item(focused):
         zoom = '<animation effect="zoom" start="100" end="104" time="160" center="auto">Focus</animation>' if focused else ''
         return ('<control type="group"><left>0</left><top>8</top>%s' % zoom +
                 p.image(0, 0, w, h, p.MEDIA + 'white.png', p.SURFACE, diffuse=p.MEDIA + mask) +
-                p.image(0, 0, w, h, '$INFO[ListItem.Art(%s)]' % art, p.WHITE, '', '>scale', p.MEDIA + mask, background=True) +
+                p.image(0, 0, w, h, '$INFO[ListItem.Art(%s)]' % art, p.WHITE, '', fit, p.MEDIA + mask, background=True) +
                 ('' if landscape else p.image(0, 0, w, h, '$INFO[ListItem.Art(thumb)]', p.WHITE,
-                                              '<visible>String.IsEmpty(ListItem.Art(poster))</visible>', '>scale', p.MEDIA + mask, background=True)) +
+                                              '<visible>String.IsEmpty(ListItem.Art(poster))</visible>', fit, p.MEDIA + mask, background=True)) +
                 (home.label(0, h + 8, w, 32, '$INFO[ListItem.Label]', 'wd_caption', p.WHITE) + home.label(0, h + 42, w, 32, '$INFO[ListItem.Label2]', 'wd_caption', p.GREY) if person else
                  home.label(0, h + 8, w, 32, '$INFO[ListItem.Label]', 'wd_caption', p.WHITE, '<wrapmultiline>true</wrapmultiline><aligny>top</aligny>').replace('<height>32</height>', '<height>64</height>')) +
                 '</control>')
@@ -229,8 +232,7 @@ def row(n, key, title, landscape, up='', down='', movie=False, ident=None, sourc
     shown = '[%s] + %s' % (shown, where or (MOVIE if movie else NOT_MOVIE))
     gap = 24 if not person else 36
     # A video in the row plays in the skin's trailer window, on top of this page: left to Kodi it played underneath the page, sound and no picture (2026-12-23).
-    opens = ('<onclick>SetProperty(PlayTrailer,$ESCINFO[ListItem.FileNameAndPath],Home)</onclick><onclick>SetProperty(PlayTrailerTitle,$ESCINFO[ListItem.Label],Home)</onclick>'
-             '<onclick>ActivateWindow(1123)</onclick>') if key == 'videos' else ''
+    opens = __import__('trailer').opens(ident) if key == 'videos' else __import__('person').opens(ident, key) if key in ('cast', 'crew') else ''     # our own pages on top of this one
     rows_h = h + 8 + 64 + 8 + (30 if person else 0)
     return ('<control type="group"><visible>%s</visible><height>%d</height>' % (shown, 54 + rows_h) +
             # The heading shows only once the row has items: the group stays shown while the row loads (Kodi must keep loading it), and "Starring" over an empty row
@@ -277,8 +279,8 @@ def chips():
                 '<control type="image"><left>0</left><top>0</top><width>%d</width><height>44</height><texture border="22" colordiffuse="%s">%sround_s.png</texture></control>' % (w, p.SURFACE2, p.MEDIA) +
                 '<control type="label"><left>0</left><top>0</top><width>%d</width><height>44</height><font>wd_caption</font><textcolor>%s</textcolor><align>center</align>'
                 '<aligny>center</aligny><label>%s</label></control></control>' % (w, p.WHITE, p.e(text)))
-    resolution = chip(0, 110, '$VAR[Windows_Movie_Resolution]', HAS_RESOLUTION)
-    hdr = chip(122, 90, 'HDR', '!String.IsEmpty(ListItem.HdrType)')
+    resolution = chip(LEFT, 110, '$VAR[Windows_Movie_Resolution]', HAS_RESOLUTION)      # the page's own margin, as the title above and Play below
+    hdr = chip(LEFT + 122, 90, 'HDR', '!String.IsEmpty(ListItem.HdrType)')
     shown = '%s + [%s | !String.IsEmpty(ListItem.HdrType)]' % (MOVIE, HAS_RESOLUTION)
     return '<control type="group"><height>44</height><visible>%s</visible>%s%s</control>' % (shown, resolution, hdr)
 

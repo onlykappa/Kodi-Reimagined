@@ -78,7 +78,7 @@ class Fit(unittest.TestCase):
         kodi.getInfoLabel.side_effect = lambda label: '7' if label.endswith('NumItems') else 'anticipated'
         episode_fit.fit_once(kodi, window, None, Mock())
         self.assertEqual(window.return_value.getControl.call_args_list, [call(52), call(episode_fit.ROWS_AT)])
-        window.return_value.getControl.return_value.setPosition.assert_called_once_with(0, 750 + 7 * 232)   # the rows, just under the last episode
+        window.return_value.getControl.return_value.setPosition.assert_called_once_with(0, 762 + 7 * 232)   # the rows, just under the last episode
         window.return_value.getControl.return_value.setHeight.assert_called_once_with(7 * 232)
 
 

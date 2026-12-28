@@ -82,7 +82,7 @@ def run(addon_id):
                 self.rows = cat.category_rows(category, localize, get)
             if self.rows and self.rows[0]['type'] != 'title':
                 self.rows.insert(0, {'type': 'title', 'label': ''})      # the same room under the large title as Kodi's categories have
-                keep = None if keep is None else keep + 1
+            self.rows = sc.titled(self.rows, self.getProperty('title'), self.getProperty('heroicon'), self.getProperty('herosub'))
             items = sc.build_items(xbmcgui, self.rows)
             lst = self.getControl(LIST)
             lst.reset()

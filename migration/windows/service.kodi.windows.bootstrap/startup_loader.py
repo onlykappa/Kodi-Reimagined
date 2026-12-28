@@ -701,12 +701,14 @@ def run_listing_cache(xbmc, xbmcgui, monitor, root, profile, log):
         import threading
         threading.Thread(target=warm_at_launch, name='kodi-windows-show-warm', daemon=True).start()
 
+        import net_wait         # after an internet drop the rows fill again by themselves (there is no refresh button)
+        net = net_wait.Net(portrait.bounded(fetch), monitor.waitForAbort, lambda answer: bool(cache.from_rpc(answer)), log=lambda text: log('Kodi Windows listing cache: ' + text))
         portrait.listing_cache(
             after=warm, cache=cache, store=copies, flags=flags, log=lambda text: log('Kodi Windows listing cache: ' + text),
             seed=lambda current: cache.seed(current, copies, flags, shipped_rows(xbmc, lambda: with_unaired(cache.load_seeds(str(watch))))),
             lists=lambda: wanted(xbmc, cache.targets(*portrait.cache_lists(profile, lambda s: xbmc.getInfoLabel(portrait.spotlight_path(s)),
                                                                      lambda tab: xbmc.getInfoLabel(portrait.page_of(tab))))),
-            fetch=portrait.bounded(fetch), wait=monitor.waitForAbort,
+            fetch=net.fetch, wait=net.wait,
             busy=lambda: xbmc.getSkinDir() != FUSE or xbmc.getCondVisibility('Player.HasVideo'),
             quick=lambda: state['quick'], first=first)
     except Exception as error:

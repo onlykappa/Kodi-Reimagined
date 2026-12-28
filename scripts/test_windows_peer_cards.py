@@ -1,5 +1,6 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -12,6 +13,60 @@ import peercard  # noqa: E402
 import peer_card  # noqa: E402
 import peer_window  # noqa: E402
 import torrent_prompt  # noqa: E402
+
+
+class Busy(unittest.TestCase):
+    """The card that waits beside a piece of work (the P2P self-test)."""
+
+    def run_busy(self, work, press=False):
+        import threading
+        import types
+
+        class Window:
+            """As Kodi does it: a close() before the window is up is lost, and doModal then waits for ever (here: 2 s, and it says so)."""
+            answer, up, stuck = None, False, False
+
+            def __init__(self):
+                self.shut = threading.Event()
+
+            def show(self):
+                self.up = True
+
+            def close(self):
+                if self.up:
+                    self.up = False
+                    self.shut.set()
+
+            def doModal(self):
+                time.sleep(.2)
+                self.up = True
+                self.stuck = not self.shut.wait(2)
+
+        window = Window()
+
+        class Monitor:
+            def waitForAbort(self, seconds):
+                time.sleep(.01)
+                if press:
+                    window.answer = peer_window.CANCEL
+                return False
+
+        with mock.patch.dict(sys.modules, {'xbmc': types.SimpleNamespace(Monitor=Monitor)}), mock.patch.object(peer_window, 'available', return_value=True), \
+                mock.patch.object(peer_window, '_window', return_value=window):
+            return peer_window.busy({}, work), window
+
+    def test_work_that_is_done_before_the_card_has_opened_still_closes_it(self):
+        answer, window = self.run_busy(lambda cancelled: True)
+        self.assertEqual((answer, window.up, window.stuck), (True, False, False))
+
+    def test_cancel_returns_at_once_when_the_work_never_answers(self):
+        import threading
+        release = threading.Event()
+        self.addCleanup(release.set)
+        began = time.monotonic()
+        answer, window = self.run_busy(lambda cancelled: release.wait(10), press=True)
+        self.assertEqual((answer, window.up), (None, False))
+        self.assertLess(time.monotonic() - began, 1.5)
 
 
 class Cards(unittest.TestCase):

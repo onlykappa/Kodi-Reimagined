@@ -1,5 +1,101 @@
 # Persistent progress
 
+## Provider checks and approved UIndex expansion, 2026-12-28
+
+Private branch `chat/provider-check` starts at the owner's exact `512c7bfc`
+baseline. Normal checks now separate reach, raw reader proof, self lookup and
+known-title coverage within four requests / twenty seconds, with cancellable
+two-second waits. Existing saved fields and streaming/download switches remain.
+Tokyo description magnets, Kick origins and official TorrentDownload RSS are
+fixed. Reviewed redirects are retained as origin-only evidence. Owner approved
+UIndex as provider 33: public lists, local title matching, hash deduplication,
+category/year/all-time browsing, and on-demand Featured catalogue pagination.
+UIndex search/detail requests remain refused, including with VPN off and ordinary
+browser headers. No challenge bypass, credential transfer or full-index claim.
+
+Python 3.8 offline regressions and browse-flow mocks are run before dispatch;
+the Windows package probe now opens the UIndex menu in native Kodi. Visual
+inspection and owner playback acceptance remain separate from host test results.
+See `docs/PROVIDER-CHECK-REVIEW-2026-12-28.md` for evidence, setup instructions,
+site decisions and limits. Owner authorized the private Windows build on this
+branch; beta/main are unchanged. Desktop Google credentials remain absent.
+
+## Windows package repair and private release request, 2026-12-28
+
+Owner authorized a new private Windows release from
+`feature/v1.4-balla-native-providers`, without a merge or public publication.
+Audited retired provider references beyond the `e280cc1` helper fix: removed
+the two companion context add-ons from the Windows lock and upgrade program
+folders, shared the exclusion list with base-plan acquisition, and corrected
+the obsolete exclusion test. Kept add-on validation remains strict, including
+a missing-YouTube regression. Host checks pass (54 native/installer/payload/
+updater, 29 exclusion/path/sign-in, 9 package tests). The manual package run
+will establish native startup, page and install/uninstall results. Google
+desktop credentials are absent, so desktop Drive sign-in is unconfigured.
+See the packaging follow-up in `docs/ISSUES.md` for quota and runtime limits.
+The full project scanner retains the 65 known baseline findings; none concern
+the changed files. Changed-file scanning, Python 3.8 grammar, whitespace and
+UI-guidance checks pass. No whole-project clean-scan claim is made.
+
+Native run 52224525177 passed the Windows probe on `953b247`; only Actions
+artifact quota blocked delivery. The owner-approved private release now has
+an explicit manual workflow input and direct release-asset publisher, avoiding
+Actions artifact storage. Publication is restricted to the private builds repo,
+requires matching successful probe evidence, and verifies the uploaded draft
+before publishing. Five publisher tests pass. The next run will validate this
+delivery path; no app/runtime code changed after the passing native probe.
+
+## Balla provider integration — Windows 1.4 private test build
+
+Base `b3ce542`, branch `feature/v1.4-balla-native-providers`. The owner requested
+review first, then targeted integration, removal of the three Windows fallback
+add-ons, and a private test build. The initial unchanged-code review found an
+unhandled Sources control and delayed cancellation. Local additions now register
+ten first-party clients (32 main providers), retain DMM registry-only, connect
+site/address search and verified replacement routes, and retire Prism/POV/Otaku
+from Windows packaging, search/resolve and self-update. Existing page layouts,
+server waits, hosted automatic checks, HTTP/2 and the confirmed-VPN gate remain.
+
+Host checks include native dispatch/cache proof, address routing, packaging and
+updater retirement, provider pages, existing adapters, health, history, queues
+and pipeline tests. A late worker exposed that a closed torrent-gate session
+could still permit requests; the session now refuses them. The 35-test gate suite
+passes after that fix. The ten new native integration tests and 22 updater tests
+pass. Python 3.8 grammar, whitespace and UI-guidance checks pass. Three Windows
+provider-packaging test errors also reproduce with the baseline module; the
+whole-project scanner has existing findings. No full-suite clean-run claim.
+
+The owner's finished Home focus/control-900 and provider_autocheck patch is now
+applied, including both test additions. The pasted patch required line-ending
+normalization only; its code was not rewritten. Home has the owner's Kodi test
+evidence; automatic checking still needs live acceptance. Its ten tests and the
+282-test Windows UI suite pass. The native integration suite now has 12 passing
+tests, including malformed-route handling and a slow-response deadline. The
+owner authorized a private branch push and test artifact, without a main merge
+or release. The standalone pack runner now captures gate loss before its owned
+session closes, preserving both results and late-worker refusal.
+
+The owner additionally requested address discovery during the existing manual
+health checks. `provider_checks.py` now coordinates Check, Check all and Repair:
+health first, then bounded discovery for transport/parser/address failures, then
+one recheck when a verified replacement was applied. Empty results, accounts,
+refusals, disabled providers and server waits do not cause address changes.
+The existing page queue keeps its pause and Stop action. Cancellation does not
+replace the previous check result. Eight coordinator tests pass. Redacted
+`Kodi provider check:` phase lines support the owner's post-button log review.
+The supplied automatic-check patch remains unchanged by this addition.
+
+The existing Sources card now shows provider-reported names and a partial named
+count separately from matching-result counts. Its browser includes reported
+names without documented addresses as such, rather than inventing a domain.
+Two UI-property regressions cover named versus unknown lists. The final board
+suite passes 29 tests and the gate suite 35. The hosted-first gate test now
+permits its existing silent VPN look to race the hosted result, while still
+asserting zero torrent requests, peer starts or cards. No production VPN check
+was loosened. Full native visual acceptance remains the owner's build test.
+Native visuals, live provider availability, playback and upgrade acceptance await
+the eventual owner-tested build. New clients default off pending that testing.
+
 ## Component releases move to their own repository, 2026-12-19 (branch components/move-to-own-repo; owner request; nothing built)
 
 For launch, this repository's Releases page should list only the app builds. The build components (kodi-airplay-*, kodi-glassbar-*, kodi-ios-portrait-*, elementum-engine-*) move to `onlykappa/kodi-reimagined-components`. The four component workflows publish and look up there (`COMPONENTS_TOKEN` secret, `COMPONENTS_REPO` variable optional); `ios_portrait.py`, `fetch_elementum_inputs.py` and `source_elementum_offline.py` download from there. `move-components.yml` (manual) copies the 30 remaining component releases with their tags, titles, notes and files, checks every file by sha256, and with `mode=delete` removes this repository's copies only where the copy matches. The `*-sources-1` releases and the app builds stay here. Before this, the prune workflow removed 116 unused releases (153 to 37). Host tests for portrait, glass bar, AirPlay, Elementum and the source mirror pass; `check_project.py` reports the same findings as main (unfetched LFS archives). Order: components repository public, token secret, merge, `copy`, one IPA build, then `delete`.

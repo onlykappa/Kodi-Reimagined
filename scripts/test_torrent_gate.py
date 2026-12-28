@@ -63,6 +63,9 @@ class Net(unittest.TestCase):
         self.patch(vpn_check, 'public_address', self.public_address)
         self.patch(vpn_check, 'adapters', lambda: [dict(self.adapter)])
         self.patch(urllib.request, 'urlopen', self.urlopen)
+        import provider_addresses
+        self.patch(provider_addresses, 'public_fetch', lambda url, timeout, follow_redirects=True:
+                   self.urlopen(urllib.request.Request(url), timeout=timeout))
         net = self
 
         class Sock(object):
@@ -448,7 +451,10 @@ class Play(Net):
         self.adapter = PLAIN
         seen = self.play(hosted=fr.FOUND)
         self.assertEqual(seen.calls['resolved'][0], (7, True))
-        self.assertEqual((self.asked, self.looks, seen.cards), ([], [], []))
+        # Windows' silent prefetch may read the VPN before an instant hosted win.
+        # It must never ask a torrent site, open the card or start peers here.
+        self.assertEqual((self.asked, seen.cards, seen.peers), ([], [], []))
+        self.assertLessEqual(len(self.looks), 1)
 
     def test_green_searches(self):
         seen = self.play()
@@ -586,6 +592,56 @@ class Engine(Net):
         self.assertEqual(self.looks, [])
 
 
+class Pressed(Net):
+    """Sir, 2026-12-28: a check the person presses asks the torrent sites with or without debrid, P2P or a VPN. Nothing else opens."""
+    def site_check(self):
+        for adapter in (independent_sites.SIMPLE[0], independent_sites.Leet()):
+            stream_providers.check(adapter, independent_search.default_fetch)
+
+    def test_a_pressed_check_asks_the_sites_whatever_the_gate_says(self):
+        for name in ('p2p_off', 'vpn_off'):
+            for way in (self.site_check, lambda: independent_sites.search_all(dict(MOVIE), timeout=3)):      # the second is Check links: its sites run on worker threads
+                self.setUp()
+                dict((s.__name__, s) for s in self.closed_states())[name]()
+                with torrent_gate.pressed():
+                    way()
+                self.assertTrue(self.asked, name)
+                self.assertEqual({kind for kind, _ in self.asked}, {'http'})      # never a tracker or the DHT
+                self.assertEqual(self.looks, [])
+                self.doCleanups()
+
+    def test_trackers_and_dht_stay_closed_inside_a_pressed_check(self):
+        p2p_switch.write(False)
+        with torrent_gate.pressed():
+            swarm_scan.scan([{'torrent_hash': HASH}], timeout=.1)
+            dht_peers.lookup(HASH, timeout=.1)
+            self.assertFalse(torrent_gate.may_search())
+        self.assertEqual(self.asked, [])
+
+    def test_another_thread_is_refused_during_the_check(self):
+        p2p_switch.write(False)
+        said = []
+
+        def other():
+            said.append(torrent_gate.may_ask_site())
+            independent_sites.search_all(dict(MOVIE), timeout=3)
+            dht_peers.lookup(HASH, timeout=.1)
+        with torrent_gate.pressed():
+            thread = threading.Thread(target=other)
+            thread.start()
+            thread.join(30)
+        self.assertEqual((said, self.asked), ([False], []))
+
+    def test_everything_is_refused_again_right_after(self):
+        p2p_switch.write(False)
+        with torrent_gate.pressed():
+            pass
+        for name in ('search_all', 'independent_search', 'title page prefetch', 'own_download search', 'provider check', 'tracker scan', 'dht lookup'):
+            self.callers()[name]()
+            self.assertEqual(self.asked, [], name)
+        self.assertFalse(torrent_gate.may_ask_site())
+
+
 class Backups(Net):
     """The add-on backups search torrent sites by themselves (provider_fallback.search) and the card before them (provider_fallback_hooks)."""
     def transport(self, searched):
@@ -596,7 +652,7 @@ class Backups(Net):
 
     def test_no_add_on_is_asked_to_search_behind_a_closed_gate(self):
         request = dict(MOVIE, integrated_stream=False)
-        for adapter, expected in ((PLAIN, False), (VPN, True)):
+        for adapter, expected in ((PLAIN, False), (VPN, False if os.name == 'nt' else True)):
             self.adapter = adapter
             searched = []
             self.patch(provider_fallback, '_independent', lambda *a: [])
@@ -618,17 +674,33 @@ class Automatic(unittest.TestCase):
         service = (BUNDLE / 'service.py').read_text(encoding='utf-8')
         self.assertLess(service.index('if not torrent_gate.may_search():'), service.index('own_prefetch.prefetch('))
         page = (BUNDLE / 'providers_page.py').read_text(encoding='utf-8')
-        self.assertLess(page.index('if not torrent_gate.ask():'), page.index('record = sp.check('))
+        for call in ('sp.run_check(', 'sp.repair('):                # Check and Repair both wait behind the card
+            self.assertEqual(page.count(call), 1)
+            self.assertLess(page.index('if not torrent_gate.ask():'), page.index(call))
+        board = (BUNDLE / 'providers_board.py').read_text(encoding='utf-8')      # board settings-23: the Windows page
+        for call in ('provider_checks.check(',):
+            self.assertGreaterEqual(board.count(call), 1)
+            self.assertLess(board.index('if not torrent_gate.ask():'), board.index(call))
+        quiet = (LIB / 'self_repair.py').read_text(encoding='utf-8')      # the quiet repair (1.4): the gate first, then what the page does
+        self.assertEqual(quiet.count('provider_checks.check('), 1)
+        self.assertLess(quiet.index('if not torrent_gate.may_search(folder):'), quiet.index('provider_checks.check('))
+        rules = (LIB / 'reader_rules_test.py').read_text(encoding='utf-8')      # the page test of new reader rules (1.4)
+        for later in ('get = _cached(gate.guard(', 'text = get(adapter.plan(request)[0]'):
+            self.assertLess(rules.index('not torrent_gate.may_search()'), rules.index(later))
+        stored = (LIB / 'provider_check.py').read_text(encoding='utf-8')
+        tree = ast.parse(stored)
+        check = ast.get_source_segment(stored, next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == '_check'))
+        self.assertLess(check.index('if not torrent_gate.may_ask_site():'), check.index('newest = recent('))
 
 
 class Source(unittest.TestCase):
     """No file may reach a torrent site, tracker or the DHT except through the gated functions."""
     OWN = {'independent_sites.py', 'independent_search.py', 'swarm_scan.py', 'dht_peers.py'}
     ALLOWED = {      # what may be used outside those four, and where
-        r'\.SIMPLE\b|\bLeet\(\)': {'stream_providers.py', 'providers_page.py'},      # adapters listed, and handed to stream_providers.check -> _one (gated)
-        r'\bindependent_search\.default_fetch\b': {'providers_page.py'},            # handed to stream_providers.check (gated)
-        r'\b_ask_one\b|\b_search_all\b|\bscrape_one\b|\bparse_list\b|\bparse_detail\b': set(),      # the ungated insides
-        r'\.plan\(request': set(),
+        r'\.SIMPLE\b|\bLeet\(\)': {'stream_providers.py', 'providers_page.py', 'providers_board.py', 'provider_upstreams.py', 'provider_round2.py', 'self_repair.py', 'reader_rules.py', 'reader_rules_test.py', 'link_check.py'},      # catalog only; dispatch is gated; adapters listed, and handed to stream_providers.check -> _one (gated)
+        r'\bindependent_search\.default_fetch\b': {'providers_page.py', 'self_repair.py', 'reader_rules_test.py', 'provider_check.py'},  # checker selects its one-hop transport inside an owned gate
+        r'\b_ask_one\b|\b_search_all\b|\bscrape_one\b|\bparse_list\b|\bparse_detail\b': {'provider_round2.py'},      # the ungated insides
+        r'\.plan\(request': {'provider_address_search.py', 'reader_rules_test.py', 'provider_check.py', 'provider_candidate_uindex.py'},  # bounded checker uses only its guarded get
         r'peer_permit\.(permit|make_socket)\(': set(),
         r'udp://|router\.bittorrent\.com|dht\.transmissionbt|router\.utorrent': set(),
         r'apibay\.org|1337x\.to|eztvx\.to|movies-api\.accel\.li|torrentz2\.nz|knaben\.\w+/v1|torrentio\.strem': set(),
@@ -651,7 +723,7 @@ class Source(unittest.TestCase):
 
     def test_the_functions_that_start_requests_hold_the_gate(self):
         for name, functions in (('independent_sites.py', ('search_all', '_one')), ('independent_search.py', ('search',)),
-                                ('swarm_scan.py', ('scan',)), ('dht_peers.py', ('lookup',))):
+                                ('swarm_scan.py', ('scan',)), ('dht_peers.py', ('lookup',)), ('provider_check.py', ('check',))):
             tree = ast.parse((LIB / name).read_text(encoding='utf-8'))
             bodies = {n.name: ast.dump(n) for n in tree.body if isinstance(n, ast.FunctionDef)}
             for function in functions:

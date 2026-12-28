@@ -14,7 +14,7 @@ REFILL_SECONDS = 300      # its status page: request tokens refill one every fiv
 CONFIG = 'https://a.111477.xyz/::sort=file-asc::limit=2'
 BASE = ORIGIN + '/config/' + base64.urlsafe_b64encode(CONFIG.encode('utf-8')).decode('ascii').rstrip('=')
 # The third member is local policy, never sent as addon configuration.
-ENDPOINT = (BASE, {}, {'http1_required': True, 'p2p_allowed': True, 'max_candidates': 2, 'filter_non_feature': True, 'workers': 1, 'site': '111477', 'plan_limit_reset_utc': True})
+ENDPOINT = (BASE, {}, {'p2p_allowed': True, 'max_candidates': 2, 'filter_non_feature': True, 'workers': 1, 'site': '111477', 'plan_limit_reset_utc': True})
 
 
 def notice(candidates):

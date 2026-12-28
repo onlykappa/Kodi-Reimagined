@@ -12,6 +12,7 @@ Enabled and Auto-update switches and a red Uninstall. Facts on the right: the de
 (x installed). Screen 2: Kodi disables Enabled and Uninstall for add-ons the app cannot work without, and those rows are not drawn. Screen 3: Changelog
 opens a card over the page (Done or Back closes it). Focus starts on the first action; Up from it reaches Back.
 """
+from itertools import combinations
 from pathlib import Path
 import re
 import sys
@@ -54,6 +55,7 @@ FACTS_Y = DESC_Y + DESC_H + 32          # 596
 BACK = 9001
 OPEN, CONFIGURE, UPDATE, TURN_ON_ID, INSTALL = 9451, 9452, 9453, 9454, 9455
 ENABLED, AUTO, UNINSTALL = 9461, 13, 9463   # 13 is Kodi's own Auto-update radio button
+REMIND = 9466                                # VPN reminder (board addon-windows-08 screen 4)
 ALSO = 9464                                  # not installed (board 5 screen 4): Also installs, Kodi's dependencies list
 DEPS, LOG, VERSIONS = 9471, 9472, 9473
 BUTTONS, LEFT, FACTS = 9450, 9460, 9470
@@ -81,6 +83,8 @@ NO_ORIGIN = 'String.IsEmpty(ListItem.AddonOrigin)'
 FIRST_SHOWN = '[%s] | [%s] | [%s]' % (CAN_OPEN, TURN_ON, CAN_INSTALL)
 CAN_AUTO = '%s + %s + Control.IsEnabled(13)' % (YOURS, INSTALLED)
 CAN_REMOVE = '%s + %s + Control.IsEnabled(6)' % (YOURS, INSTALLED)
+VPN_ON = 'String.IsEqual(Window(Home).Property(kr.vr.on),yes)'
+CAN_REMIND = '%s + %s + !String.IsEmpty(Window(Home).Property(kr.vr.on))' % (YOURS, INSTALLED)      # the page's script sets it for video add-ons only
 ROW_BUTTONS = (('install', CAN_INSTALL), ('open', '%s + %s' % (YOURS, CAN_OPEN)), ('turn_on', TURN_ON), ('configure', '%s + %s + Control.IsEnabled(9)' % (YOURS, INSTALLED)),
                ('update', SHOW_UPDATE))
 PAIR = 300                                                                  # the half-wide copy when two buttons share the row: its id + PAIR
@@ -92,8 +96,14 @@ LOG_SHEET = 'String.IsEqual(%s,log)' % SHEET
 CLOSE_SHEET = 'ClearProperty(ad.sheet)'
 # Enabled, Auto-update, Uninstall and Also installs (the left rows). Beta 2 (tester): Down then Select always opened Configure, so the rows could not be
 # reached by keys. Each now names where Up and Down go, in order, by which rows Kodi shows, instead of relying on the list they sit in.
-ROW_SHOWN = (('enabled', CAN_TOGGLE), ('auto', CAN_AUTO), ('uninstall', CAN_REMOVE), ('also', NOT_INSTALLED))
-ROW_IDS = {'enabled': ENABLED, 'auto': AUTO, 'uninstall': UNINSTALL, 'also': ALSO}
+ROW_SHOWN = (('enabled', CAN_TOGGLE), ('auto', CAN_AUTO), ('remind', CAN_REMIND), ('uninstall', CAN_REMOVE), ('also', NOT_INSTALLED))
+ROW_IDS = {'enabled': ENABLED, 'auto': AUTO, 'remind': REMIND, 'uninstall': UNINSTALL, 'also': ALSO}
+CARD_ROWS = (CAN_TOGGLE, CAN_AUTO, CAN_REMIND, CAN_REMOVE)     # the rows of the card of an installed add-on
+
+
+def at_least(count):
+    """True when Kodi shows `count` or more of the card's rows."""
+    return ' | '.join('[%s]' % ' + '.join('[%s]' % c for c in some) for some in combinations(CARD_ROWS, count))
 
 
 def row_moves(name, up_to_buttons):
@@ -202,13 +212,18 @@ def _left_rows(up_to_buttons=''):
                '<textureradioonfocus>%stoggle_on.png</textureradioonfocus><textureradioonnofocus>%stoggle_on.png</textureradioonnofocus>'
                '<textureradioofffocus>%stoggle_off.png</textureradioofffocus><textureradiooffnofocus>%stoggle_off.png</textureradiooffnofocus>'
                '%s</control>' % (LEFT_W, ROW_H, p.WHITE, p.WHITE, LEFT_W - 32 - 128, (ROW_H - 58) // 2, p.MEDIA, p.MEDIA, p.MEDIA, p.MEDIA, row_moves('auto', up_to_buttons)))     # no <enable>: it would overrule Kodi's own, which says whether this row is there
-    uninstall = row(CAN_REMOVE, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)'], row_moves('uninstall', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + '<control type="group"><visible>[%s] | [%s]</visible>%s</control>' % (CAN_TOGGLE, CAN_AUTO, sep) + name('Uninstall', RED))
+    above = lambda conditions: '<control type="group"><visible>%s</visible>%s</control>' % (' | '.join('[%s]' % c for c in conditions), sep)
+    two_lines = (p.label(32, 10, LEFT_W - 260, 44, '[B]VPN reminder[/B]', capsule.NAME_FONT, p.WHITE, 'left', '<scroll>false</scroll>') +
+                 p.label(32, 54, LEFT_W - 192, 34, '$INFO[Window(Home).Property(kr.vr.sub)]', 'wd_v12_small', p.GREY, 'left', '<scroll>false</scroll>'))
+    remind = row(CAN_REMIND, _press(REMIND, LEFT_W, ROW_H, ['RunScript(service.kodi.windows.bootstrap,vpn_flip,$INFO[ListItem.Property(Addon.ID)])'], row_moves('remind', up_to_buttons)) +
+                 _ring(0, 0, LEFT_W, ROW_H, REMIND) + above((CAN_TOGGLE, CAN_AUTO)) + two_lines + switch(VPN_ON))
+    uninstall = row(CAN_REMOVE, _press(UNINSTALL, LEFT_W, ROW_H, ['SendClick(6)'], row_moves('uninstall', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, UNINSTALL) + above((CAN_TOGGLE, CAN_AUTO, CAN_REMIND)) + name('Uninstall', RED))
     # board 5 screen 4, not installed: what else comes with it (Kodi's dependencies list) and where it comes from (words only, not a button)
     also = row(NOT_INSTALLED, _press(ALSO, LEFT_W, ROW_H, ['SendClick(10)'], row_moves('also', up_to_buttons)) + _ring(0, 0, LEFT_W, ROW_H, ALSO) + name('Also installs') +
                ap.chevron(LEFT_W, ROW_H))
     origin = row('%s + %s' % (NOT_INSTALLED, HAS_ORIGIN), sep + name('From') +
                  p.label(LEFT_W - 32 - 520, 0, 520, ROW_H, '$INFO[ListItem.AddonOrigin]', capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll>'))
-    return enabled + auto + uninstall + also + origin
+    return enabled + auto + remind + uninstall + also + origin
 
 
 def _fact_row(ident, text, value, visible, clicks, first, first_when=''):
@@ -370,16 +385,13 @@ def page():
                          _button(UPDATE, 'Update', 'FF0A84FF', p.WHITE, shown['update'], ['SendClick(8)'], lone('update'), pair('update')) + _kept_buttons() + no_button(),
                          '<onup>%d</onup>%s<ondown condition="%s">%d</ondown><ondown>%d</ondown><onright>%d</onright><onleft>%d</onleft>' % (BACK, first_row(), KEPT, FACTS, LEFT, FACTS, BUTTONS))
     buttons = action_moves(buttons, first_row() + '<ondown condition="%s">%d</ondown><ondown>%d</ondown>' % (p.e(KEPT), FACTS, LEFT))
-    three = '[%s] + [%s] + [%s]' % (CAN_TOGGLE, CAN_AUTO, CAN_REMOVE)       # the card is as high as the rows Kodi shows (Auto-update only when Kodi updates add-ons by itself)
-    two = ' | '.join('[[%s] + [%s]]' % pair for pair in ((CAN_TOGGLE, CAN_AUTO), (CAN_TOGGLE, CAN_REMOVE), (CAN_AUTO, CAN_REMOVE)))
-    one = '[%s] | [%s] | [%s]' % (CAN_TOGGLE, CAN_AUTO, CAN_REMOVE)
     rows_shown = '%s + %s + ' % (YOURS, INSTALLED)
-    left = (p.surface(M, CARD_Y, LEFT_W, ROW_H * 3, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s</visible>' % (rows_shown + three)) +
-            p.surface(M, CARD_Y, LEFT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s[%s] + ![%s]</visible>' % (rows_shown, two, three)) +
-            p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s[%s] + ![%s]</visible>' % (rows_shown, one, two)) +
+    cards = ''.join(p.surface(M, CARD_Y, LEFT_W, ROW_H * count, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s[%s]%s</visible>'      # as high as the rows Kodi shows
+                              % (rows_shown, at_least(count), ' + ![%s]' % at_least(count + 1) if count < len(CARD_ROWS) else '')) for count in range(len(CARD_ROWS), 0, -1))
+    left = (cards +
             p.surface(M, CARD_Y, LEFT_W, ROW_H * 2, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, HAS_ORIGIN)) +
             p.surface(M, CARD_Y, LEFT_W, ROW_H, 'round_s.png', p.SURFACE, CARD_R, '<visible>%s + %s</visible>' % (NOT_INSTALLED, NO_ORIGIN)) +
-            _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 3, 'vertical', _left_rows(up_to_buttons), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
+            _grouplist(LEFT, M, CARD_Y, LEFT_W, ROW_H * 4, 'vertical', _left_rows(up_to_buttons), up_to_buttons + '<onright>%d</onright><onleft>%d</onleft>' % (FACTS, LEFT)))
     desc = (p.surface(RIGHT_X, DESC_Y, RIGHT_W, DESC_H, 'round_s.png', p.SURFACE, CARD_R) +
             '<control type="textbox" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><font>wd_v12_body</font><textcolor>%s</textcolor>'
             '<autoscroll>false</autoscroll><label>$INFO[ListItem.AddonDescription]</label></control>'   # whole lines: never half a line at the foot (beta 1)
@@ -404,7 +416,7 @@ def page():
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><onload>%s</onload><onload>AlarmClock(ad.first,SetFocus(%d),00:00,silent)</onload>%s'
             # The first page after a start: Kodi has not set the buttons yet at either moment above, and the focus stayed on the hidden Install. A second later the
             # row is asked again: it keeps a shown button that has the focus and passes a hidden one on (seen 2026-12-24).
-            '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onload>RunScript(service.kodi.windows.bootstrap,same_addon,$INFO[ListItem.Property(Addon.ID)])</onload><onunload>CancelAlarm(ad.late,true)</onunload><onunload>ClearProperty(kr.restart.page,home)</onunload>'
+            '<onload>AlarmClock(ad.late,SetFocus(%d),00:01,silent)</onload><onload>ClearProperty(kr.vr.on,home)</onload><onload>RunScript(service.kodi.windows.bootstrap,same_addon,$INFO[ListItem.Property(Addon.ID)])</onload><onunload>ClearProperty(kr.vr.on,home)</onunload><onunload>CancelAlarm(ad.late,true)</onunload><onunload>ClearProperty(kr.restart.page,home)</onunload>'
             '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n' % (BUTTONS, CLOSE_SHEET, BUTTONS, first_focus(), BUTTONS, body))      # Kodi sets the buttons' states after its first focus: the first shown one gets it a moment later
 
 

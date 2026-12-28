@@ -1,4 +1,4 @@
-"""StreamsEast extractor (streamseast.ws): listing with start times and ESPN ids, isLive gate, packed player script, direct HLS; plus the ESPN-id match in pick()."""
+"""StreamsEast extractor (streamseast.fans): listing with start times and teams, packed player script, direct HLS; plus the ESPN-id match in pick()."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import calendar
 import sys
@@ -28,24 +28,25 @@ def pack(text):
     return 'eval(function(h,u,n,t,e,r){r="";return r}("%s",1,"%s",%d,%d,1))' % (cipher, ALPHABET, OFFSET, BASE)
 
 
-def when(t):
-    return time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(t))
+def card(ident, slug, home, away, start, league='English Premier League', api='up'):
+    return ('<a id="m%s" class="gm " href="/match/%s-%s" title="x" data-ts="%d" data-id="%s" data-api="%s" data-dur="9900" data-spn="soccer"> <span class="lb">%s</span><span class="bar"></span>'
+            '<span class="teams"><span class="tm h"><img class="b tl" src="https://img.example/a.png"><b>%s</b></span><span class="vs">VS</span><span class="tm a"><b>%s</b><img class="b tl"></span></span></a>'
+            % (ident, ident, slug, start, ident, api, league, home, away))
 
 
 def listing(start):
-    return ('<a href="/soccer/401879213/chelsea-vs-liverpool" class="matches" aria-label="Chelsea vs Liverpool - English Premier League">'
-            '<div><script>date = moment(\'%s\').calendar(moment());</script></div></a>'
-            '<a href="/soccer/401879999/a-vs-b" class="matches" aria-label="A vs B - Other">no time here</a>') % when(start)
+    return ('<div id="sched"><section class="lgs">' + card('2475612', 'chelsea-vs-liverpool', 'Chelsea', 'Liverpool', start) +
+            card('2475613', 'a-vs-b', 'Brighton &amp; Hove', 'Everton', start + 7200) + card('2475614', 'old', 'Ended', 'Game', start - 9999, api='ft') + '</section></div>')
 
 
-def site(live='in', playlist=PL, stream='https://cdn.example/x/live.m3u8'):
+def site(playlist=PL, stream='https://cdn.example/x/live.m3u8', script='player.src({ src: "%s", type: "x" });'):
     def fetch(url, headers=None, timeout=None):
         if url.endswith('/soccer'):
-            return 'https://streamseast.dad/soccer', listing(NOW - 1800)
-        if '/soccer/4018792' in url:
-            return url, '<script>let isLive = "%s";</script><iframe src="https://streamseast.fit/soccer/liverpool.html"></iframe>' % live
-        if url.startswith('https://streamseast.fit/'):
-            return url, '<html>%s</html>' % pack('player.src({ src: "%s", type: "x" });' % stream)
+            return 'https://streamseast.fans/soccer', listing(NOW - 1800)
+        if '/match/2475612' in url:
+            return url, '<iframe id="player" src="https://sportsembed.example/soccer/chelsea.html"></iframe><iframe id="yc" data-vid="x"></iframe><iframe src="/ads.html"></iframe>'
+        if url.startswith('https://sportsembed.example/'):
+            return url, '<html>%s</html>' % pack(script % stream if '%s' in script else script)
         if url == stream:
             return url, playlist
         raise OSError('unexpected ' + url)
@@ -64,12 +65,12 @@ class StreamsEast(unittest.TestCase):
         self.assertEqual(o.unpack('<html>no packer</html>'), '')
         self.assertEqual(o.unpack('eval(function(h,u,n,t,e,r){}("zzz",1,"ab",0,5,1))'), '')
 
-    def test_listing_has_start_espn_id_and_league(self):
+    def test_listing_has_start_teams_and_league_and_leaves_ended_games_out(self):
         events = o.StreamsEast().events(site(), ['soccer'])
-        self.assertEqual(events[0]['espn'], '401879213')
+        self.assertEqual([e['title'] for e in events], ['Chelsea vs Liverpool', 'Brighton & Hove vs Everton'])
         self.assertEqual(events[0]['start'], NOW - 1800)
         self.assertEqual(events[0]['league'], 'English Premier League')
-        self.assertTrue(events[1]['live_only'] and events[1]['start'] is None)
+        self.assertEqual(events[0]['ref'], 'https://streamseast.fans/match/2475612-chelsea-vs-liverpool')
 
     def test_live_game_gives_a_direct_verified_stream(self):
         notes = []
@@ -80,7 +81,7 @@ class StreamsEast(unittest.TestCase):
         self.assertEqual(found[0]['addon'], 'Own')
 
     def test_not_live_yet_and_not_a_playlist_give_nothing(self):
-        self.assertEqual(o.find(GAME, site(live='pre'), [o.StreamsEast], now=NOW), [])
+        self.assertEqual(o.find(GAME, site(script='console.log("No stream available, player ready without source.");'), [o.StreamsEast], now=NOW), [])
         self.assertEqual(o.find(GAME, site(playlist='<html>no</html>'), [o.StreamsEast], now=NOW), [])
 
     def test_espn_id_matches_even_when_names_and_league_differ(self):
@@ -96,7 +97,7 @@ class StreamsEast(unittest.TestCase):
             asked.append(url)
             return url, ''
         o.StreamsEast().events_for(dict(GAME, league='NBA'), fetch)
-        self.assertEqual(asked, ['https://streamseast.ws/nba'])
+        self.assertEqual(asked, ['https://streamseast.fans/nba'])
         asked.clear()
         o.StreamsEast().events_for(dict(GAME, league='XYZ', sport='Tennis'), fetch)
         self.assertEqual(asked, [])
@@ -169,7 +170,7 @@ class MoreSites(unittest.TestCase):
 
     def test_extractors_follow_the_resolved_address(self):
         import own_domains
-        pages = {'streamseast.dad': ('streamseast.dad', '<a href="/soccer/1/a-vs-b" aria-label="A vs B - L">x</a>' + 'x' * 2500)}
+        pages = {'streamseast.dad': ('streamseast.dad', listing(NOW) + 'x' * 2500)}
 
         def fetch(url, headers=None, timeout=None):
             host = own_domains.host_of(url)
@@ -180,7 +181,7 @@ class MoreSites(unittest.TestCase):
         try:
             ext = o.StreamsEast()
             ext.events(fetch, ['soccer'])
-            self.assertEqual(ext.BASE, 'https://streamseast.dad')                  # .ws is gone; the resolver found the new ending
+            self.assertEqual(ext.BASE, 'https://streamseast.dad')                  # the known one is gone; the resolver found the new ending
         finally:
             o._DOMAINS[0] = None
 

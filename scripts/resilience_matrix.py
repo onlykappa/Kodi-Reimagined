@@ -89,8 +89,9 @@ def _():
 @scenario('outage','shared backend failure: two add-on providers fail for the same reason','chain continues to a third provider; both cool down')
 def _():
     src={'name':'Example.Film.2024.1080p.WEB-DL.mkv','quality':'1080p','url':'https://fixture.invalid/m.mkv','size':1,'seeders':0};h=sh.Health('',lambda:1e6)
-    t=tpf.Transport({'jacktook':ConnectionError(),'pov':ConnectionError(),'prism':[src]});found=pf.search(MOVIE,transport=t,health=h)
-    assert found[0]['provider']=='prism' and h.state('jacktook')==h.state('pov')=='cooldown';return 'prism answered; jacktook, pov cooling'
+    ep={'media_type':'episode','title':'Example Film','show_title':'Example Film','year':2024,'season':1,'episode':1,'profile':{}};src['name']='Example.Film.S01E01.1080p.WEB.mkv'     # Otaku is asked about episodes only
+    t=tpf.Transport({'pov':ConnectionError(),'otaku':ConnectionError(),'prism':[src]});found=pf.search(ep,transport=t,health=h)
+    assert found[0]['provider']=='prism' and h.state('pov')==h.state('otaku')=='cooldown';return 'prism answered; pov, otaku cooling'
 
 @scenario('outage','DNS failure (real resolver, .invalid host)','typed offline')
 def _():
@@ -181,14 +182,14 @@ def _():
 
 @scenario('correctness','all results empty is a valid outcome','empty, never fabricated success')
 def _():
-    o,f,rep=sites.search_all(MOVIE,fetch=ti.Fetch(EMPTY_PAGES));assert (o,f)==(c.EMPTY,[]);t=tpf.Transport({'jacktook':[],'pov':[]});assert pf.search(MOVIE,transport=t)==[];return 'empty'
+    o,f,rep=sites.search_all(MOVIE,fetch=ti.Fetch(EMPTY_PAGES));assert (o,f)==(c.EMPTY,[]);t=tpf.Transport({'pov':[],'prism':[]});assert pf.search(MOVIE,transport=t)==[];return 'empty'
 
 @scenario('correctness','cancellation never advances or penalises','canceled outcome; nothing recorded in health; no player start')
 def _():
-    h=sh.Health('',lambda:1e6);t=tpf.Transport({'jacktook':pf.Canceled('stop'),'pov':[{'name':'Example.Film.2024.1080p.WEB-DL.mkv','quality':'1080p','url':'https://f.invalid/m.mkv','size':1,'seeders':0}]})
+    h=sh.Health('',lambda:1e6);t=tpf.Transport({'pov':pf.Canceled('stop'),'prism':[{'name':'Example.Film.2024.1080p.WEB-DL.mkv','quality':'1080p','url':'https://f.invalid/m.mkv','size':1,'seeders':0}]})
     try:pf.search(MOVIE,transport=t,health=h);raise AssertionError('advanced')
     except pf.Canceled:pass
-    assert t.calls==['jacktook'] and h.data=={};o,f,_r=sites.search_all(MOVIE,fetch=ti.Fetch(ti.pages()),cancel=lambda:True);assert o==c.CANCELED
+    assert t.calls==['pov'] and h.data=={};o,f,_r=sites.search_all(MOVIE,fetch=ti.Fetch(ti.pages()),cancel=lambda:True);assert o==c.CANCELED
     pl=tds.Player();home=tds.Home()
     try:ds.stream(tds.CAND,tds.REQ,bp.Playback(pl),home,lambda:None,force=True,cancel=lambda:True);raise AssertionError('started')
     except c.Outcome as e:assert e.kind==c.CANCELED and pl.calls==[]
@@ -241,7 +242,7 @@ def _():
         posts=[];h=sh.Health('',lambda:1e6,post=lambda *a:posts.append(a))
         p=ti.pages();p['https://apibay.org']=http_error(429)
         sites.search_all(MOVIE,fetch=ti.Fetch(p),health=h)
-        t=tpf.Transport({'jacktook':http_error(403),'pov':ConnectionError('https://x.invalid/?token='+SECRET)});pf.search(MOVIE,transport=t,health=h)
+        t=tpf.Transport({'pov':http_error(403),'otaku':ConnectionError('https://x.invalid/?token='+SECRET)});pf.search(MOVIE,transport=t,health=h)
         da.record(h,ad.Busy('https://api.alldebrid.com/x?apikey='+SECRET))
         with tempfile.TemporaryDirectory() as d:
             dt.save_own(SECRET,d);hf=Path(d)/'h.json';sh.Health(str(hf),lambda:1e6).record('pov',c.REFUSED);saved=hf.read_text()

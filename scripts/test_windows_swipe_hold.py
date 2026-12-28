@@ -22,16 +22,16 @@ class Kodi:
 
 class Hold(unittest.TestCase):
     def setUp(self):
-        self.kodi, self.touch = Kodi(), touch_scroll.HomeTouch()
-        self.touch.snapshot = (touch_scroll.SHOW_BAR, '0/3000', time.perf_counter() - 2)
+        self.kodi, self.touch = Kodi(), touch_scroll.PageTouch()
+        self.touch.snapshot = ('0/3000', time.perf_counter() - 2)
 
     def fresh(self):
-        return self.touch.snapshot and time.perf_counter() - self.touch.snapshot[2] < .5
+        return self.touch.snapshot and time.perf_counter() - self.touch.snapshot[1] < .5
 
     def test_a_held_snapshot_stays_fresh_on_the_show_page(self):
         self.touch.hold(self.kodi)
         self.assertTrue(self.fresh())
-        self.assertEqual(self.touch.snapshot[:2], (touch_scroll.SHOW_BAR, '0/3000'))
+        self.assertEqual(self.touch.snapshot[0], '0/3000')
 
     def test_the_page_is_asked_about_rarely_not_every_time(self):
         for _ in range(5):
@@ -49,14 +49,10 @@ class Hold(unittest.TestCase):
         self.assertIsNone(self.touch.snapshot)        # and it does not come back inside the same stroke
         self.assertIn('!System.HasModalDialog', touch_scroll.SHOW)
 
-    def test_any_other_page_and_no_page_are_left_alone(self):
+    def test_any_other_page_is_left_alone(self):      # refresh() keeps nothing for one
         self.touch.snapshot = None
         self.touch.hold(self.kodi)
-        self.assertIsNone(self.touch.snapshot)
-        old = (9900, 'x', 1.0)
-        self.touch.snapshot = old
-        self.touch.hold(self.kodi)
-        self.assertEqual((self.touch.snapshot, self.kodi.asked), (old, []))
+        self.assertEqual((self.touch.snapshot, self.kodi.asked), (None, []))
 
     def test_the_poll_holds_it_mid_stroke(self):
         source = (BOOT / 'input_feel.py').read_text(encoding='utf-8')

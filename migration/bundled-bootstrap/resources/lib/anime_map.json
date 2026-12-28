@@ -1,0 +1,67 @@
+{"version": 1,
+ "credits": "Kodi Reimagined anime numbering table. Episode counts, cour boundaries and titles checked show by show on the public pages listed in docs/ANIME-NUMBERING.md (2026-12-27). No third-party dataset.",
+ "shows": {
+  "209867": [
+    {"tmdb_season": 1, "first": 1, "last": 28, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 1, "first": 29, "last": 38, "start": 1, "season": 2, "part": null, "titles": ["Sousou no Frieren 2nd Season", "Frieren: Beyond Journey's End Season 2"]}],
+  "240411": [
+    {"tmdb_season": 1, "first": 1, "last": 12, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 1, "first": 13, "last": 24, "start": 1, "season": 2, "part": null, "titles": ["Dandadan 2nd Season", "Dan Da Dan Season 2"]}],
+  "203737": [
+    {"tmdb_season": 1, "first": 1, "last": 11, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 1, "first": 12, "last": 24, "start": 1, "season": 2, "part": null, "titles": ["Oshi no Ko 2nd Season"]},
+    {"tmdb_season": 1, "first": 25, "last": 35, "start": 1, "season": 3, "part": null, "titles": ["Oshi no Ko 3rd Season"]}],
+  "127532": [
+    {"tmdb_season": 1, "first": 1, "last": 12, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 1, "first": 13, "last": 25, "start": 1, "season": 2, "part": null, "titles": ["Solo Leveling Season 2 Arise from the Shadow", "Solo Leveling Arise from the Shadow", "Ore dake Level Up na Ken Season 2 Arise from the Shadow"]}],
+  "120089": [
+    {"tmdb_season": 1, "first": 1, "last": 12, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 1, "first": 13, "last": 25, "start": 1, "season": 1, "part": 2, "titles": ["Spy x Family Part 2"]},
+    {"tmdb_season": 2, "first": 1, "last": 12, "start": 1, "season": 2, "part": null, "titles": []},
+    {"tmdb_season": 3, "first": 1, "last": 13, "start": 1, "season": 3, "part": null, "titles": []}],
+  "100565": [
+    {"tmdb_season": 1, "first": 1, "last": 11, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 1, "first": 12, "last": 23, "start": 1, "season": 1, "part": 2, "titles": ["86 Part 2", "86 Eighty-Six Part 2"]}],
+  "94664": [
+    {"tmdb_season": 1, "first": 1, "last": 11, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 1, "first": 12, "last": 23, "start": 1, "season": 1, "part": 2, "titles": ["Mushoku Tensei Isekai Ittara Honki Dasu Part 2", "Mushoku Tensei Jobless Reincarnation Part 2"]},
+    {"tmdb_season": 2, "first": 1, "last": 12, "start": 1, "season": 2, "part": null, "titles": ["Mushoku Tensei II", "Mushoku Tensei II Isekai Ittara Honki Dasu"]},
+    {"tmdb_season": 2, "first": 13, "last": 24, "start": 1, "season": 2, "part": 2, "titles": ["Mushoku Tensei II Part 2", "Mushoku Tensei II Isekai Ittara Honki Dasu Part 2"]},
+    {"tmdb_season": 3, "first": 1, "last": 14, "start": 1, "season": 3, "part": null, "titles": []}],
+  "82684": [
+    {"tmdb_season": 1, "first": 1, "last": 24, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 2, "first": 1, "last": 12, "start": 1, "season": 2, "part": null, "titles": []},
+    {"tmdb_season": 2, "first": 13, "last": 24, "start": 1, "season": 2, "part": 2, "titles": ["Tensei shitara Slime Datta Ken 2nd Season Part 2"]},
+    {"tmdb_season": 3, "first": 1, "last": 24, "start": 1, "season": 3, "part": null, "titles": []}],
+  "86031": [
+    {"tmdb_season": 1, "first": 1, "last": 24, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 2, "first": 1, "last": 11, "start": 1, "season": 2, "part": null, "titles": ["Dr. Stone Stone Wars"]},
+    {"tmdb_season": 3, "first": 1, "last": 11, "start": 1, "season": 3, "part": null, "titles": ["Dr. Stone New World"]},
+    {"tmdb_season": 3, "first": 12, "last": 22, "start": 1, "season": 3, "part": 2, "titles": ["Dr. Stone New World Part 2"]},
+    {"tmdb_season": 4, "first": 1, "last": 12, "start": 1, "season": 4, "part": null, "titles": ["Dr. Stone Science Future"]},
+    {"tmdb_season": 4, "first": 13, "last": 24, "start": 1, "season": 4, "part": 2, "titles": ["Dr. Stone Science Future Part 2"]},
+    {"tmdb_season": 4, "first": 25, "last": 37, "start": 1, "season": 4, "part": 3, "titles": ["Dr. Stone Science Future Part 3"]}],
+  "1429": [
+    {"tmdb_season": 1, "first": 1, "last": 25, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 2, "first": 1, "last": 12, "start": 1, "season": 2, "part": null, "titles": []},
+    {"tmdb_season": 3, "first": 1, "last": 12, "start": 1, "season": 3, "part": null, "titles": []},
+    {"tmdb_season": 3, "first": 13, "last": 22, "start": 1, "season": 3, "part": 2, "titles": ["Shingeki no Kyojin Season 3 Part 2"]},
+    {"tmdb_season": 4, "first": 1, "last": 16, "start": 1, "season": 4, "part": null, "titles": ["Shingeki no Kyojin The Final Season", "Attack on Titan The Final Season"]},
+    {"tmdb_season": 4, "first": 17, "last": 28, "start": 1, "season": 4, "part": 2, "titles": ["Shingeki no Kyojin The Final Season Part 2", "Attack on Titan Final Season Part 2"]}],
+  "60863": [
+    {"tmdb_season": 1, "first": 1, "last": 25, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 2, "first": 1, "last": 25, "start": 1, "season": 2, "part": null, "titles": []},
+    {"tmdb_season": 3, "first": 1, "last": 10, "start": 1, "season": 3, "part": null, "titles": []},
+    {"tmdb_season": 4, "first": 1, "last": 13, "start": 1, "season": 4, "part": null, "titles": []},
+    {"tmdb_season": 4, "first": 14, "last": 25, "start": 1, "season": 4, "part": 2, "titles": ["Haikyuu!! To the Top Part 2", "Haikyu!! To the Top Part 2"]}],
+  "88046": [
+    {"tmdb_season": 1, "first": 1, "last": 24, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 2, "first": 1, "last": 24, "start": 1, "season": 2, "part": null, "titles": []},
+    {"tmdb_season": 3, "first": 1, "last": 12, "start": 1, "season": 3, "part": null, "titles": []},
+    {"tmdb_season": 3, "first": 13, "last": 25, "start": 1, "season": 3, "part": 2, "titles": ["Enen no Shouboutai San no Shou Part 2", "Fire Force Season 3 Part 2"]}],
+  "45782": [
+    {"tmdb_season": 1, "first": 1, "last": 25, "start": 1, "season": 1, "part": null, "titles": []},
+    {"tmdb_season": 2, "first": 1, "last": 24, "start": 1, "season": 2, "part": null, "titles": []},
+    {"tmdb_season": 3, "first": 1, "last": 24, "start": 1, "season": 3, "part": null, "titles": []},
+    {"tmdb_season": 4, "first": 1, "last": 12, "start": 1, "season": 4, "part": null, "titles": ["Sword Art Online Alicization War of Underworld"]},
+    {"tmdb_season": 4, "first": 13, "last": 23, "start": 1, "season": 4, "part": 2, "titles": ["Sword Art Online Alicization War of Underworld Part 2", "Sword Art Online Alicization War of Underworld 2nd Season"]}]}}

@@ -848,6 +848,10 @@ def summary(state,now=time.time):
   lines.append(t('Last checked %s.')%(t('just now') if minutes<1 else (t('%d minute ago') if minutes==1 else t('%d minutes ago'))%minutes))
  return '\n'.join(lines)
 
+def waiting_work(profile):
+ """True when a conversion waits: a job in the queue, or a choice on Library status not applied yet."""
+ try:return wakes_work(profile) or any(job.get('status')=='waiting' for job in load(profile).get('jobs',{}).values())
+ except Exception:return False
 class Queue:
  def __init__(self,profile,drive,native,download_file=download,notify=lambda *args:None,clock=time.time,stream=None,log=lambda message:None):
   self.log=log;self.runtime=None

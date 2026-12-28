@@ -272,7 +272,7 @@ class Change(unittest.TestCase):
             path.write_text('class Item:\n    def try_cached_data(self, return_data=False, return_queue=False):\n        online_data_mapped = self.online_data_mapped\n'
                             '        if not online_data_mapped:\n            return\n        return (self.language, online_data_mapped)\n'
                             '    def set_cached_data(self, item_id, language, delete_cascade=False):\n'
-                            "        self.del_cached('baseitem', item_id) if delete_cascade else None\n", encoding='utf-8')
+                            "        deletion = self.del_cached_data(item_id) if delete_cascade else None\n", encoding='utf-8')
             windows_payload.one_language_per_answer(Path(addons))
             space = {}
             exec(path.read_text(encoding='utf-8'), space)
@@ -301,7 +301,7 @@ class Change(unittest.TestCase):
             def get_cached(self, table, item_id, key):
                 return self.stored
 
-            def del_cached(self, table, item_id):
+            def del_cached_data(self, item_id):
                 removed.append(item_id)
 
         for name, stored in (('new', None), ('same', 'de-DE'), ('other', 'fr-FR')):

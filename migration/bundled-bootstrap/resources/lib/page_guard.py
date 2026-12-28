@@ -32,7 +32,7 @@ IOS_PAGES = frozenset(('files_browser', 'onboarding', 'drive_accounts_page', 'ad
                        'library_status', 'tool_pages', 'customise_rows', 'section_page', 'settings_category', 'subtitle_test', 'addon_settings', 'skin_settings_page',
                        'upscale_settings', 'library_manager', 'library_repair_page', 'copy_problems', 'peer_details', 'p2p_page'))
 WINDOWS_PAGES = frozenset(('subtitlekey', 'exit', 'addons', 'addons_list', 'setpage', 'files', 'events_page', 'addons_zip', 'addons_repo_search', 'custom', 'videosettings',
-                           'update'))
+                           'update', 'person', 'trailer'))
 # Behind the app lock (Settings > Interface > Lock, board settings-06: it "keeps others out of settings and profiles"): every page of ours that shows an account or changes a
 # setting. The settings list itself is Kodi's window and only holds the names of these pages.
 BOXES = ('input', 'yesno', 'yesnocustom', 'ok', 'select', 'multiselect', 'contextmenu', 'browse', 'browseSingle', 'browseMultiple', 'numeric', 'textviewer', 'info', 'colorpicker')

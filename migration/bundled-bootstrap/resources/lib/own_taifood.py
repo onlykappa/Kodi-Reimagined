@@ -6,11 +6,13 @@ Python (RFC 8439), so it needs no crypto library on the phone. `post` is injecte
 An address minted here is short-lived: ask again for every play and never keep one."""
 import base64
 import hmac
+import re
 import struct
 import urllib.request
 from urllib.parse import urlsplit
 
-HOST = 'https://taifood-blog.asia'
+HOST = 'https://streamer.st'      # the issuer's present name: taifood-blog.asia no longer exists (2026-12-27); same request, same key, same answer
+HOSTS = ('streamer.st', 'taifood-blog.asia')       # names a site may still write in its frames
 INDIANS_KEY = '18866ebec06934ba03ad3387e9fc9ebfbf2ea2d0e9305c86797b66c62ee4f8a5'    # the issuer's network-wide request key (public in the sites' own scripts)
 TV_UA = 'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/16.0 TV Safari/537.36'
 DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36'
@@ -68,6 +70,17 @@ def decrypt(key, nonce, data, aad=b''):
         for i, value in enumerate(body[offset:offset + 64]):
             out[offset + i] = value ^ mask[i]
     return bytes(out)
+
+
+def issuer(url):
+    """True for an address on one of the issuer's hosts."""
+    return (urlsplit(str(url or '')).hostname or '').lower() in HOSTS
+
+
+def ref_of(url):
+    """The event reference in an issuer embed address (`/embed/<ref>`, `/embed-noads/<ref>`), '' for any other address."""
+    match = re.search(r'/embed(?:-noads)?/(.+?)/?$', urlsplit(str(url)).path) if issuer(url) else None
+    return match.group(1) if match else ''
 
 
 def _varint(n):

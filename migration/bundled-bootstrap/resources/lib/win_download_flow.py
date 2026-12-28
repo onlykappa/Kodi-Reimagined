@@ -6,6 +6,7 @@ Plain Python 3.8.
 """
 import datetime
 import json
+import diagnostics
 from reimagined_words import t
 
 CANCEL = 'cancel'
@@ -107,7 +108,7 @@ def pick_season(xbmc, title, tmdb, poster, owned_count):
             return CANCEL
         return str(box['seasons'][index][0])
     except Exception as error:
-        xbmc.log('Kodi iOS download: season card unavailable (%s: %s)' % (type(error).__name__, error), xbmc.LOGWARNING)
+        xbmc.log('Kodi iOS download: season card unavailable (%s: %s)' % (type(error).__name__, diagnostics.error_text(error)), xbmc.LOGWARNING)
         return None
 
 
@@ -126,7 +127,7 @@ def pick_episodes_loading(xbmc, title, season, choices, quick, poster):
         answer, _ = win_pick.episodes_loading(title, season, load, poster)
         return (CANCEL if answer is None else answer), box.get('owned')
     except Exception as error:
-        xbmc.log('Kodi iOS download: episode card unavailable (%s: %s)' % (type(error).__name__, error), xbmc.LOGWARNING)
+        xbmc.log('Kodi iOS download: episode card unavailable (%s: %s)' % (type(error).__name__, diagnostics.error_text(error)), xbmc.LOGWARNING)
         return None, box.get('owned')
 
 
@@ -140,7 +141,7 @@ def pick_episodes(xbmc, title, season, choices, owned, poster):
         answer = win_pick.episodes(title, season, episode_rows(choices, owned), poster)
         return CANCEL if answer is None else answer
     except Exception as error:
-        xbmc.log('Kodi iOS download: episode card unavailable (%s: %s)' % (type(error).__name__, error), xbmc.LOGWARNING)
+        xbmc.log('Kodi iOS download: episode card unavailable (%s: %s)' % (type(error).__name__, diagnostics.error_text(error)), xbmc.LOGWARNING)
         return None
 
 
@@ -154,5 +155,5 @@ def pick_versions(xbmc, title, season, rows, poster):
         index = win_pick.versions(title, season, rows, poster)
         return CANCEL if index < 0 else index
     except Exception as error:
-        xbmc.log('Kodi iOS download: versions card unavailable (%s: %s)' % (type(error).__name__, error), xbmc.LOGWARNING)
+        xbmc.log('Kodi iOS download: versions card unavailable (%s: %s)' % (type(error).__name__, diagnostics.error_text(error)), xbmc.LOGWARNING)
         return None

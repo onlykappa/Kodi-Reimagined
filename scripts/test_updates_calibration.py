@@ -347,8 +347,20 @@ class Scrapers(unittest.TestCase):
    off=bootstrap.tmdbhelper_context(marker,lambda k:settings.get(k,'true'),settings.__setitem__)
    self.assertEqual(set(off),set(bootstrap.TMDB_CONTEXT_OFF));self.assertEqual(settings['contextmenu_add_to_library'],'true')
    self.assertTrue(all(settings[k]=='false' for k in bootstrap.TMDB_CONTEXT_OFF))
-   settings['contextmenu_sync_trakt']='true'   # the owner turns one back on: it stays
-   self.assertEqual(bootstrap.tmdbhelper_context(marker,lambda k:settings.get(k,'true'),settings.__setitem__),[]);self.assertEqual(settings['contextmenu_sync_trakt'],'true')
+   settings['contextmenu_sync_options']='true'   # the owner turns one back on: it stays
+   self.assertEqual(bootstrap.tmdbhelper_context(marker,lambda k:settings.get(k,'true'),settings.__setitem__),[]);self.assertEqual(settings['contextmenu_sync_options'],'true')
+   # Someone whose menu was trimmed before 6.22: only the two entries it added go, an entry turned back on stays.
+   marker.write_text('1\n');settings={'contextmenu_make_node':'true'}
+   self.assertEqual(bootstrap.tmdbhelper_context(marker,lambda k:settings.get(k,'true'),settings.__setitem__),list(bootstrap.TMDB_CONTEXT_NEW));self.assertEqual(settings['contextmenu_make_node'],'true')
+ def test_trakt_stays_the_service_after_tmdb_helper_6_22(self):
+  def go(settings,marker):return bootstrap.tmdbhelper_trakt(marker,lambda k:settings.get(k,''),settings.__setitem__)
+  every=['sync_provider_watched','sync_provider_watchlist','sync_provider_collection','sync_provider_scrobbling']
+  with tempfile.TemporaryDirectory() as t:
+   m=Path(t)/'a';signed={'trakt_token':'made-up'}
+   self.assertEqual(go(signed,m),every);self.assertEqual({signed[k] for k in every},{'trakt'})
+   signed['sync_provider_watched']='';self.assertEqual(go(signed,m),[])                       # once: turned off later stays off
+   self.assertEqual(go({},Path(t)/'b'),[]);self.assertFalse((Path(t)/'b').exists())           # not signed in: nothing chosen, and asked again after a sign-in
+   self.assertEqual(go({'trakt_token':'x','sync_provider_watched':'never','sync_source_watchlist':'TMDb','trakt_scrobbling':'false'},Path(t)/'c'),['sync_provider_collection'])
 class Elementum(unittest.TestCase):
  def test_download_folder_set_once_and_never_over_the_owners_choice(self):
   with tempfile.TemporaryDirectory() as t:

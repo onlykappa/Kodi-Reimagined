@@ -75,7 +75,10 @@ class Build(unittest.TestCase):
         build.keep(self.base, ['c.c', 'skin.x'])
         self.assertEqual((self.base / 'skin.x/Labels.xml').read_text(), '<a>v1.6.8! $INFO[System.AddonVersion(other)]</a>')
         kinds = {v.get('name'): [(x.get('condition'), x.text) for x in v] for v in ET.parse(page).getroot()}
-        self.assertEqual(kinds['Windows_Addon_Version'], [('String.IsEqual(ListItem.AddonVersion,1:1.0)', '1.0'), ('String.StartsWith(ListItem.AddonVersion,1:1.6.8)', '1.6.8'), (None, '$INFO[ListItem.AddonVersion]')])
+        itself, shown = [v for v in kinds['Windows_Addon_Version'] if 'kw.addon.version.' in (v[0] or '')], [v for v in kinds['Windows_Addon_Version'] if 'kw.addon.version.' not in (v[0] or '')]
+        self.assertEqual(kinds['Windows_Addon_Version'], itself + shown)      # one that updated itself first: the build does not know its version
+        self.assertIn(('String.IsEqual(ListItem.Property(Addon.ID),plugin.video.pov) + !String.IsEmpty(Window(Home).Property(kw.addon.version.plugin.video.pov))', '$INFO[Window(Home).Property(kw.addon.version.plugin.video.pov)]'), itself)
+        self.assertEqual(shown, [('String.IsEqual(ListItem.AddonVersion,1:1.0)', '1.0'), ('String.StartsWith(ListItem.AddonVersion,1:1.6.8)', '1.6.8'), (None, '$INFO[ListItem.AddonVersion]')])
         self.assertEqual(kinds['Windows_Addon_Needs'], [('String.IsEqual(ListItem.Property(Addon.ID),c.c)', '2 add-ons'), (None, None)])
 
 

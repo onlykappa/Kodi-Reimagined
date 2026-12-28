@@ -1,6 +1,6 @@
 name: Windows portable test package
 # Builds the portable TEST zip on a Windows runner, starts it once, and attaches it to the run for the
-# owner to download. It is not a release and is never published anywhere else. Runs by hand, and on
+# owner to download. Release publication requires the explicit private_release input and a private repo. Runs by hand, and on
 # pull request pushes that change the packaging itself (a workflow that is not on main cannot be started by hand).
 on:
   pull_request:
@@ -11,6 +11,11 @@ on:
       - 'scripts/windows_package_probe.py'
       - 'scripts/windows_installer.py'
   workflow_dispatch:
+    inputs:
+      private_release:
+        description: 'Owner-approved private release (uses release assets instead of Actions artifact storage)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,6 +26,8 @@ jobs:
   package:
     runs-on: windows-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     env:
       PYTHONUTF8: '1'
       GH_TOKEN: ${{ github.token }}
@@ -33,8 +40,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Offline provider and browse regressions
+        run: python -B scripts/run_provider_check_tests.py --report provider-check-tests.json
       - run: python -B scripts/test_windows_package.py
       - run: python -B scripts/test_windows_installer.py
+      - name: Retired add-ons and kept add-on validation
+        run: python -B -m unittest scripts.test_windows_dropped scripts.test_addon_own_paths scripts.test_addon_signin
+      - run: python -B scripts/test_windows_private_release.py
       - name: Inno Setup (installer builder)
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
@@ -45,20 +57,23 @@ jobs:
       - name: "Converter: ffmpeg.exe for the Windows add-on (plain MP4 with the index first)"
         run: python -B scripts/windows_ffmpeg.py
       - run: python -B scripts/windows_package_probe.py
+      - name: Publish owner-approved private Windows release
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.private_release }}
+        run: python -B scripts/windows_private_release.py
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && !inputs.private_release }}
         with:
           name: windows-package-evidence
           path: windows-package-evidence/
           retention-days: 7
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: ${{ success() && !inputs.private_release }}
         with:
           name: Kodi-Reimagined-Setup
           path: ${{ runner.temp }}/windows-installer-out/Kodi-Reimagined-Setup-x64-TEST.exe
           retention-days: 7
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: ${{ success() && !inputs.private_release }}
         with:
           name: kodi-reimagined-windows-portable-zip
           path: ${{ runner.temp }}/windows-package-out/

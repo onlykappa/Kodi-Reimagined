@@ -48,7 +48,7 @@ class Worker(unittest.TestCase):
         self.gui=SimpleNamespace(Dialog=object,DialogProgress=object,DialogProgressBG=object)
         self.addon=SimpleNamespace(Addon=lambda *args,**kwargs:self.native)
     def tearDown(self):self.tmp.cleanup()
-    def context(self,seconds=.18):return worker.Context('jacktook',self.folder,time.monotonic()+seconds,self.native,self.root)
+    def context(self,seconds=.18):return worker.Context('pov',self.folder,time.monotonic()+seconds,self.native,self.root)
     def server(self):
         server=http.server.ThreadingHTTPServer(('127.0.0.1',0),SlowBody);server.daemon_threads=True
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -74,7 +74,7 @@ class Worker(unittest.TestCase):
             with worker.guarded(context,self.xbmc,self.gui,self.addon):context.session.get(url,timeout=4).content
         self.assertLess(time.monotonic()-began,.7);self.assertFalse(self.folder.exists())
     def request(self):
-        fallback.write_private(self.folder/'request.json',{'provider':'jacktook','operation':'search',
+        fallback.write_private(self.folder/'request.json',{'provider':'pov','operation':'search',
             'request':{'title':'Fixture Movie','media_type':'movie','year':2020},'deadline':time.monotonic()+3})
     def test_worker_reply_is_private_and_provider_logs_are_suppressed(self):
         self.request();adapter=SimpleNamespace(search=lambda request,context:self.xbmc.log('provider-private-payload') or [{'name':'Fixture.Movie.2020.1080p.mkv'}])
@@ -82,15 +82,32 @@ class Worker(unittest.TestCase):
         with mock.patch.object(worker.importlib,'import_module',side_effect=lambda name,*a,**k:adapter if name.startswith('provider_adapters.') else original(name,*a,**k)):
             worker.run(self.folder,self.root,self.xbmc,self.gui,self.addon)
         result=self.folder/'result.json';self.assertEqual(json.loads(result.read_text())['status'],'ok')
-        self.assertEqual(result.stat().st_mode&0o777,0o600);self.assertEqual((self.folder/'request.json').stat().st_mode&0o777,0o600)
+        from private_file_test_support import assert_private
+        assert_private(self,result);assert_private(self,self.folder/'request.json')
         self.xbmc.log.assert_not_called()
+    def test_swallowed_backend_rate_limit_is_typed_only_when_no_request_answered(self):
+        for healthy,expected in ((False,'refused'),(True,'ok')):
+            with self.subTest(healthy=healthy):
+                self.request()
+                def search(request,context):
+                    context.network_policy.response('https://unlisted.example/search',429,{'Retry-After':'180'})
+                    if healthy:context.network_policy.response('https://other.example/search',200)
+                    return []
+                adapter=SimpleNamespace(search=search)
+                original=worker.importlib.import_module
+                with mock.patch.object(worker.importlib,'import_module',side_effect=lambda name,*a,**k:adapter if name.startswith('provider_adapters.') else original(name,*a,**k)):
+                    worker.run(self.folder,self.root,self.xbmc,self.gui,self.addon)
+                reply=json.loads((self.folder/'result.json').read_text())
+                self.assertEqual(reply['status'],expected)
+                if not healthy:self.assertEqual((reply['code'],reply['retry_after']),(429,180))
+
     def test_provider_imports_receive_numeric_plugin_handle_and_restore_parent_argv(self):
         self.request();before=list(sys.argv);seen=[]
         def search(request,context):seen.append(list(sys.argv));return []
         original=worker.importlib.import_module
         with mock.patch.object(worker.importlib,'import_module',side_effect=lambda name,*a,**k:SimpleNamespace(search=search) if name.startswith('provider_adapters.') else original(name,*a,**k)):
             worker.run(self.folder,self.root,self.xbmc,self.gui,self.addon)
-        self.assertEqual(seen,[['plugin://plugin.video.jacktook','1','']]);self.assertEqual(sys.argv,before)
+        self.assertEqual(seen,[['plugin://plugin.video.pov','1','']]);self.assertEqual(sys.argv,before)
     def test_a_late_worker_cannot_recreate_a_removed_job(self):
         self.request()
         def search(request,context):shutil.rmtree(self.folder);return [{'name':'Fixture.Movie.2020.1080p.mkv'}]
@@ -108,6 +125,14 @@ class Worker(unittest.TestCase):
             self.assertEqual(proxy.getSetting('enabled'),'true')
             (self.root/'settings.xml').write_text('<settings><setting id="enabled">false</setting></settings>')
             self.assertEqual(proxy.getSetting('enabled'),'false')
+            (self.root/'settings.xml').write_text('<settings><setting id="enabled" default="true">false</setting></settings>')
+            self.assertEqual(proxy.getSetting('enabled'),'true')      # written by Kodi's first save, never touched by the person
+    def test_kodis_newer_settings_object_gives_the_same_account_answers(self):
+        native=SimpleNamespace(getString=lambda key:'own '+key,getBool=lambda key:False,getInt=lambda key:3)
+        addon=SimpleNamespace(getSetting=lambda key:'',getSettings=lambda:native)
+        settings=worker.AddonSettings(addon,'synthetic',{'token':None,'enabled':'enabled'}).getSettings()
+        self.assertEqual((settings.getString('token'),settings.getBool('enabled')),('synthetic',True))
+        self.assertEqual((settings.getString('other'),settings.getBool('other'),settings.getInt('n')),('own other',False,3))
     def test_recursive_module_dependencies_are_available_to_the_isolated_invoker(self):
         for name,xml in {'plugin':'<addon><requires><import addon="module.one"/></requires></addon>',
           'one':'<addon><requires><import addon="module.two"/><import addon="plugin" optional="true"/></requires><extension point="xbmc.python.module" library="lib"/></addon>',

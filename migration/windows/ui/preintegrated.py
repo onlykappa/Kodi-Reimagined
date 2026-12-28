@@ -2,7 +2,7 @@
 owner 2026-12-23. Board numbers times three.
 
 preintegrated.py (Windows bootstrap) fills lists 9200 and 9250, six add-ons in the first and the rest in the second: label = name, property line = "Version x", art icon. The board drew the first five in one column;
-Sir added POV, Prism, Otaku, Jacktook and Magneto the same day (real add-ons only, nothing else on this page), and YouTube for the trailers.
+Sir added POV, Prism and Otaku the same day (and Jacktook and Magneto, taken out in 1.4) (real add-ons only, nothing else on this page), and YouTube for the trailers.
 """
 from pathlib import Path
 import sys

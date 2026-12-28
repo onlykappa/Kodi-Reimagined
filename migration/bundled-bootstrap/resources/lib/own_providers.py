@@ -17,7 +17,8 @@ from reimagined_words import t
 FILE = 'own-providers.json'
 LIVE_BACK = 4 * 3600      # a game that started within this many seconds ago is "on now" for a check
 LIVE_SOON = 15 * 60       # or starts within this many (the same window the search itself uses)
-TRY = 2                   # games a check resolves streams for, at most
+LIMIT = 45                # seconds: no further game is started once one check has taken this long
+TRY = 3                   # games a check tries, at most: it stops at the first that gives a stream (the same rule for every provider, Sir 2026-12-27)
 BLOCKED = (401, 403, 429)
 
 # The site each scraper reads. Names the owner would recognise; never shown with the word "scraper".
@@ -112,52 +113,125 @@ def leagues_of(events):
     return seen[:8]
 
 
-def check(extractor, fetch, now=None, clock=time.monotonic):
+def ends_check(error):
+    """True when another try must not follow: the site refused or asked to wait, or nothing answered (no connection, no time, Stop)."""
+    import source_contract
+    if source_contract.classify(error) == source_contract.CANCELED:
+        return True
+    code = getattr(error, 'code', None)
+    if isinstance(code, int):
+        import source_health
+        if source_health.retry_after(error):
+            return True
+        return code in (401, 402, 403, 407, 429, 451)
+    return isinstance(error, OSError)
+
+
+def check(extractor, fetch, now=None, clock=time.monotonic, stop=None):
     """One manual check of one scraper. Returns the record to store; never raises.
     state: 'working' (a playlist that really answered was found for a game on now), 'listing' (the listing answered but no game was on now, so nothing could be tried),
     'broken' (games were on and none gave a playlist), 'blocked' (the site refused the phone), 'failed' (anything else)."""
     now = time.time() if now is None else now
     started = clock()
     record = {'at': int(now), 'state': 'failed', 'listed': 0, 'on': 0, 'tried': 0, 'playable': 0, 'first': 0.0, 'leagues': [], 'reason': '', 'http': 0}
+    import check_verdict
+    import source_contract
+    proof = record['evidence'] = {'http': 0, 'listed': 0, 'on': 0, 'tried': 0, 'stage': 'none', 'seconds': 0.0}
+
+    def failed_as(error):
+        code = getattr(error, 'code', 0) if isinstance(getattr(error, 'code', 0), int) else 0
+        proof.update(http=code, seconds=round(clock() - started, 1), tried=record['tried'])
+        record['verdict'] = check_verdict.of_exception(error, source_contract.classify(error), code)
     try:
+        extractor.seen = None
         events = extractor.events(fetch)
     except Exception as error:
         record['reason'], record['http'] = reason_of(error)
         record['state'] = 'blocked' if record['http'] in BLOCKED else 'failed'
+        failed_as(error)
         return record
     events = [e for e in events or [] if isinstance(e, dict)]
     live = [e for e in events if is_on(e, now)]
     undated = [e for e in events if e.get('start') is None]
-    record.update(listed=len(events), on=len(live), leagues=leagues_of(events), dated=len(undated) < len(events))
+    seen = getattr(extractor, 'seen', None) or {}                  # what the listing looked like (own_sources._saw)
+    listed = max(len(events), seen.get('games', 0))              # some readers hand over only the games on now: all the site names are counted
+    record.update(listed=listed, on=len(live), leagues=leagues_of(events), dated=len(undated) < len(events) or listed > len(events))
+    proof.update(http=200, listed=listed, on=len(live), stage='listing', seconds=round(clock() - started, 1))
     if not live and undated:        # a listing that gives no start times (so "on now" cannot be known): try its first games, and say so on the page
         live = undated
+    if not listed and seen and not seen['form']:                   # it answered with something else than the page we read: not an empty day
+        record['state'], record['verdict'] = 'failed', check_verdict.CHANGED
+        record['reason'] = t('The site answered, but not in a form Kodi can read. It may have changed.')
+        return record
     if not live:
         record['state'] = 'listing'
-        record['reason'] = t('No game was on right now, so no stream could be tried.') if events else t('The site listed no games.')
+        record['reason'] = t('No game was on right now, so no stream could be tried.') if listed else t('The site listed no games.')
         return record
     last_error = None
+    refused, asked, answered = [], [0], [0]      # a site's own code often swallows an error: the requests are watched here
+
+    def watched(url, *args, **options):
+        asked[0] += 1
+        try:
+            response = fetch(url, *args, **options)
+        except Exception as error:
+            if getattr(error, 'code', None) is not None:
+                answered[0] += 1
+                if ends_check(error):
+                    refused.append(error)
+            raise
+        answered[0] += 1
+        return response
     for event in live[:TRY]:
+        if stop and stop():
+            record['kind'] = 'canceled'
+            return record
+        if record['tried'] and clock() - started >= LIMIT:
+            record['kind'], record['reason'] = 'time-limit', t('The check ran out of time before it could try everything.')
+            return record
         record['tried'] += 1
         began = clock()
+        asked[0], answered[0] = 0, 0
         try:
-            streams = extractor.streams(event, fetch)
+            streams = extractor.streams(event, watched)
         except Exception as error:
             last_error = error
+            if ends_check(error):
+                record['reason'], record['http'] = reason_of(error)
+                record['state'] = 'blocked' if record['http'] in BLOCKED else 'failed'
+                failed_as(error)
+                return record
             continue
+        if answered[0]:      # how far it got: the game's page, its player, the stream itself
+            reached = 'player' if answered[0] > 1 else 'page'
+            proof['stage'] = reached if proof['stage'] != 'player' else 'player'
+        proof.update(tried=record['tried'], seconds=round(clock() - started, 1))
         if streams:
+            proof['stage'] = 'stream'
             record['playable'] += 1
-            if not record['first']:
-                record['first'] = round(clock() - began, 1)
+            record['first'] = round(clock() - began, 1)
+            break
+        if refused:                               # refused or asked to wait on the way to a stream: nothing more is asked
+            record['reason'], record['http'] = reason_of(refused[0])
+            record['state'] = 'blocked' if record['http'] in BLOCKED else 'failed'
+            failed_as(refused[0])
+            return record
+        if asked[0] and not answered[0]:          # nothing at all answered: no connection
+            record['reason'], record['verdict'] = t('Kodi could not reach the site.'), check_verdict.NO_ANSWER
+            return record
     if record['playable']:
         record['state'] = 'working'
     else:
-        record['state'] = 'broken'
+        record['state'], record['verdict'] = 'broken', check_verdict.NO_STREAM
         if last_error is not None:
             record['reason'], record['http'] = reason_of(last_error)
             if record['http'] in BLOCKED:
-                record['state'] = 'blocked'
+                record['state'], record['verdict'] = 'blocked', check_verdict.REFUSES
         else:
-            record['reason'] = t('Games were on, but no stream could be opened for them.')
+            n = record['tried']
+            record['reason'] = (t('Games were on, but no stream could be opened for any of the %d tried.') % n if n >= TRY
+                                else t('Only one game was there to try, and no stream could be opened for it.') if n == 1
+                                else t('Only %d games were there to try, and no stream could be opened for them.') % n)
     return record
 
 

@@ -29,14 +29,14 @@ def has(*words):
 
 SITES = {
     # name: known addresses (owner's first, then the code's), brands for the same-brand-other-ending search, content check, extractor class names that read these
-    'streamseast': {'known': ['streamseast.ws', 'streamseast.dad', 'streamseast.fit'], 'brands': ['streamseast'], 'check': lambda t: bool(re.search(r'href="/(?:soccer|nba|nfl)/\d+/', t)), 'classes': ['StreamsEast']},
+    'streamseast': {'known': ['streamseast.fans', 'streamseast.ws', 'streamseast.dad', 'streamseast.fit'], 'brands': ['streamseast'], 'check': lambda t: 'class="gm' in t and 'data-ts="' in t, 'classes': ['StreamsEast']},
     'streameast_org': {'known': ['stream-east.org'], 'brands': ['stream-east'], 'check': has('event-card', '/event/'), 'classes': []},
     'streameast_cool': {'known': ['streameast.cool', 'thestreameast.top'], 'brands': ['streameast'], 'check': has('f1-podium--item'), 'classes': ['IStreamEast']},
     'streameast_vg': {'known': ['streameast.vg', 'www.streameast.vg'], 'brands': ['streameast'], 'check': lambda t: '"t":"' in t and len(t) > 5000, 'classes': ['StreamEastVG']},
     'reedstreams': {'known': ['reedstreams.pk', 'reedstreams.to'], 'brands': ['reedstreams'], 'check': has('reedstreams'), 'classes': ['ReedStreams']},
     'ondemand': {'known': ['ondemand.st', 'damitv.st'], 'brands': ['ondemand', 'damitv'], 'check': has('ondemand'), 'classes': ['OnDemand']},
     'onhockey': {'known': ['onhockey.tv'], 'brands': ['onhockey'], 'check': lambda t: 'onhockey' in t.lower() and len(t) > 3000, 'classes': ['OnHockey']},
-    'rockylive': {'known': ['rockylive.st'], 'brands': ['rockylive'], 'check': has('rockylive'), 'classes': ['EmbedHD']},
+    'rockylive': {'known': ['rockyvideo.st', 'rockylive.st'], 'brands': ['rockyvideo', 'rockylive'], 'check': has('data-fav-start=', '/watch/'), 'classes': ['EmbedHD']},
     'cdnsport': {'known': ['cdnsport.ru'], 'brands': ['cdnsport'], 'check': lambda t: 'cdnsport' in t.lower() and len(t) > 3000, 'classes': ['LiveFeeds']},
     'topsurge': {'known': ['topsurge.st'], 'brands': ['topsurge'], 'check': lambda t: len(t) > 3000 and 'match' in t.lower(), 'classes': []},
     'fawanews': {'known': ['fawanews.sc'], 'brands': ['fawanews'], 'check': has('user-item'), 'classes': ['FawaNews']},
@@ -76,10 +76,26 @@ def is_parked(host, text):
     return len(text or '') < 400 or bool(PARKED.search(host or '')) or bool(PARKED.search((text or '')[:3000]))
 
 
+def _new_mark(site, text):
+    """A signed rules file (reader_rules.py) may give the site's reader a new page mark: a page carrying it is the site too."""
+    try:
+        import own_sources
+        import reader_rules
+        for extractor in own_sources.EXTRACTORS:
+            built_in = getattr(extractor, 'RULES', {}).get('mark')
+            if built_in and own_sources.SITE_OF.get(extractor.key) == site:
+                mark = reader_rules.rules_for('sports:' + extractor.key, extractor.RULES)['mark']
+                return mark != built_in and mark in text
+    except Exception:      # noqa: BLE001
+        pass
+    return False
+
+
 class Domains:
-    def __init__(self, fetch, clock=time.time, state=None, sites=None, max_try=MAX_TRY, timeout=TIMEOUT, discover=None, tlds=TLDS):
+    def __init__(self, fetch, clock=time.time, state=None, sites=None, max_try=MAX_TRY, timeout=TIMEOUT, discover=None, tlds=TLDS, proven=None):
         """fetch(url, headers=None, timeout=None) -> (final_url, text). `state` is a dict the caller persists (read at start, written by `save` if given as a pair
         (read, write)); it holds {'good': {site: [domain, when]}, 'bad': {domain: when}, 'changes': [[site, old, new, date]]}."""
+        self.proven = proven or (lambda site: [])       # site -> [(host, when)]: addresses a check proved before (proven_addresses.py), the newest first
         self.fetch, self.clock, self.sites, self.max_try, self.timeout, self.discover, self.tlds = fetch, clock, sites or SITES, max_try, timeout, discover, tlds
         self.read, self.write = state if isinstance(state, tuple) else (None, None)
         self.state = (self.read() if self.read else state) if state is not None else {}
@@ -93,7 +109,7 @@ class Domains:
         spec = self.sites[site]
         out = []
         cached = self.state['good'].get(site)
-        for d in ([cached[0]] if cached else []) + list(spec['known']):
+        for d in ([cached[0]] if cached else []) + [host for host, _ in self.proven(site)] + list(spec['known']):
             out.append(d)
         if spec.get('status_page'):                           # the brand publishes its current addresses on a page of its own
             try:
@@ -117,6 +133,9 @@ class Domains:
             ordered.append(d)
         return ordered[:self.max_try]
 
+    def same_brand(self, site, host):
+        return host in self.sites[site]['known'] or any(brand in host for brand in self.sites[site]['brands'])
+
     def check(self, site, domain):
         """-> final host when https://domain/ serves this site's page, else ''."""
         try:
@@ -126,12 +145,20 @@ class Domains:
         host = host_of(final)
         if not host or is_parked(host, text):
             return ''
-        return host if self.sites[site]['check'](text or '') else ''
+        return host if self.sites[site]['check'](text or '') or _new_mark(site, text or '') else ''
 
     def resolve(self, site, force=False):
         """The address (host name) that serves `site` now, '' when none of at most max_try candidates does."""
         now = self.clock()
         cached = self.state['good'].get(site)
+        if force:                       # asked for by a repair: what failed earlier is asked once more
+            with self.lock:
+                for d in list(self.state['bad']):
+                    if self.same_brand(site, d):
+                        self.state['bad'].pop(d)
+        proved = self.proven(site) if cached else []
+        if proved and proved[0][0] != cached[0] and proved[0][1] > cached[1]:      # a check or a repair, maybe in another part of the app, has found a newer one
+            cached = None
         if cached and not force and now - cached[1] < DAY:
             return cached[0]
         found = ''
@@ -141,7 +168,7 @@ class Domains:
             futures = {pool.submit(self.check, site, d): d for d in todo}
             for f in as_completed(futures, timeout=self.timeout * 2 + 2):
                 host = f.result()
-                if host:
+                if host and (not force or self.same_brand(site, host)):      # a repair takes a new address only under the site's own name
                     found = host
                     break
         except Exception:

@@ -269,6 +269,20 @@ def default_own_downloads(xbmc, profile, log):
     return True
 
 
+def no_version_check(xbmc, profile, log):
+    """Kodi's own version check off, as on the phone (Sir, 2026-12-26): its add-on asks kodi.tv for a newer Kodi and offers that. Once per profile, so a person who turns it on keeps it on."""
+    marker = Path(profile) / 'addon_data' / ID / 'version_check.json'
+    if marker.exists():return False
+    answer = json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Addons.SetAddonEnabled',
+                                                        'params': {'addonid': 'service.xbmc.versioncheck', 'enabled': False}})))
+    if answer.get('result') != 'OK':
+        log('Kodi Windows: the version check could not be switched off; tried again next time')
+        return False
+    atomic(marker, {'schema': 1, 'off': True})
+    log("Kodi Windows: Kodi's own version check is off")
+    return True
+
+
 def share_build(root, log):
     """Diagnostics (shared bootstrap) read build.json beside THEIR add-on; the Windows build.json sits beside ours, so every log said build "unknown", commit "unknown"
     (tester, package #82). The same file is put beside the shared add-on, only when it differs."""
@@ -306,6 +320,10 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             default_own_downloads(xbmc, profile, log)
         except Exception as error:
             xbmc.log('Kodi Windows own-downloads default failed: ' + type(error).__name__ + ' ' + str(error)[:120], xbmc.LOGWARNING)
+        try:
+            no_version_check(xbmc, profile, log)
+        except Exception as error:
+            xbmc.log('Kodi Windows: version check not switched off: ' + type(error).__name__, xbmc.LOGWARNING)
         try:   # Kodi lists this folder on every start; missing, it logs two errors (owner log e681ee55)
             (Path(profile) / 'media' / 'local_media_root_04').mkdir(parents=True, exist_ok=True)
         except Exception:pass
@@ -340,19 +358,20 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
             step = step.tb_next
         where = '%s line %d' % (os.path.basename(step.tb_frame.f_code.co_filename), step.tb_lineno) if step else '?'
         xbmc.log('Kodi Windows start-up: %s not started: %s at %s' % (what, type(error).__name__, where), xbmc.LOGWARNING)
-    gentle = monitor
+    gentle = calm = monitor
     try:
         import trail
         import give_way
-        gentle = give_way.Monitor(monitor, xbmcgui.Window(10000))      # the warm-ups below step aside while a page is opening
-        threading.Thread(target=trail.run, args=(xbmc, monitor, log), name='kodi-windows-trail', daemon=True).start()
+        calm = give_way.Scroll(monitor)                                # these watchers ask Kodi nothing while a page scrolls
+        gentle = give_way.Monitor(calm, xbmcgui.Window(10000))         # the warm-ups below step aside while a page is opening too
+        threading.Thread(target=trail.run, args=(xbmc, calm, log), name='kodi-windows-trail', daemon=True).start()
         import pointer_nudge
-        threading.Thread(target=pointer_nudge.run, args=(xbmc, monitor, log), name='kodi-windows-pointer-nudge', daemon=True).start()
+        threading.Thread(target=pointer_nudge.run, args=(xbmc, calm, log), name='kodi-windows-pointer-nudge', daemon=True).start()
         if os.name == 'nt':
             import input_feel
             input_feel.run(xbmc, monitor, log)   # gentler trackpad wheel, touch swipes scroll the pages
         import card_focus
-        threading.Thread(target=card_focus.run, args=(xbmc, monitor, log), name='kodi-windows-card-focus', daemon=True).start()   # a card under the loading spinner gets its keys
+        threading.Thread(target=card_focus.run, args=(xbmc, calm, log), name='kodi-windows-card-focus', daemon=True).start()   # a card under the loading spinner gets its keys
         import back_guard
         threading.Thread(target=back_guard.run, args=(xbmc, monitor, log), name='kodi-windows-back-guard', daemon=True).start()   # B: Back never lands on the TMDb Helper root menu
         import held_back
@@ -390,7 +409,7 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         missed('the list helpers', error)
     try:
         import pvr_guard
-        threading.Thread(target=pvr_guard.run, args=(xbmc, monitor, log), name='kodi-windows-pvr-guard', daemon=True).start()   # F: no stock PVR box
+        threading.Thread(target=pvr_guard.run, args=(xbmc, calm, log), name='kodi-windows-pvr-guard', daemon=True).start()   # F: no stock PVR box
     except Exception as error:
         missed('the live TV guard', error)
     try:
@@ -400,6 +419,12 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
         threading.Thread(target=sports_prefetch.run, args=(xbmc, xbmcgui, gentle, root, log), name='kodi-windows-sports-prefetch', daemon=True).start()   # live games' sources are found before the page is opened
     except Exception as error:
         missed('the sports warm-ups', error)
+    try:
+        import provider_autocheck
+        threading.Thread(target=provider_autocheck.run, args=(xbmc, xbmcgui, monitor, root, str(profile / 'addon_data' / 'service.kodi.ios.bootstrap'), log),
+                         name='kodi-windows-provider-check', daemon=True).start()   # once after a new install or an update, gently (Sir 2026-12-27)
+    except Exception as error:
+        missed('the provider check', error)
     try:
         import airplay_prewarm
         import xbmcvfs
@@ -555,6 +580,7 @@ def start_listing_cache(xbmc, xbmcgui, monitor, root, profile):
     except Exception as error:
         xbmc.log('Kodi Windows listing cache thread failed: ' + type(error).__name__, xbmc.LOGWARNING)
 INCLUDES_STAMP = 'skin_includes.json'
+INCLUDES_MARK = 'kodi-includes-built.json'      # beside the skin's addon.xml
 
 
 def _version(addon_xml):
@@ -577,7 +603,8 @@ def build_skin_includes(xbmc, root, profile, monitor, log):
         skin = Path(root) / 'addons' / SKIN
         versions = {'skin': _version(skin / 'addon.xml'), 'package': _version(Path(root) / 'addons' / ID / 'addon.xml'), 'nodes': NODES_REVISION}
         stamp = Path(profile) / 'addon_data' / ID / INCLUDES_STAMP
-        try:done = json.loads(stamp.read_text(encoding='utf-8')) == versions
+        built = skin / INCLUDES_MARK      # goes when the skin folder is replaced: a kept profile alone must not say "built" (test copy, 2026-12-27)
+        try:done = json.loads(stamp.read_text(encoding='utf-8')) == versions and built.is_file()
         except (OSError, ValueError):done = False
         if done:return False
         shared = Path(root) / 'addons/service.kodi.ios.bootstrap'
@@ -589,6 +616,7 @@ def build_skin_includes(xbmc, root, profile, monitor, log):
                                 xbmc.getInfoLabel('Skin.String(SkinVariables.SkinUser)'), lambda stage: None, 60,
                                 xbmc.getInfoLabel('Skin.String(Shortcuts.RebuildDateTime)'))
         atomic(stamp, versions)
+        atomic(built, versions)
         xbmc.executebuiltin('ReloadSkin()')
         monitor.waitForAbort(1)          # the reload starts a moment after the builtin returns
         for _ in range(48):              # then as soon as Home is back (a fixed 6 s sleep cost every first start; PC log 2026-12-11), at most 12 s
@@ -616,6 +644,9 @@ def trim_helper_menu(xbmc, root, profile, log):
         helper = xbmcaddon.Addon('plugin.video.themoviedb.helper')
         off = bootstrap.tmdbhelper_context(Path(profile) / 'addon_data' / ID / 'tmdb-context-r1', helper.getSetting, helper.setSetting)
         if off:log('Kodi Windows TMDb Helper menu: removed ' + ', '.join(off))
+        if bootstrap.tmdbhelper_trakt(Path(profile) / 'addon_data' / ID / 'tmdb-trakt-r1', helper.getSetting, helper.setSetting):log('Kodi Windows: Trakt stays the service of TMDb Helper')
+        import xbmcgui
+        xbmcgui.Window(10000).setProperty(bootstrap.TRAKT_LATER, 'True')
         return off
     except Exception as error:
         xbmc.log('Kodi Windows TMDb Helper menu not trimmed: %s %s' % (type(error).__name__, str(error)[:120]), xbmc.LOGWARNING)
@@ -936,7 +967,8 @@ def run():
         note = lambda text: xbmc.log(text, xbmc.LOGINFO)
         payload = root / 'addons/service.kodi.ios.bootstrap/payload'
         kept_addons.open_resources(str(root), note)
-        moved = kept_addons.put_back(xbmcvfs.translatePath('special://home/'), note, bundled=[p.name for p in payload.iterdir()] if payload.is_dir() else ())
+        own, out = own_updates(root, profile, note)
+        moved = out + kept_addons.put_back(xbmcvfs.translatePath('special://home/'), note, bundled=([p.name for p in payload.iterdir()] if payload.is_dir() else []) + own)
         if moved:      # Kodi had already read the copy that just left: it reads again before anything is turned on
             kept_addons.rescan(xbmc, moved, str(root), note, monitor.waitForAbort)
         if kept_addons.ENGINE in kept_addons.turn_on(xbmc, str(profile), engine_net.LOCK, note):
@@ -951,7 +983,14 @@ def run():
     except Exception as error:
         xbmc.log('Kodi Windows VPN card: not started: ' + type(error).__name__, xbmc.LOGWARNING)
     exit_guard(xbmc, monitor, xbmcgui.Window(10000), root, profile)
-    video_settings_watch(xbmc, monitor)
+    if _OWN_UPDATES:
+        try:
+            import threading
+            import addon_selfupdate
+            threading.Thread(target=addon_selfupdate.run, args=(xbmc, xbmcgui, monitor, _OWN_UPDATES[0], Path(profile)), name='kodi-windows-addon-selfupdate', daemon=True).start()
+        except Exception as error:
+            xbmc.log('Kodi Windows add-ons: updates of our own add-ons not started: ' + type(error).__name__, xbmc.LOGWARNING)
+    video_settings_watch(xbmc, __import__('give_way').Scroll(monitor))
     try:
         import threading
         import show_watch
@@ -1060,6 +1099,28 @@ def wait_place(frame, own=2):
     return first + (' < ' + ' < '.join(m for m in mine if m != first) if [m for m in mine if m != first] else '')
 
 
+_OWN_UPDATES = []
+
+
+def own_updates(root, profile, note):
+    """The add-ons that update themselves (addon_selfupdate.py), before anything else looks at Kodi's add-ons folder. -> (the ids we put there, the ids taken out now)."""
+    try:
+        import addon_selfupdate
+        import addons_data
+        import xbmc
+        import xbmcvfs
+        have = lambda ident: (addons_data.rpc(xbmc, 'Addons.GetAddonDetails', {'addonid': ident, 'properties': ['version', 'enabled']}).get('addon') or {}).get('version') or ''
+        updates = addon_selfupdate.Updates(root, xbmcvfs.translatePath('special://home/'), Path(profile) / 'addon_data' / ID, note, have)
+        out = updates.settle()
+        import xbmcgui
+        addon_selfupdate.show(xbmcgui.Window(10000), updates)
+        _OWN_UPDATES[:] = [updates]
+        return updates.ours(), out
+    except Exception as error:
+        note('Kodi Windows add-ons: updates of our own add-ons not checked: ' + type(error).__name__)
+        return [], []
+
+
 def exit_guard(xbmc, monitor, home=None, root=None, profile=None, finish=None):
     """PC logs: Kodi hung once after "Application stopped", another exit took 15 s (PC build 96), and beta 3 needed 8.6 s. When Kodi says it is closing, quitter.finish ends it as soon as its
     settings are saved. The listener is made inside the watching thread: Kodi calls a Monitor's onNotification only in the Python thread that made it, while that thread waits
@@ -1090,6 +1151,9 @@ def exit_guard(xbmc, monitor, home=None, root=None, profile=None, finish=None):
                 return      # no quit notice: Kodi only stops this service (switched off, or reloaded), and stays open
             code = quitting[0] if quitting else 0
             if code in quitter.KEEP_OUT:return
+            for updates in _OWN_UPDATES:
+                try:updates.put_in()      # a few renames; Kodi reads them at the next start
+                except Exception as error:xbmc.log('Kodi Windows add-ons: updates not put in: ' + type(error).__name__, xbmc.LOGWARNING)
             (finish or quitter.finish)(home, root, profile, code == quitter.RESTART or home.getProperty(quitter.QUIT) == 'restart', film, lambda text: xbmc.log(text, xbmc.LOGINFO))
         except Exception as error:
             xbmc.log('Kodi Windows quit: Kodi closes in its own time: ' + type(error).__name__, xbmc.LOGWARNING)
@@ -1129,10 +1193,32 @@ def main(argv):
             import xbmc, xbmcgui, xbmcaddon, xbmcvfs
             subtitle_key.publish(xbmc, xbmcgui, xbmcaddon, xbmcvfs)
         return
+    if len(argv) > 2 and argv[1] in ('vpn_gate', 'vpn_flip', 'same_addon'):
+        # The VPN reminder (board addon-windows-08): the card an add-on's program waits on, the row on its page and the press on that row
+        import vpn_remind
+        import xbmc, xbmcgui, xbmcvfs, xbmcaddon
+        if argv[1] == 'vpn_gate':
+            vpn_remind.run(xbmc, xbmcgui, xbmcvfs, xbmcaddon, argv[2:])
+            return
+        try:
+            book = vpn_remind.reminders(xbmcvfs, lambda text: xbmc.log('Kodi Windows ' + text, xbmc.LOGINFO))
+            (vpn_remind.flip if argv[1] == 'vpn_flip' else vpn_remind.row)(xbmcgui, book, argv[2])
+        except Exception as error:
+            xbmc.log('Kodi Windows vpn reminder row failed: ' + type(error).__name__, xbmc.LOGWARNING)
+        if argv[1] == 'vpn_flip':
+            return
     if len(argv) > 2 and argv[1] in ('watch_install', 'watch_update', 'install_card', 'same_addon', 'restart_card'):
         import install_watch
         import xbmc, xbmcgui, xbmcvfs, xbmcaddon
         install_watch.main(xbmc, xbmcgui, xbmcvfs, xbmcaddon, [{'watch_install': 'watch', 'watch_update': 'update', 'install_card': 'card', 'same_addon': 'same', 'restart_card': 'restart'}[argv[1]], argv[2]])
+        return
+    if len(argv) > 1 and argv[1] == 'person':
+        import person_page
+        person_page.run()    # someone under Starring or Crew (board person-01)
+        return
+    if len(argv) > 1 and argv[1] == 'trailer':
+        import trailer_page
+        trailer_page.run()   # a video of "Videos & Trailers" (board addon-windows-09)
         return
     if len(argv) > 1 and argv[1] == 'exit':
         import exit_page
@@ -1195,6 +1281,14 @@ def main(argv):
     if len(argv) > 1 and argv[1] == 'playontv':
         import playontv_ui
         playontv_ui.start()   # the corner button of the player and Tools > AirPlay test
+        return
+    if len(argv) > 2 and argv[1] == 'osdskip':      # Left / Right while only the film shows (keymap)
+        import osd_keys
+        osd_keys.skip(xbmc, argv[2])
+        return
+    if len(argv) > 1 and argv[1] == 'osdcards':
+        import osd_keys
+        osd_keys.cards(xbmc)
         return
     if len(argv) > 1 and argv[1] == 'pillkey':
         import playontv_ui

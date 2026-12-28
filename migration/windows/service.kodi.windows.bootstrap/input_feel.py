@@ -159,6 +159,7 @@ class TouchSwipe:
 
 WHEEL_NOW = 'Windows.WheelNow'   # Window(Home) property: set while a wheel notch or a touch swipe may still arrive as Up / Down, so Up from the top of Home stays put (ui/home.keyup); the arrow key goes to the tabs
 WHEEL_HOLD = 0.6
+SCROLL_LOOK = .4              # s between two looks at which window is open while a page scrolls (under touch_scroll's .5 s: an older look drops a stroke)
 AFTER_HAND = .6      # s after the last wheel message, swipe or bar drag before a focus change may move the show page again
 SHOW_OPEN = 'Window.IsActive(videos) + [Container.Content(seasons) | Container.Content(episodes)]'
 # Whether a row under the episodes takes up its place, as the row's own group decides it (ui/show.py late_rows: its list or its off screen copy 9531 + n has items or is
@@ -313,7 +314,7 @@ def input_structs():
 # --- Windows plumbing -------------------------------------------------------------------------------------------------------------------------
 
 BLOCKED = ('Window.IsActive(fullscreenvideo) | Window.IsActive(fullscreenlivetv) | Window.IsActive(visualisation) | Window.IsActive(slideshow)'
-           ' | System.HasModalDialog')
+           ' | [System.HasModalDialog + String.IsEmpty(Window(Home).Property(KodiWindows.StepPage))]')     # StepPage: a page of ours that Kodi counts as a dialog (the person page)
 
 
 def run(xbmc, monitor, log):
@@ -349,12 +350,15 @@ def run(xbmc, monitor, log):
     wheel_at = [0.0]
 
     def wheel_now():
-        wheel_at[0] = time.perf_counter()
-        wheel_window.setProperty(WHEEL_NOW, '1')
+        fresh, wheel_at[0] = not wheel_at[0], time.perf_counter()
+        give_way.scrolled()
+        if fresh:                       # once per scroll, not with every message: this is the mouse hook, and a call into Kodi waits for its drawing lock
+            wheel_window.setProperty(WHEEL_NOW, '1')
     state = {'blocked': False, 'home': False, 'show': False, 'stop_tap': False, 'touch_at': 0.0, 'bar_x': None, 'page_bar': False, 'view': 1080}
     import page_scroll
+    import give_way
     page, hover = page_scroll.Page(), page_scroll.Hover()
-    scroll = touch_scroll.HomeTouch(page)
+    scroll = touch_scroll.PageTouch(page)
 
     def bar_to(hwnd, y, press=False):
         """The show page's bar follows a held pointer at screen height y."""
@@ -422,7 +426,7 @@ def run(xbmc, monitor, log):
                                 page.by(-delta / WHEEL_DELTA * page_scroll.ROW_H)
                                 return 1
                             if state['home'] and abs(delta) < WHEEL_DELTA:
-                                # Owner 2026-12-20 ("its kinda laggy when i swipe"): on Home and the show page the trackpad scrolls the page smoothly, as a finger does,
+                                # Owner 2026-12-20 ("its kinda laggy when i swipe"): on the show page the trackpad scrolls the page smoothly, as a finger does,
                                 # instead of one row per STEP. A real mouse notch still passes.
                                 scroll.wheel(hwnd, delta, time.perf_counter())
                                 return 1
@@ -514,7 +518,7 @@ def run(xbmc, monitor, log):
 
     def poll():
         import xbmcgui
-        window = xbmcgui.Window(10000)
+        window, asked = xbmcgui.Window(10000), 0.0
         while not monitor.waitForAbort(.05 if scroll.active else .10):
             try:
                 if wheel_at[0] and time.perf_counter() - wheel_at[0] > WHEEL_HOLD:
@@ -522,6 +526,8 @@ def run(xbmc, monitor, log):
                     window.clearProperty(WHEEL_NOW)
             except Exception:
                 pass
+            if scroll.active or state['page_bar']:
+                give_way.scrolled()
             if state['show'] and (scroll.active or state['page_bar']):
                 if scroll.active:
                     try:
@@ -529,10 +535,14 @@ def run(xbmc, monitor, log):
                     except Exception:
                         pass
                 continue                                    # nothing else to ask Kodi mid-stroke on the show page: it would hold the page up
+            now = time.perf_counter()
+            if not state['show'] and give_way.scrolling() and now - asked < SCROLL_LOOK:
+                continue                                    # rows are gliding: which window this is does not need asking ten times a second
+            asked = now
             try:
                 state['blocked'] = bool(xbmc.getCondVisibility(BLOCKED))
-                state['home'] = scroll.pannable(xbmc)   # Home or the show page: vertical strokes scroll the page (touch_scroll)
-                scroll.refresh(xbmc, window)
+                state['home'] = scroll.pannable(xbmc)       # the show page: vertical strokes scroll it as a whole (touch_scroll)
+                scroll.refresh(state['home'], window)
             except Exception:
                 pass
 

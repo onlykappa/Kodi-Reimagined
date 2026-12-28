@@ -528,6 +528,7 @@ def resolve(ranked, request, token, resolve_fn, cancel=None, clock=time.monotoni
     if prepare:
         return _race(ranked, request, token, resolve_fn, cancel, clock, log, skip, preparing, speed, first=race_seconds)
     tried, skipped, count, quick, codes = [], 0, 0, 0, set()
+    dead = []      # torrents an answer was about (backup_links.about_torrent); told only when the service was not refusing everything
     for item in ranked:
         if cancel():
             return Result(CANCELED, tried=tried)
@@ -569,17 +570,37 @@ def resolve(ranked, request, token, resolve_fn, cancel=None, clock=time.monotoni
         pick_trace.attempt(dict(describe(item), source='PREPARING' if prepare else describe(item)['source']), name, took, route='own',
                            log=(lambda text: line(log, text.replace('Kodi iOS pick: ', '', 1))))
         if not error:
+            _not_again(dead)
             return Result(PLAY, url=url, item=item, tried=tried)
         if source_contract.classify(error) == source_contract.CANCELED:
             return Result(CANCELED, tried=tried)
+        if item.get('torrent_hash'):
+            try:
+                import backup_links
+                if backup_links.about_torrent(error):
+                    dead.append(item['torrent_hash'])
+            except Exception:
+                pass
     if count == 0 and skipped:
         return Result(NONE, why='only_uncached', tried=tried)
     result = Result(FAILED, why='tries=%d' % count, tried=tried)
     result.refused = bool(count >= 2 and quick == count and not prepare)   # every source was answered "no" at once: the service itself is refusing, not these torrents
+    if not result.refused:
+        _not_again(dead)
     # AllDebrid's NO_SERVER on every try: it refuses calls from a VPN (or data centre) address it has not been told about (PC 2026-12-18, ProtonVPN on: the account check passed,
     # every stream was refused). The person is told that, instead of "said no".
     result.blocked = 'NO_SERVER' if (result.refused and codes == {'NO_SERVER'}) else ''
     return result
+
+
+def _not_again(dead):
+    """A remembered link that gave nothing is not offered as a backup for a while."""
+    for digest in dead:
+        try:
+            import backup_links
+            backup_links.failed(digest)
+        except Exception:
+            pass
 
 
 def refusal(result):

@@ -52,7 +52,7 @@ def run(xbmc, xbmcgui, monitor, root, log):
             """Owner 2026-12-18: sources must be found ('everything fixed including the finding sources'). A game's sites take 8-18 s to give a first stream, and the
             search ran only while a Sports page was open, one game a minute: the game the owner opened was rarely done. It now also runs while Home is shown (the
             person idle QUIET seconds, no video, no dialog, one game at a time, stopping the moment they act), so the live games are searched before Sports is opened."""
-            return bool(sports_presence.is_open(home) or xbmc.getCondVisibility('Window.IsActive(home)'))
+            return bool(sports_presence.is_open(home) or xbmc.getCondVisibility('Window.IsActive(home) + !Skin.HasSetting(Portrait.TabOff.sports)'))      # the tab switched off: nothing until a Sports page is opened
 
         def busy():
             # The finger drives the column directly, so Kodi's mouse idle timer alone is insufficient.

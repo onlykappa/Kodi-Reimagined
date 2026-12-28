@@ -28,6 +28,7 @@ clock = time.monotonic
 _lock = threading.Lock()
 _green = {'at': -1e9, 'adapter': '', 'folder': ''}
 _cloud = threading.local()
+_pressed = threading.local()
 
 
 def debrid(profile=None):
@@ -129,6 +130,24 @@ def forget():
         _green.update(at=-1e9, adapter='', folder='')
 
 
+@contextlib.contextmanager
+def pressed():
+    """A check the person pressed (Check all, a section's check, Check again, Check links). While it runs, a torrent site's own search or list page may be asked without a
+    debrid service, P2P or a VPN (Sir, 2026-12-28: "the provider list only shows if sources work not actually playing"). It counts for this thread, and for the worker
+    threads that get this check's fetch (Session.guard), and ends with the check. start() and may_search() do not know it: trackers, DHT, the torrent engine, a normal
+    search, Play and everything that runs by itself stay as they were."""
+    _pressed.depth = getattr(_pressed, 'depth', 0) + 1
+    try:
+        yield
+    finally:
+        _pressed.depth -= 1
+
+
+def may_ask_site(profile=None):
+    """May a torrent site's own web page be asked now? may_search(), or a check the person pressed."""
+    return bool(getattr(_pressed, 'depth', 0)) or may_search(profile)
+
+
 def may_search(profile=None):
     """Silent: may a torrent search start now? (Pages, prefetch, automatic work.) Never raises."""
     try:
@@ -164,6 +183,8 @@ class Session(object):
 
     def ok(self):
         """May a new request start?"""
+        if self.closed.is_set():
+            return False
         if self.adapter and not self.lost.is_set() and clock() - self.read >= RECENT:
             self._look()
         return not self.lost.is_set()
@@ -197,12 +218,12 @@ def start(profile=None):
 
 @contextlib.contextmanager
 def search(fetch=None, profile=None):
-    """The pass for a search. A `fetch` already guarded by an outer search shares that search's pass."""
+    """The pass for the site requests of a search or a check. A `fetch` already guarded by an outer search shares that search's pass."""
     held = getattr(fetch, 'gate_session', None)
     if isinstance(held, Session):
         yield held
         return
-    session = start(profile)
+    session = Session(None, profile) if getattr(_pressed, 'depth', 0) else start(profile)
     try:
         yield session
     finally:

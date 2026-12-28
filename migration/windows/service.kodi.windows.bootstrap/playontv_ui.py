@@ -144,9 +144,59 @@ def pill_key():
     """V: to the corner button, and from it back to the page. Without a film on the TV the key does nothing."""
     import xbmc
     import xbmcgui
-    if not alive(xbmcgui.Window(10000)):
+    home = xbmcgui.Window(10000)
+    if not alive(home):
         return
-    xbmc.executebuiltin('Action(Back)' if xbmc.getCondVisibility('Control.HasFocus(%d)' % PILL_ID) else 'SetFocus(%d)' % PILL_ID)
+    if xbmc.getCondVisibility('Control.HasFocus(%d)' % PILL_ID):
+        xbmc.executebuiltin('Action(Back)')
+        return
+    home.setProperty(PILL + 'from', xbmc.getInfoLabel('System.CurrentControlID'))       # Up from the button goes back here
+    xbmc.executebuiltin('SetFocus(%d)' % PILL_ID)
+
+
+def ring_at(xbmc):
+    """Where the ring is: the control, and the item of a list, so that a Down which moved anything can be told from one that had nowhere to go."""
+    ident = xbmc.getInfoLabel('System.CurrentControlID')
+    return (xbmc.getInfoLabel('System.CurrentWindow'), ident, xbmc.getInfoLabel('Container(%s).CurrentItem' % ident) if ident else '',
+            xbmc.getInfoLabel('System.CurrentControl'))
+
+
+def down_at_edge(xbmc, home, before):
+    """Down was pressed with the ring at `before` and it has not moved: it goes to the corner button (board player-01: "Down from the bottom row of any page")."""
+    if not before[1] or before[1] == str(PILL_ID) or ring_at(xbmc) != before:
+        return False
+    if not xbmc.getCondVisibility('Control.IsVisible(%d) + !System.HasActiveModalDialog + !Window.IsVisible(fullscreenvideo)' % PILL_ID):
+        return False
+    home.setProperty(PILL + 'from', before[1])
+    xbmc.executebuiltin('SetFocus(%d)' % PILL_ID)
+    return True
+
+
+def down_key():
+    """True while the Down arrow is held on this PC and Kodi is in front. Only that one key is looked at, and only while the corner button is drawn."""
+    import ctypes
+    from ctypes import wintypes
+    try:
+        user32 = ctypes.windll.user32
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(owner))
+        return owner.value == os.getpid() and bool(user32.GetAsyncKeyState(0x28) & 0x8000)
+    except (AttributeError, OSError):
+        return False
+
+
+def watch_edges(xbmc, home, stop, pressed=down_key, settle=0.2):
+    """While the corner button is drawn: a Down that moved nothing puts the ring on it. A page's lists and rows need no links of their own for this."""
+    before, held = ring_at(xbmc), False
+    while not stop.wait(0.03):
+        now = ring_at(xbmc)                  # looked at before the key: a press seen now moved the ring, if at all, from `before`
+        down = pressed()
+        if down and not held:
+            stop.wait(settle)
+            down_at_edge(xbmc, home, before)
+            now = ring_at(xbmc)
+        before, held = now, down
 
 
 def busy_card():
@@ -991,6 +1041,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         thread.daemon = True
         thread.start()
     monitor = xbmc.Monitor() if hasattr(xbmc, 'Monitor') else None
+    edges = []
 
     def away():
         """The page is hidden: wait here until the corner button is pressed (True) or the session is over (False)."""
@@ -999,6 +1050,9 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         corner(**pill_props(state['pill'], device['name'], name, state['position'], state['total']))
         until, leave = None, time.monotonic() + 3
         while not monitor.waitForAbort(0.2):
+            if not edges:              # the arrow keys can reach the corner button for as long as it is drawn
+                edges.append(threading.Event())
+                threading.Thread(target=watch_edges, args=(xbmc, home, edges[0]), name='kodi-windows-play-on-tv-edges', daemon=True).start()
             if leave:      # off the paused picture, straight to Home (Sir, 2026-12-23). Asked again until it is so: Kodi ignores it while this page still fades out
                 if xbmc.getCondVisibility('Window.IsVisible(videoosd)'):
                     xbmc.executebuiltin('Dialog.Close(videoosd,true)', True)
@@ -1024,6 +1078,8 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         if state['over'] or not state['hidden'] or home is None or monitor is None:
             break
         again = away()
+        while edges:
+            edges.pop().set()
         corner(**pill_props('', '', '', None, None))
         if not again:
             break

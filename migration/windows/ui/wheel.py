@@ -24,6 +24,7 @@ PAGES = {
                          ('String.IsEqual(Window(Home).Property(Portrait.Tab),movies)', 9010),
                          ('String.IsEqual(Window(Home).Property(Portrait.Tab),tv)', 9020)], 'home', False),
     'MyVideoNav.xml': (None, [('Control.IsVisible(9900)', 9900)], 'videos', True),
+    'IOSPerson.xml': (None, [('Control.IsVisible(9300)', 9300)], '', True),
     'IOSLive.xml': (None, [('Control.IsVisible(9300)', 9300)], '', True),
 }
 DEFAULT = re.compile(r'<defaultcontrol(?P<attrs>[^>]*)>(?P<id>\d+)</defaultcontrol>')

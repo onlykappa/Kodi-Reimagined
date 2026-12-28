@@ -331,6 +331,16 @@ def filler(xbmcvfs,fetch=None):
   return found
  return lambda entry:heal(entry,lookup)
 
+SHOW_PAGE='plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_type=tv&tmdb_id=%s'
+
+def under_name(entry):
+ """'S1 E4 \u00b7 21m left', '1h 12m left'; without a known length the episode number or the year alone."""
+ first='S%s E%s'%(entry.get('season') or 0,entry.get('episode') or 0) if entry.get('kind')=='episode' else ''
+ try:left=int(-(-(float(entry.get('total') or 0)-float(entry.get('position') or 0))//60))
+ except (TypeError,ValueError):left=0
+ time=(_w('%dh %dm left')%divmod(left,60) if left>=60 else _w('%dm left')%left) if left>0 else ''
+ return ' \u00b7 '.join(x for x in (first,time) if x) or str(entry.get('year') or '')
+
 def directory(handle,kind):
  import xbmc,xbmcgui,xbmcplugin,xbmcvfs
  def read(path):
@@ -365,6 +375,10 @@ def directory(handle,kind):
   elif entry.get('year','').isdigit():tag.setYear(int(entry['year']))
   tag.setResumePoint(entry.get('position',0),entry.get('total',0))
   li.setProperty('subtitle','S%s, E%s'%(entry['season'],entry['episode']) if episode else entry.get('year',''))
+  li.setProperty('KodiIOS.Left',under_name(entry))
+  if entry.get('tmdb_id'):      # the name under the picture opens the show's or the film's own page (Windows Home)
+   if episode:li.setProperty('KodiIOS.ShowPath',SHOW_PAGE%entry['tmdb_id'])
+   else:tag.setUniqueIDs({'tmdb':str(entry['tmdb_id'])},'tmdb');li.setProperty('tmdb_id',str(entry['tmdb_id']));li.setProperty('tmdb_type','movie')
   li.setProperty('IsPlayable','true')
   # Long press: pick the player and version again (a tap reuses last time's).
   menu=[(_w('Choose source'),choose_source_action(entry))] if entry.get('source')=='phone' and entry.get('tmdb_id') else []

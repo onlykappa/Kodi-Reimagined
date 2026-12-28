@@ -111,10 +111,48 @@ def best(labels, want):
     return max(scored)[1]
 
 
+FILES, PAUSED = '30560', '30629'
+_texts = None
+
+
+def texts(folder=None):
+    """{number: every language's wording} of the engine's questions, from Elementum's own language files. Since 0.1.120 the engine translates before it asks, so a question comes
+    as "Fichiers: ..." and no longer with its number. Read once (about 20 small files)."""
+    global _texts
+    if _texts is not None and folder is None:
+        return _texts
+    found = {FILES: ['Files: %s'], KEEP_DOWNLOADING: ["Keep downloading '%s'?"], DELETE_FILES: ["Delete downloaded files '%s'?"], PAUSED: ['Paused']}
+    try:
+        import pathlib
+        if folder is None:
+            import xbmcaddon
+            folder = pathlib.Path(xbmcaddon.Addon('plugin.video.elementum').getAddonInfo('path')) / 'resources/language'
+        for path in sorted(pathlib.Path(folder).glob('*/strings.po')):
+            for number, words in re.findall(r'^msgctxt "#(%s)"\s*\nmsgid ".*"\s*\nmsgstr "(.+)"' % '|'.join(found), path.read_text(encoding='utf-8', errors='replace'), re.M):
+                words = words.replace('\\"', '"')
+                if words not in found[number] and (number == PAUSED or words.replace('%s', '').strip()):
+                    found[number].append(words)
+    except Exception:
+        pass      # English and the numbers still work
+    _texts = found
+    return found
+
+
+def asked(number, text):
+    """What the question `number` is about (a title or a torrent's name) when `text` is that question in any language, else None."""
+    text = str(text or '').strip()
+    for words in texts()[number]:
+        head, _, tail = words.partition('%s')
+        head = head.rstrip()      # "Files:" without a title
+        if len(text) >= len(head) + len(tail) and text.lower().startswith(head.lower()) and text.lower().endswith(tail.lower()):
+            return text[len(head):len(text) - len(tail)].strip()
+    return None
+
+
 def is_files_question(title):
     """Elementum's file list: LOCALIZE[30560] 'Files: %s'."""
     text = str(title or '')
-    return '30560' in text or text.strip().lower().startswith('files:')
+    return 'LOCALIZE[%s]' % FILES in text or asked(FILES, text) is not None
 
 
 def want_of(home, now=None):
@@ -165,7 +203,7 @@ class QuietProgress:
         if self.text.strip() and not text.replace('|', '').strip() and not self.gave_up:
             self.gave_up = True                      # the torrent was deleted (the app's Cancel): the engine's line goes blank and its loop waits for a Cancel press
             self._log('cancelled: the torrent is gone')
-        if text.lstrip().lower().startswith('paused') and not self.gave_up:
+        if text.lstrip().lower().startswith(tuple(words.lower() for words in texts()[PAUSED])) and not self.gave_up:
             self.gave_up = True                      # PC 2026-12-20: Stop deleted the tried torrent and paused the engine; the box waiting on another one read "Paused (34.50%)" for good
             self._log('cancelled: the engine is paused')
         if text != self.text:
@@ -194,18 +232,24 @@ def confirm_answer(message, localized, names_to_ids, app_added, streams=()):
     Keep downloading: yes only for a peer download this app started (its hash is in `app_added`); a stream, or anything the app did not start, stops.
     Delete downloaded files: yes only for a torrent whose files are certainly a stream's own (`streams`), so that a streamed film does not stay behind when the engine removes
     it first. Streams and downloads share Videos\\Kodi Downloads: anything else is no."""
-    raw, text = str(message or ''), str(localized or '')
-    delete = DELETE_FILES in raw or text.lower().startswith('delete downloaded files')
-    if not (delete or KEEP_DOWNLOADING in raw or text.lower().startswith('keep downloading')):
+    question, name = question_of(message, localized)
+    if question is None:
         return None
-    ident = names_to_ids.get(_asked_name(raw, text), '')
-    return 1 if ident and ident in (streams if delete else app_added) else 0
+    ident = names_to_ids.get(name, '')
+    return 1 if ident and ident in (streams if question == DELETE_FILES else app_added) else 0
 
 
-def _asked_name(raw, text):
-    found = re.search(r"'(.*)'", text)
-    name = found.group(1) if found else (raw.split(';;', 1)[1] if ';;' in raw else '')
-    return name.strip().lower()
+def question_of(message, localized):
+    """-> (KEEP_DOWNLOADING, DELETE_FILES or None, the torrent's name in small letters)."""
+    raw = str(message or '')
+    for question in (DELETE_FILES, KEEP_DOWNLOADING):
+        if raw.startswith('LOCALIZE[%s]' % question):
+            return question, raw.partition(';;')[2].strip().lower()
+        for text in (raw, localized):
+            name = asked(question, text)
+            if name is not None:
+                return question, name.lower()
+    return None, ''
 
 
 def question_sets(rows, state_dir, folders):
@@ -232,8 +276,8 @@ def question_sets(rows, state_dir, folders):
 def rpc_confirm(title, message, localized):
     """Elementum's Dialog_Confirm hooks: 1 / 0 to answer, None to let Kodi ask."""
     import xbmc
-    raw, text = str(message or ''), str(localized or '')
-    if not (KEEP_DOWNLOADING in raw or DELETE_FILES in raw or text.lower().startswith(('keep downloading', 'delete downloaded files'))):
+    question = question_of(message, localized)[0]
+    if question is None:
         return None
     names, app_added, streams, folders = {}, set(), set(), None
     try:
@@ -250,8 +294,8 @@ def rpc_confirm(title, message, localized):
         names, app_added, streams = question_sets([r for r in rows if isinstance(r, dict)], xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap'), folders)
     except Exception:
         pass      # nothing known: both questions are answered no
-    answer = confirm_answer(raw, text, names, app_added, streams)
-    xbmc.log('Kodi iOS p2p: engine question %s answered %s' % ('delete files' if DELETE_FILES in raw or text.lower().startswith('delete') else 'keep downloading',
+    answer = confirm_answer(message, localized, names, app_added, streams)
+    xbmc.log('Kodi iOS p2p: engine question %s answered %s' % ('delete files' if question == DELETE_FILES else 'keep downloading',
                                                             'yes' if answer else 'no'), xbmc.LOGINFO)
     return answer
 

@@ -40,7 +40,7 @@ class Providers(unittest.TestCase):
 
     def test_a_check_that_found_streams_is_working(self):
         r = p.check(Fake('x', live(3), [{'address': 'a'}]), None, now=NOW)
-        self.assertEqual((r['state'], r['listed'], r['on'], r['tried'], r['playable']), ('working', 3, 3, 2, 2))
+        self.assertEqual((r['state'], r['listed'], r['on'], r['tried'], r['playable']), ('working', 3, 3, 1, 1))     # stops at the first that works
         self.assertEqual(r['leagues'], ['NBA'])
 
     def test_nothing_on_now_is_not_called_working(self):
@@ -51,11 +51,46 @@ class Providers(unittest.TestCase):
 
     def test_a_listing_with_no_start_times_is_tried_not_guessed(self):
         r = p.check(Fake('x', [{'title': 't', 'league': 'NFL', 'start': None}, {'title': 'u', 'league': 'NBA', 'start': None}], [{'address': 'a'}]), None, now=NOW)
-        self.assertEqual((r['state'], r['tried'], r['playable'], r['dated']), ('working', 2, 2, False))
+        self.assertEqual((r['state'], r['tried'], r['playable'], r['dated']), ('working', 1, 1, False))
 
     def test_games_on_but_no_stream_needs_a_look(self):
         r = p.check(Fake('x', live(2), []), None, now=NOW)
         self.assertEqual((r['state'], r['tried'], r['playable']), ('broken', 2, 0))
+
+    def test_nothing_found_takes_three_tries_and_the_page_says_how_many(self):
+        for listed, tried, said in ((5, 3, 'any of the 3 tried'), (3, 3, 'any of the 3 tried'), (2, 2, 'Only 2 games'), (1, 1, 'Only one game')):
+            r = p.check(Fake('x', live(listed), []), None, now=NOW)
+            self.assertEqual((r['state'], r['tried']), ('broken', tried))
+            self.assertIn(said, r['reason'])
+
+    def test_a_refusal_or_no_connection_ends_the_check_at_once(self):
+        refusal = urllib.error.HTTPError('https://x', 429, 'slow down', {}, None)
+        for error, state in ((refusal, 'blocked'), (urllib.error.URLError('down'), 'failed'), (TimeoutError(), 'failed')):
+            r = p.check(Fake('x', live(5), stream_error=error), None, now=NOW)
+            self.assertEqual((r['state'], r['tried']), (state, 1))
+
+        class Swallows(Fake):                             # the real sites catch errors on the way to a stream
+            def streams(self, event, fetch):
+                try:
+                    fetch('https://x')
+                except Exception:
+                    pass
+                return []
+        def fail(error):
+            def fetch(url, headers=None):
+                raise error
+            return fetch
+        r = p.check(Swallows('x', live(5)), fail(refusal), now=NOW)
+        self.assertEqual((r['state'], r['tried'], r['http']), ('blocked', 1, 429))
+        r = p.check(Swallows('x', live(5)), fail(urllib.error.URLError('down')), now=NOW)
+        self.assertEqual((r['state'], r['tried']), ('failed', 1))
+
+    def test_stop_and_the_time_limit_start_no_further_try(self):
+        r = p.check(Fake('x', live(5), []), None, now=NOW, stop=iter([False, True]).__next__)
+        self.assertEqual((r['kind'], r['tried']), ('canceled', 1))
+        ticks = iter(range(0, 1000, p.LIMIT))
+        r = p.check(Fake('x', live(5), []), None, now=NOW, clock=lambda: next(ticks))
+        self.assertEqual((r['state'], r['kind'], r['tried']), ('failed', 'time-limit', 1))
 
     def test_a_refused_listing_is_blocked_with_the_http_number(self):
         err = urllib.error.HTTPError('https://x', 403, 'no', {}, None)

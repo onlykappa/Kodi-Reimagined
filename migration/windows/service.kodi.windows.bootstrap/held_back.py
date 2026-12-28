@@ -2,10 +2,15 @@
 keymaps/desktop.xml sets kr.backheld on the busy box instead of Back. The press counts: the cover says "Going back…" at once, and when the list is there this leaves it, which is
 where the person was. A list that never comes is cancelled as Kodi would, LIMIT seconds after the press. Anything that is not a list loading in a browsing window (a film or
 trailer starting, settings, an install) is cancelled at once, as before. A remote-control app's Input.Back goes past the keymap: a known limit.
+Our own trailer window while its video is being looked up: Back closes that window and cancels nothing (see trailer_page.py).
 """
 import time
 
+import give_way
+
 PROPERTY = 'kr.backheld'
+TRAILER, TRAILER_LEAVE = 'KodiIOS.Trailer.Resolving', 'KodiIOS.Trailer.Leave'      # trailer_page.py: Back closes its window, nothing is cancelled
+TRAILER_OLD = 60.0      # a trailer still "looking up" after this: its script was stopped by force and never cleared the property
 LIMIT = 8.0             # a list that never comes must not trap anybody
 SETTLE = 1.5            # after leaving, the cover stays until the window shows something else, at most this long
 GRACE = 1.0             # the busy box can close a moment before the window names the new list (seen in the test copy: the press was forgotten)
@@ -74,6 +79,14 @@ QUIET = 8.0
 CANCELLED = 'kr.cancelled'      # a play the person ended with Back or Cancel, or a card of ours answered (own_play.person_cancelled): the same box can follow
 
 
+def stale(value, now):
+    """True for a trailer mark that is set and older than TRAILER_OLD, or is not a time at all."""
+    try:
+        return bool(value) and not 0 <= now - float(value) <= TRAILER_OLD
+    except ValueError:
+        return True
+
+
 def close_failed_box(xbmc):
     """True when that box was there and is closed. Only that one: it is told by its heading."""
     if not xbmc.getCondVisibility('Window.IsActive(okdialog)') or xbmc.getInfoLabel('Control.GetLabel(1)') != xbmc.getLocalizedString(FAILED):
@@ -108,6 +121,15 @@ def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
             if clock() < quiet and close_failed_box(xbmc):
                 quiet = 0.0
             pressed = bool(home.getProperty(PROPERTY))
+            if stale(home.getProperty(TRAILER), clock()):      # also gives the spinner its tap button back
+                home.clearProperty(TRAILER)
+            if pressed and home.getProperty(TRAILER):      # also a second press while the add-on finishes: swallowed
+                home.setProperty(TRAILER_LEAVE, '1')
+                home.clearProperty(PROPERTY)
+                log('Kodi Windows held Back: trailer')
+                continue
+            if not pressed and give_way.scrolling():        # five questions less, ten times a second, while a page scrolls; a held Back is still seen at once
+                continue
             busy = bool(xbmc.getCondVisibility(BUSY))
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             media, loads = False, False

@@ -38,16 +38,16 @@ SHIPPED = 'shipped_addons.txt'
 KEPT_FILE = 'kept_addons.txt'                                  # written by the build: every add-on that keeps our version (windows_kept.py)
 # Settings > Reimagined settings > Pre-integrated add-ons (board addon-windows-06): ours with fixes, always on, updated with the app. The page's order.
 # Sir, 2026-12-23: only real add-ons that are built in and set up; the debrid services and Simkl are part of the app itself (Accounts), the stream sites have Providers.
-INTEGRATED = ('plugin.video.elementum', 'script.elementum.burst', 'plugin.googledrive', 'plugin.video.themoviedb.helper', 'script.trakt',
-              'plugin.video.pov', 'plugin.video.prism', 'plugin.video.otaku', 'plugin.video.jacktook', 'script.module.magneto',
-              'plugin.video.youtube')
+INTEGRATED = ('plugin.video.elementum', 'script.elementum.burst', 'plugin.googledrive', 'plugin.video.themoviedb.helper', 'script.trakt', 'plugin.video.youtube')
 INTEGRATED_NAMES = {'plugin.video.elementum': 'Elementum', 'script.elementum.burst': 'Elementum Burst', 'plugin.googledrive': 'Google Drive',
                     'plugin.video.themoviedb.helper': 'TMDb Helper', 'script.trakt': 'Trakt', 'plugin.video.pov': 'POV', 'plugin.video.prism': 'Prism',
-                    'plugin.video.otaku': 'Otaku', 'plugin.video.jacktook': 'Jacktook', 'script.module.magneto': 'Magneto', 'plugin.video.youtube': 'YouTube'}
+                    'plugin.video.otaku': 'Otaku', 'plugin.video.youtube': 'YouTube'}
 # The parts that go with them; people never open these.
 # YouTube is Kodi's own unaltered copy and stays updatable (trailers break when YouTube changes; a newer version is the fix), so it is not kept.
 UPDATABLE = ('plugin.video.youtube',)
-KEPT = tuple(i for i in INTEGRATED if i not in UPDATABLE) + ('script.module.clouddrive.common', 'script.module.jurialmunkey', 'skin.arctic.fuse.3')
+KEPT = tuple(i for i in INTEGRATED if i not in UPDATABLE) + ('script.module.clouddrive.common', 'script.module.jurialmunkey', 'skin.arctic.fuse.3',
+                                                        # the parts that update themselves along with one of the above (addon_selfupdate.FEEDS)
+                                                        'script.module.tmdbhelper.sync.trakt')
 # Everything whose page has no Remove or Disable.
 BUILT_IN = KEPT + UPDATABLE
 

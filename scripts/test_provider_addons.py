@@ -182,8 +182,8 @@ class PreservedBuild(unittest.TestCase):
         ipa=self.fake_ipa();spec=self.spec(ipa);providers._IPA.clear()
         with self.assertRaises(ValueError):providers.from_ipa(spec,'plugin.video.pov',lambda url:ipa+b'x')
     def test_pov_and_its_helper_come_from_the_projects_own_copy_not_from_an_old_build(self):
-        lock=json.loads(providers.LOCK.read_text());rebuilt={p['id']:p for p in lock['packages'] if p['id'] in ('plugin.video.pov','script.module.magneto')}
-        self.assertEqual(sorted(rebuilt),['plugin.video.pov','script.module.magneto'])
+        lock=json.loads(providers.LOCK.read_text());rebuilt={p['id']:p for p in lock['packages'] if p.get('upstream_sha256')}
+        self.assertEqual(sorted(rebuilt),['script.module.magneto'])      # POV's maker is back since 6.12
         for package in rebuilt.values():
             self.assertNotIn('from_ipa',package)
             self.assertNotEqual(package['sha256'],package['upstream_sha256'])
@@ -216,7 +216,7 @@ class OwnCopy(unittest.TestCase):
     def test_the_real_lock_names_the_copy_and_every_preserved_name_is_unique(self):
         lock=json.loads(providers.LOCK.read_text());self.assertIn('/releases/download/provider-sources-',lock['mirror_base'])
         names=[providers.asset_name(x) for x in lock['packages']+lock.get('provider_packages',[])+lock.get('data_assets',[])]
-        self.assertEqual(len(names),len(set(names)));self.assertIn('otaku-mappings.db',names);self.assertIn('plugin.video.pov-6.11.03.zip',names)
+        self.assertEqual(len(names),len(set(names)));self.assertIn('otaku-mappings.db',names);self.assertIn('plugin.video.pov-6.12.14.zip',names)
         self.assertTrue(all(providers.mirror_url(lock,x).startswith(lock['mirror_base']) for x in lock['packages']))
     def test_the_preserve_script_copies_verified_inputs_under_the_mirror_names_and_refuses_a_changed_one(self):
         import hashlib,preserve_provider_sources as preserve

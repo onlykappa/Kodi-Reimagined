@@ -11,7 +11,6 @@ import test_stremio_source as fixtures  # noqa: E402
 import archive_sources  # noqa: E402
 import free_http  # noqa: E402
 import hosted_sources as hs  # noqa: E402
-import hosted_transport  # noqa: E402
 import stremio_111477 as site  # noqa: E402
 import stremio_source as ss  # noqa: E402
 
@@ -27,7 +26,7 @@ class HostedPipeline(unittest.TestCase):
         self.events = []
 
     def run_pipeline(self, world, native=None, archive=None, signed='signed_out',
-                     p2p='off', ready=True, cancel=None, native_seconds=0, request=None):
+                     p2p='off', cancel=None, native_seconds=0, request=None):
         def first(*args, **kwargs):
             self.events.append('native')
             self.now += native_seconds
@@ -46,7 +45,6 @@ class HostedPipeline(unittest.TestCase):
         with mock.patch.object(free_http, 'check', return_value=(free_http.OK, '')), \
                 mock.patch.object(free_http, 'literal_sign_in', return_value=signed), \
                 mock.patch.object(free_http, 'p2p_state', return_value=p2p), \
-                mock.patch.object(hosted_transport, 'ready', return_value=ready), \
                 mock.patch.object(hs, 'scan_4khdhub', side_effect=first), \
                 mock.patch.object(archive_sources, 'scan', side_effect=second), \
                 mock.patch.object(ss, 'scan', side_effect=external), \
@@ -115,17 +113,6 @@ class HostedPipeline(unittest.TestCase):
         self.assertEqual(len(world.fetches), 1)
         self.assertTrue(world.fetches[0].startswith(site.BASE))
         self.assertEqual(len(world.probes), 3)  # redirect, bounded file read, open-ended file read
-
-    def test_p2p_on_with_pending_transport_restart_asks_neither_endpoint(self):
-        world = fixtures.World([], {})
-        self.assertIsNone(self.run_pipeline(world, p2p='on', ready=False))
-        self.assertEqual(world.fetches, [])
-
-    def test_http2_or_pending_restart_skips_operator_after_empty_sootio(self):
-        world = fixtures.World([fixtures.answer()], {})
-        self.assertIsNone(self.run_pipeline(world, ready=False))
-        self.assertEqual(len(world.fetches), 1)
-        self.assertEqual(world.probes, [])
 
     def test_native_deadline_exhaustion_starts_no_addon(self):
         world = fixtures.World([], {})

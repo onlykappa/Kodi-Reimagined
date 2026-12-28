@@ -2,7 +2,7 @@
 import concurrent.futures,importlib,re
 
 ADDON='plugin.video.pov'
-VERSION='6.11.03'
+VERSION='6.12.14'
 MAGNETO_VERSION='6.11.01'
 
 def _load(context,name):return context.import_module(name) if hasattr(context,'import_module') else importlib.import_module(name)
@@ -45,6 +45,8 @@ def _one(provider,data,packs,context):
 
 def search(request,context):
  context.check();api=_load(context,'pov');providers=api.sources()
+ import provider_network
+ providers=[(name, provider) for name,provider in providers if provider_network.allowed(name,getattr(context,'profile',None))]
  episode=request.get('media_type')=='episode';data=_data(request,context)
  if not data['imdb'] or not (data.get('tvshowtitle') or data['title']):return []
  if episode and (not data['season'].isdigit() or not data['episode'].isdigit()):return []

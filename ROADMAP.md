@@ -1,5 +1,19 @@
 # Kodi Reimagined roadmap
 
+Provider-check work (2026-12-28): private `chat/provider-check` from `512c7bfc`;
+bounded reader/search/coverage stages, targeted reader repairs, and owner-approved
+UIndex public-list expansion. Private Windows build authorized; native results
+and playback acceptance remain pending. See the provider-check review report.
+
+Windows 1.4 provider-pack repair (2026-12-28): remaining companion context
+add-ons excluded and upgrade cleanup covered; focused host checks pass.
+Owner authorized a private-repo release after the Windows package run passes,
+without merging. Native package/upload and owner acceptance remain pending;
+desktop Drive sign-in is unconfigured in the private repo. See docs/PROGRESS.md.
+Native run 52224525177 passed; Actions quota blocked uploads. The next run uses
+the owner's explicitly requested private-release path, with verified draft
+assets, while leaving ordinary package runs artifact-only by default.
+
 *Updated 2026-12-21: **Version 1 is out** on iPhone and Windows. Day-to-day detail: [docs/PROGRESS.md](docs/PROGRESS.md), [docs/ISSUES.md](docs/ISSUES.md), [docs/DECISIONS.md](docs/DECISIONS.md). The old phase plan and dated checkpoints moved to [docs/archive/ROADMAP-HISTORY.md](docs/archive/ROADMAP-HISTORY.md).*
 
 ## Where we are: Version 1 (2026-12-21)

@@ -34,7 +34,7 @@ def classify(error):
         return CANCELED
     if isinstance(error, (TimeoutError, socket.timeout)):
         return TIMEOUT
-    status = getattr(error, 'code', None) or getattr(error, 'status', None)
+    status = getattr(error, 'code', None) or getattr(error, 'status', None) or getattr(getattr(error, 'response', None), 'status_code', None)
     if status in (401, 402, 407):
         return ACCOUNT_REQUIRED
     if status in (403, 429, 451):

@@ -22,6 +22,16 @@ def installer_build(source, output, work, number=0):
     return installer.build(source, output, work, '0.%d' % number)
 
 
+def check_converter(package):
+    """The finished package must hold the converter: without it nothing is converted and Drive uploads of films stop."""
+    want = 'addons/service.kodi.windows.bootstrap/bin/ffmpeg.exe'
+    with zipfile.ZipFile(package) as archive:
+        sizes = [item.file_size for item in archive.infolist() if item.filename.endswith(want)]
+    if not sizes or not min(sizes):
+        raise RuntimeError('The package has no converter (%s): %s' % (want, 'it is empty' if sizes else 'it is not there'))
+    return sizes[0]
+
+
 def check_installer(setup, target):
     """Silent install into a new folder, check the shortcut targets exist, then uninstall and check the program files are gone."""
     subprocess.run([str(setup), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR=' + str(target)], check=True, timeout=900)
@@ -36,20 +46,59 @@ def check_installer(setup, target):
 PAGES = ('notifications', 'sports', 'accounts_page', 'live', 'profiles_page', 'providers_page', 'library_status', 'settings_search')
 
 
+def current_window():
+    return rpc('GUI.GetProperties', {'properties': ['currentwindow']}).get('currentwindow', {})
+
+
+def close_pages():
+    """Back until Kodi's own Home is on the screen. Input.Home does not close a page that is modal: every page stayed open on top of the one before."""
+    for _ in range(8):
+        if current_window().get('id') == 10000:
+            return True
+        rpc('Input.Back')
+        time.sleep(1)
+    return current_window().get('id') == 10000
+
+
+def log_lines(home):
+    """Kodi's own log in the portable copy. A missing log is a failure: until 2026-12-28 this read portable_data/temp/kodi.log, which never exists, so every page passed unread."""
+    log = home / 'portable_data/kodi.log'
+    if not log.is_file():
+        raise RuntimeError("Kodi's log was not found: %s" % log)
+    return log.read_text(encoding='utf-8', errors='replace').splitlines()
+
+
+def errors_in(lines):
+    return [line.strip()[:240] for line in lines if 'Error Type:' in line or 'Error Contents:' in line]
+
+
 def open_pages(home):
-    """Open each page the way a button does (RunScript through the app's default.py) and read Kodi's own log for a Python error. A page that raises
-    (for example on Python 3.8: str.removesuffix) shows 'Error Type' in the log; the build machine used to never open one."""
-    log = home / 'portable_data/temp/kodi.log'
-    seen = {}
+    """Open each page the way a button does (RunScript through the app's default.py), close it, and read Kodi's own log for a Python error. A page that raises
+    (for example on Python 3.8: str.removesuffix) shows 'Error Type' in the log."""
+    seen, stayed = {}, []
     for page in PAGES:
-        before = len(log.read_text(encoding='utf-8', errors='replace').splitlines()) if log.is_file() else 0
+        before = len(log_lines(home))
         rpc('Addons.ExecuteAddon', {'addonid': 'service.kodi.ios.bootstrap', 'params': [page], 'wait': False})
         time.sleep(6)
-        rpc('Input.Home')
+        if not close_pages():
+            stayed.append('%s: %s' % (page, json.dumps(current_window())))
+        seen[page] = errors_in(log_lines(home)[before:])
+    # The UIndex browser must open in the packaged Kodi, not just in host mocks.
+    before = len(log_lines(home))
+    on_top = current_window()
+    rpc('Addons.ExecuteAddon', {'addonid': 'service.kodi.ios.bootstrap',
+                               'params': ['providers_page', 'stream:uindex'], 'wait': False})
+    for _ in range(30):
         time.sleep(1)
-        lines = log.read_text(encoding='utf-8', errors='replace').splitlines()[before:] if log.is_file() else []
-        errors = [line.strip()[:160] for line in lines if 'Error Type:' in line or 'Error Contents:' in line]
-        seen[page] = errors
+        window = current_window()
+        if window.get('id') == 12000:  # Kodi DialogSelect
+            break
+    else:
+        lines = log_lines(home)[before:]
+        raise RuntimeError('UIndex browse menu did not open: %s' % json.dumps({'window': window, 'before': on_top, 'pages_that_stayed_open': stayed,
+                                                                              'errors': errors_in(lines), 'log': [line.strip()[:200] for line in lines[-25:]]}))
+    close_pages()
+    seen['uindex_browse'] = errors_in(log_lines(home)[before:])
     broken = {page: errors for page, errors in seen.items() if errors}
     if broken:
         raise RuntimeError('Pages raised Python errors: ' + json.dumps(broken))
@@ -72,6 +121,7 @@ def main():
         payload = build(work / 'payload')
         target, digest, count = pack.build(install, payload, out)
         result.update(zip=target.name, sha256=digest, files=count, bytes=target.stat().st_size)
+        result['converter_bytes'] = check_converter(target)
         # What the owner will do: unzip into a new folder and start it.
         run = work / 'unzipped'
         with zipfile.ZipFile(target) as archive:

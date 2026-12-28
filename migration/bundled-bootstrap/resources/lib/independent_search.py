@@ -94,13 +94,18 @@ def parse_detail(page):
     return {'torrent_hash': digest.group(1).lower() if len(digest.group(1)) == 40 else digest.group(1), 'magnet': magnet.split('&tr=')[0]}
 
 
+MOVED = []      # a check empties this and reads it back: an answer that came from another domain than the one asked
+
+
 def default_fetch(url, timeout):
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
+        if urllib.parse.urlsplit(resp.geturl()).hostname != urllib.parse.urlsplit(url).hostname:
+            MOVED.append(True)
         return resp.read(MAX_PAGE_BYTES).decode('utf-8', 'replace')
 
 
-def search(request, fetch=default_fetch, cancel=None, timeout=TOTAL_SECONDS, clock=time.monotonic, domains=DOMAINS):
+def search(request, fetch=default_fetch, cancel=None, timeout=TOTAL_SECONDS, clock=time.monotonic, domains=DOMAINS, seen=None):
     """Returns (outcome, candidates). Candidates are normalized and identity-verified; magnets stay in-memory only.
     Behind the torrent gate (torrent_gate.py): closed, or lost on the way, is `offline` with nothing asked."""
     if not provider_fallback.eligible(request):
@@ -108,11 +113,16 @@ def search(request, fetch=default_fetch, cancel=None, timeout=TOTAL_SECONDS, clo
     with torrent_gate.search(fetch) as gate:
         if not gate.ok():
             return source_contract.OFFLINE, []
-        outcome, candidates = _search(request, gate, gate.guard(fetch), cancel, timeout, clock, domains)
+        read = gate.guard(fetch)
+        if domains is DOMAINS:         # a new address that Repair proved (provider_addresses.py) is asked in place of the old one
+            import own_providers
+            import provider_addresses
+            read = provider_addresses.routed_fetch('1337x', read, own_providers.profile_dir())
+        outcome, candidates = _search(request, gate, read, cancel, timeout, clock, domains, seen)
         return (outcome, candidates) if gate.ok() else (source_contract.OFFLINE, [])
 
 
-def _search(request, gate, fetch, cancel, timeout, clock, domains):
+def _search(request, gate, fetch, cancel, timeout, clock, domains, seen=None):
     deadline = clock() + max(0, float(timeout))
     last = source_contract.OFFLINE
     for base in domains:
@@ -126,11 +136,17 @@ def _search(request, gate, fetch, cancel, timeout, clock, domains):
             last = source_contract.classify(error)
             if last == source_contract.CANCELED:
                 return last, []
+            if seen is not None:
+                seen['code'] = getattr(error, 'code', 0)
             continue
+        if seen is not None:      # for a check's verdict: what was on the list page before anything was filtered
+            seen['entries'] = seen.get('entries', 0) + len(rows)
         rows = [r for r in rows if r['seeders'] >= MIN_SEEDERS]
         # Cheap identity check on the name first, so detail pages are only fetched for plausible rows.
         plausible = provider_fallback.verified([{'name': r['name'], 'url': 'https://x.invalid/', 'size': r['size'], 'seeders': r['seeders']} for r in rows], request, PROVIDER)
         names = {c['name'] for c in plausible}
+        if seen is not None:
+            seen['matched'] = seen.get('matched', 0) + len(names)
         rows = [r for r in rows if r['name'] in names]
         rows.sort(key=lambda r: -r['seeders'])
         rows = rows[:MAX_DETAIL]

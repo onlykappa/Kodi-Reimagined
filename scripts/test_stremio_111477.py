@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import free_http
-import hosted_transport
 import stremio_111477 as site
 import stremio_source as ss
 import test_stremio_source as fixtures
@@ -28,9 +27,8 @@ class Integration(unittest.TestCase):
         self.addCleanup(self.gate.stop)
 
     def scan(self, world, endpoints=None, **kw):
-        with mock.patch.object(hosted_transport, 'ready', return_value=True):
-            return ss.scan(fixtures.MOVIE, endpoints=endpoints or [site.ENDPOINT], fetch=world.fetch,
-                           probe=world.probe, profile=self.folder.name, min_bytes=0, **kw)
+        return ss.scan(fixtures.MOVIE, endpoints=endpoints or [site.ENDPOINT], fetch=world.fetch,
+                       probe=world.probe, profile=self.folder.name, min_bytes=0, **kw)
 
     def test_config_bounds_two_sequential_candidates_and_has_no_credentials(self):
         encoded = site.BASE.rsplit('/', 1)[1]
@@ -68,9 +66,8 @@ class Integration(unittest.TestCase):
     def test_legitimate_title_word_is_not_filtered_in_the_scan(self):
         url = 'https://media.example/episode.mkv'
         world = fixtures.World([fixtures.answer(fixtures.stream(url, title='Extras.2005.1080p.mkv'))], {url: fixtures.media()})
-        with mock.patch.object(hosted_transport, 'ready', return_value=True):
-            found = ss.scan(dict(fixtures.MOVIE, title='Extras'), endpoints=[site.ENDPOINT], fetch=world.fetch,
-                            probe=world.probe, profile=self.folder.name, min_bytes=0)
+        found = ss.scan(dict(fixtures.MOVIE, title='Extras'), endpoints=[site.ENDPOINT], fetch=world.fetch,
+                        probe=world.probe, profile=self.folder.name, min_bytes=0)
         self.assertEqual(len(found), 1)
         self.assertEqual(len(world.probes), 2)
 
@@ -171,13 +168,6 @@ class Integration(unittest.TestCase):
         self.assertEqual(site.notice([{'url': 'https://media.example/slowdown', 'name': 'Spammy IP'}]), '')
         self.assertEqual(site.notice([{'url': 'https://st.111477.xyz/slowdown.mkv', 'name': 'Old Film'}]), '')
         self.assertEqual(site.notice([]), '')
-
-    def test_http2_or_unknown_running_mode_makes_no_requests(self):
-        world = fixtures.World([fixtures.good_answer()], fixtures.good_files())
-        with mock.patch.object(hosted_transport, 'ready', return_value=False):
-            found = ss.scan(fixtures.MOVIE, endpoints=[site.ENDPOINT], fetch=world.fetch, probe=world.probe,
-                            profile=self.folder.name, min_bytes=0)
-        self.assertEqual((found, world.fetches, world.probes), ([], [], []))
 
     def test_account_gate_precedes_network_and_both_p2p_states_are_supported(self):
         for signed, p2p, eligible in ((False, False, True), (False, True, True), (True, False, False), (True, True, False)):

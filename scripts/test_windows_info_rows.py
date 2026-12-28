@@ -36,6 +36,11 @@ class Rows(unittest.TestCase):
         for key, setting in p.INFO_OPT_IN.items():
             self.assertIn('Skin.HasSetting(%s)' % setting, found[key], key)
 
+    def test_the_quality_tags_start_at_the_page_margin(self):
+        import xml.etree.ElementTree as ET
+        lefts = [int(g.findtext('left')) for g in ET.fromstring(title.chips()).findall('control')]
+        self.assertEqual(lefts, [title.LEFT, title.LEFT + 122])   # "4K" sat off the left edge of the film page (2026-12-28)
+
 
 if __name__ == '__main__':
     unittest.main()
