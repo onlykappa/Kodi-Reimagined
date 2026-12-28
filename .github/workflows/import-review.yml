@@ -162,6 +162,9 @@ jobs:
           PROVIDER_FIXTURES: ${{ runner.temp }}/provider-inputs
           KODI_REQUIRE_PROVIDER_FIXTURES: '1'
         run: |
+          set +e   # side branch only: run every test and list all failures at the end
+          failed=()
+          python3() { command python3 "$@" || failed+=("$*"); }
           python3 -B scripts/test_startup_sequence.py
           python3 -B scripts/test_ios_navigation.py
           python3 -B scripts/test_native_startup.py
@@ -528,6 +531,8 @@ jobs:
           python3 -B scripts/test_season_status.py
           python3 -B scripts/test_sports_events.py
           python3 -B scripts/test_connection_speed.py
+          echo "=== ${#failed[@]} failed"; printf 'FAILEDTEST %s\n' "${failed[@]}"
+          [ ${#failed[@]} -eq 0 ]
       - name: Acquire public pinned sources and build review ZIP
         run: |
           python3 -B scripts/build_import_review.py --foundation-report reports/ios-foundation-addon-audit.json --output "$RUNNER_TEMP/kodi-import-review"
