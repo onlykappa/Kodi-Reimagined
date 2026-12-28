@@ -434,7 +434,9 @@ def save(profile, state, enqueue=False):
             if old.get('show_tmdb') and not job.get('show_tmdb'):job['show_tmdb']=old['show_tmdb']
         state.setdefault('jobs',[]).extend(pending.values())
         tmp = path.with_suffix('.tmp')
-        tmp.write_text(json.dumps(state, indent=1), encoding='utf-8')
+        import private_file
+        if not private_file.write(str(tmp), json.dumps(state, indent=1)):
+            raise PermissionError('Could not protect queued source state')
         atomic_replace(tmp, path)
 
 

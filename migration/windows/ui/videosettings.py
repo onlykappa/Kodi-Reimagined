@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
 import portrait as p
+import player
 
 FILE = 'IOSVideoSettings.xml'
 CARD_W, PAD = 800, 40
@@ -147,9 +148,9 @@ def window():
     card = ('<control type="group"><centerleft>50%%</centerleft><centertop>50%%</centertop><width>%d</width><height>%d</height>%s%s</control>'
             % (CARD_W, height, p.surface(0, 0, CARD_W, height, 'group.png', p.SURFACE, 72), body))
     dim = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', '73000000')
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s, desktop video settings sheet -->\n<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol>'
+    return player.holds('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s, desktop video settings sheet -->\n<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol>'
             '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><animation effect="fade" start="100" end="0" time="120">WindowClose</animation>'
-            '<controls>%s%s</controls></window>\n') % (p.MARKER, SAT, dim, card)
+            '<controls>%s%s</controls></window>\n' % (p.MARKER, SAT, dim, card))
 
 
 def install(skin):

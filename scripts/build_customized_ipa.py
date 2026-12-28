@@ -112,12 +112,12 @@ def _kodi_open(req):
     return _KodiResponse(req.full_url, body)
 
 
-def _open_url(req):
+def _open_url(req, timeout=None):
     global _tls_mode
     first = None
     for mode in range(_tls_mode, 3):
         try:
-            response = _kodi_open(req) if mode == 2 else urllib.request.urlopen(req, timeout=30, context=tls_context(mode))
+            response = _kodi_open(req) if mode == 2 else urllib.request.urlopen(req, timeout=timeout or 30, context=tls_context(mode))
         except Exception as e:
             if not _is_tls_error(e):
                 raise
@@ -168,7 +168,7 @@ DRIVE_SERVICE_FILTER = b"""        if type(services) != list:
                 return
 """
 
-DRIVE_PATCHES=[('clouddrive/common/remote/request.py',b'response = urllib.request.urlopen(req)\n',b'response = _open_url(req)\n'),
+DRIVE_PATCHES=[('clouddrive/common/remote/request.py',b'response = urllib.request.urlopen(req, timeout=self.timeout) if self.timeout else urllib.request.urlopen(req)\n',b'response = _open_url(req, self.timeout)\n'),
  # Owner (2026-11-29): the sign-in dialog shows a QR code and a code, but a phone cannot scan its own screen. An "Open link" button (1004, next to Cancel) opens the page the QR code points to, which
  # carries the Google consent address, in Safari (open_url.py, framework r9). Coming back to Kodi resumes the wait for sign-in.
  ('clouddrive/common/ui/dialog.py',b"    def onClick(self, control_id):\n        if control_id == self._cancel_btn_control:\n            self.canceled = True\n            self.close()\n    \n    def onAction(self, action):\n        if action.getId() == xbmcgui.ACTION_PREVIOUS_MENU or action.getId() == xbmcgui.ACTION_NAV_BACK:\n            self.canceled = True\n        super(QRDialogProgress, self).onAction(action)",
@@ -178,7 +178,7 @@ DRIVE_PATCHES=[('clouddrive/common/remote/request.py',b'response = urllib.reques
 
  # Owner (2026-11-29): the sign-in page in the app's style (signin_dialogs.py draws IOSSignInDrive.xml). The code and the time left reach it as window properties; if the skin file is missing the plain dialog still opens.
  ('clouddrive/common/ui/dialog.py',b'        return QRDialogProgress("pin-dialog.xml", KodiUtils.get_common_addon_path(), "default", heading=heading, qr_code=qr_code, line1=line1, line2=line2, line3=line3)',
-  b'        try:\n            import xbmcaddon\n            return QRDialogProgress("IOSSignInDrive.xml", xbmcaddon.Addon("service.kodi.ios.bootstrap").getAddonInfo("path"), "Default", "1080i", heading=heading, qr_code=qr_code, line1=line1, line2=line2, line3=line3)\n        except Exception:\n            return QRDialogProgress("pin-dialog.xml", KodiUtils.get_common_addon_path(), "default", heading=heading, qr_code=qr_code, line1=line1, line2=line2, line3=line3)'),
+  b'        try:\n            import xbmcaddon\n            assert qr_code.startswith("https://accounts.google.com/")      # OneDrive and Dropbox: the plain page, ours is drawn for Google\n            return QRDialogProgress("IOSSignInDrive.xml", xbmcaddon.Addon("service.kodi.ios.bootstrap").getAddonInfo("path"), "Default", "1080i", heading=heading, qr_code=qr_code, line1=line1, line2=line2, line3=line3)\n        except Exception:\n            return QRDialogProgress("pin-dialog.xml", KodiUtils.get_common_addon_path(), "default", heading=heading, qr_code=qr_code, line1=line1, line2=line2, line3=line3)'),
  ('clouddrive/common/ui/dialog.py',b'        self.getControl(self._heading_control).setLabel(self.heading)\n',b"        self.getControl(self._heading_control).setLabel(self.heading)\n        if self.qr_code.startswith('https://accounts.google.com/'):\n            self.setProperty('KodiIOS.direct', 'true')\n            self.setProperty('KodiIOS.code', 'G o o g l e')\n        else:\n            self.setProperty('KodiIOS.code', ' '.join(self.qr_code.rsplit('/', 1)[-1]))\n"),
  ('clouddrive/common/remote/request.py',b'import urllib\n',b'import urllib\n'+TLS),
  ('clouddrive/common/service/upstream.py',b'import urllib.parse\n',b'import urllib.parse\n\nfrom clouddrive.common.remote.request import tls_context\n'),
@@ -465,7 +465,7 @@ ELEMENTUM_PATCHES += [
 
 # Kodi-iOS source check (service.kodi.ios.bootstrap/resources/lib/source_match.py) inside Burst, where every provider's
 # results arrive: a torrent of another title ("Fall" 2026 for "Fall" 2022) never reaches Elementum, so its dialog, its
-# auto-pick ("silent") plays and downloads only get the title asked for. Burst 0.0.99 (migration/elementum-ios/source-lock.json).
+# auto-pick ("silent") plays and downloads only get the title asked for. Burst 0.0.104 (migration/elementum-ios/source-lock.json).
 BURST_HELPERS=b"""# KODI-IOS-SOURCE-MATCH r1: only torrents of the title Elementum asked for (service.kodi.ios.bootstrap source_match.py)
 _kios = {}
 
@@ -473,7 +473,29 @@ _kios = {}
 def _kios_start(payload, method):
     _kios.clear()
     _kios.update(payload=payload, method=method, hidden=[], exp=None, ready=False)
+    _kios_trial('began')
     Thread(target=_kios_expect).start()    # TMDb while the providers search, not after them
+
+
+def _kios_trial(what):
+    # A version that updated itself is on trial until a search gets through (addon_trial.py); otherwise this does nothing.
+    try:
+        import sys
+        lib = xbmcvfs_path('special://xbmc/addons/service.kodi.ios.bootstrap/resources/lib')
+        if lib not in sys.path:
+            sys.path.append(lib)
+        import addon_trial
+        addon_trial.saw('script.elementum.burst', what)
+    except Exception:
+        pass
+
+
+def xbmcvfs_path(path):
+    try:
+        from xbmcvfs import translatePath
+    except ImportError:
+        translatePath = xbmc.translatePath
+    return translatePath(path)
 
 
 def _kios_expect():
@@ -598,7 +620,8 @@ def _kios_card_publish(home, kicker, title, answered):
     # One line per site that answered (its name and how many it found), then one for the sites still asking.
     counts = {}
     for r in provider_results:
-        name = re.sub(r'\[/?[A-Za-z]+[^\]]*\]', '', str(r.get('provider') or '')).strip() or 'A site'
+        name = re.sub(r'\[/?[A-Za-z]+[^\]]*\]', '', str(r.get('provider') or '')).strip()
+        name = re.sub(r' \([^()]*\)$', '', name) or 'A site'   # Burst 0.0.102 names the origin too: Torrentio (RARBG) is one site
         counts[name] = counts.get(name, 0) + 1
     lines = [(name, '%d found' % n, 'ok') for name, n in sorted(counts.items(), key=lambda kv: -kv[1])][:4]
     total = _kios_card_state.get('total') or 0
@@ -643,14 +666,14 @@ def _kios_card_done():
 
 """
 BURST_PATCHES=[('burst/burst.py',b'def search(payload, method="general"):\n',BURST_HELPERS+BURST_CARD+b'def search(payload, method="general"):\n'),
- ('burst/burst.py',b"    request_time = time.time()\n\n    cookie_sync(payload['silent'])\n",b"    request_time = time.time()\n    _kios_start(payload, method)  # KODI-IOS-SOURCE-MATCH\n\n    cookie_sync(payload['silent'])\n"),
+ ('burst/burst.py',b"    clear_errors()\n\n    cookie_sync(payload['silent'])\n",b"    clear_errors()\n    _kios_start(payload, method)  # KODI-IOS-SOURCE-MATCH\n\n    cookie_sync(payload['silent'])\n"),
  # Before each provider's results are sorted and cut to the best ones, so the other title cannot crowd this one out.
  ('burst/burst.py',b'    definition = get_alias(definition, get_setting("%s_alias" % provider))\n\n    # 0 "Resolution"\n',
   b'    definition = get_alias(definition, get_setting("%s_alias" % provider))\n    results = _kios_prefilter(provider, results)  # KODI-IOS-SOURCE-MATCH\n\n    # 0 "Resolution"\n'),
  ('burst/burst.py',b'    total = float(available_providers)\n',b'    total = float(available_providers)\n    _kios_card(payload, total)  # KODI-IOS-SEARCH-CARD\n'),
- ('burst/burst.py',b'        time.sleep(0.25)\n',b'        if _kios_card_tick(total - available_providers, len(provider_results), total):  # KODI-IOS-SEARCH-CARD\n            break\n        time.sleep(0.25)\n'),
+ ('burst/burst.py',b'        providers_done.wait(0.25)\n',b'        if _kios_card_tick(total - available_providers, len(provider_results), total):  # KODI-IOS-SEARCH-CARD\n            break\n        providers_done.wait(0.25)\n'),
  ('burst/burst.py',b"    if not payload['silent']:\n        p_dialog.close()\n    del p_dialog\n",b"    _kios_card_done()  # KODI-IOS-SEARCH-CARD\n    if not payload['silent']:\n        p_dialog.close()\n    del p_dialog\n"),
- ('burst/burst.py',b'    filtered_results = apply_filters(provider_results)\n',b'    filtered_results = apply_filters(provider_results)\n    filtered_results = _kios_finish(filtered_results, payload)  # KODI-IOS-SOURCE-MATCH\n')]
+ ('burst/burst.py',b'    filtered_results = apply_filters(provider_results)\n',b'    filtered_results = apply_filters(provider_results)\n    filtered_results = _kios_finish(filtered_results, payload)  # KODI-IOS-SOURCE-MATCH\n    _kios_trial("works")\n')]
 
 def patch_burst(addonroot):
  """BURST_PATCHES into the unpacked Burst; [{'path','before_sha256','after_sha256'}]."""

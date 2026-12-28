@@ -67,6 +67,33 @@ class FreeRoute(unittest.TestCase):
         self.assertEqual(calls['resolved'], [(7, False)])
         self.assertTrue(calls['notes'] and 'No source' in calls['notes'][0], calls['notes'])
 
+    def test_every_hosted_provider_switched_off_still_searches_no_torrent(self):
+        import hosted_providers
+        with mock.patch.object(hosted_providers, 'all_off', lambda profile=None: True):
+            spy, calls, result = self.run_app_off()
+        self.assertEqual((spy['search'], spy['peers'], spy['fallback']), (0, 0, 0))
+        self.assertEqual(calls['resolved'], [(7, False)])
+
+    def run_app_off(self):
+        """start_hosted hands back no scan, as hosted_sources.start does with all four off."""
+        spy = {'search': 0, 'peers': 0, 'fallback': 0}
+        switch = types.ModuleType('p2p_switch')
+        switch.path = lambda profile=None: ''
+        switch.on = lambda profile=None: False
+        switch.debrid_name = lambda profile=None: ''
+        switch.peers = lambda profile=None: False
+
+        def search(request, cancel=None, timeout=0, on_early=None):
+            spy['search'] += 1
+            return ('ok', [row('a', '1080p', 2, 5)], {})
+        main = te.Main('run_main')
+        deps = main.deps(pool=[], search=search, hosted=lambda request, cancel=None, log=None: None, peers=lambda *a, **k: spy.__setitem__('peers', spy.get('peers', 0) + 1),
+                         fallback=lambda v: spy.__setitem__('fallback', spy['fallback'] + 1))
+        with mock.patch.dict(sys.modules, {'p2p_switch': switch}), mock.patch.object(p2p_ask, 'asking', lambda profile=None: False):
+            result, calls, error = main.run_main(te.Main.ARGV, deps)
+        self.assertIsNone(error)
+        return spy, calls, result
+
     def test_a_cancel_in_the_free_route_ends_it_quietly(self):
         spy, calls, result = self.run_app(found=FOUND, cancel=lambda: True)
         self.assertEqual((spy['search'], spy['peers'], spy['fallback']), (0, 0, 0))

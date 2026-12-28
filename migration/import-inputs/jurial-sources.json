@@ -28,12 +28,12 @@
   },
   {
     "id": "plugin.video.themoviedb.helper",
-    "version": "6.18.1",
+    "version": "6.22.9",
     "kind": "zip",
-    "url": "https://raw.githubusercontent.com/jurialmunkey/repository.jurialmunkey/ba8ea7ef52b957db1e09d49fa16be1de0cd14232/omega/zips/plugin.video.themoviedb.helper/plugin.video.themoviedb.helper-6.18.1.zip",
-    "git_blob_sha": "c76fe192cca0ef5f5c6d8d081824dcff1e864650",
-    "bytes": 4309085,
-    "origin": "jurialmunkey repository commit ba8ea7ef52b957db1e09d49fa16be1de0cd14232"
+    "url": "https://raw.githubusercontent.com/jurialmunkey/repository.jurialmunkey/949cfd250b1282a84fa68ca637bf57e3e9653e58/repo/zips/plugin.video.themoviedb.helper/plugin.video.themoviedb.helper-6.22.9.zip",
+    "git_blob_sha": "7b0c91239d3689335fc9d77505485c071bf98a75",
+    "bytes": 9719941,
+    "origin": "jurialmunkey repository commit 949cfd250b1282a84fa68ca637bf57e3e9653e58"
   },
   {
     "id": "script.module.infotagger",
@@ -46,12 +46,12 @@
   },
   {
     "id": "script.module.jurialmunkey",
-    "version": "0.2.35",
+    "version": "0.2.41",
     "kind": "zip",
-    "url": "https://raw.githubusercontent.com/jurialmunkey/repository.jurialmunkey/ba8ea7ef52b957db1e09d49fa16be1de0cd14232/omega/zips/script.module.jurialmunkey/script.module.jurialmunkey-0.2.35.zip",
-    "git_blob_sha": "98556ddadf9ea88db9809728663ddc08fe9a0990",
-    "bytes": 55792,
-    "origin": "jurialmunkey repository commit ba8ea7ef52b957db1e09d49fa16be1de0cd14232"
+    "url": "https://raw.githubusercontent.com/jurialmunkey/repository.jurialmunkey/949cfd250b1282a84fa68ca637bf57e3e9653e58/repo/zips/script.module.jurialmunkey/script.module.jurialmunkey-0.2.41.zip",
+    "git_blob_sha": "6bc3ebe5307051cdff3436d173731692ed8e02b2",
+    "bytes": 69626,
+    "origin": "jurialmunkey repository commit 949cfd250b1282a84fa68ca637bf57e3e9653e58"
   },
   {
     "id": "resource.font.robotocjksc",
@@ -79,5 +79,14 @@
     "git_blob_sha": "605c2e2156e09084794777ec132a7c737ba974d7",
     "bytes": 58989405,
     "origin": "jurialmunkey repository commit ba8ea7ef52b957db1e09d49fa16be1de0cd14232"
+  },
+  {
+    "id": "script.module.tmdbhelper.sync.trakt",
+    "version": "1.3.8",
+    "kind": "zip",
+    "url": "https://raw.githubusercontent.com/jurialmunkey/repository.jurialmunkey/949cfd250b1282a84fa68ca637bf57e3e9653e58/repo/zips/script.module.tmdbhelper.sync.trakt/script.module.tmdbhelper.sync.trakt-1.3.8.zip",
+    "git_blob_sha": "efc58daec9d249c91bb9f31d64c64bfe84190808",
+    "bytes": 1371383,
+    "origin": "jurialmunkey repository commit 949cfd250b1282a84fa68ca637bf57e3e9653e58"
   }
 ]

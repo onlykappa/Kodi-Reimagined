@@ -10,6 +10,7 @@ import json
 import os
 import tempfile
 import time
+import threading
 
 import source_contract
 from reimagined_words import t
@@ -26,20 +27,28 @@ RECENT = 24 * 3600
 KEEP = 7 * 86400
 MAX_ENTRIES = 64
 NAME = 'source-health.json'
+_STATE_LOCK = threading.RLock()
 
 
+SAVE_SECONDS = 1.0      # how long record() waits for another writer before it gives up saving
 MIN_WAIT = 30
-MAX_WAIT = 6 * 3600
+MAX_WAIT = 24 * 3600
 SWARM_MAX_WAIT = 24 * 3600      # one torrent version that delivered damaged pieces (p2p_rules)
 
 
 def retry_after(error):
-    """Seconds a server asked us to wait (Retry-After as a whole number), or 0. Only the header is read, never the message."""
+    """Retry-After seconds or HTTP date, including requests-style HTTP errors."""
     try:
-        value = int(str(getattr(error, 'headers', {}).get('Retry-After', '')).strip())
-    except (AttributeError, ValueError, TypeError):
+        headers = getattr(error, 'headers', None) or getattr(getattr(error, 'response', None), 'headers', None) or {}
+        value = str(headers.get('Retry-After') or headers.get('retry-after') or '').strip()
+        if not value: return 0
+        if value.isdigit(): return min(86400, int(value))
+        import email.utils
+        when = email.utils.parsedate_to_datetime(value)
+        if when.tzinfo is None: return 0
+        return max(0, min(86400, int(when.timestamp() - time.time())))
+    except (AttributeError, ValueError, TypeError, OverflowError):
         return 0
-    return max(0, value)
 
 
 class Health:
@@ -48,15 +57,39 @@ class Health:
         self.data = self._load()
         self.last_notice = 0
 
-    def _load(self):
+    def _load(self, strict=False):
         try:
+            import math
             with open(self.path, 'r', encoding='utf-8') as handle:
-                data = json.load(handle)
-            return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(data, dict) else {}
+                raw = handle.read(128 * 1024 + 1)
+            data = json.loads(raw) if len(raw) <= 128 * 1024 else {}
+            clean = {}
+            for key, value in (data.items() if isinstance(data, dict) else []):
+                if not isinstance(key, str) or not isinstance(value, dict): continue
+                entry = {}
+                for field in ('ok', 'failed', 'until', 'asked'):
+                    number = value.get(field, 0)
+                    entry[field] = number if isinstance(number, (int, float)) and math.isfinite(number) else 0
+                fails = value.get('fails', 0)
+                entry['fails'] = max(0,min(1000,int(fails))) if isinstance(fails,(int,float)) and math.isfinite(fails) else 0
+                entry['kind'] = value.get('kind') if value.get('kind') in source_contract.OUTCOMES else ''
+                entry['said'] = 1 if value.get('said') == 1 else 0
+                auth = value.get('auth')          # the account modules keep these here (debrid_account, torbox_account): the refusal code and the plan
+                if isinstance(auth, str) and 0 < len(auth) <= 40 and auth.replace('_', '').isalnum():
+                    entry['auth'] = auth
+                for field in ('premium', 'paid_once'):
+                    if isinstance(value.get(field), bool):
+                        entry[field] = value[field]
+                clean[key] = entry
+            return clean
+        except PermissionError:
+            if strict:
+                raise
+            return {}
         except (OSError, ValueError, TypeError):
             return {}
 
-    def _save(self):
+    def _save(self, strict=False):
         if not self.path:
             return
         now = self.clock()
@@ -64,6 +97,7 @@ class Health:
         for k in sorted(live, key=lambda k: max(live[k].get('ok', 0), live[k].get('failed', 0)))[:-MAX_ENTRIES]:
             live.pop(k)
         self.data = live
+        tmp = None
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.path), prefix='.health-')
@@ -71,24 +105,110 @@ class Health:
                 json.dump(live, handle)
             os.replace(tmp, self.path)
         except OSError:
-            pass
+            if strict:
+                raise
+        finally:
+            if tmp and os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
 
     def record(self, source, outcome, wait=0):
+        """Merge concurrent interpreter outcomes without overwriting another source."""
+        if outcome == source_contract.CANCELED or outcome not in source_contract.OUTCOMES:
+            return
+        if not self.path:
+            self._record(source, outcome, wait)
+            return self._history(source, outcome)
+        from file_lock import exclusive
+        deadline = time.monotonic() + SAVE_SECONDS
+        while True:
+            try:
+                os.makedirs(os.path.dirname(self.path), exist_ok=True)
+                with _STATE_LOCK, exclusive(str(self.path) + '.lock', blocking=False):
+                    self.data = self._load(strict=True)
+                    self._record(source, outcome, wait, strict=True)
+                return self._history(source, outcome)
+            except (BlockingIOError, PermissionError) as error:
+                if time.monotonic() >= deadline:
+                    return self._unsaved(source, outcome, wait, error)
+                time.sleep(.005)
+            except OSError as error:
+                return self._unsaved(source, outcome, wait, error)
+
+    def _unsaved(self, source, outcome, wait, error):
+        """The file could not be written: this process still acts on the outcome (a wait the server asked for is kept), and the log says so. Only the kind of
+        source is named: a key such as swarm:<hash> says which video was played."""
+        import quiet
+        quiet.note('source health not saved for ' + str(source).split(':')[0], error)
+        self.data = self._load()
+        self._record(source, outcome, wait, save=False)
+        self._history(source, outcome)
+
+    def _record(self, source, outcome, wait=0, strict=False, save=True):
         """Count an outcome for a source. Canceled, empty and expired change nothing; ok clears failures."""
         if outcome == source_contract.CANCELED or outcome not in source_contract.OUTCOMES:
             return
         now, entry = self.clock(), self.data.setdefault(str(source), {})
         if outcome == source_contract.OK:
-            entry.update(ok=now, fails=0, until=0, kind='')
+            entry.update(ok=now, fails=0, until=0, kind='', asked=0)
         elif outcome in COOLDOWN:
             fails = int(entry.get('fails', 0)) + 1
             steps = COOLDOWN[outcome]
             span = steps[min(fails, len(steps)) - 1]
             if wait and outcome in (source_contract.REFUSED, source_contract.OFFLINE, source_contract.TIMEOUT):
                 span = max(MIN_WAIT, min(SWARM_MAX_WAIT if str(source).startswith('swarm:') else MAX_WAIT, wait))        # the server said how long: honour that, not our table
+                entry['asked'] = now + span
             entry.update(failed=now, fails=fails, kind=outcome, until=now + span, said=0)
-        self._save()
-        self.tell()
+        if save:
+            # A Windows reader can briefly deny atomic replacement: record() then merges afresh and tries again.
+            self._save(strict=strict)
+            self.tell()                    # it saves too, so only where the file is ours to write
+
+    def asked(self, source, now=None):
+        """Until when the site itself asked us to wait; 0 when it did not."""
+        now = self.clock() if now is None else now
+        until = (self.data.get(str(source)) or {}).get('asked', 0)
+        return until if until > now else 0
+
+    def forget(self, source):
+        """Repair: drop our own resting state for one source. A wait the site asked for stays. -> True when the source is free to be asked."""
+        if not self.path:
+            if self.asked(source):
+                return False
+            self.data.pop(str(source), None)
+            return True
+        from file_lock import exclusive
+        deadline = time.monotonic() + SAVE_SECONDS
+        while True:
+            try:
+                os.makedirs(os.path.dirname(self.path), exist_ok=True)
+                with _STATE_LOCK, exclusive(str(self.path) + '.lock', blocking=False):
+                    self.data = self._load(strict=True)
+                    if self.asked(source):
+                        return False
+                    if self.data.pop(str(source), None) is not None:
+                        self._save(strict=True)
+                    return True
+            except (BlockingIOError, PermissionError) as error:
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(.005)
+            except OSError as error:
+                break
+        import quiet
+        quiet.note('source health not cleared', error)
+        return True
+
+    def _history(self, source, outcome):
+        """The same outcome for the page's history (provider_recovery keeps only the sources it knows by name)."""
+        try:
+            import provider_recovery
+            journal = provider_recovery.Recovery(os.path.join(os.path.dirname(self.path), provider_recovery.FILE) if self.path else '', clock=self.clock)
+            journal.outcome(str(source), outcome, (self.data.get(str(source)) or {}).get('until', 0))
+        except Exception:
+            pass
 
     def state(self, source, now=None):
         """'cooldown' (skip), 'recent' (worked in the last day), or 'unknown' (no news: still eligible, not called healthy)."""

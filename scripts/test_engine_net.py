@@ -144,6 +144,10 @@ class Relock(unittest.TestCase):
             self.t[0] += 300
             self.assertTrue(self.w.poll(), state)
 
+    def test_the_state_is_read_by_its_number_the_words_are_in_kodis_language(self):
+        for word, code, still in (('Pausado', 8, True), ('Semant', 5, True), ('Finalizado', 4, True), ('Descargando', 3, False), ('Paused', None, True), ('Downloading', None, False)):
+            self.assertEqual(en.idle([{'status': word, 'code': code}]), still, word)
+
     def test_it_is_not_shut_in_the_moments_after_the_question_before_the_first_torrent_is_added(self):
         self.t[0] += 30
         self.assertFalse(self.w.poll())

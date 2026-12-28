@@ -1,13 +1,14 @@
 """Windows-only desktop Sports home (1080i/IOSSports.xml) for the 1920x1080 canvas.
 
 The shared page is one phone column. Here the same controls, ids and window properties are laid out for a wide screen: a title bar
-(back arrow, title and sub line on one centre line, Edit at the right), the Live Now card across the whole width, Upcoming and
+(the menu and the rings every tab has, "Updated just now" and League selection on their own line under it: board pages-03), the Live Now card across the whole width, Upcoming and
 Leagues side by side, the Live channels row, then "Up next" as two columns of game cards. The game cards are the shared `game_row`
 drawing at half width, each on its own rounded card (the phone's first/mid/last corner rule is for a stacked list, so it is dropped here).
-Left / Right move between the two cards of a row and between the two tiles, Up / Down scroll the list. The page script (sports.py in
+Left / Right move between the two cards of a row and between the two tiles, Up / Down go from row to row; nothing scrolls. The page script (sports.py in
 the bootstrap) fills it unchanged. Nothing in the shared sources is edited.
 """
 from pathlib import Path
+import importlib.util
 import sys
 import xml.etree.ElementTree as ET
 
@@ -21,6 +22,13 @@ import sports_upcoming_page as up
 import sports_edit_button as edit_button
 
 W, H = 1920, 1080
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location('windows_sports_' + name, HERE / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def edit_width():
@@ -37,11 +45,12 @@ SHIFT = M - S                                 # so every shared drawing is place
 FULL = W - 2 * M                              # 1776
 GAP = 24
 HALF = (FULL - GAP) // 2                      # 876
-TOP = 168
-TILE_H = 250                                  # board 3b: dark cards of equal height, Upcoming's inset row inside
-LIVE_H = 200                                  # shorter than the phone's 269: the first row of games should show without scrolling
+TOP = 222                                     # under the menu and its own line (board pages-03)
+LINE_Y, LINE_H = 130, 72
+TILE_H = 226                                  # board pages-03: the cards a little lower than before, so everything still fits
+LIVE_H = 168
 CHAN_H = 104
-HEAD_H = 96
+HEAD_H = 60
 BODY_H = H - TOP
 CARD_H = 140                                  # board 3b: three compact cards in one row
 CARD_W = (FULL - 2 * GAP) // 3
@@ -59,11 +68,11 @@ def live_card():
     """Board 3b: ONE compact dark box. Live: red "LIVE NOW" label with a dot, the big "8 games on", "Tap to see them all". Nothing live: grey label, the line, when the next game starts."""
     is_live, idle = 'String.IsEqual(Window().Property(live.mode),live)', 'String.IsEqual(Window().Property(live.mode),idle)'
     out = p.image(S, 0, FULL, LIVE_H, p.MEDIA + 'row_only.png', p.SURFACE, border=43)
-    out += p.image(S + sp.PAD, 36, 20, 20, p.MEDIA + 'dot.png', 'FFFF453A', '<visible>%s</visible>' % is_live)
-    out += u.text(p, S + sp.PAD + 32, 22, 500, 48, 'LIVE NOW', 'wd_caption', 'FFFF453A').replace('<scroll>false</scroll>', '<scroll>false</scroll><visible>%s</visible>' % is_live, 1)
-    out += u.text(p, S + sp.PAD, 22, 500, 48, 'LIVE NOW', 'wd_caption', p.GREY).replace('<scroll>false</scroll>', '<scroll>false</scroll><visible>%s</visible>' % idle, 1)
-    out += u.text(p, S + sp.PAD, 66, FULL - 2 * sp.PAD - 100, 80, u.P('live.title'), 'wd_page')
-    out += u.text(p, S + sp.PAD, 142, FULL - 2 * sp.PAD - 100, 44, u.P('live.detail'), 'wd_caption', p.GREY)
+    out += p.image(S + sp.PAD, 28, 20, 20, p.MEDIA + 'dot.png', 'FFFF453A', '<visible>%s</visible>' % is_live)
+    out += u.text(p, S + sp.PAD + 32, 14, 500, 48, 'LIVE NOW', 'wd_caption', 'FFFF453A').replace('<scroll>false</scroll>', '<scroll>false</scroll><visible>%s</visible>' % is_live, 1)
+    out += u.text(p, S + sp.PAD, 14, 500, 48, 'LIVE NOW', 'wd_caption', p.GREY).replace('<scroll>false</scroll>', '<scroll>false</scroll><visible>%s</visible>' % idle, 1)
+    out += u.text(p, S + sp.PAD, 54, FULL - 2 * sp.PAD - 100, 68, u.P('live.title'), 'wd_page')
+    out += u.text(p, S + sp.PAD, 120, FULL - 2 * sp.PAD - 100, 40, u.P('live.detail'), 'wd_caption', p.GREY)
     out += p.icon(S + FULL - sp.PAD - 34, (LIVE_H - 34) // 2, 34, 'chevron-right.png', p.DIM)
     out = up.quiet('live', out).replace('<control type="group">', '<control type="group"><animation effect="fade" end="55" time="0" condition="!String.IsEmpty(Window().Property(dim))">Conditional</animation>', 1)
     out += ('<control type="button" id="%d"><left>%d</left><top>0</top><width>%d</width><height>%d</height><label></label>'
@@ -76,14 +85,14 @@ def tile_text(key):
     if key == 'up':
         out = u.text(p, 40, 24, HALF - 140, 52, u.P('up.title'), 'wd_heading')
         out += u.text(p, 40, 76, HALF - 140, 36, u.P('up.d1'), 'wd_caption', p.GREY)
-        inset = (p.image(24, 126, HALF - 48, 100, p.MEDIA + 'row_only.png', '14FFFFFF', border=43) +
-                 u.text(p, 48, 134, 400, 44, u.P('up.day'), 'wd_action') + u.text(p, 48, 176, 400, 36, u.P('up.n'), 'wd_caption', p.GREY) +
-                 p.image(HALF - 48 - 24 - 250, 150, 250, 52, p.MEDIA + 'pill_72.png', '26FFFFFF', border=26) +
-                 u.text(p, HALF - 48 - 24 - 250, 150, 250, 52, u.P('up.until'), 'wd_caption', p.GREY, 'center'))
+        inset = (p.image(24, 116, HALF - 48, 94, p.MEDIA + 'row_only.png', '14FFFFFF', border=43) +
+                 u.text(p, 48, 122, 400, 44, u.P('up.day'), 'wd_action') + u.text(p, 48, 164, 400, 36, u.P('up.n'), 'wd_caption', p.GREY) +
+                 p.image(HALF - 48 - 24 - 250, 137, 250, 52, p.MEDIA + 'pill_72.png', '26FFFFFF', border=26) +
+                 u.text(p, HALF - 48 - 24 - 250, 137, 250, 52, u.P('up.until'), 'wd_caption', p.GREY, 'center'))
         out += '<control type="group"><visible>%s</visible>%s</control>' % (u.has('up.n'), inset)
     else:
-        out = u.text(p, 40, 84, HALF - 140, 52, u.P(key + '.title'), 'wd_heading')
-        out += u.text(p, 40, 138, HALF - 140, 36, u.P(key + '.d1'), 'wd_caption', p.GREY)
+        out = u.text(p, 40, 68, HALF - 140, 52, u.P(key + '.title'), 'wd_heading')
+        out += u.text(p, 40, 124, HALF - 140, 36, u.P(key + '.d1'), 'wd_caption', p.GREY)
     out += p.icon(HALF - 40 - 26, 24, 26, 'chevron-right.png', p.DIM)
     return out
 
@@ -97,12 +106,12 @@ def tile(ident, key, x, texture):
 
 
 def half_card(text, value, x, ident=None):
-    """Bottom row (board 3b): a half-width dark card, the name at the left, the value and a chevron at the right. Only Live channels opens something."""
+    """Bottom row (board 3b): a half-width dark card, the name at the left and the value at the right. Only Live channels opens something, so only it has a chevron (Sir 2026-12-27)."""
     out = p.image(x, 0, HALF, CHAN_H, p.MEDIA + 'row_only.png', p.SURFACE, border=43)
     out += u.text(p, x + 40, 0, 400, CHAN_H, text, 'wd_action', p.WHITE)
     out += u.text(p, x + HALF - 40 - 50 - 330, 0, 330, CHAN_H, value, 'wd_caption', p.GREY, 'right')
-    out += p.icon(x + HALF - 40 - 26, (CHAN_H - 26) // 2, 26, 'chevron-right.png', p.DIM)
     if ident:
+        out += p.icon(x + HALF - 40 - 26, (CHAN_H - 26) // 2, 26, 'chevron-right.png', p.DIM)
         out += focus_ring_at(ident, x, HALF, CHAN_H) + u.tap(p, ident, x, 0, HALF, CHAN_H)
     return out
 
@@ -160,22 +169,22 @@ def link_focus(ident, bar_x, bar_y, bar_w, arrow_x, h):
 
 def items():
     out = grp(LIVE_H + GAP, live_card())
-    out += grp(TILE_H + GAP, tile(sp.UPCOMING, 'up', S, 'up') + tile(sp.LEAGUES, 'lg', S + HALF + GAP, 'lg'))
+    out += grp(TILE_H + 16, tile(sp.UPCOMING, 'up', S, 'up') + tile(sp.LEAGUES, 'lg', S + HALF + GAP, 'lg'))
     # a text link: plain when idle; focused it gets a thin bar under it and a small arrow at its right, so it is clear Enter opens it (owner 2026-12-17)
     see_all = (u.text(p, S + FULL - 260, 0, 260 - 40, HEAD_H, 'See all', 'wd_caption', p.GREY, 'right') +
                u.text(p, S + FULL - 260, 0, 260 - 40, HEAD_H, 'See all', 'wd_caption', p.WHITE, 'right').replace('<scroll>false</scroll>', '<scroll>false</scroll><visible>Control.HasFocus(%d)</visible>' % sp.SEE_ALL, 1) +
-               link_focus(sp.SEE_ALL, S + FULL - 40 - 100, HEAD_H // 2 + 22, 100, S + FULL - 34, HEAD_H) +
+               link_focus(sp.SEE_ALL, S + FULL - 40 - 100, HEAD_H - 6, 100, S + FULL - 34, HEAD_H) +
                '<control type="button" id="%d"><left>%d</left><top>0</top><width>260</width><height>%d</height><label></label>'
                '<texturefocus /><texturenofocus /></control>' % (sp.SEE_ALL, S + FULL - 260, HEAD_H))
-    out += grp(HEAD_H, u.text(p, S + 10, 12, 600, 70, 'Up next', 'wd_heading') + see_all, u.has('next.0.lines') + ' | ' + u.has('next.empty'))
+    out += grp(HEAD_H, u.text(p, S + 10, 0, 600, HEAD_H, 'Up next', 'wd_heading') + see_all, u.has('next.0.lines') + ' | ' + u.has('next.empty'))
     out += grp(CARD_H + GAP, ''.join(card(n, n) for n in range(SHOWN)), u.has('next.0.lines'))
-    empty = p.image(S, 0, FULL, 150, p.MEDIA + 'row_only.png', p.SURFACE, border=43) + u.text(p, S + sp.PAD, 0, FULL - 2 * sp.PAD, 150, u.P('next.empty'), 'wd_action', p.GREY, 'center')
-    out += grp(150 + GAP, empty, u.has('next.empty'))
-    out += grp(CHAN_H + GAP, bottom_row())
+    empty = p.image(S, 0, FULL, CARD_H, p.MEDIA + 'row_only.png', p.SURFACE, border=43) + u.text(p, S + sp.PAD, 0, FULL - 2 * sp.PAD, CARD_H, u.P('next.empty'), 'wd_action', p.GREY, 'center')
+    out += grp(CARD_H + GAP, empty, u.has('next.empty'))
+    out += grp(CHAN_H, bottom_row())
     spare = ''.join('<control type="button" id="%d"><left>0</left><top>0</top><width>1</width><height>1</height><label></label><texturefocus /><texturenofocus /></control>'
                     % (sp.NEXT + 4 * n + f - 1) for n in range(SHOWN, sp.NEXT_ROWS) for f in FORMS)
     out += grp(0, spare, 'false')   # the phone's other Up next slots keep their ids (the page script and tests expect them); the desktop shows three
-    return out   # no trailing space: the content is 886 px tall in a 912 px list, so the page can never scroll
+    return out   # no trailing space: the content is 762 px tall in an 858 px list, so the page can never scroll
 
 
 def navigation(root):
@@ -190,14 +199,12 @@ def navigation(root):
                         extra = ET.SubElement(node, tag)
                         extra.set('condition', 'String.IsEqual(Window().Property(next.%d.lines),%d)' % (target_slot, form))
                         extra.text = str(sp.NEXT + 4 * target_slot + form - 1)
-    add(sp.BACK, 'ondown', target=sp.LIST)
-    add(sp.BACK, 'onright', target=sp.REFRESH)
-    add(sp.REFRESH, 'onleft', target=sp.BACK)
-    add(sp.REFRESH, 'onright', target=edit_button.ID)
-    add(sp.REFRESH, 'ondown', target=sp.LIST)
+    # the menu, then League selection, then the page (Retry when it could not load), and back up the same way
+    button = next(n for n in root.iter('control') if n.get('id') == str(edit_button.ID))
+    ET.SubElement(button, 'ondown', condition='String.IsEqual(Window().Property(state),error)').text = str(sp.RETRY)
     add(edit_button.ID, 'ondown', target=sp.LIST)
-    add(edit_button.ID, 'onleft', target=sp.REFRESH)
-    add(sp.LIST, 'onup', target=sp.BACK)
+    add(sp.LIST, 'onup', target=edit_button.ID)
+    add(sp.RETRY, 'onup', target=edit_button.ID)
     add(sp.UPCOMING, 'onright', target=sp.LEAGUES)
     add(sp.LEAGUES, 'onleft', target=sp.UPCOMING)
     for a in range(SHOWN - 1):
@@ -239,16 +246,25 @@ def vertical(root):
                             extra.set('condition', cond)
                             extra.text = str(target)
                 if i == 0:
-                    ET.SubElement(node, 'onup').text = str(sp.BACK)
+                    ET.SubElement(node, 'onup').text = str(edit_button.ID)
 
 
-def xml():
+def menu(home_xml):
+    """The tabs and the bell, Settings and Power, as on the other tabs."""
+    home, header = _load('home'), _load('header')
+    nav = list(ET.fromstring('<g>%s</g>' % home.top_nav('sports', edit_button.ID)))
+    last = home.NAV_BASE + home.TABS[-1][0]
+    rings = header.rings(home_xml, edit_button.ID, last) if home_xml else []
+    home.close_first(nav + rings)                              # this page is a window of its own that holds the screen
+    return nav + rings, home.NAV_BASE + next(place for place, key, _, _ in home.TABS if key == 'sports')
+
+
+def xml(home_xml=None):
     ok, bad = 'String.IsEqual(Window().Property(state),ok)', 'String.IsEqual(Window().Property(state),error)'
     head = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG)
-    head += p.nav_button(sp.BACK, M - 10 + 18, 16, 'chevron-left.png', 'Close')
-    head += edit_xml(W - M - edit_width(), 31)
-    head += p.nav_button(sp.REFRESH, W - M - edit_width() - 150, 16, p.MEDIA + 'hdr_refresh.png', 'noop', glyph_size=52)   # the manual Refresh (board 3b), beside Edit
-    head += u.text(p, M + 90, 32, 800, 76, 'Sports', 'wd_page') + u.text(p, M + 90, 100, 800, 40, u.P('sub'), 'wd_caption', p.GREY)
+    # no Back arrow and no refresh button: it is a tab (Back goes to Home), and games and scores update by themselves
+    head += edit_xml(W - M - edit_width(), LINE_Y)
+    head += u.text(p, M, 25, 300, 70, 'Sports', 'wd_heading') + u.text(p, M, LINE_Y, 1000, LINE_H, u.P('sub'), 'wd_caption', p.GREY)
     lst = ('<control type="grouplist" id="%d"><left>0</left><top>%d</top><width>%d</width><height>%d</height><orientation>vertical</orientation>'
            '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><visible>%s</visible><scrolltime>0</scrolltime>%s</control>'
            % (sp.LIST, TOP, W, BODY_H, ok, items()))
@@ -262,9 +278,16 @@ def xml():
     root = ET.fromstring(text)
     navigation(root)
     vertical(root)
+    nodes, tab = menu(home_xml)
+    button = next(n for n in root.iter('control') if n.get('id') == str(edit_button.ID))
+    ET.SubElement(button, 'onup').text = str(tab)
+    controls = root.find('controls')
+    for node in nodes:
+        controls.append(node)
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding='unicode')
 
 
 def install(skin):
-    (Path(skin) / '1080i' / sp.WINDOW).write_text(xml(), encoding='utf-8')
+    home = Path(skin) / 'portrait' / 'Home.xml'
+    (Path(skin) / '1080i' / sp.WINDOW).write_text(xml(home.read_text(encoding='utf-8') if home.is_file() else None), encoding='utf-8')
     return [sp.WINDOW]

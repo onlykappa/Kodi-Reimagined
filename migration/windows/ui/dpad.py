@@ -26,7 +26,8 @@ DIRS = ('onup', 'ondown', 'onleft', 'onright')
 SKIP = {'IOSWinConfirm.xml', 'IOSWinPick.xml', 'Home.xml', 'VideoOSD.xml', 'VideoFullScreen.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSSearching.xml', 'IOSInstallCard.xml',     # the install card has its own buttons and Back (2026-12-24: a stray Close was added at its top left)
         'DialogBusy.xml', 'DialogVolumeBar.xml', 'DialogSeekBar.xml', 'PlayerControls.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml'}
 BACK = '9001'
-SCRIMS = {'9098', '9099'}      # click-outside-closes layers, never a d-pad stop
+SCRIMS = {'9098', '9099',      # click-outside-closes layers, never a d-pad stop
+          '9093', '9094'}      # the unseen first stop of a page's column (onepage): only the rows' own Up names it
 X_BUTTON = '9900'              # the top-right X of the player's settings sheets: a hit area with no click action of its own
 CLOSE_ID = '9097'
 CLOSE_WORDS = ('back', 'close', 'done', 'cancel', 'stop', 'not now', 'later', 'no thanks', 'dismiss', 'got it')
@@ -236,7 +237,7 @@ def unseen_focus(root, node_by_id):
 
 
 def ring(root, node_by_id, blind):
-    """A blue outline drawn over a button that has no look of its own for focus (d-pad / keyboard: never an invisible focus)."""
+    """The white ring drawn over a button that has no look of its own for focus (d-pad / keyboard: never an invisible focus)."""
     parents = {child: parent for parent in root.iter() for child in parent}
     for ident in blind:
         node = node_by_id[ident]
@@ -244,11 +245,256 @@ def ring(root, node_by_id, blind):
         if parent is None:
             continue
         x, y, w, h = (int(num(node, k)) for k in ('left', 'top', 'width', 'height'))
-        small = max(w, h) <= 130
-        texture, border = ('hdr_ring.png', 0) if small and abs(w - h) < 8 else ('qc_box_line.png', 62 if min(w, h) >= 124 else max(min(w, h) // 2 - 1, 8))
-        image = ET.fromstring('<control type="image"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><texture%s colordiffuse="FF0A84FF">%s%s</texture>'
-                              '<visible>Control.HasFocus(%s)</visible></control>' % (x, y, w, h, ' border="%d"' % border if border else '', MEDIA, texture, ident))
+        if node.findtext('align') == 'right' and (node.findtext('label') or '').strip() and node.findtext('textoffsetx') in (None, '0'):
+            offset = node.find('textoffsetx')      # words that end at the button's edge: the ring ran through them (page check, 2026-12-27)
+            if offset is None:
+                offset = ET.SubElement(node, 'textoffsetx')
+            offset.text = '24'
+        image = ET.Element('control', {'type': 'image'})
+        image.extend(outline(x, y, w, h, ident, node))
         parent.insert(list(parent).index(node) + 1, image)
+
+
+def same_look(node, normal, chosen):
+    """True when the two pictures of a button, or the two layouts of a list, draw the same thing."""
+    a, b = node.find(normal), node.find(chosen)
+    if normal == 'itemlayout':
+        bare = lambda n: re.sub(r'\s+', '', re.sub(r'^<\w+[^>]*>|</\w+>$', '', ET.tostring(n, encoding='unicode').strip()))
+        return a is not None and b is not None and bare(a) == bare(b)
+    look = lambda n: ('', []) if n is None or not (n.text or '').strip() else (n.text.strip(), sorted(n.attrib.items()))
+    return look(a) == look(b)
+
+
+BLUE = 'FF0A84FF'
+
+
+def show_focus(root):
+    """What is chosen with the arrow keys or a remote is always seen (Sir, 2026-12-27: "I want to ensure FULL d pad support this is critical for android tv and apple tv versions").
+    Many buttons were drawn for touch, with one look for both states. They get the approved white ring; a button whose size the list decides turns blue itself. A layer as large as
+    the page (a click beside a card closes it) has no look, and anything with its own look for focus keeps it. Returns the ids it changed."""
+    text = ET.tostring(root, encoding='unicode')
+    parents, done = {child: parent for parent in root.iter() for child in parent}, []
+    for node in list(root.iter('control')):
+        ident, kind = node.get('id') or '', node.get('type')
+        if not ident.isdigit() or ident in SCRIMS or re.search(r'HasFocus\(%s\)' % ident, text):
+            continue
+        w, h = num(node, 'width'), num(node, 'height')
+        if kind in LISTS:
+            chosen = node.find('focusedlayout')
+            if num(node, 'left') < -100 or num(node, 'left') > 1920 or not same_look(node, 'itemlayout', 'focusedlayout'):      # off screen: a row kept warm, never chosen
+                continue
+            iw, ih = (int(float(chosen.get(k) or 0)) or int(size) for k, size in (('width', w), ('height', h)))
+            if iw < 24 or ih < 24:
+                continue
+            ET.SubElement(chosen, 'control', {'type': 'image'}).extend(outline(0, 0, iw, ih, ident))
+            done.append(ident)
+            continue
+        if kind != 'button' or not same_look(node, 'texturenofocus', 'texturefocus'):
+            continue
+        if w >= 1800 and h >= 500:
+            continue
+        parent, sized = parents.get(node), w >= 24 and h >= 24
+        if parent is not None and parent.get('type') == 'group' and sized:
+            image = ET.Element('control', {'type': 'image'})
+            image.extend(outline(int(num(node, 'left')), int(num(node, 'top')), int(w), int(h), ident, node))
+            parent.insert(list(parent).index(node) + 1, image)
+            done.append(ident)
+        elif node.find('texturefocus') is not None and (node.findtext('texturefocus') or '').strip():
+            node.find('texturefocus').set('colordiffuse', BLUE)
+            for tag in ('focusedcolor',):
+                colour = node.find(tag) if node.find(tag) is not None else ET.SubElement(node, tag)
+                colour.text = 'FFFFFFFF'
+            done.append(ident)
+    return done
+
+
+def outline(x, y, w, h, ident, button=None):
+    """The approved white ring (focusring.py) for a button or a list's row: round for a round one, along a pill's ends, soft corners for a row. Outside a button that is white itself."""
+    import focusring
+    look = button.find('texturefocus') if button is not None else None
+    name = (look.text or '') if look is not None else ''
+    edge = int(look.get('border', '0').split(',')[0] or 0) if look is not None else 0
+    pill = 'pill_' in name or 'glass_' in name
+    white = pill and look.get('colordiffuse', 'FFFFFFFF').upper() == 'FFFFFFFF'
+    round_one = button is not None and max(w, h) <= 200 and abs(w - h) < 8
+    radius = min(w, h) // 2 if pill or round_one else min(edge or 26, min(w, h) // 2)
+    return list(ET.fromstring(focusring.image(x, y, w, h, radius, ident, white)))
+
+
+OPPOSITE = {'onup': 'ondown', 'ondown': 'onup', 'onleft': 'onright', 'onright': 'onleft'}
+
+
+def handed(root, ids):
+    """{id: ids} the page itself moves the choice to when that control is pressed or chosen."""
+    ways = {}
+    for node in root.iter('control'):
+        if node.get('id') in ids:
+            for act in node.findall('onclick') + node.findall('onfocus'):
+                ways.setdefault(node.get('id'), []).extend(re.findall(r'SetFocus\((\d+)', act.text or ''))
+    return ways
+
+
+def ways_back(root):
+    """A button that is there only in one state of its page (Try again after an error, Clear while editing) often pointed to the others while nothing pointed to it: the
+    arrows never found it. What it points to gets the way back, for as long as the button is there. Returns [(from, direction, to)]."""
+    parents, added = {child: parent for parent in root.iter() for child in parent}, []
+    nodes = {}
+    for node in root.iter('control'):
+        if (node.get('id') or '').isdigit() and node.get('type') in FOCUSABLE:
+            nodes.setdefault(node.get('id'), []).append(node)
+
+    def shown(ident):
+        """When it is on the page: the conditions of the control and of everything it stands in; of either one when it is drawn twice. '' for always."""
+        either = []
+        for node in nodes[ident]:
+            out = []
+            while node is not None:
+                out += [v.text.strip() for v in node.findall('visible') if (v.text or '').strip()]
+                node = parents.get(node)
+            if 'false' in out:
+                continue
+            if not out:
+                return ''
+            either.append(' + '.join('[%s]' % w for w in dict.fromkeys(out)))
+        return None if not either else either[0] if len(either) == 1 else ' | '.join('[%s]' % e for e in either)
+
+    def leads(edges, seen, ident):
+        return [(d, t) for d in ('onup', 'ondown', 'onleft', 'onright') for t in edges.get(ident, {}).get(d, ()) if t in seen and t != ident and t in nodes]
+    bars = {n.get('id') for n in root.iter('control') if n.get('type') == 'scrollbar'}
+    whole = [[m.get('id') for m in g.iter('control') if m.get('id') in nodes] for g in root.iter('control')          # Kodi finds the shown one itself in a group that is named by its id
+             if g.get('type') == 'group' and (g.get('id') or '').isdigit() and len(g.findall("control[@type='grouplist']")) > 1]
+    tried = set()
+    while True:
+        default, ids, edges = graph(ET.tostring(root, encoding='unicode'), live=True)
+        ids = list(dict.fromkeys(i for i in ids if i not in SCRIMS))
+        if not ids:
+            return added
+        for ident, more in handed(root, ids).items():
+            edges.setdefault(ident, {}).setdefault('press', []).extend(more)
+        seen = reach(default if default in ids else ids[0], edges)
+        for members in whole:
+            if any(m in seen for m in members):
+                seen.update(members)
+        lost = next((i for i in ids if i not in seen and i not in tried and i in nodes and leads(edges, seen, i)), None)
+        if lost is None:
+            return added
+        own, out, when = edges.get(lost, {}), leads(edges, seen, lost), shown(lost)
+        tried.add(lost)
+        same = len({t for d in DIRS for t in own.get(d, ())}) == 1 and all(own.get(d) for d in DIRS)      # every arrow leads to one place: an unseen first stop, not a button
+        if same or when is None:
+            continue
+        way, target = next(((d, t) for d, t in out if not edges.get(t, {}).get(OPPOSITE[d])), out[0])
+        back = OPPOSITE[way]
+        goes_on = [t for t in own.get(back, ()) if t not in bars]
+        for there in nodes[target]:
+            link = ET.Element(back)
+            link.text = lost
+            if when:
+                link.set('condition', when)
+            old = there.findall(back)
+            there.insert(list(there).index(old[0]) if old else len(there), link)
+            if not goes_on and there is nodes[target][0]:       # it stands between the two now: the arrow goes on to where it went before
+                for node in nodes[lost]:
+                    first = node.find(back)
+                    at = len(node) if first is None else list(node).index(first)
+                    node[at:at] = [ET.fromstring(ET.tostring(step, encoding='unicode')) for step in old if (step.text or '').strip() != lost]
+        added.append((target, back, lost))
+
+
+# The show and season page and the plain lists (MyVideoNav.xml): (from, direction, to), for as long as `to` is on the page. Up from a list reached Back, and Down did not come back.
+LIST_PAGE = (('9001', 'ondown', '53'), ('9001', 'ondown', '51'), ('53', 'onup', '9010'), ('9001', 'onright', '9004'),
+             ('52', 'onup', '9005'), ('9002', 'ondown', '9005'), ('9003', 'ondown', '9005'), ('9111', 'ondown', '9005'), ('9112', 'ondown', '9005'),
+             ('9005', 'ondown', '52'), ('9005', 'onup', '9002'), ('9005', 'onleft', '9002'))
+
+
+def link_list_page(root):
+    """Adds LIST_PAGE. False when it is there already."""
+    parents = {child: parent for parent in root.iter() for child in parent}
+    nodes, added = {n.get('id'): n for n in root.iter('control') if n.get('type') in FOCUSABLE}, False
+    for here, way, to in LIST_PAGE:
+        if here not in nodes or to not in nodes or any((n.text or '').strip() == to for n in nodes[here].findall(way)):
+            continue
+        when, node = [], nodes[to]
+        while node is not None:
+            when += [v.text.strip() for v in node.findall('visible') if (v.text or '').strip()]
+            node = parents.get(node)
+        link, old = ET.Element(way), nodes[here].findall(way)
+        link.text = to
+        if when:
+            link.set('condition', ' + '.join('[%s]' % w for w in dict.fromkeys(when)))
+        nodes[here].insert(list(nodes[here]).index(old[0]) if old else len(nodes[here]), link)
+        added = True
+    return added
+
+
+ONLY_FOCUS = re.compile(r'^Control\.HasFocus\((\d+)\)$')
+
+
+def no_ring_alone(root):
+    """A ring goes with its button. Kodi leaves the choice on a button that has just been hidden, and a ring drawn beside it stayed on the page by itself (the download card of an
+    update, 2026-12-27). Returns how many rings now follow their button."""
+    buttons, count = {}, 0
+    for node in root.iter('control'):
+        if node.get('type') == 'button' and node.get('id'):
+            buttons.setdefault(node.get('id'), []).append(node)
+    for node in root.iter('control'):
+        if node.get('type') != 'image':
+            continue
+        says = [(v.text or '').strip() for v in node.findall('visible')]
+        ident = next((m[1] for m in map(ONLY_FOCUS.match, says) if m), None)
+        if ident is None or len(buttons.get(ident, ())) != 1:
+            continue
+        for when in buttons[ident][0].findall('visible'):
+            text = (when.text or '').strip()
+            if text and text not in says:
+                ET.SubElement(node, 'visible').text = text
+                count += 1
+    return count
+
+
+ALSO_SEEN = ('Custom_1103_Hub.xml', 'Custom_1105_Search.xml', 'EventLog.xml', 'AddonBrowser.xml', 'Home.xml', 'MyVideoNav.xml', 'DialogVideoInfo.xml')
+
+
+def install_focus(skin):
+    """Last: every page of ours, also the ones the steps above leave alone."""
+    folder, touched = Path(skin) / '1080i', []
+    for path in sorted(folder.glob('IOS*.xml')) + [folder / name for name in ALSO_SEEN]:
+        if not path.exists():
+            continue
+        try:
+            root = ET.fromstring(path.read_text(encoding='utf-8').encode('utf-8'))
+        except ET.ParseError:
+            continue
+        linked = ways_back(root) if path.name.startswith('IOS') else link_list_page(root) if path.name == 'MyVideoNav.xml' else False
+        import focusring
+        arrows = focusring.back(root)
+        seen = show_focus(root)
+        if any((seen, linked, arrows, no_ring_alone(root))):
+            path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding='unicode'), encoding='utf-8')
+            touched.append(path.name)
+    return touched
+
+
+def beside(row, members):
+    """Left and Right between the buttons that stand next to each other in one row. Only where a direction is missing."""
+    parents, places, added = {c: p for p in row.iter() for c in p}, [], False
+    for node in members:
+        if node is row or parents[node].get('type') == 'grouplist':          # a list links its own
+            continue
+        x, y, up = num(node, 'left'), num(node, 'top'), parents[node]
+        while up is not row:
+            if up.get('type') == 'grouplist':
+                break
+            x, y, up = x + num(up, 'left'), y + num(up, 'top'), parents[up]
+        else:
+            places.append((x, y, num(node, 'width'), num(node, 'height'), node))
+    for x, y, w, h, node in places:
+        for way, side in (('onright', [p for p in places if p[0] >= x + w / 2 and p[0] > x]), ('onleft', [p for p in places if p[0] + p[2] / 2 <= x and p[0] < x])):
+            side = [p for p in side if p[1] < y + h and y < p[1] + p[3] and p[4].get('id') != node.get('id')]
+            if side and node.find(way) is None:
+                ET.SubElement(node, way).text = min(side, key=lambda p: abs(p[0] - x))[4].get('id')
+                added = True
+    return added
 
 
 def chain(root):
@@ -267,6 +513,7 @@ def chain(root):
                        and c.get('id') not in SCRIMS]
             if members:
                 rows.append((child, members))
+                added = beside(child, members) or added
         for at, (row, members) in enumerate(rows):
             if row.get('id') or row.get('type') not in ('group', 'grouplist'):
                 continue                                        # the list links this one itself
@@ -343,7 +590,7 @@ def fix(window_xml, name=''):
             if dc is not None:
                 dc.text = first
     # 3. no Back or Close at all: add one
-    if not close and not drawn_closers(root, ids) and window_ctrl is not None:
+    if not close and not drawn_closers(root, ids) and window_ctrl is not None and name not in ('IOSLive.xml', 'IOSSports.xml'):      # Live and Sports are tabs: no Back arrow (liveshell.py, sports.py)
         page_wide = rects and min(r[0] for r in rects.values()) < 600 and max(r[0] + r[2] for r in rects.values()) > 1300
         if page_wide:
             import portrait
@@ -401,7 +648,8 @@ def install(skin):
     return touched
 
 
-NO_BACK_OK = {'IOSWinConfirm.xml', 'IOSWinPick.xml', 'Home.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml', 'VideoOSD.xml', 'VideoFullScreen.xml', 'IOSInstallCard.xml'}
+NO_BACK_OK = {'IOSWinConfirm.xml', 'IOSWinPick.xml', 'Home.xml', 'IOSWelcome.xml', 'IOSGettingReady.xml', 'IOSAllSet.xml', 'IOSOnboarding.xml', 'IOSTVBanner.xml', 'IOSTVCard.xml', 'VideoOSD.xml', 'VideoFullScreen.xml', 'IOSInstallCard.xml',
+              'IOSLive.xml', 'IOSSports.xml'}      # tabs, with no Back arrow drawn: Back, Esc and Backspace are their scripts' (liveshell.py, sports.py)
 # first screens with no earlier page, a loader, read-only banners, the player itself (its own Back is on the overlay) and Home (the top level)
 
 
@@ -412,6 +660,37 @@ def windows(skin):
     folder = Path(skin) / '1080i'
     names = sorted(p.name for p in folder.glob('IOS*.xml')) + [n for n in ('Custom_1105_Search.xml', 'EventLog.xml', 'AddonBrowser.xml') if (folder / n).exists()]
     return folder, names
+
+
+def offscreen(skin):
+    """[(window, what)] for every focus ring, in any window, that begins left of or above the screen and reaches onto it: it is drawn cut (Sir's photo of Back, 2026-12-27).
+    Positions are those written in the window; a ring wholly outside is a parked control."""
+    out = []
+
+    def number(node, tag):
+        text = node.findtext(tag) or ''
+        return int(text) if text.lstrip('-').isdigit() else 0
+
+    def walk(name, node, x, y):
+        for child in node:
+            if child.tag == 'controls':
+                walk(name, child, x, y)
+            if child.tag != 'control':
+                continue
+            left, top = x + number(child, 'left'), y + number(child, 'top')
+            picture = (child.findtext('texture') or '').rsplit('/', 1)[-1]
+            focused = any('HasFocus' in (v.text or '') for v in child.findall('visible'))
+            if child.get('type') == 'image' and focused and ('focus' in picture or 'ring' in picture):
+                if left < 0 < left + number(child, 'width') or top < 0 < top + number(child, 'height'):
+                    out.append((name, 'ring %s at %d,%d is cut by the screen edge' % (picture, left, top)))
+            walk(name, child, left, top)
+
+    for path in sorted((Path(skin) / '1080i').glob('*.xml')):
+        try:root = ET.fromstring(path.read_bytes())
+        except ET.ParseError:continue
+        if root.tag == 'window':
+            walk(path.name, root, 0, 0)
+    return out
 
 
 def problems(skin):

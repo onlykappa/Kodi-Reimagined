@@ -15,7 +15,6 @@ for folder in ('migration/bundled-bootstrap/resources/lib', 'migration/windows/u
     sys.path.insert(0, str(ROOT / folder))
 import free_http
 import hosted_sources
-import hosted_transport
 import hosted_vpn as hv
 import p2p_ask
 import reimagined_words as words
@@ -176,8 +175,7 @@ class Refusal(unittest.TestCase):
         ss._rest.clear()
         ss._budgets.clear()
         world, notes = fixtures.World([fixtures.answer(NOTICE)], {}), {}
-        with tempfile.TemporaryDirectory() as profile, mock.patch.object(free_http, 'fallback_check', return_value=(free_http.OK, '')), \
-                mock.patch.object(hosted_transport, 'ready', return_value=True):
+        with tempfile.TemporaryDirectory() as profile, mock.patch.object(free_http, 'fallback_check', return_value=(free_http.OK, '')):
             self.assertEqual(ss.scan(fixtures.MOVIE, endpoints=[site.ENDPOINT], fetch=world.fetch, probe=world.probe, profile=profile, min_bytes=0, notes=notes), [])
         self.assertEqual(notes, {'vpn_refused': True})
         self.assertEqual(world.probes, [])

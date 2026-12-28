@@ -467,9 +467,15 @@ def memory_key(request):
     return (('series' if series else 'movie'), ident, season, episode)
 
 
+def _asked_as(who):
+    """A switch changed on the Providers page voids an old "nothing" too."""
+    import hosted_providers
+    return (who, tuple(sorted(hosted_providers.off_keys())))
+
+
 def note_none(request, who='', now=time.time):
     with _lock:
-        _NONE[memory_key(request)] = (now(), who)
+        _NONE[memory_key(request)] = (now(), _asked_as(who))
 
 
 def recently_none(request, who='', now=time.time):
@@ -480,7 +486,7 @@ def recently_none(request, who='', now=time.time):
         if entry and now() - entry[0] > NONE_MEMORY_SECONDS:
             _NONE.pop(memory_key(request), None)
             entry = None
-    return bool(entry and entry[1] == who)
+    return bool(entry and entry[1] == _asked_as(who))
 
 
 def forget_memory():
@@ -527,7 +533,10 @@ def _scan(request, fetch, cancel, log, clock, seconds, now, profile, has_debrid,
     found = None
     with _lock:
         resting = _rest.get('4khdhub', 0) > now()
-    if resting:
+    import hosted_providers      # board settings-23: the owner's switch; an off provider is never asked
+    if not hosted_providers.is_on('4khdhub', profile):
+        say('4khdhub is off')
+    elif resting:
         say('4khdhub resting')
     else:
         try:
@@ -546,7 +555,7 @@ def _scan(request, fetch, cancel, log, clock, seconds, now, profile, has_debrid,
     if not found and not (cancel and cancel()) and deadline - clock() > 2:
         try:      # the Internet Archive (public-domain and openly shared films and shows): no account, plain HTTP (archive_sources.py)
             import archive_sources
-            found = archive_sources.scan(request, fetch=fetch, cancel=cancel, log=log, clock=clock, seconds=max(2.0, deadline - clock()), gate=True)
+            found = archive_sources.scan(request, fetch=fetch, cancel=cancel, log=log, clock=clock, seconds=max(2.0, deadline - clock()), gate=True, profile=profile)
         except Exception as error:      # noqa: BLE001
             say('archive error %s' % type(error).__name__)
     try:      # the outside fallback server (stremio_source.py: sooti.info, Internet Archive only). Asked only when our own sources found nothing, with no debrid service signed in and P2P off
@@ -624,6 +633,9 @@ def start(request, fetch=None, cancel=None, log=None, profile=None, has_debrid=N
     """None (no thread, no request) unless the free HTTP pathway is eligible: no debrid service signed in AND P2P off (or P2P on: hosted first). after_debrid=True is the late entry
     (own_play, only once debrid has really ended with nothing): the same scan under a 30 s budget (our own sources only), the answer filed under `memory` when it ends cleanly with nothing."""
     import free_http
+    import hosted_providers
+    if hosted_providers.all_off(profile):      # every provider switched off: no thread, no request
+        return None
     seconds = SCAN_SECONDS
     if after_debrid:
         if free_http.after_debrid(profile, True)[0] != free_http.OK:

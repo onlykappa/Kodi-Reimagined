@@ -116,5 +116,20 @@ class Package(unittest.TestCase):
         self.assertTrue(pack.audit(profile))
 
 
+class Converter(unittest.TestCase):
+    def test_a_package_without_ffmpeg_stops_the_build(self):
+        import windows_package_probe as probe
+        with tempfile.TemporaryDirectory() as folder:
+            package = Path(folder) / 'p.zip'
+            name = 'Kodi/addons/service.kodi.windows.bootstrap/bin/ffmpeg.exe'
+            for held, data in ((False, b''), (True, b''), (True, b'MZ')):
+                with zipfile.ZipFile(package, 'w') as archive:
+                    archive.writestr(name if held else 'Kodi/kodi.exe', data)
+                if data:
+                    self.assertEqual(probe.check_converter(package), 2)
+                else:
+                    self.assertRaises(RuntimeError, probe.check_converter, package)
+
+
 if __name__ == '__main__':
     unittest.main()

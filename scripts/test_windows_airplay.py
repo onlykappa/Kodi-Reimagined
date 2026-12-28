@@ -1232,7 +1232,7 @@ class SportsPrefetchGate(unittest.TestCase):
     def test_the_search_also_runs_while_home_is_shown(self):
         """Owner 2026-12-18 ('everything fixed including the finding sources'): with the search only while Sports was open, the opened game was rarely done."""
         text = (self.ROOT / 'migration/windows/service.kodi.windows.bootstrap/sports_prefetch.py').read_text(encoding='utf8')
-        self.assertIn("return bool(sports_presence.is_open(home) or xbmc.getCondVisibility('Window.IsActive(home)'))", text)
+        self.assertIn("return bool(sports_presence.is_open(home) or xbmc.getCondVisibility('Window.IsActive(home) + !Skin.HasSetting(Portrait.TabOff.sports)'))", text)
         self.assertIn("blocked(xbmc.Player().isPlayingVideo(), home.getProperty(CREW_ONLY), where(),", text)
         self.assertNotIn('not sports_presence.is_open(home)', text)          # neither loop pauses just because Sports is closed
         self.assertEqual(text.count('not where()'), 3)

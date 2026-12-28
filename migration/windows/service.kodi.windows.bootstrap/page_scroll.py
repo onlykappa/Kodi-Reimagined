@@ -5,7 +5,7 @@ this moves the group. The wheel, a swipe, the drag bar and keys all change one o
 PAGE, BAR = 9900, 9990
 LEFT = -420                      # ui/show.py: the page's place in its column
 ROW_H = 232
-LIST_TOP = 750                   # ui/show.py LIST_TOP: where the episodes start on the page
+LIST_TOP = 762                   # ui/show.py LIST_TOP: where the episodes start on the page
 BELOW = (390, 390, 514, 350)     # ui/show.py below_heights(): Starring, Crew, More Like This, Videos
 ROWS = (5301, 5302, 5303, 5304)
 TITLE = (9001, 9002, 9003, 9005, 9111, 9112, 61)

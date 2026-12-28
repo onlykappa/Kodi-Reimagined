@@ -32,7 +32,11 @@ GLYPH = 68                      # a tile's glyph (.wt svg: 14 px, and the icons'
 def bootstrap(name):
     """A module of the Windows bootstrap (addons_data: the one list of the add-ons that come with the app)."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location('windows_ui_' + name, ROOT / 'migration/windows/service.kodi.windows.bootstrap' / (name + '.py'))
+    import sys
+    folder = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
+    if str(folder) not in sys.path:
+        sys.path.append(str(folder))                                     # one may need another
+    spec = importlib.util.spec_from_file_location('windows_ui_' + name, folder / (name + '.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -99,11 +103,14 @@ def variables():
     value = lambda when, what: '<value condition="%s">%s</value>' % (when, what)
     mine = value(ON_PC, '$INFO[ListItem.Property(Addon.ID),%s,.png]' % KEPT)
     none = value(no_art('ListItem.Icon'), PIECE)
+    updates = bootstrap('addon_selfupdate')                             # one that updated itself has a version the build did not know
+    itself = ''.join(value('String.IsEqual(ListItem.Property(Addon.ID),%s) + !String.IsEmpty(Window(Home).Property(%s%s))' % (i, updates.SHOWN, i),
+                           '$INFO[Window(Home).Property(%s%s)]' % (updates.SHOWN, i)) for i in updates.IDS)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<includes><variable name="Windows_Addon_Picture">%s</variable><variable name="Windows_Addon_Row_Picture">%s</variable>'
             '<variable name="Windows_Addon_Version">%s<value>$INFO[ListItem.AddonVersion]</value></variable>'
             '<variable name="Windows_Addon_Needs">%s<value></value></variable></includes>\n'
             % (mine + none + '<value>$INFO[ListItem.Icon]</value>', mine + none + value(NOT_YET, PIECE) + '<value>$INFO[ListItem.Icon]</value>',
-               KEPT_VERSIONS, KEPT_NEEDS))
+               itself + KEPT_VERSIONS, KEPT_NEEDS))
 
 
 def picture(x, y, size, source, colour=p.WHITE, visible=''):

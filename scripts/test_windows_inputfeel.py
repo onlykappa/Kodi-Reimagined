@@ -142,21 +142,9 @@ class DirectHomeSwipe(unittest.TestCase):
 
     def test_screen_scale_and_knob_without_screen_scan(self):
         track = f.touch_scroll.Track(2880, 1920, '665/4232')
-        self.assertEqual((track.scale, track.room, track.limit, track.y(665)), (1.5, 1160, 3072, 698))
+        self.assertEqual((track.scale, track.room, track.limit), (1.5, 1280, 2952))
         with self.assertRaises(ValueError):
             f.touch_scroll.Track(1920, 1080, '0/950')
-
-    def test_home_redraws_every_frame_only_while_a_stroke_scrolls_it(self):
-        """PresentMon 2026-12-21: Home drew ~10 frames a second during a swipe; a full-canvas pulse shown only during a stroke kept it at 45-50 on the owner's #196."""
-        import importlib.util, xml.etree.ElementTree as ET
-        spec = importlib.util.spec_from_file_location('windows_home_ui', Path(__file__).resolve().parents[1] / 'migration/windows/ui/home.py')
-        home = importlib.util.module_from_spec(spec); spec.loader.exec_module(home)
-        node = ET.fromstring(home.touch_keepalive())
-        self.assertEqual(node.findtext('visible'), '!String.IsEmpty(Window(Home).Property(Windows.TouchScroll))')   # set by touch_scroll only during a stroke
-        self.assertEqual((node.findtext('width'), node.findtext('height')), ('1920', '1280'))                           # the whole canvas, also on 3:2
-        self.assertEqual(node.find('animation').get('pulse'), 'true')
-        self.assertEqual(node.find('texture').get('colordiffuse'), '01FFFFFF')
-        self.assertIn(home.touch_keepalive(), home.home_xml(fixture=True))
 
     def test_a_press_on_the_right_edge_holds_the_page_bar(self):
         """Owner 2026-12-21: holding click on the bar should drag only the bar, never highlight a show the pointer drifts over."""
@@ -196,8 +184,8 @@ class DirectHomeSwipe(unittest.TestCase):
             return page.target
         self.assertEqual(step(0), 0)
         self.assertEqual(step(1, focus=60, item=5, at=(900, 950)), 0)      # hovered row 5
-        self.assertEqual(step(2, item=6), 750 + 6 * 232 - 1080 + 20)       # a key: the pointer rests
-        self.assertEqual(step(3, item=3, at=(900, 700)), 1082)             # hovering back over a row moves nothing
+        self.assertEqual(step(2, item=6), 762 + 6 * 232 - 1080 + 20)       # a key: the pointer rests
+        self.assertEqual(step(3, item=3, at=(900, 700)), 1094)             # hovering back over a row moves nothing
         self.assertEqual(step(4, focus=9002), 0)                           # keys up to Play: the title block is back
 
     def test_a_finger_on_the_show_pages_bar_moves_the_page_and_kodi_gets_none_of_it(self):
@@ -254,7 +242,7 @@ class DirectHomeSwipe(unittest.TestCase):
     def test_a_stroke_on_the_show_page_moves_our_page(self):
         """The show page has no scroller of Kodi's: a swipe's track is the page's own content, and its moves go to page_scroll."""
         ts = f.touch_scroll
-        track = ts.Track(1920, 1080, '0/3270', (1080,), 0)
+        track = ts.Track(1920, 1080, '0/3270', (1080,))
         self.assertEqual((track.room, track.limit), (1080, 2190))
         import page_scroll
         page = page_scroll.Page()
@@ -267,7 +255,7 @@ class DirectHomeSwipe(unittest.TestCase):
 
     def test_trackpad_messages_make_one_stroke_until_a_pause(self):
         ts = f.touch_scroll
-        home = ts.HomeTouch()
+        home = ts.PageTouch()
         home.wheel(1, -40, 0)
         home.wheel(1, -40, .01)
         first = home.queue.get_nowait()
@@ -292,7 +280,7 @@ class DirectHomeSwipe(unittest.TestCase):
         self.assertEqual(result[-1], 620)
 
     def test_flick_eases_and_stop_tap_cancels(self):
-        home = f.touch_scroll.HomeTouch()
+        home = f.touch_scroll.PageTouch()
         home.press(1, 0)
         home.move(-70, .03)
         home.move(-170, .06)
@@ -318,21 +306,6 @@ class DirectHomeSwipe(unittest.TestCase):
         bar.close.assert_called_once()
         self.assertEqual(result[-1], 38)
 
-    def test_layout_offset_is_reversible_and_keeps_total(self):
-        from unittest.mock import Mock
-        ts = f.touch_scroll
-        col = ts.Column.__new__(ts.Column)
-        col.lead, col.tail, col.bar = Mock(), Mock(), Mock()
-        col.track = ts.Track(2880, 1920, '10/3870')
-        col.shift, col.valid = 0, lambda: False
-        col.move(400)
-        col.lead.setPosition.assert_called_with(0, -411)
-        col.tail.setPosition.assert_called_with(0, 369)
-        col.close()
-        col.lead.setPosition.assert_called_with(0, -21)
-        col.tail.setPosition.assert_called_with(0, -21)
-        col.bar.move.assert_not_called()
-
 
 class HomeStepsAsLive(unittest.TestCase):
     def test_only_the_show_page_is_scrolled_as_one_page(self):
@@ -343,8 +316,61 @@ class HomeStepsAsLive(unittest.TestCase):
             def getCondVisibility(self, condition):
                 return condition == self.on
         ts = f.touch_scroll
-        self.assertFalse(ts.HomeTouch().pannable(Xbmc(ts.HOME)))
-        self.assertTrue(ts.HomeTouch().pannable(Xbmc(ts.SHOW)))
+        self.assertFalse(ts.PageTouch().pannable(Xbmc('Window.IsActive(home)')))
+        self.assertTrue(ts.PageTouch().pannable(Xbmc(ts.SHOW)))
+
+
+class LongStroke(unittest.TestCase):
+    def test_the_poll_looks_often_enough_while_rows_glide(self):      # a stroke under way: test_windows_swipe_hold
+        self.assertLess(f.SCROLL_LOOK, .5)
+
+
+class Quiet(unittest.TestCase):
+    """While a page scrolls the watchers that can wait ask Kodi nothing (give_way.Scroll)."""
+    def setUp(self):
+        import give_way
+        self.g, self.now = give_way, 100.0
+        self.addCleanup(give_way._step.__setitem__, 0, None)
+        case = self
+
+        class Kodi:
+            closing = False
+
+            def waitForAbort(self, seconds=0):
+                case.now += seconds
+                return self.closing
+        self.kodi = Kodi()
+        self.clock = lambda: case.now
+        self.calm = give_way.Scroll(self.kodi, self.clock)
+
+    def test_no_scroll_no_extra_wait(self):
+        self.assertFalse(self.calm.waitForAbort(.25))
+        self.assertEqual(self.now, 100.25)
+
+    def test_waits_until_the_page_rests(self):
+        self.g.scrolled(self.clock)
+        self.calm.waitForAbort(.1)
+        self.assertGreaterEqual(self.now, 100 + self.g.SCROLL_HOLD)
+        self.assertLess(self.now, 101)
+
+    def test_never_held_for_good(self):
+        wait = self.kodi.waitForAbort
+        self.kodi.waitForAbort = lambda seconds=0: (wait(seconds), self.g.scrolled(self.clock))[0]
+        self.calm.waitForAbort(.1)
+        self.assertLess(self.now, 100 + self.g.SCROLL_LIMIT + 1)
+
+    def test_kodi_closing_ends_it(self):
+        self.g.scrolled(self.clock)
+        self.kodi.closing = True
+        self.assertTrue(self.calm.waitForAbort(.1))
+
+    def test_watchers_that_move_a_list_or_act_on_back_do_not_wait(self):
+        """Late, they would put a list the person is scrolling back on its first row, or answer Back too late."""
+        text = (Path(f.__file__).parent / 'service.py').read_text(encoding='utf-8')
+        for name in ('store_top', 'episode_start', 'back_guard', 'input_feel'):
+            self.assertRegex(text, name + r'\.run(, args=)?\(xbmc, monitor, log')
+        for name in ('trail', 'pointer_nudge', 'card_focus', 'pvr_guard'):
+            self.assertRegex(text, name + r'\.run, args=\(xbmc, calm, log')
 
 
 if __name__ == '__main__':

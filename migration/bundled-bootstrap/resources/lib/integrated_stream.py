@@ -110,7 +110,8 @@ def resolve(candidate, request, token, cancel=lambda:False, api=None, clock=time
         note('ready')
         check(label)
         kind='episode' if request.get('media_type')=='episode' else 'movie'
-        picked=alldebrid.pick(api.files(ident),kind,request.get('season'),request.get('episode'),offset=request.get('absolute_base'))
+        picked=alldebrid.pick(api.files(ident),kind,request.get('season'),request.get('episode'),offset=request.get('absolute_base'),
+                             expected=request.get('expected'),release=candidate.get('name') or '')
         if not picked:
             _discard(api,ident,note)
             raise ValueError('This version has no matching video')

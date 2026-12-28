@@ -48,8 +48,26 @@
       <!-- PC #119 T097: Back / Esc in a video only left full screen and the video kept playing in the background. They stop it, like the iPhone. -->
       <backspace>Stop</backspace>
       <escape>Stop</escape>
+      <!-- Board v1.2/player-01-arrow-keys (approved 2026-12-27), while only the film shows: Up or Down (and Enter, Kodi's own) open the controls with the ring on Play / Pause;
+           Left or Right skip at once and open them with the ring on the progress bar. Back leaves the film. -->
+      <up>OSD</up>
+      <down>OSD</down>
+      <left>RunScript(service.kodi.windows.bootstrap,osdskip,back)</left>
+      <right>RunScript(service.kodi.windows.bootstrap,osdskip,forward)</right>
     </keyboard>
+    <remote>
+      <up>OSD</up>
+      <down>OSD</down>
+      <left>RunScript(service.kodi.windows.bootstrap,osdskip,back)</left>
+      <right>RunScript(service.kodi.windows.bootstrap,osdskip,forward)</right>
+    </remote>
   </FullscreenVideo>
+  <!-- The video controls: Esc is the same one step back as Backspace (board player-01). PreviousMenu would close the controls even with Continue Watching open over them. -->
+  <VideoOSD>
+    <keyboard>
+      <escape>Back</escape>
+    </keyboard>
+  </VideoOSD>
   <FullscreenLiveTV>
     <mouse>
       <wheelup>wheelup</wheelup>

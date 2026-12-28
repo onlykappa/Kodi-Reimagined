@@ -138,23 +138,45 @@ def check(adapter, fetch, now=None, clock=time.monotonic):
         record['reason'] = t('Nothing to try it with.')
         return record
     record['sample'] = label
+    record['test_title'] = dict(SAMPLES)[label]['title']
     import torrent_gate
     if not torrent_gate.may_search():
         record['reason'] = t('Nothing has been sent.')
         return record
     began = clock()
+    rows = []
     try:
         if adapter.name == '1337x':
             outcome, items = independent_search.search(request, fetch=fetch, timeout=independent_search.TOTAL_SECONDS)
             kept = items or []
+            import source_contract
+            if not kept and outcome not in (source_contract.OK, source_contract.EMPTY):      # this one hands the reason back instead of raising
+                record['kind'] = outcome
+                record['state'] = 'blocked' if outcome == source_contract.REFUSED else 'failed'
+                return record
         else:
             rows = independent_sites._one(adapter, request, fetch, clock() + independent_search.TOTAL_SECONDS, clock)
             kept = provider_fallback.verified(rows, request, independent_search.PROVIDER)
     except Exception as error:
+        import source_contract
+        import source_health
         record['reason'], record['http'] = reason_of(error)
         record['state'] = 'blocked' if record['http'] in BLOCKED else 'failed'
+        record['kind'] = source_contract.classify(error)
+        wait = source_health.retry_after(error)
+        if wait:
+            record['wait_until'] = int(now + wait)
         return record
+    import source_provenance
     record['found'] = len(kept)
+    accepted = {item.get('torrent_hash') for item in kept if item.get('torrent_hash')}
+    origins = [site for item in list(rows) + list(kept)
+               if item in kept or item.get('torrent_hash') in accepted
+               for site in source_provenance.names(item.get('origin_sites', []))]
+    record['origin_sites'] = source_provenance.names(origins)
+    record['result_limit'] = independent_sites.MAX_ROWS
+    record['limited'] = len(rows) >= independent_sites.MAX_ROWS
+    record['count_kind'] = 'unique-matching-results'
     if kept:
         record['state'] = 'working'
         record['first'] = round(clock() - began, 1)
@@ -164,16 +186,72 @@ def check(adapter, fetch, now=None, clock=time.monotonic):
     return record
 
 
+def services():
+    """The providers that search many sites for us: their sites are not known, so they are never counted as sources."""
+    return GROUPS[0][1]
+
+
+def health_of(profile):
+    import source_health
+    return source_health.default(os.path.join(str(profile), 'addon_data', 'service.kodi.ios.bootstrap'))
+
+
+def asked_until(profile, key, record=None, now=None):
+    """Until when this site asked us to wait (the last check's answer, or a search's); 0 when it did not."""
+    now = time.time() if now is None else now
+    record = load(profile).get(key, {}) if record is None else record
+    until = max(record.get('wait_until') or 0, health_of(profile).asked(key, now))
+    return until if until > now else 0
+
+
+def run_check(profile, key, adapter, fetch, now=None):
+    """Check one provider and store the answer. A site that asked us to wait is not asked before that; the stored record stays. -> record"""
+    old = load(profile).get(key, {})
+    if asked_until(profile, key, old, now):
+        return old
+    record = check(adapter, fetch, now=now)
+    data = load(profile)
+    record['off'] = is_off(data.get(key, {}), key)
+    data[key] = record
+    save(profile, data)
+    import source_contract
+    if record['state'] == 'working':
+        health_of(profile).record(key, source_contract.OK)                 # it answered: any rest it had is over
+    elif record.get('wait_until'):
+        health_of(profile).record(key, source_contract.REFUSED, max(1, record['wait_until'] - record['at']))      # searches wait too
+    return record
+
+
+def repair(profile, key, adapter, fetch, now=None):
+    """Repair: clear our own resting state and the stale saved result, then check once. It asks the same addresses a check does, and nothing before a wait the site
+    asked for is over. -> (asked_until, record): asked_until is set when nothing was sent."""
+    old = load(profile).get(key, {})
+    until = asked_until(profile, key, old, now)
+    if until or not health_of(profile).forget(key):
+        return until or asked_until(profile, key, old, now), old
+    data = load(profile)
+    keep = {'off': data[key]['off']} if 'off' in data.get(key, {}) else {}
+    data[key] = keep
+    save(profile, data)
+    return 0, run_check(profile, key, adapter, fetch, now=now)
+
+
 def rows(profile):
     """One dict per provider in page order: key, name, group, off, state (working / broken / blocked / failed / unchecked / off), check, record."""
     stored = load(profile)
+    import provider_recovery
+    latest = {}
+    for event in provider_recovery.default(profile).events():
+        latest.setdefault(event['source'], event)
+    health, now = health_of(profile), time.time()
     out = []
     for heading, keys in groups():
         for key in keys:
             record = dict(stored.get(key) or {})
             off = is_off(record, key)
             state = record.get('state', 'failed') if record.get('at') else 'unchecked'
-            out.append({'key': key, 'name': name_of(key), 'group': heading, 'off': off, 'state': 'off' if off else state, 'check': state, 'record': record})
+            out.append({'key': key, 'name': name_of(key), 'group': heading, 'off': off, 'state': 'off' if off else state, 'check': state, 'record': record, 'recovery': latest.get(key),
+                        'wait': max(health.asked(key, now), record.get('wait_until') or 0 if (record.get('wait_until') or 0) > now else 0)})
     return out
 
 

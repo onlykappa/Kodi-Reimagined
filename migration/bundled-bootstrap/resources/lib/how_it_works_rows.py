@@ -4,6 +4,7 @@ Plain words for what each part of the app does. Pure data and window properties;
 follows docs/HOW-IT-WORKS.md and must stay true to the code: when behaviour changes, change the words here in the same commit.
 Sports is on main (Library > Sports, DEC-054); its page says plainly that live playback is still being tested on the phone.
 """
+import os
 TITLE = 'How it works'
 LEAD = 'What each part of the app does, and where your downloads go.'
 FOOT = 'The same guide, with diagrams, is in the project on GitHub.'
@@ -94,7 +95,7 @@ PAGES = {
         'title': 'Sports',
         'lead': 'Games come from ESPN; the app finds the streams itself. Live playback is still being tested on the phone.',
         'steps': (
-            ('Open Sports', 'Library, then Sports. Live now and upcoming games are listed.'),
+            ('Open Sports', ('Open the Sports tab.' if os.name == 'nt' else 'Library, then Sports.') + ' Live now and upcoming games are listed.'),
             ('Games come from ESPN', 'Schedules, scores and whether a game is live all come from ESPN.'),
             ('Sources are found for the game', 'The app looks for streams for that game on its own list of sports sites.'),
             ('Pick a source', 'Several can be listed. If one does not open, the app can try another.'),

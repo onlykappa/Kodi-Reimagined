@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 
 LISTINGS = os.path.join('addon_data', 'plugin.video.kodi.ios.watch', 'listings')
 HEROES = (4000, 14000, 24000)
-POSTERS = 8          # = ui/home.py PREVIEW_POSTERS: 1776 / 256 = 6.9 posters across
+POSTERS = 7          # = ui/home.py PREVIEW_POSTERS: a row shows seven whole posters
 PREFIX = 'Portrait.Preview.'
 
 

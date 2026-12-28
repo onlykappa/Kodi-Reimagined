@@ -128,5 +128,33 @@ class Find(unittest.TestCase):
             wc.FfmpegNative('')
 
 
+class WithoutConverter(unittest.TestCase):
+    """A build without ffmpeg.exe (or antivirus took it): Drive is still listed, nothing is converted."""
+    def test_listing_gets_a_stand_in_and_converting_still_refuses(self):
+        was = wc.find
+        wc.find = lambda translate=None: ''
+        try:
+            self.assertTrue(wc.load(listing=True).missing)
+            self.assertRaises(RuntimeError, wc.load)
+        finally:
+            wc.find = was
+
+    def test_the_queue_takes_the_stand_in_and_knows_when_work_waits(self):
+        import prepare_downloads as pd
+        with tempfile.TemporaryDirectory() as folder:
+            queue = pd.Queue(folder, object(), wc.Absent())
+            self.assertIsNone(queue.stream)
+            self.assertFalse(pd.waiting_work(folder))       # right after a sign-in: nothing to tell
+            queue.state['jobs']['a'] = {'status': 'waiting', 'source': {'id': '1', 'name': 'a'}}
+            queue.commit()
+            self.assertTrue(pd.waiting_work(folder))
+
+    def test_the_service_lists_and_never_converts_without_it(self):
+        text = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+        self.assertIn('listing=True)', text)
+        self.assertIn("if converter and xbmcaddon.Addon().getSettingBool('prepare_downloads'):", text)
+        self.assertIn("(not converter or not xbmcaddon.Addon().getSettingBool('prepare_downloads'))", text)
+
+
 if __name__ == '__main__':
     unittest.main()

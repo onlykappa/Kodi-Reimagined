@@ -22,6 +22,16 @@ def installer_build(source, output, work, number=0):
     return installer.build(source, output, work, '0.%d' % number)
 
 
+def check_converter(package):
+    """The finished package must hold the converter: without it nothing is converted and Drive uploads of films stop."""
+    want = 'addons/service.kodi.windows.bootstrap/bin/ffmpeg.exe'
+    with zipfile.ZipFile(package) as archive:
+        sizes = [item.file_size for item in archive.infolist() if item.filename.endswith(want)]
+    if not sizes or not min(sizes):
+        raise RuntimeError('The package has no converter (%s): %s' % (want, 'it is empty' if sizes else 'it is not there'))
+    return sizes[0]
+
+
 def check_installer(setup, target):
     """Silent install into a new folder, check the shortcut targets exist, then uninstall and check the program files are gone."""
     subprocess.run([str(setup), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR=' + str(target)], check=True, timeout=900)
@@ -72,6 +82,7 @@ def main():
         payload = build(work / 'payload')
         target, digest, count = pack.build(install, payload, out)
         result.update(zip=target.name, sha256=digest, files=count, bytes=target.stat().st_size)
+        result['converter_bytes'] = check_converter(target)
         # What the owner will do: unzip into a new folder and start it.
         run = work / 'unzipped'
         with zipfile.ZipFile(target) as archive:

@@ -39,15 +39,30 @@ except ImportError:
             return _Patch(target, name, new)
 
     patch = _PatchFactory()
+import addon_trial
 import provider_fallback as fallback
 
 # Read-through only: existing provider credentials always take precedence; no token is copied to disk.
 ACCOUNT_KEYS = {
-    'jacktook': {'alldebrid_token': None, 'alldebrid_enabled': 'enabled'},
     'pov': {'ad.token': None, 'ad.enabled': 'enabled', 'ad.torrent.enabled': 'enabled'},
     'prism': {'alldebrid.apikey': None, 'alldebrid.enabled': 'enabled'},
     'otaku': {'alldebrid.token': None, 'alldebrid.enabled': 'enabled'},
 }
+
+
+class NativeSettings:
+    """Kodi's newer settings object (Addon.getSettings(), Otaku reads everything through it): the same account answers as Addon.getSetting."""
+    def __init__(self, native, owner):
+        self.native, self.owner = native, owner
+
+    def __getattr__(self, name):
+        return getattr(self.native, name)
+
+    def getString(self, key):
+        return self.owner.getSetting(key) if key in self.owner.keys else self.native.getString(key)
+
+    def getBool(self, key):
+        return self.owner.getSettingBool(key) if key in self.owner.keys else self.native.getBool(key)
 
 
 class AddonSettings:
@@ -65,7 +80,8 @@ class AddonSettings:
                 import xbmcvfs
                 path = Path(xbmcvfs.translatePath(self.native.getAddonInfo('profile'))) / 'settings.xml'
                 saved = ET.parse(path).getroot().find(".//setting[@id='%s']" % key)
-                if saved is None:
+                # Kodi writes every setting on the first save and marks the untouched ones default="true".
+                if saved is None or saved.get('default') == 'true':
                     return 'true'
             except FileNotFoundError:
                 return 'true'
@@ -78,6 +94,9 @@ class AddonSettings:
 
     def getSettingBool(self, key):
         return self.getSetting(key).lower() == 'true'
+
+    def getSettings(self):
+        return NativeSettings(self.native.getSettings(), self)
 
     def openSettings(self):
         raise RuntimeError('Provider requires configuration')
@@ -178,6 +197,10 @@ def interrupt_response(response):
 def guarded(context, xbmc, xbmcgui, xbmcaddon):
     """Provider defaults/settings/HTTP/GUI changes are interpreter-local and always restored."""
     import urllib.request
+    import provider_network
+    policy = provider_network.Policy(context.profile, fallback=context.provider)
+    context.network_policy = policy
+    discovery = getattr(context, 'operation', 'search') == 'search'
     with ExitStack() as stack:
         responses=set();response_lock=threading.Lock();stopped=threading.Event()
         def release(response):
@@ -238,8 +261,19 @@ def guarded(context, xbmc, xbmcgui, xbmcaddon):
         original_open = urllib.request.OpenerDirector.open
         def open_url(opener, request, data=None, timeout=None, *args, **kwargs):
             context.check()
-            budget = context.remaining() if timeout is None else min(float(timeout), context.remaining())
-            response = track(original_open(opener, request, data, max(.001,budget), *args, **kwargs))
+            import socket      # urlopen() without a timeout passes the socket module's placeholder, not None
+            unset = timeout is None or timeout is socket._GLOBAL_DEFAULT_TIMEOUT
+            budget = context.remaining() if unset else min(float(timeout), context.remaining())
+            url = request.full_url if hasattr(request, 'full_url') else str(request)
+            method = request.get_method() if hasattr(request, 'get_method') else 'GET'
+            if discovery and method == 'GET':
+                policy.check(url)
+            try:
+                response = track(original_open(opener, request, data, max(.001,budget), *args, **kwargs))
+            except Exception as error:
+                if discovery and not context.cancelled() and context.remaining() > 0: policy.failed(url, error)
+                raise
+            if discovery: policy.response(url, response.getcode(), getattr(response, 'headers', {}))
             return CheckedResponse(response, context, release)
         stack.enter_context(patch.object(urllib.request.OpenerDirector, 'open', open_url))
         try:
@@ -257,7 +291,23 @@ def guarded(context, xbmc, xbmcgui, xbmcaddon):
                 # Obtain the response at headers. The watchdog can then interrupt a drip-fed body; requests'
                 # normal stream=False consumes it before returning and only enforces an inactivity timeout.
                 kwargs['stream'] = True
-                result = track(original_request(session, method, url, **kwargs))
+                if discovery and str(method).upper() == 'GET':
+                    policy.check(url)
+                try:
+                    result = track(original_request(session, method, url, **kwargs))
+                except Exception as error:
+                    if discovery and not context.cancelled() and context.remaining() > 0: policy.failed(url, error)
+                    raise
+                if discovery:
+                    policy.response(url, result.status_code, result.headers)
+                    original_json = result.json
+                    def checked_json(*args, **kw):
+                        try:
+                            return original_json(*args, **kw)
+                        except (ValueError, TypeError) as error:
+                            if not context.cancelled() and context.remaining() > 0: policy.failed(url, error)
+                            raise
+                    result.json = checked_json
                 original_close=result.close
                 def close():
                     release(result);original_close()
@@ -284,6 +334,7 @@ def run(folder, profile, xbmc=None, xbmcgui=None, xbmcaddon=None):
         raise ValueError('Unknown provider operation')
     native = xbmcaddon.Addon(fallback.ADDONS[provider])
     context = Context(provider, folder, payload['deadline'], native, profile)
+    context.operation = operation
     context.check()
     # Defaults to this provider, not the bootstrap service. Separate RunScript invocations avoid lib/resources collisions.
     imports=module_paths(native,xbmcaddon)
@@ -299,7 +350,7 @@ def run(folder, profile, xbmc=None, xbmcgui=None, xbmcaddon=None):
     for name in tuple(sys.modules):
         if name in ('resources', 'lib', 'modules', 'pov') or name.startswith(('resources.', 'lib.', 'modules.', 'pov.')):
             sys.modules.pop(name, None)
-    status, value = 'offline', None
+    status, value, retry_wait, code = 'offline', None, 0, 0
     try:
         with guarded(context, xbmc, xbmcgui, xbmcaddon):
             adapter = importlib.import_module('provider_adapters.' + provider)
@@ -309,16 +360,28 @@ def run(folder, profile, xbmc=None, xbmcgui=None, xbmcaddon=None):
             context.check()
             if operation == 'search':
                 value = [c for c in list(value or [])[:fallback.MAX_CANDIDATES] if isinstance(c, dict)]
+                if value:
+                    addon_trial.saw(context.addon_id, 'works')
             status = 'ok'
+            policy = context.network_policy
+            if operation == 'search' and not value and policy.failures and not policy.successful_responses:
+                priority = ('account-required', 'refused', 'unsupported', 'timeout', 'offline', 'expired')
+                failure = min(policy.failures, key=lambda e: priority.index(e['kind']) if e['kind'] in priority else len(priority))
+                status, retry_wait, code = failure['kind'], failure['wait'], failure['code']
     except fallback.Canceled:
         status = 'canceled'
     except TimeoutError:
         status = 'timeout'
-    except Exception:
-        status = 'offline'
+    except Exception as error:
+        import source_contract, source_health
+        status = source_contract.classify(error)
+        retry_wait = min(86400, source_health.retry_after(error))
+        raw_code = getattr(error, 'code', None) or getattr(error, 'status', None)
+        code = raw_code if raw_code in (401, 402, 403, 404, 407, 410, 429, 451, 500, 502, 503) else 0
+        addon_trial.error(context.addon_id, error)
     sys.argv = original_argv
     if folder.is_dir() and not context.cancelled() and context.remaining() > 0:
-        fallback.write_private(folder / 'result.json', {'status': status, 'value': value if status == 'ok' else None})
+        fallback.write_private(folder / 'result.json', {'status': status, 'value': value if status == 'ok' else None, 'retry_after': retry_wait, 'code': code})
 
 
 def main(args):

@@ -10,8 +10,7 @@ is unverified, and the ones that need a browser, Tor, FlareSolverr or the server
 coverage beyond our native Internet Archive source (archive_sources.py), which also supplies subtitles: it is a second way to the same films, not more films.
 The instance is a shared server run by one developer: no third-party terms are published (nothing found; that is not a prohibition), its rate limits are per IP (stream route 300 per
 hour per the code, a shared 400-request window seen in response headers, resolve 80 per 10 minutes seen in response headers), and the first request for a title can come back empty.
-111477 is a subsequent fallback only, never a directory scrape: two listed candidates, non-feature filtering, sequential validation until one succeeds, one worker, no TMDb key. It is skipped until the platform service confirms
-that Kodi actually loaded HTTP/1.1 and no transport restart is pending. Account and P2P state are checked before either endpoint; 111477 permits both known P2P states. This branch's wiring is fixture-tested;
+111477 is a subsequent fallback only, never a directory scrape: two listed candidates, non-feature filtering, sequential validation until one succeeds, one worker, no TMDb key. Account and P2P state are checked before either endpoint; 111477 permits both known P2P states. This branch's wiring is fixture-tested;
 release-build playback, mobile behavior, service capacity and catalogue distribution rights are not established by those fixtures.
 
 What it does with an endpoint's `streams`:
@@ -707,11 +706,11 @@ def scan(request, endpoints=None, fetch=None, probe=default_probe, cancel=None, 
             if len(out) >= want or (deadline is not None and clock() >= deadline):
                 break
             options = endpoint[2] if len(endpoint) > 2 else {}
-            if options.get('http1_required'):
-                import hosted_transport
-                if not hosted_transport.ready():
-                    say('HTTP/1.1 source skipped: restart or transport confirmation required')
-                    continue
+            import hosted_providers
+            owned = '111477' if options.get('site') == '111477' else 'sootio' if endpoint[0] == CANDIDATE[0] else ''
+            if owned and not hosted_providers.is_on(owned, profile):
+                say('%s is off' % hosted_providers.NAMES[owned])
+                continue
             origin = origin_of(endpoint[0])
             candidates, _notes = ask(endpoint, request, fetch, cancel, clock, sleep, policy, say, allow_local, store, identify, deadline)
             if options.get('site') == '111477':
@@ -747,6 +746,15 @@ def scan(request, endpoints=None, fetch=None, probe=default_probe, cancel=None, 
             if cancel and cancel():
                 return out
             source = '111477' if options.get('site') == '111477' else 'Sootio' if endpoint[0] == CANDIDATE[0] else 'addon'
+            try:
+                import provider_recovery
+                journal = provider_recovery.Recovery(os.path.join(os.path.dirname(store), provider_recovery.FILE)) if store else provider_recovery.Recovery()
+                key = '111477' if source == '111477' else 'sootio'
+                resting = saved_rest(store, endpoint[0])
+                outcome = 'ok' if verified else 'refused' if resting else 'unsupported' if dropped else 'empty'
+                journal.outcome(key, outcome, wall() + resting if resting else 0)
+            except Exception:
+                pass
             say('%s: %d of %d verified%s' % (source, len(verified), len(candidates), (' (dropped: ' + ', '.join('%s x%d' % kv for kv in sorted(dropped.items())) + ')') if dropped else ''))
             if out and not AGGREGATE:
                 break      # fallback-only: a successful earlier endpoint costs no later request

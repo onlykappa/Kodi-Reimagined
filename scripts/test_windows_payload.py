@@ -94,7 +94,7 @@ class BurstShips(unittest.TestCase):
 
     def test_the_build_adds_burst_before_elementum_can_ask_for_it(self):
         text=(ROOT/'scripts/windows_payload.py').read_text(encoding='utf-8')
-        self.assertIn('add_burst(addons,receipts)',text)
+        self.assertIn('add_burst(addons,receipts,output)',text)
 
 
 class DeckPickerShips(unittest.TestCase):

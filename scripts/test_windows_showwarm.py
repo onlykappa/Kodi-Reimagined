@@ -186,7 +186,7 @@ class ShowCache(unittest.TestCase):
 class HelperSettings(unittest.TestCase):
     """Sir, 2026-12-23: plain names for TMDb Helper's two folders, no special:// path, typed keys as dots; nothing that is saved may change."""
     SETTING = '<setting id="%s" type="%s" label="%s" help=""><level>0</level>%s<control type="%s" format="%s">\n<heading>%s</heading>\n</control></setting>\n'
-    WORDS = 'msgctxt "#32075"\nmsgid "TV"\nmsgstr ""\n'
+    WORDS = 'msgctxt "#32075"\nmsgid "TV"\nmsgstr ""\n\nmsgctxt "#32653"\nmsgid "Movies folder"\nmsgstr ""\n'
 
     def setUp(self):
         import importlib.util
@@ -194,7 +194,7 @@ class HelperSettings(unittest.TestCase):
         self.payload = importlib.util.module_from_spec(spec)
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         spec.loader.exec_module(self.payload)
-        rows = [('movies_library', 'path', '342', '<default>special://profile/movies/</default>', 'button', 'path', '342'), ('tvshows_library', 'path', '32075', '<default>special://profile/tvshows/</default>', 'button', 'path', '32075')]
+        rows = [('movies_library', 'path', '32653', '<default>special://profile/movies/</default>', 'button', 'path', '32653'), ('tvshows_library', 'path', '32075', '<default>special://profile/tvshows/</default>', 'button', 'path', '32075')]
         rows += [(key, 'string', '32001', '<default/><constraints><allowempty>true</allowempty></constraints>', 'edit', 'string', '32001') for key in self.payload.HELPER_KEYS]
         rows += [('mpaa_prefix', 'string', '32004', '<default>US</default>', 'edit', 'string', '32004')]
         self.page = '<settings version="1"><section id="x">' + ''.join(self.SETTING % row for row in rows) + '</section></settings>'
@@ -232,8 +232,8 @@ class HelperSettings(unittest.TestCase):
             self.assertEqual((row.get('type'), row.find('control').get('type'), row.find('control').get('format'), setting.text), ('string', 'edit', 'string', 'made-up-1'))
 
     def test_an_unexpected_file_stops_the_build_untouched(self):
-        for page, words in ((self.page.replace('id="gemini_apikey"', 'id="gemini"'), self.WORDS), (self.page.replace('type="button" format="path"', 'type="button" format="folder"'), self.WORDS),
-                            (self.page, self.WORDS + 'msgctxt "#32990"\nmsgid "Taken"\nmsgstr ""\n')):
+        for page, words in ((self.page.replace('id="omdb_apikey"', 'id="omdb"'), self.WORDS), (self.page.replace('type="button" format="path"', 'type="button" format="folder"'), self.WORDS),
+                            (self.page, self.WORDS + 'msgctxt "#32991"\nmsgid "Taken"\nmsgstr ""\n')):
             with self.assertRaisesRegex(ValueError, 'TMDb Helper settings changed'):
                 self.build(page, words)
             self.assertEqual(self.after, [page, words])
@@ -294,7 +294,7 @@ class HomePillsSideways(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows'))
         import inspect
         from ui import home
-        self.assertIn('def sideways', inspect.getsource(home))
+        self.assertIn('def beside', inspect.getsource(home))        # shared with Library and Search since Version 1.4
         self.assertIn("sideways(index, 1, 'onright')", inspect.getsource(home))
 
 

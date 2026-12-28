@@ -67,12 +67,52 @@ class PrismContract(unittest.TestCase):
   source={'type':'torrent'};meta=prism._metadata(EPISODE)
   self.assertEqual(prism.resolve({'resolver':{'source':source,'metadata':meta}},context),'https://media.example/movie.mkv')
   resolver.resolve_single_source.assert_called_once_with(source,meta,pack_select=False,silent=True,allow_manual_prompt=False)
+ def test_the_apps_account_is_seen_past_prisms_own_settings_file_and_only_while_it_works(self):
+  hot=types.SimpleNamespace(get_hot_setting=lambda key,default=None:{'alldebrid.enabled':'false','general.timeout':'30'}.get(key));original=hot.get_hot_setting
+  context=Context({'resources.lib.modules.settings_hot_cache':hot})
+  answers={'alldebrid.enabled':'true','alldebrid.apikey':'synthetic'}
+  context.settings=types.SimpleNamespace(token='synthetic',keys={'alldebrid.apikey':None,'alldebrid.enabled':'enabled'},getSetting=answers.get)
+  with prism._account(context):
+   self.assertEqual([hot.get_hot_setting(k) for k in ('alldebrid.enabled','alldebrid.apikey','general.timeout')],['true','synthetic','30'])
+  self.assertIs(hot.get_hot_setting,original)
+  context.settings.token=''
+  with prism._account(context):self.assertEqual(hot.get_hot_setting('alldebrid.enabled'),'false')
  def test_bundle_copy_preserves_existing_provider_files(self):
   with tempfile.TemporaryDirectory() as tmp:
    source=Path(tmp)/'source';target=Path(tmp)/'target';source.mkdir();target.mkdir()
    (source/'existing.py').write_text('new');(source/'new.py').write_text('new');(target/'existing.py').write_text('owner')
    prism._copy_missing(source,target,Context())
    self.assertEqual((target/'existing.py').read_text(),'owner');self.assertEqual((target/'new.py').read_text(),'new')
+ def pack(self,tmp,installed,record='a4kScrapers.json'):
+  source,user=Path(tmp)/'app',Path(tmp)/'user';meta={'name':'a4kScrapers','version':'2.99.199'}
+  for root,text in ((source,'new'),(user,'old')):
+   for folder in ('providers','providerModules'):
+    (root/folder/'a4kScrapers').mkdir(parents=True);(root/folder/'a4kScrapers/one.py').write_text(text)
+  (user/'providers/a4kScrapers/gone.py').write_text('old');(user/'providers/other').mkdir();(user/'providers/other/x.py').write_text('theirs')
+  path=user/'providerMeta'/record;path.parent.mkdir(parents=True);path.write_text(json.dumps({'name':'a4kScrapers','version':installed}))
+  return source,user,meta,path
+ def read(self,user):return [(user/folder/'a4kScrapers/one.py').read_text() for folder in ('providers','providerModules')]
+ def test_a_newer_pack_from_the_app_takes_the_place_of_the_older_one_as_a_whole(self):
+  for record in ('a4kScrapers.json','a4kScrapers/meta.json'):      # seeded by the app, or installed through Prism itself
+   with self.subTest(record=record),tempfile.TemporaryDirectory() as tmp:
+    source,user,meta,path=self.pack(tmp,'2.99.130',record)
+    self.assertTrue(prism._replace_older(source,user,meta,Context()));self.assertEqual(self.read(user),['new','new'])
+    self.assertFalse((user/'providers/a4kScrapers/gone.py').exists());self.assertEqual((user/'providers/other/x.py').read_text(),'theirs')
+    self.assertEqual(json.loads(path.read_text())['version'],'2.99.199');self.assertEqual([p.name for p in user.iterdir() if p.name.startswith('.')],[])
+    self.assertFalse(prism._replace_older(source,user,meta,Context()))
+ def test_the_same_or_a_newer_or_an_unreadable_pack_is_left_alone(self):
+  for installed in ('2.99.199','2.100.1',''):
+   with self.subTest(installed=installed),tempfile.TemporaryDirectory() as tmp:
+    source,user,meta,_=self.pack(tmp,installed);self.assertFalse(prism._replace_older(source,user,meta,Context()));self.assertEqual(self.read(user),['old','old'])
+ def test_a_swap_that_fails_half_way_brings_the_older_pack_back(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   source,user,meta,path=self.pack(tmp,'2.99.130');real=os.replace
+   def replace(a,b):
+    if Path(a).name=='.app-new-providerModules':raise PermissionError('in use')
+    return real(a,b)
+   with mock.patch.object(prism.os,'replace',replace):self.assertFalse(prism._replace_older(source,user,meta,Context()))
+   self.assertEqual(self.read(user),['old','old']);self.assertTrue((user/'providers/a4kScrapers/gone.py').exists());self.assertEqual(json.loads(path.read_text())['version'],'2.99.130')
+   self.assertTrue(prism._replace_older(source,user,meta,Context()));self.assertEqual(self.read(user),['new','new'])
  def test_uncached_results_are_not_offered_and_cancel_is_not_an_empty_result(self):
   context,g,scraper,module=self.setup_search(([],[{'type':'torrent (uncached)'}],{}))
   with mock.patch.object(prism,'_providers'):self.assertEqual(prism.search(MOVIE,context),[])
@@ -187,14 +227,22 @@ class MappingDiscovery(unittest.TestCase):
 
 class RealUpstreamFixtures(unittest.TestCase):
  def test_prism_real_finalizer_miss_does_not_start_cache_assist_or_stop_playback(self):
-  g=types.SimpleNamespace(ADDON_ID='plugin.video.prism',abort_requested=lambda:False,cancel_playback=mock.Mock(),notification=mock.Mock(),ADDON_NAME='Prism',get_language_string=lambda key:str(key))
+  g=types.SimpleNamespace(ADDON_ID='plugin.video.prism',abort_requested=lambda:False,cancel_playback=mock.Mock(),notification=mock.Mock(),log=mock.Mock(),ADDON_NAME='Prism',get_language_string=lambda key:str(key))
   Sources=upstream_class('plugin.video.prism','resources/lib/modules/getSources.py','Sources',{'g':g,'monkey_requests':types.SimpleNamespace(allow_provider_requests=True)})
   scraper=Sources.__new__(Sources);scraper.window=types.SimpleNamespace(silent=False)
-  scraper._is_playable_source=lambda:False;scraper.sources_information={'allTorrents':{},'cached_hashes':set()};scraper.item_information=prism._metadata(MOVIE)
+  scraper._is_playable_source=lambda:False;scraper.sources_information={'allTorrents':{},'torrentCacheSources':{},'hosterSources':{},'cloudFiles':[],'cached_hashes':set()};scraper.item_information=prism._metadata(MOVIE)
   scraper._send_provider_stop_event=mock.Mock();scraper.get_sources=scraper._finalise_results
   context=Context({'resources.lib.modules.globals':types.SimpleNamespace(g=g),'resources.lib.modules.getSources':types.SimpleNamespace(Sources=lambda meta:scraper)})
   with mock.patch.object(prism,'_providers'):self.assertEqual(prism.search(MOVIE,context),[])
   g.cancel_playback.assert_not_called();g.notification.assert_not_called()
+ def test_prism_really_asks_the_function_the_account_hook_replaces(self):
+  archive=FIXTURES/'plugin.video.prism.zip'
+  if not archive.is_file():raise unittest.SkipTest('Pinned upstream fixture ZIP is not staged: plugin.video.prism')
+  with zipfile.ZipFile(archive) as source:
+   cache=source.read('plugin.video.prism/resources/lib/modules/settings_cache.py').decode();hot=source.read('plugin.video.prism/resources/lib/modules/settings_hot_cache.py').decode()
+  self.assertIn('def get_hot_setting(setting_id',hot)
+  read=cache[cache.rindex('    def get_setting(self'):];read=read[:read.index('    def get_float_setting')]
+  self.assertLess(read.index('import get_hot_setting'),read.index('hot_value = get_hot_setting(setting_id)'))      # looked up at every call, so the hook is met
  def test_prism_real_selected_source_resolver_direct_api_without_dialogs(self):
   Resolver=upstream_class('plugin.video.prism','resources/lib/modules/resolver/__init__.py','Resolver')
   resolver=Resolver.__new__(Resolver)
@@ -205,7 +253,7 @@ class RealUpstreamFixtures(unittest.TestCase):
  def test_otaku_real_get_sources_requires_installed_kitsu_mapping_and_returns_cached(self):
   request=OtakuContract().request();context,scraper,database=OtakuContract().context()
   source={'type':'torrent','cached':True,'quality':3,'hash':'hash','debrid_provider':'Alldebrid','release_title':'Example - 14'}
-  Sources=upstream_class('plugin.video.otaku','resources/lib/pages/torrentio.py','Sources',{'database':database,'control':types.SimpleNamespace(log=lambda *a:None)})
+  Sources=upstream_class('plugin.video.otaku','resources/lib/pages/torrentio.py','Sources',{'database':database,'control':types.SimpleNamespace(log=lambda *a:None),'source_utils':types.SimpleNamespace(filter_kwargs=lambda hints:{})})
   real=Sources();real.process_torrentio_episodes=mock.Mock(return_value=[source]);real.append_cache_uncached_noduplicates=lambda:setattr(real,'cached',list(real.sources))
   context.modules['resources.lib.pages.torrentio']=types.SimpleNamespace(Sources=lambda:real)
   result=otaku.search(request,context)

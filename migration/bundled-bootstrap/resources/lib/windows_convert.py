@@ -272,6 +272,21 @@ def _resume_failed(text):
     return prepare_downloads.ResumeFailed(text)
 
 
-def load(translate=None, temp=None):
-    """The converter for this install, or raises RuntimeError when ffmpeg is not packed."""
-    return FfmpegNative(find(translate), temp=temp)
+class Absent:
+    """Stands in while ffmpeg.exe is not there: Drive can be listed for the Library, nothing can be converted."""
+    missing = True
+    streams = hdr = outputs = keeps_image_subs = keeps_dvd_subs = False
+
+    def set_audio_languages(self, codes):
+        pass
+
+    def set_subtitle_languages(self, codes):
+        pass
+
+
+def load(translate=None, temp=None, listing=False):
+    """The converter for this install, or raises RuntimeError when ffmpeg is not packed; with listing, an Absent one instead."""
+    exe = find(translate)
+    if not exe and listing:
+        return Absent()
+    return FfmpegNative(exe, temp=temp)

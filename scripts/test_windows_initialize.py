@@ -131,7 +131,7 @@ class Startup(unittest.TestCase):
 
     def test_the_add_ons_the_build_changed_keep_our_version(self):
         data = win.addons_data()
-        self.source.parent.joinpath('payload-provenance.json').write_text(json.dumps({'changed': ['script.changed']}))
+        self.source.parent.joinpath('payload-provenance.json').write_text(json.dumps({'changed': ['script.changed', 'plugin.video.youtube']}))
         self.addCleanup(self.source.parent.joinpath('payload-provenance.json').unlink)
         for name in ('script.changed', 'script.plain') + tuple(k for k in data.KEPT if k != win.SKIN) + data.UPDATABLE:
             folder = self.source / name;folder.mkdir(parents=True, exist_ok=True)
@@ -140,6 +140,7 @@ class Startup(unittest.TestCase):
         version = lambda n: ET.parse(self.install / 'addons' / n / 'addon.xml').getroot().get('version')
         kept = (self.install / 'addons' / win.ID / data.KEPT_FILE).read_text().split()
         self.assertEqual(set(kept), {'script.changed'} | set(data.KEPT))
+        self.assertEqual(version('plugin.video.youtube'), '1.2.3')      # changed by us, and still updatable
         self.assertTrue(all(version(n).startswith('1:') for n in kept), {n: version(n) for n in kept})
         self.assertEqual(version('script.plain'), '1.2.3')
 
@@ -364,6 +365,9 @@ class Startup(unittest.TestCase):
             (root / 'addons/skin.arctic.fuse.3/addon.xml').write_text('<addon id="skin.arctic.fuse.3" version="3.5.0"/>')
             self.assertTrue(service.build_skin_includes(xbmc, root, self.base / 'inc_profile', monitor, logged.append))   # a new skin version builds them again
             self.assertEqual(len(calls), 2)
+            (root / 'addons/skin.arctic.fuse.3' / service.INCLUDES_MARK).unlink()      # a fresh skin folder over a kept profile
+            self.assertTrue(service.build_skin_includes(xbmc, root, self.base / 'inc_profile', monitor, logged.append))
+            self.assertEqual(len(calls), 3)
 
     def test_a_failed_include_build_never_stops_set_up_and_is_tried_again_next_start(self):
         root, calls, built, xbmc, monitor, Startup = self._skin_includes_rig()
@@ -383,7 +387,13 @@ class Startup(unittest.TestCase):
             def __init__(self, ident):self.ident = ident
             def getSetting(self, key):return stored.get(key, 'true')
             def setSetting(self, key, value):stored[key] = value
+        kept, home = [], {}
         class Boot:
+            TRAKT_LATER = 'later'
+            @staticmethod
+            def tmdbhelper_trakt(marker, get, put):
+                kept.append(Path(marker).name)
+                return []
             @staticmethod
             def tmdbhelper_context(marker, get, put):
                 marker = Path(marker)
@@ -396,13 +406,15 @@ class Startup(unittest.TestCase):
         xbmc = type('X', (), {'getCondVisibility': staticmethod(lambda cond:True), 'log': staticmethod(lambda *a:None), 'LOGWARNING': 2})
         logged = []
         root, profile = self.base / 'menu_root', self.base / 'menu_profile'
-        with patch.dict('sys.modules', {'xbmcaddon': xbmcaddon, 'bootstrap': Boot}):
+        xbmcgui = type('G', (), {'Window': staticmethod(lambda n: type('W', (), {'setProperty': staticmethod(home.__setitem__)}))})
+        with patch.dict('sys.modules', {'xbmcaddon': xbmcaddon, 'bootstrap': Boot, 'xbmcgui': xbmcgui}):
             self.assertEqual(service.trim_helper_menu(xbmc, root, profile, logged.append), ['contextmenu_related_lists', 'contextmenu_sync_trakt'])
             self.assertEqual(stored, {'contextmenu_related_lists': 'false', 'contextmenu_sync_trakt': 'false'})
             self.assertTrue(logged and 'removed' in logged[0])
             stored['contextmenu_sync_trakt'] = 'true'                  # the owner turned one back on
             self.assertEqual(service.trim_helper_menu(xbmc, root, profile, logged.append), [])   # once per profile: it stays on
             self.assertEqual(stored['contextmenu_sync_trakt'], 'true')
+            self.assertEqual((kept, home), (['tmdb-trakt-r1'] * 2, {'later': 'True'}))      # Trakt's place is looked at every start, and no row asks over Home
         noaddon = type('X', (), {'getCondVisibility': staticmethod(lambda cond:False), 'log': staticmethod(lambda *a:None), 'LOGWARNING': 2})
         self.assertEqual(service.trim_helper_menu(noaddon, root, profile, logged.append), [])      # no TMDb Helper: nothing to do, no error
 
@@ -913,6 +925,14 @@ class LiveStart(unittest.TestCase):
     def test_run_starts_it(self):
         text = (win.ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
         self.assertIn('target=start_live', text)
+
+
+class SelfUpdatingAreKept(unittest.TestCase):
+    def test_every_add_on_that_updates_itself_keeps_our_version(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
+        import addon_selfupdate
+        import addons_data
+        self.assertEqual([i for i in addon_selfupdate.IDS if i not in addons_data.KEPT], [])
 
 
 if __name__ == '__main__':unittest.main()

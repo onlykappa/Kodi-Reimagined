@@ -120,6 +120,87 @@ def fonts(column):
         font.text = HEADING if heading and label != "You're all caught up" else FONTS.get(font.text, font.text)
 
 
+HEAD, TEXT, FIX, END = 9500, 9700, 9600, 9800      # + a message's number: the ids of its tap areas (notifications_skin)
+
+
+def _set_moves(button, tag, targets, last):
+    """`tag` on the button: the first target whose row is on screen, else `last`."""
+    for old in button.findall(tag):
+        button.remove(old)
+    for condition, ident in targets:
+        ET.SubElement(button, tag, {'condition': condition}).text = str(ident)
+    ET.SubElement(button, tag).text = str(last)
+
+
+def _edge(part, x, y, w, h, ident):
+    part.append(ET.fromstring(_image(x, y, w, h, MEDIA + 'white.png', 'FFFFFFFF', '<visible>Control.HasFocus(%d) | Control.HasFocus(%d)</visible>' % (ident, ident - HEAD + END))))
+
+
+def keys(root, grouplist):
+    """The arrow keys and the wheel through the list (page check, 2026-12-27: from Clear All, Down went to the list and the ring was gone: the rows are groups, most of them hidden, and
+    nothing moved). One stop per running card, per message and per Fix link, each naming the next one that is on screen; a white ring goes round the whole message.
+    A message is several parts and the page scrolls only as far as the part in focus: Down stops on a message's LAST part and Up on its first, so the whole of it comes into view
+    (test copy, 2026-12-27: the last message stayed half under the screen)."""
+    stops, ringed = [], {}
+    for part in grouplist.findall('control'):
+        shown = ' + '.join(v.text for v in part.findall('visible'))
+        for button in part.iter('control'):
+            if button.get('type') != 'button' or not (button.get('id') or '').isdigit():
+                continue
+            ident = int(button.get('id'))
+            if TEXT < ident < TEXT + 100 or END < ident < END + 100:
+                continue                          # the mouse's: the keys stop on the message's head
+            if HEAD < ident < HEAD + 100:
+                condition = '!String.IsEmpty(Window().Property(msg.%d.title))' % (ident - HEAD)
+            else:
+                condition = shown
+            if ident not in [i for i, _ in stops]:
+                stops.append((ident, condition))
+    buttons = {}
+    for button in grouplist.iter('control'):
+        if button.get('type') == 'button' and (button.get('id') or '').isdigit():
+            buttons.setdefault(int(button.get('id')), []).append(button)
+    up = [(c, i) for i, c in stops]
+    down = [(c, i - HEAD + END if HEAD < i < HEAD + 100 and i - HEAD + END in buttons else i) for i, c in stops]
+    for n, (ident, _) in enumerate(stops):
+        same = buttons[ident]
+        if HEAD < ident < HEAD + 100:
+            same = same + buttons.get(ident - HEAD + TEXT, []) + buttons.get(ident - HEAD + END, [])
+        for button in same:
+            _set_moves(button, 'ondown', down[n + 1:], int(button.get('id')))
+            _set_moves(button, 'onup', up[:n][::-1], 9002)
+            for old in button.findall('onleft'):
+                button.remove(old)
+            ET.SubElement(button, 'onleft').text = '9101'
+    # the ring: the sides on every part of the message, the top on its head, the bottom on its end
+    for part in grouplist.findall('control'):
+        shown = ' + '.join(v.text for v in part.findall('visible'))
+        number = shown.partition('msg.')[2].partition('.')[0]
+        if not number.isdigit() or '.section' in shown:
+            continue
+        backs = [c for c in part.findall('control') if c.get('type') == 'image' and any(n in (c.findtext('texture') or '') for n in ('white.png', 'row_'))
+                 and int(c.findtext('height') or 0) > 3 and int(c.findtext('width') or 0) > LIST_W // 2]
+        height = part.findtext('height')
+        if not backs or not height:
+            continue
+        x, w, h, ident = int(backs[0].findtext('left') or 0), int(backs[0].findtext('width')), int(height), HEAD + int(number)
+        _edge(part, x, 0, 4, h, ident)
+        _edge(part, x + w - 4, 0, 4, h, ident)
+        if any(c.get('id') == str(ident) for c in part.iter('control')):
+            _edge(part, x, 0, w, 4, ident)
+        if any(c.get('id') == str(END + int(number)) for c in part.iter('control')):
+            _edge(part, x, h - 4, w, 4, ident)
+    for button in [b for i, b in buttons.items() for b in b]:
+        for old in button.findall('onright'):
+            button.remove(old)
+        ET.SubElement(button, 'onright').text = '9002'
+    # from Clear All and the filters: the first row on screen, never the list itself
+    for ident in ('9002', '9101', '9102', '9103', '9104'):
+        for button in root.iter('control'):
+            if button.get('id') == ident and button.get('type') == 'button':
+                _set_moves(button, 'ondown' if ident == '9002' else 'onright', down, 9101 if ident == '9002' else ident)
+
+
 def place(page_xml):
     head, _, body = page_xml.partition('\n<window')
     root = ET.fromstring('<window' + body)
@@ -172,6 +253,7 @@ def place(page_xml):
     index = list(column).index(grouplist)
     for n, node in enumerate(ET.fromstring('<x>%s</x>' % sidebar())):
         column.insert(index + n, node)
+    keys(root, grouplist)
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi-iOS desktop: full width. %s (approved board, 2026-12-19) -->\n%s\n' % (MARK, ET.tostring(root, encoding='unicode'))
 
 

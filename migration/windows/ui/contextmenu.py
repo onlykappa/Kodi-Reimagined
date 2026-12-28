@@ -22,11 +22,11 @@ MEDIA = 'special://skin/extras/portrait/'
 BACKDROP = '9099'
 
 
-# The menu opens to the right of the pressed item, to its left when there is no room on the right (rows of posters are 256 apart from x = 72, cards 344 apart).
+# The menu opens to the right of the pressed item, to its left when there is no room on the right (rows of posters are 257 apart from x = 72, cards 360 apart).
 # The page cannot be asked from this dialog, so the row (Portrait.MenuRow / MenuWide) and the service (Portrait.MenuSlot, the item's place across the row) leave it in Home properties.
 MENU_LEFT = (CANVAS[0] - PORTRAIT[0]) // 2 + 0       # placeholder, the real left is the column group's own (centred) left
 MENU_W = 472 + 24                                     # the scaled menu's width plus a gap
-PITCH = {0: (256, 232), 1: (344, 320)}               # item pitch and drawn width for posters (0) and cards (1)
+PITCH = {0: (257, 234), 1: (360, 336)}               # home.LOOK: item pitch and drawn width for posters (0) and cards (1)
 
 
 def beside_the_item():

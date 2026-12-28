@@ -212,8 +212,10 @@ def place(page_xml):
         button = _ctl(root, ident)
         _links(button, onup=chip_links['onup'], ondown=chip_links['ondown'],
                onleft=[(None, left_id)] if left_id else [(None, ident)], onright=[(None, right_id)] if right_id else [(None, ident)])
+    # with nothing saved the list and Edit are hidden: Down and Right from Back go to Import a List, never onto something that is not there (page check, 2026-12-27)
+    empty = 'String.IsEmpty(Window().Property(count)) | String.IsEqual(Window().Property(count),0)'
     back = _ctl(root, 9001)
-    _links(back, ondown=[(CHIPS, 9020), (None, 9300)], onright=[(None, 9010)])
+    _links(back, ondown=[(CHIPS, 9020), (empty, IMPORT_EMPTY), (None, 9300)], onright=[(empty, IMPORT_EMPTY), (None, 9010)])
     for ident in ('9010', '9011'):
         edit = _ctl(root, ident)
         if edit is not None:

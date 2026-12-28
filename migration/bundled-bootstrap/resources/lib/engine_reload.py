@@ -17,8 +17,8 @@ AGAIN = 0.3                          # seconds before it is told a second time
 SECONDS = 2.0                        # the longest wait for an answer
 APPLIED = 'KodiIOS.EngineApplied'    # Home window property: which settings the engine has (a hash of them, no value)
 BUSY = 'KodiIOS.EngineApplying'      # when apply() began: Kodi's add-ons do not share memory, so Elementum's service sees it here
-TOKENS = ('trakt_token', 'trakt_refresh_token', 'trakt_token_expiry', 'simkl_token', 'simkl_refresh_token', 'simkl_token_expiry', 'mdblist_token', 'mdblist_refresh_token',
-          'mdblist_token_expiry', 'scrob_token', 'scrob_refresh_token', 'scrob_token_expiry', 'opensubtitles_token', 'opensubtitles_token_expiry')      # monitor.py's own list
+TOKENS = tuple(name + part for name in ('trakt', 'simkl', 'mdblist', 'scrob', 'opensubtitles')
+               for part in ('_token', '_refresh_token', '_token_expiry', '_username'))      # what the engine writes itself: settings_file.py's own list
 _LOCK = threading.Lock()
 
 

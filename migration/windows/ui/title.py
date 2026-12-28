@@ -229,8 +229,7 @@ def row(n, key, title, landscape, up='', down='', movie=False, ident=None, sourc
     shown = '[%s] + %s' % (shown, where or (MOVIE if movie else NOT_MOVIE))
     gap = 24 if not person else 36
     # A video in the row plays in the skin's trailer window, on top of this page: left to Kodi it played underneath the page, sound and no picture (2026-12-23).
-    opens = ('<onclick>SetProperty(PlayTrailer,$ESCINFO[ListItem.FileNameAndPath],Home)</onclick><onclick>SetProperty(PlayTrailerTitle,$ESCINFO[ListItem.Label],Home)</onclick>'
-             '<onclick>ActivateWindow(1123)</onclick>') if key == 'videos' else ''
+    opens = __import__('trailer').opens(ident) if key == 'videos' else __import__('person').opens(ident, key) if key in ('cast', 'crew') else ''     # our own pages on top of this one
     rows_h = h + 8 + 64 + 8 + (30 if person else 0)
     return ('<control type="group"><visible>%s</visible><height>%d</height>' % (shown, 54 + rows_h) +
             # The heading shows only once the row has items: the group stays shown while the row loads (Kodi must keep loading it), and "Starring" over an empty row

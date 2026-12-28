@@ -605,6 +605,8 @@ def run():
     helper=xbmcaddon.Addon('plugin.video.themoviedb.helper')
     off=bootstrap.tmdbhelper_context(profile/'addon_data/service.kodi.ios.bootstrap/tmdb-context-r1',helper.getSetting,helper.setSetting)
     if off:xbmc.log('Kodi iOS setup removed TMDb Helper long-press entries: '+', '.join(off),xbmc.LOGINFO)
+    if bootstrap.tmdbhelper_trakt(profile/'addon_data/service.kodi.ios.bootstrap/tmdb-trakt-r1',helper.getSetting,helper.setSetting):xbmc.log('Kodi iOS setup kept Trakt as TMDb Helper\'s service',xbmc.LOGINFO)
+    xbmcgui.Window(10000).setProperty(bootstrap.TRAKT_LATER,'True')
   except Exception as error:xbmc.log('Kodi iOS TMDb Helper menu skipped: '+type(error).__name__,xbmc.LOGWARNING)
   # Once per phone: folders the Deck config expects, phone-useless network discovery off (ISSUE-070).
   try:
@@ -1469,68 +1471,10 @@ def drive_uploads(monitor,home,profile):
    except Exception as error:
     diagnostics.log_exception(xbmc,'pc_downloads',error)
  threading.Thread(target=defer(40,pc_downloads_loop),daemon=True).start()
- # Version 1.1, "Simkl alongside Trakt" (simkl_sync.py): while Simkl is signed in, a finished title is marked there, playback is scrobbled (resume points) and every 15 minutes, or when Sync now is
- # pressed, the offline queue is sent and Simkl's resume points and history are brought into Continue Watching / the Library. Trakt's own path is not touched. Nothing happens until a client id is set (simkl_api).
+ # Version 1.1, "Simkl alongside Trakt": the worker is shared with the PC (simkl_worker.py). It does nothing until Simkl is signed in.
  def simkl_loops():
-  import simkl_api,simkl_sync,simkl_settings,notices,importlib.util,xbmcaddon
-  state_dir=str(profile/'addon_data/service.kodi.ios.bootstrap')
-  cache={}
-  def store():
-   if 'store' not in cache:
-    lib=xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.kodi.ios.watch').getAddonInfo('path'))+'/resources/lib/ios_continue.py'
-    spec=importlib.util.spec_from_file_location('ios_continue',lib);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-    def read(location):
-     source=xbmcvfs.File(location)
-     try:return source.read()
-     finally:source.close()
-    def write(location,text):
-     target=xbmcvfs.File(location,'w')
-     try:target.write(text)
-     finally:target.close()
-    cache['store']=simkl_sync.ContinueStore(module,read,write)
-   return cache['store']
-  def rpc(method,params):
-   return json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}))).get('result') or {}
-  notify=lambda head,text:notices.note('info',head,text)
-  def position():
-   player=xbmc.Player()
-   return (player.getTime(),player.getTotalTime()) if player.isPlayingVideo() else None
-  def spawn(work):
-   def guarded():
-    try:work()
-    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
-   threading.Thread(target=guarded,daemon=True).start()
-  runtime=simkl_sync.Runtime(state_dir,simkl_api,None,position,spawn,log,notify)
-  class SimklWatcher(xbmc.Monitor):
-   def onNotification(self,sender,method,data):
-    if not method.startswith('Player.On') or not (runtime.item is not None or simkl_api.signed_in(state_dir)):return
-    try:
-     if runtime.store is None:runtime.store=store()
-     runtime.event(method)      # signed_in() is a file check; the network work is spawned
-    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
-  watcher=SimklWatcher()
-  def player_ticks():
-   while not calm.waitForAbort(5):
-    try:runtime.tick()
-    except Exception as error:diagnostics.log_exception(xbmc,'simkl',error)
-  threading.Thread(target=player_ticks,daemon=True).start()
-  retry_at=0
-  while not calm.waitForAbort(5):
-   try:
-    asked=simkl_settings.sync_requested(state_dir)
-    if not asked and time.time()<retry_at:continue
-    if not asked and time.time()-simkl_settings.last_sync(state_dir)<900:continue
-    if not simkl_api.signed_in(state_dir):
-     if asked:simkl_settings.clear_request(state_dir)
-     continue
-    answer=simkl_sync.run_cycle(state_dir,simkl_api,store(),simkl_sync.library_marker(rpc),log,notify,playing=lambda:bool(xbmc.Player().isPlayingVideo()))
-    if answer=='busy':continue
-    if answer=='paused':simkl_settings.clear_request(state_dir);continue      # Trakt is the service in use (watch_history_choice): Simkl waits
-    simkl_settings.clear_request(state_dir)
-    if answer!='done':retry_at=time.time()+900
-   except Exception as error:
-    retry_at=time.time()+900
-    diagnostics.log_exception(xbmc,'simkl',error)
+  import simkl_worker,notices,xbmcaddon
+  simkl_worker.run(xbmc,xbmcvfs,xbmcaddon,calm,str(profile/'addon_data/service.kodi.ios.bootstrap'),log,lambda head,text:notices.note('info',head,text),lambda error:diagnostics.log_exception(xbmc,'simkl',error))
  threading.Thread(target=defer(45,simkl_loops),daemon=True).start()
  # PC #119 hot fix 5 (Windows only): posters of new Drive titles were grey until the Library page had been open 15 s or more (the page asks TMDb 6 titles per 15 s, and only while
  # it is open). This fetches them in the background as soon as a title is in the saved Drive lists, so the page opens with its posters. Not while a video plays. The iPhone is unchanged.
@@ -1598,7 +1542,7 @@ def drive_uploads(monitor,home,profile):
   if os.name=='nt':
    # PC #119: Windows has no native iPhone converter; ffmpeg (packed by scripts/windows_ffmpeg.py) writes a plain MP4 with the index first, which Kodi opens in one read.
    import windows_convert
-   native=windows_convert.load(xbmcvfs.translatePath,os.path.join(str(profile),'addon_data','service.kodi.ios.bootstrap','prepare-tmp'))
+   native=windows_convert.load(xbmcvfs.translatePath,os.path.join(str(profile),'addon_data','service.kodi.ios.bootstrap','prepare-tmp'),listing=True)
   else:
    path=airplay.library_path(xbmcvfs.translatePath('special://xbmc/'))
    if not path:raise RuntimeError('AirPlay preparation framework is missing')
@@ -1693,17 +1637,26 @@ def drive_uploads(monitor,home,profile):
                               lambda:driveupload.invalidate_library(state_dir),seeding,driveupload.remove_torrent,
                               remote=lambda:library_scan.remote_files(drive,idle),pace=1,
                               notify=lambda title,text:notices.add(profile,'drive',title,text))
-    if os.name=='nt' and not xbmcaddon.Addon().getSettingBool('prepare_downloads') and (time.time()-windows_listed[0]>=300 or prepare_downloads.check_requested(profile)):
+    # Without ffmpeg.exe (a build without it, or antivirus took it) Drive is still listed for the Library; nothing is converted.
+    converter=True
+    if os.name=='nt':
+     import windows_convert
+     converter=bool(windows_convert.find(xbmcvfs.translatePath))
+     if converter and getattr(getattr(preparation,'native',None),'missing',False):preparation=None
+    if os.name=='nt' and (not converter or not xbmcaddon.Addon().getSettingBool('prepare_downloads')) and (time.time()-windows_listed[0]>=300 or prepare_downloads.check_requested(profile)):
      # PC #127/#130/#132 (found in the code): the PC's own settings file says prepare_downloads=false, and the Drive listing that fills the Library lives inside that gate, so after sign-in nothing was
      # ever listed (index 'checked 0.0', no scan line, the loop alive and silent). Converting stays off on the PC (it would rewrite files on Drive); only the listing runs, every 5 minutes and when Check now asks.
      windows_listed[0]=time.time()
      if preparation is None:preparation=preparation_queue()
      try:
       preparation.scan(idle,force=True,listing_only=True)
-      log('library scan result: listing only (converting is off on this PC)')
+      log('library scan result: listing only (%s)'%('converting is off on this PC' if converter else 'no converter in this install'))
      except driveupload.Stop:pass
      except Exception as error:diagnostics.log_exception(xbmc,'library_listing',error)
-    if xbmcaddon.Addon().getSettingBool('prepare_downloads'):
+    if not converter and xbmcaddon.Addon().getSettingBool('prepare_downloads') and prepare_downloads.waiting_work(profile) and not getattr(drive_uploads,'told_no_converter',False):
+     drive_uploads.told_no_converter=True
+     notices.add(profile,'problem',t('Google Drive upload paused'),'The converter (ffmpeg) is missing from this install')
+    if converter and xbmcaddon.Addon().getSettingBool('prepare_downloads'):
      if preparation is None:
       preparation=preparation_queue()
       import watch_next

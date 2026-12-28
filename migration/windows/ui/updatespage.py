@@ -2,11 +2,12 @@
 2026-12-23). It replaces the updater's plain Kodi boxes (an OK box, a yes/no box and a progress box): no plain pop-up shows on the way to an update.
 
 IOSUpdates.xml, opened by updater.py (Windows bootstrap), which sets the window properties and handles the presses:
-  up.state   checking | current | ready | downloading | nocheck | failed
+  up.state   checking | current | ready | downloading | restarting | nocheck | failed
   up.title, up.sub          the card's two lines (You are up to date / Version 1.1 · checked just now, Could not check / Check your internet connection ...)
   up.name, up.size, up.keep the new version's name, its size and "Your accounts, library and settings stay." (state ready)
   up.heading, up.notes      "New since ..." and the release notes, as Kodi text with [B] (state ready); the notes box scrolls, the buttons never move
   up.done                   "303 of 488 MB" (state downloading); the bar is progress control 9620 (setPercent)
+State restarting (Sir, 2026-12-27): the download card with "Restarting to update", its bar full, no number and no Cancel; Back does nothing.
 Buttons: 9611 Check again, 9612 Close, 9613 Update now, 9614 Later, 9615 Cancel, 9616 Try again; 9631 is the notes' scroll bar (Right from the buttons goes
 into the notes, Up and Down scroll, Left goes back). Back (9001) closes; while downloading it cancels, like Cancel.
 """
@@ -56,7 +57,8 @@ def _tile(x, y):
     """The round tile over the card's title: a tick on green (up to date), an arrow on blue (a new version, downloading), ! on red (a problem) and the
     turning arrows while it looks."""
     out = ''
-    for states, fill, glyph in ((('current',), GREEN, 'check.png'), (('ready', 'downloading'), BLUE, 'download.png'), (('nocheck', 'failed'), RED, 'triangle-exclamation.png')):
+    for states, fill, glyph in ((('current',), GREEN, 'check.png'), (('ready', 'downloading', 'restarting'), BLUE, 'download.png'),
+                                (('nocheck', 'failed'), RED, 'triangle-exclamation.png')):
         v = '<visible>%s</visible>' % IS(*states)
         out += capsule.pill(x, y, TILE, TILE, fill, v) + p.icon(x + 30, y + 30, 48, glyph, 'FFFFFFFF', v)
     v = '<visible>%s</visible>' % IS('checking')
@@ -69,16 +71,16 @@ def _tile(x, y):
 
 def middle_card():
     """Screens 1, 4 and 5: the tile, the title, the line under it, the bar while downloading, and the buttons."""
-    shown = IS('checking', 'current', 'downloading', 'nocheck', 'failed')
-    tall = IS('downloading')
+    shown = IS('checking', 'current', 'downloading', 'restarting', 'nocheck', 'failed')
+    tall = IS('downloading', 'restarting')      # the cards with the bar
     h_short = CARD_PAD + TILE + 28 + 56 + 46 + 40 + capsule.BT_H + CARD_PAD
     h_tall = h_short + 20 + 16 + 46
+    h_bar = CARD_PAD + TILE + 28 + 56 + 46 + 20 + 20 + CARD_PAD      # restarting: the card ends under its bar, there is nothing to press
     out = ''
-    for h, cond in ((h_short, '%s + !%s' % (shown, tall)), (h_tall, tall)):
-        y = (H - h) // 2 + 40
-        out += p.surface(CX, y, CW, h, 'round_s.png', CARD, CARD_R, '<visible>%s</visible>' % cond)
     y = (H - h_tall) // 2 + 40                       # the downloading card's top; the shorter card sits 41 lower, so everything moves with it
     drop = (h_tall - h_short) // 2
+    for h, top, cond in ((h_short, y + drop, '%s + !%s' % (shown, tall)), (h_tall, y, IS('downloading')), (h_bar, y, IS('restarting'))):
+        out += p.surface(CX, top, CW, h, 'round_s.png', CARD, CARD_R, '<visible>%s</visible>' % cond)      # restarting keeps the top, so nothing jumps
     body = ''
     for top, cond in ((y + drop, '%s + !%s' % (shown, tall)), (y, tall)):
         v = '<visible>%s</visible>' % cond
@@ -87,12 +89,12 @@ def middle_card():
         ty += TILE + 28
         body += p.label(CX + 40, ty, CW - 80, 56, '[B]%s[/B]' % PROP('up.title'), TITLE_FONT, p.WHITE, 'center', '<scroll>false</scroll>' + v)
         body += p.label(CX + 40, ty + 56, CW - 80, 46, PROP('up.sub'), capsule.BODY_FONT, p.GREY, 'center', '<scroll>false</scroll>' + v)
-    # the bar (downloading only)
+    # the bar (downloading and restarting)
     by = y + CARD_PAD + TILE + 28 + 56 + 46 + 20
     bar = ('<control type="progress" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>20</height>'
            '<texturebg border="10" colordiffuse="%s">%s</texturebg><midtexture border="10" colordiffuse="%s">%s</midtexture><visible>%s</visible></control>'
            % (BAR, CX + 64, by, CW - 128, GREY, p.MEDIA + capsule.texture(20), BLUE, p.MEDIA + capsule.texture(20), tall))
-    bar += p.label(CX + 40, by + 20 + 8, CW - 80, 46, PROP('up.done'), capsule.BODY_FONT, p.GREY, 'center', '<visible>%s</visible>' % tall)
+    bar += p.label(CX + 40, by + 20 + 8, CW - 80, 46, PROP('up.done'), capsule.BODY_FONT, p.GREY, 'center', '<visible>%s</visible>' % IS('downloading'))
     # the buttons: two side by side (screens 1 and 5), or Cancel across (screen 4)
     inner = CW - 2 * 64
     (l1, l2), w2 = capsule.split(inner, 2)
@@ -104,7 +106,7 @@ def middle_card():
                _button(CLOSE, CX + 64 + l2, short_y, w2, 'Close', GREY, p.WHITE,
                        up + '<onleft condition="%s">%d</onleft><onleft condition="!%s">%d</onleft><onright>%d</onright>' % (IS('current'), CHECK_AGAIN, IS('current'), TRY_AGAIN, CLOSE),
                        IS('current', 'nocheck', 'failed')) +
-               _button(CANCEL, CX + 64, tall_y, inner, 'Cancel', BLUE, p.WHITE, up + '<onleft>%d</onleft><onright>%d</onright>' % (CANCEL, CANCEL), tall))
+               _button(CANCEL, CX + 64, tall_y, inner, 'Cancel', BLUE, p.WHITE, up + '<onleft>%d</onleft><onright>%d</onright>' % (CANCEL, CANCEL), IS('downloading')))
     return out + body + bar + buttons
 
 

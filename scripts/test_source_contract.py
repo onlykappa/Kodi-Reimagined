@@ -11,7 +11,7 @@ class HTTP(Exception):
 MOVIE={'media_type':'movie','title':'Example Film','year':2024,'quality':'1080p','profile':{}}
 EP={'media_type':'episode','show_title':'Example Show','title':'Example Show','year':2020,'season':2,'episode':5,'profile':{}}
 def src(name,**k):return dict({'name':name,'quality':'1080p','url':'https://fixture.invalid/m.mkv','size':1,'seeders':0},**k)
-def ready(item,provider='jacktook',now=1000):
+def ready(item,provider='pov',now=1000):
  n=f.normalize(item,provider);return c.stamp(n,now=now)
 
 class Outcomes(unittest.TestCase):
@@ -45,13 +45,13 @@ class Redaction(unittest.TestCase):
   item=ready(src('Example.Film.2024.1080p.mkv',headers={'Authorization':'Bearer SECRET'},resolver={'token':'SECRET','request':{}}))
   out=c.redact(item);text=repr(out)
   self.assertNotIn('SECRET',text);self.assertNotIn('fixture.invalid',text);self.assertNotIn('url',out);self.assertNotIn('resolver',out)
-  self.assertEqual(out['provider'],'jacktook');self.assertIn('expires_at',out)
+  self.assertEqual(out['provider'],'pov');self.assertIn('expires_at',out)
  def test_classify_never_reads_message(self):
   self.assertNotIn('SECRET',repr(c.classify(HTTP(403))))
 
 class Gate(unittest.TestCase):
  def test_right_title_passes(self):
-  self.assertEqual(c.check_usable(ready(src('Example.Film.2024.1080p.mkv')),MOVIE,now=1001)['provider'],'jacktook')
+  self.assertEqual(c.check_usable(ready(src('Example.Film.2024.1080p.mkv')),MOVIE,now=1001)['provider'],'pov')
  def rejects(self,item,req,kind,now=1001):
   with self.assertRaises(c.Outcome) as cm:c.check_usable(item,req,now=now)
   self.assertEqual(cm.exception.kind,kind)
@@ -69,7 +69,7 @@ class Gate(unittest.TestCase):
   self.rejects(item,dict(MOVIE,purpose='download'),c.UNSUPPORTED)
  def test_malformed_payloads_do_not_become_candidates(self):
   for bad in (None,'x',{},{'name':''},src('x'*3000),src('Example.Film.2024.mkv',size=float('nan')),src('Example.Film.2024.mkv',seeders=-1),{'name':'Example.Film.2024.mkv'}):
-   self.assertIsNone(f.normalize(bad,'jacktook'),repr(bad)[:40])
+   self.assertIsNone(f.normalize(bad,'pov'),repr(bad)[:40])
   self.assertIsNone(f.normalize(src('Example.Film.2024.mkv'),'unknown-provider'))
  def test_ambiguous_title_without_year_is_not_accepted(self):
   self.rejects(ready(src('Example.Film.1080p.mkv')),dict(MOVIE,year=None,imdb=None,tmdb=None),c.UNSUPPORTED)

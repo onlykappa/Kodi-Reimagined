@@ -219,16 +219,31 @@ def burst_providers(marker,get_setting,set_setting):
 
 # Board 07 (owner, 2026-11-12): the long-press menu keeps Play, Details, Mark as Watched, Add to favourites, Download
 # and the item's own actions. TMDb Helper's own entries the owner removed, by its settings.
-TMDB_CONTEXT_OFF=('contextmenu_related_lists','contextmenu_sync_trakt','contextmenu_sync_tmdb','contextmenu_refresh_details',
-                  'contextmenu_modify_artwork','contextmenu_make_node')   # Browse lists, Trakt/TMDb user options, Refresh details, Modify artwork, Add node
+# 6.22 put its Trakt and TMDb options under one new setting and added "Play random": off once as well, also where the others already were.
+TMDB_CONTEXT_NEW=('contextmenu_sync_options','contextmenu_play_random')
+TMDB_CONTEXT_OFF=('contextmenu_related_lists','contextmenu_refresh_details','contextmenu_modify_artwork','contextmenu_make_node')+TMDB_CONTEXT_NEW   # Browse lists, Refresh details, Modify artwork, Add node
 def tmdbhelper_context(marker,get_setting,set_setting):
  """Turns the entries above off once per phone (marker), so one the owner turns back on in TMDb Helper stays."""
- marker=Path(marker)
- if marker.exists():return []
- off=[k for k in TMDB_CONTEXT_OFF if str(get_setting(k)).lower()!='false']
+ marker=Path(marker);done=marker.read_text().strip() if marker.exists() else ''
+ if done=='2':return []
+ off=[k for k in (TMDB_CONTEXT_NEW if done else TMDB_CONTEXT_OFF) if str(get_setting(k)).lower()!='false']
  for k in off:set_setting(k,'false')
- marker.parent.mkdir(parents=True,exist_ok=True);marker.write_text('1\n')
+ marker.parent.mkdir(parents=True,exist_ok=True);marker.write_text('2\n')
  return off
+
+TRAKT_USES=(('sync_provider_watched','sync_source_watched'),('sync_provider_watchlist','sync_source_watchlist'),('sync_provider_collection','sync_source_collection'))
+def tmdbhelper_trakt(marker,get_setting,set_setting):
+ """TMDb Helper 6.22 moved Trakt to an add-on of its own. That add-on takes the saved sign-in over by itself, but nothing says any more that Trakt is the service in use: its rows
+ stayed empty and asked over Home for a service to be chosen. Someone signed in before gets the same choice once; a choice already made there stays. Returns the settings written."""
+ marker=Path(marker)
+ if marker.exists() or not str(get_setting('trakt_token') or '').strip():return []
+ chosen=[new for new,old in TRAKT_USES if str(get_setting(old) or 'Trakt').strip().lower()=='trakt']
+ if str(get_setting('trakt_scrobbling') or 'true').lower()!='false':chosen.append('sync_provider_scrobbling')
+ chosen=[k for k in chosen if not str(get_setting(k) or '').strip()]
+ for k in chosen:set_setting(k,'trakt')
+ marker.parent.mkdir(parents=True,exist_ok=True);marker.write_text('1\n')
+ return chosen
+TRAKT_LATER='TMDbHelper.SyncProviderSetup.Later'   # Window(Home), TMDb Helper's own "ask me later": a row without a service never opens its question over Home
 
 UPLOAD_CAP_KB=1024
 def elementum_upload_cap(get_setting,set_setting):

@@ -24,34 +24,36 @@
     {
       "id": "plugin.video.jacktook",
       "repo": "Sam-Max/repository.jacktook",
-      "commit": "7b8a875958c42bc12831c8cc9f521e557d312a71",
-      "url": "https://raw.githubusercontent.com/Sam-Max/repository.jacktook/7b8a875958c42bc12831c8cc9f521e557d312a71/repo/zips/plugin.video.jacktook/plugin.video.jacktook-1.22.0.zip",
-      "sha256": "90218cfe4867d98cf780c7a9997c53c0062131ce5542bdfb0df2a59ad5767a20",
-      "version": "1.22.0",
+      "commit": "4d0722118a2b1735ecb6a11d70ac9b3f82eb45bc",
+      "url": "https://raw.githubusercontent.com/Sam-Max/repository.jacktook/4d0722118a2b1735ecb6a11d70ac9b3f82eb45bc/repo/zips/plugin.video.jacktook/plugin.video.jacktook-1.24.0.zip",
+      "sha256": "171502394e602d6355fe5dc7fd30ebdc7cc5a1a710e1ca4e8a139bb84690395d",
+      "version": "1.24.0",
       "license": "GPL-2.0-only",
       "install": "app",
       "remove_services": true
     },
     {
+      "id": "script.jacktook.radar",
+      "license": "MIT",
+      "install": "app",
+      "remove_services": true,
+      "repo": "Sam-Max/repository.jacktook",
+      "commit": "4d0722118a2b1735ecb6a11d70ac9b3f82eb45bc",
+      "url": "https://raw.githubusercontent.com/Sam-Max/repository.jacktook/4d0722118a2b1735ecb6a11d70ac9b3f82eb45bc/repo/zips/script.jacktook.radar/script.jacktook.radar-0.1.0.zip",
+      "sha256": "acc7ffd5d86897a9b36a68d3ed6df7e9f8b8fef1777adb08a1315799eea05a9a",
+      "version": "0.1.0"
+    },
+    {
       "id": "plugin.video.pov",
       "repo": "kodifitzwell/repo",
-      "commit": "2c8390c6e65213853a862a00044597946b946132",
-      "url": "https://raw.githubusercontent.com/kodifitzwell/repo/2c8390c6e65213853a862a00044597946b946132/plugin.video.pov/plugin.video.pov-6.11.03.zip",
-      "sha256": "2ec94ad0a1d4b735285d8b79e9dfbba33e11cbd1f817e07f58d1c6f630a7f71d",
-      "upstream_sha256": "9ac93ad045910774503cbfeeb45b63bbd9b23837c9e76749885076c9b11edfba",
-      "vendored_note": "Upstream (kodifitzwell/repo) answered 404 on 2026-11-24. This archive was rebuilt from the reviewed tree that shipped in build 679 (bytecode left out, services already disabled as remove_services does, entries in sorted order with fixed dates and no compression). The pinned sha256 is that archive; its copy is the release provider-sources-1 (mirror_base). upstream_sha256 is the original archive. The build 679 pin (from_ipa) was dropped on 2026-12-09 so that old build can be deleted.",
-      "version": "6.11.03",
+      "commit": "dcc953a0cbbefbab8fae6c48abcc3d641e4ab85f",
+      "url": "https://raw.githubusercontent.com/kodifitzwell/repo/dcc953a0cbbefbab8fae6c48abcc3d641e4ab85f/plugin.video.pov/plugin.video.pov-6.12.14.zip",
+      "sha256": "818ec32fd4859263ac98594c5fc755b526e9af68f80fb22e0fc758ab35fa0cf2",
+      "version": "6.12.14",
       "license": "GNU GENERAL PUBLIC LICENSE. Version 3, 29 June 2007",
       "install": "app",
       "remove_services": true,
-      "profile_copy": true,
-      "original_pin": {
-        "repository": "kodifitzwell/repo",
-        "commit": "2c8390c6e65213853a862a00044597946b946132",
-        "url": "https://raw.githubusercontent.com/kodifitzwell/repo/2c8390c6e65213853a862a00044597946b946132/plugin.video.pov/plugin.video.pov-6.11.03.zip",
-        "sha256": "9ac93ad045910774503cbfeeb45b63bbd9b23837c9e76749885076c9b11edfba"
-      },
-      "provenance": "Rebuilt from the tree that shipped in build 679 (see vendored_note); the bytes match sha256 but differ from original_pin; source and redistribution review pending."
+      "profile_copy": true
     },
     {
       "id": "script.module.magneto",
@@ -76,10 +78,10 @@
     {
       "id": "plugin.video.otaku",
       "repo": "Goldenfreddy0703/repository.otaku",
-      "commit": "fcef5fc9673ed75e61c071b136b26663242f230d",
-      "url": "https://raw.githubusercontent.com/Goldenfreddy0703/repository.otaku/fcef5fc9673ed75e61c071b136b26663242f230d/repo/zips/plugin.video.otaku/plugin.video.otaku-5.3.4.zip",
-      "sha256": "01c780c6cc41f448322a10e1bbe4aaa9a0fc23d6ba894487d35a4724ee226287",
-      "version": "5.3.4",
+      "commit": "042a5b60b495247fd6ea8de62fff7ff7e31e7f4b",
+      "url": "https://raw.githubusercontent.com/Goldenfreddy0703/repository.otaku/042a5b60b495247fd6ea8de62fff7ff7e31e7f4b/repo/zips/plugin.video.otaku/plugin.video.otaku-5.3.6.zip",
+      "sha256": "51ec33552e7cc3c77e365837f1e3074958a3c93f71134e0c4bab1253e6e66814",
+      "version": "5.3.6",
       "license": "GPL-3.0",
       "install": "app",
       "remove_services": true
@@ -99,10 +101,10 @@
     {
       "id": "plugin.video.prism",
       "repo": "Goldenfreddy0703/repository.prism",
-      "commit": "3751d9e440a24d4a13222fe84bffb779e61ec340",
-      "url": "https://raw.githubusercontent.com/Goldenfreddy0703/repository.prism/3751d9e440a24d4a13222fe84bffb779e61ec340/repo/zips/plugin.video.prism/plugin.video.prism-5.0.69.zip",
-      "sha256": "9bdcccc65576684fd498874a6e9967274d85e84473653b7069deb6ced932543b",
-      "version": "5.0.69",
+      "commit": "84f879beee80343cc78feaae392a9fbcf2a66312",
+      "url": "https://raw.githubusercontent.com/Goldenfreddy0703/repository.prism/84f879beee80343cc78feaae392a9fbcf2a66312/repo/zips/plugin.video.prism/plugin.video.prism-5.2.5.zip",
+      "sha256": "6a04c83f46c4ffd89ff11727cb6f2558f18e78f266d8e295cf667051923031bf",
+      "version": "5.2.5",
       "license": "GNU GENERAL PUBLIC LICENSE. Version 3, 29 June 2007",
       "install": "app",
       "remove_services": true
@@ -110,22 +112,22 @@
     {
       "id": "context.prism",
       "repo": "Goldenfreddy0703/repository.prism",
-      "commit": "3751d9e440a24d4a13222fe84bffb779e61ec340",
-      "url": "https://raw.githubusercontent.com/Goldenfreddy0703/repository.prism/3751d9e440a24d4a13222fe84bffb779e61ec340/repo/zips/context.prism/context.prism-4.0.2.zip",
-      "sha256": "3fe0bded92b814a62476a96871fd5a6eaabe3a0f018206c8317dc078d1594ad4",
-      "version": "4.0.2",
+      "commit": "84f879beee80343cc78feaae392a9fbcf2a66312",
+      "url": "https://raw.githubusercontent.com/Goldenfreddy0703/repository.prism/84f879beee80343cc78feaae392a9fbcf2a66312/repo/zips/context.prism/context.prism-4.0.7.zip",
+      "sha256": "f92c7f7d66f153b58d8a632afaf89dfc9e0a70cd2549ddcdb0d1ab1c0113524c",
+      "version": "4.0.7",
       "license": "GNU GENERAL PUBLIC LICENSE. Version 3, 29 June 2007",
       "install": "app",
-      "remove_services": false,
+      "remove_services": true,
       "hide_context_menus": true
     },
     {
-      "version": "5.1.212",
-      "url": "https://raw.githubusercontent.com/Gujal00/smrzips/535d4dcc42145e2bfeaa3e0c6d5ec3d91a449c94/zips/script.module.resolveurl/script.module.resolveurl-5.1.212.zip",
-      "sha256": "28fb6b2340eccfb1337ba4421b6429aa1c8f2978834853d1229b42b2a947bc59",
+      "version": "5.1.216",
+      "url": "https://raw.githubusercontent.com/Gujal00/smrzips/cbe5ac37f740b0e0f0ec1e50e1aed0e9244926c9/zips/script.module.resolveurl/script.module.resolveurl-5.1.216.zip",
+      "sha256": "27b56dbef19590506602dd207390b93fc2ff74ec6d69be21cc8bc9a654500ee6",
       "id": "script.module.resolveurl",
       "repo": "Gujal00/smrzips",
-      "commit": "535d4dcc42145e2bfeaa3e0c6d5ec3d91a449c94",
+      "commit": "cbe5ac37f740b0e0f0ec1e50e1aed0e9244926c9",
       "license": "GPL-3.0-or-later (retained source headers)",
       "install": "app",
       "remove_services": false
@@ -253,9 +255,9 @@
     {
       "id": "script.module.certifi",
       "repo": "xbmc/official-omega",
-      "url": "https://mirrors.kodi.tv/addons/omega/script.module.certifi/script.module.certifi-2023.5.7.zip",
-      "sha256": "c16d4cd2efe6e57dbb5e8d71a9beb3af213b1e3d717e8b0b24f0cbdc4c645070",
-      "version": "2023.5.7",
+      "url": "https://mirrors.kodi.tv/addons/omega/script.module.certifi/script.module.certifi-2026.11.20.zip",
+      "sha256": "2cf3b84b5d9ba31c8e98d29231b9a3ebae9e9f9f6261a78fb99251b60eb1409e",
+      "version": "2026.11.20",
       "license": "MPL-2.0",
       "install": "app",
       "remove_services": false
@@ -405,11 +407,11 @@
     {
       "name": "prism-a4k",
       "repo": "Goldenfreddy0703/a4kScrapers",
-      "commit": "3ef39b8a0a185a3c9f1127a2b44f99f830299e2a",
-      "url": "https://codeload.github.com/Goldenfreddy0703/a4kScrapers/zip/3ef39b8a0a185a3c9f1127a2b44f99f830299e2a",
-      "sha256": "fa2090e56f7820e4509086cea85c43da080de43ddec99c8766fcfd0938ca6663",
-      "root": "a4kScrapers-3ef39b8a0a185a3c9f1127a2b44f99f830299e2a/",
-      "version": "2.99.130",
+      "commit": "3b85cc768a975dab03a9d9e9d70bc830d6f7508b",
+      "url": "https://codeload.github.com/Goldenfreddy0703/a4kScrapers/zip/3b85cc768a975dab03a9d9e9d70bc830d6f7508b",
+      "sha256": "ef0d25b927dc67ed0bd5e6eb07534c28d90c19345b4be997b70a5978eaad77ae",
+      "root": "a4kScrapers-3b85cc768a975dab03a9d9e9d70bc830d6f7508b/",
+      "version": "2.99.199",
       "license": "GPL-3.0",
       "destination": "provider-fallback/prism-a4k"
     }

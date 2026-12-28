@@ -106,7 +106,7 @@ def toolbar():
 def xml():
     head = p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG)
     head += p.nav_button(lp.BACK, M - 10 + 18, 16, 'chevron-left.png', [('true', 'Close')])
-    head += u.text(p, M + 90, 32, 800, 76, 'Library', 'wd_page') + u.text(p, M + 90, 100, 800, 40, u.P('title'), 'wd_caption', p.GREY)
+    head += u.text(p, M + 118, 32, 800, 76, 'Library', 'wd_page') + u.text(p, M + 118, 100, 800, 40, u.P('title'), 'wd_caption', p.GREY)
     items = grid()
     items += u.group(p, 160, u.text(p, M, 30, FULL, 100, u.P('empty'), 'wd_body', p.GREY, 'center'), u.has('empty'))
     items += '<control type="group"><width>%d</width><height>160</height></control>' % W

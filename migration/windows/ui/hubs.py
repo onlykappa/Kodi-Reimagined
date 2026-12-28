@@ -172,7 +172,7 @@ def library_xml(portrait, home=None):
     for label, item in every.items():
         if label in HUB_ID:
             item.insert(1, ET.fromstring('<property name="hub">%s</property>' % HUB_ID[label]))
-    body = [ET.fromstring(_text(M, 56, 700, 64, X('Library'), 'wd_s_title', 'FFFFFFFF'))] + ([gear] if gear is not None else rings)
+    body = [ET.fromstring(_text(M, 25, 300, 70, X('Library'), 'wd_heading', 'FFFFFFFF'))] + ([gear] if gear is not None else rings)
     top = 150
     lists = []
     for index, (heading, ident, labels) in enumerate(SECTIONS):
@@ -540,10 +540,10 @@ def search_xml(portrait, home=None):
     _chips(holder)
     for node in holder.iter('control'):                      # the page title at the mockup's size
         if node.get('type') == 'label' and node.findtext('font') == 'p_large':
-            _set(node, 'font', 'wd_s_title')
-            _set(node, 'top', 56)
+            _set(node, 'font', 'wd_heading')      # every page title the same size, clear of the menu (board pages-03)
+            _set(node, 'top', 25)
             _set(node, 'left', 156)      # clear of the back arrow, which ends at 144 (the title sat under it in every language)
-            _set(node, 'height', 64)
+            _set(node, 'height', 70)
     holder.append(ET.fromstring(_text(M, 262, 700, 34, X('Browse by genre'), 'wd_s_label', 'FFFFFFFF', '<visible>String.IsEmpty(Window(Home).Property(Portrait.Search.Path))</visible>')))
     focus = root.find('defaultcontrol')
     if focus is not None:

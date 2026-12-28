@@ -217,7 +217,7 @@ def page():
         for i, (t, g, c, a_) in enumerate(links))
     body += link_rows + _gap(60)
     arrow = p.nav_button(9001, M - 10 + 18, 16, 'chevron-left.png', [('', 'Close')], '<ondown>9300</ondown>')
-    title = p.label(M + 90, 32, 900, 76, 'Accounts', 'wd_page', p.WHITE, 'left')
+    title = p.label(M + 118, 32, 900, 76, 'Accounts', 'wd_page', p.WHITE, 'left')
     lead = p.label(M + 24, 108, 1400, 34, P('summary'), 'wd_caption', p.GREY, 'left', '<aligny>center</aligny>')
     page_body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG) + _list(9300, body) + title + lead + arrow
     root = ET.fromstring('<window><defaultcontrol always="true" condition="!String.IsEmpty(Window.Property(stream.add))">%d</defaultcontrol><defaultcontrol always="true">9601</defaultcontrol><onload>RunScript(service.kodi.windows.bootstrap,subtitlekeystate)</onload><animation effect="fade" start="0" end="100" time="180">WindowOpen</animation><controls>%s</controls></window>' % (sp.ADD_SERVICE_ID, page_body))

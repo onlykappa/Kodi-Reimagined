@@ -68,8 +68,11 @@ def patch_listitem_tools(files,prefix):
  return 'TMDb Helper no longer touches a window that has just closed (no "Window id does not exist" in the log)'
 
 def patch_helper(files,id):
- changes=[];prefix=id+'/'
- xmlpath=prefix+'addon.xml';root=ET.fromstring(files[xmlpath]);root.set('version','6.18.1+ios.1')
+ """Our changes to TMDb Helper's own files. A file whose text no longer fits stops the build: 6.22 came with Windows line endings and four of these would have been left out without a word."""
+ changes=[];missed=[];prefix=id+'/'
+ for name in files:
+  if name.endswith(('.py','.xml','.po')):files[name]=files[name].replace(b'\r\n',b'\n')
+ xmlpath=prefix+'addon.xml';root=ET.fromstring(files[xmlpath]);root.set('version',root.get('version')+'+ios.1')
  root.find('requires').append(ET.Element('import',{'addon':'plugin.video.kodi.ios.watch','version':'1.0.0'}))
  # Owner (build-136): every row and page waited 2-3 s on the phone while a fresh Python interpreter imported TMDb
  # Helper for each list. Kodi keeps one interpreter alive between calls when the plugin allows it.
@@ -105,39 +108,28 @@ def patch_helper(files,id):
   if text.count(old)==1:
    files[router]=text.replace(old,"        if self.params.get('info') == 'ios_warm':\n            from ios_watch_dialog import warm_details\n            return warm_details(self.params)\n"+old).encode()
    changes.append('Details of titles on screen are fetched in the background (Play needs no network wait)')
+  else:missed.append('background details (router.py)')
   # Roadmap 3.5: every list TMDb Helper builds is counted for the one-minute performance line.
   text=files[router].decode()
-  old="        self.get_directory()\n"
+  old="        self.get_held_directory()\n"
   if text.count(old)==1:
    files[router]=text.replace(old,"        from ios_watch_dialog import count_run\n        count_run('tmdb')\n"+old).encode()
    changes.append('TMDb Helper list runs are counted for the one-minute performance line')
- # Roadmap 1E.5: the first Trakt use after launch waited 1.66 s on a network check of the saved token. A saved token
- # that has not expired is trusted at once and confirmed in a background thread (a rejection clears TraktIsAuth, so the
- # next use checks again as before).
- token=prefix+'resources/tmdbhelper/lib/api/trakt/token.py'
- if token in files:
-  text=files[token].decode()
-  hook='    @cached_property\n    def winprop_traktisauth(self):\n';call='winprop_traktisauth or self.authorization_check()'
-  assert text.count(hook)==1 and text.count(call)==1
-  method=('    def ios_deferred_check(self):\n        # KODI-IOS: trust an unexpired saved token now, confirm it in the background.\n'
-   '        if not (self.access_token and self.refresh_token and self.has_valid_token):\n            return self.authorization_check()\n'
-   '        stamp = self.expires_in_timestamp\n        self.update_traktisauth_property()\n\n        def confirm():\n'
-   '            if not self.authorization_check():\n                get_property(\'TraktIsAuth\', clear_property=True)\n\n'
-   '        import threading\n        threading.Thread(target=confirm, daemon=True).start()\n        return stamp\n\n')
-  files[token]=text.replace(hook,method+hook).replace(call,'winprop_traktisauth or self.ios_deferred_check()').encode()
-  changes.append('Trakt token check runs in the background when a saved token is still valid (no 1.7 s wait at launch)')
+  else:missed.append('list counter (router.py)')
  # Owner log 29e3b520 (iPhone 16, build 1072): every play sat 2.0 s between TMDb Helper's "Resolving..." and our plugin
  # starting. PlayerReUpdateListing.run waits a fixed 2 s "for kodi to update container properly" before it checks the
- # folder path; our own_play never rewrites the container, so the wait is dead time. Skipped, not failed, if a later
- # TMDb Helper changes the line.
+ # folder path; our own_play never rewrites the container, so the wait is dead time.
  reupdate=prefix+'resources/tmdbhelper/lib/player/action/reupdate.py'
  if reupdate in files:
   text=files[reupdate].decode();old='        self.xbmc_monitor.waitForAbort(2)  # Wait a moment for kodi to update container properly\n'
   if text.count(old)==1:
    files[reupdate]=text.replace(old,'        # KODI-IOS: the fixed 2 s wait removed; the folder path is compared at once.\n').encode()
    changes.append('No fixed 2 s wait before every play (TMDb Helper re-update listing)')
+  else:missed.append('2 s wait (reupdate.py)')
  change=patch_listitem_tools(files,prefix)
  if change:changes.append(change)
+ elif prefix+'resources/tmdbhelper/lib/monitor/listitemtools.py' in files:missed.append('closed window (listitemtools.py)')
+ assert not missed,'TMDb Helper changed, look at patch_helper: '+', '.join(missed)
  item=prefix+'resources/tmdbhelper/lib/items/listitem.py';text=files[item].decode();old='        return BuildURL(self.path, **self.params).url';assert text.count(old)==1
  files[item]=text.replace(old,'        from ios_watch_routes import wrap_item\n        return wrap_item(self, BuildURL(self.path, **self.params).url)').encode();changes.append('TV show routes open watch/episode options; original metadata/art/context entries remain')
  return files,changes
@@ -222,7 +214,7 @@ def build(output,foundation_report):
  for a in plan['addons']:
   id=a['id']
   if id.startswith(('xbmc.','kodi.')) or id in CORE_NATIVE or id in {'plugin.googledrive','script.module.clouddrive.common'} or (ROOT/'migration/import-overlays'/id).is_dir():continue
-  if id=='plugin.video.themoviedb.helper':base='6.18.1'
+  if id=='plugin.video.themoviedb.helper':base=a['source_version_candidate'].split('+')[0]
   else:base=a['source_version_candidate']
   if id in jurial:sources.append(jurial[id])
   else:sources.append({'id':id,'version':base,'url':'https://mirrors.kodi.tv/addons/omega/'+id+'/'+id+'-'+base+'.zip','kind':'zip','origin':'Official Kodi Omega archive and published mirror checksum'})

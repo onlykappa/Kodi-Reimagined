@@ -65,14 +65,14 @@ class Direct(unittest.TestCase):
   with self.assertRaises(c.Outcome):pb(p).start(dict(CAND,name='Other.Film.2024.1080p'),MOVIE,self.tr)
   self.assertEqual(p.calls,[]);self.assertEqual(self.tr.calls,0)
  def test_unroutable_candidate_is_unsupported(self):
-  with self.assertRaises(c.Outcome) as cm:pb(Player()).start({'provider':'jacktook','name':'Example.Film.2024.1080p'},MOVIE,self.tr)
+  with self.assertRaises(c.Outcome) as cm:pb(Player()).start({'provider':'pov','name':'Example.Film.2024.1080p'},MOVIE,self.tr)
   self.assertEqual(cm.exception.kind,c.UNSUPPORTED)
 
 def torrent_bytes(name=b'file.mkv'):
  info=b'd6:lengthi5e4:name%d:%s12:piece lengthi16384e6:pieces20:%se'%(len(name),name,b'x'*20)
  return b'd8:announce3:udp4:info'+info+b'e',hashlib.sha1(info).hexdigest()
 HASH='a'*40
-MAG={'provider':'jacktook','name':'Example.Film.2024.1080p.WEB','torrent_hash':HASH,'magnet':'magnet:?xt=urn:btih:'+HASH,'size':1,'seeders':5}
+MAG={'provider':'pov','name':'Example.Film.2024.1080p.WEB','torrent_hash':HASH,'magnet':'magnet:?xt=urn:btih:'+HASH,'size':1,'seeders':5}
 class Torrent(unittest.TestCase):
  def route(self,answer=True):
   calls=[];return calls,(lambda m,r:(calls.append((m,r.get('purpose'))),answer)[1])

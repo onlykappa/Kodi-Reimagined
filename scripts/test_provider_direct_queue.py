@@ -62,7 +62,8 @@ class Direct(unittest.TestCase):
   first=self.queue(open_url=opening);second=self.queue()
   self.assertEqual(first['hash'],second['hash']);self.assertEqual(len(dd.load(self.profile)['jobs']),1)
   req,timeout=calls[0];self.assertEqual(req.get_header('Authorization'),'Bearer synthetic');self.assertEqual(req.get_header('Range'),'bytes=0-0')
-  self.assertLessEqual(timeout,10);self.assertEqual(os.stat(dd.location(self.profile)).st_mode&0o777,0o600)
+  from private_file_test_support import assert_private
+  self.assertLessEqual(timeout,10);assert_private(self,dd.location(self.profile))
  def test_episode_identity_deduplicates_across_provider_versions(self):
   self.request.update(media_type='episode',show_title='Show',season=1,episode=2)
   self.candidate.update(name='Show.S01E02.1080p.mkv');first=self.queue()

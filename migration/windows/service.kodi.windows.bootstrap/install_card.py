@@ -1,6 +1,7 @@
 """Shows one install help card (IOSInstallCard.xml) and says which button was pressed. The words come from install_cards.py. Python 3.8."""
 NAME = 'IOSInstallCard.xml'
 LEFT, RIGHT, ONE = 9201, 9202, 9203
+TOP, LOW, LINK, STACKED = 9204, 9205, 9206, 9318      # two buttons under each other and a blue line (the VPN reminder, board addon-windows-08 screen 1)
 BACK_ACTIONS = (9, 10, 92)
 CARD, TILE, STEP, TITLE, BODY, BAR, HEADER, BUTTONS, FOOT, ROW = 9300, 9310, 9311, 9312, 9313, 9314, 9315, 9316, 9317, 9320
 CARD_W, PAD = 1144, 52
@@ -9,7 +10,8 @@ X, IN = (1920 - CARD_W) // 2, CARD_W - 2 * PAD
 AMBER = ('FFFF9F0A', '33FF9F0A')
 PLAIN = ('FFC7C7CC', 'FF2C2C2E')
 TILES = {'ok': ('check', 'FF30D158', '2E30D158'), 'wifi': ('wifi',) + AMBER, 'drive': ('drive',) + AMBER, 'boxoff': ('boxoff',) + PLAIN,
-         'screen': ('screen',) + PLAIN, 'filex': ('filex',) + AMBER, 'lock': ('lock',) + AMBER, 'stop': ('stop',) + PLAIN, 'warn': ('warn',) + AMBER}
+         'screen': ('screen',) + PLAIN, 'filex': ('filex',) + AMBER, 'lock': ('lock',) + AMBER, 'stop': ('stop',) + PLAIN, 'warn': ('warn',) + AMBER,
+         'vpnoff': ('shieldx',) + AMBER, 'vpnok': ('shieldok', 'FF30D158', '2E30D158')}
 
 
 def lines(text, width):
@@ -27,6 +29,8 @@ def part_icon(row):
     name, _line, tag, mark = row
     if mark or not name:
         return ''
+    if tag == 'VPN':
+        return 'vpn'
     if tag == 'Installed':
         return 'check'
     return 'box' if 'repository' in name.lower() else 'plug'
@@ -64,7 +68,10 @@ def layout(spec):
             y += 12
         place(ROW + i, 108)
         y += 12
-    place(BUTTONS, 104, 16)
+    if spec.get('stack'):
+        place(STACKED, 104 + 20 + 104 + 24 + 72, 16)
+    elif spec['buttons']:
+        place(BUTTONS, 104, 16)
     if spec['foot']:
         place(FOOT, 36 * lines(spec['foot'], 86), 24)
     return y + 44, top
@@ -74,7 +81,12 @@ def properties(spec):
     """The window properties of a card: every one the page reads, empty ones too, so a second card leaves nothing of the first."""
     out = {'title': spec['title'], 'body': spec['body'], 'foot': spec['foot'], 'step': spec.get('step', ''), 'pct': str(spec.get('pct', '')),
            'working': 'yes' if spec.get('step') else '', 'tile': spec.get('tile', 'addon'), 'letter': spec.get('letter', ''), 'picture': spec.get('picture', ''),
-           'have': 'yes' if any(r[2] == 'Installed' and not r[3] for r in spec['rows']) else '', 'b1': spec['buttons'][0], 'b2': spec['buttons'][1] if len(spec['buttons']) > 1 else ''}
+           'have': 'yes' if any(r[2] == 'Installed' and not r[3] for r in spec['rows']) else ''}
+    buttons = list(spec['buttons'])
+    if spec.get('stack'):
+        out.update({'b1': '', 'b2': '', 's1': buttons[0], 's2': buttons[1], 'link': spec.get('link', '')})
+    else:
+        out.update({'b1': buttons[0] if buttons else '', 'b2': buttons[1] if len(buttons) > 1 else '', 's1': '', 's2': '', 'link': ''})
     for i in range(4):
         row = spec['rows'][i] if i < len(spec['rows']) else ('', '', '', '')
         for key, value in zip(('name', 'line', 'tag', 'mark'), row):
@@ -84,14 +96,19 @@ def properties(spec):
 
 
 def focus_of(spec):
+    """The button chosen first, or None on a card with nothing to press."""
+    if spec.get('stack'):
+        return TOP
+    if not spec['buttons']:
+        return None
     if len(spec['buttons']) == 1:
         return ONE
     return RIGHT if spec.get('focus') == 1 else LEFT
 
 
 def pressed_of(control):
-    """The button's place in the card: 0 for the first, 1 for the second."""
-    return 1 if control == RIGHT else 0
+    """The button's place in the card: 0 for the first, 1 for the second, 2 for the blue line under them."""
+    return 2 if control == LINK else 1 if control in (RIGHT, LOW) else 0
 
 
 def close_on_quit(xbmc, dialog, done):
@@ -125,6 +142,8 @@ def window(xbmc, xbmcgui, addon_path):
             card.setHeight(height)
             for ident, top in tops.items():
                 self.getControl(ident).setPosition(X + PAD + (8 if ident in (BAR, HEADER) else 0), start + top)
+            if focus_of(spec) is None:
+                return
             for _ in range(10):                 # a button appears a frame or more after its property is set (the first card after a start is slowest)
                 xbmc.sleep(100)
                 self.setFocusId(focus_of(spec))
@@ -135,7 +154,7 @@ def window(xbmc, xbmcgui, addon_path):
                     pass
 
         def onClick(self, control):
-            if control in (LEFT, RIGHT, ONE):
+            if control in (LEFT, RIGHT, ONE, TOP, LOW, LINK):
                 self.chosen = pressed_of(control)
                 self.close()
 

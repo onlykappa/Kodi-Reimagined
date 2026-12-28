@@ -19,6 +19,7 @@ import independent_search
 import provider_fallback
 import source_contract
 import torrent_gate
+import source_provenance
 
 MAX_ROWS = 40
 EARLY_CANDIDATES = 5      # once this many verified candidates are in, ...
@@ -152,7 +153,7 @@ class Knaben:
                 raise ValueError('layout changed')
             found = _hash(item.get('hash'))
             if found and item.get('title'):
-                rows.append({'name': str(item['title']), 'torrent_hash': found, 'seeders': int(_num(item.get('seeders'))), 'size': _num(item.get('bytes'))})
+                rows.append({'name': str(item['title']), 'torrent_hash': found, 'seeders': int(_num(item.get('seeders'))), 'size': _num(item.get('bytes')), 'origin_sites': source_provenance.reported(item)})
         return rows
 
 
@@ -276,8 +277,15 @@ class Nyaa:
     def applies(self, request):
         return request.get('media_type') == 'episode'
 
+    extra_optional = True      # the second query may fail without losing what the first one found
+
     def plan(self, request):
-        return ['%s/?page=rss&q=%s' % (self.host, urllib.parse.quote_plus(_words(request)))]
+        words = [_words(request)]
+        exp = provider_fallback.expected(request)
+        if exp.get('numbering'):   # releases number this episode differently (anime_match.py): ask by their numbering too
+            import anime_match
+            words += [w for w in [anime_match.search_words(exp)] if w]
+        return ['%s/?page=rss&q=%s' % (self.host, urllib.parse.quote_plus(w)) for w in words]
 
     def parse(self, text, request):
         if not isinstance(text, str) or '<rss' not in text[:500]:
@@ -326,7 +334,7 @@ class Torrentio:
             tail = ' '.join(lines[1:])
             seeds = re.search(r'\U0001F464\s*([\d,]+)', tail)
             size = re.search(r'\U0001F4BE\s*([\d.,]+\s*[KMGT]B)', tail)
-            rows.append({'name': name, 'torrent_hash': found, 'seeders': _count(seeds), 'size': _size(size.group(1)) if size else 0.0})
+            rows.append({'name': name, 'torrent_hash': found, 'seeders': _count(seeds), 'size': _size(size.group(1)) if size else 0.0, 'origin_sites': source_provenance.reported(item)})
         return rows[:MAX_ROWS]
 
 
@@ -380,7 +388,7 @@ class _Stremio(Torrentio):
                 continue
             seeds = re.search(r'(?:\U0001F464|\U0001F465)\s*([\d,]+)', body) or re.search(r'([\d,]+)\s*seeders', body)
             size = re.search(r'\U0001F4BE\s*([\d.,]+\s*[KMGT]i?B)', body)
-            rows.append({'name': name, 'torrent_hash': found, 'seeders': _count(seeds) or self.assumed_seeders, 'size': _size(size.group(1)) if size else _num(hint.get('videoSize'))})
+            rows.append({'name': name, 'torrent_hash': found, 'seeders': _count(seeds) or self.assumed_seeders, 'size': _size(size.group(1)) if size else _num(hint.get('videoSize')), 'origin_sites': source_provenance.reported(item)})
         return rows[:MAX_ROWS]
 
 
@@ -596,6 +604,11 @@ class Leet:
 
 SIMPLE = (Apibay(), Yts(), Eztv(), Knaben(), Bitsearch(), TorrentDownload(), Lime(), Kick(), Nyaa(), Torrentio(), TorrentsCsv(), TorrentsDb(), Meteor(), Zilean(), Rutor(), Comet(), Torz(), BitMagnet(), Torlock(), TorrentGalaxy(), Torrentz2())
 SITES = tuple(a.name for a in SIMPLE) + (Leet.name,)
+
+
+def source_hosts():
+    """{host name: source} for the sites our search asks. Names only: whoever reads this asks nothing with it (provider_network)."""
+    return {urllib.parse.urlsplit(origin).hostname: a.name for a in SIMPLE for origin in (getattr(a, 'mirrors', None) or (a.host,))}
 # family -> (media, transport, needs, notes): the coverage matrix kept in docs/SOURCE-COVERAGE.md
 COVERAGE = {
     'apibay': ('movie+episode', 'public JSON API', 'none', 'remote index'),
@@ -665,9 +678,14 @@ def _ask_one(adapter, request, fetch, deadline, clock):
                 _trail(adapter, host, error, text)
         raise failure
     rows = []
-    for url in adapter.plan(request)[:2]:
-        text = fetch(url, max(.5, min(independent_search.FETCH_SECONDS, deadline - clock())))
-        rows.extend(adapter.parse(text, request))
+    for number, url in enumerate(adapter.plan(request)[:2]):
+        try:
+            text = fetch(url, max(.5, min(independent_search.FETCH_SECONDS, deadline - clock())))
+            rows.extend(adapter.parse(text, request))
+        except Exception:
+            if number and getattr(adapter, 'extra_optional', False):
+                break
+            raise
     return rows
 
 
@@ -770,6 +788,14 @@ def _search_all(request, gate, fetch, cancel, timeout, clock, disabled, health, 
             best[key] = item
     merged = sorted(best.values(), key=lambda i: -(i.get('seeders') or 0))
     if merged:
+        try:
+            import provider_recovery
+            failed = [key for key, result in report.items() if result in source_contract.OUTCOMES and result not in (source_contract.OK, source_contract.EMPTY, source_contract.CANCELED)]
+            winner = merged[0].get('site') or '1337x'
+            if failed:
+                provider_recovery.default().event(winner, 'alternative', previous=failed[0])
+        except Exception:
+            pass
         return source_contract.OK, merged, report
     outcomes = set(report.values())
     if source_contract.EMPTY in outcomes or not outcomes:

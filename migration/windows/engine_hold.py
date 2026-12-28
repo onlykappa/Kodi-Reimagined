@@ -18,6 +18,7 @@ TICK = 0.5
 SETTLE = 0.7                         # seconds without another change before a changed setting is loaded
 SLOW = 60                            # an engine that does not answer this long after its start is called broken, not "getting ready"
 PLAYING = ('127.0.0.1:18220', 'localhost:18220')
+SEARCH = ('providers_source', '2')      # "Search torrents with: Provider add-ons". Elementum's own search (0.1.122: the default) knows nothing of our title check and search card
 REPO_LIST = 'String.StartsWith(Container.FolderPath,addons://repos/)'      # Kodi's list of repositories asks each of them
 
 _stopping = threading.Event()
@@ -103,6 +104,8 @@ def lock_settings():
     import xbmcaddon
     addon = xbmcaddon.Addon('plugin.video.elementum')
     engine_net.lock(addon.getSetting, addon.setSetting)
+    if addon.getSetting(SEARCH[0]) != SEARCH[1]:
+        addon.setSetting(*SEARCH)
     if not engine_net.locked(addon.getSetting):
         return False
     engine_reload.note()      # the engine that starts now reads these itself

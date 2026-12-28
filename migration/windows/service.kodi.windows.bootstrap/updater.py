@@ -16,6 +16,7 @@ API = 'https://api.github.com/repos/' + REPO + '/releases?per_page=30'
 ASSET = 'Kodi-Reimagined-Setup-x64.exe'
 CHECK_EVERY = 12 * 3600
 DETACHED = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: the installer outlives Kodi
+RESTART_SHOWN = 3                    # seconds "Restarting to update" is up before the installer starts, so it is read
 
 
 def build_number(tag):
@@ -147,11 +148,31 @@ def release_notes(body):
     return '\n'.join(out)
 
 
+def short_name(name):
+    """'Kodi Reimagined for Windows: Version 1.3' as the board has it: 'Version 1.3' (Sir, 2026-12-27: the title on the download card was cut off)."""
+    found = re.search(r'\bVersion \d.*', str(name or ''))
+    return found.group(0).strip() if found else str(name or '')
+
+
+def stay_on(page, ident, sleep, tries=20):
+    """Moves the choice to a button that has only just been asked to show itself. Kodi refuses one that is not drawn yet, and the choice then stayed on the button that went away:
+    an empty blue pill over the download bar, and Cancel could not be pressed with a remote (2026-12-27). True once it is there."""
+    for _ in range(tries):
+        try:
+            page.setFocusId(ident)
+            if page.getFocusId() == ident:
+                return True
+        except Exception:
+            pass
+        sleep(50)
+    return False
+
+
 def version_name(releases, build):
     """The name of this install's own release (windows-<build>), e.g. 'Version 1.1 "Providers"', else 'Build N'."""
     for release in releases if isinstance(releases, list) else []:
         if build and build_number(release.get('tag_name')) == build and release.get('name'):
-            return str(release['name'])
+            return short_name(release['name'])
     return t('Build %d') % build if build else t('This version')
 
 
@@ -176,10 +197,7 @@ def show_page(xbmc, xbmcgui, root, work, current):
             self.state = state
             self.setProperty('up.state', state)
             if focus:
-                try:
-                    self.setFocusId(focus)
-                except Exception:
-                    pass
+                stay_on(self, focus, xbmc.sleep)
 
         def onInit(self):
             self.check()
@@ -200,13 +218,13 @@ def show_page(xbmc, xbmcgui, root, work, current):
             if self.update is None:
                 return self.show('current', t('You are up to date'), t('%s \u00b7 checked just now') % mine, CHECK_AGAIN)
             body = next((r.get('body') for r in self.found if build_number(r.get('tag_name')) == self.update['number']), '')
-            self.show('ready', '', '', UPDATE_NOW, name=self.update['name'], size=megabytes(self.update['size']),
+            self.show('ready', '', '', UPDATE_NOW, name=short_name(self.update['name']), size=megabytes(self.update['size']),
                       keep=t('Your accounts, library and settings stay.'), heading=t('New since %s') % mine if mine.startswith('Version') else t('What is new'),
                       notes=release_notes(body) or t('The release has no notes.'))
 
         def fetch(self):
             self.stop = False
-            name = self.update['name']
+            name = short_name(self.update['name'])
             self.show('downloading', t('Downloading %s') % name, t('Kodi closes, updates and opens again by itself'), CANCEL, done='')
             try:
                 self.getControl(BAR).setPercent(0)
@@ -236,8 +254,29 @@ def show_page(xbmc, xbmcgui, root, work, current):
                 exe.unlink()
                 xbmc.log('Kodi Windows update: the file failed its checksum, not run', xbmc.LOGWARNING)
                 return self.show('failed', t('Update did not finish'), t('Nothing was changed.'), TRY_AGAIN)
+            if self.stop or monitor.abortRequested():     # Cancel or Back while the file was being checked: it was still on the screen
+                return self.show('ready', '', '', UPDATE_NOW)
+            self.restart(exe)
+
+        def restart(self, exe):
+            """The download is whole and checked (Sir, 2026-12-27): the card says so by itself, with no Cancel and no way out, then the installer runs and Kodi
+            closes. The card stays up until then."""
+            try:
+                self.getControl(BAR).setPercent(100)
+            except Exception:
+                pass
+            self.show('restarting', t('Restarting to update'), t('Kodi closes and opens again in a minute or two'), done='')
+            if monitor.waitForAbort(RESTART_SHOWN):
+                return self.close()                       # Kodi is closing for another reason: the installer would only open it again
+            try:
+                subprocess.Popen(command(exe), close_fds=True, creationflags=DETACHED)
+            except OSError as error:
+                xbmc.log('Kodi Windows update: the installer did not start: ' + type(error).__name__, xbmc.LOGWARNING)
+                return self.show('failed', t('Update did not finish'), t('Nothing was changed.'), TRY_AGAIN)
             self.launch = exe
-            self.close()
+            xbmc.executebuiltin('Quit')
+            monitor.waitForAbort(30)
+            self.close()                                  # only reached with the card still up if Kodi did not close
 
         def onClick(self, ident):
             if ident == CHECK_AGAIN or (ident == TRY_AGAIN and self.state == 'nocheck'):
@@ -249,14 +288,14 @@ def show_page(xbmc, xbmcgui, root, work, current):
             elif ident in (CLOSE, LATER, 9001):
                 if self.state == 'downloading':
                     self.stop = True
-                else:
+                elif self.state != 'restarting':
                     self.close()
 
         def onAction(self, action):
             if action.getId() in BACK_KEYS:
                 if self.state == 'downloading':
                     self.stop = True                     # Back stops the download too and changes nothing
-                else:
+                elif self.state != 'restarting':
                     self.close()
 
     import xbmcaddon
@@ -264,10 +303,6 @@ def show_page(xbmc, xbmcgui, root, work, current):
     page.doModal()
     exe, page.stop = page.launch, True
     del page
-    if exe is None:
-        return None
-    subprocess.Popen(command(exe), close_fds=True, creationflags=DETACHED)
-    xbmc.executebuiltin('Quit')
     return exe
 
 

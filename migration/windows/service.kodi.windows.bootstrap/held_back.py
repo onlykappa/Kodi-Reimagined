@@ -5,6 +5,8 @@ trailer starting, settings, an install) is cancelled at once, as before. A remot
 """
 import time
 
+import give_way
+
 PROPERTY = 'kr.backheld'
 LIMIT = 8.0             # a list that never comes must not trap anybody
 SETTLE = 1.5            # after leaving, the cover stays until the window shows something else, at most this long
@@ -108,6 +110,8 @@ def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
             if clock() < quiet and close_failed_box(xbmc):
                 quiet = 0.0
             pressed = bool(home.getProperty(PROPERTY))
+            if not pressed and give_way.scrolling():        # five questions less, ten times a second, while a page scrolls; a held Back is still seen at once
+                continue
             busy = bool(xbmc.getCondVisibility(BUSY))
             path = xbmc.getInfoLabel('Container.FolderPath') or ''
             media, loads = False, False

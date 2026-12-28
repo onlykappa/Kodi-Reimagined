@@ -41,6 +41,21 @@ def save_level(profile, level):
         json.dump({'level': level}, f)
 
 
+def titled(rows, title, icon='', sub='', pc=None):
+    """On the PC the page's large title is the list's own first row, so it scrolls away with the rows (Sir, 2026-12-26: one smooth page; ui/onepage.py draws it).
+    It takes the place of an empty first heading. The phone keeps its title above the list: the same rows come back."""
+    if not (os.name == 'nt' if pc is None else pc):
+        return rows
+    rest = rows[1:] if rows and rows[0].get('type') == 'title' and not rows[0].get('label') else rows
+    return [{'type': 'title', 'label': '', 'hero': {'title': title, 'heroicon': icon, 'herosub': sub}}] + rest
+
+
+def set_title(item, hero):
+    item.setProperty('hero', '1')
+    for key, value in hero.items():
+        item.setProperty(key, value)
+
+
 def build_items(xbmcgui, rows):
     """List items for the category window: kind header | switch | button (| spacer: room for the Cancel / Done bar), pos only | first | mid | last (the rounded group), label, value, on."""
     items = []
@@ -49,6 +64,8 @@ def build_items(xbmcgui, rows):
         if r['type'] == 'title':
             item.setProperty('kind', 'header')
             item.setProperty('label', r['label'].upper())
+            if r.get('hero'):
+                set_title(item, r['hero'])
         elif r['kind'] == 'link':           # a row of ours that opens something (Test subtitles): the name in blue, one grey line, a chevron
             item.setProperty('pos', 'only')
             item.setProperty('kind', 'link')
@@ -199,6 +216,7 @@ def run(section, category, setting=''):
             if hidden > 0 or self.level != 'standard':      # the Settings level (mockup board F): a row at the end of the page that opens the picker
                 self.rows.append({'type': 'title', 'label': ''})
                 self.rows.append({'type': 'row', 'id': '__level', 'label': t('Settings level'), 'kind': 'level', 'value': t(cat.LEVEL_NAMES.get(self.level, 'Standard')), 'on': False, 'enabled': True, 'help': '', 'setting': {}})
+            self.rows = titled(self.rows, title)
             items = build_items(xbmcgui, self.rows)
             lst = self.getControl(LIST)
             lst.reset()

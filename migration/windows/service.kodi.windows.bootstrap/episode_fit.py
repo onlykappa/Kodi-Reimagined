@@ -2,7 +2,7 @@
 
 ROW_HEIGHT = 232
 ROWS_AT = 9562   # the rows under the episodes (ui/show.py ROWS_GROUP): a layer over the list, placed just under its last episode
-LIST_TOP = 750   # ui/show.py LIST_TOP
+LIST_TOP = 762   # ui/show.py LIST_TOP
 WRAP = 9560      # the group round list 60 (ui/show.py): the page's grouplist spaces its children by this group's height, so it is sized with the list
 FITTED = 'KodiWinFitted'   # the folder path of the list last sized (window videos): the page bar waits for it (ui/show.py PAGE_BAR_SETTLED), so it never changes length in sight
 

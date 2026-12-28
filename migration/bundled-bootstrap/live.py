@@ -25,6 +25,8 @@ LONG = (101, 117)   # right click, context menu: a long press on the phone (iOS 
 ERROR = {'tab': 'foryou', 'state': 'error', 'sub': 'Not updated', 'err.title': 'Can’t load your playlist', 'err.text': 'The playlist link did not answer. Check the link, then try again.'}
 NONE = {'state': 'none', 'sub': '', 'none.title': 'No playlist yet', 'none.text': 'Add a playlist in Settings › Accounts to watch live channels.'}
 SEARCH = 9004                  # Windows only: the search icon beside Edit opens the channel chooser on All channels (liveshell.py draws it)
+TAB0 = 9600                    # Windows only: the tabs are words of their own width (windows/ui/liveshell.py tab_words): + 40 the tight row, + 20 the chosen look, + the tab's place
+TAB_MAX, TAB_ROOM = 10, 1502
 QUICK = 9506                   # Windows only: Quick switch, the last three channels (windows/ui/liveshell.py draws the list; the phone page has no such control)
 LISTS = ({lp.CONT, lp.FAVS, QUICK, lp.LOCAL_ALL, lp.CAT_ALL} | set(range(lp.LOC0, lp.LOC0 + 3)) | set(range(lp.CAT0, lp.CAT0 + 7)))
 STILL_MAX = 24     # most pictures fetched for one tab
@@ -48,13 +50,14 @@ def items(cards, xbmcgui):
         item = xbmcgui.ListItem(c.get('label', ''), sub_line(c))
         logo = live_logos.local(c.get('logo', ''))   # a saved file when there is one (Kodi's own fetch of a remote picture times out on a busy link)
         item.setArt({'thumb': logo, 'icon': logo, 'fanart': c.get('frame', '')})
-        for key in ('tint', 'initials', 'bar', 'fav', 'times', 'url', 'key', 'plot', 'poster', 'meta', 'next', 'next_at', 'kind', 'cat', 'ver', 'num', 'when'):
+        for key in ('tint', 'initials', 'bar', 'fav', 'times', 'url', 'key', 'plot', 'poster', 'meta', 'next', 'next_at', 'kind', 'cat', 'ver'):
             item.setProperty(key, str(c.get(key, '')))
         item.setProperty('header', '1' if c.get('kind') == 'header' else '')
         item.setProperty('alts', '\n'.join(c.get('alts') or []))
         item.setProperty('sub', '\n'.join(x for x in (sub_line(c), ' · '.join(y for y in (c.get('times'), c.get('quality')) if y)) if x))   # no blank first line when there is no show
         item.setProperty('meta2', ' · '.join(x for x in (c.get('times'), c.get('quality')) if x))
         item.setProperty('nextat', c.get('next_at', ''))
+        item.setProperty('under', sub_line(c) or t(lv.CAT_NAME.get(c.get('cat'), '')))      # the grey line of a card on the Windows page: what is on, else the kind of channel
         name = c.get('label', '')
         item.setProperty('one', 'true' if notifications_skin.lines_in(name, 40, lp.CARD_W - 12, 4, True) <= 1 else '')   # measured (conservative), not a guess from the length            # a name that surely fits one line: what is on sits right under it
         item.setProperty('long', 'true' if notifications_skin.lines_in(name, 40, lp.CARD_W - 12, 4, True) > 2 else '')               # a very long name: smaller type, up to three lines, still whole
@@ -423,7 +426,8 @@ def run(args):
             if state == 'empty':
                 return self.show({'state': 'empty', 'sub': t('%s · %s of %s channels') % (data['name'], '0', thousands(data['total'])), 'empty.title': t('No channels selected'),
                                   'empty.text': t('Your playlist has %s channels. Pick the ones you want to see.') % thousands(data['total'])})
-            self.base_sub = t('%s · %s of %s channels') % (data['name'], thousands(data['shown']), thousands(data['total']))
+            self.base_sub = (t('%s of %s channels') % (thousands(data['shown']), thousands(data['total'])) if os.name == 'nt' else
+                             t('%s · %s of %s channels') % (data['name'], thousands(data['shown']), thousands(data['total'])))
             self.show({'state': 'ok', 'sub': self.base_sub})
             self.paint()
 
@@ -453,11 +457,33 @@ def run(args):
 
         def tab_keys(self, data):
             """Every tab, in order: For you, Local, then each category that has channels (News always)."""
-            out = [('foryou', t('For you')), ('local', t('Local')), ('cat:news', t(lv.CAT_NAME['news']))]
+            out = [('foryou', t('For You') if os.name == 'nt' else t('For you')), ('local', t('Local')), ('cat:news', t(lv.CAT_NAME['news']))]
             out += [('cat:' + key, t(SHORT.get(key, name))) for key, name, _n in data.get('more', [])]
             return out
 
+        def tab_buttons(self, data):
+            """Windows: the words of the tabs, which one is on, and the closer row when they would not all fit."""
+            keys = self.tab_keys(data)[:TAB_MAX]
+            now = 'cat:' + self.cat if self.tab == 'cat' else self.tab
+            self.tab_order = [key for key, _name in keys]
+            wide = sum(notifications_skin.text_width(name, 38, True) for _key, name in keys) + 74 * (len(keys) - 1)
+            props = {'tab.%d' % n: keys[n][1] if n < len(keys) else '' for n in range(TAB_MAX)}
+            props['tab.on'] = str(self.tab_order.index(now)) if now in self.tab_order else ''
+            props['tabs.tight'] = '1' if wide > TAB_ROOM else ''
+            self.show(props)
+
+        def tab_clicked(self, control):
+            place = (control - TAB0) % 20
+            order = getattr(self, 'tab_order', [])
+            if place >= len(order):
+                return
+            key = order[place]
+            self.go('cat', key[4:]) if key.startswith('cat:') else self.go(key)
+            self.setFocusId(TAB0 + (control - TAB0) // 40 * 40 + 20 + place)      # the word that was clicked is drawn by its chosen twin now
+
         def fill_tabs(self, data):
+            if os.name == 'nt':
+                return self.tab_buttons(data)
             try:
                 ctl = self.getControl(lp.TABLIST)
             except Exception:
@@ -498,12 +524,10 @@ def run(args):
             recent = (data.get('recent') or []) if os.name == 'nt' else []
             props['sec.quick'] = '1' if recent else ''
             self.fill(QUICK, recent)
-            favs = data['favs'][:7 if os.name == 'nt' else 4]
-            if os.name == 'nt':     # Windows: numbered tiles that say Live or the time; the section stays with a plain line when no channel is chosen yet
-                favs = [dict(c, num=str(n + 1), when=t('Live') if c.get('bar') != '' and c.get('bar') is not None else (c.get('next_at') or t('Live'))) for n, c in enumerate(favs)]
+            favs = data['favs'][:60 if os.name == 'nt' else 4]      # Windows: seven in view, the arrows show the rest
             props['sec.favs'] = '1' if (favs or os.name == 'nt') else ''
             props['favs.empty'] = '1' if (os.name == 'nt' and not favs) else ''
-            props['favs.title'] = t('Your channels')
+            props['favs.title'] = t('Your Channels') if os.name == 'nt' else t('Your channels')
             self.fill(lp.FAVS, favs)
             area = data['area']
             props['local.title'] = t('Local news')
@@ -738,6 +762,8 @@ def run(args):
                 xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,accounts_page)')
             elif control in (lp.AREA, lp.AREA2, 9125):
                 self.ask_area()
+            elif os.name == 'nt' and TAB0 <= control < TAB0 + 80:
+                self.tab_clicked(control)
             elif control == lp.TABLIST:
                 item = self.getControl(lp.TABLIST).getSelectedItem()
                 key = item.getProperty('key') if item else ''

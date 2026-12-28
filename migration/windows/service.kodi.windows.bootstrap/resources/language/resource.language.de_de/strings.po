@@ -18488,3 +18488,745 @@ msgstr "Stoppen und P2P ausschalten"
 msgctxt "#35895"
 msgid "Continue Ep %d"
 msgstr "Ep. %d fortsetzen"
+
+msgctxt "#35896"
+msgid "%s was updated"
+msgstr "%s wurde aktualisiert"
+
+msgctxt "#35897"
+msgid "%s %s did not work"
+msgstr "%s %s hat nicht funktioniert"
+
+msgctxt "#35898"
+msgid "The last working version is back: %s"
+msgstr "Die letzte funktionierende Version ist wieder da: %s"
+
+msgctxt "#35899"
+msgid "%dm left"
+msgstr "noch %d Min."
+
+msgctxt "#35900"
+msgid "%dh %dm left"
+msgstr "noch %d Std. %d Min."
+
+msgctxt "#35901"
+msgid "Your Channels"
+msgstr "Deine Sender"
+
+msgctxt "#35902"
+msgid "For You"
+msgstr "Für dich"
+
+msgctxt "#35903"
+msgid "%s of %s channels"
+msgstr "%s von %s Sendern"
+
+msgctxt "#35904"
+msgid "Read more"
+msgstr "Mehr lesen"
+
+msgctxt "#35905"
+msgid "Best known for"
+msgstr "Bekannt für"
+
+msgctxt "#35906"
+msgid "Worked on"
+msgstr "Mitgewirkt an"
+
+msgctxt "#35907"
+msgid "Actor"
+msgstr "Schauspiel"
+
+#. ctx one series
+msgctxt "#35908"
+msgid "Show"
+msgstr "Serie"
+
+#. ctx one film
+msgctxt "#35909"
+msgid "Film"
+msgstr "Film"
+
+msgctxt "#35910"
+msgid "No life story available yet."
+msgstr "Noch keine Lebensgeschichte vorhanden."
+
+msgctxt "#35911"
+msgid "Can't load this right now"
+msgstr "Das lässt sich gerade nicht laden"
+
+msgctxt "#35912"
+msgid "Text from TMDb"
+msgstr "Text von TMDb"
+
+msgctxt "#35913"
+msgid "{month} {day}, {year}"
+msgstr "{day}. {month} {year}"
+
+msgctxt "#35914"
+msgid "Born %s (age %d)"
+msgstr "Geboren am %s (%d Jahre)"
+
+msgctxt "#35915"
+msgid "%s to %s"
+msgstr "%s bis %s"
+
+msgctxt "#35916"
+msgid "Trailer"
+msgstr "Trailer"
+
+msgctxt "#35917"
+msgid "Replay"
+msgstr "Noch einmal"
+
+msgctxt "#35918"
+msgid "Play next: %s"
+msgstr "Als Nächstes: %s"
+
+msgctxt "#35919"
+msgid "More trailers for this title"
+msgstr "Weitere Trailer zu diesem Titel"
+
+msgctxt "#35920"
+msgid "Loading the trailer. The title's own picture shows while it loads."
+msgstr "Der Trailer wird geladen. Bis dahin ist sein eigenes Bild zu sehen."
+
+msgctxt "#35921"
+msgid "Press OK on the picture to pause. Left and Right skip 10 seconds."
+msgstr "OK auf dem Bild hält an. Links und Rechts springen 10 Sekunden."
+
+msgctxt "#35922"
+msgid "The trailer has finished."
+msgstr "Der Trailer ist zu Ende."
+
+msgctxt "#35923"
+msgid "This trailer could not be played."
+msgstr "Dieser Trailer konnte nicht abgespielt werden."
+
+msgctxt "#35924"
+msgid "Restarting to update"
+msgstr "Neustart für das Update"
+
+msgctxt "#35925"
+msgid "Kodi closes and opens again in a minute or two"
+msgstr "Kodi schließt sich und startet in ein bis zwei Minuten wieder"
+
+msgctxt "#35926"
+msgid "Use a VPN with %s?"
+msgstr "VPN mit %s verwenden?"
+
+msgctxt "#35927"
+msgid "%s gets its videos from other people's computers (torrents). They can see your home address, and no VPN seems to be on."
+msgstr "%s holt seine Videos von den Computern anderer Leute (Torrents). Sie können deine Adresse zu Hause sehen, und es scheint kein VPN an zu sein."
+
+msgctxt "#35928"
+msgid "Turn on my VPN first"
+msgstr "Zuerst mein VPN einschalten"
+
+msgctxt "#35929"
+msgid "Stream directly anyway"
+msgstr "Trotzdem direkt streamen"
+
+msgctxt "#35930"
+msgid "Don't ask again for %s"
+msgstr "Für %s nicht mehr fragen"
+
+msgctxt "#35931"
+msgid "Turn on your VPN app, then come back"
+msgstr "Schalte deine VPN-App ein und komm zurück"
+
+msgctxt "#35932"
+msgid "Kodi cannot turn your VPN on for you. When it is on, press Check again."
+msgstr "Kodi kann dein VPN nicht für dich einschalten. Wenn es an ist, drücke Erneut prüfen."
+
+msgctxt "#35933"
+msgid "Not seen yet"
+msgstr "Noch nicht erkannt"
+
+msgctxt "#35934"
+msgid "Still not seen. Turn it on, then press Check again."
+msgstr "Immer noch nicht erkannt. Schalte es ein und drücke Erneut prüfen."
+
+msgctxt "#35935"
+msgid "A VPN seems to be on"
+msgstr "Ein VPN scheint an zu sein"
+
+msgctxt "#35936"
+msgid "Carrying on..."
+msgstr "Es geht weiter..."
+
+msgctxt "#35937"
+msgid "Opening your video..."
+msgstr "Dein Video wird geöffnet..."
+
+msgctxt "#35938"
+msgid "VPN reminder"
+msgstr "VPN-Erinnerung"
+
+msgctxt "#35939"
+msgid "Ask before %s plays without a VPN."
+msgstr "Fragen, bevor %s ohne VPN abspielt."
+
+msgctxt "#35940"
+msgid "%s plays without asking."
+msgstr "%s spielt ohne Nachfrage ab."
+
+msgctxt "#35941"
+msgid "%s plays videos over the internet. Your internet provider can see which sites it uses, and no VPN seems to be on."
+msgstr "%s spielt Videos über das Internet ab. Dein Internetanbieter kann sehen, welche Seiten benutzt werden, und es scheint kein VPN an zu sein."
+
+msgctxt "#35942"
+msgid "%d for the test title"
+msgstr "%d für den Testtitel"
+
+msgctxt "#35943"
+msgid "%d for the test title, the most one check reads"
+msgstr "%d für den Testtitel, mehr liest eine Prüfung nicht"
+
+msgctxt "#35944"
+msgid "1 needs a look first:"
+msgstr "1 braucht zuerst einen Blick:"
+
+msgctxt "#35945"
+msgid "%d need a look first:"
+msgstr "%d brauchen zuerst einen Blick:"
+
+msgctxt "#35946"
+msgid "%d search services look through many more sites. Kodi cannot count those, so they are not in the sources number."
+msgstr "%d Suchdienste durchsuchen viele weitere Seiten. Kodi kann sie nicht zählen, deshalb sind sie nicht in der Zahl der Quellen."
+
+msgctxt "#35947"
+msgid "%s answered in a way Kodi could not read. The site may have changed. Try Check again later, or turn it off."
+msgstr "%s hat so geantwortet, dass Kodi es nicht lesen konnte. Die Seite hat sich vielleicht geändert. Später erneut prüfen oder ausschalten."
+
+msgctxt "#35948"
+msgid "%s asked this PC to wait. It can be checked again at %s."
+msgstr "%s hat diesen PC gebeten zu warten. Erneut prüfbar um %s."
+
+msgctxt "#35949"
+msgid "%s asks for a sign-in, and Kodi has none for it. Turn it off."
+msgstr "%s verlangt eine Anmeldung, und Kodi hat keine dafür. Schalten Sie es aus."
+
+msgctxt "#35950"
+msgid "%s could not be reached. It may be down, or the internet connection is weak. Try Check again, try Repair, or turn it off."
+msgstr "%s war nicht erreichbar. Vielleicht ist es ausgefallen, oder die Verbindung ist schwach. Erneut prüfen, Reparieren versuchen oder ausschalten."
+
+msgctxt "#35951"
+msgid "%s did not answer in time. It may be busy or down. Try Check again, try Repair, or turn it off."
+msgstr "%s hat nicht rechtzeitig geantwortet. Vielleicht ist es ausgelastet oder ausgefallen. Erneut prüfen, Reparieren versuchen oder ausschalten."
+
+msgctxt "#35952"
+msgid "%s looks through many sites for us in one go. Kodi does not know how many, or which. So there is no list and no number here. The last check shows what it gave back."
+msgstr "%s durchsucht für uns viele Seiten auf einmal. Kodi weiß nicht, wie viele oder welche. Deshalb gibt es hier keine Liste und keine Zahl. Die letzte Prüfung zeigt, was es geliefert hat."
+
+msgctxt "#35953"
+msgid "%s refused this PC. This often happens when a VPN is on, or when a site limits how often it can be asked. Try Check again, try Repair, or turn it off."
+msgstr "%s hat diesen PC abgelehnt. Das passiert oft, wenn ein VPN an ist oder eine Seite die Anfragen begrenzt. Erneut prüfen, Reparieren versuchen oder ausschalten."
+
+msgctxt "#35954"
+msgid "1 result"
+msgstr "1 Treffer"
+
+msgctxt "#35955"
+msgid "1 source"
+msgstr "1 Quelle"
+
+msgctxt "#35956"
+msgid "A check asks it for one well-known title, like a browser would, and stops. Nothing runs on its own."
+msgstr "Eine Prüfung fragt nach einem bekannten Titel, wie ein Browser, und hört dann auf. Nichts läuft von allein."
+
+msgctxt "#35957"
+msgid "A search at %s had trouble with it. Press Check again to see how it is now."
+msgstr "Eine Suche um %s hatte Probleme damit. Drücken Sie Erneut prüfen, um den jetzigen Stand zu sehen."
+
+msgctxt "#35958"
+msgid "A search service does not tell us its sites."
+msgstr "Ein Suchdienst nennt uns seine Seiten nicht."
+
+msgctxt "#35959"
+msgid "All %d providers are working."
+msgstr "Alle %d Anbieter funktionieren."
+
+msgctxt "#35960"
+msgid "All %d providers that are on are working. %d are turned off."
+msgstr "Alle %d eingeschalteten Anbieter funktionieren. %d sind ausgeschaltet."
+
+msgctxt "#35961"
+msgid "Asked this PC to wait until %s"
+msgstr "Dieser PC soll bis %s warten"
+
+msgctxt "#35962"
+msgid "Asks for a sign-in"
+msgstr "Verlangt eine Anmeldung"
+
+msgctxt "#35963"
+msgid "Checked again: it answers."
+msgstr "Erneut geprüft: Es antwortet."
+
+msgctxt "#35964"
+msgid "Could not be reached"
+msgstr "Nicht erreichbar"
+
+msgctxt "#35965"
+msgid "Did not answer in time"
+msgstr "Keine rechtzeitige Antwort"
+
+msgctxt "#35966"
+msgid "Films and shows"
+msgstr "Filme und Serien"
+
+msgctxt "#35967"
+msgid "First result in"
+msgstr "Erster Treffer nach"
+
+msgctxt "#35968"
+msgid "It answered, but had nothing for the test title. It may be down or changed. Check again, or turn it off."
+msgstr "Es hat geantwortet, hatte aber nichts für den Testtitel. Vielleicht ist es ausgefallen oder geändert. Erneut prüfen oder ausschalten."
+
+msgctxt "#35969"
+msgid "Its answer could not be read"
+msgstr "Antwort nicht lesbar"
+
+msgctxt "#35970"
+msgid "Many sites"
+msgstr "Viele Seiten"
+
+msgctxt "#35971"
+msgid "No internet. Nothing can be checked now. The results below are from the last check."
+msgstr "Kein Internet. Jetzt kann nichts geprüft werden. Die Ergebnisse unten stammen von der letzten Prüfung."
+
+msgctxt "#35972"
+msgid "Not reported"
+msgstr "Nicht genannt"
+
+msgctxt "#35973"
+msgid "Nothing for the test film"
+msgstr "Nichts für den Testfilm"
+
+msgctxt "#35974"
+msgid "Nothing for the test title"
+msgstr "Nichts für den Testtitel"
+
+msgctxt "#35975"
+msgid "Nothing has been checked yet. Press Check all to see which providers work. It checks one at a time."
+msgstr "Noch nichts geprüft. Drücken Sie Alle prüfen, um zu sehen, welche Anbieter funktionieren. Geprüft wird einer nach dem anderen."
+
+msgctxt "#35976"
+msgid "Providers are checked only when you press Check. Nothing runs on its own."
+msgstr "Anbieter werden nur geprüft, wenn Sie Prüfen drücken. Nichts läuft von allein."
+
+msgctxt "#35977"
+msgid "Refused this PC"
+msgstr "PC abgelehnt"
+
+msgctxt "#35978"
+msgid "Reported sites"
+msgstr "Genannte Seiten"
+
+msgctxt "#35979"
+msgid "SOURCES"
+msgstr "QUELLEN"
+
+msgctxt "#35980"
+msgid "SOURCES · 1"
+msgstr "QUELLEN · 1"
+
+msgctxt "#35981"
+msgid "Searches many sites"
+msgstr "Durchsucht viele Seiten"
+
+msgctxt "#35982"
+msgid "Try to fix it"
+msgstr "Versuchen, es zu beheben"
+
+msgctxt "#35983"
+msgid "checked %s"
+msgstr "geprüft %s"
+
+msgctxt "#35984"
+msgid "each is one source"
+msgstr "jede ist eine Quelle"
+
+msgctxt "#35985"
+msgid "each looks through many sites"
+msgstr "jeder durchsucht viele Seiten"
+
+msgctxt "#35986"
+msgid "no results"
+msgstr "keine Treffer"
+
+msgctxt "#35987"
+msgid "sources known"
+msgstr "bekannte Quellen"
+
+msgctxt "#35988"
+msgid "the site itself"
+msgstr "die Seite selbst"
+
+msgctxt "#35989"
+msgid "Search services, the two hosted services and the Live TV playlists look through places Kodi cannot count, so they are not in the sources number. Live TV has no check yet and is not counted here."
+msgstr "Suchdienste, die zwei Hosting-Dienste und die Live-TV-Listen durchsuchen Orte, die Kodi nicht zählen kann; sie sind nicht bei den Quellen dabei. Live TV hat noch keine Prüfung und zählt hier nicht mit."
+
+msgctxt "#35990"
+msgid "Only when nobody is signed in to debrid. First, if P2P is on."
+msgstr "Nur ohne angemeldeten Debrid-Dienst. Zuerst, wenn P2P an ist."
+
+msgctxt "#35991"
+msgid "Not in use"
+msgstr "Nicht genutzt"
+
+msgctxt "#35992"
+msgid "All of them are turned off."
+msgstr "Alle sind ausgeschaltet."
+
+msgctxt "#35993"
+msgid "Free files, no account. First choice, nobody is signed in. Usually not over a VPN."
+msgstr "Kostenlose Dateien ohne Konto. Erste Wahl, niemand ist angemeldet. Meist nicht über ein VPN."
+
+msgctxt "#35994"
+msgid "Reads the stations of your area"
+msgstr "Liest die Sender deiner Gegend"
+
+msgctxt "#35995"
+msgid "Free news stream"
+msgstr "Kostenloser Nachrichtenstream"
+
+msgctxt "#35996"
+msgid "Free playlist"
+msgstr "Kostenlose Liste"
+
+msgctxt "#35997"
+msgid "1 site"
+msgstr "1 Seite"
+
+msgctxt "#35998"
+msgid "When nobody is signed in to debrid, or debrid finds nothing. First, if P2P is on."
+msgstr "Ohne angemeldeten Debrid-Dienst oder wenn Debrid nichts findet. Zuerst, wenn P2P an ist."
+
+msgctxt "#35999"
+msgid "Only when nobody is signed in to debrid and P2P is off."
+msgstr "Nur ohne angemeldeten Debrid-Dienst und mit P2P aus."
+
+msgctxt "#36000"
+msgid "In use · %s"
+msgstr "Genutzt · %s"
+
+msgctxt "#36001"
+msgid "Needs a debrid service or P2P. Nothing is wrong."
+msgstr "Braucht einen Debrid-Dienst oder P2P. Nichts ist kaputt."
+
+msgctxt "#36002"
+msgid "Standing by"
+msgstr "In Bereitschaft"
+
+msgctxt "#36003"
+msgid "Free files, no account. Tried first, before P2P. Usually not over a VPN."
+msgstr "Kostenlose Dateien ohne Konto. Werden zuerst versucht, vor P2P. Meist nicht über ein VPN."
+
+msgctxt "#36004"
+msgid "first choice"
+msgstr "erste Wahl"
+
+msgctxt "#36005"
+msgid "%d free playlists · on or off only"
+msgstr "%d kostenlose Listen · nur an oder aus"
+
+msgctxt "#36006"
+msgid "%d providers"
+msgstr "%d Anbieter"
+
+msgctxt "#36007"
+msgid "no file for the test film"
+msgstr "keine Datei für den Testfilm"
+
+msgctxt "#36008"
+msgid "refused this PC"
+msgstr "hat diesen PC abgewiesen"
+
+msgctxt "#36009"
+msgid "refused the VPN"
+msgstr "hat das VPN abgewiesen"
+
+msgctxt "#36010"
+msgid "asks again later"
+msgstr "fragt später wieder"
+
+msgctxt "#36011"
+msgid "could not be reached"
+msgstr "nicht erreichbar"
+
+msgctxt "#36012"
+msgid "List not known"
+msgstr "Liste unbekannt"
+
+msgctxt "#36013"
+msgid "%d providers across all sections. Opening one goes to its own page."
+msgstr "%d Anbieter aus allen Bereichen. Öffnen führt zur eigenen Seite."
+
+msgctxt "#36014"
+msgid "Nothing was sent"
+msgstr "Nichts wurde gesendet"
+
+msgctxt "#36015"
+msgid "Resting"
+msgstr "Pausiert"
+
+msgctxt "#36016"
+msgid "Refused the VPN"
+msgstr "VPN abgewiesen"
+
+msgctxt "#36017"
+msgid "Free hosted files don't work over a VPN. Turn it off, then Check again. P2P still needs your VPN on."
+msgstr "Kostenlose Dateien funktionieren nicht über ein VPN. Schalte es aus und prüfe erneut. P2P braucht weiterhin das VPN."
+
+msgctxt "#36018"
+msgid "It answered, but had no file for the test film. It may be down or changed, or it may not carry that film."
+msgstr "Er hat geantwortet, hatte aber keine Datei für den Testfilm. Vielleicht ist er gestört, geändert oder führt den Film nicht."
+
+msgctxt "#36019"
+msgid "A check looks for one public-domain film and reads one byte of the file, then stops. Nothing runs on its own."
+msgstr "Die Prüfung sucht einen gemeinfreien Film, liest ein Byte der Datei und hört auf. Nichts läuft von selbst."
+
+msgctxt "#36020"
+msgid "Free live channels. A check does not exist for these yet."
+msgstr "Kostenlose Live-Sender. Eine Prüfung gibt es dafür noch nicht."
+
+msgctxt "#36021"
+msgid "Kodi cannot tell right now how it is signed in."
+msgstr "Kodi kann gerade nicht erkennen, wie es angemeldet ist."
+
+msgctxt "#36022"
+msgid "Free files, no account. Used if %s finds nothing. Usually not over a VPN."
+msgstr "Kostenlose Dateien ohne Konto. Genutzt, wenn %s nichts findet. Meist nicht über ein VPN."
+
+msgctxt "#36023"
+msgid "tried first"
+msgstr "zuerst versucht"
+
+msgctxt "#36024"
+msgid "%s · turned off"
+msgstr "%s · ausgeschaltet"
+
+msgctxt "#36025"
+msgid "1 file found"
+msgstr "1 Datei gefunden"
+
+msgctxt "#36026"
+msgid "for live sports"
+msgstr "für Live-Sport"
+
+msgctxt "#36027"
+msgid "%d free live playlists"
+msgstr "%d kostenlose Live-Listen"
+
+msgctxt "#36028"
+msgid "They can be turned on or off. There is no check for them yet, so this page says nothing about whether they work."
+msgstr "Sie lassen sich ein- oder ausschalten. Eine Prüfung gibt es noch nicht, daher sagt diese Seite nicht, ob sie funktionieren."
+
+msgctxt "#36029"
+msgid "%s showed a check page or asked to wait. Kodi does not work around it, so it asks again in %d minutes. Nothing is wrong on your side."
+msgstr "%s hat eine Prüfseite gezeigt oder um Warten gebeten. Kodi umgeht das nicht und fragt in %d Minuten wieder. Bei dir ist nichts falsch."
+
+msgctxt "#36030"
+msgid "Free hosted files"
+msgstr "Kostenlose gehostete Dateien"
+
+msgctxt "#36031"
+msgid "Kind"
+msgstr "Art"
+
+msgctxt "#36032"
+msgid "Used"
+msgstr "Genutzt"
+
+msgctxt "#36033"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "#36034"
+msgid "Usually does not work over a VPN"
+msgstr "Funktioniert meist nicht über ein VPN"
+
+msgctxt "#36035"
+msgid "Used with P2P, when no free file is found."
+msgstr "Mit P2P genutzt, wenn keine kostenlose Datei gefunden wird."
+
+msgctxt "#36036"
+msgid "%d files found"
+msgstr "%d Dateien gefunden"
+
+msgctxt "#36037"
+msgid "Sootio and 111477 read places Kodi cannot count, so they are not in the sources number."
+msgstr "Sootio und 111477 durchsuchen Orte, die Kodi nicht zählen kann; sie sind nicht bei den Quellen dabei."
+
+msgctxt "#36038"
+msgid "Not checked includes sites that list games but had none on, so nothing could be tried."
+msgstr "Nicht geprüft enthält auch Seiten, die Spiele auflisten, aber gerade keines hatten, sodass nichts probiert werden konnte."
+
+msgctxt "#36039"
+msgid "This service does not tell us which places it reads."
+msgstr "Dieser Dienst sagt nicht, welche Orte er durchsucht."
+
+msgctxt "#36040"
+msgid "Result"
+msgstr "Ergebnis"
+
+msgctxt "#36041"
+msgid "The site answered, but no game was on right now, so no stream could be tried. This is not a failure. Check again when games are on."
+msgstr "Die Seite hat geantwortet, aber gerade lief kein Spiel, daher konnte kein Stream probiert werden. Das ist kein Fehler. Prüfe erneut, wenn Spiele laufen."
+
+msgctxt "#36042"
+msgid "Find torrents. Used with %s."
+msgstr "Finden Torrents. Genutzt mit %s."
+
+msgctxt "#36043"
+msgid "%s · one source"
+msgstr "%s · eine Quelle"
+
+msgctxt "#36044"
+msgid "%s · list not known"
+msgstr "%s · Liste unbekannt"
+
+msgctxt "#36045"
+msgid "A film: %s"
+msgstr "Ein Film: %s"
+
+msgctxt "#36046"
+msgid "Files found"
+msgstr "Gefundene Dateien"
+
+msgctxt "#36047"
+msgid "First file in"
+msgstr "Erste Datei nach"
+
+msgctxt "#36048"
+msgid "Something went wrong. Check again, try Repair, or turn it off."
+msgstr "Etwas ist schiefgelaufen. Prüfe erneut, versuche Reparieren oder schalte es aus."
+
+msgctxt "#36049"
+msgid "It is off, so it is not asked."
+msgstr "Er ist aus und wird nicht gefragt."
+
+msgctxt "#36050"
+msgid "Kodi cannot tell how P2P is set, so nothing was sent."
+msgstr "Kodi kann nicht erkennen, wie P2P eingestellt ist; nichts wurde gesendet."
+
+msgctxt "#36051"
+msgid "Kodi cannot tell whether a debrid service is signed in, so nothing was sent."
+msgstr "Kodi kann nicht erkennen, ob ein Debrid-Dienst angemeldet ist; nichts wurde gesendet."
+
+msgctxt "#36052"
+msgid "Restart Kodi first, then check again."
+msgstr "Starte zuerst Kodi neu und prüfe erneut."
+
+msgctxt "#36053"
+msgid "%s is asked only when no debrid service is signed in."
+msgstr "%s wird nur gefragt, wenn kein Debrid-Dienst angemeldet ist."
+
+msgctxt "#36054"
+msgid "Sootio is asked only with P2P off."
+msgstr "Sootio wird nur bei ausgeschaltetem P2P gefragt."
+
+msgctxt "#36055"
+msgid "Debrid / P2P"
+msgstr "Debrid / P2P"
+
+msgctxt "#36056"
+msgid "Refused VPN"
+msgstr "VPN abgewiesen"
+
+msgctxt "#36057"
+msgid "Website"
+msgstr "Website"
+
+msgctxt "#36058"
+msgid "Open library"
+msgstr "Offene Bibliothek"
+
+msgctxt "#36059"
+msgid "ABOUT"
+msgstr "INFO"
+
+msgctxt "#36060"
+msgid "Backup add-ons"
+msgstr "Ersatz-Add-ons"
+
+msgctxt "#36061"
+msgid "for downloads and Library Repair"
+msgstr "für Downloads und Bibliotheksreparatur"
+
+msgctxt "#36062"
+msgid "Not used as a backup"
+msgstr "Wird nicht als Ersatz genutzt"
+
+msgctxt "#36063"
+msgid "Use as a backup"
+msgstr "Als Ersatz nutzen"
+
+msgctxt "#36064"
+msgid "Backup add-on · %s"
+msgstr "Ersatz-Add-on · %s"
+
+msgctxt "#36065"
+msgid "This add-on does not tell us which places it reads."
+msgstr "Dieses Add-on sagt nicht, welche Seiten es liest."
+
+msgctxt "#36066"
+msgid "The add-on is turned off in Kodi"
+msgstr "Das Add-on ist in Kodi ausgeschaltet"
+
+msgctxt "#36067"
+msgid "A check asks this add-on to search for one well-known title, and stops. Nothing is played or saved. Nothing runs on its own."
+msgstr "Die Prüfung lässt dieses Add-on einen bekannten Titel suchen und endet dann. Nichts wird abgespielt oder gespeichert. Nichts läuft von allein."
+
+msgctxt "#36068"
+msgid "Backup add-on · list not known"
+msgstr "Ersatz-Add-on · Liste unbekannt"
+
+msgctxt "#36069"
+msgid "Downloads our own search could not serve, and Library Repair. Not for the normal Stream button."
+msgstr "Downloads, die unsere Suche nicht liefern konnte, und Bibliotheksreparatur. Nicht für die normale Stream-Taste."
+
+msgctxt "#36070"
+msgid "%d search services and %d backup add-ons read places Kodi cannot count. Those are not in the sources number."
+msgstr "%d Suchdienste und %d Ersatz-Add-ons lesen Seiten, die Kodi nicht zählen kann. Sie fehlen in der Quellenzahl."
+
+msgctxt "#36071"
+msgid "Sources Kodi cannot count are left out of that number. Live TV has no check yet and is not counted here."
+msgstr "Quellen, die Kodi nicht zählen kann, fehlen in dieser Zahl. Live-TV hat noch keine Prüfung und zählt hier nicht."
+
+msgctxt "#36072"
+msgid "Sources they bring"
+msgstr "Quellen, die sie mitbringen"
+
+msgctxt "#36073"
+msgid "not searched by Stream"
+msgstr "nicht von Stream durchsucht"
+
+msgctxt "#36074"
+msgid "Backup, through %s"
+msgstr "Ersatz, über %s"
+
+msgctxt "#36075"
+msgid "Backup, through %s and %s"
+msgstr "Ersatz, über %s und %s"
+
+msgctxt "#36076"
+msgid "%d providers + %d backup"
+msgstr "%d Anbieter + %d Ersatz"
+
+msgctxt "#36077"
+msgid "The number after + is sites only the backup add-ons search. Stream does not. They are not in the sources number."
+msgstr "Die Zahl nach + sind Seiten, die nur die Ersatz-Add-ons durchsuchen, Stream nicht. Sie fehlen in der Quellenzahl."
+
+msgctxt "#36078"
+msgid "Home, Library and Search are always there. Movies, Live, Sports and TV can be switched off. Live shows free channels and any playlist you add in Accounts."
+msgstr "Start, Bibliothek und Suche bleiben. Filme, Live, Sport und TV sind abschaltbar. Live zeigt Gratissender und deine Playlist aus Konten."
+
+msgctxt "#36079"
+msgid "Open the Sports tab. Live now and upcoming games are listed."
+msgstr "Öffne den Tab Sport. Live und kommende Spiele stehen dort."
+
+msgctxt "#36080"
+msgid "Kodi Reimagined. Settings Level decides how many settings each section shows."
+msgstr "Kodi Reimagined. Die Einstellungsstufe bestimmt, wie viele Einstellungen jeder Bereich zeigt."

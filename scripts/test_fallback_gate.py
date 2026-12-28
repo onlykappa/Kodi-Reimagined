@@ -78,19 +78,20 @@ class Kodi(unittest.TestCase):
 
 
 class Gate(Kodi):
+    # 'other' is 111477: asked after sooti, and with P2P on too (its own rule). Never with a debrid sign-in (the tests below).
     def test_nothing_signed_in_and_p2p_off_asks_once_after_both_own_sources(self):
-        self.assertEqual(self.run_scan(), ['4khdhub', 'archive', 'sooti'])
+        self.assertEqual(self.run_scan(), ['4khdhub', 'archive', 'sooti', 'other'])
 
     def test_the_same_through_the_play_route(self):
-        self.assertEqual(self.through_play(), ['4khdhub', 'archive', 'sooti'])
+        self.assertEqual(self.through_play(), ['4khdhub', 'archive', 'sooti', 'other'])
 
     def test_p2p_on_never_asks(self):
         self.p2p('{"on": true}')
-        self.assertEqual(self.run_scan(), ['4khdhub', 'archive'])
+        self.assertEqual(self.run_scan(), ['4khdhub', 'archive', 'other'])
 
     def test_p2p_on_never_asks_through_the_play_route(self):
         self.p2p('{"on": true}')
-        self.assertEqual(self.through_play(), ['4khdhub', 'archive'])
+        self.assertEqual(self.through_play(), ['4khdhub', 'archive', 'other'])
 
     def test_p2p_unreadable_never_asks(self):
         self.p2p('not json')

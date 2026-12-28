@@ -39,11 +39,24 @@ class InstallerScript(unittest.TestCase):
     def test_an_upgrade_deletes_the_named_old_files_and_can_never_reach_the_profile(self):
         section = self.text.split('[InstallDelete]')[1].split('\n[')[0]
         lines = [l for l in section.splitlines() if l.strip()]
+        folders = [l for l in lines if l.startswith('Type: filesandordirs')]
+        lines = [l for l in lines if l not in folders]
+        self.assertEqual(folders, ['Type: filesandordirs; Name: "{app}\\addons\\%s"; Check: %s' % (n, inst.keeps(n)) for n in inst.RETIRED])
+        # Sir, 2026-12-27: only Jacktook and Magneto go (with Radar and routing); everything else stays packed
+        self.assertEqual(sorted(inst.RETIRED), ['plugin.video.jacktook', 'script.embuary.helper', 'script.embuary.info', 'script.jacktook.radar', 'script.module.magneto',
+                                                'script.module.routing'])
+        self.assertIn("NobodyNeeds('plugin.video.jacktook')", inst.keeps('script.module.routing'))
         self.assertIn('Type: files; Name: "{app}\\addons\\script.module.clouddrive.common\\resources\\__init__.py"', lines)
         for line in lines:
             self.assertRegex(line, r'^Type: files; Name: "\{app\}\\addons\\[^"*?]+\.[A-Za-z0-9]+"$')      # one named file: no wildcard, no folder
             self.assertNotIn('portable_data', line)
             self.assertNotIn('..', line)
+
+    def test_a_retired_add_on_stays_when_one_of_the_persons_own_names_it(self):
+        code = self.text.split('function NobodyNeeds')[1].split('function')[0].split('procedure')[0]
+        self.assertIn("ExpandConstant('{app}\\portable_data\\addons\\*')", code)
+        self.assertIn('Result := False', code)
+        self.assertNotIn('Del', code)
 
     def test_same_app_id_so_a_newer_setup_upgrades_in_place(self):
         self.assertIn('AppId={{8F3C2D5A-6B1E-4F7A-9C40-2E5B7A1D9C63}', self.text)

@@ -618,14 +618,22 @@ class Automatic(unittest.TestCase):
         service = (BUNDLE / 'service.py').read_text(encoding='utf-8')
         self.assertLess(service.index('if not torrent_gate.may_search():'), service.index('own_prefetch.prefetch('))
         page = (BUNDLE / 'providers_page.py').read_text(encoding='utf-8')
-        self.assertLess(page.index('if not torrent_gate.ask():'), page.index('record = sp.check('))
+        for call in ('sp.run_check(', 'sp.repair('):                # Check and Repair both wait behind the card
+            self.assertEqual(page.count(call), 1)
+            self.assertLess(page.index('if not torrent_gate.ask():'), page.index(call))
+        board = (BUNDLE / 'providers_board.py').read_text(encoding='utf-8')      # board settings-23: the Windows page
+        for call in ('sp.run_check(', 'sp.repair('):
+            self.assertEqual(board.count(call), 1)
+            self.assertLess(board.index('if not torrent_gate.ask():'), board.index(call))
+        stored = (LIB / 'stream_providers.py').read_text(encoding='utf-8')
+        self.assertLess(stored.index('if not torrent_gate.may_search():'), stored.index('independent_search.search(request'))      # and the check asks once more
 
 
 class Source(unittest.TestCase):
     """No file may reach a torrent site, tracker or the DHT except through the gated functions."""
     OWN = {'independent_sites.py', 'independent_search.py', 'swarm_scan.py', 'dht_peers.py'}
     ALLOWED = {      # what may be used outside those four, and where
-        r'\.SIMPLE\b|\bLeet\(\)': {'stream_providers.py', 'providers_page.py'},      # adapters listed, and handed to stream_providers.check -> _one (gated)
+        r'\.SIMPLE\b|\bLeet\(\)': {'stream_providers.py', 'providers_page.py', 'providers_board.py'},      # adapters listed, and handed to stream_providers.check -> _one (gated)
         r'\bindependent_search\.default_fetch\b': {'providers_page.py'},            # handed to stream_providers.check (gated)
         r'\b_ask_one\b|\b_search_all\b|\bscrape_one\b|\bparse_list\b|\bparse_detail\b': set(),      # the ungated insides
         r'\.plan\(request': set(),

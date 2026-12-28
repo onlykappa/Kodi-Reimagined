@@ -55,9 +55,14 @@ def get_property(name, set_property=None, clear_property=False, window_id=None, 
 class WindowPropertySetter():
     window_id = 10000
 
+    @property
+    def property_window(self):
+        return xbmcgui.Window(self.window_id)
+
     def get_window(self, use_current_window=False, get_dialog=False):
+        """Windows other than Home can be deleted"""
         try:
-            return xbmcgui.Window(get_current_window(get_dialog=get_dialog) if use_current_window else self.window_id)
+            return xbmcgui.Window(get_current_window(get_dialog=get_dialog)) if use_current_window else self.property_window
         except RuntimeError:
             return
 '''
@@ -80,7 +85,29 @@ class Functions:
         _lst.addItem(listitem)
         return listitem
 '''
-FILES = ('script.module.jurialmunkey/resources/modules/jurialmunkey/window.py', 'plugin.video.themoviedb.helper/resources/tmdbhelper/lib/monitor/listitemtools.py')
+POLLER = '''import xbmcgui
+from jurialmunkey.parser import try_int
+from jurialmunkey.window import DIALOG_ID_EXCLUDELIST
+
+
+class State:
+    is_local_widget_container = True
+
+    def __init__(self, window_id):
+        self.current_window_id = window_id
+
+    @property
+    def widget_window(self):
+        return xbmcgui.Window(self.current_window_id)
+
+    def get_widget_container(self):
+        try:
+            return try_int(self.widget_window.getProperty('TMDbHelper.WidgetContainer'))
+        except RuntimeError:  # Window closed
+            return
+'''
+FILES = ('script.module.jurialmunkey/resources/modules/jurialmunkey/window.py', 'plugin.video.themoviedb.helper/resources/tmdbhelper/lib/monitor/listitemtools.py',
+         'plugin.video.themoviedb.helper/resources/tmdbhelper/lib/monitor/pollerstate.py')
 
 
 class Crash(BaseException):
@@ -120,16 +147,16 @@ class Kodi:
 
 def patched():
     with tempfile.TemporaryDirectory() as folder:
-        for name, text in zip(FILES, (WORDS, TOOLS)):
+        for name, text in zip(FILES, (WORDS, TOOLS, POLLER)):
             path = Path(folder) / name
-            path.parent.mkdir(parents=True)
-            path.write_bytes(text.encode('utf-8'))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.replace('\n', '\r\n').encode('utf-8'))      # as the makers save them
         windows_payload.leave_script_pages(Path(folder))
         return [(Path(folder) / name).read_text(encoding='utf-8') for name in FILES]
 
 
 def run(text, kodi):
-    parser = types.SimpleNamespace(try_type=lambda value, kind: kind(value), try_int=int)
+    parser = types.SimpleNamespace(try_type=lambda value, kind: kind(value), try_int=lambda value: int(value) if value else 0)
     names = {}
     with mock.patch.dict(sys.modules, {'xbmc': kodi.xbmc, 'xbmcgui': kodi.xbmcgui, 'jurialmunkey': types.SimpleNamespace(parser=parser), 'jurialmunkey.parser': parser}):
         exec(compile(text, 'window.py', 'exec'), names)
@@ -146,7 +173,7 @@ class Helper(unittest.TestCase):
 
     def test_a_script_page_is_never_opened(self):
         kodi = Kodi()
-        words, tools = patched()
+        words, tools, poller = patched()
         module = run(words, kodi)
         checker = module.WindowChecker()
         for page in (13001, 13099, 13050):                      # open, gone, never there
@@ -160,7 +187,11 @@ class Helper(unittest.TestCase):
         functions = run(tools, kodi).Functions()
         functions.cur_window = 13001
         self.assertIsNone(functions.add_item_listcontainer('item'))
+        with mock.patch.dict(sys.modules, {'jurialmunkey.window': module}):
+            state = run(poller, kodi).State
+        self.assertFalse(state(13001).get_widget_container())
         self.assertEqual(kodi.asked, [])
+        self.assertEqual(state(10000).get_widget_container(), 301)
 
     def test_kodis_own_windows_work_as_before(self):
         kodi = Kodi()
@@ -183,9 +214,9 @@ class Helper(unittest.TestCase):
 
     def test_a_changed_file_stops_the_build_and_nothing_is_written(self):
         with tempfile.TemporaryDirectory() as folder:
-            for name, text in zip(FILES, (WORDS, TOOLS.replace('add_item_listcontainer', 'other'))):
+            for name, text in zip(FILES, (WORDS, TOOLS.replace('add_item_listcontainer', 'other'), POLLER)):
                 path = Path(folder) / name
-                path.parent.mkdir(parents=True)
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(text.encode('utf-8'))
             with self.assertRaises(ValueError):
                 windows_payload.leave_script_pages(Path(folder))

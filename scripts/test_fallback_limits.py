@@ -268,7 +268,7 @@ class BeforeAPlay(unittest.TestCase):
                     users['stremio_source'].add(name)
                 if re.search(r'hosted_sources\.start\(|\bstart_hosted\(|\bstart_late\(|hosted_sources\.scan\(', text):
                     users['hosted'].add(name)
-        self.assertEqual(users['stremio_source'], {'hosted_sources.py'})
+        self.assertEqual(users['stremio_source'], {'hosted_sources.py', 'hosted_providers.py'})      # the second one only for a Check the owner presses
         self.assertEqual(users['hosted'] - {'hosted_sources.py'}, {'own_play.py'}, 'the service, the title-page prefetch and the lists never start it')
         with open(os.path.join(LIB, 'own_play.py'), encoding='utf-8') as handle:
             main = handle.read()

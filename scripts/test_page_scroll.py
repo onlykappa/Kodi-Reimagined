@@ -20,7 +20,7 @@ class Scrolling(unittest.TestCase):
         self.page.measure('a', 13, ALL, 1080)
 
     def test_the_page_ends_after_the_last_row_under_every_episode(self):
-        self.assertEqual(self.page.content, 750 + 13 * 232 + sum(show.below_heights()) + 20)
+        self.assertEqual(self.page.content, 762 + 13 * 232 + sum(show.below_heights()) + 20)
         self.page.by(10 ** 6)
         self.assertEqual(self.page.target, self.page.content - 1080)
         self.page.by(-10 ** 6)
@@ -28,7 +28,7 @@ class Scrolling(unittest.TestCase):
 
     def test_keys_keep_the_row_in_sight_and_go_on_to_the_rows_below(self):
         self.page.follow(60, 13, ALL, False)
-        bottom = 750 + 13 * 232
+        bottom = 762 + 13 * 232
         self.assertEqual(self.page.target, bottom - 1080 + 20)
         self.page.follow(5304, 13, ALL, False)
         self.assertEqual(self.page.target, self.page.limit)
@@ -73,7 +73,7 @@ class NeverThrown(unittest.TestCase):
         self.page.follow(60, 6, ALL, False)                  # row 6 (1910 to 2142) is wholly in sight at 1300
         self.assertEqual(self.page.target, 1300)
         self.page.follow(60, 2, ALL, False)                  # row 2 is above the screen
-        self.assertEqual(self.page.target, 750 + 232 - 40)
+        self.assertEqual(self.page.target, 762 + 232 - 40)
         self.page.follow(60, 1, ALL, False)
         self.assertEqual(self.page.target, 0)
 
@@ -142,6 +142,8 @@ class Grab(unittest.TestCase):
 class Layout(unittest.TestCase):
     def test_the_service_and_the_page_agree_and_nothing_slides_by_itself(self):
         self.assertEqual((page_scroll.LIST_TOP, list(page_scroll.BELOW), page_scroll.ROW_H), (show.LIST_TOP, show.below_heights(), show.ROW_H))
+        import episode_fit
+        self.assertEqual((episode_fit.LIST_TOP, episode_fit.ROWS_AT), (show.LIST_TOP, show.ROWS_GROUP))
         page = show.show_list(ET.fromstring(show.p.video_nav('<window/>')))
         self.assertEqual((page.get('type'), page.get('id'), page.findtext('left')), ('group', '9900', str(page_scroll.LEFT)))
         self.assertEqual([a for a in page.findall('animation') if a.get('effect') == 'slide'], [])

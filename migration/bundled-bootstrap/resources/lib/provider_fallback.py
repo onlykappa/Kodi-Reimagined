@@ -18,8 +18,8 @@ import urllib.parse
 import source_contract
 from reimagined_words import t
 
-PROVIDERS = ('jacktook', 'pov', 'otaku', 'prism')
-ADDONS = {'jacktook': 'plugin.video.jacktook', 'pov': 'plugin.video.pov',
+PROVIDERS = ('pov', 'otaku', 'prism')
+ADDONS = {'pov': 'plugin.video.pov',
           'otaku': 'plugin.video.otaku', 'prism': 'plugin.video.prism'}
 INDEPENDENT = ('local',)   # first-party search that needs no add-on (independent_search.py); not in the add-on loop
 TOTAL_SECONDS = 60
@@ -183,6 +183,8 @@ def search(request, primary='elementum', cancel=None, timeout=TOTAL_SECONDS, tra
         found=_independent(request,independent,transport,cancel,deadline,skipped,clock)
         if found:return found
         skipped.add('local')
+    attempted_failures = []
+    skipped |= _switched_off(transport)      # Settings > Providers: a backup add-on turned off is never asked
     order = health.order(PROVIDERS) if health is not None else PROVIDERS   # cooling-down providers are skipped; recent winners go first
     for provider in order:
         _check(cancel, deadline, clock)
@@ -209,13 +211,32 @@ def search(request, primary='elementum', cancel=None, timeout=TOTAL_SECONDS, tra
                 import source_health
                 health.record(provider, outcome, source_health.retry_after(error))
             note(provider, outcome)
+            attempted_failures.append(provider)
             continue
         if health is not None:
             health.record(provider, source_contract.OK if found else source_contract.EMPTY)
         note(provider, 'ready' if found else 'empty', len(found))
         if found:
+            if health is not None:
+                import provider_network
+                for item in found:
+                    key = provider_network.canonical(item.get('upstream_provider'))
+                    if key:
+                        health.record(key, source_contract.OK)
+            try:
+                import provider_recovery
+                if attempted_failures:
+                    provider_recovery.default().event(provider, 'alternative', previous=attempted_failures[-1])
+            except Exception:
+                pass
             return found
+        attempted_failures.append(provider)
     return _independent(request, independent, transport, cancel, deadline, skipped, clock)
+
+
+def _switched_off(transport):
+    import backup_providers
+    return backup_providers.off_keys(getattr(transport, 'profile', None))
 
 
 def _may_search():
@@ -272,10 +293,24 @@ def safe_url(value):
 
 
 def resolve(candidate, request, cancel=None, transport=None, timeout=RESOLVE_SECONDS, clock=time.monotonic):
+    try:
+        return _resolve(candidate, request, cancel, transport, timeout, clock)
+    except Exception as error:
+        try:
+            import provider_recovery
+            provider_recovery.default().outcome(candidate.get('provider'), source_contract.classify(error))
+        except Exception:
+            pass
+        raise
+
+
+def _resolve(candidate, request, cancel=None, transport=None, timeout=RESOLVE_SECONDS, clock=time.monotonic):
     provider = candidate.get('provider')
     if not verified([candidate], request, provider):
         raise ValueError('Source does not match this movie or episode')
     transport = transport or KodiTransport()
+    if provider in _switched_off(transport):
+        raise ValueError('This backup source is turned off')
     deadline = clock() + max(0, float(timeout))
     _check(cancel, deadline, clock)
     note(provider, 'resolve')
@@ -341,6 +376,8 @@ def write_private(path, data):
     fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, 'wb') as file:
+            import private_file
+            private_file._restrict(file.fileno())
             file.write(encoded)
         os.replace(temp, path)
     finally:
@@ -410,7 +447,15 @@ class KodiTransport:
         try:
             while not finished.wait(.025): _check(cancel, deadline, self.clock)
             _check(cancel, deadline, self.clock)
-            if 'error' in result: raise ConnectionError('Resolved source is unavailable') from None
+            if 'error' in result:
+                original = result['error']
+                error = ConnectionError('Resolved source is unavailable')
+                code = getattr(original, 'code', None) or getattr(original, 'status', None)
+                if code in (401, 402, 403, 404, 407, 410, 429, 451, 500, 502, 503): error.code = code
+                import source_health
+                wait = source_health.retry_after(original)
+                if wait: error.headers = {'Retry-After': str(wait)}
+                raise error from None
         finally:
             for response in responses:
                 try: response.close()
@@ -418,6 +463,8 @@ class KodiTransport:
 
     def call(self, provider, operation, request, candidate, deadline, cancel):
         _check(cancel, deadline, self.clock)
+        if provider in _switched_off(self):
+            raise ValueError('This backup source is turned off')
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.root, 0o700)
         ident = secrets.token_hex(16)
@@ -442,7 +489,14 @@ class KodiTransport:
             if answer.get('status') == 'timeout':
                 raise TimeoutError('Provider source search timed out')
             if answer.get('status') != 'ok':
-                raise RuntimeError('Provider unavailable')
+                error = source_contract.Outcome(answer.get('status'))
+                wait = answer.get('retry_after')
+                if isinstance(wait, (int, float)) and 0 < wait <= 86400:
+                    error.headers = {'Retry-After': str(int(wait))}
+                code = answer.get('code')
+                if code in (401, 402, 403, 404, 407, 410, 429, 451, 500, 502, 503):
+                    error.code = code
+                raise error
             return answer.get('value') or ([] if operation == 'search' else '')
         finally:
             # Workers treat a removed mailbox as cancellation and cannot recreate it for a late reply.

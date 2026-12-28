@@ -96,7 +96,8 @@ def scan(request, fetch=None, cancel=None, log=None, clock=time.monotonic, secon
     A direct entry point of the free HTTP pathway: not eligible (gate False, or None and free_http.check says no) means no request at all."""
     import free_http
     import hosted_sources as hs
-    if not free_http.allowed(gate, profile, has_debrid):
+    import hosted_providers
+    if not free_http.allowed(gate, profile, has_debrid) or not hosted_providers.is_on('archive', profile):
         return None
     fetch = fetch or hs.default_fetch
     check = check or (lambda url, referer, fetcher: hs.check_file(url, referer, fetcher, gate=True))      # the pathway was checked just above

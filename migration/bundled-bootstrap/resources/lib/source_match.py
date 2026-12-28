@@ -86,6 +86,8 @@ EPISODE = [re.compile(r'(?<![a-z0-9])s(\d{1,3})\s*e(\d{1,4})(?:-?e(\d{1,4})|\s*-
            re.compile(r'(?<![a-z0-9])season\s*(\d{1,2})\s*episode\s*(\d{1,4})(?!\d)')]
 SEASON = [re.compile(r'(?<![a-z0-9])season\s*(\d{1,2})(?!\d)'), re.compile(r'(?<![a-z0-9])s(\d{1,2})(?![0-9])')]
 ABSOLUTE = re.compile(r'(?:^|\s)(?:-\s)?(?:e|ep|episode\s?)?(\d{1,4})(?:v\d)?(?=\s|$)')
+# "S2 - 05" (spaces round the dash, two digits) is episode 5 of season 2, though SEASON_RANGE also reads it as seasons 2 to 5; "S01-S05" and "S2 - 01-12" are not this.
+DASHED = re.compile(r'(?<![a-z0-9])(?:s|season )(\d{1,2}) - (\d{2,3})(?:v\d)?(?= |$)(?! ?[-~] ?\d{1,3}(?: |$))')
 JUNK_HEAD = re.compile(r'^\s*(?:\[[^\]]*\]|\{[^}]*\}|【[^】]*】|www\.[^\s]+|[a-z0-9-]+\.(?:com|org|net|to|mx|se|io|cc|me|tv|info|lol)(?=[\s\]]))\s*[-:_.]*\s*', re.I)
 TOKEN = re.compile(r'[^\W_]+', re.U)
 EXT = re.compile(r'\.(?:mkv|mp4|avi|m4v|ts|mov|wmv|iso|m2ts)$', re.I)
@@ -180,6 +182,8 @@ def _tail_info(text, tokens, i):
         j += 1
     tail = text[tokens[i][1]:] if i < len(tokens) else u''
     tail = u' '.join(re.sub(r'[\s._\[\]()]+', u' ', tail).split())
+    m = DASHED.search(tail)
+    info['dashed'] = (int(m.group(1)), int(m.group(2))) if m else None
     for rx in SEASON_RANGE:
         m = rx.search(tail)
         if m and int(m.group(1)) <= int(m.group(2)):
@@ -387,6 +391,11 @@ def _check_one(name, exp, keys):
         else:
             reasons.append(u'no season/episode in the name')
             continue
+        # Only ever refuses: such a name used to pass as a whole season (or range of seasons) for any episode asked.
+        if ok and kind in ('episode', 'anime') and episode and info['dashed'] and not info['complete']:
+            if info['dashed'][0] != season or info['dashed'][1] not in (episode, exp.get('absolute')):
+                reasons.append(u'wrong episode')
+                continue
         if ok:
             return True, u''
         reasons.append(u'wrong season')
@@ -427,6 +436,15 @@ def check(name, exp, result=None):
     bad_id = _id_check(exp, result)
     if bad_id:
         return False, bad_id
+    if exp.get('numbering'):
+        try:
+            import anime_match
+            said = anime_match.judge(name, exp)
+        except Exception as e:
+            log(u'anime numbering unavailable: %s' % e)
+            said = None
+        if said is not None:
+            return said, u'' if said else u'wrong episode'
     keys = exp.get('_keys') or all_keys(exp)
     ok, reason = _check_one(name, exp, keys)
     if not ok:
@@ -693,11 +711,21 @@ def _enrich_show(exp, key, get):
     _add_titles(exp, [(t.get('data') or {}).get('name') for t in ((details.get('translations') or {}).get('translations') or ())])
     exp['show_year'] = exp.get('show_year') or _int(details.get('first_air_date'))
     # Absolute-numbered anime packs: season N episode E is absolute (episodes of seasons 1..N-1) + E.
+    counts = {int(x.get('season_number') or 0): int(x.get('episode_count') or 0) for x in details.get('seasons') or ()}
     if exp.get('absolute') is None and exp.get('season') and exp.get('episode') and int(exp['season']) > 1:
-        counts = {int(x.get('season_number') or 0): int(x.get('episode_count') or 0) for x in details.get('seasons') or ()}
         before = [counts.get(n) for n in range(1, int(exp['season']))]
         if before and all(before):
-            exp['absolute'] = sum(before) + int(exp['episode'])
+            # Some shows number later seasons on from the last (S02E33 is already the 33rd): certain when the number is past its own season's size.
+            episode, base, size = int(exp['episode']), sum(before), counts.get(int(exp['season']))
+            exp['absolute'] = episode if size and episode > size and episode > base else base + episode
+    if exp.get('season') is not None and exp.get('episode'):
+        try:
+            import anime_match                      # only in the app's own lib: the copies beside Burst and Elementum go without
+            numbering = anime_match.alternatives(exp['tmdb'], exp['season'], exp['episode'], counts)
+            if numbering:
+                exp['numbering'] = numbering
+        except Exception as e:
+            log(u'anime numbering unavailable: %s' % e)
     if not exp.get('countries'):
         exp['countries'] = sorted(set(_s(c).upper() for c in details.get('origin_country') or ()))
 

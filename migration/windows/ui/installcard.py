@@ -46,6 +46,11 @@ GLYPHS = {
     'stop': [_box(6, 6, 12, 12)],
     'warn': [[(12, 4), (3, 20), (21, 20), (12, 4)], [(12, 10), (12, 15)], [(12, 17.6), (12, 17.7)]],
     'circle': [('o', 12, 12, 7, 0, 360)],
+    # the VPN reminder's shield, with a cross (none seen) and with a tick (board addon-windows-08)
+    'shieldx': [[(12, 3), (5, 6), (5, 12), (5.6, 14.7), (7.2, 17.4), (9.4, 19.6), (12, 21), (14.6, 19.6), (16.8, 17.4), (18.4, 14.7), (19, 12), (19, 6), (12, 3)],
+                [(9.5, 9.5), (14.5, 14.5)], [(14.5, 9.5), (9.5, 14.5)]],
+    'shieldok': [[(12, 3), (5, 6), (5, 12), (5.6, 14.7), (7.2, 17.4), (9.4, 19.6), (12, 21), (14.6, 19.6), (16.8, 17.4), (18.4, 14.7), (19, 12), (19, 6), (12, 3)],
+                 [(9, 12), (11.2, 14.2), (15.5, 10)]],
     'dot': [[(12, 12), (12, 12.01)]],
 }
 STROKE = {'dot': 9.0, 'check': 2.4, 'circle': 2.2}
@@ -116,13 +121,15 @@ def _row(i):
     have = IS(key('icon'), 'check')
     fill = lambda color, condition: p.surface(0, 0, IN, 108, 'ic_r28.png', color, 28, '<visible>%s + %s</visible>' % (EMPTY(key('mark')), condition))
     out = fill(GREY_FILL, '!' + have) + fill(DIM_FILL, have)
-    for icon, ink, box in (('box', 'FF4EA1FF', 'FF1F3A5C'), ('plug', LIGHT, BOX_FILL), ('check', GREEN, '2E30D158')):
+    for icon, ink, box, picture in (('box', 'FF4EA1FF', 'FF1F3A5C', 'box'), ('plug', LIGHT, BOX_FILL, 'plug'), ('check', GREEN, '2E30D158', 'check'), ('vpn', LIGHT, BOX_FILL, 'shieldx')):
         v = SHOW(IS(key('icon'), icon))
-        out += p.surface(24, 18, 72, 72, 'ic_r20.png', box, 20, v) + _glyph(40, 34, 40, icon, ink, v)
+        out += p.surface(24, 18, 72, 72, 'ic_r20.png', box, 20, v) + _glyph(40, 34, 40, picture, ink, v)
     for color, condition in ((WHITE, '!' + have), (BODY, have)):
         out += p.label(120, 16, IN - 400, 38, '[B]%s[/B]' % TEXT(key('name')), 'wd_v12_row', color, 'left',
                        '<visible>%s + %s</visible><scroll>false</scroll>' % (EMPTY(key('mark')), condition))
-    out += p.label(120, 58, IN - 380, 32, TEXT(key('line')), 'wd_v12_small', SOFT, 'left', '<scroll>false</scroll>' + part)
+    wide = IS(key('icon'), 'vpn')        # no tag stands at the end of this row, so its line may run on (German and French are long)
+    for width, condition in ((IN - 380, '!' + wide), (IN - 150, wide)):
+        out += p.label(120, 58, width, 32, TEXT(key('line')), 'wd_v12_small', SOFT, 'left', '<scroll>false</scroll><visible>%s + %s</visible>' % (EMPTY(key('mark')), condition))
     for words, w, ink, fill_color in (('New place', 156, AMBER, '33FF9F0A'), ('Added by itself', 216, 'FF4EA1FF', '330A84FF'), ('Installed', 130, GREEN, None)):
         v = '<visible>%s</visible>' % IS(key('tag'), words)
         left = IN - 24 - w
@@ -157,8 +164,23 @@ def _buttons():
     two, one, stop = SET('b2'), EMPTY('b2'), SET('working')
     moves = lambda other: '<onleft>%d</onleft><onright>%d</onright>' % (other, other)
     out = (_button(ids.LEFT, 0, half, 'b1', 'true', two, moves(ids.RIGHT)) + _button(ids.RIGHT, half + 20, half, 'b2', 'false', two, moves(ids.LEFT)))
-    out += _button(ids.ONE, 0, IN, 'b1', '!' + stop, one)
+    out += _button(ids.ONE, 0, IN, 'b1', '!' + stop, '%s + %s' % (one, SET('b1')))
     return _group(ids.BUTTONS, PAD, out)
+
+
+def _stacked():
+    """Board addon-windows-08 screen 1: the white button, the grey one under it and a blue line under both; Down and Up walk them."""
+    step = lambda up, down, own: '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (up, down, own, own)
+    shown = SET('s1')
+    top = _button(ids.TOP, 0, IN, 's1', 'true', shown, step(ids.TOP, ids.LOW, ids.TOP))
+    low = '<control type="group"><top>124</top>%s</control>' % _button(ids.LOW, 0, IN, 's2', 'false', shown, step(ids.TOP, ids.LINK, ids.LOW))
+    ring = SHOW('Control.HasFocus(%d) + %s' % (ids.LINK, shown))
+    link = ('<control type="group"><top>252</top>' + capsule.pill((IN - 812) // 2, -4, 812, 80, BLUE, ring) + capsule.pill((IN - 800) // 2, 2, 800, 68, 'FF1C1C1E', ring) +
+            p.label(0, 0, IN, 72, '[B]%s[/B]' % TEXT('link'), 'wd_v12_row', 'FF4EA1FF', 'center', '<scroll>false</scroll>' + SHOW(shown)) +
+            '<control type="button" id="%d"><left>%d</left><top>0</top><width>800</width><height>72</height><texturefocus colordiffuse="00FFFFFF">%swhite.png</texturefocus>'
+            '<texturenofocus colordiffuse="00FFFFFF">%swhite.png</texturenofocus><label></label>%s<onclick>SetProperty(ic.pressed,%d)</onclick><visible>%s</visible></control></control>'
+            % (ids.LINK, (IN - 800) // 2, p.MEDIA, p.MEDIA, step(ids.LOW, ids.LINK, ids.LINK), ids.LINK, shown))
+    return _group(ids.STACKED, PAD, top + low + link, SHOW(shown))
 
 
 def page():
@@ -173,7 +195,7 @@ def page():
     header = _group(ids.HEADER, PAD + 8, p.label(0, 0, IN, 32, '[B]ALREADY ON THIS PC[/B]', 'wd_caption', SOFT, 'left'), SHOW(SET('have')))
     foot = _group(ids.FOOT, PAD, _text(0, 0, IN, 72, TEXT('foot'), 'wd_v12_small', SOFT))
     controls = (p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', '8C000000') + card + _tile() + step + title + body + bar +
-                ''.join(_row(i) for i in range(ROWS)) + header + _buttons() + foot)
+                ''.join(_row(i) for i in range(ROWS)) + header + _buttons() + _stacked() + foot)
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
             '<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol><animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>'
             '<controls>%s</controls></window>\n' % (ids.LEFT, controls))
@@ -182,11 +204,11 @@ def page():
 def textures():
     out = {'round_l48.png': lambda: p.rounded(100, 100, 48), 'ic_r32.png': lambda: p.rounded(72, 72, 32), 'ic_r28.png': lambda: p.rounded(64, 64, 28),
            'ic_r20.png': lambda: p.rounded(48, 48, 20), 'ic_mask.png': lambda: p.rounded(120, 120, 32), 'ic_letter.png': letter_tile}
-    for height in (16, 44, 104, 116):
+    for height in (16, 44, 68, 80, 104, 116):
         out[capsule.texture(height)] = lambda h=height: p.rounded(h, h, h / 2)
     for name in {g for g, _, _ in ids.TILES.values()}:
         out['ic_%s_64.png' % name] = lambda n=name: glyph(n, 64)
-    for name in ('box', 'plug', 'check', 'dot', 'circle'):
+    for name in ('box', 'plug', 'check', 'dot', 'circle', 'shieldx'):
         out['ic_%s_40.png' % name] = lambda n=name: glyph(n, 40)
     return out
 

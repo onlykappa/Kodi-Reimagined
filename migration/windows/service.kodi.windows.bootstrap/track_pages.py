@@ -1,15 +1,17 @@
 """The Subtitle settings and Audio settings sheets (IOSSubtitleSettings.xml, IOSAudioSettings.xml, drawn by migration/windows/ui/tracksheets.py). Compatible with Kodi's embedded Python 3.8.
 
 What Kodi's JSON-RPC and builtins give a script: Application volume, the audio and subtitle streams (next), the audio delay (Player.Get/SetAudioDelay), the subtitle delay (the SubtitleDelayPlus and
-SubtitleDelayMinus actions, read back from the Player.SubtitleDelay label), subtitles on or off, and the subtitle search page. Left and Right change the focused row by one step; a click does
-the main thing (next stream, switch, open the page).
+SubtitleDelayMinus actions, read back from the Player.SubtitleDelay label), subtitles on or off, and the subtitle search page. Left and Right change the focused row by one step (Right switches subtitles on, Left off); a click does
+the main thing (the list of streams, a sub-page with its own Back; switch; open the search). Back goes one step up.
 """
 import json
 
 from shared import t
 
 VOLUME_STEP = 5
-AUDIO_DELAY_STEP = 0.025
+AUDIO_DELAY_STEP = 0.1        # board player-01: Left / Right change the audio delay by 0.1 sec
+STREAM_ROW, BACK_LINK, STREAM_LIST = 9930, 9901, 9970
+STREAM_ROWS = 5
 
 
 def stream_text(stream):
@@ -31,6 +33,12 @@ def stream_text(stream):
 
 def seconds(value):
     return '%.3f s' % float(value)
+
+
+def stream_rows(streams, current):
+    """[(index, words, in use)] of a Player.GetProperties list of streams."""
+    now = (current or {}).get('index')
+    return [(s.get('index'), stream_text(s), s.get('index') == now) for s in streams or [] if s.get('index') is not None]
 
 
 def volume_step(volume):
@@ -57,8 +65,58 @@ def show(kind):
             if player() is None:
                 self.close()
                 return
+            self.rows = []
             self.draw()
             self.setFocusId(9910 if audio else 9920)
+
+        def streams(self):
+            """The stream row opens the list: the streams of the video, a tick on the one in use."""
+            pid = player()
+            if pid is None:
+                return
+            names = ['audiostreams', 'currentaudiostream'] if audio else ['subtitles', 'currentsubtitle']
+            props = rpc('Player.GetProperties', {'playerid': pid, 'properties': names}) or {}
+            self.rows = stream_rows(props.get(names[0]), props.get(names[1]))
+            if not self.rows:
+                return                     # nothing to pick from: the row stays as it is
+            items = []
+            for _, words, on in self.rows:
+                item = xbmcgui.ListItem(words)
+                item.setProperty('on', '1' if on else '')
+                items.append(item)
+            found = self.getControl(STREAM_LIST)
+            found.reset()
+            found.addItems(items)
+            self.setProperty('rows', str(min(STREAM_ROWS, len(items))))
+            self.setProperty('page', 'streams')
+            xbmc.sleep(80)                 # the list can take the ring once it is drawn
+            self.setFocusId(STREAM_LIST)
+            found.selectItem(next((n for n, row in enumerate(self.rows) if row[2]), 0))
+
+        def up(self):
+            """From the list of streams back to the sheet, the ring on the row that opened it."""
+            self.setProperty('page', '')
+            self.draw()
+            xbmc.sleep(80)
+            self.setFocusId(STREAM_ROW)
+
+        def pick(self, n):
+            pid = player()
+            if pid is None or not 0 <= n < len(self.rows):
+                return
+            if audio:
+                rpc('Player.SetAudioStream', {'playerid': pid, 'stream': self.rows[n][0]})
+            else:
+                rpc('Player.SetSubtitle', {'playerid': pid, 'subtitle': self.rows[n][0], 'enable': True})
+            xbmc.sleep(150)
+            self.up()
+
+        def subtitles(self, on):
+            pid = player()
+            if pid is not None:
+                rpc('Player.SetSubtitle', {'playerid': pid, 'subtitle': 'on' if on else 'off'})
+                xbmc.sleep(150)
+                self.draw()
 
         def draw(self):
             pid = player()
@@ -123,17 +181,15 @@ def show(kind):
                 self.close()
             elif control == 9910 and audio:
                 self.change(control, 0)
-            elif control == 9930 and pid is not None:
-                if audio:
-                    rpc('Player.SetAudioStream', {'playerid': pid, 'stream': 'next'})
-                else:
-                    rpc('Player.SetSubtitle', {'playerid': pid, 'subtitle': 'next', 'enable': True})
-                self.draw()
+            elif control == STREAM_ROW:
+                self.streams()
+            elif control == BACK_LINK:
+                self.up()
+            elif control == STREAM_LIST:
+                self.pick(self.getControl(STREAM_LIST).getSelectedPosition())
             elif control == 9920 and not audio and pid is not None:
                 on = bool((rpc('Player.GetProperties', {'playerid': pid, 'properties': ['subtitleenabled']}) or {}).get('subtitleenabled'))
-                rpc('Player.SetSubtitle', {'playerid': pid, 'subtitle': 'off' if on else 'on'})
-                xbmc.sleep(150)
-                self.draw()
+                self.subtitles(not on)
             elif control == 9950 and not audio:   # the app's own search, download and sync (tracks.py 'auto'), as the phone's "Download and apply"
                 self.close()
                 xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,tracks,auto)')
@@ -143,10 +199,15 @@ def show(kind):
         def onAction(self, action):
             aid = action.getId()
             if aid in (9, 10, 92):
-                self.close()
+                if self.getProperty('page'):
+                    self.up()
+                else:
+                    self.close()
             elif aid in (1, 2):
                 focus = self.getFocusId()   # Kodi may already have moved focus to the - or + button of the delay row
-                if audio and focus == 9910:
+                if not audio and focus == 9920:
+                    self.subtitles(aid == 2)
+                elif audio and focus == 9910:
                     self.change(focus, -1 if aid == 1 else 1)
                 elif focus in (9940, 9941, 9942):
                     self.change(9940, -1 if aid == 1 else 1)

@@ -119,7 +119,7 @@
     },
     {
       "id": "script.module.jurialmunkey",
-      "source_version_candidate": "0.2.35",
+      "source_version_candidate": "0.2.41",
       "status": "unverified_data_or_python_candidate",
       "runtime_verified": false,
       "requires": [
@@ -175,7 +175,7 @@
     },
     {
       "id": "script.module.certifi",
-      "source_version_candidate": "2023.5.7",
+      "source_version_candidate": "2026.11.20",
       "status": "unverified_data_or_python_candidate",
       "runtime_verified": false,
       "requires": [
@@ -276,7 +276,7 @@
     },
     {
       "id": "plugin.video.themoviedb.helper",
-      "source_version_candidate": "6.18.1+ios.1",
+      "source_version_candidate": "6.22.9+ios.1",
       "status": "unverified_data_or_python_candidate",
       "runtime_verified": false,
       "requires": [
@@ -302,7 +302,7 @@
         },
         {
           "id": "script.module.jurialmunkey",
-          "minimum_version": "0.2.35",
+          "minimum_version": "0.2.41",
           "optional": false
         },
         {
@@ -318,6 +318,29 @@
         {
           "id": "plugin.video.kodi.ios.watch",
           "minimum_version": "1.0.0",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "id": "script.module.tmdbhelper.sync.trakt",
+      "source_version_candidate": "1.3.8",
+      "status": "unverified_data_or_python_candidate",
+      "runtime_verified": false,
+      "requires": [
+        {
+          "id": "xbmc.python",
+          "minimum_version": "3.0.1",
+          "optional": false
+        },
+        {
+          "id": "script.module.jurialmunkey",
+          "minimum_version": "0.2.35",
+          "optional": false
+        },
+        {
+          "id": "plugin.video.themoviedb.helper",
+          "minimum_version": "6.22.0",
           "optional": false
         }
       ]
@@ -736,7 +759,7 @@
     },
     {
       "id": "plugin.googledrive",
-      "source_version_candidate": "1.6.8",
+      "source_version_candidate": "1.6.14",
       "status": "approved_drive_candidate_runtime_unverified",
       "runtime_verified": false,
       "requires": [
@@ -747,14 +770,14 @@
         },
         {
           "id": "script.module.clouddrive.common",
-          "minimum_version": "1.5.10",
+          "minimum_version": "1.5.21",
           "optional": false
         }
       ]
     },
     {
       "id": "script.module.clouddrive.common",
-      "source_version_candidate": "1.5.11",
+      "source_version_candidate": "1.5.21",
       "status": "approved_drive_candidate_runtime_unverified",
       "runtime_verified": false,
       "requires": [

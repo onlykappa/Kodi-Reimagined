@@ -274,7 +274,7 @@ def pack_number(base, episode):
     return episode if episode > base else base + episode
 
 
-def pick(files, kind, season=None, episode=None, episodes=None, offset=None):
+def pick(files, kind, season=None, episode=None, episodes=None, offset=None, expected=None, release=''):
     """The video files to copy: the largest for a movie, the matching episode for an episode, every episode for a
     season. Samples and extras are left out."""
     videos = [f for f in files if f[0].lower().endswith(VIDEO) and not re.search(r'(?i)(^|[/._ -])(sample|trailer|extras?)([/._ -]|$)', f[0])]
@@ -285,6 +285,11 @@ def pick(files, kind, season=None, episode=None, episodes=None, offset=None):
         return (int(m.group(1)), int(m.group(2))) if m else None
     if kind == 'episode' and season and episode:
         target = (int(season), int(episode))
+        if expected and expected.get('numbering'):   # anime numbered differently by releases (anime_match.py)
+            import anime_match
+            videos, named = anime_match.pick_files(videos, expected, release, absolute)
+            if named:
+                return sorted(named, key=lambda f: -f[1])[:1]
         wanted = [f for f in videos if number(f[0].rsplit('/', 1)[-1]) == target]
         base = 0 if target[0] == 1 else offset
         if not wanted and base is not None:

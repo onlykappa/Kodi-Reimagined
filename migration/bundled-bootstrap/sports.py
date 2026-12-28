@@ -387,6 +387,9 @@ def run(args=()):
             self._gestures.feed(action)
             if action.getId() in BACK_KEYS:
                 self.finish()
+                if DESK:      # on the PC this page is a tab: Back goes to Home, as from the other tabs
+                    xbmc.executebuiltin('ClearProperty(Portrait.Tab,home)')
+                    xbmc.executebuiltin('ActivateWindow(Home)')
 
         def onClick(self, control):
             if control == sp.BACK:
