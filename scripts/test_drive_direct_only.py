@@ -3,6 +3,7 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -143,19 +144,32 @@ class Packaging(unittest.TestCase):
         self.assertEqual(Dialog.messages, [('Google Drive', 'Google Drive sign-in is not configured in this build.')])
 
 
+# The retired Google sign-in server must not come back. Its own names are forbidden everywhere. Its host, a bare hosting domain, also carries real hosted films
+# (hosted_sources.py reads such links), so that one is forbidden only where Drive sign-in lives or a package is put together.
+RETIRED = ['signin' + '_server', 'sign-in' + '-server', 'signin' + '-server', 'patch_signin' + '_server']
+RETIRED_HOST = 'workers' + '.dev'
+SIGN_IN_PLACES = re.compile(r'migration/google-drive/|\.github/workflows/|migration/(?:.*/)?[^/]*(?:drive|google)[^/]*(?:/|$)|'
+                            r'scripts/(?!test_)[^/]*(?:drive|google|build|patch|package)[^/]*$|scripts/windows_(?:payload|apply)[^/]*$', re.I)
+
+
+def retired_in(name, data):
+    """The retired words this file may not hold."""
+    patterns = RETIRED + ([RETIRED_HOST] if SIGN_IN_PLACES.match(name) else [])
+    data = data.lower()
+    return [word for word in patterns if word.encode() in data]
+
+
 class RepositoryHygiene(unittest.TestCase):
     def test_no_retired_auth_source_or_configuration_outside_historical_records(self):
-        patterns = ['workers' + '.dev', 'signin' + '_server', 'sign-in' + '-server', 'signin' + '-server', 'patch_signin' + '_server']
         paths = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=ROOT).decode().split('\0')
         for name in paths:
-            if not name or name in ('docs/ISSUES.md', 'docs/DECISIONS.md') or (Path(name).parent == Path('reports') and name.endswith('.json')): continue
+            if not name or name in ('docs/ISSUES.md', 'docs/DECISIONS.md') or name.startswith('docs/archive/ISSUES-') or (Path(name).parent == Path('reports') and name.endswith('.json')): continue
             if name.startswith('migration/own-extractors/'): continue  # vendored upstream extractors (DEC-088): their own third-party hosts, not our retired sign-in server
             p = ROOT/name
             if not p.is_file(): continue
-            data = p.read_bytes().lower()
+            data = p.read_bytes()
             if b'\0' in data[:8000]: continue  # Binary provider archives/images are not repository text source.
-            for pattern in patterns:
-                self.assertFalse(pattern.encode() in data, name + ': retired auth reference')
+            self.assertEqual(retired_in(name, data), [], name + ': retired auth reference')
 
     def test_no_python_module_imports_the_retired_auth_module(self):
         retired = 'signin' + '_server'
