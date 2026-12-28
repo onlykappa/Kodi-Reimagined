@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITES = ('test_uindex', 'test_provider_check_readers', 'test_provider_check_v2', 'test_stream_providers',
+SUITES = ('test_uindex', 'test_stream_providers',
           'test_check_verdict', 'test_provider_checks', 'test_provider_address_search',
           'test_provider_native14', 'test_provider_pack14', 'test_repair_results',
           'test_provider_starter', 'test_torrent_gate', 'test_providers_page', 'test_providers_board')

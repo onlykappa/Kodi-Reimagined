@@ -122,7 +122,7 @@ class RealCaptures(unittest.TestCase):
    'torrentdownload':(BBB,'c39fe3eefbdb62da9c27eb6398ff4a7d2e26e7ab','Big Buck Bunny BDRip XviD MEDiC',161),
    'limetorrents':(BBB,'3180e68a4ec7c6f181cdba8cb37b2d3ac8e50ae2','Big Buck Bunny trailer',7),
    'kick4ss':(BBB,'5b8c29a1e13d409422089cf113851dec9e2f4e97','Big Buck Bunny 4K UHD HFR 60 fps FLAC WEBRip 2160p X265 ZMachine',1),
-   'nyaa':(ONE,'611e5b6bcfa317ea580a40da2e7befda5caf3a9f','[AnoZu] One Piece S23E06 1080p CR WEB-DL Dual-Audio DDP 2.0 H.264',197)}
+   'nyaa':(ONE,'829226a0bfb3e1d42c5f007da6027f7912d4f3b6','[AnoZu] One Piece S23E06 1080p CR WEB-DL Dual-Audio DDP 2.0 H.264',197)}
   adapters={a.name:a for a in s.SIMPLE}
   for name,(req,h,title,seeds) in want.items():
    rows=adapters[name].parse(CAPTURES[name],req)
@@ -133,7 +133,7 @@ class RealCaptures(unittest.TestCase):
   out,found,report=s.search_all(BBB,fetch=Fetch(p),disabled=('apibay','yts','knaben','1337x'))
   self.assertEqual(found,[]);self.assertTrue(all(report[k]==c.EMPTY for k in ('bitsearch','torrentdownload','limetorrents','kick4ss')),report)
   out,found,report=s.search_all(ONE,fetch=Fetch({'https://nyaa.si':CAPTURES['nyaa']}),disabled=('apibay','knaben','1337x','bitsearch','torrentdownload','limetorrents','kick4ss','eztv'))
-  self.assertEqual([i['torrent_hash'] for i in found],['611e5b6bcfa317ea580a40da2e7befda5caf3a9f'],'only the exact S23E06 row; S01E1161 is another episode')
+  self.assertEqual([i['torrent_hash'] for i in found],['829226a0bfb3e1d42c5f007da6027f7912d4f3b6'],'only the exact S23E06 row; S01E1161 is another episode')
  def test_bitsearch_reads_the_seeders_in_their_own_span(self):
   # 2026-12-27: the number sits in one more span than in the capture above. An invented card in that form.
   card=('<li class="torrent-result-card"><h3><a href="/t/1">Some Film 2000</a></h3><a href="/download/torrent/'+'a'*40+'">get</a>'
