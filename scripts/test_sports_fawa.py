@@ -3,7 +3,8 @@ import sys,unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import sports_fawa as sf
 import sports_jet as sj
 class Tests(unittest.TestCase):

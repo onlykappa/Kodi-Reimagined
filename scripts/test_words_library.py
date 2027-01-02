@@ -6,10 +6,11 @@ import re
 import sys
 import unittest
 import xml.etree.ElementTree as ET
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 for part in ('migration/windows/ui', 'migration/bundled-bootstrap/resources/lib'):
-    sys.path.insert(0, str(ROOT / part))
+    sys.path.insert(0, str(shared_files.path(part)))
 import hubs
 import notifications_skin
 import portrait
@@ -17,7 +18,7 @@ import reimagined_words as words
 import reimagined_wordsui as wordsui
 
 WORDS = {code: {number: text or source for number, _, source, text in words.entries(wordsui.LANGUAGE_DIR / code / 'strings.po')} for code in words.NATIVE}
-ADDON = re.compile(r'\$ADDON\[%s (\d+)\]' % re.escape(words.ADDON))
+ADDON = re.compile(r'\$ADDON\[%s (\d+)\]' % re.escape(wordsui.ADDON))
 
 
 def shown(text, code):
@@ -66,7 +67,7 @@ class GenrePages(unittest.TestCase):
         titles = [t.text for t in ET.fromstring(page).iter('onclick') if (t.text or '').startswith('SetProperty(Portrait.Title,')]
         self.assertGreater(len(titles), 14)
         for title in titles:
-            self.assertRegex(title, r'^SetProperty\(Portrait\.Title,\$ADDON\[%s \d+\],home\)$' % re.escape(words.ADDON))
+            self.assertRegex(title, r'^SetProperty\(Portrait\.Title,\$ADDON\[%s \d+\],home\)$' % re.escape(wordsui.ADDON))
             for code in words.NATIVE:
                 self.assertNotRegex(shown(title, code)[len('SetProperty(Portrait.Title,'):-len(',home)')], r'[,()"]', code)      # any of these would cut the click short
 

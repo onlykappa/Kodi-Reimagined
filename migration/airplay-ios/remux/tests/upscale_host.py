@@ -6,10 +6,12 @@ tag, HDR refused, a picture that already fills the box refused, the setting used
 state JSON. usage: upscale_host.py LIBKODIAIRPLAY.so WORK_DIR   (exit code = failures)"""
 import ctypes, json, os, subprocess, sys
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[4] / 'scripts'))
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import driveupload, picture, prepare_downloads as prep  # noqa: E402
 
 failures = []

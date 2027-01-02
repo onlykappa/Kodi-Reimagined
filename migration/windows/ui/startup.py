@@ -8,10 +8,12 @@ shared page (column.wrap). Kodi's own "KODI 21.3" picture is turned off by the i
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import column
@@ -52,9 +54,35 @@ def files():
             READY: lift_mark(column.wrap(getting_ready.page(p._namespace())))}
 
 
+HOME = 'Home.xml'
+MARK = 'windows-first-cover'
+LONGEST = '00:30'                                              # minutes:seconds the cover may stand over Home; the service needs it about 3 s, then its own screen is on top
+GONE = 'Windows.FirstCoverGone'                                # Window(Home), so a new start of Kodi knows nothing of it
+
+
+def home_cover(home, startup):
+    """Home with the same cover on top of everything. The phone's Home has it (portrait.hubs_window), ours is its own page and had none: on a first launch Startup.xml goes to Home some
+    seconds before the service can open its screen, and Home showed in between (package 241, 8.5 to 11.4 s). The service takes the cover off (finish_startup) behind that screen,
+    also when set-up fails and on every later start. Should it not run at all, Home's own clock takes the cover away after LONGEST: Home without rows is better than no Home."""
+    if MARK in home:
+        return home
+    import getting_ready
+    inside = ''.join(ET.tostring(node, encoding='unicode') for node in ET.fromstring(startup).find('controls'))
+    top, at = home.find('<onload'), home.rfind('</controls>')
+    if not 0 <= top < at or not inside:
+        raise ValueError('Home or the start page has a new form')
+    clock = '<onload condition="[%s] + !System.HasAlarm(KodiFirstCover)">AlarmClock(KodiFirstCover,SetProperty(%s,1,home),%s,silent)</onload>' % (getting_ready.COVER, GONE, LONGEST)
+    cover = '<!-- %s --><control type="group"><visible>[%s] + String.IsEmpty(Window(Home).Property(%s))</visible>%s</control>' % (MARK, getting_ready.COVER, GONE, inside)
+    return home[:top] + clock + home[top:at] + cover + home[at:]
+
+
 def install(skin):
     out = []
     for name, xml in files().items():
         (Path(skin) / '1080i' / name).write_text(xml, encoding='utf-8')
         out.append(name)
+    home = Path(skin) / '1080i' / HOME
+    if home.is_file():
+        home.write_bytes(home_cover(home.read_bytes().decode('utf-8'), files()[STARTUP]).encode('utf-8'))
+        out.append(HOME + ' (cover)')
     return out

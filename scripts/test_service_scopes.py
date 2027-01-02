@@ -2,8 +2,9 @@
 Every Windows start logged "Windows worker transfers failed: NameError" and the rest of drive_uploads never ran. Names the two functions share must be defined in each."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast, builtins, pathlib, unittest
+import shared_files
 
-SERVICE = pathlib.Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/service.py'
+SERVICE = shared_files.BOOT / 'service.py'
 
 
 def stored_in(fn):

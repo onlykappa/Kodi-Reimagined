@@ -1,10 +1,12 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import hashlib,http.server,importlib.util,json,os,tempfile,threading,time,unittest,urllib.parse
 from unittest import mock
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-import sys;sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
-spec=importlib.util.spec_from_file_location('driveupload',ROOT/'migration/bundled-bootstrap/resources/lib/driveupload.py')
+import sys;sys.path.insert(0,str(shared_files.LIB))
+spec=importlib.util.spec_from_file_location('driveupload',shared_files.LIB/'driveupload.py')
 up=importlib.util.module_from_spec(spec);spec.loader.exec_module(up)
 
 class FakeDrive(http.server.BaseHTTPRequestHandler):
@@ -127,8 +129,10 @@ class Upload(unittest.TestCase):
   movie=self.video('Movies/Heat (1995).mkv',1234)
   self.video('Movies/sample.mkv',100);self.video('Movies/Heat.mkv.part',100);self.video('Movies/.staging/Other.mkv',100)
   self.video('Movies/Still.partial.mkv',100);self.video('Movies/Still.tmp.mkv',100)
-  linked=self.root/'Movies/Linked.mkv';linked.symlink_to(movie)
+  linked=self.root/'Movies/Linked.mkv'
+  if not host_limits.NO_SYMLINKS:linked.symlink_to(movie)
   self.assertEqual([Path(path).name for path,parts in up.pending(str(self.root))],['Heat (1995).mkv'])
+  if host_limits.NO_SYMLINKS:self.skipTest(host_limits.LINKS_REASON)      # the links could not be made: said after everything else was checked
  def test_tokens_refresh_through_the_sign_in_server_and_are_saved(self):
   account={'id':'a','access_tokens':{'access_token':'old','refresh_token':'r','expires_in':3600,'date':0}};saved=[]
   token=up.token_source(lambda:{'a':account},saved.append,lambda rt:{'access_token':'new','expires_in':3600},now=lambda:10000)
@@ -178,9 +182,9 @@ class PhoneDuplicates(unittest.TestCase):
   digest=up.checksum(self.path,pace=1,clock=lambda:next(ticks),sleep=slept.append)
   self.assertEqual(digest,self.digest);self.assertTrue(slept and all(t==2 for t in slept))
  def test_service_passes_remote_listing_and_pace(self):
-  source=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  source=(shared_files.BOOT/'service.py').read_text()
   self.assertIn('remote=lambda:library_scan.remote_files(drive,idle),pace=1',source);self.assertIn('delay=30',source)
-  watch=(ROOT/'migration/bundled-bootstrap/resources/lib/library_watch.py').read_text()
+  watch=(shared_files.LIB/'library_watch.py').read_text()
   self.assertNotIn("art_busy=lambda:xbmc.getInfoLabel('Window(Home).Property(Notices.Active)')",watch)
 
 class SameEpisode(unittest.TestCase):
@@ -240,14 +244,12 @@ class SameEpisode(unittest.TestCase):
   path=self.make('Lanterns (2026) - S01E02 - 1080p.mkv');count,_=self.run_once(confirm=lambda *a:True)
   self.assertEqual(self.uploads,[path]);self.assertEqual(self.notes,[])
 
-if __name__=='__main__':unittest.main()
-
 class SeedingTorrents(unittest.TestCase):
  """Owner (PR 8): finished torrents still seeding in Elementum's folder must go to Drive, not stay on the phone."""
  def setUp(self):
   self.dir=tempfile.TemporaryDirectory();self.root=self.dir.name;old=time.time()-600
   def make(rel,data=b'x'*10):
-   p=os.path.join(self.root,rel);os.makedirs(os.path.dirname(p),exist_ok=True)
+   p=os.path.normpath(os.path.join(self.root,rel));os.makedirs(os.path.dirname(p),exist_ok=True)
    with open(p,'wb') as f:f.write(data)
    os.utime(p,(old,old));return p
   self.movie=make('Scary.Movie.2026.2160p/Scary.Movie.2026.2160p.mkv')
@@ -280,18 +282,24 @@ class SeedingTorrents(unittest.TestCase):
    count=up.run_once(self.root,D(),state,lambda m:None,seeding=seeding,drop=dropped.append)
   self.assertEqual(count,3);self.assertEqual(dropped,['a'])  # the show keeps seeding until episode 2 verifies
   self.assertTrue(os.path.exists(self.ep1))  # Elementum removes torrent files itself, never a half torrent
-  # Next cycle: the two verified files are not uploaded again; once episode 2 verifies, the show is dropped.
+  # Next cycle: the two verified files are not uploaded again; once episode 2 was tried again and verifies, the show is dropped.
   uploads=[]
   class D2(D):
    def upload(self,path,folder,sessions,save,keep,progress):uploads.append(path);return {'id':path,'size':os.path.getsize(path)}
   verified.add(self.ep2)
   with mock.patch.object(up,'confirmed',lambda drive,fid,size,digest:fid in verified), \
        mock.patch.object(up,'pending',lambda root:[]):
-   up.run_once(self.root,D2(),state,lambda m:None,seeding=up.seeding_pending(self.root,self.torrents),drop=dropped.append)
+   again=lambda:up.run_once(self.root,D2(),state,lambda m:None,seeding=up.seeding_pending(self.root,self.torrents),drop=dropped.append)
+   again();self.assertEqual((uploads,'b' in dropped),([],False))  # a copy that could not be verified waits for the person's Retry (ISSUE-298)
+   import phone_failures
+   with mock.patch.object(phone_failures,'take_retry',lambda profile,path:path==self.ep2):again()
   self.assertEqual(uploads,[self.ep2]);self.assertIn('b',dropped)
  def test_service_feeds_seeding_torrents(self):
-  source=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  source=(shared_files.BOOT/'service.py').read_text()
   self.assertIn('driveupload.seeding_pending(download,torrents)',source)
   self.assertIn('seeding,driveupload.remove_torrent',source)
-  urls=[];driveupload.remove_torrent('AB12',get=urls.append,engine='http://e')
+  urls=[];up.remove_torrent('AB12',get=urls.append,engine='http://e')
   self.assertEqual(urls,['http://e/torrents/delete/AB12?torrent=true&files=true'],'no confirmation flag: Elementum would ask on screen')
+
+
+if __name__=='__main__':unittest.main()

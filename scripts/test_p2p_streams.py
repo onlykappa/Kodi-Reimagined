@@ -1,8 +1,17 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import p2p_streams as ps, p2p_engine_rest as eng
+
+
+def setUpModule():      # the engine is the PC's; a phone is never let near one (test_phone_no_p2p.py)
+    import p2p_switch
+    from unittest import mock
+    pc = mock.patch.object(p2p_switch, 'windows', lambda: True)
+    pc.start()
+    unittest.addModuleCleanup(pc.stop)
 
 class Streams(unittest.TestCase):
  def test_note_discard_and_split(self):

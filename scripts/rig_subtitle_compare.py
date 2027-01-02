@@ -9,13 +9,14 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 RIG = Path(os.environ.get('KODI_RIG_HOME', Path.home() / '.cache/kodi-rig'))
 SHOTS = RIG / 'shots'
 WORK = RIG / 'subtitle-compare'
-sys.path.insert(0, str(HERE.parent / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import subtitle_style as st  # noqa: E402
 import subtitle_test_page as page  # noqa: E402
 from PIL import Image, ImageChops  # noqa: E402

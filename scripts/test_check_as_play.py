@@ -7,8 +7,9 @@ from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError
 from urllib.parse import unquote
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import independent_sites as sites  # noqa: E402
 import stream_providers  # noqa: E402
 import torrent_gate  # noqa: E402

@@ -5,10 +5,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import upscale_queue as uq  # noqa: E402
 
 
@@ -50,13 +51,13 @@ class CancelAll(unittest.TestCase):
             self.assertEqual(uq.preview(p, data()), data())
 
     def test_the_page_and_the_service_are_wired(self):
-        page = (ROOT / 'migration/bundled-bootstrap/upscale_settings.py').read_text()
+        page = (shared_files.BOOT / 'upscale_settings.py').read_text()
         self.assertIn('uq.preview(profile, uq.load(profile))', page)
         self.assertEqual(page.count('uq.apply_control(profile, data, keep=True)'), 3)       # pages never consume a request
-        self.assertIn('LONG = (101, 117)', page);self.assertIn('def hold_menu(self):', page)
+        self.assertIn('if hold_menu.pressed(action):', page);self.assertIn('def hold_menu(self):', page)
         for label in ("'Cancel This Copy'", "'Cancel All Upscaling'"):
             self.assertIn(label, page)
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn('upscale_queue.has_pending(profile)', service);self.assertIn('upscale_queue.RUNNING[0]=True', service)
 
 

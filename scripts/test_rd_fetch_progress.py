@@ -4,9 +4,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys, unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import alldebrid, integrated_stream
 
 

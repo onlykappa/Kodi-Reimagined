@@ -275,7 +275,10 @@ class ShowSeasonsHeader(unittest.TestCase):
         from ui import show
         text = show.variables()
         self.assertIn('Windows_Show_Seasons', text)
-        self.assertIn('Integer.IsGreater(Container.NumItems,0)', text)
+        own = text.split('<variable name="Windows_Show_Seasons">')[1].split('</variable>')[0]
+        self.assertNotIn('NumItems', own)       # the list's own number has Specials and Groups in it: Breaking Bad said 7 Seasons
+        self.assertRegex(own, r'ListItemAbsolute\(0\)\.Season,1\) \+ !Integer[^"]*">  \u00b7  1 [^<]+</value>')      # one season has its own word
+        self.assertIn('<value>$VAR[Portrait_Show_Seasons,  \u00b7  ]</value>', own)       # the rest is counted once, for phones and PCs
 
 
 class LibraryManagerFit(unittest.TestCase):

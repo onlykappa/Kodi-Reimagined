@@ -6,8 +6,9 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import sports_source_check as sc
 
 MASTER = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,FRAME-RATE=30\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=9500000,RESOLUTION=1920x1080,FRAME-RATE=59.94\nhigh.m3u8\n"
@@ -189,7 +190,7 @@ class Resolve(unittest.TestCase):
     ROUTE = 'plugin://plugin.video.the-loop/?mode=play&url=abc'
 
     def make(self, router, busy=False):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.BOOT))
         import sports_source_probe as sp
         world = {'playing': busy, 'stopped': 0}
         window = FakeWindow()

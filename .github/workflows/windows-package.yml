@@ -1,7 +1,10 @@
 name: Windows portable test package
 # Builds the portable TEST zip on a Windows runner, starts it once, and attaches it to the run for the
-# owner to download. Release publication requires the explicit private_release input and a private repo. Runs by hand, and on
-# pull request pushes that change the packaging itself (a workflow that is not on main cannot be started by hand).
+# owner to download. Runs by hand, and on pull request pushes that change the packaging itself (a workflow that is not on main cannot be started by hand).
+# The REAL release (private_release, by hand, only in the private builds repo, only with Sir's yes): red without Google's values, a build number of its own (BUILD in windows_package.py), the
+# ready-made skin files, the licence texts or google_client_configured: true. It lies in that repo's releases as windows-<BUILD>; the public release is that very file.
+#   gh workflow run windows-package.yml -R onlykappa/kodi-reimagined-builds --ref release/windows-1.5 -f private_release=true
+# The branch there is called release/..., because every push of a feature/... branch starts the Android jobs.
 on:
   pull_request:
     branches: [main]
@@ -13,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       private_release:
-        description: 'Owner-approved private release (uses release assets instead of Actions artifact storage)'
+        description: 'The real release package, owner-approved, private (release assets instead of Actions artifacts)'
         type: boolean
         default: false
 permissions:
@@ -40,6 +43,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Nothing is missing for a release
+        if: ${{ inputs.private_release }}
+        env:
+          PACKAGE_KIND: ${{ inputs.private_release && 'Windows release' || '' }}
+        run: python -B scripts/windows_private_release.py check
+      - name: Does Google accept this app's Drive sign-in?
+        run: python -B scripts/google_client_check.py
       - name: Offline provider and browse regressions
         run: python -B scripts/run_provider_check_tests.py --report provider-check-tests.json
       - run: python -B scripts/test_windows_package.py
@@ -56,9 +66,14 @@ jobs:
         run: python -B scripts/windows_airplay_libs.py
       - name: "Converter: ffmpeg.exe for the Windows add-on (plain MP4 with the index first)"
         run: python -B scripts/windows_ffmpeg.py
-      - run: python -B scripts/windows_package_probe.py
+      - name: The package, started once, and its installer
+        env:
+          PACKAGE_KIND: ${{ inputs.private_release && 'Windows release' || '' }}
+        run: python -B scripts/windows_package_probe.py
       - name: Publish owner-approved private Windows release
         if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.private_release }}
+        env:
+          PACKAGE_KIND: ${{ inputs.private_release && 'Windows release' || '' }}
         run: python -B scripts/windows_private_release.py
       - uses: actions/upload-artifact@v4
         if: ${{ always() && !inputs.private_release }}

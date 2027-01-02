@@ -42,6 +42,17 @@ def drop_videos_entry(shortcuts):
     return True
 
 
+# Pages only a phone opens. The shared builder draws them for both; a PC gets no copy (its own checks for mouse and keyboard would stop the build on them).
+PHONE_PAGES = ('IOSStorePick.xml', 'IOSComingSoon.xml', 'IOSPhoneUpdates.xml')
+
+
+def drop_phone_pages(skin):
+    for name in PHONE_PAGES:
+        page = Path(skin) / '1080i' / name
+        if page.is_file():
+            page.unlink()
+
+
 def apply(skin, fixture=None):
     """Every Windows desktop screen, in order. Also used by the payload build so the package has the same pages as the rig."""
     drop_videos_entry(Path(skin) / 'shortcuts')
@@ -60,6 +71,7 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_column', ROOT / 'migration/windows/ui/column.py')
     column = importlib.util.module_from_spec(spec);spec.loader.exec_module(column)
     print('Placed in landscape:', ', '.join(column.install(skin)))
+    drop_phone_pages(skin)      # after the step above, which gives every phone page a landscape copy
     spec = importlib.util.spec_from_file_location('windows_title', ROOT / 'migration/windows/ui/title.py')
     title = importlib.util.module_from_spec(spec);spec.loader.exec_module(title)
     print('Title details:', ', '.join(title.install(skin)))
@@ -189,6 +201,18 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_p2ppage', ROOT / 'migration/windows/ui/p2ppage.py')
     p2ppage = importlib.util.module_from_spec(spec);spec.loader.exec_module(p2ppage)
     print('P2P page:', ', '.join(p2ppage.install(skin)) or 'already placed')
+    spec = importlib.util.spec_from_file_location('windows_reportpage', ROOT / 'migration/windows/ui/reportpage.py')
+    reportpage = importlib.util.module_from_spec(spec);spec.loader.exec_module(reportpage)
+    print('Report a problem (board settings-31):', ', '.join(reportpage.install(skin)) or 'already placed')
+    spec = importlib.util.spec_from_file_location('windows_savedlinkspage', ROOT / 'migration/windows/ui/savedlinkspage.py')
+    savedlinkspage = importlib.util.module_from_spec(spec);spec.loader.exec_module(savedlinkspage)
+    print('Saved links page (Version 1.5 board settings-34):', ', '.join(savedlinkspage.install(skin)) or 'already placed')
+    spec = importlib.util.spec_from_file_location('windows_hostedpage', ROOT / 'migration/windows/ui/hostedpage.py')
+    hostedpage = importlib.util.module_from_spec(spec);spec.loader.exec_module(hostedpage)
+    print('Free hosted files pages (Version 1.5 board settings-35):', ', '.join(hostedpage.install(skin)) or 'already placed')
+    spec = importlib.util.spec_from_file_location('windows_linkhistorypage', ROOT / 'migration/windows/ui/linkhistorypage.py')
+    linkhistorypage = importlib.util.module_from_spec(spec);spec.loader.exec_module(linkhistorypage)
+    print('Link history pages (Version 1.5 board settings-36):', ', '.join(linkhistorypage.install(skin)) or 'already placed')
     spec = importlib.util.spec_from_file_location('windows_premiumizecloudpage', ROOT / 'migration/windows/ui/premiumizecloudpage.py')
     premiumizecloudpage = importlib.util.module_from_spec(spec);spec.loader.exec_module(premiumizecloudpage)
     print('Premiumize cloud:', ', '.join(premiumizecloudpage.install(skin)) or 'already placed')
@@ -271,6 +295,9 @@ def apply(skin, fixture=None):
     spec = importlib.util.spec_from_file_location('windows_updatespage', ROOT / 'migration/windows/ui/updatespage.py')
     updatespage = importlib.util.module_from_spec(spec);spec.loader.exec_module(updatespage)
     print('Check for updates (Version 1.2 board settings-13):', ', '.join(updatespage.install(skin)) or 'already placed')
+    spec = importlib.util.spec_from_file_location('windows_safeupdatepage', ROOT / 'migration/windows/ui/safeupdatepage.py')
+    safeupdatepage = importlib.util.module_from_spec(spec);spec.loader.exec_module(safeupdatepage)
+    print('Safe update, nothing opens it yet (boards settings-32 and settings-33):', ', '.join(safeupdatepage.install(skin)) or 'already placed')
     spec = importlib.util.spec_from_file_location('windows_eventspage', ROOT / 'migration/windows/ui/eventspage.py')
     eventspage = importlib.util.module_from_spec(spec);spec.loader.exec_module(eventspage)
     print('What happened lately (Version 1.2 board settings-10 screens 3-7):', ', '.join(eventspage.install(skin)) or 'already placed')
@@ -376,9 +403,19 @@ def apply(skin, fixture=None):
     left = dpad.problems(skin)
     if left:
         raise ValueError('Windows pages the keyboard cannot drive: ' + '; '.join('%s (%s)' % kv for kv in left))
+    past = dpad.bars_first(skin)
+    if past:
+        raise ValueError('Windows pages where Down goes to the scroll bar past a row: ' + '; '.join('%s (%s)' % kv for kv in past))
     cut = dpad.offscreen(skin)
     if cut:
         raise ValueError('Windows focus rings off the screen: ' + '; '.join('%s (%s)' % kv for kv in cut))
+    spec = importlib.util.spec_from_file_location('windows_inview', ROOT / 'migration/windows/ui/inview.py')
+    inview = importlib.util.module_from_spec(spec);spec.loader.exec_module(inview)
+    below = inview.cut_off(skin)      # by name: a phone sheet left at the phone's numbers stands below the window (HOME PC, 2026-12-31: the bell)
+    said = ['%s (%s, from %d,%d to %d,%d)' % ((name,) + found[0]) for name, found in sorted(below.items())]
+    print('Outside the window:', '; '.join(said) or 'nothing')
+    if any(name in sheets.SHEETS or name.startswith('IOSBell') or name == 'IOSAllSet.xml' for name in below):
+        raise ValueError('A Windows card has a part outside the window: ' + '; '.join(said))
     spec = importlib.util.spec_from_file_location('windows_focusring', ROOT / 'migration/windows/ui/focusring.py')
     focusring = importlib.util.module_from_spec(spec);spec.loader.exec_module(focusring)
     print('The white ring round what is chosen (board pages-02-focus-ring):', len(focusring.install(skin)), 'pictures')

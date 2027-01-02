@@ -25,6 +25,7 @@ for _name in ('watch', 'show', 'quality', 'sheets', 'contextmenu', 'startup', 's
     globals()[_name] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(globals()[_name])
 import reimagined_wordsui as wordsui
+import shared_files
 wordsui.read_in_english(onboarding, 'page', 'welcome', 'picker', 'watch_history', 'allset')
 wordsui.read_in_english(ui, 'home_xml')
 wordsui.read_in_english(title, 'info_xml', 'variables_include', 'chips')
@@ -162,6 +163,20 @@ class DesktopHome(unittest.TestCase):
             if n.get('id') and n.get('id').startswith('50') and n.get('type') == 'list':
                 self.assertNotIn('Portrait.Tab', n.findtext('visible') or '', n.get('id'))   # Home's own rows are unchanged
 
+    def test_every_home_row_asks_for_its_list_when_the_first_open_cover_goes(self):
+        """First start with a new profile, 2026-12-31: rows have no source under the cover, and once it went only the two rows with a preview strip were still processed. The other five
+        stayed empty until Home was left and opened again. Row AND the group around it have to stand while the service's mark is there."""
+        import re
+        root = ET.fromstring(ui.home_xml(True))
+        parent = {child: node for node in root.iter() for child in node}
+        rows = [n for n in root.iter('control') if n.get('type') == 'list' and re.fullmatch(r'50\d\d', n.get('id') or '')]
+        self.assertGreater(len(rows), 1)
+        for row in rows:
+            for node in (row, parent[row]):
+                self.assertIn('!String.IsEmpty(Window(Home).Property(%s))' % ui.FILL, node.findtext('visible'), row.get('id'))
+        service = (ui.ROOT if hasattr(ui, 'ROOT') else Path(__file__).resolve().parents[1]) / 'migration/windows/service.kodi.windows.bootstrap/service.py'
+        self.assertIn("FILL = '%s'" % ui.FILL, service.read_text(encoding='utf-8'))
+
     def test_a_row_item_click_has_an_answer_for_every_kind_of_item(self):
         text = ui.movie_click(5002)
         for kind in ('movie', 'tvshow', 'episode'):
@@ -210,7 +225,7 @@ class DesktopHome(unittest.TestCase):
 def generated_library_status():
     """The shared generator's real Library Status page and fonts (read only)."""
     import sys, types
-    sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+    sys.path.insert(0, str(shared_files.LIB))
     import portrait, library_page
     files = library_page.files(types.SimpleNamespace(**vars(portrait)))
     return files['portrait/' + library_page.WINDOW].decode()
@@ -249,6 +264,19 @@ class DesktopColumn(unittest.TestCase):
             for fontset in ET.parse(skin / '1080i/Font.xml').getroot().findall('fontset'):
                 self.assertEqual([f.findtext('name') for f in fontset.findall('font')], ['p_body'])
 
+    def test_pages_only_a_phone_opens_are_taken_out_again(self):
+        """The step before gives every phone page a landscape copy; these three stopped the Windows build at its own check of the focus rings (one base, 2026-12-29)."""
+        import tempfile
+        import windows_apply_ui
+        with tempfile.TemporaryDirectory() as folder:
+            for sub in ('1080i', 'portrait'):
+                (Path(folder) / sub).mkdir()
+                for name in (*windows_apply_ui.PHONE_PAGES, 'IOSOnboarding.xml'):
+                    (Path(folder) / sub / name).write_text('<window />', encoding='utf-8')
+            windows_apply_ui.drop_phone_pages(folder)
+            self.assertEqual([f.name for f in (Path(folder) / '1080i').iterdir()], ['IOSOnboarding.xml'])
+            self.assertEqual(len(list((Path(folder) / 'portrait').iterdir())), len(windows_apply_ui.PHONE_PAGES) + 1)      # the phone's folder is read only here
+
     def test_default_install_places_every_generated_app_page(self):
         page = generated_library_status()
         with tempfile.TemporaryDirectory() as folder:
@@ -281,7 +309,7 @@ class DesktopColumn(unittest.TestCase):
 def generated(name, builder=None):
     """A shared portrait page by file name, from the shared generators (read only)."""
     import sys
-    sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+    sys.path.insert(0, str(shared_files.LIB))
     import portrait, pages
     p = portrait
     if name == 'DialogContextMenu.xml':
@@ -336,10 +364,11 @@ class TapTargets(unittest.TestCase):
         import re
         text = quality.quality_xml()
         ids = lambda xml: {n.get('id') for n in ET.fromstring(xml).iter('control') if n.get('id')}
-        added = {str(n) for n in (9821, 9822, 9823, 9824, 9831, 9832, 9833, 9835)}      # the PC card also says what happens next (boards settings-19, p2p-ask-01)
-        self.assertEqual(ids(text) - added, ids(generated('IOSStreamQuality.xml')))      # four boxes, both Cancels, outside tap
+        self.assertEqual(ids(text), ids(generated('IOSStreamQuality.xml')) - {'9841', '9842'})      # those two only count the phone card's lines (pages.foot_card)
+        #       # four boxes, both Cancels, outside tap, and the message buttons (the phones have them since 1.5)
         shared = set(re.findall(r'Window\(\)\.Property\(([^)]+)\)', generated('IOSStreamQuality.xml')))
         shared -= {'q.%d.%s' % (n, part) for n in (1, 2, 3, 4) for part in ('seeders', 'tone')}      # the PC boxes say no seeders (board p2p-ask-01)
+        shared -= {'msg.logo', 'poster.fit'}      # only a phone fills them: the logo on "why nothing plays" and a channel's logo as the poster (why_not.py, board mobile-17)
         self.assertTrue(shared <= set(re.findall(r'Window\(\)\.Property\(([^)]+)\)', text)), shared)
         self.assertEqual(ET.fromstring(text).findtext('defaultcontrol'), '9801')
 
@@ -366,6 +395,62 @@ class TapTargets(unittest.TestCase):
             card = [c for c in root.find('controls') if c.get('type') == 'group'][-1]
             self.assertLessEqual(int(card.findtext('height')) * float(zoom[0].get('start')) / 100, sheets.MAX_HEIGHT + 1, name)   # fits the screen
             self.assertEqual(root.findtext('defaultcontrol'), ET.fromstring(original).findtext('defaultcontrol'), name)
+
+    def test_every_bell_sheet_is_a_card_with_title_done_and_both_switches_in_view(self):
+        """HOME PC, 2026-12-31 (The Simpsons): the phone's sheet stood below the window; only the title and Done showed, and OK flipped a switch nobody saw."""
+        import sys
+        sys.path.insert(0, str(shared_files.LIB))
+        import portrait, pages, dpad
+        with tempfile.TemporaryDirectory() as folder:
+            skin = Path(folder)
+            (skin / 'portrait').mkdir(), (skin / '1080i').mkdir()
+            phone = {n: pages.bell_sheet(portrait, mode=m, out=o, rows=r).encode() for n, m, o, r in pages.BELL_VARIANTS}
+            for name, data in phone.items():
+                (skin / 'portrait' / name).write_bytes(data)
+            self.assertEqual(sheets.install(skin, ()), sorted(phone))
+            self.assertEqual({p.name: p.read_bytes() for p in (skin / 'portrait').iterdir()}, phone)      # the phone's own pages are only read
+            dpad.install(skin), dpad.install_focus(skin)
+            for name, mode, out, rows in pages.BELL_VARIANTS:
+                root = ET.parse(str(skin / '1080i' / name)).getroot()
+                card = sheets.card_of([c for c in root.find('controls') if c.findtext('width') == '1080'])
+                scale = [float(a.get('end')) / 100 for a in card.findall('animation') if a.get('effect') == 'zoom'][0]
+                self.assertGreaterEqual(scale, .68, name)      # its words stay readable
+                place = dpad.geometry(root)[0]
+                ends = lambda i: [540 + (y - 540) * scale for y in (place[i][1], place[i][1] + place[i][3])]
+                wanted = ['9773', '9771', '9772'] + ['9774'] * (out > 0) + ['9770'] * (mode == 'list')
+                for ident in wanted:
+                    self.assertGreaterEqual(ends(ident)[0], 30, (name, ident)), self.assertLessEqual(ends(ident)[1], 1050, (name, ident))
+                order = ['9773'] + ['9774'] * (out > 0) + ['9770'] * (mode == 'list') + ['9771', '9772']
+                for above, below in zip(order, order[1:]):
+                    self.assertLessEqual(ends(above)[1], ends(below)[0], (name, above, below))      # nothing over another
+                default, ids, edges = dpad.graph(ET.tostring(root, encoding='unicode'), live=True)
+                self.assertTrue(set(wanted) <= dpad.reach(default, edges), name)
+                text = ET.tostring(root, encoding='unicode')
+                for ident in ('9771', '9772'):
+                    self.assertIn('Control.HasFocus(%s)' % ident, text, name)      # what OK would flip has the ring
+                if mode == 'list':
+                    listed = next(n for n in root.iter('control') if n.get('id') == '9770')
+                    shown = int(listed.findtext('height')) // 132
+                    self.assertEqual(shown, {(4, 1): 3, (4, 2): 2, (3, 2): 2}.get((rows, out), rows), name)
+                    foot = int(listed.findtext('top')) + int(listed.findtext('height'))
+                    chevron = next(n for n in root.iter('control') if (n.findtext('texture') or '').endswith('chevron-down.png'))
+                    self.assertEqual(int(chevron.findtext('top')), foot, name)
+                    frame = [n for n in root.iter('control') if n.get('type') == 'image' and n.findtext('top') == listed.findtext('top') and 'round.png' in (n.findtext('texture') or '')][0]
+                    self.assertEqual(int(frame.findtext('height')), shown * 132 + (44 if rows == 4 or shown < rows else 0), name)
+
+    def test_the_chosen_row_of_the_menu_has_no_seam_through_its_middle(self):
+        """HOME PC, 2026-12-31: a border above and one below left one pixel of the row between them, and Kodi drew that strip twice."""
+        menu = ET.fromstring(generated('DialogContextMenu.xml'))
+        seen = set()
+        for image in menu.iter('control'):
+            texture = image.find('texture')
+            name = (texture.text or '').rsplit('/', 1)[-1] if texture is not None else ''
+            if name in ('menu_first.png', 'menu_last.png'):
+                left, top, right, bottom = (int(n) for n in texture.get('border').split(','))
+                self.assertGreater(int(image.findtext('height')) - top - bottom, 60)
+                self.assertEqual((left, right, max(top, bottom)), (64, 64, 64))
+                seen.add(name)
+        self.assertEqual(seen, {'menu_first.png', 'menu_last.png'})
 
     def test_long_press_menu_is_the_phones_menu_in_one_centred_column(self):
         original = generated('DialogContextMenu.xml')
@@ -413,7 +498,7 @@ class TapTargets(unittest.TestCase):
 
     def test_show_page_keeps_the_shared_controls_in_a_wide_layout(self):
         import sys
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import portrait
         page = column.wrap(portrait.video_nav('<window><defaultcontrol>50</defaultcontrol><controls/></window>'),
                            heights={9900: 1080, 60: 1080, 52: 1080}, top=9002)
@@ -456,7 +541,7 @@ class TapTargets(unittest.TestCase):
 class Toasts(unittest.TestCase):
     def test_elementum_housekeeping_and_addon_updates_are_not_drawn_but_other_toasts_are(self):
         import importlib.util, sys
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import pages
         spec = importlib.util.spec_from_file_location('win_toasts', ROOT / 'migration/windows/ui/toasts.py')
         toasts = importlib.util.module_from_spec(spec);spec.loader.exec_module(toasts)
@@ -479,7 +564,7 @@ class DesktopStatus(unittest.TestCase):
         self.assertEqual(ids(wide) - {str(status.RIGHT_LIST)}, ids(shared))     # the page script finds everything it fills
         self.assertEqual(status.BAR_W, status.CARD_W - 2 * status.BAR_X)         # the installed library_page.py is patched to this bar
         with tempfile.TemporaryDirectory() as folder:
-            source = (ROOT / 'migration/bundled-bootstrap/resources/lib/library_page.py').read_text(encoding='utf-8')
+            source = (shared_files.LIB / 'library_page.py').read_text(encoding='utf-8')
             (Path(folder) / 'library_page.py').write_text(source, encoding='utf-8')
             status.patch_constants(folder);status.patch_constants(folder)          # idempotent
             text = (Path(folder) / 'library_page.py').read_text(encoding='utf-8')
@@ -525,6 +610,26 @@ class DesktopStartup(unittest.TestCase):
         self.assertEqual(ready.find('defaultcontrol').text, '9300')
         self.assertIn('Getting Kodi ready', files[startup.READY])
         self.assertNotIn('<centertop>40%', files[startup.READY])           # the K sits above the title on the 1080-high canvas
+
+    def test_home_has_the_first_cover_on_top_and_it_cannot_stay(self):
+        # Package 241: Startup.xml went to Home 3 s before the service could open its screen, and Home had no cover of its own.
+        import getting_ready
+        page = '<window><onload>noop</onload><controls><control type="group" id="1" /></controls></window>'
+        new = startup.home_cover(page, startup.files()[startup.STARTUP])
+        root = ET.fromstring(new)
+        self.assertEqual([c.get('id') for c in root.find('controls')], ['1', None])        # the last control is drawn over the rest
+        cover = root.find('controls')[-1]
+        shown = cover.findtext('visible')
+        self.assertEqual(shown, '[%s] + String.IsEmpty(Window(Home).Property(%s))' % (getting_ready.COVER, startup.GONE))
+        self.assertIn('Getting Kodi ready', ET.tostring(cover, encoding='unicode'))
+        clock = root.find('onload')                                                        # the way out that needs no service
+        self.assertEqual(clock.text, 'AlarmClock(KodiFirstCover,SetProperty(%s,1,home),%s,silent)' % (startup.GONE, startup.LONGEST))
+        self.assertEqual(clock.get('condition'), '[%s] + !System.HasAlarm(KodiFirstCover)' % getting_ready.COVER)      # never on a start that is not the first
+        minutes, seconds = startup.LONGEST.split(':')
+        self.assertLessEqual(int(minutes) * 60 + int(seconds), 30)
+        self.assertEqual(startup.home_cover(new, startup.files()[startup.STARTUP]), new)
+        with self.assertRaises(ValueError):
+            startup.home_cover('<window></window>', startup.files()[startup.STARTUP])
 
 
 class DesktopTitle(unittest.TestCase):
@@ -597,7 +702,7 @@ class DesktopMovieDetails(unittest.TestCase):
     def test_the_buttons_do_what_the_right_click_menu_rows_do(self):
         ids = self.controls()
         click = lambda ident: ids[ident].findtext('onclick')
-        self.assertTrue(click('8').startswith('PlayMedia('))
+        self.assertEqual(click('8'), 'noop')      # Kodi's own Play of this window starts the film; an order of ours started it twice (test_v13b_title.py)
         self.assertIn('RunScript(service.kodi.ios.bootstrap,download,kind=movie', click('8101'))   # the menu's Download row (bundled download.py)
         self.assertIn('tmdb=$INFO[ListItem.UniqueID(tmdb)]', click('8101'))
         self.assertEqual(click('8102'), 'Action(ToggleWatched)')
@@ -718,6 +823,38 @@ class DesktopShowPage(unittest.TestCase):
             (pages / 'Cut.xml').write_text('<window><controls><control type="group"><left>-14</left><control type="image"><left>6</left><width>96</width><height>96</height>'
                                            '<texture>a/focusout_48.png</texture><visible>Control.HasFocus(9001)</visible></control></control></controls></window>', encoding='utf-8')
             self.assertEqual([name for name, _ in dpad.offscreen(folder)], ['Cut.xml'])
+            # the number sheet, whose click-outside layer is a phone page high: no ring round that layer, and none cut
+            import settings_category_page
+            (pages / 'IOSNumberStepper.xml').write_text(settings_category_page.stepper_window(self.show.p), encoding='utf-8')
+            dpad.install(folder); dpad.install_focus(folder)
+            sheet = (pages / 'IOSNumberStepper.xml').read_text(encoding='utf-8')
+            self.assertEqual((sheet.count('HasFocus(9905)'), sheet.count('HasFocus(9903)') > 0), (0, True))
+            self.assertEqual([name for name, _ in dpad.offscreen(folder)], ['Cut.xml'])
+            # a bar placed by its bottom alone stands low on the screen, not at its top; one pushed above the top is still found
+            bar = ('<window><controls><control type="group"><bottom>%d</bottom><height>134</height><control type="image"><left>84</left><top>-6</top><width>900</width><height>146</height>'
+                   '<texture>a/focusout_73.png</texture><visible>Control.HasFocus(9001)</visible></control></control></controls></window>')
+            (pages / 'Low.xml').write_text(bar % 28, encoding='utf-8')
+            (pages / 'Pushed.xml').write_text(bar % 946, encoding='utf-8')
+            self.assertEqual([name for name, _ in dpad.offscreen(folder)], ['Cut.xml', 'Pushed.xml'])
+
+    def test_the_show_page_has_one_bell_gold_while_the_show_is_followed(self):
+        """HOME PC, 2027-01-01: the phone's bell stood at the top right beside the PC's own."""
+        column = WindowsNotifications.load(None, 'column')
+        page = self.show.place(column.wrap(self.show.p.video_nav('<window/>'), heights={9900: 1080, 60: 1080, 52: 1080}, top=9002))
+        root = ET.fromstring(page)
+        ids = [c.get('id') for c in root.iter('control')]
+        self.assertEqual((ids.count('9004'), ids.count(str(self.show.ROUND_IDS[1]))), (0, 1))
+        self.assertNotIn('bell_grey.png', page)
+        self.assertNotIn('bell_gold.png', page)
+        gold = [c for c in root.iter('control') if c.find('texture') is not None and c.find('texture').get('colordiffuse') == self.show.p.BELL_GOLD and 'bell.png' in c.findtext('texture')]
+        self.assertEqual([c.findtext('visible') for c in gold], ['!String.IsEmpty(Window(Home).Property(KodiIOS.Bell.On))'])
+
+    def test_the_library_shows_select_and_dots_have_a_pill_of_their_own_height(self):
+        page = WindowsNotifications.load(None, 'libraryshow').xml()
+        for node in ET.fromstring(page.split('?>', 1)[1].split('-->', 1)[1]).iter('control'):
+            for tag in ('texture', 'texturefocus'):
+                if 'pill_134' in (node.findtext(tag) or ''):
+                    self.assertIsNone(node.find(tag).get('border'), node.get('id'))      # 134 high with ends of 67: a border of 48 cuts them
 
     def test_the_previous_shows_art_title_and_plot_wait_for_the_new_listing(self):
         shared = ET.fromstring(self.show.p.video_nav('<window/>'))
@@ -1090,6 +1227,9 @@ class GridEmptyState(unittest.TestCase):
             '<focusedlayout width="1" height="1"><control type="image"><left>0</left><top>0</top><width>10</width><height>10</height></control></focusedlayout></control>'
             '</control></controls></window>')
 
+    def test_a_page_placed_twice_says_it_once(self):
+        self.assertEqual(grid.place(grid.place(self.PAGE)).count('Nothing here yet'), 1)
+
     def test_parent_row_is_hidden_and_an_empty_list_says_so(self):
         root = ET.fromstring(grid.place(self.PAGE))
         layout = root.find('.//panel') if False else [n for n in root.iter('control') if n.get('id') == '53'][0].find('itemlayout')
@@ -1098,6 +1238,7 @@ class GridEmptyState(unittest.TestCase):
         self.assertIn('ListItem.Label,..', wrapper.findtext('visible'))
         texts = [n.findtext('label') for n in root.iter('control') if n.get('type') == 'label']
         self.assertIn('Nothing here yet', texts)
+        self.assertIn('!Window.IsVisible(busydialog)', next(g.findtext('visible') for g in root.iter('control') if any(c.findtext('label') == 'Nothing here yet' for c in g.findall('control'))))      # never words under the circle
         empty = [n for n in root.iter('control') if n.get('type') == 'group' and 'NumItems' in (n.findtext('visible') or '')][0]
         self.assertIn('IsUpdating', empty.findtext('visible'))
 
@@ -1273,6 +1414,11 @@ class MouseWheelKeymap(unittest.TestCase):
         kb = root.find('window1105/keyboard')
         self.assertEqual((kb.findtext('return'), kb.findtext('enter')), ('Down', 'Down'))
 
+    def test_escape_on_a_title_page_goes_back_and_not_home(self):
+        """WIN-156: Escape on a title opened from Search was PreviousMenu, which leaves for Home, and the results were gone. Search itself goes Home on Escape, so a title page must not."""
+        root = ET.parse(Path(__file__).resolve().parents[1] / 'migration/windows/keymaps/desktop.xml').getroot()
+        self.assertEqual([e.text for page in root.findall('Videos') for e in page.findall('keyboard/escape')], ['Back'])
+
     def test_home_hubs_have_a_slim_scrollbar_linked_to_the_column(self):
         xml = ui.scrollbar(9900, 130, 940)
         self.assertIn('type="scrollbar" id="9900"', xml)
@@ -1328,6 +1474,16 @@ class LibraryAndSearchHubs(unittest.TestCase):
             self.assertNotIn('AddonUpdateCount', dots[0])                                              # the add-on update dot is gone, the setup dot stays
             loads = [n.text for n in root.findall('onload')]
             self.assertTrue(any(t.startswith('AlarmClock(Kodi') and 'SetFocus(%s)' % down in t and '00:01' in t for t in loads), loads)
+
+    def test_up_from_the_search_box_goes_to_the_search_tab(self):
+        """PC, 2026-12-31: it landed on Home, the first tab."""
+        import dpad
+        page = hubs.search_xml(self.PAGE, self.HOME)
+        root = ET.fromstring((dpad.fix(page, 'Custom_1105_Search.xml') or page).split('?>', 1)[-1])      # as shipped: dpad.py fills in what a page leaves out
+        by_id = {c.get('id'): c for c in root.iter('control') if c.get('id')}
+        for ident in (hubs.SEARCH_BOX, hubs.SEARCH_COVER):
+            self.assertEqual([(n.get('condition'), n.text) for n in by_id[str(ident)].findall('onup')], [(None, '9306')])
+        self.assertEqual([n.text for n in by_id['9306'].findall('onclick')], ['noop'])      # the tab of the page you are on
 
     def test_down_leaves_the_search_box_for_the_chips_once_a_search_is_typed(self):
         """Owner 2026-12-20 (build 178): Down in the Search box did nothing after typing, because it only pointed at the genre grid that hides then."""
@@ -1658,7 +1814,7 @@ class FavouritesManagerWide(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import sys
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import portrait
         import favourites_manager_page as fmp
         cls.manage_src = column.wrap(fmp.manage(portrait))
@@ -1714,7 +1870,7 @@ class LiveEditWide(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import sys
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import portrait
         import live_edit_page
         cls.src = column.wrap(live_edit_page.page(portrait))
@@ -1788,12 +1944,12 @@ class FirstRunDesktop(unittest.TestCase):
         self.assertIn('No debrid service? A P2P VPN works too', self.check)
 
     def test_checklist_keys_match_the_rows(self):
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import onboarding_page
         self.assertEqual(len(onboarding_page.KEYS_WINDOWS), 7)
         self.assertEqual(onboarding_page.KEYS_WINDOWS[onboarding.HOME], 'home')
         self.assertEqual(onboarding_page.KEYS_WINDOWS[onboarding.DOWNLOAD], 'download')
-        self.assertEqual(onboarding_page.KEYS, ('alldebrid', 'drive', 'trakt', 'notify'))
+        self.assertEqual(onboarding_page.KEYS, ('alldebrid', 'download', 'trakt', 'notify'))
 
     def test_checklist_keyboard_walks_steps_and_buttons(self):
         nav = {n.get('id'): {t: n.findtext(t) for t in ('onup', 'ondown', 'onleft', 'onright')} for n in self.root.iter('control') if n.get('id') in ('9100', '9101', '9103', '9200', '9201')}
@@ -1849,6 +2005,18 @@ class AccountsWide(unittest.TestCase):
         nodes = {c.get('id'): c for c in self.root.iter('control') if c.get('type') == 'button'}
         self.assertEqual(nodes['9620'].findall('onup')[-1].text, '9001')
 
+    def test_the_last_rows_are_one_card_and_a_card_of_one_row_has_no_line(self):
+        """HOME PC, 2026-12-31: two round cards touched each other, and a stray line lay on the Subtitles card."""
+        parent = {c: q for q in self.root.iter() for c in q}
+        button = lambda ident: next(c for c in self.root.iter('control') if c.get('id') == str(ident))
+        lines = lambda row: [c for c in row.findall('control') if c.get('type') == 'image' and c.findtext('height') == '1']
+        rows = [parent[button(9611 + i)] for i in range(len(accountspage.shared_accounts.LINKS))]
+        self.assertEqual(len({parent[row] for row in rows}), 1)
+        self.assertEqual([int(row.findtext('top')) for row in rows], [i * accountspage.ROW for i in range(len(rows))])
+        self.assertEqual(int(parent[rows[0]].findtext('height')), len(rows) * accountspage.ROW)
+        self.assertEqual([len(lines(row)) for row in rows], [0] + [1] * (len(rows) - 1))
+        self.assertEqual(lines(parent[button(accountspage.SUBTITLES_ID)]), [])
+
     def test_the_summary_line_is_outside_the_list_and_text_is_desktop_sized(self):
         for lst in self.root.iter('control'):
             if lst.get('type') == 'grouplist':
@@ -1903,11 +2071,31 @@ class TrackSheets(unittest.TestCase):
         import sys
         sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
         pages = self.load('migration/windows/service.kodi.windows.bootstrap/track_pages.py', 'win_track_pages')
-        self.assertEqual(pages.stream_text({'language': 'eng', 'name': 'English', 'codec': 'ac3', 'channels': 6}), 'eng English (6 AC3)')
+        self.assertEqual(pages.stream_text({'language': 'eng', 'name': 'English', 'codec': 'ac3', 'channels': 6}), 'English (6 AC3)')
+        self.assertEqual(pages.stream_text({'language': 'kor', 'name': 'TrueHD Atmos', 'codec': 'truehd', 'channels': 8}), 'Korean, TrueHD Atmos (8 TRUEHD)')
         self.assertEqual(pages.stream_text(None), '')
         self.assertEqual(pages.seconds(0.025), '0.025 s')
         self.assertEqual(pages.volume_step(70), 14)
         self.assertEqual(pages.volume_step(130), 20)
+
+
+    def test_the_subtitle_list_says_what_differs_and_nothing_twice(self):
+        """Laptop tester 2026-12-30: "eng", "chi Chinese (Cantonese)", "eng itunes", "eng itunes", "eng itunes"."""
+        import sys
+        sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
+        pages = self.load('migration/windows/service.kodi.windows.bootstrap/track_pages.py', 'win_track_pages')
+
+        def rows(*tracks, now=None):
+            streams = [dict({'index': n, 'language': language, 'name': name}, **more) for n, (language, name, more) in enumerate(tracks)]
+            return [(n, words) + (('on',) if on else ()) for n, words, on in pages.stream_rows(streams, {'index': now}, subtitle=True)]
+        film = [('eng', '', {}), ('chi', 'Chinese (Cantonese)', {}), ('eng', 'itunes', {}), ('eng', 'itunes', {}), ('eng', 'itunes', {})]
+        self.assertEqual(rows(*film), [(0, 'English'), (1, 'Chinese, Cantonese'), (2, 'English, itunes')])
+        self.assertEqual(rows(*film, now=3), [(0, 'English'), (1, 'Chinese, Cantonese'), (3, 'English, itunes', 'on')])      # the one in use stands for its like
+        self.assertEqual(rows(('eng', 'English', {}), ('eng', 'English SDH', {}), ('eng', 'English [CC]', {}), ('eng', 'English forced', {'isforced': True}), ('eng', '', {'isimpaired': True}),
+                              ('por', 'Brazilian Portuguese', {}), ('fre', 'Français', {}), ('eng', '4 (External)', {}), ('', '', {})),
+                         [(0, 'English'), (1, 'English, for the deaf'), (3, 'English, forced'), (5, 'Portuguese (BR)'), (6, 'French'), (7, 'English, Downloaded'), (8, 'Unnamed')])
+        # a Korean film: both English tracks are marked forced, one is the SDH one; it was one row and the second could not be picked
+        self.assertEqual(rows(('eng', '', {'isforced': True}), ('eng', 'SDH', {'isforced': True})), [(0, 'English, forced'), (1, 'English, forced, for the deaf')])
 
 
 class DesktopStockWindows(unittest.TestCase):
@@ -2120,7 +2308,7 @@ class LiveTabs(unittest.TestCase):
     """The Windows Live header on the shared page's real XML (the tab row is the shared scrolling list, id 9210)."""
     def setUp(self):
         import sys
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import live_page, portrait
         self.page = next(v for k, v in live_page.files(portrait).items() if k.endswith('IOSLive.xml')).decode('utf-8')
         self.root = ET.fromstring(livetabs.place(self.page))
@@ -2154,9 +2342,11 @@ class LiveTabs(unittest.TestCase):
 
 class LiveShell(unittest.TestCase):
     """Stage 1 of the Windows Live tab: the Home top bar on the Live page, the page's own controls kept."""
+    finished = None
+
     def setUp(self):
         import sys
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import live_page, portrait
         self.page = next(v for k, v in live_page.files(portrait).items() if k.endswith('IOSLive.xml')).decode('utf-8')
         self.text = liveshell.place(livetabs.place(self.page))
@@ -2221,7 +2411,7 @@ class LiveShell(unittest.TestCase):
         for tight, row in enumerate(rows):
             self.assertEqual((row.findtext('left'), int(row.findtext('top')) - 150), ('72', 210))
             self.assertEqual(row.findtext('onup'), str(liveshell.NAV_LIVE))
-            self.assertEqual(row.findtext('onright'), str(liveshell.SEARCH))
+            self.assertEqual(row.findall('onright')[-1].text, str(liveshell.SEARCH))
             for n in range(liveshell.TAB_MAX):
                 plain, chosen = (self.ctl(liveshell.TAB0 + 40 * tight + k + n) for k in (0, 20))
                 self.assertEqual(plain.findtext('width'), 'auto')
@@ -2229,6 +2419,187 @@ class LiveShell(unittest.TestCase):
                 self.assertNotIn('!String.IsEqual', chosen.findtext('visible'))
                 self.assertIn('live_tab_on.png', chosen.findtext('texturenofocus'))
                 self.assertIn(chosen.find('visible').get('allowhiddenfocus'), ('true',))     # it takes the focus in the moment it appears
+
+    def arrows(self, props, filled=(), live=True):
+        """Kodi's walk over the finished page (GUIWindow.cpp OnMove): a target that cannot take the focus is passed over and its own arrow counts next. -> press(id, 'up') = the id that has the focus then."""
+        import dpad
+        if LiveShell.finished is None:      # the build's steps that set arrows
+            import column
+            import wide
+            LiveShell.finished = ET.fromstring(dpad.fix(liveshell.place(livetabs.place(wide.place(column.wrap(self.page)))), 'IOSLive.xml'))
+            dpad.ways_back(LiveShell.finished)
+        root = LiveShell.finished
+        parents = {c: h for h in root.iter() for c in h}
+        by = {c.get('id'): c for c in root.iter('control') if c.get('id')}
+
+        def true(text):
+            text = re.sub(r'String\.IsEmpty\(Window\(\)\.Property\(([\w.]+)\)\)', lambda m: str(not props.get(m[1])), text)
+            text = re.sub(r'String\.IsEqual\(Window\(\)\.Property\(([\w.]+)\),(\w+)\)', lambda m: str(props.get(m[1], '') == m[2]), text)
+            text = re.sub(r'Integer\.IsGreater\(Container\((\d+)\)\.NumItems,0\)', lambda m: str(m[1] in filled), text)
+            text = re.sub(r'Container\(\d+\)\.Has(Next|Previous)', 'False', text)
+            text = re.sub(r'Skin\.HasSetting\(([\w.]+)\)', lambda m: str(live and m[1] == 'Portrait.HasLive'), text)
+            text = re.sub(r'!?String\.IsEmpty\(Window\(Home\)[^+|]*', 'False', text)
+            self.assertNotRegex(text.replace('True', '').replace('False', ''), r'[A-Za-z]', text)
+            return eval(text.replace('[', '(').replace(']', ')').replace('!', ' not ').replace('+', ' and ').replace('|', ' or '))      # noqa: S307 - only True, False, not, and, or are left
+
+        def can(node):
+            if node.get('type') in ('group', 'grouplist'):
+                return any(can(c) for c in node.findall('control')) and shown(node)
+            if node.get('type') not in dpad.FOCUSABLE or not shown(node):
+                return False
+            return node.get('type') not in dpad.LISTS or node.get('id') in filled
+
+        def shown(node):
+            while node is not None:
+                if any(not true(v.text) for v in node.findall('visible')):
+                    return False
+                node = parents.get(node)
+            return True
+
+        def first(node):
+            return next(c.get('id') for c in node.iter('control') if c.get('type') in dpad.FOCUSABLE and can(c))
+
+        def press(ident, way):
+            node, been = by[str(ident)], []
+            while True:
+                source = node
+                while way in ('up', 'down') and parents.get(source) is not None and parents[source].get('type') == 'grouplist' and not source.findall('on' + way):      # a tab takes its row's
+                    source = parents[source]
+                target = next((n.text for n in source.findall('on' + way) if n.text.isdigit() and true(n.get('condition') or 'True')), None)
+                if target is None or target in been:
+                    return str(ident)
+                been.append(target)
+                node = by[target]
+                if can(node):
+                    return first(node)
+        return press
+
+    TABS_UP = {'tab.0': 'For You', 'tab.1': 'Local', 'tab.2': 'News', 'tab.3': 'Movies'}
+
+    def test_down_goes_into_the_channels_on_every_tab_and_up_leads_out(self):
+        """Laptop tester, 2026-12-31: Down did not reach the channels on Local, News and Sports' Live channels, only For You. The keyboard step's eight targets were all parts of For You."""
+        base = dict(self.TABS_UP, state='ok')
+        for tab, more, filled, into in (('cat', {'tab.on': '2'}, {'9531'}, '9531'), ('local', {'tab.on': '1', 'sec.localpage': '1'}, {'9530'}, '9530'), ('local', {'tab.on': '1', 'local.empty': 'true'}, (), '9125'),
+                                        ('foryou', {'tab.on': '0', 'sec.favs': '1', 'sec.local': 'note'}, {'9502'}, '9502'), ('foryou', {'tab.on': '0', 'sec.favs': '1', 'favs.empty': '1', 'sec.local': 'note'}, (), '9401'),
+                                        ('foryou', {'tab.on': '0', 'sec.cont': '1', 'sec.favs': '1', 'sec.local': 'note'}, {'9501', '9502'}, '9501')):
+            press = self.arrows(dict(base, tab=tab, **more), filled)
+            for start in ('9620', '9621', '9622', '9600', '9303', '9301', '9305', '9003', '9004') if tab != 'foryou' else ('9620', '9601'):
+                at = press(start, 'down')
+                self.assertEqual(press(at, 'down') if start[1] in '03' and at[:2] == '96' else at, into, (tab, start))
+            up = press(into, 'up')
+            self.assertEqual((press(up, 'up') if into == '9125' else up)[:2], '96', (tab, into))      # the area button stands between the message and the tabs
+            for way in ('left', 'right', 'down'):
+                at = press(into, way)
+                self.assertTrue(at == into or tab == 'foryou' or (into, way, at) == ('9530', 'right', '9120'), (tab, into, way, at))
+        press = self.arrows(dict(base, tab='local', **{'tab.on': '1', 'sec.localpage': '1'}), {'9530'})
+        self.assertEqual((press('9120', 'down'), press('9120', 'left'), press('9120', 'up')[:2]), ('9530', '9530', '96'))
+
+    def as_kodi_loads(self, props):
+        """The finished page with the links a loaded row really has (GUIControlGroupList.cpp AddControl, 21.3): in its own direction a list REPLACES the links of its children, whatever the page
+        says; the last one gets the list's own (conditions too). A group is added to its list before its own children are. -> press(id, way), with can-focus as Kodi has it (a hidden control may,
+        when it says allowhiddenfocus)."""
+        import copy
+        self.arrows(props)
+        root = copy.deepcopy(LiveShell.finished)
+        by, parents, links = {c.get('id'): c for c in root.iter('control') if c.get('id')}, {c: h for h in root.iter() for c in h}, {}
+        own = lambda node, way: [(n.get('condition'), n.text) for n in node.findall('on' + way)]
+        here = {'at': None}
+
+        def true(text):
+            text = re.sub(r'Control\.HasFocus\((\d+)\)', lambda m: str(here['at'] == m[1]), text)
+            text = re.sub(r'String\.IsEmpty\(Window\(\)\.Property\(([\w.]+)\)\)', lambda m: str(not props.get(m[1])), text)
+            text = re.sub(r'String\.IsEqual\(Window\(\)\.Property\(([\w.]+)\),(\w+)\)', lambda m: str(props.get(m[1], '') == m[2]), text)
+            self.assertNotRegex(text.replace('True', '').replace('False', ''), r'[A-Za-z]', text)
+            return eval(text.replace('[', '(').replace(']', ')').replace('!', ' not ').replace('+', ' and ').replace('|', ' or '))      # noqa: S307 - only True, False, not, and, or are left
+
+        def load(row):
+            children = row.findall('control')
+            for n, child in enumerate(children):
+                before, after = children[n - 1] if n else None, list(links.get((row, 'right'), own(row, 'right')))
+                left = [(None, before.get('id'))] if before is not None else list(links.get((row, 'left'), own(row, 'left')))
+                if before is not None:
+                    links[(before, 'right')] = [(None, child.get('id'))]
+                links[(child, 'left')], links[(child, 'right')] = left, after
+                if child.get('type') == 'grouplist':
+                    load(child)
+            to = next((int(text) if (text or '').isdigit() else 0 for _condition, text in own(row, 'left')), None)
+            if len(children) > 1 and row not in nested and (to is None or to == int(row.get('id') or 0)):
+                links[(children[0], 'left')] = [(None, children[-1].get('id'))]      # no way of its own, or 'noop' in a row without a number (0 is 0 then): it goes round
+        rows = by['9210'].findall('control')
+        nested = [c for r in rows for c in r.findall('control')]
+        for row in rows:
+            load(row)
+
+        def shown(node):
+            return all(true(v.text) for v in node.findall('visible')) and (parents.get(node) is None or shown(parents[node]))
+
+        def can(node):
+            if node.get('type') in ('group', 'grouplist'):
+                return shown(node) and any(can(c) for c in node.findall('control'))
+            return node.get('type') == 'button' and (shown(node) or any(true(v.get('allowhiddenfocus', 'false').title() if v.get('allowhiddenfocus') in ('true', None) else v.get('allowhiddenfocus'))
+                                                                        for v in node.findall('visible')))
+
+        def press(ident, way):
+            here['at'], node, been = ident, by[ident], [ident]
+            while True:
+                target = next((text for condition, text in links.get((node, way), own(node, way)) if (text or '').isdigit() and true(condition or 'True')), None)
+                if target is None or target in been:
+                    return ident
+                been.append(target)
+                node = by[target]
+                if can(node):
+                    return next(c.get('id') for c in node.iter('control') if c.get('type') == 'button' and can(c))
+        return press
+
+    def test_one_press_from_tab_to_tab_both_ways_whichever_is_chosen(self):
+        """Laptop tester, 2026-12-31: 9600 > 9620 > 9601 > 9621 ... the marker stood on each tab's hidden twin, unseen, and every tab took two presses; the empty places after the last tab too."""
+        for tight in (0, 40):
+            for count in (3, 7, liveshell.TAB_MAX):
+                for on in range(count):
+                    props = dict({'tab.%d' % n: 'Tab %d' % n for n in range(count)}, state='ok', tab='cat', **{'tab.on': str(on), 'tabs.tight': '1' if tight else ''})
+                    press = self.as_kodi_loads(props)
+                    row = [str(liveshell.TAB0 + tight + (20 if n == on else 0) + n) for n in range(count)]      # what is drawn
+                    self.assertEqual([press(a, 'right') for a in row], row[1:] + [str(liveshell.SEARCH)], (tight, count, on))
+                    self.assertEqual([press(a, 'left') for a in row], row[:1] + row[:-1], (tight, count, on))
+
+    def test_a_grey_word_keeps_the_focus_when_it_is_pressed_but_cannot_be_reached_while_hidden(self):
+        """The row is entered at its first word that can have the focus: on For You that was the grey twin nobody sees. Without any leave to be hidden the marker went to the Live pill in the
+        moment between the press and the chosen look (real keys, 2026-12-31)."""
+        for tight in (0, 40):
+            for n in range(liveshell.TAB_MAX):
+                self.assertEqual(self.ctl(liveshell.TAB0 + tight + n).find('visible').get('allowhiddenfocus'), 'Control.HasFocus(%d)' % (liveshell.TAB0 + tight + n))
+                self.assertEqual(self.ctl(liveshell.TAB0 + tight + 20 + n).find('visible').get('allowhiddenfocus'), 'true')
+
+    def test_sports_live_channels_has_no_tabs_and_still_opens_downwards(self):
+        for live, pill in ((True, '9303'), (False, '9301')):
+            press = self.arrows({'state': 'ok', 'tab': 'cat', 'solo': 'true'}, {'9531'}, live)
+            self.assertEqual((press('9303', 'down'), press('9003', 'down'), press('9531', 'up')), ('9531', '9531', pill))
+        press = self.arrows({'state': 'none', 'tab': 'cat', 'solo': 'true'})
+        self.assertEqual((press('9303', 'down'), press('9108', 'up')), ('9108', '9303'))
+
+    def test_back_on_another_tab_puts_the_focus_on_for_you_not_in_the_hidden_list(self):
+        """Real keys, 2026-12-31: after Back from Local the hidden list still had the focus, so Enter would have started a channel nobody sees."""
+        for ident in [liveshell.TAB0 + n for n in (0, 1, 21, 29, 40, 62)] + [9120, 9125, 9530, 9531]:
+            backs = self.ctl(ident).findall('onback')
+            self.assertEqual([b.text for b in backs], [str(liveshell.TO_FOR_YOU)], ident)
+            for back in backs:
+                for part in ('!String.IsEqual(Window().Property(tab),foryou)', 'String.IsEmpty(Window().Property(solo))'):      # there Back closes the page
+                    self.assertIn(part, back.get('condition'))
+        helper = self.ctl(liveshell.TO_FOR_YOU)      # a key's way does not lead into a hidden group, a command does
+        self.assertEqual([(f.get('condition')[:1], f.text) for f in helper.findall('onfocus')], [('!', 'SetFocus(%d)' % (liveshell.TAB0 + 60)), ('S', 'SetFocus(%d)' % (liveshell.TAB0 + 20))])
+        self.assertEqual((helper.findtext('visible'), helper.find('visible').get('allowhiddenfocus')), ('false', 'true'))
+        self.assertNotIn(helper, list(self.ctl(liveshell.TABS).iter('control')))      # in the row's group it would let Down stop there where there are no tabs
+        for word in (20, 60):
+            self.assertEqual(self.ctl(liveshell.TAB0 + word).find('visible').get('allowhiddenfocus'), 'true')
+
+    def test_an_empty_or_loading_page_keeps_the_focus_and_a_message_is_reached(self):
+        for props, filled in (({'tab': 'foryou'}, ()), ({'state': 'ok', 'tab': 'cat', 'solo': 'true'}, ())):      # still loading; a list with nothing in it
+            self.assertEqual(self.arrows(props, filled)('9303', 'down'), '9303')
+        self.assertEqual(self.arrows(dict(self.TABS_UP, state='ok', tab='cat', **{'tab.on': '2'}))('9622', 'down'), '9622')
+        for state, button in (('empty', '9109'), ('none', '9108'), ('error', '9106')):
+            press = self.arrows({'state': state, 'tab': 'foryou'})
+            self.assertEqual((press('9303', 'down'), press(button, 'up'), press(button, 'left'), press(button, 'right')), (button, '9303', button, button), state)
+        self.assertEqual((press('9106', 'down'), press('9107', 'up'), press('9107', 'down')), ('9107', '9106', '9107'))
 
     def test_messages_stand_in_the_middle_and_on_the_page(self):
         for ident in (9106, 9108, 9109):
@@ -2248,7 +2619,7 @@ class LiveShell(unittest.TestCase):
         self.assertEqual(icon.findtext('onleft'), str(liveshell.TABS))
         self.assertEqual(icon.findtext('onright'), '9003')
         self.assertEqual(self.ctl(9003).findtext('onleft'), str(liveshell.SEARCH))
-        self.assertEqual(self.ctl(liveshell.TABS).find('control').findtext('onright'), str(liveshell.SEARCH))
+        self.assertEqual(self.ctl(liveshell.TABS).find('control').findall('onright')[-1].text, str(liveshell.SEARCH))
         self.assertIn('icons/search.png', self.text)
 
     def test_category_blocks_are_four_across_the_wide_page(self):
@@ -2734,7 +3105,7 @@ class HandOverCard(unittest.TestCase):
     def test_the_busy_dialog_hand_over_card_is_replaced_by_the_wide_one(self):
         """PC 2026-12-12 (owner photo): after Stream the phone's portrait card sat in the top-left corner of the wide window."""
         import sys
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import pages
         spec = importlib.util.spec_from_file_location('windows_watch_hold', ROOT / 'migration/windows/ui/watch.py')
         watch = importlib.util.module_from_spec(spec);spec.loader.exec_module(watch)
@@ -2855,8 +3226,8 @@ class LibraryGridDesktop(unittest.TestCase):
         self.assertTrue(titles)                  # a textbox wraps; a one-line label would cut a long title
 
     def test_windows_always_uses_the_grid(self):
-        text = (ROOT / 'migration/bundled-bootstrap/library_manager.py').read_text(encoding='utf-8')
-        self.assertIn("if os.name == 'nt':", text.split('def load_view')[1].split('def save_view')[0])
+        text = (shared_files.BOOT / 'library_manager.py').read_text(encoding='utf-8')
+        self.assertIn("if wide_page.wide():", text.split('def load_view')[1].split('def save_view')[0])
 
 
 class LibraryShowDesktop(unittest.TestCase):
@@ -3106,6 +3477,11 @@ class SportsOpeningCard(unittest.TestCase):
         ids = sorted(c.get('id') for c in root.iter('control') if c.get('type') == 'button')
         self.assertEqual(ids, sorted(str(i) for i in (lo.CANCEL, lo.RETRY, lo.BACK)))
         logo = next(c for c in root.iter('control') if c.get('type') == 'image' and 'lo.logo' in (c.findtext('texture') or ''))
+        for ident, colours in ((lo.RETRY, ('FF000000', 'FFFFFFFF')), (lo.BACK, ('FFFFFFFF', 'FF2C2C2E'))):      # the approved board: words that can be read, with the focus and without it
+            button = next(c for c in root.iter('control') if c.get('id') == str(ident))
+            for word, face in (('textcolor', 'texturenofocus'), ('focusedcolor', 'texturefocus')):
+                self.assertEqual((button.findtext(word), button.find(face).get('colordiffuse')), colours, (ident, word))
+            self.assertIn('Control.HasFocus(%d)' % ident, text)
         self.assertEqual(logo.findtext('aspectratio'), 'keep')   # no box behind the channel's own logo
         # owner 2026-12-15: while a channel opens there is no page, only the ring; the black page, logo and name belong to the failed state alone
         black = next(c for c in root.iter('control') if c.get('type') == 'group' and 'white.png' in ET.tostring(c, encoding='unicode'))
@@ -3119,7 +3495,7 @@ class SportsOpeningCard(unittest.TestCase):
 
     def test_the_ring_helper_never_stops_a_channel_and_back_cancels(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location('ring_t', ROOT / 'migration/bundled-bootstrap/resources/lib/live_opening_ring.py')
+        spec = importlib.util.spec_from_file_location('ring_t', shared_files.LIB / 'live_opening_ring.py')
         r = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(r)
         self.assertIsNone(r.show(object(), '.'))              # a missing window class: no ring, no error
@@ -3158,6 +3534,21 @@ class SportsOpeningCard(unittest.TestCase):
         self.assertEqual((ring.p['lo.failed'], ring.focus), ('1', r.RETRY))
         ring.onClick(r.RETRY)
         self.assertTrue(r.wants_retry(ring))
+        ring.shown, asked = 0, []
+
+        def drawn_later(ident):      # Kodi draws the button a moment after its property is set
+            ring.shown += 1
+            asked.append(ident)
+
+        def where():
+            if ring.shown < 3:
+                raise RuntimeError('No control in this window has focus')
+            return asked[-1]
+        ring.setFocusId, ring.getFocusId = drawn_later, where
+        r.failed(ring)
+        self.assertEqual(asked, [r.RETRY] * 3)
+        del ring.setFocusId, ring.getFocusId
+        ring.onClick(r.RETRY)
         r.retrying(ring)
         self.assertEqual((ring.p['lo.failed'], ring.focus, r.wants_retry(ring)), ('', r.CANCEL, False))
         self.assertFalse(r.cancelled(ring))
@@ -3169,7 +3560,7 @@ class SportsOpeningCard(unittest.TestCase):
 
     def test_a_channel_with_no_logo_file_shows_its_initials_and_a_web_logo_is_not_drawn_before_it_is_saved(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location('ring_t2', ROOT / 'migration/bundled-bootstrap/resources/lib/live_opening_ring.py')
+        spec = importlib.util.spec_from_file_location('ring_t2', shared_files.LIB / 'live_opening_ring.py')
         r = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(r)
         self.assertEqual(r.props({'label': 'ABC News Live', 'logo': 'https://x.example/l.png'})['lo.logo'], '')
@@ -3285,10 +3676,73 @@ class PlayOnTVPages(unittest.TestCase):
         self.assertIn('Space play \u00b7 Esc hide', now)
         self.assertNotIn('\u2014', now)
 
+    def test_a_warning_is_on_the_screen_while_nothing_is_pressed(self):
+        """Test Kodi, 2026-12-31: every warning (the TV could not play it, could not reach this PC, does not answer) was set, and the page showed it only while Stop or Watch on this PC worked."""
+        root = self.roots()[playontv.NOW_FILE]
+
+        def shown(control, busy, sport):
+            rule = control.findtext('visible')
+            for name, value in ((playontv.IDLE, not busy), (playontv.SPORT, sport)):
+                rule = rule.replace(name, str(value))
+            self.assertNotIn('Window', rule)
+            return all((part.strip().lstrip('!') == 'True') != part.strip().startswith('!') for part in rule.split('+'))
+        lines = [c for c in root.iter('control') if 'pt.status' in (c.findtext('label') or '')]
+        for busy in (False, True):
+            for sport in (False, True):
+                self.assertEqual(len([c for c in lines if shown(c, busy, sport)]), 1, (busy, sport))
+        for line in lines:      # without a warning nothing of it is drawn, and nothing else on the page asks for it: it looks as before
+            self.assertEqual((line.get('type'), line.findtext('label')), ('label', '$INFO[Window.Property(pt.status)]'))
+        others = [c for c in root.iter('control') if c not in lines]
+        self.assertFalse([c for c in others if any('pt.status' in (child.text or '') + (child.get('condition') or '') for child in c if child.tag != 'control')])
+        film = next(c for c in lines if shown(c, False, False))
+        hints = [c for c in root.iter('control') if 'Esc hide' in (c.findtext('label') or '')]
+        self.assertTrue(hints)
+        for hint in hints:
+            self.assertLessEqual(int(film.findtext('top')) + int(film.findtext('height')), int(hint.findtext('top')))      # it covers no other words
+
+    def test_the_subtitles_button_and_its_list(self):
+        """Boards airplay-02 and 02b (approved 2026-12-31): the button under Pause for a film; without it the page stands exactly as before."""
+        root = self.roots()[playontv.NOW_FILE]
+        by_id = {c.get('id'): c for c in root.iter('control') if c.get('id')}
+        parents = {child: parent for parent in root.iter() for child in parent}
+
+        def over(control):      # what every group round this control says
+            while control in parents:
+                control = parents[control]
+                yield control
+        moved = lambda ident: [(a.get('end'), a.get('condition')) for g in over(by_id[str(ident)]) for a in g.findall('animation') if a.get('effect') == 'slide' and 'pt.subs' in a.get('condition')]
+        self.assertEqual(moved(playontv.PAUSE), [('0,-16', playontv.HAS_SUBS)])                 # only with the button does anything move
+        self.assertEqual(moved(playontv.WATCH), [('0,42', playontv.HAS_SUBS)])
+        button = by_id[str(playontv.SUBS)]
+        self.assertEqual([button.findtext(k) for k in ('left', 'top', 'width', 'height', 'onup', 'ondown')], ['1080', '652', '420', '72', str(playontv.PAUSE), str(playontv.WATCH)])
+        self.assertIn(playontv.HAS_SUBS, [g.findtext('visible') for g in over(button)])
+        ways = lambda ident, way: [(c.get('condition'), c.text) for c in by_id[str(ident)].findall(way)]
+        self.assertEqual(ways(playontv.PAUSE, 'ondown'), [(playontv.NO_SUBS, str(playontv.WATCH)), (playontv.HAS_SUBS, str(playontv.SUBS))])
+        for ident in (playontv.HIDE, playontv.WATCH, playontv.END):
+            self.assertEqual(ways(ident, 'onup'), [(playontv.NO_SUBS, str(playontv.PAUSE)), (playontv.HAS_SUBS, str(playontv.SUBS))])
+        for ident in (playontv.PAUSE, playontv.SUBS, playontv.HIDE, playontv.WATCH, playontv.END):      # behind the open list nothing takes the focus
+            self.assertEqual(by_id[str(ident)].findtext('enable'), playontv.NOT_LISTED)
+        rows = by_id[str(playontv.SUB_LIST)]
+        self.assertEqual(rows.get('type'), 'list')
+        self.assertEqual({rows.findtext(k) for k in ('onup', 'ondown', 'onleft', 'onright')}, {str(playontv.SUB_LIST)})
+        self.assertIn(playontv.LISTED, [g.findtext('visible') for g in over(rows)])
+        bar = by_id[str(playontv.SUB_BAR)]      # six languages and more: the bar says that the list goes on
+        self.assertEqual((rows.findtext('pagecontrol'), bar.findtext('showonepage')), (str(playontv.SUB_BAR), 'false'))
+        self.assertGreaterEqual(int(bar.findtext('left')), int(rows.findtext('left')) + int(rows.findtext('width')))
+        bottom = [int(c.findtext('top')) + int(c.findtext('height')) for c in root.iter('control') if playontv.SUB_PANEL in (c.findtext('texture') or '')]
+        self.assertEqual((len(bottom), max(bottom) <= 1060), (2 * playontv.SUB_ROWS, True))
+
+    def test_the_cc_icon_is_a_frame_with_two_open_rings(self):
+        seen = {}
+        playontv.cc_png(96, png=lambda w, h, pixel: seen.update({(x, y): pixel(x, y)[3] for x in range(w) for y in range(h)}))
+        at = lambda x, y: seen[(int(x * 4), int(y * 4))]
+        self.assertEqual([at(*spot) for spot in ((12, 4.5), (2, 12), (22, 12), (6.3, 12), (13.3, 12))], [255] * 5)      # the frame, and the left sides of the rings
+        self.assertEqual([at(*spot) for spot in ((0.3, 0.3), (12, 12), (11, 12), (18, 12), (8.7, 12))], [0] * 5)         # open to the right
+
     def test_installs_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / '1080i').mkdir()
-            self.assertEqual(sorted(playontv.install(tmp)), sorted([playontv.CARD_FILE, playontv.NOW_FILE, playontv.BOLT, playontv.BOLT_LINE]))
+            self.assertEqual(sorted(playontv.install(tmp)), sorted([playontv.CARD_FILE, playontv.NOW_FILE, playontv.BOLT, playontv.BOLT_LINE, playontv.CC, playontv.SUB_RING, playontv.SUB_PILL, playontv.SUB_PANEL, playontv.SUB_ROW]))
             self.assertEqual(playontv.install(tmp), [])
 
 
@@ -3322,7 +3776,7 @@ class WindowsNotifications(unittest.TestCase):
             self.assertEqual(toasts.install(skin), [])
 
     def test_the_page_has_the_filters_on_the_left_and_the_list_on_the_right(self):
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import portrait as p
         import notifications_skin
         fullwidth = self.load('fullwidth')
@@ -3446,6 +3900,8 @@ class CustomisePages(unittest.TestCase):
             self.assertEqual(rx + customise.COL_W, 1920 - customise.M)                          # margin to margin
             self.assertTrue(left and right)
             self.assertLessEqual(customise.layout(kind)[1], 1080)
+            for box in (c for c in root.iter('control') if c.get('type') == 'textbox'):     # a note of two lines is seen whole (HOME PC, 2026-12-31)
+                self.assertGreaterEqual(int(box.findtext('height')), 60)
         (_, left), (_, right) = customise.columns('custom')
         self.assertEqual([c for c, _ in left], ['Tab Bar', 'Rows'])
         self.assertEqual([c for c, _ in right], ['Pages', 'More'])
@@ -3501,8 +3957,8 @@ class CustomisePages(unittest.TestCase):
 class LiveNowKeys(unittest.TestCase):
     def test_the_game_rows_go_up_and_down_with_set_focus(self):
         import sys
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.LIB))
+        sys.path.insert(0, str(shared_files.BOOT))
         import portrait, sports_live_page
         files = sports_live_page.files(portrait)
         page = next(v for k, v in files.items() if k.endswith('IOSSportsLive.xml')).decode('utf-8')
@@ -3603,8 +4059,9 @@ class TitlePageKeys(unittest.TestCase):
 
 
 class DownloadButtonFollowsTheSwitch(unittest.TestCase):
-    """Sir, 2026-12-24: Download shows with a debrid service in use or P2P on, and is hidden with neither."""
+    """Sir, 2026-12-24: Download shows with a debrid service in use or P2P on, and is hidden with neither. One film or episode (ONE) also shows it for free hosted files (Version 1.5)."""
     SHOWN = 'String.IsEmpty(Window(Home).Property(KodiIOS.NoDownload))'
+    ONE = 'String.IsEmpty(Window(Home).Property(KodiIOS.NoDownloadOne))'
 
     def load(self, name):
         spec = importlib.util.spec_from_file_location('windows_dl_%s' % name, ROOT / ('migration/windows/ui/%s.py' % name))
@@ -3616,7 +4073,7 @@ class DownloadButtonFollowsTheSwitch(unittest.TestCase):
 
     def test_title_page_button_is_hidden_by_the_property(self):
         root = ET.fromstring(self.load('title').info_xml().encode('utf-8'))
-        self.assertIn(self.SHOWN, self.controls(root, 8101)[0].findtext('visible'))
+        self.assertIn(self.ONE, self.controls(root, 8101)[0].findtext('visible'))
 
     def test_show_page_button_and_its_arrow_hide_and_the_round_buttons_close_up(self):
         show = self.load('show')
@@ -3639,16 +4096,17 @@ class DownloadButtonFollowsTheSwitch(unittest.TestCase):
                 out += [(v.text if tag == 'visible' else v.get('condition')) for v in node.findall(tag)]
                 node = parents.get(node)
             return out
-        self.assertIn(self.SHOWN, rules(watch.DOWNLOAD, 'visible'))
-        self.assertNotIn(self.SHOWN, rules(watch.STREAM, 'visible') + rules(watch.CANCEL, 'visible'))
-        self.assertIn('!' + self.SHOWN, rules(watch.CANCEL, 'animation'))
+        self.assertIn(self.ONE, rules(watch.DOWNLOAD, 'visible'))
+        self.assertNotIn(self.ONE, rules(watch.STREAM, 'visible') + rules(watch.CANCEL, 'visible'))
+        self.assertIn('!' + self.ONE, rules(watch.CANCEL, 'animation'))
         down = [(n.get('condition'), n.text) for n in self.controls(root, watch.STREAM)[0].findall('ondown')]
-        self.assertEqual(down, [(self.SHOWN, str(watch.DOWNLOAD)), (None, str(watch.CANCEL))])
+        self.assertEqual(down, [(self.ONE, str(watch.DOWNLOAD)), (None, str(watch.CANCEL))])
 
     def test_right_click_menu_and_show_header_follow_it_and_one_pace_keeps_its_button(self):
-        addon = (ROOT / 'migration/bundled-bootstrap/addon.xml').read_text(encoding='utf-8')
+        addon = (shared_files.BOOT / 'addon.xml').read_text(encoding='utf-8')
         item = addon.split('<item library="download.py">')[1].split('</item>')[0]
-        self.assertIn(self.SHOWN, item)
+        kinds = lambda *names: '[%s]' % ' | '.join('String.IsEqual(ListItem.DBType,%s)' % name for name in names)
+        self.assertIn('[[%s + %s] | [%s + %s]]' % (self.ONE, kinds('movie', 'episode'), self.SHOWN, kinds('season', 'tvshow')), item)
         show = self.load('show')
         root = ET.fromstring(show.p.video_nav('<window/>'))
         shown = self.controls(root, 9003)[0].findtext('visible')

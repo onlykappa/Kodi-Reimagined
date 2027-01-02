@@ -6,6 +6,7 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast
 from pathlib import Path
 import unittest
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = ('migration/bundled-bootstrap', 'migration/windows/service.kodi.windows.bootstrap', 'migration/windows/ui', 'migration/own-extractors', 'migration/provider-fallback/own')
@@ -15,7 +16,7 @@ GENERIC = {'list', 'dict', 'tuple', 'set', 'frozenset', 'type'}
 
 def sources():
     for folder in FOLDERS:
-        for path in sorted((ROOT / folder).rglob('*.py')):
+        for path in sorted(shared_files.path(folder).rglob('*.py')):
             if '__pycache__' not in path.parts:
                 yield path, path.read_text(encoding='utf-8', errors='replace')
 
@@ -62,7 +63,7 @@ class Python38(unittest.TestCase):
         """ThreadPoolExecutor.shutdown(cancel_futures=) is 3.9+: it made every Sports source search fail on Windows (TypeError)."""
         found = []
         for folder in FOLDERS:
-            for path in sorted((ROOT / folder).rglob('*.py')):
+            for path in sorted(shared_files.path(folder).rglob('*.py')):
                 text = path.read_text(encoding='utf-8')
                 if 'cancel_futures' in text and 'except TypeError' not in text:
                     found.append(path.relative_to(ROOT).as_posix())

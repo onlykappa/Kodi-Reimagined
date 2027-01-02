@@ -11,10 +11,11 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 for part in ('migration/windows', 'migration/bundled-bootstrap', 'migration/bundled-bootstrap/resources/lib', 'scripts'):
-    sys.path.insert(0, str(ROOT / part))
+    sys.path.insert(0, str(shared_files.path(part)))
 import elementum_download  # noqa: E402
 import elementum_engine  # noqa: E402
 import engine_hold  # noqa: E402
@@ -27,6 +28,8 @@ import p2p_switch  # noqa: E402
 import p2p_view  # noqa: E402
 import vpn_check as vc  # noqa: E402
 import windows_payload  # noqa: E402
+
+SERVICE_FILE = shared_files.BOOT / 'service.py'      # asked for here, before a test changes os.name
 
 A, B, C = 'a' * 40, 'b' * 40, 'c' * 40
 
@@ -117,7 +120,7 @@ class Run(unittest.TestCase):
             self.order.append('shutdown')
             self.alive.clear()
         given = dict(wanted=self.want.is_set, lock=lambda: self.order.append('lock') or lock(), quiet=lambda: self.order.append('traffic stopped'), running=self.up.is_set,
-                     clear=lambda: self.order.append('lockfile'), log=lambda text: None, retry=0.05, grace=0.2)
+                     clear=lambda: self.order.append('lockfile'), log=lambda text: None, retry=0.05, grace=0.2, folder=lambda: True)
         given.update(more)
         self.runner = engine_hold.Runner(self.monitor, daemon, shutdown, self.home, **given)
         for name, value in (('TICK', 0.01), ('LOCK_WAIT', 0.05)):
@@ -130,6 +133,51 @@ class Run(unittest.TestCase):
 
     def state(self):
         return self.home.getProperty(engine_want.STATE)
+
+    def test_the_download_folder_comes_with_p2p_and_not_before(self):
+        """2026-12-30: made at every start, also with P2P off, and refused by Windows each time."""
+        on = []
+
+        def folder():
+            self.order.append('folder' if on else 'P2P is off')
+            return bool(on)
+        self.start(folder=folder)
+        time.sleep(0.05)
+        self.assertEqual(self.order, [])      # nothing is started: nothing is asked
+        self.want.set()      # a debrid search wants the engine
+        self.assertTrue(until(lambda: 'start' in self.order and self.order.count('P2P is off') > 2))
+        self.assertEqual(self.order[:2], ['P2P is off', 'lock'])
+        on.append(1)      # P2P is turned on while it runs
+        self.assertTrue(until(lambda: 'folder' in self.order))
+        time.sleep(0.05)
+        self.assertEqual(self.order.count('folder'), 1)
+
+    def test_a_refused_folder_does_not_stop_p2p_and_is_said_once(self):
+        said, asked = [], []
+
+        def peer(answer):
+            def apply(get, put):
+                asked.append(answer)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            return types.SimpleNamespace(apply=apply)
+        addon = types.SimpleNamespace(getSetting=lambda key: '', setSetting=lambda key, value: None)
+        with patch.object(engine_hold, '_refused', threading.Event()):
+            with patch.object(p2p_switch, 'on', lambda profile=None: False):
+                self.assertFalse(engine_hold.save_folder(addon, peer((None, 'refused')), said.append))
+            self.assertEqual((asked, said), ([], []))
+            with patch.object(p2p_switch, 'on', lambda profile=None: True):
+                for answer in ((None, 'refused'), (None, 'refused'), OSError('C:/Users/somebody')):
+                    self.assertTrue(engine_hold.save_folder(addon, peer(answer), said.append))
+                self.assertEqual(said, ['no folder for downloads from peers (refused): P2P goes on without it'])
+                self.assertTrue(engine_hold.save_folder(addon, peer(('C:/Users/somebody/Videos/Kodi Downloads', '')), said.append))
+        self.assertEqual(said[1:], ['downloads from peers are saved to Videos \u203a Kodi Downloads'])      # the log never has the person's own name
+        self.assertNotIn('somebody', ' '.join(said))
+
+    def test_the_start_of_kodi_makes_no_folder(self):
+        source = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
+        self.assertNotIn('peer_folder', source)
 
     def test_off_starts_nothing(self):
         self.start()
@@ -457,13 +505,13 @@ class Asking(unittest.TestCase):
                 self.assertTrue(notices.engine_action('pause', A))
 
     def test_the_drive_worker_does_not_ask_either(self):
-        text = (ROOT / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+        text = SERVICE_FILE.read_text(encoding='utf-8')
         self.assertIn("torrents=[] if __import__('engine_want').off() else json.loads(", text)
 
-    def test_the_phone_never_reads_it_as_off(self):
+    def test_the_phone_always_reads_it_as_off(self):
         with patch.object(engine_want.os, 'name', 'posix'):
-            self.assertFalse(engine_want.off() or engine_want.starting())
-            self.assertTrue(engine_want.ask())
+            self.assertTrue(engine_want.off());self.assertFalse(engine_want.starting())
+            self.assertFalse(engine_want.ask())      # and never has one: the phones have no P2P (Version 1.5)
 
 
 class Gate(unittest.TestCase):
@@ -646,7 +694,7 @@ class Page(unittest.TestCase):
         self.assertEqual(ops.order, ['gate and test', 'downloads go on'])
 
     def test_the_page_starts_them_itself_when_it_opens(self):
-        opened = (ROOT / 'migration/bundled-bootstrap/p2p_page.py').read_text(encoding='utf-8').split('def onInit(self):')[1].split('def paint(')[0]
+        opened = (shared_files.BOOT / 'p2p_page.py').read_text(encoding='utf-8').split('def onInit(self):')[1].split('def paint(')[0]
         self.assertIn('target=self.go_on', opened)
 
     def test_switching_off_keeps_the_downloads_first_then_stops_the_traffic(self):

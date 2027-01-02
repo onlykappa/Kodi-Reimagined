@@ -3,7 +3,6 @@
 No account sign-ins or media sources. Output is diagnostic CI evidence, not an
 application distribution. Production service and rig/backend are not modified.
 """
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,14 +13,14 @@ import time
 import urllib.request
 import zipfile
 
+import shared_files
+import windows_sources
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def download(spec, target):
-    with urllib.request.urlopen(spec['url'], timeout=60) as src, open(target, 'wb') as dst:
-        shutil.copyfileobj(src, dst)
-    if hashlib.sha256(target.read_bytes()).hexdigest() != spec['sha256']:
-        raise ValueError('Upstream checksum mismatch')
+    target.write_bytes(windows_sources.take(spec))
 
 
 def rpc(method, params=None):
@@ -80,7 +79,7 @@ def main():
 <setting id="videoscreen.screenmode">WINDOW</setting>
 </settings>''')
         production = install / 'addons/service.kodi.ios.bootstrap'
-        shutil.copytree(ROOT / 'migration/bundled-bootstrap', production, ignore=shutil.ignore_patterns('__pycache__'))
+        shared_files.lay(ROOT, production)
         probe = install / 'addons/service.kodi.windows.probe'
         probe.mkdir()
         (probe / 'addon.xml').write_text('''<addon id="service.kodi.windows.probe" name="Windows runtime probe" version="1.0.0" provider-name="test"><requires><import addon="xbmc.python" version="3.0.1"/></requires><extension point="xbmc.python.script" library="probe.py"/><extension point="xbmc.service" library="probe.py"/></addon>''')

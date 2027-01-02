@@ -7,10 +7,12 @@ act.N, primary, later, progress and count. The right card is 1110 wide so the De
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import status_ui as u
@@ -246,7 +248,7 @@ def allset():
         body += p.label(left + width - 40 - 260, y + (row_h - 44) // 2, 260, 44, '[B]$INFO[Window.Property(sum.%d.status)][/B]' % n, 'wd_button', p.GREEN, 'right', '<scroll>false</scroll><visible>%s</visible>' % has)
     body += _halo(9200, (1920 - 460) // 2, 984, 460, 72)
     body += p.pill_button(9200, (1920 - 460) // 2, 984, 460, 72, X('Go to Home'), [], 'primary')
-    body = back + '<control type="group"><top>80</top>' + body + '</control>'      # centred in the window like the sheets (owner 2026-12-22)
+    body = back + body      # from 40 to 1056: with the 80 it was moved down by, Go to Home stood below a 1080-high window (inview.py, 2026-12-31)
     return ('<?xml version="1.0" encoding="UTF-8"?><!-- Kodi-iOS player controls: approved first-run You\u2019re all set, desktop (first-run-signin board) -->'
             '<window type="dialog"><defaultcontrol always="true">9200</defaultcontrol><controls>' + body + '</controls></window>')
 

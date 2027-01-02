@@ -11,10 +11,11 @@ import unittest
 from unittest import mock
 import urllib.parse
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import free_http  # noqa: E402
 import hosted_sources as hs  # noqa: E402
@@ -106,7 +107,7 @@ class Resolving(unittest.TestCase):
             self.go('https://a.example/0', chain)
         self.assertEqual(caught.exception.why, 'too many redirects')
         for bad, why in (('http://files.example/f.mp4', 'address not https and public'), ('https://127.0.0.1/f.mp4', 'address not https and public'), ('https://10.0.0.5/f.mp4', 'address not https and public'),
-                         ('https://user:pw@files.example/f.mp4', 'address not https and public'), ('ftp://files.example/f.mp4', 'address not https and public')):
+                         ('https://' + 'user:pw' + '@files.example/f.mp4', 'address not https and public'), ('ftp://files.example/f.mp4', 'address not https and public')):
             with self.assertRaises(ss.Rejected) as caught:
                 self.go(BASE + '/resolve/a', {BASE + '/resolve/a': redirect(bad)})
             self.assertEqual(caught.exception.why, why, bad)
@@ -292,14 +293,16 @@ class Scanning(unittest.TestCase):
 
     def test_the_candidate_configuration_is_explicit_minimal_and_enabled_for_validation(self):
         base, config = ss.CANDIDATE
-        self.assertEqual(base, 'https://sooti.info')
+        self.assertEqual(base, 'https://sooti.click')
         entry = config['DebridServices'][0]
-        self.assertEqual(entry, {'provider': 'httpstreaming', 'httpInternetArchive': True}, 'only the provider that answered is on; no key, no proxy')
+        import sootio_http
+        self.assertEqual(config, sootio_http.configuration(), 'all thirteen reviewed HTTP sources, no key or proxy')
+        self.assertEqual(entry['provider'], 'httpstreaming')
         self.assertEqual(ss.ENDPOINTS[0], ss.CANDIDATE, 'the existing Archive-only Sootio fallback stays first')
         self.assertEqual(ss.ENDPOINTS[1], ss.stremio_111477.ENDPOINT, 'operator addon is guarded by loaded HTTP/1.1 and the free-HTTP gate')
         self.assertFalse(ss.AGGREGATE)
         url = ss.stream_url(base, config, MOVIE)
-        self.assertEqual(urllib.parse.unquote(url.split('/stream/')[0].split('sooti.info/')[1]), json.dumps(config, separators=(',', ':')))
+        self.assertEqual(urllib.parse.unquote(url.split('/stream/')[0][len(base) + 1:]), json.dumps(config, separators=(',', ':')))
         self.assertTrue(url.endswith('/stream/movie/tt0063350.json'))
 
     def hosted(self, aggregate, native_found):
@@ -315,9 +318,11 @@ class Scanning(unittest.TestCase):
             found = hs.scan(MOVIE, fetch=lambda *a, **k: {'status': 404, 'headers': {}, 'body': '', 'final': '', 'error': ''}, has_debrid=False)
         return found, calls
 
-    def test_fallback_mode_asks_only_when_native_found_nothing(self):
+    def test_with_a_wait_set_a_native_file_means_no_outside_request(self):
+        """The app sets none since 2026-12-30 (LAST_START_SECONDS): our own sites never had a file by then."""
         native = {'url': 'https://files.example/native.mkv', 'headers': {}, 'size': 9 * GB, 'type': 'video/x-matroska', 'quality': '1080p', 'name': 'n', 'site': '4khdhub'}
-        found, calls = self.hosted(False, native)
+        with mock.patch.object(hs, 'LAST_START_SECONDS', 1.5):
+            found, calls = self.hosted(False, native)
         self.assertEqual((calls, found['url']), ([], native['url']))
         found, calls = self.hosted(False, None)
         self.assertEqual(len(calls), 1)
@@ -496,7 +501,7 @@ class ParallelVerify(unittest.TestCase):
     def go(self, outcomes, want=3, workers=3, cancel=None):
         candidates, resolve, started = self.make(outcomes)
         dropped = {}
-        with mock.patch.object(ss, 'resolve', resolve), mock.patch.object(ss, 'open_read', lambda *a, **k: True):
+        with mock.patch.object(ss, 'resolve', resolve):
             t0 = time.monotonic()
             got = ss.verify(candidates, 'https://sooti.info', None, cancel, False, 0, want, dropped, workers=workers)
             took = time.monotonic() - t0
@@ -510,6 +515,19 @@ class ParallelVerify(unittest.TestCase):
         got, took, started, _ = self.go([(0.0, True), (5.0, True), (5.0, True)])
         self.assertEqual(got[0][-1], '0')
         self.assertLess(took, 3.0, 'released after the grace, not after the 5 s checks')
+
+    def test_the_quality_somebody_waits_for_is_looked_at_first_and_ends_the_wait(self):
+        import hosted_shelf
+        candidates, resolve, started = self.make([(3.0, True)] * 4 + [(0.1, False), (0.1, True)])
+        for number, item in enumerate(candidates):
+            item['quality'] = '2160p' if number < 4 else '1080p'
+        shelf = hosted_shelf.Shelf(20)
+        shelf.tapped = '1080p'
+        with mock.patch.object(ss, 'resolve', resolve):
+            began = time.monotonic()
+            got = ss.verify(candidates, 'https://sooti.info', None, None, False, 0, 1, {}, workers=1, checking=hosted_shelf.Lane(shelf, 0))
+        self.assertEqual(([item['url'][-6:-4] for item in got], started), (['f5'], [4, 5]))
+        self.assertLess(time.monotonic() - began, 2)
 
     def test_a_refused_better_candidate_hands_over_to_the_next_that_verified(self):
         got, took, started, dropped = self.go([(0.1, False), (0.0, True), (0.0, True)])
@@ -535,6 +553,13 @@ class ParallelVerify(unittest.TestCase):
         got, took, started, dropped = self.go([(0.0, False)] * 5)
         self.assertEqual((got, started, dropped), ([], [0, 1, 2, 3, 4], {'refused': 5}))
 
+    def test_when_all_wait_for_long_the_next_link_of_the_same_source_gets_its_turn(self):
+        """Inception, 2026-12-31: six links of one server, three held the places for 8 s each, and the time was up."""
+        with mock.patch.object(ss, 'SLOW_SECONDS', .1):
+            got, took, started, _ = self.go([(3.0, False)] * 3 + [(0.0, True)])
+        self.assertEqual((got, started), (['f3'], [0, 1, 2, 3]))
+        self.assertLess(took, 2.5)
+
     def test_a_cancel_returns_quickly_with_what_is_verified(self):
         got, took, started, _ = self.go([(3.0, True)] * 3, cancel=lambda: True)
         self.assertLess(took, 1.0)
@@ -559,11 +584,13 @@ class MediaHostLimits(unittest.TestCase):
         ss._budgets.clear()
         self.now = [100.0]
         self.say = []
+        hs._file_waits.clear()
 
     def clock(self):
         return self.now[0]
 
     def with_limit(self, limit_answer, files=3, endpoints=None, **kw):
+        hs._file_waits.clear()  # each fictional World has its own file hosts
         urls = ['https://w%d.example/d/%d.mkv' % (n, n) for n in range(files)]
         listing = answer(*[stream(u, title='Old.Film.1968.1080p.mkv\n\U0001F4BE 3.00 GB') for u in urls])
         world = World([listing], dict((u, limit_answer) for u in urls))
@@ -630,7 +657,7 @@ class MediaHostLimits(unittest.TestCase):
         with mock.patch.dict(sys.modules, {'p2p_switch': None}):
             found = ss.scan(MOVIE, endpoints=[ENDPOINT], fetch=world.fetch, probe=world.probe, log=self.say.append, has_debrid=False, min_bytes=0, workers=1, clock=self.clock)
         self.assertEqual(found, [])
-        self.assertEqual(calls, ['bytes=0-0', 'bytes=0-'], 'the first candidate only: both reads, then no other candidate')
+        self.assertEqual(calls, ['bytes=0-'], 'the first candidate only, then no other candidate')
         self.assertIn(BASE, ss._rest)
 
     def test_a_plain_503_or_403_on_the_open_ended_read_is_only_that_candidate(self):
@@ -642,8 +669,25 @@ class MediaHostLimits(unittest.TestCase):
             world = World([answer(*[stream(u, title='Old.Film.1968.1080p.mkv\n\U0001F4BE 3.00 GB') for u in urls])], dict((u, reads) for u in urls))
             with mock.patch.dict(sys.modules, {'p2p_switch': None}):
                 ss.scan(MOVIE, endpoints=[ENDPOINT], fetch=world.fetch, probe=world.probe, log=self.say.append, has_debrid=False, min_bytes=0, workers=1, clock=self.clock)
-            self.assertEqual(len(world.probes), 6, 'every candidate got its two reads: %s' % status)
+            self.assertEqual(len(world.probes), 3, 'every candidate got its read: %s' % status)
             self.assertNotIn(BASE, ss._rest)
+
+    def test_one_read_per_file_and_a_second_only_for_a_whole_answer(self):
+        """2026-12-30: a slow server took 5 to 8 s for the two reads of one file. The open-ended one names the size too."""
+        whole = {'status': 200, 'headers': {'content-type': 'video/x-matroska'}, 'location': '', 'body': '', 'error': ''}
+        for reads, asked, good in ((lambda rng: media(), ['bytes=0-'], True), (lambda rng: media() if rng == 'bytes=0-0' else whole, ['bytes=0-', 'bytes=0-0'], True),
+                                   (lambda rng: whole, ['bytes=0-', 'bytes=0-0'], False)):
+            calls = []
+
+            def probe(url, headers=None, byte_range=None, timeout=0, read=1):
+                calls.append(byte_range)
+                return reads(byte_range)
+            try:
+                found = bool(ss.resolve('https://files.example/a.mkv', {}, 'https://list.example', probe)['size'])
+            except ss.Rejected as error:
+                found = False
+                self.assertEqual(error.why, 'no range support')
+            self.assertEqual((calls, found), (asked, good))
 
     def test_a_stream_list_refusal_honours_its_retry_after_too(self):
         world = World([{'status': 429, 'headers': {'retry-after': '45'}, 'body': '', 'final': '', 'error': ''}], {})

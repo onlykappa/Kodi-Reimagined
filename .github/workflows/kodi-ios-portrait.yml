@@ -6,6 +6,8 @@ on:
       - '.github/workflows/kodi-ios-portrait.yml'
       - 'migration/ios-portrait/build-kodi-ios.sh'
       - 'migration/ios-portrait/kodi-21.3-portrait.patch'
+      - 'migration/ios-portrait/ipad_turn.py'
+      - 'migration/ios-portrait/read_hold.py'
       - 'migration/ios-portrait/source-lock.json'
       - 'scripts/test_seek_release.py'
   # Since the merge to main (DEC-024) builds run on pushes to main; pull requests still build too.
@@ -15,6 +17,8 @@ on:
       - '.github/workflows/kodi-ios-portrait.yml'
       - 'migration/ios-portrait/build-kodi-ios.sh'
       - 'migration/ios-portrait/kodi-21.3-portrait.patch'
+      - 'migration/ios-portrait/ipad_turn.py'
+      - 'migration/ios-portrait/read_hold.py'
       - 'migration/ios-portrait/source-lock.json'
       - 'scripts/test_seek_release.py'
   workflow_dispatch:
@@ -54,8 +58,8 @@ jobs:
           # ISSUE-332: publishing an earlier run's executable needs no build.
           if [ -n "$FROM_RUN" ]; then echo "publishing run $FROM_RUN's executable"; echo "build=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           tag="$(python3 -c "import json;d=json.load(open('migration/ios-portrait/source-lock.json'));print(d.get('build_tag') or d['executable_release']['tag'])")"
-          locked="$(python3 -c "import json;print(json.load(open('migration/ios-portrait/source-lock.json')).get('patch_sha256',''))")"
-          actual="$(sha256sum migration/ios-portrait/kodi-21.3-portrait.patch | cut -d' ' -f1)"
+          locked="$(python3 -c "import json;d=json.load(open('migration/ios-portrait/source-lock.json'));print(d.get('patch_sha256',''),d.get('ipad_turn_sha256',''),d.get('read_hold_sha256',''))")"
+          actual="$(sha256sum migration/ios-portrait/kodi-21.3-portrait.patch | cut -d' ' -f1) $(sha256sum migration/ios-portrait/ipad_turn.py | cut -d' ' -f1) $(sha256sum migration/ios-portrait/read_hold.py | cut -d' ' -f1)"
           if [ "$EVENT" != "workflow_dispatch" ] && [ "$locked" = "$actual" ] && gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
             echo "$tag is published from this patch; nothing to build"; echo "build=false" >> "$GITHUB_OUTPUT"
           else

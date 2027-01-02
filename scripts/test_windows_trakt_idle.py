@@ -4,10 +4,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import trakt_settings  # noqa: E402
 import trakt_twice as tw  # noqa: E402
 import windows_payload as payload  # noqa: E402
@@ -42,6 +44,27 @@ class TwiceADay(unittest.TestCase):
     def test_it_is_silent_and_one_of_the_workers(self):
         self.assertIn('silent=true', tw.ACTION)
         self.assertIn("('trakt_sync',trakt_sync)", (ROOT / 'migration/windows/service.kodi.windows.bootstrap/runtime.py').read_text(encoding='utf-8'))
+
+    def test_the_phone_runs_it_too(self):
+        text = (shared_files.BOOT / 'service.py').read_text(encoding='utf-8')
+        self.assertIn("trakt_twice.run(xbmc,calm,", text)
+        self.assertIn('defer(60,trakt_sync_loop)', text)
+
+    def test_one_look_after_three_minutes_then_every_five(self):
+        class Xbmc:
+            conditions, ran = {'System.AddonIsEnabled(script.trakt)'}, []
+            getCondVisibility = staticmethod(lambda rule: rule in Xbmc.conditions)
+            executebuiltin = staticmethod(lambda action: Xbmc.ran.append(action))
+        waits = []
+
+        class Monitor:
+            def waitForAbort(self, seconds):
+                waits.append(seconds)
+                return len(waits) > 3
+        import trakt_page_ui
+        with tempfile.TemporaryDirectory() as profile, mock.patch.object(trakt_page_ui, 'trakt_signed', lambda: True), mock.patch.object(trakt_page_ui, 'use_of', lambda p: 'trakt'):
+            tw.run(Xbmc, Monitor(), profile, lambda text: None)
+        self.assertEqual((waits, Xbmc.ran), ([tw.FIRST, tw.LOOK, tw.LOOK, tw.LOOK], [tw.ACTION]))      # asked once, then the 12 hours run
 
 
 class OnlyWhenSignedIn(unittest.TestCase):

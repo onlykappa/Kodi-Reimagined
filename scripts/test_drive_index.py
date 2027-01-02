@@ -11,8 +11,9 @@ import unittest
 import urllib.request
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import drive_index as di
 import drive_proxy as dp
 
@@ -24,6 +25,11 @@ def movie(time=0):
     index = struct.pack('>I4s', length, b'mfra') + tfra + struct.pack('>I4sII', 16, b'mfro', 0, length)
     return bytes(range(128)) + index, index
 
+
+import as_phone
+
+def setUpModule():      # these are the phone's reads: on a Windows PC the proxy takes the PC's own branches
+    as_phone.for_module(unittest,dp)
 
 class Response(io.BytesIO):
     def __init__(self, status, data, headers):
@@ -431,6 +437,7 @@ def mfra(tracks):
 
 
 class WindowsTrust(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows behaviour: patching os.name to nt makes pathlib build Windows paths on Linux')
     def test_one_open_asks_drive_for_the_identity_once_on_the_pc(self):
         drive, logs, now = Drive(), [], [1]
         with tempfile.TemporaryDirectory() as folder, patch.object(di, 'WINDOWS_TRUST', 10), patch.object(di.os, 'name', 'nt'):

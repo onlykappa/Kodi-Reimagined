@@ -868,7 +868,6 @@ SHOW_ALL_ROW = {'headline': u'Show all links', 'tags': u"Elementum's full, unfil
 # ---------------------------------------------------------------------------------
 # Kodi-iOS: Continue Watching plays the version picked last time
 # ---------------------------------------------------------------------------------
-CONTINUE_STORE = 'special://profile/addon_data/plugin.video.kodi.ios.watch/continue.json'
 RESUME_PROPERTY = 'KodiIOS.Resume.Source'   # set by the watch menu (ios_watch_dialog.py) for a Continue Watching play
 RESUME_FRESH = 300
 
@@ -1215,33 +1214,40 @@ def auto_choose(kept, want, ranked=None):
     return dict(best, fallback=True) if fallback else best
 
 
-def remember(item, title, path=None, now=None):
-    """Save the version picked for the title the watch menu has just started, for Continue Watching."""
+def _continue_store():
+    """(module, read, write) of Continue Watching: ios_continue.files holds the lock every writer takes."""
+    import importlib.util
+    import xbmcaddon
+    import xbmcvfs
+    path = xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.kodi.ios.watch').getAddonInfo('path')) + '/resources/lib/ios_continue.py'
+    spec = importlib.util.spec_from_file_location('ios_continue', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return (module,) + module.files(xbmcvfs)
+
+
+def remember(item, title, store=None, now=None):
+    """Save the version picked for the title the watch menu has just started, for Continue Watching. store: _continue_store()'s answer."""
     _note_pick(item)
-    import json
-    import os
     import time
     try:
-        if path is None:
-            import xbmcvfs
-            path = xbmcvfs.translatePath(CONTINUE_STORE)
-        with open(path, encoding='utf-8') as f:
-            data = json.load(f)
-        entry = data.get('items', {}).get(data.get('current'))
+        module, read, write = store or _continue_store()
         now = now if now is not None else time.time()
-        if not entry or now - float(entry.get('played', 0)) > 900:
-            return False
-        names = [_s(n).lower() for n in (entry.get('tvshowtitle'), entry.get('title')) if n]
-        if names and not any(n in _s(title).lower() for n in names):
-            return False
-        entry['version'] = {'name': item['name'], 'quality': item['quality'], 'size': round(item['size'], 2)}
-        temp = path + '.tmp'
-        with open(temp, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=1)
-        os.replace(temp, path)
-        return True
+        with module.changing(read, write) as data:
+            return _set_version(data, item, title, now)
     except Exception:
         return False
+
+
+def _set_version(data, item, title, now):
+    entry = data.get('items', {}).get(data.get('current'))
+    if not entry or now - float(entry.get('played', 0)) > 900:
+        return False
+    names = [_s(n).lower() for n in (entry.get('tvshowtitle'), entry.get('title')) if n]
+    if names and not any(n in _s(title).lower() for n in names):
+        return False
+    entry['version'] = {'name': item['name'], 'quality': item['quality'], 'size': round(item['size'], 2)}
+    return True
 
 
 # ---------------------------------------------------------------------------------

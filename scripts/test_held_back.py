@@ -6,15 +6,18 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / 'migration' / 'windows'
+import shared_files
 sys.path[:0] = [str(ROOT / 'service.kodi.windows.bootstrap'), str(ROOT / 'ui')]
+sys.path.append(str(shared_files.LIB))
 import held_back
 import heldback
+import let_go
 
 SHOW = 'plugin://plugin.video.themoviedb.helper/?info=seasons'
 
 
 class Trailer(unittest.TestCase):
-    def run_once(self, props):
+    def run_once(self, props, up=(held_back.BUSY,)):
         said, ran = [], []
 
         class Window:
@@ -32,7 +35,7 @@ class Trailer(unittest.TestCase):
                 return Monitor.turns > 1
 
         class Xbmc:
-            getCondVisibility = staticmethod(lambda text: text == held_back.BUSY)
+            getCondVisibility = staticmethod(lambda text: text in up)
             getInfoLabel = staticmethod(lambda text: '')
             executebuiltin = staticmethod(ran.append)
 
@@ -46,10 +49,45 @@ class Trailer(unittest.TestCase):
             self.assertEqual(ran, ['Action(Back)'])
             self.assertNotIn(held_back.TRAILER, props)
 
+    def test_back_while_our_play_looks_for_a_film_is_answered_by_that_play(self):
+        """A cancel by Kodi itself can stand still for good (let_go.py; laptop, 2026-12-31)."""
+        class Props(dict):
+            def __setitem__(self, name, value):
+                dict.__setitem__(self, name, value)
+                if name == let_go.END and self.get(let_go.RUNS) == value and self.listens:
+                    self.pop(let_go.RUNS)      # what the play does
+        for listens, asked in ((True, []), (False, ['Action(Back)'])):      # one that hangs: Kodi's own Back, as before
+            props = Props({let_go.RUNS: 'mark'})
+            props.listens = listens
+            ran, said = self.run_once(props)
+            self.assertEqual(ran, asked)
+            self.assertTrue(props.get(held_back.ENDED))      # no window of that script opens any more (back_shield.py)
+            self.assertNotIn(held_back.PROPERTY, props)
+            self.assertEqual('Kodi Windows held Back: our Play answered' in said, listens)
+        props = Props({let_go.RUNS: 'mark'})      # our card is open: Back is the card's, as before
+        props.listens = True
+        ran, said = self.run_once(props, up=(held_back.BUSY, held_back.CARDS))
+        self.assertEqual((ran[-1], props.get(let_go.RUNS), said), ('Action(Back)', 'mark', ['Kodi Windows held Back: opening card']))
+
     def test_back_while_our_trailer_is_looked_up_cancels_nothing(self):
         props = {held_back.TRAILER: str(time.monotonic())}
         ran, said = self.run_once(props)
         self.assertEqual((ran, props.get(held_back.TRAILER_LEAVE), said), ([], '1', ['Kodi Windows held Back: trailer']))
+
+    def test_a_start_that_back_ended_leaves_its_time(self):      # back_shield.py: the play script may not listen to Kodi yet. A loading list is no start
+        for up, marked in (((held_back.BUSY,), True), ((held_back.BUSY, held_back.MEDIA), False)):
+            props = {}
+            self.run_once(props, up=up)
+            self.assertEqual(held_back.ENDED in props, marked, up)
+        shield = __import__('shared_files').LIB / 'back_shield.py'
+        self.assertIn("\nENDED = '%s'" % held_back.ENDED, shield.read_text(encoding='utf-8'))
+
+    def test_a_channel_or_a_game_that_opens_gets_the_back_itself(self):
+        ran, said = self.run_once({}, up=(held_back.BUSY, held_back.CARDS))
+        self.assertEqual(ran, ['Dialog.Close(busydialog,true)', 'Action(Back)'])      # in this order: the other way round only the busy box would hear it
+        self.assertEqual(said, ['Kodi Windows held Back: opening card'])
+        for name in ('IOSWinLiveOpening.xml', 'IOSSportsOpening.xml'):
+            self.assertIn('Window.IsVisible(%s)' % name, held_back.CARDS)
 
     def test_without_a_trailer_back_is_what_it_was(self):
         props = {}

@@ -10,6 +10,7 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast
 import pathlib
 import unittest
+import shared_files
 
 try:
     from pyflakes import checker, messages
@@ -30,7 +31,7 @@ class UndefinedNames(unittest.TestCase):
     @unittest.skipIf(checker is None, 'pyflakes is not installed')
     def test_no_new_undefined_names(self):
         found = []
-        for path in sorted((ROOT / 'migration').rglob('*.py')):
+        for rel, path in shared_files.walk():
             try:
                 tree = ast.parse(path.read_text(encoding='utf-8'), str(path))
             except (SyntaxError, UnicodeDecodeError, ValueError):
@@ -38,7 +39,6 @@ class UndefinedNames(unittest.TestCase):
             for message in checker.Checker(tree, filename=str(path)).messages:
                 if isinstance(message, messages.UndefinedName):
                     name = message.message_args[0]
-                    rel = path.relative_to(ROOT).as_posix()
                     if name != '__file__' and (rel, name) not in ALLOWED:
                         found.append('%s:%d undefined name %r' % (rel, message.lineno, name))
         self.assertEqual(found, [], 'names used but never defined (a NameError at run time):\n' + '\n'.join(found))

@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys, unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import remote_media as rm
 
 
@@ -59,7 +60,7 @@ class Budget(unittest.TestCase):
                     ur.remember('link%d' % n, response(n), home=None, warm=lambda *a: None)
         self.assertEqual(len(asked), rm.CYCLE_MAX)   # the picked source and its first neighbours are handed over as before; the rest are not
     def test_continue_and_play_on_tv_never_count_as_cycling(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/remote_media.py').read_text()
+        text = (shared_files.LIB / 'remote_media.py').read_text()
         body = text[text.index('def for_kodi'):text.index('def _note_route')]
         self.assertNotIn('cycling(', body)   # for_kodi, used by Continue, is untouched
 

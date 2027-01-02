@@ -2,9 +2,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import page_watch as pw
 
 EPISODES = 'plugin://plugin.video.kodi.ios.watch/?action=library&kind=tv&season=4&driveid=14519795631397522902&token=SECRET'

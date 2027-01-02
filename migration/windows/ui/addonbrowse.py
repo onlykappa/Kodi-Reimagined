@@ -22,10 +22,12 @@ import importlib.util
 import math
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-for _path in (ROOT / 'migration/bundled-bootstrap/resources/lib', HERE):
+for _path in (shared_files.LIB, HERE):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 import portrait as p

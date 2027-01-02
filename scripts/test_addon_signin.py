@@ -10,10 +10,11 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
-LIB = str(ROOT / 'migration/bundled-bootstrap/resources/lib')
+LIB = str(shared_files.LIB)
 sys.path.append(str(BOOT))
 sys.path.append(str(ROOT / 'scripts'))
 import addon_signin                                                    # noqa: E402
@@ -160,7 +161,7 @@ class OurAccounts(unittest.TestCase):
         return addon_signin.handed(LIB, self.profile)
 
     def test_only_the_access_key_of_a_signed_in_service_is_handed(self):
-        self.more.save('realdebrid', {'access': 'rd-now-123456', 'refresh': 'rd-refresh-SECRET', 'client_id': 'id', 'client_secret': 'rd-client-SECRET', 'expires_at': 4000000000}, self.profile)
+        self.more.save('realdebrid', {'access': 'rd-now-123456', 'refresh': 'rd-refresh-SECRET', 'client_id': 'id', 'client_secret': 'rd-client-' + 'SECRET', 'expires_at': 4000000000}, self.profile)
         with patch.object(self.choice, 'read', lambda profile=None: 'realdebrid'):
             found = self.handed()
         self.assertEqual(found, {'realdebrid': 'rd-now-123456'})

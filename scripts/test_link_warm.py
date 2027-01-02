@@ -6,9 +6,10 @@ import sys
 import threading
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import link_warm as lw
 import umbrella_recovery as recovery
 
@@ -100,7 +101,7 @@ class Hook(unittest.TestCase):
         recovery.remember('https://alldebrid.com/f/x', {'link': 'https://media.example/a.mkv'}, Home(), warm=boom)
 
     def test_the_link_is_never_logged(self):
-        source = (ROOT / 'migration/bundled-bootstrap/resources/lib/link_warm.py').read_text()
+        source = (shared_files.LIB / 'link_warm.py').read_text()
         self.assertNotIn('xbmc.log', source)
         self.assertNotIn('print(', source)
 

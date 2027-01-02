@@ -1,15 +1,19 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os
+import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True   # never leave __pycache__ in the add-on folder (test_windows_package.py checks it)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import airplay_spike as spike  # noqa: E402
 import airplay_client  # noqa: E402
 import playontv_ui as pt  # noqa: E402
@@ -52,7 +56,7 @@ class Serve(unittest.TestCase):
 STUB = """
 import asyncio
 class _Conf:
-    def __init__(self, ident, name): self.identifier, self.name, self.device_info, self.creds = ident, name, None, None
+    def __init__(self, ident, name): self.identifier, self.name, self.device_info, self.creds, self.address = ident, name, None, None, '192.168.1.50'
     def set_credentials(self, protocol, value): self.creds = value
 class _Atv:
     class stream:
@@ -82,32 +86,68 @@ CONST = "class Protocol:\n    AirPlay = 'airplay'\n"
 class Helper(unittest.TestCase):
     """The helper and its client talk in JSON lines; pyatv is a stub here (the real one is a Windows-only package)."""
     def setUp(self):
+        import shutil
         import stat
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         (root / 'lib_airplay' / 'python311').mkdir(parents=True)
         launcher = root / 'lib_airplay' / 'python311' / 'python.exe'
-        launcher.write_text('#!/bin/sh\nexec %s "$@"\n' % sys.executable)
-        launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
+        self.started = []
+        self.addCleanup(self.ended)      # runs before the folder goes: Windows keeps a running program's file
+        if os.name == 'nt':              # Windows starts only a real program: this Python, with the libraries beside it, which finds the rest at its own home
+            for part in [Path(sys.executable)] + list(Path(sys.base_prefix).glob('*.dll')):
+                shutil.copy(str(part), str(launcher if part == Path(sys.executable) else launcher.with_name(part.name)))
+            home = mock.patch.dict(os.environ, {'PYTHONHOME': sys.base_prefix})
+            home.start()
+            self.addCleanup(home.stop)
+        else:
+            launcher.write_text('#!/bin/sh\nexec %s "$@"\n' % sys.executable)
+            launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
         stub = root / 'lib_airplay' / 'py311' / 'pyatv'
         stub.mkdir(parents=True)
         (stub / '__init__.py').write_text(STUB)
         (stub / 'const.py').write_text(CONST)
-        import shutil
         shutil.copy(str(Path(spike.__file__).with_name('airplay_helper.py')), str(root / 'airplay_helper.py'))
         self.root = str(root)
         self.old = os.environ.get('PYTHONPATH')
         os.environ['PYTHONPATH'] = str(root / 'lib_airplay' / 'py311')
         self.addCleanup(lambda: os.environ.pop('PYTHONPATH') if self.old is None else os.environ.__setitem__('PYTHONPATH', self.old))
 
+    def helper(self):
+        def popen(*args, **kwargs):
+            self.started.append(subprocess.Popen(*args, **kwargs))
+            return self.started[-1]
+        return airplay_client.Helper(self.root, popen=popen)
+
+    def ended(self):
+        for process in self.started:
+            if process.poll() is None:
+                process.kill()
+            process.wait(10)
+            for pipe in (process.stdin, process.stdout, process.stderr):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+        launcher, until = Path(self.root, 'lib_airplay', 'python311', 'python.exe'), time.monotonic() + 10
+        while self.started and launcher.exists():       # Windows holds the file a moment longer than the program runs
+            try:
+                launcher.unlink()
+            except PermissionError:
+                if time.monotonic() > until:
+                    raise
+                time.sleep(0.05)
+
     def test_scan_pair_and_play(self):
-        h = airplay_client.Helper(self.root)
+        h = self.helper()
         self.assertTrue(h.start(wait=20), h.ready)
         self.assertEqual(h.ready['pyatv'], 'stub')
         scan = h.call({'cmd': 'scan', 'timeout': 1})
         self.assertEqual([d['name'] for d in scan['devices']], ['Living room'])
         device = scan['devices'][0]['id']
+        self.assertEqual((spike.TVS, 'address' in scan['devices'][0]), ({device: '192.168.1.50'}, False))      # kept for the link, not for the pages
+        self.addCleanup(spike.found, [])
         first = h.call({'cmd': 'play', 'id': device, 'url': 'http://x/y.m3u8', 'credentials': None, 'seconds': 0})
         self.assertFalse(first['ok'])
         self.assertIn('Authentication', first['text'])
@@ -123,7 +163,7 @@ class Helper(unittest.TestCase):
         self.assertEqual(h.call({'cmd': 'scan'})['error'], 'NotRunning')
 
     def test_seek_without_a_video_says_not_playing(self):
-        h = airplay_client.Helper(self.root)
+        h = self.helper()
         self.assertTrue(h.start(wait=20), h.ready)
         self.assertEqual(h.call({'cmd': 'seek', 'position': 10})['error'], 'NotPlaying')
         self.assertTrue(h.call({'cmd': 'end'})['ok'])
@@ -131,7 +171,7 @@ class Helper(unittest.TestCase):
 
     def test_a_library_that_does_not_load_says_why(self):
         os.environ['PYTHONPATH'] = self.root          # no pyatv on the path
-        h = airplay_client.Helper(self.root)
+        h = self.helper()
         self.assertFalse(h.start(wait=20))
         self.assertEqual(h.ready['error'], 'ModuleNotFoundError')
         h.stop()
@@ -336,7 +376,7 @@ class TvOS26(unittest.TestCase):
         self.assertEqual(pt.bubble_x(820, 940, 170, 50, 100), 1205)
         self.assertEqual(pt.bubble_x(820, 940, 170, 500, 100), 1675)
 
-    def run_seek(self, code, jumps_at=None, position=600.0, queue_code=404):
+    def run_seek(self, code, jumps_at=None, position=600.0, queue_code=404, quick=False):
         """Run tvos26.seek against a fake TV connection: `code` answers the /scrub request; `jumps_at` is (seconds after the request, where the TV says it landed) or None."""
         import asyncio
         import types
@@ -360,9 +400,15 @@ class TvOS26(unittest.TestCase):
             now[0] += seconds
             if jumps_at is not None and now[0] - 100.0 >= jumps_at[0] and not tv26.JUMPS:
                 tv26.JUMPS.append((now[0], jumps_at[1]))
-        result = asyncio.run(tv26.seek(position, sleep=sleep, clock=lambda: now[0], wait=2.0))
+        result = asyncio.run(tv26.seek(position, sleep=sleep, clock=lambda: now[0], wait=2.0, quick=quick))
         tv26.SAY[0] = lambda text: None
         return result, posts, said
+
+    def test_a_quick_seek_asks_only_the_way_every_receiver_should_know(self):
+        """Roku TV, 2026-12-31: 13 s of eight ways and none moved it, while a stream that begins at the place takes 4 s."""
+        result, posts, said = self.run_seek(404, queue_code=200, quick=True)
+        self.assertEqual((result, posts), (None, ['/scrub?position=600.000']))
+        self.assertGreater(len(self.run_seek(404, queue_code=200)[1]), 7)
 
     def test_seek_is_confirmed_by_the_tvs_own_time_jumped(self):
         result, posts, said = self.run_seek(200, jumps_at=(0.5, 601.0))
@@ -671,7 +717,7 @@ class GuardedLiveCast(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[1]
 
     def setUp(self):
-        sys.path[:0] = [str(self.ROOT / 'migration/bundled-bootstrap/resources/lib')]
+        sys.path[:0] = [str(shared_files.LIB)]
         import airplay_hls
         self.hls = airplay_hls
 
@@ -720,6 +766,19 @@ class GuardedLiveCast(unittest.TestCase):
         self.assertEqual(pt.readable_title('Steelers v Jaguars', True), 'Steelers v Jaguars')
         self.assertEqual(pt.readable_title('Black Clover'), 'Black Clover')
 
+    def test_a_file_name_is_shown_as_the_films_title(self):
+        for name, title in (('Interstellar.mkv', 'Interstellar'), ('Some.Long.Film.Name.2014.1080p.BluRay.mkv', 'Some Long Film Name'), ('THE FURTHER ADVENTURES.mkv', 'THE FURTHER ADVENTURES'),
+                            ('NightOfTheLivingDead.mkv', 'NightOfTheLivingDead'),
+                            ('kvPzjvkXTrT9Hy0OLEgYkOaF9NJkvYoiCIeLLXK6FhTE.mp4', '')):
+            self.assertEqual(pt.readable_title(name), title)
+
+    def test_a_long_title_stays_in_its_two_lines(self):
+        self.assertEqual(pt.two_lines('THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH'), 'THE FURTHER MIS-ADVENTURES OF…')
+        # Kodi breaks after "The Further": "Mis-Adventures" does not fit beside it once the letters are thickened (seen on the page, three lines, 2026-12-31)
+        self.assertEqual(pt.two_lines('The Further Mis-Adventures of Cliff Booth and the Night of the Living Dead'), 'The Further Mis-Adventures of Cliff…')
+        for name in ('Interstellar', 'The Lord of the Rings: The Return of the King', ''):
+            self.assertEqual(pt.two_lines(name), name)
+
     def test_the_apps_own_loopback_playlist_with_no_headers_is_bridged_too(self):
         import threading
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -745,9 +804,224 @@ class GuardedLiveCast(unittest.TestCase):
         self.assertNotIn(str(up.server_port), segment)                              # the TV is pointed at the bridge, not at the loopback address
         self.assertEqual(urllib.request.urlopen(segment).read(), b'SEG')
 
+    def test_the_bridge_says_which_side_stopped_without_an_address(self):
+        now, lines = [0.0], []
+        watch = self.hls.Watch(lines.append, clock=lambda: now[0])
+        live = lambda first: '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:%d\n#EXTINF:6,\nhttps://secret.example/a.ts\n#EXTINF:6,\nb.ts\n' % first
+        watch('playlist', 200, '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n', '/t/0.m3u8')
+        for step in range(5):      # the picture's playlist grows; the sound's has numbers of its own
+            now[0] = step * 6.0
+            watch('playlist', 200, live(10 + step), '/t/1.m3u8')
+            watch('playlist', 200, live(900), '/t/2.m3u8')
+            watch('piece', 206)
+        self.assertEqual(lines, ["live bridge: the source's playlist: master, 1 variants", "live bridge: the source's playlist: media, live, 2 pieces of about 6 s (12 s in all)"])
+        now[0] = 40.0
+        watch('piece', 403), watch('piece', 200), watch('piece', 403), watch('piece', 0)
+        watch.end()
+        self.assertEqual(lines[2:4], ['live bridge: the source answered 403 for a piece',
+                                      'live bridge: asked for 11 playlists (last 16 s ago) and 6 pieces (last 0 s ago), 1 not answered well by the source, newest piece in the playlist came 16 s ago'])
+        self.assertEqual(lines[4], 'live bridge: the source did not answer for a piece')      # the second 403 is only counted
+        self.assertIn('9 pieces (last 0 s ago), 3 not answered', lines[5])
+        self.assertNotIn('secret', ' '.join(lines))
+        self.assertIsNone(self.hls.newest('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n'))
+
+    def test_a_game_through_the_bridge_leaves_its_counts_in_the_log(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class Up(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path.endswith('.ts'):
+                    self.send_error(410)
+                    return
+                body = b'#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:4,\nseg1.ts\n'
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        up = ThreadingHTTPServer(('127.0.0.1', 0), Up)
+        threading.Thread(target=up.serve_forever, daemon=True).start()
+        self.addCleanup(up.shutdown)
+        lines = []
+        bridge = self.hls.Bridge('http://127.0.0.1:%d/live/abc.m3u8' % up.server_port, address='127.0.0.1', log=lines.append)
+        playlist = urllib.request.urlopen(bridge.start()).read().decode()
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen([l for l in playlist.splitlines() if l and not l.startswith('#')][0])
+        bridge.stop()
+        self.assertIn('live bridge: the source answered 410 for a piece', lines)
+        self.assertIn('asked for 1 playlists', lines[-1])
+        self.assertIn('1 pieces', lines[-1])
+        self.assertNotIn('127.0.0.1', ' '.join(lines))
+
+    def test_no_function_of_the_tv_pages_uses_a_name_that_does_not_exist(self):
+        # start() needs a running Kodi and is run by no test: a name missing in it was seen by nothing (2026-12-31; the pyflakes test is skipped where pyflakes is not installed)
+        import builtins
+        import symtable
+
+        def missing(table, known):
+            found = [(table.get_name(), s.get_name()) for s in table.get_symbols() if s.is_global() and s.is_referenced() and s.get_name() not in known and not hasattr(builtins, s.get_name())]
+            for child in table.get_children():
+                found += missing(child, known)
+            return found
+        for file in ('playontv_ui.py', 'airplay_hls.py', 'airplay_stream.py', 'airplay_relay.py', 'airplay_helper.py', 'airplay_tvos26.py'):
+            top = symtable.symtable((Path(pt.__file__).parent / file).read_text(encoding='utf-8'), file, 'exec')
+            self.assertEqual(missing(top, {s.get_name() for s in top.get_symbols() if s.is_assigned() or s.is_imported() or s.is_namespace()} | {'__file__'}), [], file)
+
     def test_a_stream_that_is_not_hls_gives_no_link(self):
         bridge = self.hls.Bridge('http://127.0.0.1:1/x|Referer=a', address='127.0.0.1')
         self.assertIsNone(bridge.start())
+
+
+class LiveOnTheTv(unittest.TestCase):
+    """A Roku TV plays only what the first playlist of a live game names, about 21 s (three sends, 2026-12-31): this PC gives it one list of four hours and holds each piece until it is there."""
+    def setUp(self):
+        import airplay_stream
+        self.st, self.lines, self.runs = airplay_stream, [], []
+        self.folder = tempfile.mkdtemp()
+
+    def feed(self, code=None, has_end=False, source='http://127.0.0.1:1/x.m3u8'):
+        import types
+
+        def popen(command, **more):
+            process = types.SimpleNamespace(returncode=code, command=command)
+            process.poll = lambda: process.returncode
+            process.kill = lambda: setattr(process, 'returncode', 1)
+            process.wait = lambda seconds: None
+            self.runs.append(process)
+            return process
+        feed = self.st.LiveFeed(source, 'ffmpeg', lambda: 'as before', log=self.lines.append, folder=self.folder, popen=popen, has_end=lambda address: has_end)
+        self.addCleanup(feed.stop)
+        return feed
+
+    def pieces(self, first, last, end=''):
+        for n in range(first, last):
+            Path(self.folder, 'seg%05d.ts' % n).write_bytes(b'%d' % n)
+        Path(self.folder, 'index.m3u8').write_text('#EXTM3U\n' + ''.join('#EXTINF:4.0,\nseg%05d.ts\n' % n for n in range(first, last)) + end)
+
+    def test_the_tv_gets_four_hours_at_once_and_each_piece_when_it_is_there(self):
+        import threading
+        self.pieces(0, 3)
+        feed = self.feed()
+        with mock.patch('airplay_spike.local_address', return_value='127.0.0.1'):
+            base = feed.start().rsplit('/', 1)[0] + '/'
+        text = urllib.request.urlopen(base + 'index.m3u8').read().decode()
+        self.assertEqual((len(self.st.listed(text)), round(self.st.made_seconds(text))), (3600, 14400))
+        self.assertIn('#EXT-X-ENDLIST', text)
+        self.assertEqual(urllib.request.urlopen(base + 'seg00002.ts').read(), b'2')
+        maker = threading.Timer(0.6, lambda: self.pieces(0, 4))
+        maker.start()
+        self.assertEqual(urllib.request.urlopen(base + 'seg00003.ts').read(), b'3')      # held until it was made
+        maker.join()                                   # it may still be writing the list: never over the one with the end mark
+        self.pieces(0, 4, '#EXT-X-ENDLIST\n')          # as ffmpeg does: the end mark first, then it ends. The feed looks twice a second and takes the other order for a break
+        self.runs[0].returncode = 0
+        with self.assertRaises(urllib.error.HTTPError):                                    # the game is over: the TV is told so
+            urllib.request.urlopen(base + 'seg00004.ts')
+        self.assertIn('live feed: the game ended after 16 s', self.lines)
+        feed.stop()
+        self.assertFalse(os.path.exists(self.folder))
+        self.assertNotIn('127.0.0.1', ' '.join(self.lines))
+
+    MENU = ('#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="en",NAME="English",URI="s.m3u8"\n'
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="es",NAME="Spanish, home",DEFAULT=NO,URI="a1.m3u8"\n'
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en-US",NAME="English",DEFAULT=YES,URI="a2.m3u8"\n'
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="Stadium",URI="a3.m3u8"\n'
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="b",LANGUAGE="en",NAME="English",URI="b2.m3u8"\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\nv1.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,AUDIO="b"\nv2.m3u8\n')
+
+    def test_a_game_goes_out_with_the_sound_this_pc_plays(self):
+        pick = self.st.live_sound
+        english, spanish, stadium = {'language': 'eng', 'name': 'English'}, {'language': 'spa', 'name': ''}, {'language': 'eng', 'name': 'Stadium'}
+        self.assertEqual(pick(self.MENU, [english, spanish], 0), 1)                # Kodi's first is the menu's second: found by its language
+        self.assertEqual(pick(self.MENU, [english, spanish], 1), 0)
+        self.assertEqual(pick(self.MENU, [english, stadium, spanish], 1), 2)       # two of one language: by the name
+        nameless = {'language': 'eng', 'name': ''}
+        self.assertEqual([pick(self.MENU, [nameless, nameless, spanish], n) for n in range(3)], [1, 2, 0])      # or by their order
+        self.assertEqual(pick(self.MENU, [{}, {}, {}], 2), 2)                      # no language said: the same place in the line
+        self.assertEqual(pick('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv1.m3u8\n', [english, spanish], 1), 1)      # the sounds lie in the picture's pieces
+        self.assertEqual((pick('', [], 0), pick(self.MENU, [english], 7)), (0, 1))
+
+    def test_the_feed_asks_for_the_menu_only_when_there_is_a_choice(self):
+        import types
+        for tracks, read, number in (([{'language': 'eng'}, {'language': 'spa'}], 1, '0:a:1'), ([{'language': 'eng'}], 0, '0:a:0?')):
+            self.pieces(0, 3)
+            del self.runs[:]
+            asked = []
+            feed = self.feed()
+            feed.sound, feed.read = types.SimpleNamespace(tracks=tracks, want=0), lambda address: asked.append(address) or self.MENU
+            with mock.patch('airplay_spike.local_address', return_value='127.0.0.1'):
+                feed.start()
+            self.assertEqual((len(asked), [x for x in self.runs[0].command if x.startswith('0:a')]), (read, [number]))
+
+    def test_a_sound_the_game_does_not_have_gives_the_first_one_and_never_silence(self):
+        import types
+        feed = self.feed(code=1)                                                            # ffmpeg ends at once: "matches no streams"
+        feed.sound, feed.read = types.SimpleNamespace(tracks=[{}, {}, {}], want=2), mock.Mock(side_effect=OSError)
+        play = feed.popen
+
+        def popen(command, **more):
+            process = play(command, **more)
+            if '0:a:0?' in command:
+                process.returncode = None
+                self.pieces(0, 3)
+            return process
+        feed.popen = popen
+        with mock.patch('airplay_spike.local_address', return_value='127.0.0.1'):
+            self.assertTrue(feed.start().endswith('/index.m3u8'))
+        self.assertEqual([[x for x in run.command if x.startswith('0:a')] for run in self.runs], [['0:a:2'], ['0:a:0?']])
+        self.assertIn('live feed: sound 3 gives nothing (code 1), the TV gets the first one', self.lines)
+
+    def test_a_short_break_keeps_the_sound(self):
+        import types
+        self.pieces(0, 3)
+        feed = self.feed()
+        feed.sound, feed.read = types.SimpleNamespace(tracks=[{}, {}], want=1), lambda address: ''
+        with mock.patch('airplay_spike.local_address', return_value='127.0.0.1'):
+            feed.start()
+        self.runs[0].returncode = 1
+        end = time.monotonic() + 30
+        while len(self.runs) < 2 and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertIn('0:a:1', self.runs[1].command)
+
+    def test_a_source_that_breaks_off_goes_on_with_the_next_piece(self):
+        self.pieces(0, 3)
+        feed = self.feed()
+        with mock.patch('airplay_spike.local_address', return_value='127.0.0.1'):
+            feed.start()
+        self.runs[0].returncode = 1
+        end = time.monotonic() + 30
+        while len(self.runs) < 2 and time.monotonic() < end:
+            time.sleep(0.05)
+        command = self.runs[1].command
+        self.assertEqual((command[command.index('-start_number') + 1], command[command.index('-output_ts_offset') + 1]), ('3', '12.000'))
+        self.pieces(3, 5)
+        self.assertTrue(feed.piece_ready('seg00004.ts', timeout=30))
+        self.assertEqual(feed.names, ['seg%05d.ts' % n for n in range(5)])                  # the pieces before the break stay in the list
+
+    def test_nothing_is_made_anew_and_old_pieces_go(self):
+        command = self.st.live_command('ffmpeg', 'x')
+        self.assertEqual(command[command.index('-c') + 1], 'copy')
+        self.pieces(0, 200)
+        feed = self.feed()
+        feed.collect()
+        feed.activity.asked('seg00150.ts')
+        feed.clear(self.st.LIVE_KEEP)
+        left = sorted(name for name in os.listdir(self.folder) if name.startswith('seg'))
+        self.assertEqual((left[0], len(left)), ('seg00030.ts', 170))
+        feed.clear(3)                                                                       # under 5 GB free: a few pieces only, the game goes on
+        self.assertEqual(sorted(name for name in os.listdir(self.folder) if name.startswith('seg'))[0], 'seg00147.ts')
+
+    def test_without_pieces_or_with_a_recording_it_is_sent_as_before(self):
+        self.assertEqual(self.feed(code=1).start(), 'as before')
+        self.assertEqual(self.feed(has_end=True).start(), 'as before')
+        self.assertEqual(self.feed(source=lambda: None).start(), 'as before')
+        self.assertEqual(len(self.runs), 1)
+        ends = {'http://h/m.m3u8': '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv/a.m3u8\n', 'http://h/v/a.m3u8': '#EXTM3U\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n'}
+        self.assertTrue(self.st.has_end('http://h/m.m3u8', read=ends.get))
+        self.assertFalse(self.st.has_end('http://h/x.m3u8', read=lambda url: '#EXTM3U\n#EXTINF:4,\na.ts\n'))
 
 
 class StreamedCast(unittest.TestCase):
@@ -890,6 +1164,73 @@ class StreamedCast(unittest.TestCase):
                 self.assertFalse(c.piece_ready('seg00020.ts', timeout=1.0))         # behind this run and never made: a run from 20
                 self.assertEqual(started[-1][started[-1].index('-start_number') + 1], '20')
 
+    def broken(self, folder, code, words, made=3, total=60, start=0):
+        """A converter whose run ended after `made` pieces with these words of ffmpeg. Returns (it, the runs started since, its log)."""
+        import io
+        import threading
+        import airplay_stream as st
+        started, said = [], []
+
+        class Ended:
+            returncode = code
+
+            def __init__(self):
+                self.stderr = io.BytesIO(words.encode())
+
+            def poll(self):
+                return code
+        c = st.StreamConverter.__new__(st.StreamConverter)
+        c.folder, c.ffmpeg, c.source, c.args, c.kind, c.segment = folder, 'ffmpeg', 'https://h/f.mkv', ['-c:v', 'h264_qsv'], 'ts', 4
+        c.run_from, c.done, c.lock, c.cancelled, c.seekable, c.process, c.total = start, set(), threading.Lock(), threading.Event(), True, Ended(), total
+        c.waits, c.waiting, c.tickets, c.last_asked = threading.Lock(), {}, 0, 0.0
+        c.log = said.append
+        Path(folder, 'index.m3u8').write_text('#EXTM3U\n' + ''.join('#EXTINF:4.0,\nseg%05d.ts\n' % n for n in range(start, start + made)), encoding='utf-8')
+        self.addCleanup(c.cancelled.set)
+        patch = mock.patch.object(st.subprocess, 'Popen', lambda line, **kw: started.append(line) or Ended())
+        patch.start()
+        self.addCleanup(patch.stop)
+        return c, started, said
+
+    def test_a_film_whose_source_breaks_off_goes_on_with_the_piece_the_tv_waits_for(self):
+        """ffmpeg ends with code 0 when its connection breaks: the TV waited 180 s for a piece that nobody made and stopped."""
+        import airplay_stream as st
+        for code in (0, 1):
+            with tempfile.TemporaryDirectory() as folder:
+                c, started, said = self.broken(folder, code, 'Stream ends prematurely at 6029312, should be 47345426 https://h/secret')
+                began = time.monotonic()
+                with mock.patch.object(st, 'PAUSE', 1.5):
+                    self.assertFalse(c.piece_ready('seg00003.ts', timeout=20))      # none of these runs brings anything: given up after two, not after the whole wait
+                self.assertTrue(1.5 < time.monotonic() - began < 8)
+                self.assertEqual([line[line.index('-start_number') + 1] for line in started], ['3'] * st.TRIES)
+                self.assertTrue(c.broke_off)      # the page says so, and not that the TV could not play it
+                c._spawn(3)
+                self.assertFalse(c.broke_off)
+                self.assertNotIn('secret', ' '.join(said))
+                self.assertFalse(c.piece_ready('seg00060.ts', timeout=2))       # past the end of the film: nothing is started
+
+    def test_a_server_that_refuses_is_left_alone(self):
+        for words in ('[https @ 0] HTTP error 429 Too Many Requests', 'Server returned 403 Forbidden (access denied)'):
+            with tempfile.TemporaryDirectory() as folder:
+                c, started, said = self.broken(folder, 1, words)
+                self.assertFalse(c.piece_ready('seg00003.ts', timeout=5))
+                self.assertEqual(started, [])
+
+    def test_a_run_that_brought_a_minute_counts_anew(self):
+        import airplay_stream as st
+        with tempfile.TemporaryDirectory() as folder:
+            c, started, said = self.broken(folder, 0, '', made=20)
+            c.tries = st.TRIES
+            self.assertTrue(c.go_on(20))
+            self.assertEqual((len(started), c.tries), (1, 1))
+
+    def test_only_a_film_from_the_web_is_opened_again(self):
+        import airplay_stream as st
+        line = st.command('ffmpeg', 'https://h/f.mkv', ['-c:v', 'copy'], 'out', 'ts')
+        self.assertLess(line.index('-reconnect'), line.index('-i'))
+        self.assertNotIn('-reconnect_on_http_error', line)      # a refusal is not asked again
+        self.assertNotIn('-reconnect', st.command('ffmpeg', 'C:/films/f.mkv', ['-c:v', 'copy'], 'out', 'ts'))
+        self.assertNotIn('-rw_timeout', st.command('ffmpeg', 'C:/films/f.mkv', ['-c:v', 'copy'], 'out', 'ts'))
+
     def test_quick_skips_make_one_run_at_the_last_place(self):
         """PC 2026-12-23, 18:34:57: six places waited for at once, each started the run again five times a second; the picture hung until Stop."""
         import threading
@@ -898,6 +1239,36 @@ class StreamedCast(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             started = []
 
+            class Clock(object):
+                """Made-up seconds: they pass only when every thread sleeps, and one thread runs at a time, so a busy PC changes nothing."""
+                def __init__(self, threads):
+                    self.now, self.running, self.turn, self.waits, self.count = 0.0, threads, threading.Condition(), {}, 0
+
+                def monotonic(self):
+                    return self.now
+
+                def later(self, seconds, act):
+                    self.count += 1
+                    self.waits[(self.now + seconds, self.count)] = act
+
+                def sleep(self, seconds):
+                    with self.turn:
+                        up = []
+                        self.later(seconds, lambda: up.append(1))
+                        self.rest()
+                        self.turn.wait_for(lambda: up, 30)
+
+                def rest(self):
+                    self.running -= 1
+                    while self.running == 0 and self.waits:
+                        first = min(self.waits)
+                        self.now, act = first[0], self.waits.pop(first)
+                        self.running += act() is None      # a sleeper goes on; a run that made its pieces is no thread
+                    self.turn.notify_all()
+
+            wanted = (11, 14, 16, 19, 24, 29)
+            clock = Clock(len(wanted))
+
             class Run(object):
                 returncode = None
 
@@ -905,12 +1276,12 @@ class StreamedCast(unittest.TestCase):
                     self.first = int(line[line.index('-start_number') + 1]) if '-start_number' in line else 0
                     if line:
                         started.append(self.first)
-                        self.timer = threading.Timer(0.5, self.make)
-                        self.timer.start()
+                        clock.later(0.5, self.make)
 
                 def make(self):
                     if self.returncode is None:
                         Path(folder, 'index.m3u8').write_text('#EXTM3U\n' + ''.join('#EXTINF:4.0,\nseg%05d.ts\n' % n for n in range(self.first, self.first + 3)), encoding='utf-8')
+                    return True
 
                 def poll(self):
                     return self.returncode
@@ -924,17 +1295,19 @@ class StreamedCast(unittest.TestCase):
             c.args, c.kind, c.segment, c.run_from, c.done, c.lock, c.seekable, c.process = ['-c:v', 'h264_qsv'], 'ts', 4, 0, set(), threading.Lock(), True, Run()
             answers = {}
             left = {11, 14}                      # the TV closed these two requests again
-            with mock.patch.object(st.subprocess, 'Popen', lambda line, **kw: Run(line)), mock.patch.object(st, 'TURN', 1.0):
-                threads = []
-                for n in (11, 14, 16, 19, 24, 29):
-                    ask = lambda n=n: answers.__setitem__(n, c.piece_ready('seg%05d.ts' % n, timeout=8, gone=lambda: n in left))
-                    threads.append(threading.Thread(target=ask))
-                    threads[-1].start()
-                    time.sleep(0.1)
-                threads[-1].join(5)
-                self.assertTrue(answers[29])
-                self.assertEqual(started, [29])
-                [thread.join(9) for thread in threads]
+
+            def ask(order, n):
+                clock.sleep(0.1 * order + 0.01)
+                answers[n] = c.piece_ready('seg%05d.ts' % n, timeout=8, gone=lambda: n in left), clock.now
+                with clock.turn:
+                    clock.rest()
+            with mock.patch.object(st.subprocess, 'Popen', lambda line, **kw: Run(line)), mock.patch.object(st, 'TURN', 1.0), mock.patch.object(st, 'time', clock):
+                threads = [threading.Thread(target=ask, args=(order, n), daemon=True) for order, n in enumerate(wanted)]
+                [thread.start() for thread in threads]
+                [thread.join(30) for thread in threads]
+            self.assertEqual(sorted(answers), sorted(wanted))
+            self.assertTrue(answers[29][0] and all(answers[29][1] < answers[n][1] for n in (16, 19, 24)))      # the newest place comes first
+            answers = {n: made for n, (made, _) in answers.items()}
             self.assertEqual((answers[11], answers[14]), (False, False))
             self.assertTrue(answers[24] and answers[19] and answers[16])          # still open: each has its turn, once
             self.assertEqual(started, [29, 24, 19, 16])
@@ -947,7 +1320,9 @@ class StreamedCast(unittest.TestCase):
         self.assertEqual(line[line.index('-hls_time') + 1], '4')
         text = (Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap/airplay_stream.py').read_text(encoding='utf-8')
         self.assertIn("args += ['-force_key_frames', 'expr:gte(t,n_forced*%d)' % ENCODED_SEGMENT]", text)
-        self.assertIn("args += ['-forced_idr', '1']", text)
+        self.assertIn("args += [FORCED_IDR[want], '1']", text)
+        import airplay_stream      # each encoder has its own name for it, and ffmpeg takes a wrong one without a word (an NVIDIA card made 10.4 s pieces in a list that says 4 s)
+        self.assertEqual(airplay_stream.FORCED_IDR, {'h264_qsv': '-forced_idr', 'h264_nvenc': '-forced-idr', 'h264_amf': '-forced_idr'})
         ui = (Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap/playontv_ui.py').read_text(encoding='utf-8')
         self.assertIn("facts['duration'] = float(xbmc.Player().getTotalTime() or 0)", ui)
         listed = st.full_length('#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:4.0,\nseg00000.ts\n', 3000)
@@ -967,6 +1342,7 @@ class StreamedCast(unittest.TestCase):
         line = st.command('ffmpeg', 'src', args, 'out', 'ts')
         self.assertLess(line.index('-hwaccel'), line.index('-i'))
         self.assertEqual(says, 'encoded picture hevc to H.264 (h264_qsv), HDR colours mapped, sound eac3')
+        self.assertEqual([x[x.index('-global_quality') + 1] for x in (args, c.video_args('h264_qsv'))], ['18', '18'])      # 23 took the fine detail (Sir, 2027-01-01: "this gotta be 720")
         args, _, _ = c.plan(hdr, subs='none', h264='libx264')
         self.assertIn(c.CPU_TONEMAP, args[args.index('-vf') + 1])
         self.assertEqual(c.input_args(args), [])
@@ -979,6 +1355,112 @@ class StreamedCast(unittest.TestCase):
         self.assertEqual(says, 'encoded picture hevc to H.264 (h264_qsv), sound eac3')
         args, says, _ = c.plan(sdr, subs='none')
         self.assertEqual(says, 'copied picture hevc, sound eac3')
+
+    def test_an_hdr_film_in_av1_or_vp9_gets_normal_colours_too(self):
+        """Seen with made-up clips, 2026-12-31: only HEVC was mapped; an AV1 or VP9 film became an H.264 picture that still said bt2020/PQ, which an Apple TV did not show (2026-12-18)."""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
+        import airplay_convert as c
+        import airplay_stream as st
+        import airplay_subs as subs
+        small = "scale=-2:'min(1080,ih)',"
+        for codec in ('av1', 'vp9'):
+            film = {'streams': [{'kind': 'video', 'codec': codec}, {'kind': 'audio', 'codec': 'opus'}], 'hdr': True}
+            for h264 in (None, 'h264_nvenc', 'h264_qsv', 'libx264'):
+                args, says, ok = c.plan(film, subs='none', h264=h264)
+                self.assertTrue(ok)
+                chain = args[args.index('-vf') + 1]
+                self.assertTrue(chain.startswith(small + 'zscale=t=linear'), chain)      # 1080 lines first: 4K is twice as fast so
+                self.assertIn('zscale=t=bt709:m=bt709:r=tv,format=yuv420p', chain)
+                self.assertEqual((args[args.index('-c:v') + 1], says, c.input_args(args)), ('libx264', 'encoded picture %s, HDR colours mapped, sound opus' % codec, []))
+                light = st.lighter(args)
+                self.assertEqual((light.count('-vf'), light[light.index('-vf') + 1], light[light.index('-preset') + 1]), (1, chain, 'ultrafast'))      # made small once
+                self.assertEqual(subs.drawn(light, 'a.srt')[light.index('-vf') + 1], chain + ',subtitles=a.srt')
+            plain = ['-map', '0:v:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '192k', '-ac', '2']
+            self.assertEqual(c.plan(dict(film, hdr=False), subs='none')[:2], (plain, 'encoded picture %s, sound opus' % codec))      # no HDR: as it always was
+            self.assertEqual(c.plan(film, subs='none', colours=False)[:2], (plain, 'encoded picture %s, sound opus' % codec))      # this PC is too slow for it
+
+    def test_colours_that_are_too_slow_are_left_as_they_were(self):
+        """4K AV1 in HDR on a Ryzen 7: 1.45x without the mapping, 1.08x with it (2026-12-31). Under 1.15x the whole film would be made before the TV starts."""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
+        import airplay_convert as c
+        import airplay_prewarm
+        import airplay_stream as st
+        import cast_space
+
+        def made(codec, speeds, lines=None, card=False):
+            """The pictures' options of each run. speeds: how fast each run is; a run makes 8 pieces of 4 s."""
+            clock, runs, whole = [0.0], [], []
+            del asked[:]
+            with tempfile.TemporaryDirectory() as folder:
+                maker = st.StreamConverter('film', 'ffmpeg', info={'streams': [{'kind': 'video', 'codec': codec}, {'kind': 'audio', 'codec': 'aac'}], 'hdr': True, 'duration': 4000.0}, folder=folder)
+                maker.kind, maker.lines = 'ts', lines
+
+                def spawn(start, skip=0.0):
+                    runs.append(list(maker.args))
+                    Path(folder, 'seg00000.ts').write_bytes(b'x')
+                    maker.began, maker.process = clock[0], types.SimpleNamespace(poll=lambda: None, kill=lambda: None, returncode=None)
+
+                def playlist(_folder):
+                    clock[0] += 1.0
+                    pieces = min(8, int((clock[0] - maker.began) * speeds[len(runs) - 1] // 4))
+                    return '#EXTM3U\n' + '#EXTINF:4.0,\nseg.ts\n' * pieces
+                with mock.patch.object(maker, '_spawn', spawn), mock.patch.object(st, 'read_playlist', playlist), mock.patch.object(st.time, 'monotonic', lambda: clock[0]), \
+                        mock.patch.object(st.time, 'sleep', lambda seconds: None), mock.patch.object(cast_space, 'full', return_value=False), \
+                        mock.patch.object(airplay_prewarm, 'tap_mark', return_value=lambda: None), mock.patch.object(c, 'encoder', return_value='libx264'), \
+                        mock.patch.object(c, 'card_reads', side_effect=lambda *a: asked.append(codec) or card), \
+                        mock.patch.object(c.Converter, 'start', lambda self: whole.append(1)), mock.patch.object(maker, '_serve', lambda *a, **k: 'address', create=True):
+                    try:
+                        maker.start()
+                    except (AttributeError, OSError):      # the server behind it is not part of this
+                        pass
+            reads.append([c.input_args(args) == c.CARD_READS for args in runs])
+            return ['zscale' in ' '.join(args) for args in runs], bool(whole)
+        asked, reads = [], []
+        self.assertEqual(made('av1', (1.0, 1.6)), ([True, False], False))      # too slow with the colours: once more without them, as before this
+        self.assertEqual(made('av1', (1.0, 1.0)), ([True, False], True))       # too slow without them too: the whole film first, as before
+        self.assertEqual(made('vp9', (1.6,)), ([True], False))
+        self.assertEqual(made('hevc', (1.0,)), ([True], True))                 # HEVC as it was
+        self.assertEqual((asked, reads[-1]), ([], [False]))                    # and no card is asked for it
+        self.assertEqual(made('av1', (1.6,), card=True), ([True], False))
+        self.assertEqual((asked, reads[-1]), (['av1'], [True]))                # the card reads an AV1 film
+        self.assertEqual(made('av1', (1.0, 1.6), card=True), ([True, False], False))
+        self.assertEqual((asked, reads[-1]), (['av1'], [True, False]))         # too slow all the same: without the card and the colours
+
+    def test_a_card_is_only_used_when_it_read_one_picture(self):
+        import subprocess as sp
+        import airplay_convert as c
+        import airplay_stream as st
+        for code, want in ((0, True), (127, False)):
+            with mock.patch.object(c.subprocess, 'run', return_value=types.SimpleNamespace(returncode=code)) as run:
+                self.assertIs(c.card_reads('ffmpeg', 'film', ['-x', '1']), want)
+            line = run.call_args[0][0]
+            self.assertIn('-xerror', line)      # else a card that cannot goes through the whole film
+            self.assertLess(line.index('-hwaccel'), line.index('-i'))
+            self.assertEqual(line[line.index('-i') - 2:line.index('-i')], ['-x', '1'])
+        for broke in (OSError(), sp.TimeoutExpired('ffmpeg', 15)):
+            with mock.patch.object(c.subprocess, 'run', side_effect=broke):
+                self.assertIs(c.card_reads('ffmpeg', 'film'), False)
+        import airplay_subs
+        args = ['-map', '0:v:0', '-vf', c.CARD_TONEMAP, '-c:v', 'libx264']
+        for made in (args, airplay_subs.drawn(args, 'a.srt')):
+            line = st.command('ffmpeg', 'film', made, 'out', 'ts')
+            self.assertLess(line.index('-hwaccel'), line.index('-i'))
+
+    def test_an_intel_chip_reads_the_hdr_picture_with_drawn_subtitles_too(self):
+        """Iris Xe, 2026-12-31: with the lines drawn in, "-hwaccel qsv" was gone from the command line; ffmpeg ended with nothing written, so the TV got no picture."""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
+        import airplay_convert as c
+        import airplay_stream as st
+        import airplay_subs
+        hdr = {'streams': [{'kind': 'video', 'codec': 'hevc'}, {'kind': 'audio', 'codec': 'eac3'}], 'hdr': True}
+        args = st.lighter(c.plan(hdr, subs='none', h264='h264_qsv')[0])
+        for made in (args, airplay_subs.drawn(args, 'a.srt')):
+            line = st.command('ffmpeg', 'film', made, 'out', 'ts')
+            self.assertIn('-hwaccel', line)
+            self.assertEqual(line[line.index('-hwaccel'):line.index('-i')], ['-hwaccel', 'qsv', '-hwaccel_output_format', 'qsv'])
+        for card in ('h264_nvenc', 'h264_amf', 'libx264'):      # their colours are mapped on the processor
+            args = st.lighter(c.plan(hdr, subs='none', h264=card)[0])
+            self.assertEqual((c.input_args(args), c.input_args(airplay_subs.drawn(args, 'a.srt'))), ([], []))
 
     def test_an_encoder_that_is_listed_but_does_not_run_is_not_used(self):
         """PC 2026-12-18 (Intel graphics): h264_nvenc is listed by ffmpeg everywhere, was picked, and failed at once."""
@@ -1243,6 +1725,351 @@ class SportsPrefetchGate(unittest.TestCase):
         self.assertNotIn('System.FPS', (self.ROOT / 'migration/windows/service.kodi.windows.bootstrap/sports_prefetch.py').read_text(encoding='utf8').split('"""')[2])
 
 
+class RelayRoom(unittest.TestCase):
+    def reads(self, loose):
+        """A TV reads forward and fetches small pieces 24 MB behind all the time and 64 MB behind now and then, as in Sir's two-hour film (here 1 KB stands for 1 MB).
+        Returns how often each block was read from the source."""
+        import threading
+        size, count = 800 * 1024, {}
+
+        def fetch(start, end):
+            count[start // 8192] = count.get(start // 8192, 0) + 1
+            return b'x' * (end - start + 1)
+        cache = relay.BlockCache(fetch, size, block=8192, pin=32 * 1024, loose=loose)
+
+        def quiet():      # the threads that read ahead are done, so the order is the same in every run
+            for thread in [x for x in threading.enumerate() if x not in before]:
+                thread.join(10)
+        before = threading.enumerate()
+        for at in range(0, size - 40 * 1024, 8192):
+            self.assertEqual(sum(len(x) for x in cache.read(at, at + 8191)), 8192)
+            quiet()
+            for behind, every in ((24 * 1024, 1), (64 * 1024, 10)):
+                if at >= behind and at // 8192 % every == 0:
+                    self.assertEqual(sum(len(x) for x in cache.read(at - behind, at - behind + 99)), 100)
+                    quiet()
+        return count
+
+    def test_small_reads_far_behind_the_picture_find_their_block_still_there(self):
+        count = self.reads(relay.LOOSE_BLOCKS)
+        self.assertEqual({n: c for n, c in count.items() if c > 1}, {})      # every block is read from the source once
+        self.assertGreater(sum(c - 1 for c in self.reads(8).values()), 50)   # with the old room the same reads fetched most blocks again
+
+
+class PlayOver(unittest.TestCase):
+    def test_a_short_playing_between_two_looks_is_enough(self):
+        """2026-12-31: "playing" at +28.1 s, "loading" at +28.5 s; the film was ended after 240 s although the TV had taken 146 MB."""
+        active = {}
+        for state, now in (('loading', 0.0), ('playing', 11.6), ('loading', 12.0)):
+            tv26.track(active, state, now)
+            active['state'] = state
+        self.assertIsNone(tv26.play_over(active, 241))
+        self.assertIsNone(tv26.play_over(active, 7200))
+        active['state'] = 'stopped'
+        self.assertEqual(tv26.play_over(active, 7201), 'the TV reports stopped')
+
+    def test_a_tv_that_never_plays_is_given_up(self):
+        self.assertIsNone(tv26.play_over({'state': 'loading'}, 239))
+        self.assertIn('never reported playing', tv26.play_over({'state': 'loading'}, 241))
+        self.assertIsNone(tv26.play_over({'state': 'stopped'}, 2))      # the end of the film before
+        self.assertIsNotNone(tv26.play_over({'state': 'stopped'}, 4))
+
+    def test_a_new_send_starts_without_it(self):
+        tv26.ACTIVE['played'] = True
+        tv26.reset()
+        self.assertFalse(tv26.ACTIVE['played'])
+
+
+class TvWords(unittest.TestCase):
+    def test_the_log_keeps_what_the_tv_says_but_no_links_ids_or_titles(self):
+        say = tv26.event_words
+        self.assertEqual(say({'type': 'playbackState', 'name': 'playing', 'item': {'uuid': '35CD0FA2'}, 'params': {'rate': 1, 'readyToPlay': True, 'playbackLikelyToKeepUp': False, 'url': 'http://10.0.0.1/secret/video.mp4'}}),
+                         'playbackState playing rate=1 readyToPlay=True playbackLikelyToKeepUp=False')
+        self.assertEqual(say({'type': 'notification', 'name': 'playbackLikelyToKeepUp', 'value': True, 'itemCurrent': {'uuid': 'x'}}), 'notification playbackLikelyToKeepUp value=True')
+        self.assertEqual(say({'type': 'playbackState', 'params': {'playbackState': 'loading'}}), 'playbackState playbackState=loading')
+        self.assertEqual(say({'type': 'notification', 'name': 'http://10.0.0.1/secret', 'value': 'Some Film', 'reason': 'Some Film 1963'}), 'notification')
+        self.assertIsNone(say({'request': {'url': 'http://x'}}))
+        self.assertEqual(say({'type': 'sendMediaRemoteCommand', 'params': {'mediaRemoteCommand': 'pause', 'code': 1, 'link': 'http://10.0.0.1/x', 'options': {}}}),
+                         'sendMediaRemoteCommand type=sendMediaRemoteCommand code=1 link: str mediaRemoteCommand=pause options: dict')
+        self.assertIsNone(say(None))
+
+
+class TakenClock(unittest.TestCase):
+    """2026-12-31: the TV said "playing", 0.8 s later "loading", and took the film for 31 minutes; the page stood at 0:00 and the PC kept 0:04."""
+
+    def run_clock(self, steps, need=100, clock=None):
+        """steps: (seconds, state, bytes taken in them, the TV's own position). Returns the last second shown."""
+        clock, now, taken, shown = clock or relay.TakenClock(), 0.0, 0, None
+        for seconds, state, got, position in steps:
+            now, taken = now + seconds, taken + got
+            shown = clock.second(position, state, now, {'bytes': taken, 'need': need, 'length': 6800})
+        return shown, clock
+
+    def test_the_film_runs_while_the_tv_takes_it_although_it_says_loading(self):
+        shown, clock = self.run_clock([(50, 'loading', 1500, None), (1, 'playing', 0, 0.0)] + [(1, 'loading', 110, 0.8)] * 1800)
+        self.assertTrue(clock.runs)
+        self.assertAlmostEqual(shown, 1800, delta=5)
+
+    def test_a_tv_that_waits_for_the_source_stands_still(self):
+        start = [(50, 'loading', 1000, None), (1, 'playing', 0, 0.0)]
+        shown, clock = self.run_clock(start + [(1, 'loading', 0, 0.8)] * 600)
+        self.assertLess(shown, 12)      # the ten seconds it had taken, no more
+        shown, clock = self.run_clock(start + [(1, 'loading', 50, 0.8)] * 600)
+        self.assertAlmostEqual(shown, 310, delta=8)      # half of what the film needs came
+
+    def test_a_short_loading_changes_nothing(self):
+        shown, clock = self.run_clock([(3, 'loading', 9000, None), (1, 'playing', 0, 0.0), (1, 'loading', 100, 1.0), (1, 'loading', 100, 1.0), (1, 'playing', 100, 1.5), (1, 'playing', 100, 2.5)])
+        self.assertEqual((shown, clock.runs), (2.5, False))
+
+    def test_it_goes_on_from_there_when_the_tv_says_playing_again(self):
+        steps = [(3, 'loading', 9000, None), (1, 'playing', 0, 0.0)] + [(1, 'loading', 100, 0.8)] * 60
+        before, clock = self.run_clock(steps)
+        after, clock = self.run_clock(steps + [(1, 'playing', 100, 1.8), (1, 'playing', 100, 2.8)])
+        self.assertAlmostEqual(after, before + 2, delta=0.1)
+        self.assertFalse(clock.runs)
+
+    def test_a_place_the_tv_names_counts_and_a_new_start_begins_anew(self):
+        steps = [(3, 'loading', 9000, None), (1, 'playing', 0, 0.0)] + [(1, 'loading', 100, 0.8)] * 60
+        self.assertEqual(self.run_clock(steps + [(1, 'playing', 100, 900.0)])[0], 900.0)
+        self.assertEqual(self.run_clock(steps + [(1, 'loading', 100, None), (1, 'playing', 0, 30.0)])[0], 30.0)
+
+    def test_without_the_films_length_nothing_is_guessed(self):
+        self.assertEqual(self.run_clock([(1, 'playing', 0, 0.0)] + [(1, 'loading', 100, 0.8)] * 60, need=0)[0], 0.8)
+
+
+class RelayFlow(unittest.TestCase):
+    """2026-12-31, web film of 3.5 GB: the server gave 0.33 MB per second and connection. The TV waited 24 s for the first block of 8 MB and 26 s for the one with the film's index."""
+    SIZE, BLOCK = 200 * 1024, 8192
+
+    def setUp(self):
+        import threading
+        self.data = bytes(i * 7 % 251 for i in range(self.SIZE))
+        self.asked, self.gates, self.lock = [], {}, threading.Lock()
+        self.after = 0      # so many bytes of each fetch come before its gate
+
+    def gate(self, start):
+        import threading
+        with self.lock:
+            return self.gates.setdefault(start, threading.Event())
+
+    def stream(self, start, end):
+        """A fetch that gives its first bytes and then waits until the test lets the rest through."""
+        self.asked.append((start, end))
+        yield self.data[start:min(start + self.after, end + 1)]
+        if start + self.after <= end:
+            self.assertTrue(self.gate(start).wait(10))
+            yield self.data[start + self.after:end + 1]
+
+    def cache(self, **more):
+        return relay.BlockCache(None, self.SIZE, block=self.BLOCK, pin=self.BLOCK, stream=more.pop('stream', self.stream), **more)
+
+    def free(self):
+        import collections
+        import threading
+        opened = threading.Event()
+        opened.set()
+        with self.lock:
+            for gate in self.gates.values():
+                gate.set()
+            self.gates = collections.defaultdict(lambda: opened, self.gates)
+        self.gate = lambda start: opened
+
+    def test_the_first_bytes_go_out_while_the_block_still_arrives(self):
+        self.after = 100
+        read = self.cache().read(0, self.SIZE - 1)
+        self.assertEqual(next(read), self.data[:100])
+        self.assertEqual(self.asked, [(0, 8191)])      # and nothing else takes the line away yet
+        self.free()
+        self.assertEqual(b''.join(read), self.data[100:])
+
+    def test_a_block_the_tv_waits_for_comes_over_several_connections(self):
+        """The index of a long film: 4.5 MB over one slow connection took 12 s."""
+        import time
+        self.after = 100
+        cache = self.cache()
+        cache.step = 1024
+        at = 24 * self.BLOCK
+        read = cache.read(at, self.SIZE - 1)
+        self.assertEqual(next(read), self.data[at:at + 100])
+        until = time.monotonic() + 5
+        while len(self.asked) < relay.HANDS and time.monotonic() < until:
+            time.sleep(0.01)
+        time.sleep(0.1)
+        self.assertEqual(sorted(self.asked), [(at + n * 1024, at + n * 1024 + 1023) for n in range(relay.HANDS)])
+        self.free()
+        self.assertEqual(b''.join(read), self.data[at + 100:])
+        self.assertEqual(len(self.asked), 8)      # each segment once
+        self.assertEqual(cache.block_bytes(24), self.data[at:])
+
+    def test_never_more_than_four_connections_and_the_tv_goes_first(self):
+        import threading
+        import time
+        busy, most, lock, slow = [0], [0], threading.Lock(), [0.002]
+
+        def stream(start, end):
+            with lock:
+                busy[0] += 1
+                most[0] = max(most[0], busy[0])
+                self.asked.append((start, end))
+            try:
+                for at in range(start, end + 1, 256):
+                    time.sleep(slow[0])
+                    yield self.data[at:min(at + 256, end + 1)]
+            finally:
+                with lock:
+                    busy[0] -= 1
+        cache = self.cache(stream=stream)
+        cache.step = 1024
+        warm = threading.Thread(target=cache.warm)
+        warm.start()
+        self.assertEqual(b''.join(cache.read(0, self.SIZE - 1)), self.data)
+        warm.join(10)
+        self.assertEqual((most[0], busy[0], cache.lines.free, cache.lines.leaving), (relay.LINES, 0, relay.LINES, 0))
+        cache, slow[0] = self.cache(stream=stream), 0.05      # a whole block takes 1.6 s now
+        for number in (3, 4, 5, 6):
+            threading.Thread(target=cache._quiet, args=(number,), daemon=True).start()
+        time.sleep(0.2)
+        began = time.monotonic()
+        at = 12 * self.BLOCK
+        self.assertEqual(next(cache.read(at, self.SIZE - 1, ahead=False)), self.data[at:at + 256])      # the TV asks for another place while all four are taken
+        self.assertLess(time.monotonic() - began, 0.8)
+        slow[0] = 0
+        for number in (3, 4, 5, 6):
+            self.assertEqual(cache.block_bytes(number), self.data[number * self.BLOCK:(number + 1) * self.BLOCK])      # and the interrupted one is right and whole
+        self.assertEqual(most[0], relay.LINES)
+
+    def paced(self, seconds):
+        """A cache whose every connection gives 256 bytes per `seconds`."""
+        import time
+
+        def stream(start, end):
+            self.asked.append((start, end))
+            for at in range(start, end + 1, 256):
+                time.sleep(seconds)
+                yield self.data[at:min(at + 256, end + 1)]
+        return self.cache(stream=stream)
+
+    def test_the_front_of_a_block_goes_first_too_when_the_tv_stands_there(self):
+        """The TV asked for the end of a block first, then for its front, while four others were read ahead: it queued behind them."""
+        import threading
+        import time
+        cache = self.paced(0.03)      # a whole block takes a second
+        threading.Thread(target=lambda: list(cache.read(9 * self.BLOCK - 256, 9 * self.BLOCK - 1, ahead=False)), daemon=True).start()
+        for number in (3, 4, 5, 6, 7):
+            threading.Thread(target=cache._quiet, args=(number,), daemon=True).start()
+        time.sleep(0.15)
+        began, at = time.monotonic(), 8 * self.BLOCK
+        self.assertEqual(next(cache.read(at, at + 999, ahead=False)), self.data[at:at + 256])
+        self.assertLess(time.monotonic() - began, 0.5)
+
+    def test_what_a_gone_request_wanted_matters_no_more(self):
+        cache = self.paced(0.01)
+        gone = cache.read(5 * self.BLOCK, self.SIZE - 1, ahead=False)
+        next(gone)
+        part = cache.parts[5]
+        self.assertEqual(part.rank(part.segments[0]), 0)
+        gone.close()
+        self.assertEqual((part.takers, part.rank(part.segments[0])), ({}, 1))
+        moved = cache.read(6 * self.BLOCK - 10, self.SIZE - 1, ahead=False)
+        next(moved), next(moved)
+        self.assertEqual((len(cache.parts[6].takers), part.takers), (1, {}))
+
+    def test_a_failed_fetch_gives_its_line_back(self):
+        def bad(start, end):
+            raise OSError('refused')
+            yield b''
+        cache = self.cache(stream=bad)
+        for number in range(6):
+            cache._quiet(number)
+        self.assertEqual(cache.lines.free, relay.LINES)
+
+    def test_the_films_first_segment_comes_alone(self):
+        import time
+        self.after = 100
+        cache = self.cache()
+        cache.step = 1024
+        read = cache.read(0, self.SIZE - 1)
+        next(read)
+        time.sleep(0.2)
+        self.assertEqual(self.asked, [(0, 1023)])
+        self.free()
+        self.assertEqual(b''.join(read), self.data[100:])
+        self.assertEqual(len(self.asked), len(set(self.asked)))
+
+    def test_the_end_of_the_file_is_fetched_from_the_byte_the_tv_asks_for(self):
+        self.after = 100
+        at = 24 * self.BLOCK - 500      # near the end of a block, as the film's index was
+        read = self.cache().read(at, self.SIZE - 1)
+        self.assertEqual(next(read), self.data[at:at + 100])
+        self.assertEqual(self.asked[0], (at, 24 * self.BLOCK - 1))
+        self.free()
+        self.assertEqual(b''.join(read), self.data[at + 100:])
+
+    def test_a_block_begun_in_its_middle_is_whole_afterwards(self):
+        self.after = self.BLOCK
+        cache = self.cache()
+        self.assertEqual(b''.join(cache.read(20000, 20009, ahead=False)), self.data[20000:20010])
+        self.assertEqual(cache.block_bytes(2), self.data[2 * self.BLOCK:3 * self.BLOCK])
+        asked = list(self.asked)
+        self.assertEqual(asked, [(20000, 24575), (16384, 19999)])
+        self.assertEqual(b''.join(cache.read(16384, 24575, ahead=False)), self.data[16384:24576])
+        self.assertEqual(self.asked, asked)      # nothing is fetched twice
+
+    def test_two_requests_follow_one_fetch(self):
+        import threading
+        self.after = 100
+        cache, got = self.cache(), []
+        both = [threading.Thread(target=lambda: got.append(b''.join(cache.read(0, 8191, ahead=False)))) for _ in range(2)]
+        for thread in both:
+            thread.start()
+        self.free()
+        for thread in both:
+            thread.join(10)
+        self.assertEqual(got, [self.data[:8192]] * 2)
+        self.assertEqual(self.asked, [(0, 8191)])
+
+    def test_a_broken_fetch_goes_on_from_the_same_byte(self):
+        def breaks(start, end):
+            self.asked.append((start, end))
+            yield self.data[start:min(start + 3000, end + 1)]
+            if end - start >= 3000:
+                raise OSError('reset')
+        self.assertEqual(b''.join(self.cache(stream=breaks).read(0, 8191, ahead=False)), self.data[:8192])
+        self.assertEqual([a for a, b in self.asked[:3]], [0, 3000, 6000])
+
+    def test_a_source_that_ends_early_or_gives_nothing_is_not_taken_for_the_film(self):
+        def short(start, end):
+            self.asked.append((start, end))
+            yield self.data[start:start + 10] if len(self.asked) == 1 else b''
+        read = self.cache(stream=short).read(0, 8191, ahead=False)
+        self.assertEqual(next(read), self.data[:10])
+        with self.assertRaises(OSError):
+            list(read)
+        self.assertEqual(len(self.asked), 4)      # tried again from there, then given up
+
+    def test_the_log_says_each_minute_what_the_film_needs_and_what_the_source_gives(self):
+        now = [0.0]
+        meter = relay.Meter(clock=lambda: now[0])
+
+        def stream(start, end):
+            now[0] += 2
+            yield b'x' * 1048576
+            now[0] += 2
+            yield b'x' * 1048576
+        self.assertEqual(len(b''.join(meter.watch(stream)(0, 1))), 2 * 1048576)
+        now[0] = 60.0      # asked for 4 of the 60 seconds
+        got, busy = meter.take()
+        self.assertEqual((got, busy), (2 * 1048576, 4.0))
+        self.assertEqual(relay.minute_line(got, busy, 1048576, 60, 0.52 * 1048576), 'relay: 60 s: the TV took 1.0 MB; the source gave 2.0 MB, 0.50 MB per second while asked; the film needs 0.52')
+        self.assertEqual(meter.take(), (0, 0.0))
+        self.assertEqual(relay.minute_line(0, 0.0, 0, 60, 0), 'relay: 60 s: the TV took 0.0 MB; the source gave 0.0 MB')
+
+    def test_with_a_stream_only_the_first_and_the_last_block_are_fetched_ahead(self):
+        self.after = self.BLOCK
+        self.cache().warm()
+        self.assertEqual(sorted(a // self.BLOCK for a, b in self.asked), [0, 24])
+
+
 class RelayTests(unittest.TestCase):
     DATA = bytes(range(256)) * 40000   # 10.24 MB, so the 4 MB blocks are 3
 
@@ -1297,12 +2124,16 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(head.read(), b'')
 
     def test_each_request_is_logged_with_timings_and_nothing_private(self):
+        import time
         self.get(self.url, {'Range': 'bytes=100-199'}).read()
+        until = time.monotonic() + 10
+        while not any('finished' in line for line in self.logged) and time.monotonic() < until:      # the relay writes this line after the last byte: on a busy PC the reader was sooner
+            time.sleep(0.01)
         text = '\n'.join(self.logged)
         self.assertRegex(text, r'timeline \+[0-9.]+ s: relay up')
         self.assertRegex(text, r'timeline \+[0-9.]+ s: relay: first request')
         self.assertRegex(text, r'timeline \+[0-9.]+ s: relay: first bytes')
-        self.assertEqual(self.relay.stats(), {'bytes': 100, 'requests': 1, 'last': 100, 'errors': 0})
+        self.assertEqual(self.relay.stats(), {'bytes': 100, 'requests': 1, 'last': 100, 'errors': 0, 'need': 0, 'length': 0})
         self.assertRegex(text, r'relay: request 1 start: bytes 100-199')
         self.assertRegex(text, r'relay: request 1 finished: 0\.0 MB, first byte [0-9.]+ s, total [0-9.]+ s')
         self.assertNotIn(self.relay.token, text)
@@ -1319,6 +2150,184 @@ class RelayTests(unittest.TestCase):
         asked.clear()
         relay.BlockCache(lambda a, b: asked.append(a // relay.BLOCK) or b'z' * (b - a + 1), size).warm()
         self.assertEqual(sorted(asked), sorted(set(range(4)) | set(range(6, 10))))   # head and tail pinned (32 MB each)
+
+    def early(self, slow=0.0):
+        """A film as a web server has it, the index behind the picture: (relay not started yet, the data, where the index is, the ranges asked, most connections at once)."""
+        import http.server
+        import threading
+        import time
+        block = relay.BLOCK
+        index = 2 * block + 3000000
+        data = (24).to_bytes(4, 'big') + b'ftypisom' + bytes(12) + (1).to_bytes(4, 'big') + b'mdat' + (index - 24).to_bytes(8, 'big')
+        data += bytes(range(256)) * ((index - len(data)) // 256 + 1)
+        data = data[:index] + (1500000).to_bytes(4, 'big') + b'moov' + b'i' * 1499992
+        asked, busy, lock = [], [0, 0], threading.Lock()
+
+        class Upstream(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                start, end = relay.parse_range(self.headers.get('Range'), len(data))
+                with lock:
+                    asked.append((start, end))
+                    busy[0] += 1
+                    busy[1] = max(busy)
+                self.send_response(206)
+                self.send_header('Content-Range', 'bytes %d-%d/%d' % (start, end, len(data)))
+                self.send_header('Content-Length', str(end - start + 1))
+                self.end_headers()
+                try:
+                    for at in range(start, end + 1, 65536):
+                        time.sleep(slow)
+                        self.wfile.write(data[at:min(at + 65536, end + 1)])
+                except OSError:
+                    pass
+                finally:
+                    with lock:
+                        busy[0] -= 1
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Upstream)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        one = relay.Relay('http://127.0.0.1:%d/film.mp4' % server.server_address[1], log=self.logged.append, address='127.0.0.1')
+        self.addCleanup(one.stop)
+        one.free = lambda: True
+        return one, data, index, asked, busy
+
+    def test_the_index_is_here_before_a_tv_is_picked(self):
+        import time
+        one, data, index, asked, busy = self.early()
+        one.prepare()
+        until = time.monotonic() + 10
+        while (0 not in one.cache.fixed or 2 in one.cache.parts and not one.cache.parts[2].begun) and time.monotonic() < until:
+            time.sleep(0.02)
+        time.sleep(0.5)
+        self.assertLessEqual(sum(b - a + 1 for a, b in asked), relay.BLOCK + len(data) - index + 8192)      # the beginning and the index, nothing else
+        self.assertLessEqual(busy[1], relay.LINES)
+        self.assertEqual(asked.count((0, 0)), 1)
+        self.assertFalse([a for a in asked if relay.BLOCK <= a[0] < 2 * relay.BLOCK])      # nothing between
+        before = len(asked)
+        url = one.start()
+        self.assertEqual(self.get(url, {'Range': 'bytes=%d-' % index}).read(), data[index:])
+        self.assertEqual(self.get(url, {'Range': 'bytes=0-999999'}).read(), data[:1000000])
+        self.assertEqual([a for a in asked[before:] if a[0] < relay.BLOCK or a[0] >= index], [])      # asked from the server once
+        until = time.monotonic() + 10
+        while one.cache.parts and time.monotonic() < until:
+            time.sleep(0.02)
+        self.assertEqual(one.cache.lines.free, relay.LINES)      # the line kept for this PC's own player is back
+
+    def crossing(self, picked_first):
+        """The film's server holds its answer about the size back, a TV is picked meanwhile, and both starts get the answer at the same moment. Returns (relay, the data, its address, asked)."""
+        import threading
+        import time
+        from unittest import mock
+        import airplay_spike
+        one, data, index, asked, busy = self.early()
+        answer, at_server, real, url = threading.Event(), threading.Event(), one.open, []
+        one.address, one.head = None, lambda target: answer.wait(5) and (len(data), 'video/mp4')
+
+        def opened():
+            cache = real()
+            if threading.current_thread() is early:
+                if picked_first:
+                    at_server.wait(5)      # the serving start has looked whether the early one is on its way, and has no server yet
+            elif not picked_first:
+                until = time.monotonic() + 5
+                while not one.early and time.monotonic() < until:
+                    time.sleep(0.005)
+            return cache
+
+        def address():
+            at_server.set()
+            early.join(2)
+            return '127.0.0.1'
+        one.open = opened
+        early, serving = threading.Thread(target=one.prepare, daemon=True), threading.Thread(target=lambda: url.append(one.start()), daemon=True)
+        with mock.patch.object(airplay_spike, 'local_address', address):
+            early.start()
+            time.sleep(0.1)
+            serving.start()
+            time.sleep(0.1)
+            answer.set()
+            serving.join(10)
+            early.join(10)
+        self.assertEqual((early.is_alive(), serving.is_alive()), (False, False))
+        self.assertEqual(self.get(url[0], {'Range': 'bytes=0-999999'}).read(), data[:1000000])
+        until = time.monotonic() + 10
+        while (one.cache.parts or one.cache.lines.free != relay.LINES) and time.monotonic() < until:
+            time.sleep(0.02)
+        self.assertEqual((one.early, one.cache.early, one.cache.lines.free, one.cache.parts), (False, False, relay.LINES, {}))
+
+    def test_a_tv_picked_while_the_size_is_asked_for_ends_the_early_start(self):
+        """Advisor, 2026-12-31: the two starts could cross, and the film kept a line less and its read-ahead waited for ever."""
+        for _ in range(3):
+            self.crossing(picked_first=True)
+
+    def test_an_early_start_that_was_just_first_gives_its_line_back(self):
+        for _ in range(3):
+            self.crossing(picked_first=False)
+
+    def test_nothing_is_fetched_before_the_pick_on_a_metered_line(self):
+        one, data, index, asked, busy = self.early()
+        one.free = lambda: False
+        one.prepare()
+        self.assertEqual(asked, [])
+        url = one.start()      # a TV was picked: the film goes as ever
+        self.assertEqual(self.get(url, {'Range': 'bytes=0-999'}).read(), data[:1000])
+
+    def test_only_a_line_windows_calls_free_is_free(self):
+        for cost, free in ((1, True), (None, False), (0, False), (2, False), (4, False), (1 | 0x10000, False), (1 | 0x40000, False), (1 | 0x20000, True)):
+            self.assertEqual(relay.line_free(lambda: cost), free, cost)
+
+    def test_no_tv_picked_ends_the_fetching(self):
+        import threading
+        import time
+        one, data, index, asked, busy = self.early(slow=0.05)
+        worker = threading.Thread(target=one.prepare, daemon=True)
+        worker.start()
+        time.sleep(0.6)
+        one.stop()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        time.sleep(0.5)
+        asks = len(asked)
+        time.sleep(0.7)
+        self.assertEqual((len(asked), busy[0]), (asks, 0))
+
+    def test_where_the_index_is(self):
+        head = (24).to_bytes(4, 'big') + b'ftypisom' + bytes(12)
+        self.assertEqual(relay.index_at(head + (1).to_bytes(4, 'big') + b'mdat' + (5000).to_bytes(8, 'big') + bytes(64), 9000), 5024)
+        self.assertEqual(relay.index_at(head + (4000).to_bytes(4, 'big') + b'mdat' + bytes(64), 9000), 4024)
+        self.assertIsNone(relay.index_at(head + (4000).to_bytes(4, 'big') + b'mdat' + bytes(64), 4024))      # nothing behind the picture
+        self.assertIsNone(relay.index_at(head + (900).to_bytes(4, 'big') + b'moov' + bytes(64), 9000))      # it is at the beginning
+        self.assertIsNone(relay.index_at(b'\x1aE\xdf\xa3' + bytes(60), 9000))      # a Matroska file
+        self.assertIsNone(relay.index_at(b'', 9000))
+
+    def test_a_source_that_ignores_ranges_still_gives_the_right_bytes(self):
+        import http.server
+        import threading
+        data = self.DATA
+
+        class Whole(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                try:
+                    self.wfile.write(data)
+                except OSError:
+                    pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Whole)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        stream = relay.upstream_streamer('http://127.0.0.1:%d/film.mp4' % server.server_address[1])
+        self.assertEqual(b''.join(stream(5000000, 5700000)), data[5000000:5700001])
 
     def test_open_ended_and_suffix_ranges(self):
         self.assertEqual(self.get(self.url, {'Range': 'bytes=-100'}).read(), self.DATA[-100:])
@@ -1650,7 +2659,7 @@ class LiveRemux(unittest.TestCase):
     """airplay_stream: the HLS route that starts the TV after a few segments (off unless the profile has cast_live_remux.on)."""
     def setUp(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import airplay_stream as st
         self.st = st
 
@@ -1658,6 +2667,7 @@ class LiveRemux(unittest.TestCase):
         """Owner 2026-12-18 ('could be quicker'): the 6-9 s TV search ran before the video was started. TS pieces do not depend on the TV, so they start at the press."""
         c = self.st.StreamConverter.__new__(self.st.StreamConverter)
         c.kind, c.adopt = 'ts', None
+        c.source = 'f.mkv'
         self.assertTrue(c.early())
         c.kind = 'fmp4'
         self.assertFalse(c.early())          # fMP4: the picture may depend on the TV (H.264 only for a remembered one)
@@ -1860,10 +2870,6 @@ class TapAndBackgroundShareOneRun(unittest.TestCase):
             self.assertEqual(self.pw.read_state(self.pw.folder_for(src, root)).get('status'), 'running')
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class PreparingBolt(unittest.TestCase):
     """Approved board v4 (owner 2026-12-19): green bolt for the fast method, outline bolt with the real reason for the slow one, only on the Preparing card."""
 
@@ -1895,3 +2901,138 @@ class PreparingBolt(unittest.TestCase):
 
     def test_a_video_sent_as_it_is_has_no_bolt(self):
         self.assertEqual(pt.method_props(None), {'pt_bolt': '', 'pt_why': ''})
+
+
+class EarlyOnlyOnAFreeLine(unittest.TestCase):
+    def early(self, source, free):
+        import airplay_relay
+        import airplay_stream as st
+        maker = st.StreamConverter(source, 'ffmpeg', folder=tempfile.mkdtemp())
+        self.addCleanup(maker.stop)
+        maker.kind = 'ts'
+        with mock.patch.object(airplay_relay, 'line_free', lambda: free):
+            return maker.early()
+
+    def test_a_hosted_film_is_made_before_the_pick_on_a_free_line(self):
+        self.assertTrue(self.early('https://h/f.mkv', True))
+
+    def test_a_hosted_film_waits_for_the_pick_on_a_metered_or_unknown_line(self):
+        for source in ('https://h/f.mkv', 'http://127.0.0.1:9000/f.mkv'):      # the app's own link reads the web too
+            self.assertFalse(self.early(source, False))
+
+    def test_a_film_on_this_pc_starts_early_on_every_line(self):
+        for source in ('C:\\films\\f.mkv', '/films/f.mkv'):
+            self.assertTrue(self.early(source, False))
+
+
+class ListWhileARunStarts(unittest.TestCase):
+    def test_the_tv_gets_the_list_also_while_ffmpegs_own_file_is_away(self):
+        """A Roku TV refused a film with -12927 when it asked for the list in the moment between two stretches with subtitles (2026-12-31, twice)."""
+        import urllib.error
+        import urllib.request
+        import airplay_stream as st
+        with tempfile.TemporaryDirectory() as folder:
+            server, port = st.serve_folder(folder, playlist=lambda: '#EXTM3U\n#EXT-X-ENDLIST\n')
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            address = 'http://127.0.0.1:%d/' % port
+            with urllib.request.urlopen(address + 'index.m3u8', timeout=5) as answer:
+                self.assertEqual(answer.read(), b'#EXTM3U\n#EXT-X-ENDLIST\n')
+            with urllib.request.urlopen(urllib.request.Request(address + 'index.m3u8', method='HEAD'), timeout=5) as answer:
+                self.assertEqual(answer.headers['Content-Length'], '23')
+            for name in ('other.m3u8', 'seg00001.ts'):
+                with self.assertRaises(urllib.error.HTTPError):
+                    urllib.request.urlopen(address + name, timeout=5)
+
+
+class FfmpegWords(unittest.TestCase):
+    """A film's server that always breaks off at the same place was asked 99 times in four minutes by one send (made-up server, 2026-12-31)."""
+
+    def heard(self, *places, before=None, more=()):
+        import io
+        import airplay_stream as st
+        said = ['[http] Will reconnect at %d in 1 second(s), error=I/O error.' % place for place in places] + list(more)
+        killed = []
+        process = types.SimpleNamespace(stderr=io.BytesIO('\n'.join(said).encode()), kill=lambda: killed.append(1))
+        words = st.Words(process, before)
+        words.reader.join(5)
+        return words, killed
+
+    def test_the_same_place_again_and_again_ends_the_run(self):
+        words, killed = self.heard(5000000, 5000100, 5000200, 5000300)
+        self.assertEqual((killed, words.stuck), ([], None))
+        words, killed = self.heard(5000000, 5000100, 5000200, 5000300, 5000400, 5000500)
+        self.assertEqual((killed, words.stuck), ([1], 5000400))
+
+    def test_a_film_that_gets_on_between_the_breaks_goes_on(self):
+        self.assertEqual(self.heard(*range(5000000, 90000000, 3000000))[1], [])
+
+    def test_a_place_that_stopped_the_run_before_gets_one_more_try(self):
+        self.assertEqual(self.heard(5000000, before=5000400)[1], [])
+        self.assertEqual(self.heard(5000000, 5000000, before=5000400)[1], [1])
+        self.assertEqual(self.heard(90000000, 90000000, before=5000400)[1], [])
+
+    def test_the_words_hold_a_refusal_and_never_an_address(self):
+        import airplay_stream as st
+        words = self.heard(5000000, more=['Error opening https://host.example/secret/film.mkv', 'HTTP error 429 Too Many Requests'])[0]
+        self.assertTrue(st.refused(words.text()))
+        self.assertNotIn('host.example', words.text())
+
+    def test_a_break_is_remembered_when_later_lines_push_it_out(self):
+        self.assertTrue(self.heard(5000000, more=['Non-monotonic DTS'] * 30)[0].cut)
+        self.assertFalse(self.heard(more=['Non-monotonic DTS'] * 30)[0].cut)
+
+
+class WholeFileFromTheWeb(unittest.TestCase):
+    """The slow route reads the link itself when it cannot be fetched in parts. ffmpeg ended with code 0 when the server broke off, and a third of the film went to the TV as the whole one
+    (made-up server and the real ffmpeg, 2026-12-31)."""
+
+    def made(self, source, said, got, want=240.0, code=0):
+        import io
+        import airplay_convert as conv
+        with tempfile.TemporaryDirectory() as folder:
+            out, ran = os.path.join(folder, 'video.mp4'), []
+
+            def popen(command, **more):
+                ran.append(command)
+                with open(out, 'wb') as handle:
+                    handle.write(b'x' * 5000)
+                return types.SimpleNamespace(stderr=io.BytesIO(said.encode()), poll=lambda: code, returncode=code, kill=lambda: None)
+            maker = self.maker = conv.Converter(source, 'ffmpeg-not-used', info={'duration': want, 'streams': []}, folder=folder)
+            with mock.patch.object(conv.subprocess, 'Popen', popen), mock.patch.object(conv.Converter, 'facts', lambda self, source=None: {'duration': got}), \
+                    mock.patch.object(conv.cast_space, 'full', lambda folder: False):
+                return maker._run(['-c:v', 'copy'], out), ran[0]
+
+    BREAK = '[http] Stream ends prematurely at 40760824, should be 122282474\n'
+
+    def test_a_film_cut_off_by_its_server_is_not_taken_for_the_whole_one(self):
+        whole, command = self.made('https://h.example/f.mkv', self.BREAK, 80.0)
+        self.assertFalse(whole)
+        self.assertLess(command.index('-reconnect'), command.index('-i'))
+
+    def test_a_break_that_was_mended_and_a_wrong_length_in_the_header_are_sent(self):
+        self.assertTrue(self.made('https://h.example/f.mkv', self.BREAK, 239.9)[0])
+        self.assertTrue(self.made('https://h.example/f.mkv', '', 80.0)[0])
+        self.assertTrue(self.made('https://h.example/f.mkv', self.BREAK, 80.0, want=0)[0])
+
+    def test_the_page_blames_the_source_only_when_it_broke_off(self):
+        """Test Kodi, 2026-12-31: "The TV did not start the video", and the TV was never asked."""
+        import playontv_ui as pt
+        web, here = 'https://h.example/f.mkv', 'C:\\films\\f.mkv'
+        for source, said, got, code, want in ((web, self.BREAK, 80.0, 0, 'source'), (web, self.BREAK, 80.0, 1, 'source'), (web, 'Conversion failed!\n', 80.0, 1, 'failed'),
+                                              (here, self.BREAK, 80.0, 1, 'failed'), (web, self.BREAK, 239.9, 0, 'failed')):
+            with self.subTest(source=source, said=said, got=got, code=code):
+                self.made(source, said, got, code=code)
+                self.assertEqual(pt.blamed(self.maker.start), want)
+        self.assertEqual(pt.blamed('http://h.example/f.mp4'), 'failed')
+        self.assertIn('source', pt.ERRORS['source'][1])
+
+    def test_a_file_on_this_pc_is_read_as_before(self):
+        whole, command = self.made('C:\\films\\f.mkv', self.BREAK, 80.0)
+        self.assertTrue(whole)
+        self.assertNotIn('-reconnect', command)
+        self.assertEqual(command[command.index('-loglevel') + 1], 'error')
+
+
+if __name__ == '__main__':
+    unittest.main()

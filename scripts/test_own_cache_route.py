@@ -4,9 +4,10 @@ import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import remote_media as rm  # noqa: E402
 import own_play  # noqa: E402
 
@@ -30,8 +31,9 @@ class Cap(unittest.TestCase):
         rm.answered = answered
         rm.umbrella_recovery.selected = lambda source, home: None
         try:
-            rm.for_kodi('https://cdn.example/dl/abc/video', home, bare=True)
-            rm.for_kodi('https://cdn.example/dl/abc/video.mkv', home)
+            with mock.patch.object(rm, 'DIRECT_ONLY', False):
+                rm.for_kodi('https://cdn.example/dl/abc/video', home, bare=True)
+                rm.for_kodi('https://cdn.example/dl/abc/video.mkv', home)
         finally:
             rm._call, rm.answered, rm.umbrella_recovery.selected = orig
         self.assertLessEqual(seen[0], 4.0)
@@ -85,8 +87,10 @@ class Handover(unittest.TestCase):
 
 class Switch(unittest.TestCase):
     def test_the_route_is_on_and_the_raw_link_comes_back_when_the_cache_is_not_there(self):
+        import types
         self.assertTrue(own_play.CACHE_ROUTE)
-        self.assertEqual(own_play.cached(BARE), BARE)       # no Kodi, no cache service on the host: the link is returned untouched
+        with mock.patch.object(own_play, '_os_name', types.SimpleNamespace(name='posix')):
+            self.assertEqual(own_play.cached(BARE), BARE)       # no Kodi, no cache service on the host: the link is returned untouched
 
     def test_turned_off_it_hands_the_raw_link_over(self):
         with mock.patch.object(own_play, 'CACHE_ROUTE', False):

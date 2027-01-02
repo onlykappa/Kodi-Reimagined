@@ -5,9 +5,10 @@ import sys
 import time
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_sources as o  # noqa: E402
 
 NOW = 1_800_000_000

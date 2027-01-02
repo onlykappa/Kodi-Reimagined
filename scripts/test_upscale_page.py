@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import picture  # noqa: E402
 import upscale_page as up  # noqa: E402
@@ -110,10 +111,6 @@ class Page(unittest.TestCase):
         self.assertFalse(up.toggle(s, 'only_charging')['downloads']['only_charging'])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class OneRowPerShow(unittest.TestCase):
     """Owner screenshot (2026-11-13): "Phony" was listed twice: some episodes matched TMDb, others only by name."""
     def test_a_name_only_group_joins_the_tmdb_group(self):
@@ -189,8 +186,17 @@ class MainPage(unittest.TestCase):
         sheet = mp.sheet(portrait)
         for ident in (mp.SHEET_CLOSE, mp.SHEET_PAUSE, mp.SHEET_CANCEL):
             self.assertIn('id="%d"' % ident, sheet)
+        script = (LIB / 'upscale_settings.py') if (LIB / 'upscale_settings.py').is_file() else next(Path(shared_files.ROOT).glob('migration/bundled-bootstrap/player/start/upscale_settings.py'))
+        for text, name, ident in ((page, 'MAKING_BAR', mp.MAKING_BAR), (sheet, 'SHEET_BAR', mp.SHEET_BAR)):
+            self.assertIn('<control type="progress" id="%d">' % ident, text)
+            self.assertNotIn('pct)</info>', text)      # Kodi cannot read a percent there: the bar stood at a sliver (HOME PC, 2027-01-01)
+            self.assertIn('fill_bar(self, mp.%s' % name, script.read_text(encoding='utf-8'))
         edit = mp.edit(portrait)
         for ident in (mp.DONE, mp.REMOVE_ALL, mp.REMOVE, mp.MOVE + mp.EDIT_SLOTS - 1):
             self.assertIn('id="%d"' % ident, edit)
         files = portrait.portrait_files.__code__.co_names
         self.assertIn('upscale_main_page', (Path(portrait.__file__)).read_text())
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -12,9 +12,10 @@ import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-BOOT=ROOT/'migration/bundled-bootstrap'
+BOOT=shared_files.BOOT
 sys.path[:0]=[str(BOOT/'resources/lib'),str(BOOT),str(ROOT/'scripts')]
 import portrait as p
 import library_page as lp
@@ -22,6 +23,7 @@ import library_rows as lr
 import library_tools as lt
 import library_tools_page as ltp
 import notifications
+import notifications_skin as skin
 import status_ui as ui
 import tool_windows
 import transfer_history as th
@@ -52,10 +54,28 @@ class XML(unittest.TestCase):
                 root=ET.fromstring(xml)
                 self.assertNotIn('glass_118.png',xml)
                 ids=[c.get('id') for c in root.iter('control') if c.get('id')]
-                self.assertEqual(len(ids),len(set(ids)),name)
+                # A card is drawn once per number of text lines (tl/ll/sl variants), each in a group that shows only for its own value, so one id can appear
+                # in several groups (Kodi's own lookup prefers the visible copy). What must never happen: a repeated id with a copy that is always visible,
+                # or two copies behind the same condition (the tap could land on either).
+                parent={child:node for node in root.iter() for child in node}
+                def conditions(control):
+                    found=[];node=control
+                    while node in parent:
+                        node=parent[node]
+                        if node.tag=='control' and node.findtext('visible'):found.append(node.findtext('visible'))
+                    return tuple(found)
+                copies={}
+                for c in root.iter('control'):
+                    if c.get('id'):copies.setdefault(c.get('id'),[]).append(conditions(c))
+                for control_id,seen in copies.items():
+                    if len(seen)>1:
+                        self.assertTrue(all(seen),'%s: id %s is repeated with a copy that is always visible'%(name,control_id))
+                        self.assertEqual(len(seen),len(set(seen)),'%s: id %s is repeated behind the same condition'%(name,control_id))
                 for c in root.iter('control'):
                     if c.get('type')=='button':
                         self.assertGreaterEqual(float(c.findtext('width') or 0),118,c.get('id'))
+                        ident=int(c.get('id') or 0)
+                        if name=='Notifications' and any(base<ident<=base+p.NOTICE_ROWS for base in (skin.TAP_HEAD,skin.TAP_TEXT,skin.TAP_END)):continue   # parts of one row: test_a_message_row_is_one_whole_tap_target
                         self.assertGreaterEqual(float(c.findtext('height') or 0),118,c.get('id'))
                     if c.get('type')=='label':
                         # 'auto' only inside a horizontal grouplist ("4.8" + "MB/s", a line + its accent link).
@@ -69,6 +89,22 @@ class XML(unittest.TestCase):
                             self.assertIsNone(c.find('wrapmultiline'))
                 self.assertIn('9001' if name!='Movie' else '9200',ids)
 
+    def test_a_message_row_is_one_whole_tap_target(self):
+        # Owner, 2026-11-29 ("the taps are not aligned with the notifications"): each part of a row has a tap area of exactly its own height, and all of them open the same message.
+        for n in range(1,p.NOTICE_ROWS+1):
+            root=ET.fromstring('<all>%s</all>'%skin.message(p,n));heights={}
+            for part in root:
+                for c in part.iter('control'):
+                    ident=int(c.get('id') or 0)
+                    if ident in (skin.TAP_HEAD+n,skin.TAP_TEXT+n,skin.TAP_END+n):
+                        self.assertEqual((c.findtext('top'),c.findtext('left'),c.findtext('width')),('0',str(p.SIDE),str(p.WIDTH-2*p.SIDE)))
+                        self.assertEqual(c.findtext('height'),part.findtext('height'))
+                        heights.setdefault(ident-n,[]).append(int(c.findtext('height')))
+            self.assertEqual({k:len(v) for k,v in heights.items()},{skin.TAP_HEAD:3,skin.TAP_TEXT:4,skin.TAP_END:1})
+            self.assertGreaterEqual(min(heights[skin.TAP_HEAD])+min(heights[skin.TAP_END]),118)   # the lowest row there is, one with a title only
+        src=(BOOT/'notifications.py').read_text()
+        self.assertIn('if 9700<control<=9700+ROWS or 9800<control<=9800+ROWS:control=9500+control%100',src)
+
     def test_no_two_text_runs_share_a_box(self):
         for name,xml in self.pages().items():
             for group in ET.fromstring(xml).iter('control'):
@@ -80,7 +116,9 @@ class XML(unittest.TestCase):
     def test_shared_card_and_movie_steps_graph_labels(self):
         for xml in (lp.page(p),p.notices_page()):
             self.assertRegex(xml,r'poster(16|21|27)\.png')   # board 1/5 rounded posters (status_ui.textures)
-            self.assertIn('chevron-right.png',xml)
+        self.assertIn('chevron-right.png',p.notices_page())
+        self.assertNotIn('chevron-right.png',lp.page(p))   # the slim WORKING NOW rows show a ring and a graph instead (DEC-051 board A, approved 2026-11-14)
+        for _,ident in lp.RUN_SLOTS:self.assertIn('id="%d"'%ident,lp.page(p))
         sheet=lp.item_sheet(p)
         for n in range(3):self.assertIn('Window().Property(step%d.label)'%n,sheet)
         for xml,key in ((sheet,'card.'),(tp.page(p),'')):
@@ -89,6 +127,7 @@ class XML(unittest.TestCase):
                 self.assertTrue(any('Window().Property(%s%s)'%(key,suffix) in label for label in labels))
         self.assertNotIn('Also running',tp.page(p))
 
+    @unittest.skipUnless(__import__('subprocess').run(['git','cat-file','-e','ecfbecc'],cwd=ROOT,capture_output=True).returncode==0,'the comparison commit ecfbecc is not in this clone')
     def test_landscape_airplay_sheet_unchanged(self):
         import subprocess
         source=subprocess.check_output(['git','show','ecfbecc:migration/bundled-bootstrap/resources/lib/library_tools_page.py'],cwd=ROOT,text=True)
@@ -246,7 +285,7 @@ class ReviewFindings(unittest.TestCase):
         from unittest.mock import patch
         prep.save(profile,state or {})
         fake=fixture.FakeKodi(profile,script)
-        with patch.dict(sys.modules,fake.modules),patch.object(ws,'load',return_value=m):
+        with patch.dict(sys.modules,fake.modules),patch.object(ws,'current',side_effect=lambda *a,**k:m):
             library_status.run()
         return fake
 
@@ -330,7 +369,7 @@ class ReviewFindings(unittest.TestCase):
                 seen['second']=(w.getProperty('up.2.title'),w.getProperty('up.3.title'),w.ups[1]['hash'])
             fake=fixture.FakeKodi(profile,[('IOSNotifications.xml',inspect),('IOSNotifications.xml',fixture.tap(9001))])
             fake.modules['xbmcgui'].Window=lambda ident:types.SimpleNamespace(setProperty=lambda *a:None)
-            with patch.dict(sys.modules,fake.modules),patch.object(ws,'load',return_value=m):notifications.run()
+            with patch.dict(sys.modules,fake.modules),patch.object(ws,'current',side_effect=lambda *a,**k:m):notifications.run()
             self.assertEqual(seen['conv']['id'],'p1')
             self.assertIn(('Cancel conversion','cancel'),tc.menu('conv',seen['conv']))
             self.assertEqual((seen['copy']['source'],seen['copy']['hash']),('debrid','a'*40))
@@ -361,7 +400,7 @@ class ReviewFindings(unittest.TestCase):
                 script=([(lp.WINDOW,fixture.tap(lp.WORK)),(lp.ITEM,fixture.tap(lp.NEED))] if in_sheet else [(lp.WINDOW,fixture.tap(lp.NEED))])
                 fake=fixture.FakeKodi(profile,script);seen=[]
                 fake.modules['xbmc'].executebuiltin=lambda command:seen.append((command,[w.closed for w in fake.windows]))
-                with patch.dict(sys.modules,fake.modules),patch.object(ws,'load',return_value=m):library_status.run()
+                with patch.dict(sys.modules,fake.modules),patch.object(ws,'current',side_effect=lambda *a,**k:m):library_status.run()
                 self.assertEqual(seen,[(action,[True]*(2 if in_sheet else 1))])
 
     def test_7_plot_cache_redraws_at_most_every_10_s_and_tidies(self):
@@ -406,7 +445,7 @@ class ReviewFindings(unittest.TestCase):
             self.run_library(profile,m,script)
             self.assertEqual(render.call_count,2)  # one sparkline, one movie plot
             fake=fixture.FakeKodi(profile,[(tp.WINDOW,lambda w:(w.refresh(),w.refresh())),(tp.WINDOW,fixture.tap(tp.BACK))])
-            with patch.dict(sys.modules,fake.modules),patch.object(ws,'load',return_value=m):controller.run()
+            with patch.dict(sys.modules,fake.modules),patch.object(ws,'current',side_effect=lambda *a,**k:m):controller.run()
             self.assertEqual(render.call_count,3)  # one Transfers plot
 
     def test_8_missing_history_keeps_first_seen_time_per_job(self):
@@ -456,7 +495,7 @@ class Board194(unittest.TestCase):
         near(self,lp.BAR_Y,421-377,'summary bar top in its card');near(self,lp.BAR_H,8,'summary bar height')
         near(self,lp.BAR_GAP,3,'gap between bar segments')
         rows={key:h for key,_,_,h in lp.POOLS}
-        near(self,rows['next'],60,'Up next row');self.assertNotIn('ready',rows)   # DEC-047: no Ready list on this page
+        near(self,rows['next'],47,'Up next row')   # DEC-051 (2026-11-14): slim rows, 126 units; the first mockup's 60 pt was the old row;self.assertNotIn('ready',rows)   # DEC-047: no Ready list on this page
         near(self,ui.CARD_R,16,'card radius');near(self,ui.PAD,14,'card padding');near(self,p.SIDE,20,'side margin')
         xml=lp.page(p)
         for n in (9102,9103,9104):   # DEC-047: the Ready count (9101's place) is a number, not a button
@@ -526,7 +565,12 @@ class Board194(unittest.TestCase):
         text=notifications.next_text(long)
         self.assertTrue(text.startswith('Up next: A Very'));self.assertLessEqual(len(text),62);self.assertIn('…',text)
         self.assertEqual(notifications.next_text(['Scary Movie (2026)','Fall 2 Deadpoint (2026)']),'Up next: Scary Movie, then Fall 2 Deadpoint ·')
-        for n in (1,2):self.assertIn('Window().Property(msg.%d.tint)'%n,xml);self.assertIn('Window().Property(msg.%d.glyph)'%n,xml)
+        # A tile's colour is fixed per tone and picked by a condition: a colour read from a window property went white while a sheet was open (owner, build 843).
+        for n in (1,2):
+            self.assertIn('$INFO[Window().Property(msg.%d.icon)]'%n,xml);self.assertNotIn('msg.%d.tint'%n,xml)
+            for tone,rgb in skin.TONES:
+                self.assertIn('String.IsEqual(Window().Property(msg.%d.tone),%s)'%(n,tone),xml)
+                self.assertIn('colordiffuse="2E%s"'%rgb,xml);self.assertIn('colordiffuse="FF%s"'%rgb,xml)
 
     def test_board6_bell_rings(self):
         xml=p.bell(0,0)

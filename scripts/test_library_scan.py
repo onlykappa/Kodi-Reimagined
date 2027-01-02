@@ -1,10 +1,12 @@
 """Behavioral checks for explicit phone-file reconciliation and verified Drive cleanup."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import hashlib,importlib.util,json,os,sys,tempfile,time,types,unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 sys.path.insert(0,str(LIB))
 import library_scan as scan,driveupload as upload,drivelibrary as drive_lib
 
@@ -93,11 +95,15 @@ class ScanTests(unittest.TestCase):
   done=self.file('selected/Heat.1995.mkv');self.file('selected/active/Partial.2020.mkv');self.file('selected/Other.partial.mkv')
   self.file('selected/sample.mkv');self.file('selected/empty.mkv',b'');self.file('selected/userdata/cached.mkv')
   self.file('selected/recent.mkv');os.utime(self.root/'selected/recent.mkv',None)
-  target=self.file('outside/Else.2000.mkv');(self.root/'selected/link.mkv').symlink_to(target)
-  (self.root/'selected/linked-dir').symlink_to(self.root/'outside',target_is_directory=True)
+  target=self.file('outside/Else.2000.mkv')
+  if not host_limits.NO_SYMLINKS:
+   (self.root/'selected/link.mkv').symlink_to(target)
+   (self.root/'selected/linked-dir').symlink_to(self.root/'outside',target_is_directory=True)
   self.assertEqual(scan.discover([str(self.root/'selected')],[str(self.root/'selected/active')]),[str(done)])
+  if host_limits.NO_SYMLINKS:self.skipTest(host_limits.LINKS_REASON)      # the links could not be made: said after everything else was checked
  def test_active_folder_selected_as_root_is_not_scanned(self):
   self.file('active/Partial.2020.mkv');self.assertEqual(scan.discover([str(self.root/'active')],[str(self.root/'active')]),[])
+ @unittest.skipIf(host_limits.NO_SYMLINKS,host_limits.LINKS_REASON)
  def test_active_root_alias_in_ancestor_cannot_bypass_exclusion(self):
   self.file('active/child/Partial.2020.mkv');(self.root/'alias').symlink_to(self.root/'active',target_is_directory=True)
   self.assertEqual(scan.discover([str(self.root/'alias/child')],[str(self.root/'active')]),[])
@@ -106,6 +112,7 @@ class ScanTests(unittest.TestCase):
   with self.assertRaises(upload.Stop):scan.discover([str(self.root/'selected')],keep_going=lambda:next(calls,False))
  def test_duplicate_paths_are_only_scanned_once(self):
   path=self.file('selected/Heat.1995.mkv');self.assertEqual(scan.discover([str(self.root/'selected')]*2),[str(path)])
+ @unittest.skipIf(host_limits.NO_SYMLINKS,host_limits.LINKS_REASON)
  def test_symlink_passed_directly_is_never_deleted_or_uploaded(self):
   path=self.file();link=self.root/'alias.mkv';link.symlink_to(path)
   result=self.run_scan([link]);self.assertTrue(link.is_symlink());self.assertTrue(path.exists());self.assertEqual(result['deleted'],0)

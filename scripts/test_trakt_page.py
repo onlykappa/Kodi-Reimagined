@@ -8,9 +8,10 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 import accounts  # noqa: E402
 import portrait  # noqa: E402
@@ -27,7 +28,7 @@ import watch_history_pause as wp  # noqa: E402
 
 
 def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    spec = importlib.util.spec_from_file_location(name, shared_files.path(path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

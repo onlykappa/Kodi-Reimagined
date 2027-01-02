@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,sys,tempfile,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 sys.dont_write_bytecode=True;sys.path.insert(0,str(LIB))
 import caption_repair as cr
 

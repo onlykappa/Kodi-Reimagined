@@ -1,13 +1,14 @@
 """Manual health checks and address discovery: deterministic one-provider flow."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import provider_checks as checks
 import provider_addresses
 import stream_providers as providers

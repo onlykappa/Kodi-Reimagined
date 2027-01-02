@@ -3,7 +3,8 @@ Download and apply's Podnapisi search, ranking and zip, the window XML and the v
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,json,sys,unittest,zipfile,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(LIB))
 import track_menu as tm,pages,player_osd
@@ -101,7 +102,7 @@ class Boost(unittest.TestCase):
 
     def test_menu_never_opens_focused_on_its_empty_list(self):
         import pages
-        src = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib/pages.py').read_text()
+        src = (shared_files.LIB / 'pages.py').read_text()
         self.assertNotIn('<defaultcontrol always="true">9310</defaultcontrol>', src)
 
 
@@ -135,11 +136,11 @@ class More(unittest.TestCase):
         xml = __import__('pages').track_menu()
         self.assertIn('id="9502"', xml)
         self.assertIn('Window().Property(back)', xml)
-        src = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/tracks.py').read_text()
+        src = (shared_files.BOOT / 'tracks.py').read_text()
         self.assertIn('control == BACK', src)
 
     def test_no_kodi_select_box_left_in_the_track_menu(self):
-        src = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/tracks.py').read_text()
+        src = (shared_files.BOOT / 'tracks.py').read_text()
         self.assertNotIn('Dialog().select', src)
 
 

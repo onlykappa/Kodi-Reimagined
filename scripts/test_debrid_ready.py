@@ -4,9 +4,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import io, json, sys, tempfile, threading, types, unittest, urllib.error
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 sys.path.insert(0, str(ROOT / 'scripts'))

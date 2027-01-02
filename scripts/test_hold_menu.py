@@ -4,7 +4,8 @@ give the option to pause or cancel the conversation, download or transfer". A lo
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,tempfile,unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 sys.path[:0]=[str(LIB),str(BOOT),str(Path(__file__).resolve().parent)]
 import transfer_control as tc,debrid_drive,prepare_downloads
@@ -73,12 +74,77 @@ class ConversionCard(unittest.TestCase):
 class Wiring(unittest.TestCase):
  def test_page_and_service(self):
   page=(BOOT/'notifications.py').read_text();service=(BOOT/'service.py').read_text()
-  self.assertIn('LONG=(101,117)',page);self.assertIn('if code in LONG or code==10:',page)
+  self.assertIn('if hold_menu.pressed(action):',page)
   self.assertIn('hold_menu.pick(',page)   # Kodi's menu on the phone, our card on Windows (board popups-01);self.assertIn("prepare_downloads.request(profile,'keep',item['id'])",page)
   self.assertIn("preparation.paused=lambda:(not monitor.abortRequested() and transfer_control.paused(profile,'conv') and",service)
   self.assertIn("and not transfer_control.paused(profile,'conv')",service.split('converting=lambda:')[1].split('\n')[0])
   self.assertIn("uploading=lambda:idle() and not transfer_control.paused(profile,'up')",service)
   self.assertIn("cancelled=lambda:transfer_control.cancelled_copies(profile)",service)
   self.assertIn('<longpress>RightClick</longpress>',(LIB/'navigation.py').read_text())
+
+class OnePress(unittest.TestCase):
+    """A phone sends Back (10) and then the menu key (117) for one long press; Kodi hands the second to the page while the menu is open. It opened the menu twice (Favourites on Android,
+    2027-01-01). The pages' own onAction, run with a menu during which the second action arrives."""
+    def presses(self, name, held=True, key=0):
+        import ast
+        import time
+        import types
+        from unittest import mock
+        text = (BOOT / name).read_text(encoding='utf-8')
+        code = [n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.FunctionDef) and n.name == 'onAction' and 'menu_done' in ast.get_source_segment(text, n)]
+        self.assertEqual(len(code), 1, name)
+        space = {'time': time, 'BACK': (9, 10, 92), 'SLOTS': 3, 'library_page': types.SimpleNamespace(CHECK=1),
+                 'transfer_control': types.SimpleNamespace(card_of=lambda focus, slots: ('down', 0))}
+        exec(compile(ast.Module(body=code, type_ignores=[]), name, 'exec'), space)
+        seen = []
+        action = lambda number: types.SimpleNamespace(getId=lambda: number, getButtonCode=lambda: key if number == 10 else 0)
+
+        class Page:
+            onAction = space['onAction']
+            _gestures = types.SimpleNamespace(feed=lambda action: None)
+            getFocusId = lambda self: 5
+            held_row = lambda self, focus: 'conv' if held else None
+            focused_entry = lambda self: {} if held else None
+
+            def shown(self, *a):
+                if not held:
+                    return False
+                seen.append('menu')
+                if len(seen) < 4:
+                    self.onAction(action(117))
+                return True
+            conversion_menu = long_press = hold_menu = entry_menu = shown
+            menu = False
+            close = finish = go_back = lambda self: seen.append('back')
+        page = Page()
+        with mock.patch.dict(sys.modules, gesture_note=types.SimpleNamespace()):
+            page.onAction(action(10))
+            if key:
+                return seen
+            page.onAction(action(117))
+            if held:
+                page.menu_done -= 2
+                page.onAction(action(117))
+        return seen
+
+    def test_one_long_press_opens_one_menu_and_the_next_press_another(self):
+        for name in ('library_status.py', 'notifications.py', 'upscale_settings.py'):
+            with self.subTest(name):
+                self.assertEqual(self.presses(name), ['menu', 'menu'])
+
+    def test_back_with_nothing_held_still_closes(self):
+        for name in ('library_status.py', 'notifications.py', 'upscale_settings.py'):
+            with self.subTest(name):
+                self.assertEqual(self.presses(name, held=False), ['back'])
+
+    def test_esc_on_a_pc_goes_back_and_a_phone_keeps_its_press(self):
+        """Esc on a held row opened its menu and never left the page (Favourites on Windows, 2027-01-01)."""
+        from unittest import mock
+        import hold_menu
+        for system, came in (('nt', ['back']), ('posix', ['menu'])):
+            with mock.patch.object(hold_menu, 'os', type('os', (), {'name': system})):
+                for name in ('library_status.py', 'notifications.py', 'upscale_settings.py', 'favourites_page.py'):
+                    with self.subTest(name, system=system):
+                        self.assertEqual(self.presses(name, key=0xF01B)[:1], came)
 
 if __name__=='__main__':unittest.main()

@@ -10,10 +10,12 @@ pages (placed by column.py); the page draws, it never changes a setting itself.
 from pathlib import Path
 import sys
 import xml.sax.saxutils as sx
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
 sys.path.insert(0, str(HERE))
 import portrait as p
@@ -398,7 +400,7 @@ def search_xml():
 
 
 REIMAGINED_FIRST = 9700
-RROW = 90                              # board 12 draws 134; groups of five and four rows (App with Pre-integrated add-ons, Help) and their headings fit one 1080 page at 90
+RROW = 81                              # board 12 draws 134; two groups of five rows (App, Help) and their headings end above PAGE_BOTTOM at 81
 VALUE_W = 250                          # the live value's room: the longest is "Real-Debrid in use" with its dot, 239 px
 SHORT_VALUE_W = 150                    # the P2P row only ever reads Off, On or Not needed: its name and grey line need the room (board settings-14 screen 8)
 RTILE, RTEXT = 68, 120                 # the board's tile (34 px x 2) and where the words start
@@ -436,8 +438,8 @@ def value_row(ident, y, w, spec, value, pos, nav):
             p.icon(28 + (tile - glyph_size) // 2, y + (RROW - glyph_size) // 2, glyph_size, glyph, p.WHITE))
     vw = SHORT_VALUE_W if value == rs.VALUE_LABEL.get('p2p') else VALUE_W
     room = w - RTEXT - 64 - (vw if value else 0)
-    out += p.label(RTEXT, y + 5, room, 44, '[B]%s[/B]' % label, 'wd_v12_row', p.WHITE, 'left', '<scroll>false</scroll>')
-    out += p.label(RTEXT, y + 48, room, 36, text, 'wd_v12_small', p.GREY, 'left', '<scroll>false</scroll>')
+    out += p.label(RTEXT, y + 2, room, 44, '[B]%s[/B]' % label, 'wd_v12_row', p.WHITE, 'left', '<scroll>false</scroll>')
+    out += p.label(RTEXT, y + 43, room, 36, text, 'wd_v12_small', p.GREY, 'left', '<scroll>false</scroll>')
     if value:
         out += p.label(w - 64 - vw, y, vw, RROW, value, 'wd_v12_small', p.GREY, 'right', '<aligny>center</aligny><scroll>false</scroll>')
     return out + p.icon(w - 52, y + (RROW - 22) // 2, 22, 'chevron-right.png', p.GREY)

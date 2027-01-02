@@ -8,10 +8,12 @@ Stream 9821, Download 9822, Cancel 9811, outside-the-card 9812, and the window p
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import home
@@ -72,17 +74,17 @@ def watch_xml():
             p.label(right, CARD_Y + PAD + 40, inner_w, 34, prop('sub'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>') +
             p.label(right, CARD_Y + PAD + 120, inner_w, 40, '[B]%s[/B]' % prop('head'), 'wd_body', p.WHITE, 'left', '<scroll>false</scroll>') +
             p.label(right, CARD_Y + PAD + 158, inner_w, 34, prop('hint'), 'wd_caption', p.GREY, 'left',       # "... or keep it": only with a Download button
-                    vis(p.DOWNLOAD_SHOWN) + '<scroll>false</scroll>'))
+                    vis(p.DOWNLOAD_ONE_SHOWN) + '<scroll>false</scroll>'))
     y0 = CARD_Y + PAD + 220
     buttons = ('<control type="group"><left>%d</left><top>%d</top><width>%d</width><height>300</height>' % (right, y0, inner_w) +
                button(STREAM, 0, 'Stream', 'primary', p.MEDIA + 'play.png', 96,
-                      nav(down=[(p.DOWNLOAD_SHOWN, DOWNLOAD), ('', CANCEL)])) +
+                      nav(down=[(p.DOWNLOAD_ONE_SHOWN, DOWNLOAD), ('', CANCEL)])) +
                # No debrid service and P2P off: no Download, and Cancel moves up into its place (Sir, 2026-12-24).
-               '<control type="group">' + vis(p.DOWNLOAD_SHOWN) +
+               '<control type="group">' + vis(p.DOWNLOAD_ONE_SHOWN) +
                button(DOWNLOAD, 116, 'Download', 'glass', p.ICONS + 'download.png', 96, nav(up=[('', STREAM)], down=[('', CANCEL)])) + '</control>' +
-               '<control type="group"><animation effect="slide" end="0,-116" time="0" condition="!%s">Conditional</animation>' % p.DOWNLOAD_SHOWN +
+               '<control type="group"><animation effect="slide" end="0,-116" time="0" condition="!%s">Conditional</animation>' % p.DOWNLOAD_ONE_SHOWN +
                button(CANCEL, 232, 'Cancel', 'glass', '', 72,
-                      nav(up=[(p.DOWNLOAD_SHOWN, DOWNLOAD), ('', STREAM)])) + '</control></control>')
+                      nav(up=[(p.DOWNLOAD_ONE_SHOWN, DOWNLOAD), ('', STREAM)])) + '</control></control>')
     card = p.image(CARD_X, CARD_Y, CARD_W, CARD_H, p.MEDIA + 'qc_card.png', 'F52C2C2E', border=96)
     anim = ('<animation effect="fade" start="0" end="100" time="200">WindowOpen</animation>'
             '<animation effect="fade" start="100" end="0" time="160" condition="String.IsEmpty(Window.Property(instant))">WindowClose</animation>')

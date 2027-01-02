@@ -4,7 +4,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import io,json,os,sys,tempfile,unittest,zipfile,urllib.parse
 from unittest import mock
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import subtitle_sources as ss,track_menu as tm
 
 def zipped(files):
@@ -62,8 +63,8 @@ class Together(unittest.TestCase):
  def test_all_failing_raises_and_no_key_uses_podnapisi_only(self):
   def dead(url,headers):raise OSError('down')
   with self.assertRaises(OSError):ss.find(dead,dict(KEYS,opensubtitles=''),'en','X',2000)
-  with mock.patch.object(os,'name','posix'):self.assertEqual(ss.sources(NONE),[])   # the phone, no key: nothing to ask
-  with mock.patch.object(os,'name','nt'):self.assertEqual((ss.sources(NONE),ss.sources(KEYS)),(['free'],['subdl','opensubtitles']))
+  for name in ('nt','posix'):      # Sir, 2026-12-28: the phones too find subtitles without a key; a saved key is asked instead
+   with mock.patch.object(os,'name',name):self.assertEqual((ss.sources(NONE),ss.sources(KEYS)),(['free'],['subdl','opensubtitles']))
  def test_opensubtitles_download_uses_the_link(self):
   posts=[]
   def post(url,body,headers):
@@ -102,7 +103,10 @@ class Keys(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    self.assertEqual(ss.load_keys(d)['subdl'],'')
    ss.save_keys(d,dict(KEYS,subdl=' abc '));self.assertEqual(ss.load_keys(d)['subdl'],'abc')
-   self.assertEqual(oct(Path(d,ss.KEYS_FILE).stat().st_mode&0o777),'0o600')
+   if _sys.platform=='win32':
+    pass    # Windows has no file permissions for os.chmod; the mode check only means something on the phone
+   else:
+    self.assertEqual(oct(Path(d,ss.KEYS_FILE).stat().st_mode&0o777),'0o600')
 
 class FileNames(unittest.TestCase):
  def test_movie_from_release(self):
@@ -115,10 +119,10 @@ class NoKeysInTheLog(unittest.TestCase):
   # Owner log 20b1ca76: an error line carried the SubDL key; the file was named after the download path.
   import importlib.util
   root=Path(__file__).resolve().parents[1]
-  sp=importlib.util.spec_from_file_location('tracks_page',root/'migration/bundled-bootstrap/tracks.py');t=importlib.util.module_from_spec(sp);sp.loader.exec_module(t)
+  sp=importlib.util.spec_from_file_location('tracks_page',shared_files.BOOT/'tracks.py');t=importlib.util.module_from_spec(sp);sp.loader.exec_module(t)
   self.assertNotIn('SECRET',t.redact("No such file: '/subtitle/1.zip?api_key=SECRET.en.srt'"))
   self.assertNotIn('SECRET',t.redact("{'Api-Key': 'SECRET', 'Authorization': 'Bearer SECRET'}"))
-  src=(root/'migration/bundled-bootstrap/tracks.py').read_text()
+  src=(shared_files.BOOT/'tracks.py').read_text()
   self.assertIn("zlib.crc32(str(result['id'])",src);self.assertIn('redact(m)',src)
 
 class MenuPages(unittest.TestCase):

@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,sys,tempfile,threading,time,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import sports_espn as se
 import sports_fresh as fresh
 import sports_model as sm
@@ -119,13 +120,13 @@ class Page(unittest.TestCase):
             def remembered(self):return True
         t=fresh.start(Q(),stop,lambda:drawn.append(1),step=.005);t.join(1);self.assertEqual(drawn,[])
     def test_the_pages_use_it(self):
-        boot=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap'
+        boot=shared_files.BOOT
         for name in ('sports_upcoming.py','sports_leagues.py','sports_live.py','sports.py'):
             self.assertIn('sports_fresh',(boot/name).read_text(),name)
 
 class Service(unittest.TestCase):
     def test_the_service_keeps_espns_answer_fresh_and_the_refresh_buttons_are_gone(self):
-        boot=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap'
+        boot=shared_files.BOOT
         text=(boot/'service.py').read_text()
         self.assertIn('def sports_data_loop():',text);self.assertIn('threading.Thread(target=sports_data_loop,daemon=True).start()',text)
         self.assertIn("never competes with a video",text)

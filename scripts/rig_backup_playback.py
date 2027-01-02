@@ -9,9 +9,10 @@ native build and is not here), and a loopback seed, because this sandbox cannot 
 """
 import hashlib,http.server,json,os,shutil,socketserver,subprocess,sys,tempfile,threading,time,urllib.parse
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 RIG=Path(os.environ.get('KODI_RIG_HOME',Path.home()/'.cache/kodi-rig'))
 LT=os.environ.get('KODI_RIG_LIBTORRENT','')       # folder holding a libtorrent wheel's files (optional)
 TOKEN='rig-token-1'

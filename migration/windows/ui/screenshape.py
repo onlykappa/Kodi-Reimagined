@@ -5,17 +5,18 @@ import re
 from pathlib import Path
 
 NEW = (('16:10', 1920, 1200), ('3:2', 1920, 1280))
+TABLET = NEW + (('4:3', 1920, 1440),)      # the phones' packages, for a tablet held sideways: an iPad is 4:3 (Windows keeps its two, windows_payload.TALLER)
 ANCHOR = '<res aspect="16:9" default="true" folder="1080i" width="1920" height="1080" />'
 
 
-def install(skin):
+def install(skin, shapes=NEW):
     path = Path(skin) / 'addon.xml'
     with open(path, encoding='utf-8', newline='') as handle:
         text = handle.read()
     # Build #197 shipped 16:9 only: the skin's own list already had a 3:2 line (a 1620-wide layout the package removes), so a check for any "3:2" skipped ours.
     # Only our exact 1920-wide lines count as placed.
     line = '<res aspect="%s" default="false" folder="1080i" width="%d" height="%d" />'
-    missing = [(a, w, h) for a, w, h in NEW if line % (a, w, h) not in text]
+    missing = [(a, w, h) for a, w, h in shapes if line % (a, w, h) not in text]
     if not missing:
         return []
     if text.count(ANCHOR) != 1:

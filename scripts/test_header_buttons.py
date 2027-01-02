@@ -5,7 +5,8 @@ new page under the same keys."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 WATCH=ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch'
 sys.dont_write_bytecode=True;sys.path.insert(0,str(LIB))
 def load(name,path):
@@ -15,6 +16,7 @@ cache=load('ios_cache_header',WATCH/'resources/lib/ios_cache.py')
 refresh_rows=load('refresh_rows_t',BOOT/'refresh_rows.py')
 TRENDING='plugin://plugin.video.themoviedb.helper/?info=trending_week&tmdb_type=movie'
 POPULAR='plugin://plugin.video.themoviedb.helper/?info=popular&tmdb_type=tv'
+RELEASED='&hide_unaired=true'   # rows of released titles ask TMDb Helper to leave the unreleased ones out (owner, 2026-11-12); the hero keeps its own path
 
 def nodes(tmp):
  n=Path(tmp)/'addon_data/script.skinvariables/nodes/skin.arctic.fuse.3';n.mkdir(parents=True)
@@ -44,6 +46,7 @@ class Pages(unittest.TestCase):
   class Store:
    def __init__(s):s.entries={}
    def stuck(s,now):return {}
+   def keys(s):return list(s.entries)
    def load(s,key,now=None):return s.entries.get(key)
    def write(s,key,url,items,now):s.entries[key]={'url':url,'time':now,'items':items};return True
   store=Store();flags=cache.Flags(lambda c:True,lambda c:'',lambda a:None)
@@ -57,13 +60,13 @@ class Pages(unittest.TestCase):
    nodes(tmp)
    spots,rows=portrait.cache_lists(tmp,lambda s:TRENDING if s=='home' else 'videodb://x',lambda tab:{'home':'3'}.get(tab,''))
    self.assertEqual(spots['home'],TRENDING+'&page=3');self.assertEqual(spots['1102'],'videodb://x')
-   self.assertEqual(rows,[TRENDING+'&page=3','videodb://movies/titles/',POPULAR+'&page=3',POPULAR,'videodb://tvshows/'])
+   self.assertEqual(rows,[TRENDING+RELEASED+'&page=3','videodb://movies/titles/',POPULAR+RELEASED+'&page=3',POPULAR+RELEASED,'videodb://tvshows/'])
    self.assertIn("lambda tab:xbmc.getInfoLabel(page_of(tab))",(LIB/'portrait.py').read_text())
  def test_tab_lists(self):
   with tempfile.TemporaryDirectory() as tmp:
    nodes(tmp)
    keys,ids=portrait.tab_lists(tmp,'home')
-   self.assertEqual(keys,['hero.home',cache.row_key(TRENDING),cache.row_key(POPULAR)]);self.assertEqual(ids,[4000,5002,5004])
+   self.assertEqual(keys,['hero.home',cache.row_key(TRENDING+RELEASED),cache.row_key(POPULAR+RELEASED)]);self.assertEqual(ids,[4000,5002,5004])
    keys,ids=portrait.tab_lists(tmp,'movies');self.assertEqual(ids,[14000,15002])
 
 class Refresh(unittest.TestCase):
@@ -79,7 +82,7 @@ class Refresh(unittest.TestCase):
  def test_next_page_live_at_once_then_done(self):
   page,ran,seen,props=self.press('2')
   self.assertEqual(page,3);self.assertIn('Skin.SetString(Portrait.Page.home,3)',ran)
-  self.assertIn('Skin.Reset(PortraitCache.hero.home)',ran);self.assertIn('Skin.Reset(PortraitCache.%s)'%cache.row_key(TRENDING),ran)
+  self.assertIn('Skin.Reset(PortraitCache.hero.home)',ran);self.assertIn('Skin.Reset(PortraitCache.%s)'%cache.row_key(TRENDING+RELEASED),ran)
   self.assertLess(ran.index('Skin.Reset(PortraitCache.hero.home)'),ran.index('Skin.SetString(Portrait.Page.home,3)'))
   self.assertEqual(seen[0],'home');self.assertEqual(seen[-1],'done.home');self.assertEqual(props['Portrait.Refreshing'],'')
  def test_back_to_the_first_page(self):
@@ -94,11 +97,12 @@ class Refresh(unittest.TestCase):
 class Header(unittest.TestCase):
  @classmethod
  def setUpClass(cls):cls.xml=hubs_xml()
- def test_gear_bell_and_refresh_on_every_hub(self):
+ def test_gear_and_bell_on_every_hub_and_no_refresh(self):      # no refresh button on a phone (board mobile-07, approved 2026-12-28)
   ids={c.get('id') for c in ET.fromstring(self.xml.split('\n',2)[2]).iter('control')}
   for off in (0,10000,20000):
-   for n in (9206,9207,9208):self.assertIn(str(n+off),ids)
-  for tab in ('home','movies','tv'):self.assertIn('refresh_rows,tab=%s'%tab,self.xml)
+   for n in (9206,9207):self.assertIn(str(n+off),ids)
+   self.assertNotIn(str(9208+off),ids)
+  self.assertNotIn('refresh_rows',self.xml)
   self.assertIn('gear.png',self.xml);self.assertNotIn('hdr_gear.png',self.xml);self.assertIn('ActivateWindow(settings)',self.xml);self.assertNotIn('circle-user.png',self.xml)
   self.assertNotIn('ring_arc.png',self.xml);self.assertIn('Notices.Pct',self.xml);self.assertIn('New picks on Movies',self.xml)
  def test_glyph_sizes_follow_the_policy(self):
@@ -115,8 +119,12 @@ class Header(unittest.TestCase):
 class SettingsKeepsTheMoreMenu(unittest.TestCase):
  def test_rows(self):
   sp=load('settings_page_header',LIB/'settings_page.py')
-  rows={r[1]:r[2] for g in sp.ROOT for r in g}
-  self.assertEqual(rows['Favourites'],'RunScript(service.kodi.ios.bootstrap,favourites_page)');self.assertIn('check_updates',rows['Check for updates'])
-  self.assertIn('navigation_menu',rows['iPhone navigation / recovery']);self.assertIn('plugin.googledrive',rows['Google Drive'])
+  # They moved to the Reimagined settings page, one tap from Settings (board v1.5/mobile-11, 2026-12-28). Favourites is not on it: on a phone it is under Library.
+  self.assertIn(('Reimagined settings',sp.REIMAGINED_PAGE),[(r[1],r[2]) for g in sp.ROOT for r in g])
+  rows={label:action for label,_,action in sp.reimagined_entries(False)}
+  self.assertNotIn('Favourites',rows)
+  self.assertIn("('Favourites','star.png','RunScript(service.kodi.ios.bootstrap,favourites_page)')",(LIB/'portrait.py').read_text())
+  self.assertIn('check_updates',rows['Check for updates'])
+  self.assertIn('navigation_menu',rows['iPhone navigation / recovery']);self.assertEqual(rows['Google Drive'],'RunScript(service.kodi.ios.bootstrap,drive_accounts_page)')
 
 if __name__=='__main__':unittest.main()

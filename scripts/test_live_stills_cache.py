@@ -5,8 +5,9 @@ import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.BOOT))
 import live
 
 

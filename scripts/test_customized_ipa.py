@@ -1,9 +1,13 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
+import os,shutil
 import json,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 import zipfile
 from build_customized_ipa import add_drive_direct,brand_skin,brand_portrait_skin,rekey_skin,require_native_skin_support,skin_dependencies,audit_skin_archive,set_skin_default,prune_unused_addons,prepare,patch_drive,DRIVE_PATCHES,DRIVE_COMMON,BOOT,ELEMENTUM,BURST,ELEMENTUM_PATCHES,ELEMENTUM_IOS,BURST_PATCHES
 from test_import_profile import make_bundle
+import shared_files
 class EngineGuardTests(unittest.TestCase):
  """The patched Elementum start (ELEMENTUM_IOS) run with stand-ins for Kodi."""
  def env(self,tmp):
@@ -27,7 +31,7 @@ class EngineGuardTests(unittest.TestCase):
    self.assertFalse(marker.exists())
    self.assertTrue(any('not started' in str(n) for n in notes))
    framework,binary=ns['ios_engine']()
-   self.assertTrue(str(binary).endswith('elementum.framework/elementum'))
+   self.assertTrue(Path(str(binary)).as_posix().endswith('elementum.framework/elementum'))
  def test_elementum_folders_follow_a_reinstalled_app(self):
   # (Moved from the bootstrap service, which did this a second time at every start.)
   with tempfile.TemporaryDirectory() as t:
@@ -130,6 +134,8 @@ class BundleTests(unittest.TestCase):
    self.assertEqual(ET.parse(descriptor).getroot().get('name'),'Other')
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name);self.app=self.root/'original/Kodi.app';base=self.app/'AppData/AppHome';(base/'system').mkdir(parents=True);(base/'addons').mkdir();(base/'system/addon-manifest.xml').write_text('<addons><addon>xbmc.python</addon></addons>');self.bundle=self.root/'bundle.zip';self.sha=make_bundle(self.bundle)
+  # The stand-in app has none of the add-ons the repairs are for, and a real one without them stops (addon_repairs.py, test_addon_repairs.py).
+  repairs=mock.patch('addon_repairs.run',return_value=[]);repairs.start();self.addCleanup(repairs.stop)
  def tearDown(self):self.tmp.cleanup()
  def test_airplay_local_network_purpose_is_in_the_staged_app_only(self):
   import plistlib
@@ -157,10 +163,10 @@ class BundleTests(unittest.TestCase):
  def test_the_phones_own_google_sign_in_is_added_with_a_client_only_when_one_is_given(self):
   folder=self.root/'addons'/DRIVE_COMMON/'clouddrive/common/remote';folder.mkdir(parents=True)
   receipt=add_drive_direct(self.root/'addons')
-  self.assertEqual((folder/'google_direct.py').read_bytes(),(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/google_direct.py').read_bytes());self.assertFalse((folder/'google_direct.json').exists());self.assertEqual(len(receipt),1)
+  self.assertEqual((folder/'google_direct.py').read_bytes(),(shared_files.LIB/'google_direct.py').read_bytes());self.assertFalse((folder/'google_direct.json').exists());self.assertEqual(len(receipt),1)
   with self.assertRaises(AssertionError):add_drive_direct(self.root/'addons')   # never silently over an existing file
   (folder/'google_direct.py').unlink()
-  receipt=add_drive_direct(self.root/'addons','id.apps.example','s3cret')
+  receipt=add_drive_direct(self.root/'addons','id.apps.example\r\n',' s3cret\n')
   self.assertEqual(json.loads((folder/'google_direct.json').read_text()),{'client_id':'id.apps.example','client_secret':'s3cret'})
   self.assertNotIn('s3cret',json.dumps(receipt));self.assertEqual(len(receipt),2)
   self.assertEqual(add_drive_direct(self.root/'nothing'),[])   # no Drive add-on in this build
@@ -218,7 +224,7 @@ class BundleTests(unittest.TestCase):
  def test_packaged_sources_manifest_seed_and_original_preserved(self):
   app,receipt=prepare(self.app,self.bundle,self.sha,self.root/'work');base=app/'AppData/AppHome';xml=ET.parse(base/'system/addon-manifest.xml').getroot()
   self.assertEqual(xml.find("addon[.='fixture.addon']").get('optional'),'true');self.assertIsNone(xml.find("addon[.='"+BOOT+"']").get('optional'))
-  self.assertTrue((base/'addons'/BOOT/'service.py').is_file());self.assertTrue((base/'addons'/BOOT/'recover.py').is_file());self.assertTrue((base/'addons/fixture.addon/resources/settings.xml').is_file())
+  self.assertTrue((base/'addons'/BOOT/'service.py').is_file());self.assertTrue((base/'addons'/BOOT/'recover.py').is_file());self.assertEqual((base/'addons'/BOOT/'provider-starter.json').read_bytes(),(shared_files.BOOT/'provider-starter.json').read_bytes());self.assertTrue((base/'addons/fixture.addon/resources/settings.xml').is_file())
   seed=json.loads((base/'addons'/BOOT/'seed/seed-manifest.json').read_text());self.assertEqual(seed['addons'],['fixture.addon']);self.assertEqual(len(seed['files']),3)
   self.assertFalse((self.app/'AppData/AppHome/addons/fixture.addon').exists());self.assertEqual(len(ET.parse(self.app/'AppData/AppHome/system/addon-manifest.xml').getroot()),1)
   # Kodi's splash off for every install: special://xbmc/system/advancedsettings.xml, read before the profile's file.
@@ -246,35 +252,43 @@ class BundleTests(unittest.TestCase):
    (inputs/('extras-'+mode)).mkdir()
    with zipfile.ZipFile(inputs/('extras-'+mode)/(id+'.zip'),'w') as z:z.writestr(id+'/addon.xml','<addon id="'+id+'" version="1"><requires><import addon="xbmc.python"/></requires></addon>');z.writestr(id+'/lib/m.py','x=1')
   return inputs
- def test_elementum_engine_bundled_in_frameworks_and_patched_for_ios(self):
+ def test_the_phone_app_carries_no_torrent_engine(self):
+  # Sir, 2026-12-27 (Version 1.5): no P2P on the phones. The pinned modules, app extras and native frameworks still go in; the engine, its add-on and Burst do not.
   app,receipt=prepare(self.app,self.bundle,self.sha,self.root/'work',self.elementum_inputs());base=app/'AppData/AppHome'
-  self.assertTrue((app/'Frameworks/elementum.framework/elementum').is_file());self.assertTrue((app/'Frameworks/KodiAirPlay.framework/KodiAirPlay').is_file());self.assertEqual(receipt['elementum']['frameworks'],['Frameworks/KodiAirPlay.framework']);self.assertEqual(len(receipt['elementum']['patches']),6)
-  daemon=(base/'addons'/ELEMENTUM/'resources/site-packages/elementum/daemon.py').read_bytes()
-  site=base/'addons'/ELEMENTUM/'resources/site-packages/elementum'
-  for _,_,after in ELEMENTUM_PATCHES:self.assertIn(after,daemon+(site/'osarch.py').read_bytes()+(site/'service.py').read_bytes()+(site/'rpc.py').read_bytes()+(site/'navigation.py').read_bytes()+(base/'addons'/ELEMENTUM/'resources/settings.xml').read_bytes())
-  self.assertFalse((base/'addons'/ELEMENTUM/'resources/site-packages/platform_detect/libraries').exists())
-  self.assertIn(b'ios_crash_guard()\n',daemon);self.assertIn(b'engine-starting',daemon)
-  self.assertIn(b'deck_picker.run(title_encoded, items)',(site/'rpc.py').read_bytes())
-  page=(base/'addons'/ELEMENTUM/'resources/skins/Default/720p/DeckSourceSelect.xml').read_text();self.assertEqual(page.count('<right>0</right>'),2)
-  self.assertTrue((site/'deck_picker.py').is_file());self.assertTrue((base/'addons'/ELEMENTUM/'resources/skins/Default/media/deck/rounded_s.png').read_bytes().startswith(b'\x89PNG'))
-  seed=json.loads((base/'addons'/BOOT/'seed/seed-manifest.json').read_text());order=seed['addons']
-  self.assertLess(order.index('script.module.kodi-six'),order.index(ELEMENTUM));self.assertLess(order.index('script.module.future'),order.index(BURST))
-  self.assertTrue((base/'addons'/BURST/'burst/providers/providers.json').is_file())
-  # Burst checks every provider's results against the title asked for, with the bootstrap add-on's source_match.py.
-  burst=(base/'addons'/BURST/'burst/burst.py').read_bytes()
-  for _,_,after in BURST_PATCHES:self.assertIn(after,burst)
-  self.assertEqual([p['path'] for p in receipt['elementum']['burst_patches']],['addons/'+BURST+'/burst/burst.py'])
-  self.assertTrue((base/'addons'/BOOT/'resources/lib/source_match.py').is_file());self.assertTrue((site/'source_match.py').is_file())
+  self.assertFalse((app/'Frameworks/elementum.framework').exists());self.assertFalse((base/'addons'/ELEMENTUM).exists());self.assertFalse((base/'addons'/BURST).exists())
+  self.assertIsNone(receipt['elementum']);self.assertEqual(receipt['pinned_inputs']['frameworks'],['Frameworks/KodiAirPlay.framework'])
+  self.assertTrue((app/'Frameworks/KodiAirPlay.framework/KodiAirPlay').is_file())
+  self.assertTrue((base/'addons'/BOOT/'resources/lib/deck_picker.py').is_file());self.assertTrue((base/'addons'/BOOT/'resources/skins/Default/720p/DeckSourceSelect.xml').is_file())
+  self.assertNotIn('plugin.video.elementum',(base/'addons'/BOOT/'addon.xml').read_text(encoding='utf-8'))
+  order=json.loads((base/'addons'/BOOT/'seed/seed-manifest.json').read_text())['addons']
+  self.assertNotIn(ELEMENTUM,order);self.assertNotIn(BURST,order)
   self.assertTrue((base/'addons/script.module.resolveurl/lib/m.py').is_file());self.assertIn('script.module.resolveurl',order)
   self.assertTrue((base/'addons'/BOOT/'payload/script.module.cocoscrapers/lib/m.py').is_file());self.assertNotIn('script.module.cocoscrapers',order)
   self.assertEqual(receipt['profile_addons'],['script.module.cocoscrapers'])
-  xml=ET.parse(base/'system/addon-manifest.xml').getroot();self.assertEqual(xml.find("addon[.='"+ELEMENTUM+"']").get('optional'),'true')
+ def test_the_build_stops_when_a_pinned_part_is_missing(self):
+  """2026-12-29: no engine is fetched any more, and the build then left AirPlay, YouTube and the modules out without a word."""
+  import build_customized_ipa as b
+  there=['Payload/Kodi.app/Frameworks/KodiAirPlay.framework/KodiAirPlay']+['Payload/Kodi.app/AppData/AppHome/addons/%s/addon.xml'%i for i in ('plugin.video.youtube','script.module.resolveurl','script.module.kodi-six')]
+  b.require_phone_parts(there)
+  for gone in there:
+   with self.assertRaises(ValueError):b.require_phone_parts([n for n in there if n!=gone])
+  self.assertNotIn("a.elementum/'framework.zip'",Path(b.__file__).read_text(encoding='utf-8'))
  def test_corrupt_input_rejected_before_any_copy(self):
   with self.assertRaises(Exception):prepare(self.app,self.bundle,'bad',self.root/'work')
   self.assertFalse((self.root/'work').exists())
  def test_overlapping_source_and_work_rejected(self):
   with self.assertRaises(AssertionError):prepare(self.app,self.bundle,self.sha,self.app/'nested')
+class NoEngineInTheApp(unittest.TestCase):
+ def test_the_build_stops_when_the_engine_or_one_of_its_add_ons_is_inside(self):
+  from build_customized_ipa import require_no_engine
+  base='Payload/Kodi.app/AppData/AppHome/addons/'
+  require_no_engine([base+'service.kodi.ios.bootstrap/addon.xml',base+'service.kodi.ios.bootstrap/resources/lib/elementum_engine.py','Payload/Kodi.app/Frameworks/KodiAirPlay.framework/KodiAirPlay'])
+  for name in (base+'plugin.video.elementum/addon.xml',base+'script.elementum.burst/addon.xml',base+'repository.elementumorg/addon.xml',
+               base+'service.kodi.ios.bootstrap/payload/script.elementum.burst/addon.xml','Payload/Kodi.app/Frameworks/elementum.framework/elementum'):
+   with self.assertRaises(ValueError):require_no_engine([name])
+
 class BytecodeTests(unittest.TestCase):
+ @unittest.skipIf(host_limits.PC and not (os.environ.get('KODI_IOS_PYTHON311') or shutil.which('python3.11')),'no Python 3.11 on this PC; runs on GitHub')
  def test_bundle_python_precompiled_for_311(self):
   # Owner crash report (build 142): iOS killed Kodi for CPU; Python recompiled read-only bundle sources on every run.
   import build_customized_ipa as b,importlib.util as iu,marshal,sys
@@ -301,7 +315,7 @@ class BytecodeTests(unittest.TestCase):
    self.assertEqual(loaded.returncode,0,loaded.stderr)
    self.assertEqual(loaded.stdout.strip(),'default.py')
    if sys.implementation.cache_tag=='cpython-311':
-    self.assertEqual(marshal.loads(data[16:]).co_filename,'Kodi.app/Frameworks/lib/python3.11/os.py')
+    self.assertEqual(marshal.loads(data[16:]).co_filename.replace(os.sep,'/'),'Kodi.app/Frameworks/lib/python3.11/os.py')
  def test_build_requires_python311(self):
   import build_customized_ipa as b,os
   from unittest import mock

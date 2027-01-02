@@ -3,9 +3,10 @@ the length of the page's own background ESPN fetch, which held the provider's lo
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json, os, sys, tempfile, threading, time, unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.modules.setdefault('xbmcaddon', None)      # without Kodi every translated word would search the disk for it, and that time is not the wait measured here
 import sports_espn as se
 

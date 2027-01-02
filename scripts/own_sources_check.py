@@ -18,10 +18,11 @@ import time
 import urllib.error
 from pathlib import Path
 from urllib.parse import urlsplit
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_sources as o  # noqa: E402
 import sports_source_check as sc  # noqa: E402
 import sports_source_probe as probe  # noqa: E402

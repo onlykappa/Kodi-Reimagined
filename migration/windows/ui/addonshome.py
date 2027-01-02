@@ -11,10 +11,12 @@ the two cards row by row, Down from Back goes to My add-ons.
 from pathlib import Path
 import sys
 import xml.sax.saxutils as sx
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 import capsule
 

@@ -5,9 +5,10 @@ import json
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import slowdown as sd  # noqa: E402
 
 
@@ -40,7 +41,7 @@ class Opening(unittest.TestCase):
         self.assertEqual(sd.CAP['buffering'], 0.0)
 
     def test_the_service_uses_it(self):
-        source = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        source = (shared_files.BOOT / 'service.py').read_text()
         self.assertEqual(source.count("slowdown.play_reason("), 2)
         self.assertIn("getProperty('KodiIOS.Open')", source)
 

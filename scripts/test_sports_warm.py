@@ -5,10 +5,11 @@ import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import sports_warm as w  # noqa: E402
 
 
@@ -41,7 +42,7 @@ class Warm(unittest.TestCase):
 
     def test_the_pages_that_list_games_start_it(self):
         for name in ('sports_live.py', 'sports.py'):
-            self.assertIn('sports_warm.start(', (ROOT / 'migration/bundled-bootstrap' / name).read_text(), name)
+            self.assertIn('sports_warm.start(', (shared_files.BOOT / name).read_text(), name)
 
 
 if __name__ == '__main__':

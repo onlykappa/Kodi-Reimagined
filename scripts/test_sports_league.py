@@ -4,9 +4,10 @@ import os
 import re
 import sys
 import unittest
+import shared_files
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BOOT = os.path.join(ROOT, 'migration', 'bundled-bootstrap')
+BOOT = str(shared_files.BOOT)
 sys.path[:0] = [BOOT, os.path.join(BOOT, 'resources', 'lib')]
 import sports_league  # noqa: E402
 import sports_model as sm  # noqa: E402

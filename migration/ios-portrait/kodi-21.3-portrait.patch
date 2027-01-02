@@ -140,7 +140,7 @@ index 84f28b0..4504250 100644
 diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
 --- a/xbmc/application/Application.cpp
 +++ b/xbmc/application/Application.cpp
-@@ -209,6 +209,202 @@
+@@ -209,6 +209,208 @@
 
  #define MAX_FFWD_SPEED 5
 
@@ -170,7 +170,8 @@ diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
 +  void (*select)(int) = nullptr;
 +  int (*takeTap)() = nullptr;
 +  int (*setTabs)(const char*) = nullptr; // KodiGlassBar r10 and later; without it the bar keeps its five tabs
-+  std::vector<int> layout{0, 1, 3, 4, 5}; // kGlassBarTabs indices in bar order (the r9 five until set_tabs is called)
++  std::vector<int> layout{0, 1, 4, 5, 6}; // kGlassBarTabs indices in bar order (the r9 five until set_tabs is called)
++  int (*knows)(const char*) = nullptr; // KodiGlassBar r11 and later: whether it has a tab newer than r10
 +  std::string layoutCsv;
 +  int page = -1; // position in layout of the tab page on screen, -1 none
 +  bool shown = false;
@@ -179,7 +180,7 @@ diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
 +};
 +KodiIOSGlassBar s_glassBar;
 +
-+// Every tab the native bar knows, in ios_tabs.ALL order (the page conditions are glassbar.PAGES, the same ones in the
++// Every tab the native bar knows, in ios_tabs.PHONE_ALL order (the page conditions are glassbar.PAGES, the same ones in the
 +// same order; Live has no page, it opens its own screen). The bar shows the subset glassbar.layout computes.
 +struct KodiIOSGlassBarTab
 +{
@@ -190,11 +191,12 @@ diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
 +    {"home", "Window.IsActive(home) + String.IsEmpty(Window(Home).Property(Portrait.Tab))"},
 +    {"movies", "Window.IsActive(home) + String.IsEqual(Window(Home).Property(Portrait.Tab),movies)"},
 +    {"live", ""},
++    {"sports", ""},
 +    {"tv", "Window.IsActive(home) + String.IsEqual(Window(Home).Property(Portrait.Tab),tv)"},
 +    {"library", "Window.IsActive(1103) | Window.IsActive(1104)"},
 +    {"search", "Window.IsActive(1105)"},
 +};
-+constexpr int kGlassBarTabCount = 6;
++constexpr int kGlassBarTabCount = 7;
 +
 +void KodiIOSGlassBarLoad()
 +{
@@ -219,6 +221,7 @@ diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
 +    return;
 +  }
 +  s_glassBar.setTabs = reinterpret_cast<int (*)(const char*)>(dlsym(lib, "kodi_glassbar_set_tabs"));
++  s_glassBar.knows = reinterpret_cast<int (*)(const char*)>(dlsym(lib, "kodi_glassbar_knows"));
 +  claim(1);
 +  s_glassBar.show = show;
 +  s_glassBar.select = select;
@@ -263,6 +266,8 @@ diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
 +    }
 +    else if (tab == "live")
 +      KodiIOSPostBuiltin("RunScript(service.kodi.ios.bootstrap,live)");
++    else if (tab == "sports")
++      KodiIOSPostBuiltin("RunScript(service.kodi.ios.bootstrap,sports)");
 +    else
 +      KodiIOSPostBuiltin(tab == "library" ? "ReplaceWindow(1103)" : "ReplaceWindow(1105)");
 +  }
@@ -287,7 +292,8 @@ diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
 +      const std::string id = kGlassBarTabs[i].id;
 +      const bool on = id == "library" ||
 +                      ((id != "live" || info.EvaluateBool("Skin.HasSetting(Portrait.HasLive)", context)) &&
-+                       !info.EvaluateBool("Skin.HasSetting(Portrait.TabOff." + id + ")", context));
++                       !info.EvaluateBool("Skin.HasSetting(Portrait.TabOff." + id + ")", context)) &&
++                      (id != "sports" || (s_glassBar.knows && s_glassBar.knows("sports") > 0));
 +      if (on)
 +      {
 +        layout.push_back(i);
@@ -343,7 +349,7 @@ diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
  CApplication::CApplication(void)
    :
  #ifdef HAS_OPTICAL_DRIVE
-@@ -3231,6 +3427,11 @@
+@@ -3231,6 +3433,11 @@
    CServiceBroker::GetAppMessenger()->ProcessMessages();
    if (m_bStop) return; //we're done, everything has been unloaded
 
@@ -698,19 +704,27 @@ diff --git a/xbmc/guilib/GUIControlGroupList.cpp b/xbmc/guilib/GUIControlGroupLi
  
      if (control->IsVisible())
      {
-@@ -177,6 +188,11 @@
+@@ -177,6 +188,19 @@
            continue;
          if (control->GetControl(message.GetControlId()))
          {
-+          // A touch on an already-visible episode must not hide the whole header as a focus side effect.
-+          if (IsPortraitShowPage() && control->GetControlType() == GUICONTAINER_LIST &&
-+              (control->GetID() == 52 || control->GetID() == 60) &&
-+              static_cast<CGUIBaseContainer*>(control)->PortraitTouchFocus())
++          // A touch on an already-visible episode must not hide the whole header as a focus side effect. The same when Kodi
++          // itself gives the episodes the focus (the page opens, a season was tapped, a film is over): a season's own page
++          // opened at the end of its episodes (ISSUE-400). Only an arrow key that moves there takes the page to the first one.
++          const bool episodes = IsPortraitShowPage() && control->GetControlType() == GUICONTAINER_LIST &&
++                                (control->GetID() == 52 || control->GetID() == 60);
++          if (episodes && (!m_portraitKeyMove ||
++                           static_cast<CGUIBaseContainer*>(control)->PortraitTouchFocus()))
 +            break;
++          if (episodes)
++          {
++            ScrollTo(std::max(0.0f, std::min(offset, m_totalSize - Size())));
++            break;
++          }
            // find out whether this is the first or last control
            if (control == GetFirstFocusableControl())
              ScrollTo(0);
-@@ -371,6 +387,9 @@
+@@ -371,6 +395,9 @@
  
  float CGUIControlGroupList::Size(const CGUIControl *control) const
  {
@@ -720,7 +734,7 @@ diff --git a/xbmc/guilib/GUIControlGroupList.cpp b/xbmc/guilib/GUIControlGroupLi
    return (m_orientation == VERTICAL) ? control->GetYPosition() + control->GetHeight() : control->GetXPosition() + control->GetWidth();
  }
  
-@@ -404,12 +423,17 @@
+@@ -404,12 +431,17 @@
    {
      float pos = 0;
      float alignOffset = GetAlignOffset();
@@ -739,7 +753,7 @@ diff --git a/xbmc/guilib/GUIControlGroupList.cpp b/xbmc/guilib/GUIControlGroupLi
          { // we're on screen
            float offsetX = m_orientation == VERTICAL ? m_posX : m_posX + alignOffset + pos - m_scroller.GetValue();
            float offsetY = m_orientation == VERTICAL ? m_posY + alignOffset + pos - m_scroller.GetValue() : m_posY;
-@@ -543,6 +567,41 @@
+@@ -543,6 +575,41 @@
    return 0.0f;
  }
  
@@ -781,7 +795,7 @@ diff --git a/xbmc/guilib/GUIControlGroupList.cpp b/xbmc/guilib/GUIControlGroupLi
  EVENT_RESULT CGUIControlGroupList::OnMouseEvent(const CPoint& point,
                                                  const MOUSE::CMouseEvent& event)
  {
-@@ -568,8 +627,26 @@
+@@ -568,8 +635,26 @@
        offset = nextOffset;
      }
    }
@@ -808,7 +822,7 @@ diff --git a/xbmc/guilib/GUIControlGroupList.cpp b/xbmc/guilib/GUIControlGroupLi
      CGUIMessage msg(GUI_MSG_EXCLUSIVE_MOUSE, GetID(), GetParentID());
      SendWindowMessage(msg);
      return EVENT_RESULT_HANDLED;
-@@ -582,6 +659,8 @@
+@@ -582,6 +667,8 @@
    }
    else if (event.m_id == ACTION_GESTURE_PAN)
    { // do the drag and validate our offset (corrects for end of scroll)
@@ -847,7 +861,15 @@ diff --git a/xbmc/guilib/GUIWindow.cpp b/xbmc/guilib/GUIWindow.cpp
 index ebb133d..3b4836d 100644
 --- a/xbmc/guilib/GUIWindow.cpp
 +++ b/xbmc/guilib/GUIWindow.cpp
-@@ -499,9 +499,20 @@ EVENT_RESULT CGUIWindow::OnMouseAction(const CAction &action)
+@@ -12,6 +12,7 @@
+ #include "GUIComponent.h"
+ #include "GUIControlFactory.h"
+ #include "GUIControlGroup.h"
++#include "GUIControlGroupList.h"
+ #include "GUIControlProfiler.h"
+ #include "GUIInfoManager.h"
+ #include "GUIWindowManager.h"
+@@ -499,9 +500,20 @@ EVENT_RESULT CGUIWindow::OnMouseAction(const CAction &action)
    CPoint mousePoint(action.GetAmount(0), action.GetAmount(1));
    CServiceBroker::GetWinSystem()->GetGfxContext().InvertFinalCoords(mousePoint.x, mousePoint.y);
  
@@ -870,7 +892,7 @@ index ebb133d..3b4836d 100644
    if (m_exclusiveMouseControl)
    {
      CGUIControl *child = GetControl(m_exclusiveMouseControl);
-@@ -514,7 +525,15 @@ EVENT_RESULT CGUIWindow::OnMouseAction(const CAction &action)
+@@ -514,7 +526,15 @@ EVENT_RESULT CGUIWindow::OnMouseAction(const CAction &action)
  
    UnfocusFromPoint(mousePoint);
  
@@ -887,7 +909,7 @@ index ebb133d..3b4836d 100644
  }
  
  EVENT_RESULT CGUIWindow::OnMouseEvent(const CPoint& point, const MOUSE::CMouseEvent& event)
-@@ -591,7 +610,30 @@ bool CGUIWindow::OnMessage(CGUIMessage& message)
+@@ -591,7 +611,30 @@ bool CGUIWindow::OnMessage(CGUIMessage& message)
    case GUI_MSG_WINDOW_INIT:
      {
        CLog::Log(LOGDEBUG, "------ Window Init ({}) ------", GetProperty("xmlfile").asString());
@@ -919,7 +941,7 @@ index ebb133d..3b4836d 100644
        OnInitWindow();
        return true;
      }
-@@ -682,8 +724,17 @@ bool CGUIWindow::OnMessage(CGUIMessage& message)
+@@ -682,8 +725,17 @@ bool CGUIWindow::OnMessage(CGUIMessage& message)
      break;
    case GUI_MSG_GESTURE_NOTIFY:
      {
@@ -937,6 +959,16 @@ index ebb133d..3b4836d 100644
        auto res = new int(result);
        message.SetPointer(static_cast<void*>(res));
        return result != EVENT_RESULT_UNHANDLED;
+@@ -981,7 +1033,9 @@ bool CGUIWindow::OnMove(int fromControl, int moveAction)
+   if (!control)
+     return false;   // no control to focus
+   // if we get here we have our new control so focus it (and unfocus the current control)
++  CGUIControlGroupList::m_portraitKeyMove = true; // Kodi-iOS: the show page follows an arrow key, nothing else
+   SET_CONTROL_FOCUS(nextControl, 0);
++  CGUIControlGroupList::m_portraitKeyMove = false;
+   return true;
+ }
+ 
 diff --git a/xbmc/input/touch/generic/GenericTouchActionHandler.cpp b/xbmc/input/touch/generic/GenericTouchActionHandler.cpp
 index 265f2a1..cbd808a 100644
 --- a/xbmc/input/touch/generic/GenericTouchActionHandler.cpp
@@ -1735,12 +1767,13 @@ diff --git a/xbmc/guilib/GUIControlGroupList.h b/xbmc/guilib/GUIControlGroupList
 
  struct SGUIControlAndOffset
  {
-@@ -55,6 +57,9 @@
+@@ -55,6 +57,10 @@
     */
    float GetTotalSize() const;
    ORIENTATION GetOrientation() const { return m_orientation; }
 +  bool IsPortraitShowPage() const;
 +  float ScrollPortrait(float distance);
++  static inline bool m_portraitKeyMove = false; // Kodi-iOS: an arrow key is moving the focus right now (CGUIWindow::OnMove)
 +
 
    // based on grouplist orientation pick one value as minSize;
@@ -2459,3 +2492,125 @@ index 18c84ed..0fc18c2 100644
             {"subtitleshiftup",     {"Shift up the subtitle position", 0, SubtitleShiftUp}},
             {"subtitleshiftdown",   {"Shift down the subtitle position", 0, SubtitleShiftDown}},
           };
+diff --git a/xbmc/filesystem/CurlFile.cpp b/xbmc/filesystem/CurlFile.cpp
+index ec78006..077f280 100644
+--- a/xbmc/filesystem/CurlFile.cpp
++++ b/xbmc/filesystem/CurlFile.cpp
+@@ -287,7 +287,10 @@ bool CCurlFile::CReadState::Seek(int64_t pos)
+     int len = m_buffer.getMaxReadSize();
+     m_filePos += len;
+     m_buffer.SkipBytes(len);
+-    if (FillBuffer(m_bufferSize) != FILLBUFFER_OK)
++    // Kodi-iOS (a hang on Stop): this waited for 32 KB without end and never asked whether the video
++    // was stopped. A server that still sends a few bytes a second held the whole app for minutes.
++    // After 2 s the caller asks the server anew from the new place, as for any longer jump.
++    if (FillBuffer(m_bufferSize, 2000ms) != FILLBUFFER_OK)
+     {
+       if(!m_buffer.SkipBytes(-len))
+         CLog::Log(LOGERROR,
+@@ -1677,9 +1680,10 @@ ssize_t CCurlFile::CReadState::Read(void* lpBuf, size_t uiBufSize)
+ }
+ 
+ /* use to attempt to fill the read buffer up to requested number of bytes */
+-int8_t CCurlFile::CReadState::FillBuffer(unsigned int want)
++int8_t CCurlFile::CReadState::FillBuffer(unsigned int want, std::chrono::milliseconds limit)
+ {
+   int retry = 0;
++  const XbmcThreads::EndTime<> endFill{limit};
+   fd_set fdread;
+   fd_set fdwrite;
+   fd_set fdexcep;
+@@ -1691,6 +1695,13 @@ int8_t CCurlFile::CReadState::FillBuffer(unsigned int want)
+     if (m_cancelled)
+       return FILLBUFFER_NO_DATA;
+ 
++    if (limit > 0ms && endFill.IsTimePast())
++    {
++      CLog::Log(LOGINFO, "Kodi iOS jump: only {} of {} bytes came in {} ms, asking the server anew",
++                m_buffer.getMaxReadSize(), want, limit.count());
++      return FILLBUFFER_NO_DATA;
++    }
++
+     /* if there is data in overflow buffer, try to use that first */
+     if (m_overflowSize)
+     {
+diff --git a/xbmc/filesystem/CurlFile.h b/xbmc/filesystem/CurlFile.h
+index 88f2923..294dddf 100644
+--- a/xbmc/filesystem/CurlFile.h
++++ b/xbmc/filesystem/CurlFile.h
+@@ -12,6 +12,7 @@
+ #include "utils/HttpHeader.h"
+ #include "utils/RingBuffer.h"
+ 
++#include <chrono>
+ #include <map>
+ #include <string>
+ 
+@@ -130,7 +131,9 @@ namespace XFILE
+           bool Seek(int64_t pos);
+           ssize_t Read(void* lpBuf, size_t uiBufSize);
+           bool ReadString(char *szLine, int iLineLength);
+-          int8_t FillBuffer(unsigned int want);
++          // Kodi-iOS: limit = give up after this long, however little has come; zero = no limit
++          int8_t FillBuffer(unsigned int want,
++                            std::chrono::milliseconds limit = std::chrono::milliseconds::zero());
+           void SetReadBuffer(const void* lpBuf, int64_t uiBufSize);
+ 
+           void SetResume(void);
+diff --git a/xbmc/guilib/GUIWindowManager.cpp b/xbmc/guilib/GUIWindowManager.cpp
+index a43e23f..397ba6a 100644
+--- a/xbmc/guilib/GUIWindowManager.cpp
++++ b/xbmc/guilib/GUIWindowManager.cpp
+@@ -666,10 +666,13 @@ void CGUIWindowManager::Remove(int id)
+                                          m_windowHistory.end(),
+                                          [id](int winId){ return winId == id; }),
+                           m_windowHistory.end());
++    const size_t shown = m_activeDialogs.size();
+     m_activeDialogs.erase(std::remove_if(m_activeDialogs.begin(),
+                                          m_activeDialogs.end(),
+                                          [window](CGUIWindow* w){ return w == window; }),
+                           m_activeDialogs.end());
++    if (m_activeDialogs.size() != shown)
++      m_dialogTaken = true;
+     m_mapWindows.erase(it);
+   }
+   else
+@@ -1212,6 +1215,12 @@ void CGUIWindowManager::Process(unsigned int currentTime)
+ 
+   m_dirtyregions.clear();
+ 
++  if (m_dialogTaken)
++  {
++    m_dialogTaken = false;
++    MarkDirty();
++  }
++
+   CGUIWindow* pWindow = GetWindow(GetActiveWindow());
+   if (pWindow)
+     pWindow->DoProcess(currentTime, m_dirtyregions);
+@@ -1479,10 +1488,15 @@ void CGUIWindowManager::DeInitialize()
+ void CGUIWindowManager::RemoveDialog(int id)
+ {
+   std::unique_lock<CCriticalSection> lock(CServiceBroker::GetWinSystem()->GetGfxContext());
++  const size_t shown = m_activeDialogs.size();
+   m_activeDialogs.erase(std::remove_if(m_activeDialogs.begin(),
+                                        m_activeDialogs.end(),
+                                        [id](CGUIWindow* dialog) { return dialog->GetID() == id; }),
+                          m_activeDialogs.end());
++  // Kodi-iOS: a Python dialog is no CGUIDialog, so nobody asked for a picture without it and it stayed
++  // on a still page. Only noted here (any thread, under the lock); Process() asks on Kodi's own thread.
++  if (m_activeDialogs.size() != shown)
++    m_dialogTaken = true;
+ }
+ 
+ bool CGUIWindowManager::HasModalDialog(bool ignoreClosing) const
+diff --git a/xbmc/guilib/GUIWindowManager.h b/xbmc/guilib/GUIWindowManager.h
+index 5930693..715dc14 100644
+--- a/xbmc/guilib/GUIWindowManager.h
++++ b/xbmc/guilib/GUIWindowManager.h
+@@ -283,4 +283,5 @@ private:
+ 
+   CDirtyRegionList m_dirtyregions;
+   CDirtyRegionTracker m_tracker;
++  bool m_dialogTaken{false}; // Kodi-iOS: a dialog left the screen since the last Process()
+ };

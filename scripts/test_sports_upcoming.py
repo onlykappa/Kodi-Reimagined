@@ -9,9 +9,10 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-BOOT=ROOT/'migration/bundled-bootstrap'
+BOOT=shared_files.BOOT
 sys.path[:0]=[str(BOOT),str(BOOT/'resources/lib')]
 import sports_model as sm
 import sports_upcoming as upcoming
@@ -90,7 +91,7 @@ class Structure(unittest.TestCase):
         self.assertTrue(any(c.get('type')=='textbox' for c in tree.iter('control')))   # form 2 wraps an event's title
         self.assertEqual(page.row_height(1),page.ROW_H)   # every row is one height (85 pt)
         self.assertIn('sports_upcoming', (BOOT/'default.py').read_text())
-        self.assertIn('sports_upcoming_page.files(ns)',p.__file__ and Path(p.__file__).read_text())
+        self.assertIn('at_phone_width(sports_upcoming_page.files)',p.__file__ and Path(p.__file__).read_text())
 
 
 class WindowSizes(unittest.TestCase):

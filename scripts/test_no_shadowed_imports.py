@@ -6,9 +6,10 @@ import ast
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
-BOOT = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 
 
 def module_names(tree):

@@ -16,6 +16,10 @@ def foreground(clock=time.monotonic, read=None):
     return True
 
 
+def background(clock=time.monotonic, read=None):
+    return False
+
+
 def _slow_rest(wall):
     try:
         import slowdown

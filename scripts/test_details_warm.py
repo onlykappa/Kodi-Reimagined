@@ -6,9 +6,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import details_warm as dw
 
@@ -152,6 +153,26 @@ class Route(unittest.TestCase):
         p, files = case.fixture()
         files[path] = b"class R:\n    def run(self):\n        self.xbmc_monitor.waitForAbort(3)\n"
         with self.assertRaisesRegex(AssertionError, '2 s wait'):
+            patch_helper(files, 'plugin.video.themoviedb.helper')
+
+    def test_an_empty_list_is_not_kept(self):
+        from build_import_review import patch_helper
+        import test_import_builder as builder
+        case = builder.BuilderTests()
+        p, files = case.fixture()
+        path = p + 'resources/tmdbhelper/lib/items/directories/lists_default.py'
+        files[path] = (b"class ListProperties:\n    def get_cached_items(self, *args, **kwargs):\n        return self.get_uncached_items(*args, **kwargs)\n\n"
+                       b"    def get_uncached_items(self, *args, **kwargs):\n        return self.answer\n")
+        out, _ = patch_helper(files, 'plugin.video.themoviedb.helper')
+        space = {}
+        exec(out[path].decode(), space)
+        lists = space['ListProperties']()
+        for lists.answer, kept in (({'items': [], 'pages': 0, 'count': 0}, None), (None, None), ({'items': [1], 'pages': 2}, {'items': [1], 'pages': 2}),
+                                    ([], None), ([{'label': 'S1 E2'}], [{'label': 'S1 E2'}])):      # Airing next comes back as a plain list (sync/lists_airingnext.py)
+            self.assertEqual(lists.get_cached_items(), kept)      # None is what the add-on's store hands back as nothing
+        p, files = case.fixture()
+        files[path] = b"class ListProperties:\n    pass\n"
+        with self.assertRaisesRegex(AssertionError, 'empty lists'):
             patch_helper(files, 'plugin.video.themoviedb.helper')
 
     def test_windows_line_endings_are_read_like_the_others(self):

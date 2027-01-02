@@ -25,9 +25,9 @@ import base64
 from typing import Optional
 from urllib.parse import urlparse
 
-import requests
 import xbmc
 
+from .cert_check import CheckedSession
 from .embedsportstop import (
     _field, _parse_response, _obfuscation_decode, CRYPTO_LIB,
 )
@@ -123,8 +123,8 @@ def mint(event_ref: str, timeout: int = 10) -> Optional[str]:
         "x-requested-with": "XMLHttpRequest",
     }
     try:
-        r = requests.post(f"{MINT_HOST}/fetch", data=payload,
-                          headers=headers, timeout=timeout, verify=False)
+        r = CheckedSession("Taifood").post(f"{MINT_HOST}/fetch", data=payload,
+                          headers=headers, timeout=timeout)
     except Exception as e:
         debug_log(f"[taifood_mint] mint request failed for {event_ref}: {e}", xbmc.LOGWARNING)
         return None
@@ -162,7 +162,7 @@ def mint(event_ref: str, timeout: int = 10) -> Optional[str]:
 def verify_m3u8(url: str) -> bool:
     """Samsung TV UA + taifood referer #EXTM3U check on a minted URL."""
     try:
-        r = requests.get(url, headers=stream_headers(), timeout=12, verify=False)
+        r = CheckedSession("Taifood").get(url, headers=stream_headers(), timeout=12)
         ok = r.status_code == 200 and b'#EXTM3U' in r.content[:4096]
         if not ok:
             debug_log(f"[taifood_mint] minted playlist verify failed (HTTP {r.status_code})", xbmc.LOGWARNING)

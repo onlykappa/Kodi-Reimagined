@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,json,socket,sys,unittest,urllib.error
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import doh_fetch,track_menu
 
 class Resp:
@@ -75,7 +76,7 @@ class MoreResolvers(unittest.TestCase):
 class TrackMenuKeys(unittest.TestCase):
     def test_back_keys_stay_a_list(self):
         # Owner log 89a98e5b: BACK was reused for the back link's id and every key press raised a TypeError.
-        src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/tracks.py').read_text()
+        src=(shared_files.BOOT/'tracks.py').read_text()
         self.assertEqual(src.count('\nBACK = '),1);self.assertIn('BACK = (9, 10, 92, 110)',src)
 
 

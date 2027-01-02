@@ -5,9 +5,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 import debrid_drive  # noqa: E402
 import library_index  # noqa: E402

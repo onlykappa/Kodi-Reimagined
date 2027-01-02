@@ -85,3 +85,6 @@ build/
 !docs/images/setup-alldebrid.png
 migration/windows/service.kodi.windows.bootstrap/lib_airplay/
 migration/windows/service.kodi.windows.bootstrap/bin/
+
+# The shared files as they lie in the app, made by scripts/shared_files.py
+migration/shared-flat-*/

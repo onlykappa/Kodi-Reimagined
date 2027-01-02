@@ -7,9 +7,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.LIB)]
 import notice_help
 import notice_models
 import season_check

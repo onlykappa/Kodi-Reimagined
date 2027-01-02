@@ -6,8 +6,9 @@ import builtins
 import symtable
 import unittest
 from pathlib import Path
+import shared_files
 
-ROOT = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+ROOT = shared_files.BOOT
 FILES = [ROOT / 'service.py', ROOT / 'library_status.py', ROOT / 'copy_problems.py', ROOT / 'quality_choice.py',
          ROOT / 'library_repair_page.py'] + sorted((ROOT / 'resources/lib').glob('*.py'))
 

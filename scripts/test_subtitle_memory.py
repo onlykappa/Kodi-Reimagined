@@ -2,9 +2,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,os,struct,sys,tempfile,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import mp4_tracks as mt,subtitle_memory as sm
 sys.path.insert(0,str(ROOT/'scripts'))
 from test_mp4_tracks import box,trak,moof,mfra
@@ -76,10 +77,10 @@ class Probe(unittest.TestCase):
         self.assertFalse(mt.zero_length([]));self.assertFalse(mt.zero_length([(0,0,18)]))   # one cue is too little to say
 class Wiring(unittest.TestCase):
     def test_the_pieces_are_connected(self):
-        t=(ROOT/'migration/bundled-bootstrap/tracks.py').read_text()
+        t=(shared_files.BOOT/'tracks.py').read_text()
         self.assertIn("special://profile/addon_data/service.kodi.ios.bootstrap/subtitles/",t);self.assertNotIn("special://temp/kodiios-subtitles",t)
         self.assertIn('subtitle_memory.remember(folder,',t);self.assertIn('subtitle_memory.forget(folder,',t);self.assertIn('mp4_tracks.zero_length(raw[t[',t)
-        p=(ROOT/'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        p=(shared_files.LIB/'portrait.py').read_text()
         self.assertIn('on_start=started)',p);self.assertIn('   subtitles_back()\n',p);   # started() = the preview strip's folder, then the remembered subtitle
         self.assertIn('subtitle_memory.at_start(root,',p);self.assertIn('if on_start:',p)
 class UmbrellaKey(unittest.TestCase):   # build 646 log d8f39741: an Umbrella stream's labels say only "Episode 8"

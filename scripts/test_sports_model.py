@@ -5,10 +5,11 @@ import sys
 import unittest
 import unittest.mock
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import sports_model as sm  # noqa: E402
 
 NOW = calendar.timegm((2026, 11, 15, 18, 45, 0))   # Sunday 6:45 PM UTC

@@ -10,11 +10,14 @@ Nothing in the shared page generators is edited.
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
+import focusring
 import portrait as p
 import status_ui as u
 import sports_leagues_page as lp
@@ -116,7 +119,7 @@ def pill(ident, x, y, w, label_xml, vis_off, vis_on):
     off = p.image(x, y, w, 72, p.MEDIA + 'pill_72.png', '2A0A84FF', '<visible>%s</visible>' % vis_off, border=36)
     on = p.image(x, y, w, 72, p.MEDIA + 'pill_72.png', p.WHITE, '<visible>%s</visible>' % vis_on, border=36)
     return off + on + label_xml + ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>72</height><label></label>'
-                                   '<texturefocus colordiffuse="33FFFFFF" border="36">%spill_72.png</texturefocus><texturenofocus /></control>') % (ident, x, y, w, p.MEDIA)
+                                   '<texturefocus /><texturenofocus /></control>') % (ident, x, y, w) + focusring.image(x, y, w, 72, 36, ident, True)      # white or not
 
 
 def leagues_xml():
@@ -175,7 +178,9 @@ def edit_xml():
     btn = lambda ident, x, w, label, solid: (p.image(x, 26, w, 64, p.MEDIA + 'pill_72.png', p.WHITE if solid else 'FF2C2C2E', border=32)
                                              + u.text(p, x, 26, w, 64, label, 'wd_action', 'FF000000' if solid else p.WHITE, 'center')
                                              + ('<control type="button" id="%d"><left>%d</left><top>26</top><width>%d</width><height>64</height><label></label>'
-                                                '<texturefocus colordiffuse="33FFFFFF" border="32">%spill_72.png</texturefocus><texturenofocus /></control>') % (ident, x, w, p.MEDIA))
+                                                '%s<texturenofocus /></control>')
+                                             % (ident, x, w, '<texturefocus />' if solid else '<texturefocus colordiffuse="33FFFFFF" border="32">%spill_72.png</texturefocus>' % p.MEDIA)
+                                             + (focusring.image(x, 26, w, 64, 32, ident, True) if solid else ''))      # a veil on a white button is not seen: the ring outside it
     head += btn(ep.DONE, W - M - 160, 160, 'Done', True) + btn(ep.ALL_OFF, W - M - 160 - 16 - 170, 170, 'All off', False) + btn(ep.ALL_ON, W - M - 160 - 16 - 170 - 16 - 160, 160, 'All on', False)
     text = ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Sports League selection, Windows desktop (board of 2026-12-17) -->\n'
             '<window><defaultcontrol always="false">%d</defaultcontrol><controls>%s</controls></window>' % (ep.DONE, head + lst))

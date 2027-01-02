@@ -215,6 +215,30 @@ def saver_words(ident, title=lambda ident: ''):
     return {'screensaver.xbmc.builtin.dim': 'Dim', 'screensaver.xbmc.builtin.black': 'Black screen'}.get(ident) or title(ident) or ident.replace('screensaver.', '')
 
 
+def network_address(vpn_check):
+    """This PC's address on the home network, its last two parts hidden. Windows' own list of network cards: Kodi names one card only, which was blank on a PC with several and the
+    VPN's with a VPN on (2027-01-01). 'Not connected' only when no card is up with an address; '' when Windows does not say."""
+    try:
+        cards = [c for c in vpn_check._interfaces() if c['up'] and c['ip'] and c['type'] != 24 and not c['ip'].startswith('169.254.')]      # 24: this PC itself; 169.254: no address given
+    except Exception:
+        return ''
+    if not cards:
+        return t('Not connected')
+    try:
+        routes = vpn_check._default_routes()
+    except Exception:
+        routes = []
+    cost = {}
+    for index, metric in routes:
+        cost[index] = min(metric, cost.get(index, metric))
+    home = [c for c in cards if not vpn_check.is_vpn(c)]
+    usable = [c for c in home if c['index'] in cost] or home
+    if not usable:
+        return ''      # only the VPN's card is known: its address is not the home network's
+    best = min(usable, key=lambda c: cost.get(c['index'], 0) + c['metric'])
+    return '.'.join(best['ip'].split('.')[:2] + ['x', 'x'])
+
+
 def processor_name():
     """The processor's name as Windows shows it ('12th Gen Intel(R) Core(TM) i7-1265U'); '' when it cannot be read."""
     try:
@@ -223,6 +247,27 @@ def processor_name():
             return ' '.join(str(winreg.QueryValueEx(key, 'ProcessorNameString')[0]).split())
     except Exception:
         return ''
+
+
+def graphics_name():
+    """The graphics card behind the main screen, as Windows names it ('Intel(R) Iris(R) Xe Graphics'); '' when it cannot be read. Kodi 21 has no info label for it."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Adapter(ctypes.Structure):
+            _fields_ = [('size', wintypes.DWORD), ('name', wintypes.WCHAR * 32), ('words', wintypes.WCHAR * 128), ('flags', wintypes.DWORD),
+                        ('ident', wintypes.WCHAR * 128), ('key', wintypes.WCHAR * 128)]
+        for number in range(64):
+            found = Adapter()
+            found.size = ctypes.sizeof(Adapter)
+            if not ctypes.windll.user32.EnumDisplayDevicesW(None, number, ctypes.byref(found), 0):
+                break
+            if found.flags & 4:      # DISPLAY_DEVICE_PRIMARY_DEVICE
+                return ' '.join(found.words.split())
+    except Exception:
+        pass
+    return ''
 
 
 def shown_words(shown, total):

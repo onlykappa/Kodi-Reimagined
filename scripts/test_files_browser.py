@@ -6,9 +6,10 @@ import unittest
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import files_browser_rules as rules
 import premiumize_cloud_ui as ui
 

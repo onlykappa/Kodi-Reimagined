@@ -2,7 +2,8 @@
 a check stores only what came back."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os, sys, tempfile, time, unittest
-ROOT = os.path.join(os.path.dirname(__file__), '..', 'migration', 'bundled-bootstrap')
+import shared_files
+ROOT = str(shared_files.BOOT)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'resources', 'lib'))
 import independent_sites as s

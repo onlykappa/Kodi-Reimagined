@@ -5,9 +5,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,os,sys,tempfile,time,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 sys.path[:0]=[str(LIB),str(Path(__file__).resolve().parent)]
+sys.path.append(str(BOOT))   # the page scripts import each other (notifications asks library_status)
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 import prepare_downloads as prep
@@ -123,9 +125,10 @@ class Pages(unittest.TestCase):
   text=(LIB/'portrait.py').read_text()
   self.assertIn('library_tools_page.files(ns)',text);self.assertIn("'IOSAirPlayCheck.xml'",text.split('OWN_1080I=')[1].split('\n')[0])
   self.assertIn('Path(library_tools_page.__file__)',text)
-  skip=(LIB/'activity_skin.py').read_text()
-  for name in (ltp.QUEUE,ltp.HISTORY,ltp.AIRPLAY):self.assertIn("'%s'"%name,skip)
-  self.assertNotIn('IOSPhoneSpace',skip+text)
+  # The activity pill is gone (ISSUE-287), and with it the list of windows it stayed off; the windows themselves are still written.
+  self.assertFalse((LIB/'activity_skin.py').exists());self.assertNotIn('activity_skin',text)
+  for name in (ltp.QUEUE,ltp.HISTORY,ltp.AIRPLAY):self.assertTrue([k for k in self.files if k.endswith('/'+name)],name)
+  self.assertNotIn('IOSPhoneSpace',text)
  def test_back_is_the_nav_button(self):
   for name in ('portrait/IOSQueue.xml','portrait/IOSHistory.xml','portrait/IOSAirPlayCheck.xml'):
    self.assertIn('chevron-left.png',self.files[name].decode())
@@ -239,18 +242,18 @@ class AirPlayCheck(unittest.TestCase):
  def test_wired_into_play_on_tv_and_the_service(self):
   cast_src=(BOOT/'cast.py').read_text();self.assertIn('library_tools.begin_airplay(profile,title)',cast_src)
   self.assertLess(cast_src.index('library_tools.begin_airplay'),cast_src.index("lib.kodi_airplay_play(source"))
-  self.assertIn('library_tools.note_airplay(profile,',cast_src);self.assertIn("'keep':lambda lines:(library_tools.note_airplay(profile,lines),",(BOOT/'service.py').read_text())
+  self.assertIn('library_tools.note_airplay(profile,',cast_src);self.assertRegex((BOOT/'service.py').read_text(),r"target=airplay\.relay,[^\n]*\n\s*kwargs=\{'keep':lambda lines:\([^\n]*library_tools\.note_airplay\(profile,lines\),")
   sheet=load('pages_tools',LIB/'pages.py').play_on_tv();self.assertNotIn('id="9501"',sheet);self.assertNotIn('Last time',sheet)   # owner 2026-12-06: gone from the sheet
   self.assertTrue(lt.airplay_notice({'title':"AirPlay didn't start"}));self.assertFalse(lt.airplay_notice({'title':'Saved to Google Drive'}))
 
 class Buttons(unittest.TestCase):
  """Owner (build 173): "cleaner larger x and cleaner circle", everywhere; arrows larger and centred."""
  def test_one_close_button_everywhere(self):
-  pages=load('pages_close_t',LIB/'pages.py');notice=load('notice_page_t',LIB/'notice_page.py');act=load('activity_skin_t',LIB/'activity_skin.py')
+  pages=load('pages_close_t',LIB/'pages.py');notice=load('notice_page_t',LIB/'notice_page.py')
   for name,xml in (('library item',library_page.item_sheet(portrait)),('notice',notice.page(portrait) if hasattr(notice,'page') else ''),
                    ('play on tv',pages.play_on_tv()),('airplay',ltp.airplay_sheet())):
    if xml:self.assertIn('close_disc.png',xml,name);self.assertNotIn('<label>×</label>',xml,name)
-  for src in ('library_page.py','notice_page.py','activity_skin.py','pages.py','library_tools_page.py'):
+  for src in ('library_page.py','notice_page.py','pages.py','library_tools_page.py'):
    self.assertNotIn("'dot.png', '26FFFFFF') +\n             p.image(29, 29, 60, 60",(LIB/src).read_text())
    self.assertNotIn("('xmark.png'",(LIB/src).read_text())
   self.assertIn('close_disc',(LIB/'portrait.py').read_text())
@@ -279,7 +282,7 @@ class Wiring(unittest.TestCase):
   self.assertNotIn('Phone space',library_page.page(portrait));self.assertFalse(hasattr(library_page,'SPACE_TAP'))
   self.assertNotIn('open_space',(LIB/'tool_windows.py').read_text())
   tp=load('transfers_page_tools',LIB/'transfers_page.py');self.assertIn('id="%d"'%tp.HISTORY,tp.page(portrait))
-  self.assertIn('transfer_rows.history(profile,now)',(BOOT/'transfers.py').read_text())   # History is a tab of Transfers (Version 1.1)
+  self.assertIn('transfer_rows.history(profile,now',(BOOT/'transfers.py').read_text())   # History is a tab of Transfers (Version 1.1)
   self.assertIn('tool_windows.open_airplay(profile)',(BOOT/'notifications.py').read_text())
   for page in ('tool_pages.py',):self.assertNotRegex((BOOT/page).read_text(),r'xbmcaddon\.Addon\(\)')
 

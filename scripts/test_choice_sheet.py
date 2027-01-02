@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];LIB=shared_files.LIB
 sys.dont_write_bytecode=True;sys.path.insert(0,str(LIB))
 import choice_sheet as c,season_sources as ss
 
@@ -30,7 +31,7 @@ class Sheet(unittest.TestCase):
  def test_pickers_use_it(self):
   self.assertIn('sheet.choose(quality_sheet(labels, title, total)',(ROOT/'migration/deck-picker/deck_picker.py').read_text())
   self.assertIn('selected=sheet_choice(rows,kind_of,art,info,name)',(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_watch_dialog.py').read_text())
-  self.assertIn('choice_sheet.choose({',(ROOT/'migration/bundled-bootstrap/download.py').read_text())
+  self.assertIn('choice_sheet.choose({',(shared_files.BOOT/'download.py').read_text())
   sys.path.insert(0,str(ROOT/'migration/deck-picker'))
   import deck_picker as dp
   q=dp.quality_sheet(['[B]4K Ultra HD[/B]\x1f5 versions · from 18 GB','[B]720p HD[/B]\x1f3 versions · from 1.1 GB','Show all 25 links'],'The Maze Runner',25)

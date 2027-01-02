@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 import busy_hold as bh  # noqa: E402
@@ -51,6 +52,39 @@ class Hold(unittest.TestCase):
         clock[0] = 203
         dog.tick()
         self.assertEqual(closed, ['busydialognocancel'])
+
+    def play_ends(self, kind, meanwhile=None, stamp='5.0'):
+        """own_play.main with a play that ends in `kind` -> the circles it closed."""
+        from types import SimpleNamespace as NS
+        from unittest import mock
+        import own_play
+        w, ran = Window(), []
+        if stamp:
+            w.setProperty(bh.KEY, stamp)
+
+        def work(argv, deps):
+            if meanwhile:
+                w.setProperty(bh.KEY, meanwhile)
+            if kind == 'error':
+                raise OSError('x')
+            return NS(kind=kind) if kind else None
+        fakes = {'xbmc': NS(executebuiltin=ran.append, getCondVisibility=lambda t: False), 'xbmcgui': NS(Window=lambda i: w), 'xbmcplugin': NS(), 'tv_busy': NS(blocks=lambda title: False)}
+        with mock.patch.dict(sys.modules, fakes), mock.patch.object(own_play, '_main', work), mock.patch.object(own_play, 'hold', lambda deps, values=None: (True, lambda: None)):
+            try:
+                own_play.main(['plugin://x/', '-1', '?action=own_play&type=movie&tmdb=1'])
+            except OSError:
+                self.assertEqual(kind, 'error')
+        self.assertEqual(w.getProperty(bh.KEY), '')
+        return [text for text in ran if text.startswith('Dialog.Close')]
+
+    def test_a_play_that_ends_with_nothing_takes_the_circle_of_its_tap_along(self):
+        import own_pipeline as o
+        gone = ['Dialog.Close(busydialognocancel,true)']
+        for kind in (o.CANCELED, o.NONE, o.FAILED, o.NO_SERVICE, None, 'error'):
+            self.assertEqual(self.play_ends(kind), gone, kind)
+        self.assertEqual(self.play_ends(o.PLAY), [])                          # linger closes it when the picture is there
+        self.assertEqual(self.play_ends(o.CANCELED, meanwhile='9.0'), [])     # the next film's circle
+        self.assertEqual(self.play_ends(o.CANCELED, stamp=''), [])            # no circle from a Stream tap
 
     def test_the_download_page_and_the_service_use_it(self):
         self.assertIn('busy_hold', (BOOT / 'download.py').read_text())

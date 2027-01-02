@@ -7,10 +7,11 @@ import sys
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'windows', 'service.kodi.windows.bootstrap'))
 sys.path.insert(0, HERE)
 import held_back  # noqa: E402
@@ -73,7 +74,7 @@ class Card(object):
             raise RuntimeError('no card')
         return self
 
-    def message(self, heading, body, labels):
+    def message(self, heading, body, labels, size='', ring=1):      # size: the P2P card is drawn wider (board p2p-ask-01), as on the real quality card
         self.seen.append(FLAG in self.store)
         return 0
 
@@ -85,7 +86,7 @@ class Card(object):
 
 
 class ThePlay(unittest.TestCase):
-    def run_app(self, found=None, cancel=None, card=None, store=None, peers=None):
+    def run_app(self, found=None, cancel=None, card=None, store=None, peers=None, pc=True):
         real, store = te.fake_kodi, {} if store is None else store
 
         def kodi():
@@ -96,6 +97,7 @@ class ThePlay(unittest.TestCase):
         switch.path = lambda profile=None: ''
         switch.on = switch.peers = lambda profile=None: False
         switch.ON = 'on'
+        switch.windows = lambda: pc      # the PC's routes; a phone has no P2P
         switch.debrid_name = lambda: ''
         more = {'pool': [], 'hosted': lambda request, cancel=None, log=None: free.Scan(found), 'windows': card is not None}
         if card is not None:
@@ -125,6 +127,12 @@ class ThePlay(unittest.TestCase):
     def test_our_last_resort_card_is_told(self):
         card = Card()
         calls, store = self.run_app(card=card)
+        self.assertEqual(calls['resolved'], [(7, False)])
+        self.assertEqual(card.seen, [True])
+
+    def test_the_same_card_on_a_phone_is_told(self):
+        card = Card()
+        calls, store = self.run_app(card=card, pc=False)
         self.assertEqual(calls['resolved'], [(7, False)])
         self.assertEqual(card.seen, [True])
 
@@ -184,7 +192,7 @@ class TheP2PQuestion(unittest.TestCase):
         stubs = {name: types.ModuleType(name) for name in ('elementum_download', 'backup_playback', 'p2p_rules', 'debrid_account', 'source_contract', 'flow_trace', 'p2p_engine_rest')}
         stubs['flow_trace'].begin = stubs['flow_trace'].mark = lambda *a, **k: None
         stubs['elementum_download']._torrent_gate = gate
-        stubs.update(xbmcgui=gui, xbmc=xbmc)
+        stubs.update(xbmcgui=gui, xbmc=xbmc, xbmcaddon=types.ModuleType('xbmcaddon'))
         with mock.patch.dict(sys.modules, stubs):
             import provider_fallback_hooks
             try:
@@ -192,6 +200,7 @@ class TheP2PQuestion(unittest.TestCase):
             except ValueError:
                 return 'raised', store
 
+    @unittest.skipUnless(os.name == 'nt', 'a phone has no P2P and asks nothing')
     def test_cancel_on_the_torrent_question_is_told(self):
         Canceled = type('Canceled', (Exception,), {})
         answer, store = self.direct(Canceled())

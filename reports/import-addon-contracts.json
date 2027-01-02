@@ -25,10 +25,19 @@
       ]
     }
   ],
+  "packed_pins": [
+    {"id": "script.module.certifi", "version": "2026.11.20"},
+    {"id": "plugin.video.themoviedb.helper", "minimum_versions": {"script.module.jurialmunkey": "0.2.41"}},
+    {"id": "script.module.tmdbhelper.sync.trakt", "version": "1.3.8", "with": "plugin.video.themoviedb.helper", "requires": [
+      {"id": "xbmc.python", "minimum_version": "3.0.1", "optional": false},
+      {"id": "script.module.jurialmunkey", "minimum_version": "0.2.35", "optional": false},
+      {"id": "plugin.video.themoviedb.helper", "minimum_version": "6.22.0", "optional": false}
+    ]}
+  ],
   "helper_patch": {
     "id": "plugin.video.themoviedb.helper",
-    "source_version": "6.18.1",
-    "import_version": "6.18.1+ios.1",
+    "source_version": "6.22.9",
+    "import_version": "6.22.9+ios.1",
     "additional_dependency": "plugin.video.kodi.ios.watch"
   },
   "reason": "Explicit movie/episode watch dialog and TV episode-option directory; preserve artwork and normal movie context; no backend substitution or native engine claim"

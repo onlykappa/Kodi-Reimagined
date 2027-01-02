@@ -1,9 +1,10 @@
 """Round 2 portrait pages (pages.py), Umbrella's getting-ready parser (umbrella_ready.py) and the Play on TV sheet
 (cast.py). The pages were also checked in desktop Kodi 21.2; these tests pin what that found."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
-import importlib.util,sys,tempfile,unittest,xml.etree.ElementTree as ET
+import importlib.util,json,re,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -111,11 +112,31 @@ class Pages(unittest.TestCase):
  def test_addons_front_page_has_no_pill_row(self):
   text=(self.skin/'portrait/AddonBrowser.xml').read_text()
   for gone in ('9011','9012','9013','9014','From Zip','My Add-ons'):self.assertNotIn(gone,text)
-  self.assertIn('Browse add-ons by category',text);self.assertIn('RunScript(service.kodi.ios.bootstrap,addon_search)',text)
+  self.assertIn('RunScript(service.kodi.ios.bootstrap,addon_search)',text)
+ def test_addons_front_page_has_the_two_groups_of_the_board(self):
+  # Board v1.5/mobile-22 screen 1 (approved 2026-12-29), in place of v1.2/mobile-look screen 2: On this device and Get more. Recently updated and Downloading stay from before.
+  root,_=self.ids('portrait/AddonBrowser.xml')
+  front=next(c for c in root.iter('control') if c.get('id')=='9039')
+  said=[re.sub(r'\[/?[A-Z]+\]','',l.text) for l in front.iter('label') if l.text]
+  order=['On this device','My add-ons','Available updates','Recently updated','Running','Downloading','Get more','Install from repository','Install from zip file','Search']
+  self.assertEqual([t for t in said if t in order],order)
+  for key in ('Installed','Updates','Running','Repos'):self.assertIn('$INFO[Window(Home).Property(KodiIOS.Addons.%s)]'%key,said)
+  rows={c.get('id'):c for c in front.iter('control') if c.get('type')=='button'}
+  self.assertEqual([rows[str(n)].findtext('onclick') for n in (9040,9043,9047)],
+                   ['Container.Update(addons://user/all/)','Container.Update(addons://running/)','RunScript(service.kodi.ios.bootstrap,addon_search)'])
+  self.assertIn('RunScript(service.kodi.ios.bootstrap,addons_page)',[o.text for o in root.findall('onload')])
+ def test_install_page_looks_among_the_repositories(self):
+  # Screen 3: the field reads Search repositories there, and stays the add-on search in every other list.
+  root,_=self.ids('portrait/AddonBrowser.xml')
+  field=next(c for c in root.iter('control') if c.get('id')=='9030');repos='String.IsEqual(Container.FolderPath,addons://repos/)'
+  self.assertEqual({o.get('condition'):o.text for o in field.findall('onclick')},
+                   {'![%s]'%repos:'RunScript(service.kodi.ios.bootstrap,addon_search)',repos:'RunScript(service.kodi.ios.bootstrap,addons_page,repos)'})
+  said=[l.text for l in root.iter('label')]
+  for text in ('Search repositories','Install','To add another repository, use Install from zip file.'):self.assertIn(text,said)
  def test_front_page_rows_are_our_own_buttons(self):
   # Kodi's list rows run Kodi's own actions (its zip file browser, its search keyboard); ours run the new flows.
   text=(self.skin/'portrait/AddonBrowser.xml').read_text()
-  for action in ('RunScript(service.kodi.ios.bootstrap,addon_zip)','Container.Update(addons://repos/)','Container.Update(addons://user/)','RunScript(service.kodi.ios.bootstrap,addon_search)'):
+  for action in ('RunScript(service.kodi.ios.bootstrap,addon_zip)','Container.Update(addons://repos/)','Container.Update(addons://user/all/)','RunScript(service.kodi.ios.bootstrap,addon_search)'):
    self.assertIn(action,text)
   self.assertNotIn('InstallFromZip',text)
  def test_select_dialog_shows_koditis_ok_button(self):
@@ -135,6 +156,34 @@ class Pages(unittest.TestCase):
   root,_=self.ids('portrait/DialogConfirm.xml');self.assertEqual(root.findtext('defaultcontrol'),'9101')
   relay=[c for c in root.iter('control') if c.get('id')=='9101'][0]
   self.assertEqual([o.text for o in relay.findall('onfocus')],['SetFocus(11)','SetFocus(10)','SetFocus(12)'])
+ def test_every_pop_up_is_a_card_at_the_foot(self):
+  # Approved board v1.5/mobile-18-popups (2026-12-29): stacked full-width buttons, No/Cancel lowest, red for what removes, a tap beside the card is Back, and the card as high as its words.
+  root,ids=self.ids('portrait/DialogConfirm.xml');by={c.get('id'):c for c in root.iter('control') if c.get('id')}
+  for i in ('10','11','12'):
+   self.assertEqual((by[i].findtext('left'),by[i].findtext('width'),by[i].findtext('height')),(by['10'].findtext('left'),by['10'].findtext('width'),'137'),i)
+  slides=lambda c:[(a.get('end'),a.get('condition')) for a in c.findall('animation')]
+  self.assertEqual(slides(by['10']),[]);self.assertEqual(slides(by['12']),[('0,-161','Control.IsVisible(10)')])
+  self.assertEqual(slides(by['11']),[('0,-161','Control.IsVisible(10)'),('0,-161','Control.IsVisible(12)')])
+  self.assertEqual(by['9119'].findtext('onclick'),'Action(Back)')
+  self.assertEqual(by['12'].findtext('visible'),'!String.IsEmpty(Control.GetLabel(12))')   # seen on the rig: an empty third button
+  # The unseen copies whose pages are the lines: exactly one line high in their font (35 and 46 points), never two.
+  self.assertEqual([by[i].findtext('label') for i in ('9111','9112')],['$INFO[Control.GetLabel(1)]','$INFO[Control.GetLabel(9)]'])
+  # Every step that lifts the words also makes the background higher by the same amount.
+  made=(self.skin/'portrait/DialogConfirm.xml').read_text(encoding='utf-8')
+  for n in range(2,portrait.pages.CONFIRM_LINES+1):self.assertGreaterEqual(made.count('Container(9112).NumPages,%d)'%n),3,n)
+ def test_red_is_for_what_removes_or_stops_in_all_six_languages(self):
+  import reimagined_words as rw
+  pages=portrait.pages;folder=ROOT/'migration/windows/service.kodi.windows.bootstrap/resources/language'
+  starts=lambda text:any(text.startswith(w) for w in pages.RED_STARTS) or any(w in text for w in pages.RED_WORDS)
+  tables=[{}]+[{e:l for (e,c),(n,l) in ((k,v) for k,v in self.table(f).items())} for f in sorted(folder.glob('*/strings.po')) if 'en_gb' not in str(f)]
+  self.assertEqual(len(tables),6)
+  for table in tables:
+   for word in ('Delete','Clear','Clear All','Remove','Remove All','Stop','Cancel All','Cancel Copy'):self.assertTrue(starts(table.get(word) or word),table.get(word))
+   for word in ('OK','Play Anyway','Download again','Continue','Try again','Sign in','Confirm','Close','Get them'):self.assertFalse(starts(table.get(word) or word),table.get(word))
+   self.assertIn(table.get('Yes') or 'Yes',pages.YES_WORDS)
+ def table(self,path):
+  text=path.read_text(encoding='utf-8')
+  return {(json.loads(m[1]),''):(0,json.loads(m[2])) for m in re.finditer(r'msgid ("(?:[^"\\]|\\.)*")\nmsgstr ("(?:[^"\\]|\\.)*")',text)}
  def test_play_on_tv_is_landscape_only_and_left_alone_by_navigation(self):
   self.assertTrue((self.skin/'1080i/IOSPlayOnTV.xml').is_file());self.assertFalse((self.skin/'portrait/IOSPlayOnTV.xml').exists())
   # Found by test_portrait: the navigation patch framed it and the portrait refresh rewrote it on every start.
@@ -174,7 +223,7 @@ class Pages(unittest.TestCase):
    # (Kodi's Back), in a group that fades in after 2 s.
    self.assertIsNone(root.find('visible'),rel)
    taps=[c for c in root.iter('control') if c.get('type') in ('button','list')]
-   self.assertEqual([(c.get('id'),c.findtext('label'),c.findtext('onclick')) for c in taps],[('9850','Cancel','Action(Back)'),('9851','','Dialog.Close(busydialognocancel,true)')],rel)   # 9851: a tap on a background wait's circle closes it (owner, 2026-11-29)
+   self.assertEqual([(c.get('id'),c.findtext('label'),c.findtext('onclick')) for c in taps],[('9850','Cancel','Action(Back)'),('9851','','Dialog.Close(busydialognocancel,true)')]+([('9852','','SetProperty(KodiIOS.Trailer.Leave,1,home)'),('9853','','SetProperty(KodiIOS.Trailer.Leave,1,home)')] if rel.startswith('portrait/') else []),rel)   # 9851: a tap on a background wait's circle closes it (owner, 2026-11-29)
    # DEC-037 (owner, 2026-11-12): Cancel only on the opening card; any other wait is the white spinning circle.
    self.assertIn('<visible>!String.IsEmpty(Window(home).Property(IOSOpen.Title)) + [String.IsEmpty(Window(home).Property(KodiIOS.WatchHold)) | String.IsEmpty(Window(home).Property(KodiIOS.BusyHold))] + String.IsEmpty(Window(home).Property(KodiIOS.SheetHolds))</visible></control>'.replace('&','&amp;'),xml,rel)   # the opening card is not drawn while the get-it page is held, nor while the quality sheet holds the screen (pages.busy_dialog)
    # Boards 04/05 (DEC-036): the opening card with a sliding bar replaces the ring; the only ring is the bell's.
@@ -217,7 +266,7 @@ class SliderUnderTrackMenu(unittest.TestCase):
   self.assertEqual(wrap.findtext('visible'),'String.IsEmpty(Window(Home).Property(KodiIOS.TrackMenu))')
   self.assertEqual(sorted(c.get('id') for c in wrap.findall('control')),['10','11'])
   self.assertIsNone(root.find('visible'))
-  src=(ROOT/'migration/bundled-bootstrap/tracks.py').read_text()
+  src=(shared_files.BOOT/'tracks.py').read_text()
   self.assertIn("setProperty('KodiIOS.TrackMenu', 'open')",src);self.assertIn("clearProperty('KodiIOS.TrackMenu')",src)
 
 class OpeningStages(unittest.TestCase):
@@ -298,7 +347,7 @@ class OpeningStages(unittest.TestCase):
   fills=[int(o['Fill']) for o,_,_ in steps];self.assertEqual(fills,sorted(fills))
   done=at(3,13000000);self.assertEqual((done['Head'],done['Fill']),('Starting the video',''))
   self.assertEqual(at(1,0)['Sub'],'4 of 12 MB')   # a source with no byte count (a TV's, an older service) still moves by blocks
-  self.assertIn('range(1,51)',(ROOT/'migration/bundled-bootstrap/resources/lib/pages.py').read_text().replace(' ',''))   # a 2 % step bar, not 5 %
+  self.assertIn('range(1,51)',(shared_files.LIB/'pages.py').read_text().replace(' ',''))   # a 2 % step bar, not 5 %
  def test_the_getting_the_link_headline_never_carries_a_long_service_name(self):
   for name in ('AllDebrid','Real-Debrid','Premiumize','Debrid-Link'):
    self.assertEqual(ready.stage(name,3,False,{})['Head'],'Getting the link')
@@ -327,16 +376,17 @@ class OpeningStages(unittest.TestCase):
 class JetBoxes(unittest.TestCase):
     def test_kodis_install_boxes_fade_to_nothing_while_the_service_installs_for_the_person(self):
         # Owner, 2026-12-03 (build 987 photo "Installing The Loop..."): invisible but answerable, so a transparent control, not visible=false.
-        xml = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib/pages.py').read_text()
+        xml = (shared_files.LIB / 'pages.py').read_text()
         self.assertIn('condition="!String.IsEmpty(Window(home).Property(KodiIOS.QuietBox))">Conditional</animation>', xml)
 
     def test_the_progress_box_of_the_loops_jetextractors_is_never_drawn(self):
         import portrait
-        xml = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib/pages.py').read_text()
+        xml = (shared_files.LIB / 'pages.py').read_text()
         self.assertIn("!String.StartsWith(Control.GetLabel(1),JetExtractor)", xml)
         self.assertEqual(xml.count("quiet='!String.StartsWith(Control.GetLabel(1),JetExtractor)"), 1)   # (and, ISSUE-592, not while the torrent card is up)
-        self.assertIn("'<visible>%s</visible>'%quiet", xml)   # the card carries it
-        self.assertIn("'<visible>!String.StartsWith(Control.GetLabel(1),JetExtractor) + String.IsEmpty(Window(home).Property(KodiIOS.QuietBox))</visible>'", xml)   # and the dim behind it, which the torrent card keeps
+        made = portrait.pages.confirm_dialog(portrait, '<window><controls></controls></window>')
+        self.assertIn('<visible>!String.StartsWith(Control.GetLabel(1),JetExtractor) + String.IsEmpty(Window(home).Property(IOSTorrent.Active))</visible>', made)   # the card carries it
+        self.assertIn('<visible>!String.StartsWith(Control.GetLabel(1),JetExtractor) + String.IsEmpty(Window(home).Property(KodiIOS.QuietBox))</visible>', made)   # and the dim behind it, which the torrent card keeps
 
 
 if __name__=='__main__':unittest.main()

@@ -156,9 +156,12 @@ def number(title, value, low, high, step=1, unit='', sub='Press − or +', none=
     return result
 
 
-def ask(title, text, first='Cancel', second='', risky=False, top=False):
-    """top: the upper, white button (second) is the safe one: it has the focus, and Back counts as it."""
+def ask(title, text, first='Cancel', second='', risky=False, top=False, seconds=0):
+    """top: the upper, white button (second) is the safe one: it has the focus, and Back counts as it.
+    seconds: left alone that long it closes as with Back; the number in the text counts down. Kodi's own Dialog.Close would only hide it: doModal then never comes back."""
+    import threading
     import xbmcgui
+    over = threading.Event()
     title, text = t(title), t(text)
     first, second = t(first) if first else first, t(second) if second else second
 
@@ -169,6 +172,17 @@ def ask(title, text, first='Cancel', second='', risky=False, top=False):
             for key, value in (('sa.title', title), ('sa.text', text), ('sa.lines', str(min(max(text_lines(text, CARD_TEXT, LINE_SIZE), 1), 7))), ('sa.b1', first), ('sa.b2', second), ('sa.danger', 'true' if risky else '')):
                 self.setProperty(key, value)
             self.setFocusId(B2 if top else B1 + 10 if second else B1)      # the safe button has the focus
+            if seconds and not getattr(self, 'counting', False):      # the count starts once the box is up: a change of screen takes a few seconds
+                self.counting = True
+                threading.Thread(target=self.count, daemon=True).start()
+
+        def count(self):
+            for left in range(seconds - 1, -1, -1):
+                if over.wait(1):
+                    return
+                if left:
+                    self.setProperty('sa.text', text.replace(str(seconds), str(left)))
+            self.close()
 
         def onClick(self, ident):
             self.result = ident in (B2, B2 + 10)
@@ -179,6 +193,7 @@ def ask(title, text, first='Cancel', second='', risky=False, top=False):
                 self.close()
     dialog = _dialog('IOSAsk.xml', Ask)
     dialog.doModal()
+    over.set()
     result = dialog.result
     del dialog
     return result

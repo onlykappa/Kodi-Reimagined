@@ -3,28 +3,26 @@
 ask() shows the list over the page that is open. apply() changes it, and must be called with our own page closed: Kodi loads its whole look again
 on a language change, and doing that with an add-on's page open crashed Kodi 2 times out of 5. The caller opens its page again afterwards.
 """
-import glob
+
 import json
 import os
-import sqlite3
 import time
 
 import set_specs as specs
 from shared import t, words as _words
+try:
+    import helper_language as _helper
+except ImportError:      # inside Kodi the shared lib is not on the path yet
+    from shared import module as _module
+    _helper = _module('helper_language')
 
 RELOAD_MS = 2000       # Kodi queues the reload of its look; our page opens again after it
 WAIT = 60              # seconds for a language pack to arrive
-HELPER = 'plugin.video.themoviedb.helper'
 REFUSED = 'refused'
-STAMP = 'KodiReimagined.HelperLanguage'      # Window(Home): new at every change, so TMDb Helper reads its language setting again (windows_payload.follow_language)
-# TMDb Helper's own language setting is a place in its list (resources/tmdbhelper/lib/addon/consts.py LANGUAGES); 18 is its default, en-US
-HELPER_LANGUAGE = {'resource.language.en_gb': 18, 'resource.language.es_es': 20, 'resource.language.fr_fr': 27,
-                   'resource.language.de_de': 11, 'resource.language.it_it': 33, 'resource.language.pt_pt': 49}
-ART = 'special://profile/addon_data/service.kodi.ios.bootstrap/drive-library-art.json'
-# the rows' saved copies (ios_cache.FOLDER): each holds the names and plots of the language it was made in
-ROWS = 'special://profile/addon_data/plugin.video.kodi.ios.watch/listings/'
-# TMDb Helper asks for the genre names once and keeps them, whatever language they were asked in
-HELPER_DATA = 'special://profile/addon_data/plugin.video.themoviedb.helper/'
+# TMDb Helper's language (steps 1 to 4 of a change) lives in the shared helper_language.py, which the phones' service uses too
+HELPER, STAMP, HELPER_LANGUAGE = _helper.HELPER, _helper.STAMP, _helper.HELPER_LANGUAGE
+ART, ROWS, HELPER_DATA = _helper.ART, _helper.ROWS, _helper.HELPER_DATA
+forget_texts, forget_rows, forget_genres = _helper.forget_texts, _helper.forget_rows, _helper.forget_genres
 # what this change last set, and what was there before: so a choice made by hand is never overwritten, and English gives back what it had
 RECORD = 'special://profile/addon_data/service.kodi.ios.bootstrap/language-set.json'
 SUBTITLE_SEARCH = {'resource.language.es_es': 'Spanish', 'resource.language.fr_fr': 'French', 'resource.language.de_de': 'German',
@@ -102,70 +100,9 @@ def _installed(xbmc, target):
             xbmc.executebuiltin('Dialog.Close(%s,true)' % BUSY, True)
 
 
-def forget_texts(path):
-    """The Library's saved names and plots are in the old language: keep only which TMDb title each download is, so the page asks again."""
-    try:
-        with open(path, encoding='utf-8') as handle:
-            data = json.load(handle)
-        kept = {}
-        for slot, value in data.items():
-            if slot.startswith('counts:'):
-                kept[slot] = value
-            elif slot.startswith('tv:') and isinstance(value, dict) and value.get('tmdb_id'):
-                kept[slot] = {'tmdb_id': value['tmdb_id']}
-        with open(path + '.tmp', 'w', encoding='utf-8') as handle:
-            json.dump(kept, handle)
-        os.replace(path + '.tmp', path)
-    except (OSError, ValueError, AttributeError):
-        pass        # nothing saved yet
-
-
-def forget_rows(folder):
-    """Home, Movies and TV open from saved copies. Without this they keep the old language for hours; with no copy a row asks TMDb Helper again."""
-    try:
-        names = os.listdir(folder)
-    except OSError:
-        return          # no copies yet
-    for name in names:
-        if name.endswith('.json'):
-            try:
-                os.remove(os.path.join(folder, name))
-            except OSError:
-                pass
-
-
-def forget_genres(folder):
-    """Throws away TMDb Helper's saved genre names, so it asks again in the new language. Marking them old is not enough: it never overwrites a name."""
-    for path in glob.glob(os.path.join(folder, 'database_*', 'ItemQueries.db')):
-        try:
-            connection = sqlite3.connect(path, timeout=5)
-            try:
-                with connection:
-                    connection.execute("DELETE FROM expiry WHERE id='genres'")
-                    connection.execute('DELETE FROM genres')
-            finally:
-                connection.close()
-        except sqlite3.Error:
-            pass        # nothing saved yet, or busy: the names change when they run out
-
-
 def details(xbmc, target):
-    """Film and show details in the same language: TMDb Helper's setting (its cache is kept per language), English where a plot is missing."""
-    try:
-        import xbmcaddon
-        import xbmcvfs
-        helper = xbmcaddon.Addon(HELPER)
-        helper.setSettingInt('language', HELPER_LANGUAGE.get(target, 18))
-        helper.setSettingBool('force_english_plot_fallback', target != 'resource.language.en_gb')
-        # Kodi reads an add-on's settings once per Addon object, and TMDb Helper keeps one for as long as its interpreter lives: without this it goes on in the
-        # old language, and it was the first to ask for the genre names again after forget_genres
-        import xbmcgui
-        xbmcgui.Window(10000).setProperty(STAMP, '%s %.3f' % (target, time.time()))
-        forget_texts(xbmcvfs.translatePath(ART))
-        forget_genres(xbmcvfs.translatePath(HELPER_DATA))
-        forget_rows(xbmcvfs.translatePath(ROWS))
-    except Exception as error:
-        xbmc.log('Kodi Windows language: film details not changed (%s)' % type(error).__name__, xbmc.LOGWARNING)
+    """Film and show details in the same language: TMDb Helper's setting, its saved copies forgotten (helper_language.apply)."""
+    _helper.apply(xbmc, target)
 
 
 def _get(xbmc, setting):

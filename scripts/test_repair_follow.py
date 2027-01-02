@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os, sys, tempfile, time, unittest
 from unittest import mock
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'migration', 'bundled-bootstrap')
+import shared_files
+ROOT = str(shared_files.BOOT)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'resources', 'lib'))
 import check_verdict as v
@@ -26,7 +27,7 @@ HASH = 'a' * 40
 class Folders(unittest.TestCase):
     """The profile root and the app's data folder inside it, apart."""
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)      # a page's own thread may still write its note
         self.addCleanup(temp.cleanup)
         self.root = temp.name
         self.data = os.path.join(self.root, 'addon_data', 'service.kodi.ios.bootstrap')
@@ -41,13 +42,15 @@ class Follow(Folders):
         real = next(a for a in independent_sites.SIMPLE + (independent_sites.Leet(),) if a.name == name)
 
         class Reader:
-            host = real.host
+            # This fixture exercises repair from the historical origin, even
+            # when production already contains its newly proven replacement.
+            host = 'https://www.limetorrents.lol' if name == 'limetorrents' else real.host
 
             def applies(self, request):
                 return True
 
             def plan(self, request):
-                return [real.host + '/search/x/']
+                return [self.host + '/search/x/']
 
             def parse(self, text, request):
                 if text != 'list':
@@ -56,7 +59,7 @@ class Follow(Folders):
         Reader.name = name
         return Reader()
 
-    def repair(self, answers, name='limetorrents'):
+    def repair(self, answers, name='limetorrents', known=('https://www.limetorrents.lol',)):
         """answers: host -> (host it lands on, text) or an exception."""
         self.asked = []
 
@@ -69,16 +72,28 @@ class Follow(Folders):
             if isinstance(answer, Exception):
                 raise answer
             return url.replace(host, answer[0], 1), answer[1]
-        with mock.patch.object(provider_addresses, 'public_fetch', side_effect=public):
+        import provider_upstreams
+        inventory = provider_upstreams.inventory()
+        if name == 'limetorrents':
+            inventory[name] = dict(inventory[name], origins=known)
+        with mock.patch.object(provider_addresses, 'public_fetch', side_effect=public), \
+                mock.patch.object(provider_upstreams, 'inventory', return_value=inventory):
             return provider_addresses.repair(self.root, name, self.adapter(name))
 
     def test_where_the_old_address_sends_us_on_is_tried_and_kept(self):
-        result = self.repair({'www.limetorrents.lol': ('www.limetorrents.fun', 'list'), 'www.limetorrents.fun': ('www.limetorrents.fun', 'list')})
-        self.assertEqual((result['status'], result['origin'], result['evidence']), ('new-address-found', 'https://www.limetorrents.fun', 'redirect'))
+        result = self.repair({'www.limetorrents.lol': ('www.limetorrents.one', 'list'), 'www.limetorrents.one': ('www.limetorrents.one', 'list')})
+        self.assertEqual((result['status'], result['origin'], result['evidence']), ('new-address-found', 'https://www.limetorrents.one', 'redirect'))
         self.assertTrue(result['applied'])
-        self.assertEqual(provider_addresses.origins('limetorrents', self.root, ('https://www.limetorrents.lol',))[0], 'https://www.limetorrents.fun')
+        self.assertEqual(provider_addresses.origins('limetorrents', self.root, ('https://www.limetorrents.lol',))[0], 'https://www.limetorrents.one')
         self.assertNotIn(search.PUBLISHER.split('/')[2], self.asked)      # found without the list
         self.assertTrue(os.path.isfile(os.path.join(self.data, provider_addresses.FILE)))
+
+    def test_an_address_already_in_the_app_needs_no_repair(self):
+        result = self.repair({'www.limetorrents.lol': ('www.limetorrents.fun', 'list'), 'www.limetorrents.fun': ('www.limetorrents.fun', 'list')},
+                             known=('https://www.limetorrents.lol', 'https://www.limetorrents.fun'))
+        self.assertEqual((result['status'], result['origin'], result['evidence']), ('known-working', 'https://www.limetorrents.fun', 'code'))
+        self.assertFalse(os.path.isfile(os.path.join(self.data, provider_addresses.FILE)))      # nothing to remember: the app tries it by itself
+        self.assertNotIn(search.PUBLISHER.split('/')[2], self.asked)
 
     def test_it_may_be_sent_on_twice(self):
         result = self.repair({'www.limetorrents.lol': ('limetorrents.one', 'x'), 'limetorrents.one': ('limetorrents.two', 'x'), 'limetorrents.two': ('limetorrents.two', 'list')})

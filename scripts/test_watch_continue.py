@@ -2,6 +2,7 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,unittest
 from pathlib import Path
 from types import SimpleNamespace
+import shared_files
 path=Path(__file__).resolve().parents[1]/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_continue.py'
 spec=importlib.util.spec_from_file_location('ios_continue',path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 class ContinueTests(unittest.TestCase):
@@ -129,7 +130,7 @@ class OwnRouteArtwork(unittest.TestCase):
   import tempfile,os
   from pathlib import Path as P
   root=P(tempfile.mkdtemp());boot=root/'xbmc/addons/service.kodi.ios.bootstrap/resources/lib';boot.mkdir(parents=True)
-  import shutil;[shutil.copy(P(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'/n,boot) for n in ('drivelibrary.py','source_match.py','reimagined_words.py')]
+  import shutil;[shutil.copy(shared_files.LIB/n,boot) for n in ('drivelibrary.py','source_match.py','reimagined_words.py')]
   helper=root/'xbmc/addons/plugin.video.themoviedb.helper/resources/tmdbhelper/lib/api/api_keys';helper.mkdir(parents=True)
   (helper/'tmdb.py').write_text('API_KEY = %r'%('ab'*16))
   profile=root/'profile/addon_data/service.kodi.ios.bootstrap/';profile.mkdir(parents=True)
@@ -165,7 +166,7 @@ class RemoveFromContinue(unittest.TestCase):
   root=Path(__file__).resolve().parents[1]
   addon=(root/'migration/import-overlays/plugin.video.kodi.ios.watch/default.py').read_text()
   self.assertIn('setProperty(STAMP',addon)
-  self.assertIn("CONTINUE_STAMP='&stamp=$INFO[Window(Home).Property(KodiIOS.ContinueStamp)]'",(root/'migration/bundled-bootstrap/resources/lib/portrait.py').read_text())
+  self.assertIn("CONTINUE_STAMP='&stamp=$INFO[Window(Home).Property(KodiIOS.ContinueStamp)]'",(shared_files.LIB/'portrait.py').read_text())
   self.assertEqual(module.STAMP,'KodiIOS.ContinueStamp')
 
 if __name__=='__main__':unittest.main()

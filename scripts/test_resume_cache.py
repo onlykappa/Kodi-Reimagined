@@ -1,9 +1,11 @@
 """The opening of the last Umbrella stream is kept on the phone so a second Continue starts from disk (owner, build 623 log 8c570737: 11.3 s, then 10.7 s)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
-import importlib.util,io,os,sys,tempfile,time,unittest,urllib.request
+import importlib.util,io,os,sys,tempfile,time,types,unittest,urllib.request
+from unittest import mock
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 sys.dont_write_bytecode=True;sys.path.insert(0,str(LIB))
 import remote_media as rm,resume_cache as rc
 
@@ -73,6 +75,15 @@ class Capture(unittest.TestCase):
         self.assertEqual(kept,8);self.assertTrue(rc.ready(LINK,self.root));self.assertIn('kept 8 of 8 blocks',self.logs[0])
         size,found=rc.load(LINK,self.root);self.assertEqual(sorted(found),[0,1,2,3,4,5,6,7]);self.assertEqual(found[4],DATA[4*rc.BLOCK:5*rc.BLOCK])
         before=len(calls);self.assertEqual(rc.capture(LINK,0.5,lambda link:rm.Foreground(link,open_url=opener),self.root),0)   # the same stop again: already kept
+    def test_a_server_that_allows_few_requests_is_asked_nothing(self):
+        """Sir's iPhone, 2026-12-31: after Stop the blocks used up 111477's limit, 21 minutes of rest."""
+        for link in ('https://a-712b.bg02.workers.dev/x/Film.mkv','https://relay.example.invalid/111477-relay/x/Film.mkv|User-Agent=Kodi'):
+            self.assertEqual(rc.capture(link,0.5,lambda link:self.fail('it was opened'),self.root,self.logs.append),0)
+        self.assertEqual((calls,self.logs),([],['resume cache: not kept (this server allows few requests)']*2))
+        self.assertEqual(rc.capture(LINK,0.5,lambda link:self.fail('it was opened'),self.root,site='111477'),0)   # where it came from counts, whatever the address says
+        theirs='https://a-712b.bg02.workers.dev/x/Film.mkv'
+        self.assertGreater(rc.capture(theirs,0.5,lambda link:rm.Foreground(link,open_url=opener),self.root,site='4khdhub'),0);self.assertTrue(rc.ready(theirs,self.root))
+        self.assertEqual(rc.capture(LINK,0.5,lambda link:rm.Foreground(link,open_url=opener),self.root),8)   # and the next one is not held up
     def test_mobile_data_keeps_only_the_two_leading_blocks_and_the_last(self):
         kept=rc.capture(LINK,None,lambda link:rm.Foreground(link,open_url=opener),self.root,self.logs.append,light=True)
         self.assertEqual(kept,3);size,found=rc.load(LINK,self.root);self.assertEqual(sorted(found),[0,1,7]);self.assertIn('opening only, mobile data',self.logs[0])
@@ -148,6 +159,22 @@ class Capture(unittest.TestCase):
         self.assertEqual(box['kept'],len(rc.plan(size,0.5)))
     def test_a_failure_keeps_nothing_and_never_raises(self):
         self.assertEqual(rc.capture(LINK,0.5,lambda link:rm.Foreground(link,open_url=dead),self.root,self.logs.append),0);self.assertFalse(rc.ready(LINK,self.root))
+    def test_too_many_requests_ends_it_and_nothing_more_is_asked(self):
+        # HOME PC, 2026-12-31: 18 answers of 429, each asked again within two seconds.
+        import urllib.error
+        for after in (0,3):
+            asked=[]
+            def limited(request,timeout):
+                asked.append(1)
+                if len(asked)>after:raise urllib.error.HTTPError(request.full_url,429,'Too Many Requests',{},None)
+                return opener(request,timeout)
+            with mock.patch.dict(sys.modules,{'xbmc':types.SimpleNamespace(LOGINFO=1,log=lambda text,level=1:self.logs.append(text))}):
+                rc.capture(LINK,0.5,lambda link:rm.Foreground(link,open_url=limited),self.root,self.logs.append)
+            self.assertLessEqual(len(asked),after+rm.PIECES)
+            seen=len(asked);time.sleep(.3);self.assertEqual(len(asked),seen)
+        said=[text for text in self.logs if 'of rest' in text]
+        self.assertTrue(said and 'example answered 429' in said[0],self.logs)
+        self.assertFalse([text for text in self.logs if 'retry' in text or 'secret-token' in text or '.invalid' in text])
     def test_only_an_umbrella_stream_with_a_place_to_resume_on_wifi_is_kept(self):
         made=[]
         def go(entry,wifi=True):
@@ -237,9 +264,22 @@ class Serving(unittest.TestCase):
         rm._call(broker.url,{'action':'open','source':'https://other.invalid/z.mkv','player':'kodi'});time.sleep(.2)
         source=broker.current;self.assertEqual(rc.seed(source,'https://other.invalid/z.mkv',self.root),0)
 
+class Few(unittest.TestCase):
+    def test_an_opening_kept_by_an_older_version_is_not_used(self):
+        """The cache would read on from that server with several connections."""
+        link='https://a-712b.bg02.workers.dev/x/Film.mkv'
+        with tempfile.TemporaryDirectory() as root:
+            head=b'\x1aE\xdf\xa3'+bytes(rc.BLOCK-4);self.assertEqual(rc.store(link,300<<20,{0:head},0.5,root),1)
+            self.assertEqual((rc.ready(link,root),rc.load(link,root)),(False,None))
+            rc.store(link,300<<20,{0:head},0.5,root,site='4khdhub');self.assertTrue(rc.ready(link,root))
+    def test_after_stop_the_site_goes_along_with_the_link(self):
+        logs=[];entry={'player':'own','position':600,'total':3000,'stream':{'url':'https://cdn.example.com/Film.mkv','site':'111477'}}
+        rc.capture_later(entry,lambda link:self.fail('it was opened'),log=logs.append).join(5)
+        self.assertEqual(logs,['resume cache: not kept (this server allows few requests)'])
+
 class Wiring(unittest.TestCase):
     def test_the_pieces_are_connected(self):
-        lib=ROOT/'migration/bundled-bootstrap/resources/lib'
+        lib=shared_files.LIB
         self.assertIn('seeded=resume_cache.seed(broker.current,source)',(lib/'remote_media.py').read_text())
         portrait=(lib/'portrait.py').read_text()
         self.assertIn('on_stop=keep_opening',portrait);self.assertIn('if on_stop and entry:',portrait);self.assertIn('resume_cache.capture_later(entry,',portrait)

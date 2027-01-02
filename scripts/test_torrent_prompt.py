@@ -4,9 +4,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys, types, unittest
 from unittest.mock import patch
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import vpn_hint, torrent_prompt, elementum_download as ed
 
 WIFI = [('lo0', '127.0.0.1'), ('en0', '192.168.1.20')]
@@ -151,8 +152,8 @@ class Gate(Fresh):
             self.assertEqual(asked,[0,1] if changed else [0])
 
     def test_the_service_logs_the_hint_and_the_gate_is_wired_before_the_engine(self):
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text(); self.assertIn('vpn_hint.line(found)', service); self.assertIn("KodiIOS.VPNLook", service)
-        src = (ROOT / 'migration/bundled-bootstrap/resources/lib/elementum_download.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text(); self.assertIn('vpn_hint.line(found)', service); self.assertIn("KodiIOS.VPNLook", service)
+        src = (shared_files.LIB / 'elementum_download.py').read_text()
         self.assertLess(src.index('(gate or _torrent_gate)()'), src.index('if engine is not None:engine()'))
 
 
@@ -201,16 +202,16 @@ class Background(Fresh):
             ed.follow('plugin://plugin.video.elementum/play?uri=magnet%3A%3Fxt%3Durn%3Abtih%3Aabc', opener=opener, route=lambda url: False, engine=lambda: started.append('engine'), gate=ed.background_gate)
         self.assertEqual(started, [])
     def test_the_followed_shows_job_uses_it_and_the_download_button_still_asks(self):
-        run = (ROOT / 'migration/bundled-bootstrap/resources/lib/episode_watch_runtime.py').read_text()
+        run = (shared_files.LIB / 'episode_watch_runtime.py').read_text()
         self.assertIn('gate=elementum_download.background_gate', run)
-        dl = (ROOT / 'migration/bundled-bootstrap/download.py').read_text()
+        dl = (shared_files.BOOT / 'download.py').read_text()
         self.assertIn('return dl.follow(url)', dl)   # no gate argument: the person's own download keeps the question
 
 
 class Picker(Fresh):
     def test_the_episode_list_marks_owned_episodes_without_asking_drive_for_each_one(self):
         # Owner, 2026-11-30 (build 856): Download > Choose episodes took a strict copy check, with its own busy ring, for every episode of a 52-episode season.
-        text = (ROOT / 'migration/bundled-bootstrap/download.py').read_text()
+        text = (shared_files.BOOT / 'download.py').read_text()
         self.assertIn("cloud='cached'", text); self.assertNotIn("owned=[bool(check('episode',season,n)) for n,label in choices]", text)
         self.assertIn("if not owned[i] and check('episode',season,choices[i][0]):owned[i]=True", text)   # the strict check, for the picked episodes only
 

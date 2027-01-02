@@ -1,7 +1,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 accounts=load('accounts',BOOT/'resources/lib/accounts.py')
@@ -19,13 +20,13 @@ class AccountStatus(unittest.TestCase):
   self.assertTrue(s['signed']);self.assertEqual(s['text'],'kappa');self.assertEqual(s['action'],'RunScript(service.kodi.ios.bootstrap,trakt_page)')   # just who is signed in (owner, 2026-12-04)
  def test_signed_out_starts_the_addon_sign_in(self):
   s=accounts.status(SVC['trakt'],True,reader({}))
-  self.assertEqual((s['signed'],s['button'],s['action']),(False,'Sign In','RunScript(script.trakt,action=auth_info)'))
+  self.assertEqual((s['signed'],s['button'],s['action']),(False,'Sign in','RunScript(script.trakt,action=auth_info)'))
  def test_elementum_umbrella_and_tmdb_have_no_row_any_more(self):
   for gone in ('elementum','umbrella','tmdb'):self.assertNotIn(gone,SVC)
   self.assertEqual([x['key'] for x in accounts.SERVICES],['alldebrid','torbox','drive','trakt','premiumize','simkl'])
  def test_only_signed_in_streaming_services_are_listed(self):
   def lay(*signed):
-   states=[{'signed':k in signed,'text':'','button':'' if k in signed else 'Sign In','action':''} for k in ('alldebrid','torbox','drive','trakt')];return accounts.layout(states,[])
+   states=[{'signed':k in signed,'text':'','button':'' if k in signed else 'Sign in','action':''} for k in ('alldebrid','torbox','drive','trakt')];return accounts.layout(states,[])
   none,one,two=lay(),lay('alldebrid'),lay('alldebrid','torbox')
   self.assertEqual((none['stream.add'],none['pos.add']),('true','only'));self.assertEqual(none['stream.note'],'')      # the Accounts row says it now (debrid.line, Version 1.1)
   # Version 1.1 (docs/design/debrid-services-mockups.html): the Streaming group is ONE Debrid services row whatever is signed in; the per-service rows and pills are gone from this page
@@ -45,7 +46,7 @@ class AccountStatus(unittest.TestCase):
   self.assertEqual(accounts.summary(states),'1 of 5 services signed in')
   self.assertEqual(accounts.initials('Master user'),'MU');self.assertEqual(accounts.initials(''),'?')
   props=accounts.properties(states,'Kodi')
-  self.assertEqual(props['acct.4.signed'],'true');self.assertEqual(props['acct.1.button'],'Sign In');self.assertEqual(props['initials'],'K')
+  self.assertEqual(props['acct.4.signed'],'true');self.assertEqual(props['acct.1.button'],'Sign in');self.assertEqual(props['initials'],'K')
  def test_every_service_has_an_icon_tint_and_actions(self):
   for s in accounts.SERVICES:
    self.assertTrue(s['icon'].endswith('.png') and len(s['tint'])==8 and s['sign_in'] and s['manage'],s['key'])
@@ -88,10 +89,14 @@ class SettingsPages(unittest.TestCase):
  def test_streaming_is_on_the_reimagined_card_not_in_customisation(self):
   """Owner 2026-12-13: "move streaming out of customisation". Version 1.1 then put it on the Reimagined settings page, so the Settings home has no second Streaming row."""
   root=self.read('Settings.xml')
+  # Version 1.1: Streaming moved onto the Reimagined settings page (reimagined_settings.GROUPS); the Settings home's 9119 row is that page's card, so the old own-row click is gone
+  self.assertEqual(self.clicks(root,9119)[0].split(',')[1],'reimagined')
+  self.assertEqual(self.clicks(root,9702),['SetProperty(Settings.Page,streaming,10004)','SetFocus(9601)'])
   self.assertFalse([c for c in root.iter('control') if c.get('id')=='9415'])
   self.assertTrue([c for c in root.iter('onclick') if c.text=='SetProperty(Settings.Page,streaming,10004)'])
   src=(BOOT/'resources/lib/settings_page.py').read_text()
-  self.assertIn("(ON_STREAM,'ClearProperty(Settings.Page,%s)'%WINDOW)",src)   # back goes to the Settings home, not Customisation
+  self.assertIn("(ON_STREAM,'SetProperty(Settings.Page,reimagined,%s)'%WINDOW)",src)   # back returns to Reimagined settings, where the row is
+  self.assertIn("9601,9702,'Streaming'",src)                                           # and to that row
  def test_customisation_page_uses_fuse_actions(self):
   root=self.read('Settings.xml')
   self.assertEqual(self.clicks(root,9113),['SetProperty(Settings.Page,custom,10004)','SetFocus(9401)','RunScript(service.kodi.ios.bootstrap,customise_counts)','RunScript(service.kodi.ios.bootstrap,tabs_sync)'])
@@ -107,7 +112,7 @@ class SettingsPages(unittest.TestCase):
  def test_library_page_has_movie_tv_and_status_only(self):
   # ISSUE-329 (owner, 2026-11-15): Scan iPhone files, Refresh Library, Check Drive for problems and Download problems went.
   root=self.read('Settings.xml');settings=portrait.settings_page
-  self.assertEqual(self.clicks(root,9709),['SetProperty(Settings.Page,library,10004)','SetFocus(9453)'])      # the Library row now sits on the Reimagined settings page
+  self.assertNotIn('SetProperty(Settings.Page,library,10004)',[c.text for c in root.find(".//control[@id='9390']").iter('onclick')])      # board mobile-11: no Library row
   self.assertEqual(self.clicks(root,9453),['RunScript(service.kodi.ios.bootstrap,library_manager,movie)'])
   self.assertEqual(self.clicks(root,9454),['RunScript(service.kodi.ios.bootstrap,library_manager,tv)'])
   for gone in ('9451','9452','9458','9459'):self.assertIsNone(root.find(".//control[@id='%s']"%gone),gone)
@@ -170,7 +175,7 @@ class SettingsPages(unittest.TestCase):
 
  def test_kodi_setting_pages_have_every_template(self):
   # GUIDialogSettingsBase copies these: categories 10 -> 3, settings 7/8/9/12/13/14/15/11 -> 5, title 2, help 6.
-  for name,kind in (('SettingsCategory.xml','togglebutton'),('DialogAddonSettings.xml','button')):
+  for name,kind in (('SettingsCategory.xml','togglebutton'),('DialogAddonSettings.xml','togglebutton')):   # board v1.5/mobile-23 screen 3: the open section is a chip with a look of its own, so its template is a toggle button
    root=self.read(name);types={c.get('id'):c.get('type') for c in root.iter('control') if c.get('id')}
    self.assertEqual({k:types.get(k) for k in ('2','3','5','6','7','8','9','10','11','12','13','14','15')},
     {'2':'label','3':'grouplist','5':'grouplist','6':'label','7':'button','8':'radiobutton','9':'spincontrolex','10':kind,
@@ -186,6 +191,81 @@ class SettingsPages(unittest.TestCase):
   # Negating a compound condition needs the brackets, or '!' binds to the first term only (profile glyph bug).
   self.assertIn('<visible>![!String.IsEmpty(System.ProfileThumb) + !String.Contains(System.ProfileThumb,DefaultUser)]</visible>',
                 (self.skin/'portrait/Settings.xml').read_text())
+
+class BackKey(unittest.TestCase):
+ """A phone's Back key in Settings does what the arrow does (2026-12-31). It runs here by Kodi 21.3's own rules (GUIWindow.cpp OnAction and OnMove, GUIAction.cpp): a control that only has commands runs them
+ and Back still goes on to the list around it and to the window, which leaves Settings; Back is handled only when a number names a button that can take the focus."""
+ PAGES={'custom':'','reimagined':'','library':'reimagined','streaming':'reimagined','badges':'custom','osd':'custom','tabs':'custom','info':'custom','views':'custom'}
+ LISTS={'':9300,'custom':9310,'library':9320,'reimagined':9390,'badges':9330,'osd':9340,'tabs':9350,'info':9360,'views':9370,'streaming':9380}
+ ROWS={'custom':9113,'reimagined':9119,'library':9709,'streaming':9702,'badges':9414,'osd':9411,'tabs':9401,'info':9412,'views':9413}
+ @classmethod
+ def setUpClass(cls):
+  cls.before=portrait.ON_PC;cls.made={}
+  try:
+   for pc in (False,True):portrait.ON_PC=pc;cls.made[pc]=portrait.settings_page.settings_window(portrait,'<window id="10004"><controls /></window>')
+  finally:portrait.ON_PC=cls.before
+  cls.root=ET.fromstring(cls.made[False]);cls.by={c.get('id'):c for c in cls.root.iter('control') if c.get('id')}
+ def true(self,cond,page):
+  """The few conditions these commands have: the page's name, not, and, or."""
+  if not cond:return True
+  cond=cond.strip()
+  for sign,how in ((' | ',any),(' + ',all)):
+   if sign in cond:return how(self.true(c,page) for c in cond.split(sign))
+  if cond.startswith('!'):return not self.true(cond[1:],page)
+  cond=cond.strip('[]');name='Window(10004).Property(Settings.Page)'
+  if cond=='String.IsEmpty(%s)'%name:return page==''
+  self.assertTrue(cond.startswith('String.IsEqual(%s,'%name),cond);return cond[:-1].split(',')[1]==page
+ def run_actions(self,control,tag,page):
+  """All conditions first, then the commands -> (page, focus, left Settings)."""
+  todo=[o.text for o in control.findall(tag) if not o.text.isdigit() and self.true(o.get('condition'),page)];focus=None;left=0
+  for a in todo:
+   if a.startswith('ClearProperty(Settings.Page'):page=''
+   elif a.startswith('SetProperty(Settings.Page,'):page=a.split(',')[1]
+   elif a.startswith('SetFocus('):focus=int(a[9:-1])
+   elif a=='Action(Back)':left+=1
+   else:self.assertTrue(a.startswith('RunScript('),a)
+  return page,focus,left
+ def key(self,focused,page):
+  """Back with `focused` having the focus -> (page, focus, left Settings, how often commands ran)."""
+  ran=0
+  for node in (focused,):      # a list or a group never answers Back (CGUIControlGroup::OnAction): seen in Kodi 2026-12-31, when the page's lists had it and the key still left Settings
+   if node.get('id'):      # without a number Kodi does not find it
+    if any(not o.text.isdigit() for o in node.findall('onback')):page,_,_=self.run_actions(node,'onback',page);ran+=1
+    to=[o.text for o in node.findall('onback') if o.text.isdigit() and self.true(o.get('condition'),page)]
+    if to:
+     page,focus,left=self.run_actions(self.by[to[0]],'onfocus',page);return page,focus,left,ran+1
+  return page,None,1,ran
+ def test_key_and_arrow_go_the_same_one_page_up(self):
+  arrow=self.by['9001'];self.assertEqual(set(self.PAGES),{o.get('condition').split(',')[-1].rstrip(')') for o in arrow.findall('onclick') if o.text.startswith('SetFocus(')})
+  for page,above in self.PAGES.items():
+   want=(above,self.ROWS[page],0)
+   self.assertEqual(self.run_actions(arrow,'onclick',page),want,page)      # a tap on the arrow: its commands only, none of them is Back
+   rows=[c for c in self.by[str(self.LISTS[page])].iter('control') if c.get('type') in ('button','togglebutton','radiobutton')]
+   self.assertTrue(rows,page)
+   for focused in rows+[arrow]:self.assertEqual(self.key(focused,page),want+(1,),(page,focused.get('id')))      # once, wherever the focus is
+ def test_the_first_page_leaves_settings(self):
+  kinds={c.get('type') for i in self.LISTS.values() for c in self.by[str(i)].iter('control')};self.assertLessEqual(kinds,{'group','grouplist','image','label','textbox','button','togglebutton','radiobutton'})      # another kind that takes the focus needs the key too
+  for page in ('custom','reimagined'):
+   for row in self.by['9300'].iter('control'):
+    if row.get('type')=='button':self.assertEqual(self.key(row,page)[2:],(0,1),row.get('id'))      # the row that opened the page may still have the focus
+  self.assertEqual(self.run_actions(self.by['9001'],'onclick',''),('',None,1))      # the arrow: Back itself, which then finds nothing of ours either
+  for focused in [c for c in self.by['9300'].iter('control') if c.get('type')=='button']+[self.by['9001']]:self.assertEqual(self.key(focused,''),('',None,1,0),focused.get('id'))
+ def test_two_presses_at_once_stay_in_settings(self):
+  """A phone that stutters: the second Back comes before the hidden button has done its work. One page up, the arrow has the focus, Settings stays."""
+  button=self.by['9003'];self.assertEqual([(o.get('condition'),o.text) for o in button.findall('onback') if o.text.isdigit()],[(None,'9001')]);self.assertIsNone(self.by['9001'].find('visible'))
+  for page,above in self.PAGES.items():self.assertEqual(self.key(button,page),(above,None,0,2),page)
+ def test_kodi_counts_it_as_handled_and_nothing_else_reaches_the_button(self):
+  button=self.by['9003']
+  for c in self.root.iter('control'):
+   if c is not button:self.assertFalse([o.text for o in c.findall('onback') if not o.text.isdigit()],c.get('id'))      # commands alone would run twice and then leave Settings
+  self.assertEqual(button.find('animation').text,'Focus');self.assertIsNone(button.find('visible'));self.assertFalse(button.findall('onclick'))
+  self.assertNotIn('Action(Back)',[o.text for tag in ('onfocus','onback') for o in button.iter(tag)])      # that would call itself
+  self.assertFalse([o for tag in ('onup','ondown','onleft','onright') for o in self.root.iter(tag) if o.text=='9003'])
+ def test_windows_page_is_as_it_was(self):
+  import re
+  pc=self.made[True];self.assertNotIn('onback',pc);self.assertNotIn('9003',pc)
+  phone=re.sub(r'<onback[^>]*>9003</onback>','',self.made[False]);phone=re.sub(r'<control type="button" id="9003">.*?</control>','',phone,flags=re.S)
+  self.assertEqual(phone,pc)      # the phones' page is the PC's and these parts, nothing else
 
 class BuildNumber(unittest.TestCase):
  """Owner: the build number beside Kodi's version at the bottom of Settings."""

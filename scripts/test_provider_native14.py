@@ -1,5 +1,5 @@
 """Balla's native pack: real dispatch, cache proof, gate, addresses and retirement."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 from pathlib import Path
 import sys
@@ -8,9 +8,10 @@ import time
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'scripts')]
+sys.path[:0] = [str(shared_files.LIB), str(ROOT / 'scripts')]
 import independent_sites as sites
 import stream_providers as catalog
 import provider_native

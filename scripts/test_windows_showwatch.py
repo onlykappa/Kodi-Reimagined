@@ -34,14 +34,15 @@ class Decide(unittest.TestCase):
 
 class NeverAnotherPage(unittest.TestCase):
     """Sir 2026-12-26: "the backup version must never show". An empty list is asked for again where it is, and only once it is no longer loading."""
-    def run_watch(self, updating_60, polls=12):
+    def run_watch(self, updating_60, polls=12, away=()):
         calls, now = [], [0.0]
 
         class Monitor:
-            n = 0
+            n = at = 0
 
             def waitForAbort(self, seconds):
                 self.n += 1
+                Monitor.at = self.n
                 now[0] += seconds
                 return self.n > polls
 
@@ -53,6 +54,8 @@ class NeverAnotherPage(unittest.TestCase):
             def getCondVisibility(self, condition):
                 if condition == 'Container(60).IsUpdating':
                     return updating_60
+                if condition == 'Window.IsActive(videos)':
+                    return Monitor.at not in away
                 return condition != 'Container.IsUpdating'
 
             def executebuiltin(self, text):
@@ -62,6 +65,11 @@ class NeverAnotherPage(unittest.TestCase):
 
     def test_an_empty_list_is_asked_for_again_in_place_once(self):
         self.assertEqual(self.run_watch(False), ['SetProperty(KodiWinReload,1,videos)'])
+
+    def test_the_same_show_opened_again_is_asked_for_again_if_it_is_empty_again(self):
+        """Seen in Kodi 2027-01-01: asked for once, the same show came up empty on its next opening and stayed so for as long as it was looked at (26 s)."""
+        self.assertEqual(self.run_watch(False, polls=24, away=(12,)), ['SetProperty(KodiWinReload,1,videos)', 'SetProperty(KodiWinReload,2,videos)'])
+        self.assertEqual(len(self.run_watch(False, polls=60)), 1)        # never over and over while the page stays open
 
     def test_a_list_still_loading_is_left_alone(self):
         self.assertEqual(self.run_watch(True), [])

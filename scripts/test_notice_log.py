@@ -3,7 +3,8 @@ excerpt / attach_logs, notifications.detail_properties, notice_page (the sheet) 
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,os,sys,tempfile,time,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 sys.path[:0]=[str(LIB),str(Path(__file__).resolve().parent)]
 def load(name,path):
@@ -121,6 +122,7 @@ class TapAMessage(unittest.TestCase):
   kodi=lib.FakeKodi(self.profile,script)
   kodi.modules['xbmcvfs'].translatePath=lambda path:self.profile
   ran=[];kodi.modules['xbmc'].executebuiltin=ran.append
+  if str(BOOT) not in sys.path:sys.path.append(str(BOOT))   # Kodi puts a script's own folder on the path; notifications.py imports library_status from it
   class Window:
    def __init__(self,n):pass
    def setProperty(self,*a):pass
@@ -152,6 +154,15 @@ class TapAMessage(unittest.TestCase):
   self.assertEqual(seen['rows'],[('RuntimeError: No valid addon id could be obtained. (library_status.py, line 39)',
                                   time.strftime('%H:%M:%S',time.localtime(BASE+9.02))+' · Error · 3 times','error')])
   self.assertEqual(ran,[]);self.assertTrue(all(w.closed for w in kodi.windows))
+ def test_the_marker_starts_on_the_main_button_of_the_sheet(self):
+  """HOME PC, 2026-12-31: it stood on the X while Open was the coloured one; Enter closed the sheet and Open seemed to do nothing."""
+  notices.add(self.profile,'problem',"Couldn't save to this PC",'Example Film: made-up',action='RunScript(service.kodi.ios.bootstrap,transfers,history,1)',now=BASE+2)
+  notices.add(self.profile,'general','Removed','Example Film',now=BASE+1)      # nothing to do there: the X keeps the marker
+  for row,wanted in ((9502,notice_page.ACTION if os.name=='nt' else None),(9501,None)):
+   seen=[]
+   self.run_page([('IOSNotifications.xml',lambda w,r=row:w.onClick(r)),(notice_page.SHEET,lambda w:seen.append((w.focus,w.props.get('fix0.action','')))),
+                  (notice_page.SHEET,lambda w:w.onClick(notice_page.CLOSE)),('IOSNotifications.xml',lambda w:w.onClick(9001))])
+   self.assertEqual(seen,[(wanted,'notice' if row==9502 else '')])
  def test_a_message_with_an_action_opens_it_from_the_sheet(self):
   notices.add(self.profile,'update','Build 160 is ready','Tap to install',action='RunScript(service.kodi.ios.bootstrap,check_updates)',now=BASE+2)
   seen={}
@@ -173,6 +184,11 @@ class Explained(unittest.TestCase):
   kept=nh.explain({'kind':'problem','title':'Video preparation paused','text':'Naruto Shippuuden · S1 E16: This file has tracks MP4 cannot preserve; original retained'})
   self.assertEqual((kept['title'],kept['line']),("Couldn't prepare Naruto Shippuuden · S1 E16","It has a track an MP4 can't keep"))
   self.assertTrue(kept['safe'].startswith('Nothing was lost'));self.assertEqual(kept['fixes'][0][0],'Find Another Version')
+  # PC 2026-12-31: the season's row said only "E02, E03", and a failed download's named no episode
+  season={'kind':'download','title':'Chernobyl season 1','text':'2 episodes queued in 1080p \u00b7 not found yet: E02, E03 \u00b7 could not queue: E04'}
+  self.assertEqual((nh.explain(season)['line'],nh.poster_name(season)),(season['text'],''))
+  one=nh.explain({'kind':'problem','title':"Couldn't download this",'text':'Chernobyl \u00b7 S01 E04: Choose another source.'})
+  self.assertEqual(one['line'],'Chernobyl \u00b7 S01 E04 \u00b7 Choose another source')
   trakt=nh.explain({'kind':'general','title':'TMDbHelper','text':'Trakt authorized in 1.886s'})
   self.assertEqual((trakt['title'],trakt['good'],trakt['fixes'][0][2]),('Trakt connected',True,'accounts'))
   setup=nh.explain({'kind':'problem','title':'Kodi iOS Automatic Setup and Repair','text':'Check the log for more information.'})

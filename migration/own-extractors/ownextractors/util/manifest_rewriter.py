@@ -1,6 +1,6 @@
 import re
 import requests
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 import xbmc
 from ..tools import debug_log
@@ -57,17 +57,16 @@ class _UrllibClient:
     """Adapter that wraps urllib to provide a `.get()` method compatible
     with the requests.Session interface used by `_resolve_variant_to_media`
     and the proxy's segment serving."""
-    def __init__(self, proxy=None):
-        self._proxy = proxy
+    def __init__(self, proxy=None, who=None):
+        self._who = who or getattr(proxy, "name", None) or "stream proxy"
 
     def get(self, url, headers=None, timeout=(5, 15), stream=True, allow_redirects=True):
         """Returns a _UrllibResponse that behaves like requests.Response."""
         try:
-            from six.moves import urllib_request, urllib_error
+            from six.moves import urllib_request
         except ImportError:
             from urllib import request as urllib_request
-            from urllib import error as urllib_error
-        import ssl
+        from .cert_check import open_url
         import gzip
         import io
 
@@ -78,25 +77,7 @@ class _UrllibClient:
             else:
                 req.add_header(k, v)
 
-        parsed = urlparse(url)
-        if parsed.scheme == 'https':
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            opener = urllib_request.build_opener(urllib_request.HTTPSHandler(context=ctx))
-        else:
-            opener = urllib_request.build_opener()
-
-        if not allow_redirects:
-            class NoRedirect(urllib_request.HTTPRedirectHandler):
-                def redirect_request(self, *args, **kwargs):
-                    return None
-            if parsed.scheme == 'https':
-                opener = urllib_request.build_opener(urllib_request.HTTPSHandler(context=ctx), NoRedirect)
-            else:
-                opener = urllib_request.build_opener(NoRedirect)
-
-        resp = opener.open(req, timeout=timeout if isinstance(timeout, int) else timeout[1])
+        resp = open_url(req, self._who, timeout if isinstance(timeout, int) else timeout[1], allow_redirects)
         status = resp.getcode()
         resp_headers = {}
         for h in resp.headers.items():

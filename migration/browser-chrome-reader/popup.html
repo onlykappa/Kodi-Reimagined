@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>UIndex Page Reader</title>
+<style>
+  body { width:360px; margin:0; padding:20px; background:#131b29; color:#f1f5fc; font:14px/1.5 system-ui,sans-serif }
+  h1 { font-size:20px; margin:0 0 10px } p { color:#c2cede }
+  button { display:block; width:100%; margin-top:12px; padding:12px; border:0; border-radius:8px; background:#266be3; color:white; font:600 14px system-ui; cursor:pointer }
+  button:disabled { background:#354153; color:#aab6c8; cursor:default }
+  button:focus-visible { outline:3px solid #b2d3ff; outline-offset:3px }
+  label { display:block; margin:12px 0 5px }
+  select,input { width:100%; box-sizing:border-box; padding:9px; border:1px solid #63728b; border-radius:6px; background:#202d40; color:white; font:14px system-ui }
+  #status { white-space:pre-wrap; padding:12px; background:#202d40; border-radius:8px; margin-top:15px }
+  #sample { padding-left:20px; max-height:180px; overflow:auto; overflow-wrap:anywhere }
+  small { display:block; margin-top:14px; color:#aebbd0 }
+</style>
+<h1>UIndex Page Reader</h1>
+<p>Open a UIndex results page in this tab. Complete any verification yourself, then read the page.</p>
+<button id="connectKodi" type="button">Connect to Kodi…</button>
+<button id="disconnectKodi" type="button" hidden>Disconnect from Kodi</button>
+<p id="bridgeStatus" role="status">Optional: send scan results directly to Kodi on this PC.</p>
+<button id="read" type="button">Read this UIndex page</button>
+<label for="mode">Scan mode</label>
+<select id="mode"><option value="count">Choose page count</option><option value="all">All available pages (maximum 100)</option></select>
+<label for="pageLimit">Pages to read (1–100)</label>
+<input id="pageLimit" type="number" min="1" max="100" value="10" step="1">
+<p>Starts on the current page. Open page 1 first to read the whole available list.</p>
+<button id="scan" type="button">Start scan</button>
+<button id="stop" type="button" disabled>Stop</button>
+<div id="status" role="status" aria-live="polite">Ready. No page has been read.</div>
+<ol id="sample"></ol>
+<button id="save" type="button" disabled>Save metadata JSON</button>
+<small>Keep this popup open while scanning. Stop, verification, rate limits or a 15-minute safety limit can end a scan early. Only UIndex's own next-page links are followed. “All” means exposed pagination, not the entire site database. Cookies stay in Chrome. When connected, metadata goes directly to Kodi; saving JSON is optional.</small>
+<script src="popup.js"></script>
+</html>

@@ -8,10 +8,11 @@ import types
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / 'migration/windows/ui'
-sys.path[:0] = [str(UI), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(UI), str(shared_files.LIB)]
 import loading
 
 

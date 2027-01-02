@@ -4,7 +4,8 @@ import sys,json,unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import sports_opening as opening
 class Tests(unittest.TestCase):
  def make(self,owner='mine'):
@@ -18,6 +19,19 @@ class Tests(unittest.TestCase):
   with patch.dict(sys.modules,{'xbmc':NS(Player=lambda:NS(stop=lambda:self.calls.append('stop')))}):obj.cancel()
   self.assertEqual(self.calls,['stop','close']);self.assertTrue(obj.cancelled)
   self.assertNotIn(opening.OWNER,self.props)
+ def test_stop_on_the_card_is_a_cancel(self):   # the router takes a Stop it only hears of for a failed source, and plays the next one
+  class Dialog:
+   def __init__(s,*a):pass
+   def setProperty(s,k,v):pass
+   def show(s):s.onInit()
+   def close(s):pass
+  for number,cancels in ((13,True),(92,True),(1,False)):
+   obj=self.make();obj.home.setProperty=self.props.__setitem__;ran=[]
+   kodi=NS(Player=type('P',(),{'getTime':lambda s:0}),sleep=lambda ms:None,getInfoLabel=lambda n:'',getCondVisibility=lambda c:False,executebuiltin=ran.append,log=lambda *a:None,LOGINFO=1)
+   with patch.dict(sys.modules,{'xbmc':kodi,'xbmcgui':NS(WindowXMLDialog=Dialog,getCurrentWindowDialogId=lambda:1),'xbmcvfs':NS(translatePath=str)}),patch.object(obj,'crests',lambda:None),\
+        patch.object(__import__('p2p_leave'),'stop',lambda *a:self.calls.append('stop')):
+    obj.open();obj.window.onAction(NS(getId=lambda:number));gone=obj.cancelled;obj.close()
+   self.assertEqual((gone,'stop' in self.calls),(cancels,cancels),number)
  def test_old_cancel_never_stops_replacement(self):
   obj=self.make('new')
   with patch.dict(sys.modules,{'xbmc':NS(Player=lambda:self.fail('replacement stopped'))}):obj.cancel()
@@ -57,7 +71,7 @@ class Tests(unittest.TestCase):
   self.assertFalse(obj.started.is_set())
  def test_the_card_also_closes_when_the_player_is_steadily_playing_a_new_file(self):
   # owner log 7481976b: a Loop stream played behind the card for 8 s and Kodi never called onAVStarted
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/sports_opening.py').read_text()
+  src=(shared_files.LIB/'sports_opening.py').read_text()
   self.assertIn("Player.HasVideo + Player.Playing + !Player.Caching",src)
   self.assertIn("getInfoLabel('Player.Filenameandpath') != before[0]",src)   # what was already playing is not the game
   self.assertIn("steady[0] >= STEADY_TICKS",src);self.assertEqual(opening.STEADY_TICKS,8)
@@ -97,7 +111,7 @@ class Tests(unittest.TestCase):
   obj=opening.Opening({},home);obj.window_id='old';obj.window=NS(close=lambda:None);obj.close()
   self.assertEqual(self.props[opening.CARD],'new')
  def test_the_early_card_closes_itself_once_the_play_script_s_card_is_up(self):
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/sports_opening.py').read_text()
+  src=(shared_files.LIB/'sports_opening.py').read_text()
   self.assertIn("if self.early and not self.home.getProperty(EARLY)",src)
   self.assertLess(src.index("if taking:self.home.clearProperty(EARLY)   # now"),src.index("threading.Thread(target=tick"))   # cleared only after the new card is ready
 

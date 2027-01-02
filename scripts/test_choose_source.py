@@ -2,10 +2,11 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util, sys, unittest, urllib.parse
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-spec = importlib.util.spec_from_file_location('choose_source', ROOT / 'migration/bundled-bootstrap/choose_source.py')
+sys.path.insert(0, str(shared_files.LIB))
+spec = importlib.util.spec_from_file_location('choose_source', shared_files.BOOT / 'choose_source.py')
 cs = importlib.util.module_from_spec(spec); spec.loader.exec_module(cs)
 
 EP = 'plugin://plugin.video.themoviedb.helper/?info=play&tmdb_type=tv&tmdb_id=124364&season=4&episode=7'
@@ -26,7 +27,7 @@ class Choose(unittest.TestCase):
         query = dict(urllib.parse.parse_qsl(text[text.index('?') + 1:-1]))
         self.assertEqual(query, {'tmdb_type': 'tv', 'tmdb_id': '124364', 'season': '4', 'episode': '7', 'action': 'choose_source'})
     def test_the_menu_entry_and_the_plugin_handle_it(self):
-        addon = (ROOT / 'migration/bundled-bootstrap/addon.xml').read_text()
+        addon = (shared_files.BOOT / 'addon.xml').read_text()
         self.assertIn('<item library="choose_source.py">', addon); self.assertIn('<label>Choose source</label>', addon)
         entry = addon[addon.index('choose_source.py'):]
         entry = entry[:entry.index('</item>')]

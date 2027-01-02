@@ -22,6 +22,9 @@ QUITTING = 'KodiIOS.Quitting'     # Home property read by engine_want (the share
 QUIT = 'KodiWindows.Quit'         # Home property: 'quit' or 'restart' from the press on; the Playing on TV page ends the film on the TV when it sees it
 
 
+KEEP = 'KodiWindows.Keep'         # Home property: the process id of a program of ours that has to outlive Kodi (setup_again.py: it runs from this folder and waits for Kodi to be gone)
+
+
 def flags(command_line):
     """Kodi's own switches (-p, --debug) of a command line, to open it again the same way."""
     rest = re.sub(r'^\s*("[^"]*"|\S+)', '', command_line or '')
@@ -142,14 +145,15 @@ def start(line, folder, popen=None):
     (popen or subprocess.Popen)(line, creationflags=NO_WINDOW, close_fds=True, cwd=str(folder), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def children(system, root, profile):
-    return ours(system.processes(), os.getpid(), (system.look.long(str(root)), system.look.long(str(profile))))
+def children(system, root, profile, home=None):
+    keep = home.getProperty(KEEP) if home is not None else ''
+    return [pid for pid in ours(system.processes(), os.getpid(), (system.look.long(str(root)), system.look.long(str(profile)))) if str(pid) != keep]
 
 
-def last_word(system, root, profile, seconds, restart, popen=None):
+def last_word(system, root, profile, seconds, restart, popen=None, home=None):
     """Starts the second process that ends Kodi `seconds` from now."""
     reopen = (os.path.join(str(root), 'kodi.exe'), flags(system.command_line())) if restart else None
-    start(command(os.getpid(), children(system, root, profile), seconds, reopen), root, popen)
+    start(command(os.getpid(), children(system, root, profile, home), seconds, reopen), root, popen)
 
 
 def press(home, root, profile, restart, film, log, system=None, popen=None):
@@ -157,7 +161,7 @@ def press(home, root, profile, restart, film, log, system=None, popen=None):
     try:
         system = system or Windows()
         home.setProperty(QUIT, 'restart' if restart else 'quit')
-        last_word(system, root, profile, LIMIT_FILM if film else LIMIT, restart, popen)
+        last_word(system, root, profile, LIMIT_FILM if film else LIMIT, restart, popen, home)
         system.show(system.windows(), False)
         return True
     except Exception as error:      # Kodi then closes in its own time
@@ -192,7 +196,7 @@ def finish(home, root, profile, restart, film, log, system=None, popen=None, clo
     home.setProperty(QUIT, 'restart' if restart else 'quit')
     home.setProperty(QUITTING, '1')
     if not pressed:
-        last_word(system, root, profile, limit, restart, popen)
+        last_word(system, root, profile, limit, restart, popen, home)
     hidden = system.windows()
     system.show(hidden, False)
     engine = elementum_stale.lock_pid(os.path.join(str(profile), 'addon_data', 'plugin.video.elementum', '.lockfile'))
@@ -219,4 +223,4 @@ def finish(home, root, profile, restart, film, log, system=None, popen=None, clo
                                                                               ', opened again' if again else ''))
     if restart or again:
         start(opening(os.path.join(str(root), 'kodi.exe'), flags(system.command_line())), root, popen)
-    system.end(children(system, root, profile))
+    system.end(children(system, root, profile, home))

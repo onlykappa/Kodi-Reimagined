@@ -3,7 +3,8 @@ Against a controlled fake service: real TorBox is never contacted."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,sys,tempfile,unittest,urllib.error
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(Path(__file__).resolve().parent))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB));sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode=True
 import accounts,debrid_advice as adv,source_contract as c,source_health as sh,torbox as tb,torbox_account as ta,torbox_signin_ui as ui,torbox_token as tt
 from test_debrid_account import Clock
@@ -193,7 +194,7 @@ class AllDebridSharing(unittest.TestCase):
    tt.save_own('TB',t);a=self.Addon();self.assertTrue(tt.sync_umbrella(t,a));self.assertEqual((a.v['torboxtoken'],a.v['torbox.enable']),('TB','true'))
    self.assertFalse(dt.sync_umbrella(t,self.Addon()),'no AllDebrid key of its own: nothing to give')
  def test_the_sign_in_page_hands_each_key_to_umbrella(self):
-  root=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap'
+  root=shared_files.BOOT
   self.assertIn('share=debrid_token.share_with_umbrella',(root/'debrid_signin_page.py').read_text(encoding='utf-8'));self.assertIn('share=torbox_token.share_with_umbrella',(root/'torbox_signin_page.py').read_text(encoding='utf-8'))
 
 class OpenLink(unittest.TestCase):
@@ -229,18 +230,18 @@ class Choose(unittest.TestCase):
   self.assertEqual(ch.run(lambda s:0,went.append,{'alldebrid':True,'torbox':False}),'alldebrid');self.assertTrue(went[-1].endswith('debrid_signin_page,manage)'))
   self.assertEqual(ch.run(lambda s:-1,went.append,{}),'');self.assertEqual(len(went),2)
  def test_the_page_is_routed(self):
-  root=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap';self.assertIn("'debrid_choose_page'",(root/'default.py').read_text(encoding='utf-8'));self.assertTrue((root/'debrid_choose_page.py').is_file())
+  root=shared_files.BOOT;self.assertIn("'debrid_choose_page'",(root/'default.py').read_text(encoding='utf-8'));self.assertTrue((root/'debrid_choose_page.py').is_file())
 
 class AccountsRow(unittest.TestCase):
  def test_torbox_row_follows_its_own_sign_in_and_has_its_own_pages(self):
   s=[x for x in accounts.SERVICES if x['key']=='torbox'][0]
   off=accounts.status(s,True,lambda k:'',own=lambda k:False);on=accounts.status(s,True,lambda k:'',own=lambda k:True)
-  self.assertEqual((off['signed'],off['text'],off['button']),(False,'Not signed in','Sign In'));self.assertIn('torbox_signin_page',off['action']);self.assertTrue(on['action'].endswith(',manage)'))
+  self.assertEqual((off['signed'],off['text'],off['button']),(False,'Not signed in','Sign in'));self.assertIn('torbox_signin_page',off['action']);self.assertTrue(on['action'].endswith(',manage)'))
   bad=accounts.status(s,True,lambda k:'',own=lambda k:True,own_refused=True);self.assertTrue(bad['attention']);self.assertIn('torbox_signin_page,again',bad['action'])
   old=accounts.status([x for x in accounts.SERVICES if x['key']=='alldebrid'][0],True,lambda k:'',own=lambda k:True,own_refused=True);self.assertIn('debrid_signin_page,again',old['action'])
  def test_the_page_script_is_routed(self):
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8');self.assertIn("'torbox_signin_page'",src)
-  self.assertTrue((Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/torbox_signin_page.py').is_file())
+  src=(shared_files.BOOT/'default.py').read_text(encoding='utf-8');self.assertIn("'torbox_signin_page'",src)
+  self.assertTrue((shared_files.BOOT/'torbox_signin_page.py').is_file())
  def test_service_buttons_stay_inside_the_id_range(self):self.assertLess(len(accounts.SERVICES),10)
 
 class Advice(unittest.TestCase):

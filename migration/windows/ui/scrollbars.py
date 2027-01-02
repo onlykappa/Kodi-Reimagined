@@ -25,7 +25,7 @@ FIRST = 7901
 NONE_ON = ('Settings.xml',)                       # the main Settings page: no bar
 # Pages whose bars are inside a pop-up card: they keep the slim look.
 CARDS = re.compile(r'^(DialogAddonInfo|IOSPictureMenu|IOSTrackMenu|IOSWinPick)\.xml$')
-CARD_BARS = {('IOSSportsGame.xml', '9411')}        # the all sources card laid over the game page
+CARD_BARS = {('IOSSportsGame.xml', '9411'), ('IOSWinPlayOnTVNow.xml', '9833')}        # the all sources card laid over the game page, the subtitle list over Playing on TV
 # A bar whose 18 would cover something next to it, moved over: the add-on settings' rows begin at 535, so it sits between them and the sections (which end at 516).
 PLACE = {('DialogAddonSettings.xml', '7901'): 517}
 BAR_WIDTH, SHORTEST = 18, 120                     # the board's bar and smallest thumb

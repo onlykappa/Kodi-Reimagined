@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
-BOOT = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 sys.path.insert(0, str(BOOT))
 import sports

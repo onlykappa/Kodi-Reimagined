@@ -6,12 +6,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import download_route
 import own_download
 import pc_downloads as pc
+
+DEVICE = 'This PC' if os.name == 'nt' else 'This iPhone'      # the words of the device this runs as: the PC on Windows, a phone elsewhere
 
 
 class Response(object):
@@ -59,6 +62,12 @@ class Jobs(Tmp):
         self.assertEqual(len(pc.load(self.p)['jobs']), 1)
         self.assertFalse(pc.add(self.p, {}, {}, 'episode', 'Dune', '1', '1').get('duplicate'))
 
+    def test_one_spoiled_entry_never_hides_the_others(self):
+        import json
+        Path(pc._path(self.p)).parent.mkdir(parents=True, exist_ok=True)
+        Path(pc._path(self.p)).write_text(json.dumps({'jobs': ['x', None, {'id': 'a', 'state': 'queued', 'path': ''}, 7]}), encoding='utf-8')
+        self.assertEqual([job['id'] for job in pc.load(self.p)['jobs']], ['a'])
+
     def test_a_working_job_is_queued_again_at_start_up(self):
         job = pc.add(self.p, {}, {}, 'movie', 'Dune')
         pc.update(self.p, job['id'], status='working')
@@ -78,26 +87,30 @@ class Saving(Tmp):
         self.assertEqual(status, 'done')
         self.assertEqual(os.path.getsize(path), len(data))
         self.assertFalse(os.path.exists(path + '.part'))
-        self.assertEqual(notes, [('Saved to this PC', 'Dune: Part Two \u00b7 in Library')])
+        self.assertEqual(notes, [('Saved to t' + DEVICE[1:], 'Dune: Part Two \u00b7 in Library')])
         self.assertEqual(pc.load(self.p)['jobs'][0]['status'], 'done')
 
     def test_a_half_file_is_resumed_from_where_it_stopped(self):
         path = os.path.join(self.base, 'Movies', 'Dune.mkv')
         os.makedirs(os.path.dirname(path))
         Path(path + '.part').write_bytes(b'a' * 10)
+        Path(path + '.part.json').write_text('{"source": "", "size": 15, "etag": ""}')
         seen = []
 
         def open_url(url, headers, start):
             seen.append(start)
-            return Response(b'b' * 5, 206)
+            answer = Response((b'a' * 10 + b'b' * 5)[start:], 206)
+            answer.headers['Content-Range'] = 'bytes %d-14/15' % start
+            return answer
         pc.save('https://x/f.mkv', path, open_url)
-        self.assertEqual(seen, [10])
+        self.assertEqual(seen, [5])      # the end of the half file once more, to compare
         self.assertEqual(Path(path).read_bytes(), b'a' * 10 + b'b' * 5)
 
     def test_a_server_that_sends_it_all_again_starts_the_file_over(self):
         path = os.path.join(self.base, 'Movies', 'Dune.mkv')
         os.makedirs(os.path.dirname(path))
         Path(path + '.part').write_bytes(b'a' * 10)
+        Path(path + '.part.json').write_text('{"source": "", "size": 15, "etag": ""}')
         pc.save('https://x/f.mkv', path, lambda url, headers, start: Response(b'z' * 4, 200))
         self.assertEqual(Path(path).read_bytes(), b'z' * 4)
 
@@ -109,8 +122,9 @@ class Saving(Tmp):
             def __init__(self):
                 Response.__init__(self, b'abc')
                 self.headers = {'Content-Length': '99'}
-        status = pc.run_one(self.p, job, lambda i, r: 'https://x/f.mkv', open_url=lambda u, h, s: Short(), notify=lambda a, b: notes.append(a), base=self.base)
-        self.assertEqual((status, notes), ('failed', ["Couldn't save to this PC"]))
+        run = lambda: pc.run_one(self.p, pc.get(self.p, job['id']), lambda i, r: 'https://x/f.mkv', open_url=lambda u, h, s: Short(), notify=lambda a, b: notes.append(a), base=self.base)
+        self.assertEqual(([run() for n in range(pc.DROPS)], notes), (['queued'] * pc.DROPS, []))      # a cut connection is tried again by itself first, on Windows too
+        self.assertEqual((run(), notes), ('failed', ["Couldn't save to t" + DEVICE[1:]]))
         self.assertTrue(os.path.exists(os.path.join(self.base, 'Movies', 'Dune.mkv.part')))      # kept for the next try
 
     def test_a_service_that_gives_no_link_fails_without_a_file(self):
@@ -142,7 +156,7 @@ class Routing(Tmp):
         job = fn(self.ITEM, {'media_type': 'movie', 'title': 'Dune'}, '1080p')
         self.assertEqual((job['status'], job['destination']), ('queued', 'pc'))
         self.assertEqual(pc.next_job(self.p)['title'], 'Dune')
-        self.assertEqual(calls, ['Saving to This PC'])
+        self.assertEqual(calls, ['Saving to ' + DEVICE])
 
     def test_asking_again_is_never_silent(self):
         # Night of the Living Dead said "queued" and nothing happened: the same title was already done on this PC. The card now says so.
@@ -150,12 +164,12 @@ class Routing(Tmp):
         fn = self.queue_for(lambda kind: 'pc', calls)
         job = fn(self.ITEM, {'media_type': 'movie', 'title': 'Dune'}, '1080p')
         fn(self.ITEM, {'media_type': 'movie', 'title': 'Dune'}, '1080p')
-        self.assertEqual(calls, ['Saving to This PC', 'Already in the list'])
+        self.assertEqual(calls, ['Saving to ' + DEVICE, 'Already in the list'])
         path = os.path.join(self.p, 'Dune.mkv')
         open(path, 'wb').write(b'x')
         pc.update(self.p, job['id'], status='done', path=path)
         fn(self.ITEM, {'media_type': 'movie', 'title': 'Dune'}, '1080p')
-        self.assertEqual(calls[-1], 'Already on this PC')
+        self.assertEqual(calls[-1], 'Already on t' + DEVICE[1:])
 
     def test_a_row_says_who_is_fetching_it_and_how_far(self):
         job = pc.add(self.p, {}, {}, 'movie', 'Dune')
@@ -240,7 +254,7 @@ class StatusRows(Tmp):
         rows = pc.active_rows(self.p)
         self.assertEqual((rows[0]['progress'], rows[0]['line']), (40, '40%  \u00b7  50 MB of 125 MB'))
         self.assertTrue(rows[0]['speed'].startswith('4.0 MB/s'))
-        self.assertEqual(rows[1]['line'], 'Waiting to save to This PC')
+        self.assertEqual(rows[1]['line'], 'Waiting to save to ' + DEVICE)
 
 
 if __name__ == '__main__':

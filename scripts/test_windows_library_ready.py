@@ -2,10 +2,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(root / 'migration/bundled-bootstrap'))
-sys.path.insert(0, str(root / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.BOOT))
+sys.path.insert(0, str(shared_files.LIB))
 import prepare_downloads  # noqa: E402
 
 ITEMS = [{'id': 'a', 'name': 'Night.of.the.Living.Dead.1990.1080p.mkv', 'folder': 'Movies', 'size': 3 * 1024 ** 3, 'state': 'waiting'},
@@ -36,12 +37,12 @@ class PcLibraryStatus(unittest.TestCase):
         self.assertEqual(view['rows']['waiting'][0]['state'], 'problem')
 
     def test_only_the_pcs_library_page_asks_for_it(self):
-        text = (root / 'migration/bundled-bootstrap/library_status.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'library_status.py').read_text(encoding='utf-8')
         self.assertIn("pc_ready=os.name=='nt'", text)
-        text = (root / 'migration/bundled-bootstrap/resources/lib/tool_windows.py').read_text(encoding='utf-8')
+        text = (shared_files.LIB / 'tool_windows.py').read_text(encoding='utf-8')
         self.assertIn("pc_ready=os.name == 'nt'", text)   # owner 2026-12-20: the Queue page too, nothing waits on a prepare that never runs
         for other in ('cast.py', 'resources/lib/library_tools.py'):
-            self.assertNotIn('pc_ready', (root / 'migration/bundled-bootstrap' / other).read_text(encoding='utf-8'))
+            self.assertNotIn('pc_ready', (shared_files.BOOT / other).read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

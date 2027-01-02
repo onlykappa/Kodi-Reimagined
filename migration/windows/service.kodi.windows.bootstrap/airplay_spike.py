@@ -17,16 +17,115 @@ PLAY_SECONDS = 20
 SCAN_SECONDS = 6
 
 
-def local_address():
-    """The address of this PC on the network the TV is on (a UDP 'connect' sends nothing)."""
+TVS = {}        # the TVs of the last search: id -> address. Never logged.
+MADE = set()    # this PC's addresses that stand in links already made (a link can be older than the choice of a TV)
+NO_TV = '10.255.255.255'
+CABLE, WIFI = 6, 71      # Windows' numbers for the two kinds of card a home network has; WireGuard, Wintun and the others have their own
+TUNNELS = ('tap-', 'vpn', 'wireguard', 'wintun', 'tunnel')      # an OpenVPN card says it is Ethernet: its name tells
+
+
+def cards():
+    """[(address, kind, description, has a gateway, metric)] of this PC's network cards that are up, from Windows itself. [] when it cannot be read, and everywhere but on Windows."""
+    if os.name != 'nt':
+        return []
+    try:
+        return _cards()
+    except Exception:   # noqa: BLE001
+        return []
+
+
+def _cards():
+    import ctypes
+    from ctypes import wintypes
+
+    class SocketAddress(ctypes.Structure):
+        _fields_ = [('place', ctypes.c_void_p), ('length', ctypes.c_int)]
+
+    class Unicast(ctypes.Structure):
+        pass
+    Unicast._fields_ = [('length', wintypes.ULONG), ('flags', wintypes.DWORD), ('next', ctypes.POINTER(Unicast)), ('address', SocketAddress)]
+
+    class Adapter(ctypes.Structure):      # IP_ADAPTER_ADDRESSES_LH as far as the metric
+        pass
+    Adapter._fields_ = [('length', wintypes.ULONG), ('index', wintypes.DWORD), ('next', ctypes.POINTER(Adapter)), ('name', ctypes.c_char_p), ('unicast', ctypes.POINTER(Unicast)),
+                        ('anycast', ctypes.c_void_p), ('multicast', ctypes.c_void_p), ('dns', ctypes.c_void_p), ('suffix', ctypes.c_wchar_p), ('description', ctypes.c_wchar_p),
+                        ('friendly', ctypes.c_wchar_p), ('mac', ctypes.c_ubyte * 8), ('mac_length', wintypes.DWORD), ('flags', wintypes.DWORD), ('mtu', wintypes.DWORD),
+                        ('kind', wintypes.DWORD), ('status', ctypes.c_int), ('index6', wintypes.DWORD), ('zones', wintypes.DWORD * 16), ('prefix', ctypes.c_void_p),
+                        ('sending', ctypes.c_uint64), ('receiving', ctypes.c_uint64), ('wins', ctypes.c_void_p), ('gateway', ctypes.c_void_p), ('metric', wintypes.ULONG)]
+    size = wintypes.ULONG(32768)
+    for _ in range(3):
+        memory = ctypes.create_string_buffer(size.value)
+        answer = ctypes.windll.iphlpapi.GetAdaptersAddresses(socket.AF_INET, 0x80 | 0x2 | 0x4 | 0x8, None, memory, ctypes.byref(size))      # with the gateways, without the lists not used
+        if answer != 111:      # 111: more room is needed, and size says how much
+            break
+    if answer:
+        return []
+    out, entry = [], ctypes.cast(memory, ctypes.POINTER(Adapter))
+    while entry:
+        card = entry.contents
+        own = card.unicast
+        while own and card.status == 1:
+            out.append((socket.inet_ntoa(ctypes.string_at(own.contents.address.place, 8)[4:8]), card.kind, card.description or '', bool(card.gateway), card.metric))
+            own = own.contents.next
+        entry = card.next
+    return out
+
+
+def _way(target):
+    """This PC's address on the way to `target`, or '' without a way (a UDP 'connect' sends nothing)."""
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        probe.connect(('10.255.255.255', 1))
+        probe.connect((target, 1))
         return probe.getsockname()[0]
     except OSError:
-        return '127.0.0.1'
+        return ''
     finally:
         probe.close()
+
+
+def _home(card):
+    return card[1] in (CABLE, WIFI) and not any(word in card[2].lower() for word in TUNNELS)
+
+
+def _tunnel(address, known):
+    return any(card[0] == address and not _home(card) for card in known)
+
+
+def vpn_on():
+    """True when this PC's general way out is a tunnel."""
+    return _tunnel(_way(NO_TV), cards())
+
+
+def found(devices):
+    """The TVs of a new search, as the helper lists them. Their addresses are kept here and taken out of the list."""
+    TVS.clear()
+    for device in devices:
+        address = device.pop('address', None)
+        if address:
+            TVS[device.get('id')] = address
+
+
+def local_address(tv=None):
+    """This PC's address for the TV: the one on the way to it. Without `tv` it is the first TV of the last search, and before a search the PC's general way. Never a VPN's own address: no TV
+    can reach that, and with Proton on an Apple TV took the video and then never asked for it (Sir, 2027-01-01). The home network card's address is given then."""
+    address = _way(tv or next(iter(TVS.values()), NO_TV))
+    if address:
+        known = cards()
+        if _tunnel(address, known):
+            home = sorted((card for card in known if _home(card) and card[3]), key=lambda card: card[4])
+            address = home[0][0] if home else address
+    address = address or '127.0.0.1'
+    MADE.add(address)
+    return address
+
+
+def for_tv(url, tv):
+    """`url` with this PC's address as the TV `tv` (its id) reaches it, when it is a link to this PC."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(url) if isinstance(url, str) else None
+    if parts is None or parts.scheme != 'http' or parts.hostname not in MADE or tv not in TVS:
+        return url
+    return url.replace('//' + parts.hostname, '//' + local_address(TVS[tv]), 1)
 
 
 def parse_range(header, size):

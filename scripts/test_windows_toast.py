@@ -4,8 +4,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/service.kodi.windows.bootstrap'))
 import windows_toast as wt  # noqa: E402
 import native_notify as nn  # noqa: E402

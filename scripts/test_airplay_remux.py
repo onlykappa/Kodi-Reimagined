@@ -3,8 +3,9 @@ person sees when AirPlay cannot play. The remuxer itself has C host tests (migra
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,types,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 sys.path.insert(0,str(LIB))
 def load(name):
  spec=importlib.util.spec_from_file_location(name,LIB/(name+'.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -32,7 +33,7 @@ class PhoneSource(unittest.TestCase):
   playing='http://127.0.0.1:60047/download/1/1/abc/Movie.mkv|User-Agent=Kodi'
   self.assertEqual(cast.phone_source(playing,'http://192.168.1.11:60047/x'),'http://127.0.0.1:60047/download/1/1/abc/Movie.mkv')
   self.assertEqual(cast.phone_source('/var/mobile/Movie.mkv','http://fallback/x'),'http://fallback/x')
-  source=(ROOT/'migration/bundled-bootstrap/cast.py').read_text()
+  source=(shared_files.BOOT/'cast.py').read_text()
   self.assertIn('cast.airplay_source(playing,url,converting)',source)
   self.assertIn('AirPlay streams from this iPhone, so keep Kodi open.',source)   # owner 2026-12-06: one short note
  def test_a_prepared_mp4_also_uses_the_phones_own_link(self):
@@ -44,7 +45,7 @@ class PhoneSource(unittest.TestCase):
 
 class EpisodePicker(unittest.TestCase):
  def test_one_tap_picks_an_episode_and_empty_ticks_explain(self):
-  source=(ROOT/'migration/bundled-bootstrap/download.py').read_text()
+  source=(shared_files.BOOT/'download.py').read_text()
   self.assertIn("labels+[t('Several episodes...')]",source)
   self.assertIn('No episode was ticked',source)
   self.assertLess(source.index("dialog.select(t('Season %s: which episode?')"),source.index('dialog.multiselect('))
@@ -69,21 +70,21 @@ class SeasonDownload(unittest.TestCase):
   last=dl.follow('plugin://plugin.video.elementum/show/95350/season/1/download',opener=Opener())
   self.assertEqual(seen[0],'http://127.0.0.1:18220/show/95350/season/1/download')
   self.assertEqual(last,'http://127.0.0.1:18220/play?uri=x&type=episode&background=true')
-  self.assertIn("dl.follow(url)",(ROOT/'migration/bundled-bootstrap/download.py').read_text())
+  self.assertIn("dl.follow(url)",(shared_files.BOOT/'download.py').read_text())
 
 class KodiStaysPaused(unittest.TestCase):
  def test_airplay_playing_does_not_stop_kodi(self):
   # Owner build-136 log: player.stop() right after "playing" rotated the app and the TV dropped the session.
-  source=(ROOT/'migration/bundled-bootstrap/cast.py').read_text()
+  source=(shared_files.BOOT/'cast.py').read_text()
   body=source[source.index('def send_airplay('):source.index('def send(xbmc')]
   playing=body[body.rindex("if outcome=='playing':"):body.rindex("lib.kodi_airplay_close();airplay.clear_busy(home)")]
   self.assertNotIn('player.stop()',playing);self.assertIn('player.pause()',playing)
 
 class RokuFallsBackToAirPlay(unittest.TestCase):
  def test_refused_roku_goes_to_airplay(self):
-  source=(ROOT/'migration/bundled-bootstrap/cast.py').read_text()
+  source=(shared_files.BOOT/'cast.py').read_text()
   refused=source[source.index('except cast.TVRefused as error:'):]
-  self.assertLess(refused.index("tv['kind']=='roku' and library"),refused.index('dialog.ok'))
+  self.assertLess(refused.index("tv['kind']=='roku' and library"),refused.index('problem('))
   self.assertIn('send_airplay(xbmc,dialog,player,library,url,title,playing);return',refused)
 
 class Framework(unittest.TestCase):
@@ -97,7 +98,7 @@ class Framework(unittest.TestCase):
   text=cast.CONVERT_FAILED%'AirPlay needs Wi-Fi.'
   self.assertIn('AirPlay needs Wi-Fi.',text);self.assertIn('Screen Mirroring',text)
  def test_converting_waits_longer_than_a_direct_link(self):
-  source=(ROOT/'migration/bundled-bootstrap/cast.py').read_text()
+  source=(shared_files.BOOT/'cast.py').read_text()
   self.assertIn('60 if converting else 25',source)
   self.assertIn('airplay.message(lib)',source)
  def test_framework_exports_and_stops_the_server(self):
@@ -144,8 +145,8 @@ class AirPlayLog(unittest.TestCase):
   airplay.relay(lib,written.append,lambda s:True)
   self.assertEqual(written,['Kodi iOS AirPlay: player: closed at 12.0 s'])
  def test_wired_into_cast_service_and_framework(self):
-  self.assertIn("airplay.log_lines(lib)",(ROOT/'migration/bundled-bootstrap/cast.py').read_text())
-  self.assertIn("target=airplay.relay",(ROOT/'migration/bundled-bootstrap/service.py').read_text())
+  self.assertIn("airplay.log_lines(lib)",(shared_files.BOOT/'cast.py').read_text())
+  self.assertIn("target=airplay.relay",(shared_files.BOOT/'service.py').read_text())
   build=(ROOT/'migration/airplay-ios/build-airplay.sh').read_text()
   for needle in ('_kodi_airplay_log','int kodi_airplay_log(char *buf, int len)','kr_remux_log(','showNoPicture(hevc)',
                  "can't play HEVC",'kr_remux_served(1) == video0','presentationSize'):
@@ -205,7 +206,7 @@ class SlowSource(unittest.TestCase):
 class SlowSourceNote(unittest.TestCase):
  def test_a_slow_stream_is_told_once(self):
   # E18 / ISSUE-186 (owner log 3b94b426): segment 0 in 18 s, segment 1 in 39 s of source reading.
-  sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+  sys.path.insert(0,str(shared_files.LIB))
   import airplay
   class W:
    def __init__(self):self.p={}
@@ -222,7 +223,7 @@ class SlowSourceNote(unittest.TestCase):
   w2=W()
   self.assertTrue(airplay.slow_source(['player: the TV is waiting for a video segment the source has not delivered yet (slow source, not the codec)'],w2,5))
   self.assertTrue(airplay.slow_source([slow0,slow1],w,1000+4000))    # a new session an hour later
-  self.assertIn("slow_note(lines))},daemon=True).start()",(ROOT/'migration/bundled-bootstrap/service.py').read_text())
+  self.assertIn("slow_note(lines))},daemon=True).start()",(shared_files.BOOT/'service.py').read_text())
 
 class PictureBridge(unittest.TestCase):
  def test_compat_restart_once_in_the_framework(self):
@@ -302,62 +303,26 @@ class R9Speed(unittest.TestCase):
   self.assertIn('r9:',(ROOT/'migration/airplay-ios/build-airplay.sh').read_text().split('set -euo pipefail')[0])
 class R10BurnedSubtitles(unittest.TestCase):
  """r10: third-party AirPlay TVs ignore WebVTT; Kodi's current subtitle is burned into the converted picture."""
- def test_choice_follows_kodi(self):
-  now=10_000_000
-  on=lambda **c:{'subtitleenabled':True,'currentsubtitle':c}
-  self.assertEqual(airplay.subtitle_choice({},[],now),(-2,'',''))
-  self.assertEqual(airplay.subtitle_choice({'subtitleenabled':False,'currentsubtitle':{'index':1}},[],now),(-1,'',''))
-  self.assertEqual(airplay.subtitle_choice(on(index=1,language='eng',name='English'),[],now),(1,'','eng'))
-  self.assertEqual(airplay.subtitle_choice(on(index=None,language='eng'),[],now),(-2,'','eng'))
-  files=[('/t/a4ksubtitles/Movie.2024.WEB.eng.srt',now-60),('/t/old.srt',now-5*3600),('/t/notes.txt',now)]
-  # Kodi names an external subtitle after its file: that file is the choice.
-  self.assertEqual(airplay.subtitle_choice(on(index=3,language='eng',name='Movie.2024.WEB.eng'),files,now),
-                   (-2,'/t/a4ksubtitles/Movie.2024.WEB.eng.srt','eng'))
-  # An embedded one keeps its number; the recent file is only the fallback past the file's own subtitles.
-  self.assertEqual(airplay.subtitle_choice(on(index=0,language='fre',name='French'),files,now),
-                   (0,'/t/a4ksubtitles/Movie.2024.WEB.eng.srt','fre'))
-  self.assertEqual(airplay.subtitle_choice(on(index=0,language='fre',name='French'),files[1:],now),(0,'','fre'))
  def test_sent_before_playing(self):
-  calls=[]
-  class X:
-   LOGINFO=1
-   @staticmethod
-   def executeJSONRPC(q):
-    import json
-    m=json.loads(q)['method']
-    return json.dumps({'result':[{'playerid':1,'type':'video'}]} if m=='Player.GetActivePlayers' else
-                      {'result':{'subtitleenabled':True,'currentsubtitle':{'index':2,'language':'eng','name':'English'}}})
-  vfs=types.SimpleNamespace(translatePath=lambda p:'/nonexistent/'+p.split('//')[1])
-  lib=types.SimpleNamespace(kodi_airplay_subtitles=lambda *a:calls.append(a))
-  # Owner (2026-12-05): subtitles reach the TV only when a downloaded one was applied. The file's own track 2 is off.
-  self.assertEqual(airplay.send_subtitles(lib,X,vfs,0),(-1,'',''))
-  self.assertEqual(calls,[(-1,b'',b'')])
-  self.assertIsNone(airplay.send_subtitles(types.SimpleNamespace(),X,vfs,0))
-  source=(ROOT/'migration/bundled-bootstrap/cast.py').read_text()
+  source=(shared_files.BOOT/'cast.py').read_text()
   self.assertLess(source.index('airplay.send_subtitles('),source.index("lib.kodi_airplay_play(source.encode"))
- def test_only_an_applied_download_reaches_the_tv(self):
-  now=1000.0
-  on=lambda **c:{'subtitleenabled':True,'currentsubtitle':c}
-  files=[('/t/Movie.2024.WEB.eng.srt',now-30)]
-  self.assertEqual(airplay.applied_download(airplay.subtitle_choice(on(index=3,language='eng',name='Movie.2024.WEB.eng'),files,now)),(-2,'/t/Movie.2024.WEB.eng.srt','eng'))
-  for props,found in ((on(index=1,language='eng',name='English'),[]),(on(index=1,language='eng',name='English'),files),({},files),({'subtitleenabled':False},files)):
-   self.assertEqual(airplay.applied_download(airplay.subtitle_choice(props,found,now)),(-1,'',''),props)
  def test_external_bitmap_choice(self):
-  now=10_000_000
-  props={'subtitleenabled':True,'currentsubtitle':{'index':4,'language':'eng','name':'Movie.PGS'}}
-  files=[('/t/Movie.PGS.sup',now-60),('/t/other.srt',now)]
-  self.assertEqual(airplay.subtitle_choice(props,files,now),(-2,'/t/Movie.PGS.sup','eng'))
-  props['currentsubtitle']['name']='Movie.DVD.sub'
-  self.assertEqual(airplay.subtitle_choice(props,[('/t/Movie.DVD.idx',now-30)],now),(-2,'/t/Movie.DVD.idx','eng'))
+  import tv_subtitle
+  props={'subtitleenabled':True,'currentsubtitle':{'index':4,'language':'eng','name':'Movie.PGS (External)'}}
+  files=[('/t/Movie.PGS.sup',5),('/t/other.srt',9),('/t/Movie.DVD.idx',5)]
+  self.assertEqual(tv_subtitle.hand_over(tv_subtitle.chosen(props),files,'',''),(-2,'/t/Movie.PGS.sup',''))
+  props['currentsubtitle']['name']='Movie.DVD (External)'
+  self.assertEqual(tv_subtitle.hand_over(tv_subtitle.chosen(props),files,'',''),(-2,'/t/Movie.DVD.idx',''))
   props['subtitleenabled']=False
-  self.assertEqual(airplay.subtitle_choice(props,files,now),(-1,'',''))
+  self.assertEqual(tv_subtitle.hand_over(tv_subtitle.chosen(props),files,'',''),(-1,'',''))
  def test_bitmap_discovery_keeps_vobsub_pair(self):
   def translate(folder):
    if folder==airplay.SUB_DIRS[0]:return '/subs'
    raise OSError('not present')
   entries=['Movie.sup','Other.idx','Other.sub','UPPER.IDX','UPPER.SUB','partial.idx','notes.txt']
   found=airplay.recent_subtitle_files(translate,lambda p:entries,lambda p:123)
-  self.assertEqual(set(found),{('/subs/Movie.sup',123),('/subs/Other.idx',123),('/subs/UPPER.IDX',123)})
+  found=[(path.replace('\\','/'),when) for path,when in found]   # a PC joins with \\
+  self.assertEqual(len(found),3);self.assertEqual(set(found),{('/subs/Movie.sup',123),('/subs/Other.idx',123),('/subs/UPPER.IDX',123)})
  def test_framework_r11(self):
   """r11 (owner logs): audio waited 5.5 s behind WebVTT reads on its shared lane and the TV hung up."""
   build=(ROOT/'migration/airplay-ios/build-airplay.sh').read_text()

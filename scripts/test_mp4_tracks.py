@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import struct,sys,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import mp4_tracks as mt
 
 def box(kind,payload=b''):return struct.pack('>I4s',8+len(payload),kind)+payload
@@ -68,7 +69,7 @@ class Fragmented(unittest.TestCase):
         found=mt.subtitle_tracks(mp4(trak(3,b'sbtl',b'tx3g','eng'),fragmented=True));mt.with_fragment_counts(found,{1:4,3:1})
         self.assertIsNone(found[0]['samples'])
     def test_the_menu_logs_what_kodi_says_after_a_track_is_switched_on(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/tracks.py').read_text()
+        text=(shared_files.BOOT/'tracks.py').read_text()
         self.assertIn("'properties': ['subtitleenabled', 'currentsubtitle']",text);self.assertIn("log('Kodi says subtitles enabled=%s",text)
     def test_where_each_track_s_fragments_sit_is_read_from_the_index(self):   # ISSUE-424: cues may exist yet be at the wrong times
         head=mp4(trak(1,b'vide',b'hvc1'),trak(3,b'sbtl',b'tx3g','eng'),trak(4,b'sbtl',b'tx3g','eng'),fragmented=True)
@@ -86,11 +87,11 @@ class Fragmented(unittest.TestCase):
         self.assertEqual(mt.fragment_spans(index,{3:90000}),{3:(0.0,1.0)})
         self.assertEqual(mt.fragment_spans(index,{}),{});self.assertEqual(mt.fragment_spans(b'junk',{3:1}),{})
     def test_the_menu_logs_the_spans(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/tracks.py').read_text()
+        text=(shared_files.BOOT/'tracks.py').read_text()
         self.assertIn('mp4_tracks.fragment_spans(index, mp4_tracks.track_timescales(head))',text)
         self.assertIn('mp4_tracks.describe(self.file_tracks, picture)',text)
     def test_the_track_menu_reads_it(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/tracks.py').read_text()
+        text=(shared_files.BOOT/'tracks.py').read_text()
         self.assertIn('mp4_tracks.with_fragment_counts(self.file_tracks, mp4_tracks.fragment_counts(index))',text)
         self.assertIn("any(t.get('samples') is not None and t['samples'] <= 1 for t in self.file_tracks)",text)   # the existing drop of an empty track
 
@@ -121,6 +122,6 @@ class Cues(unittest.TestCase):
         data=box(b'moof',box(b'traf',tfhd+box(b'tfdt',struct.pack('>II',0,1000))+trun))
         self.assertEqual(mt.moof_samples(data,0,{3:1000})[3],[(1.0,2.0,30),(3.0,2.0,30)])
     def test_the_menu_logs_the_cues(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/tracks.py').read_text()
+        text=(shared_files.BOOT/'tracks.py').read_text()
         self.assertIn("log('file subtitle cues: '",text);self.assertIn('mp4_tracks.moof_samples(get(offset, offset + 262143), offset, scales)',text)
 if __name__=='__main__':unittest.main()

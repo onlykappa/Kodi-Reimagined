@@ -4,7 +4,8 @@ After on our video controls. Each switch writes the same skin setting as Fuse's 
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 portrait=load('portrait_c',LIB/'portrait.py');sp=portrait.settings_page;osd=portrait.player_osd
@@ -84,7 +85,8 @@ class MorePages(Pages):
   self.assertIn('Always on',[l.text for l in self.root.iter('label')])
   self.assertEqual({sw['id'] for sw in sp.switches(sp.TABS_PAGE_NO_LIVE)}&{9553},set())   # no Live switch without a playlist
  def test_info_page_switches_match_the_rows_on_our_info_page(self):
-  self.assertEqual([sw['setting'] for sw in sp.switches(sp.INFO)],[portrait.INFO_OPT_IN[r[0]] for r in portrait.INFO_ROWS if r[0] in portrait.INFO_OPT_IN])
+  self.assertEqual([sw['setting'] for sw in sp.switches(sp.INFO)],[s[r[0]] for s in ({**portrait.INFO_OPT_IN,**portrait.INFO_OPT_OUT},) for r in portrait.INFO_ROWS if r[0] in s])
+  self.assertEqual({sw['setting'] for sw in sp.switches(sp.INFO) if sw['inverted']},set(portrait.INFO_OPT_OUT.values()))
   for sw in sp.switches(sp.INFO):self.assertEqual([o.text for o in self.control(sw['id']).findall('onclick')],['Skin.ToggleSetting(%s)'%sw['setting']])
  def test_view_types_choices(self):
   self.assertEqual([o.text for o in self.control(9581).findall('onclick')],['Skin.Reset(Portrait.Grid)'])
@@ -215,6 +217,15 @@ class RowsScript(unittest.TestCase):
   self.assertEqual(re_.count(self.p,'homewidgets',counts.get),4)
   copy.unlink()   # no copies at all (first start, or the rig): TMDb rows are not judged, library rows still are
   self.assertEqual(re_.empty_rows(self.p,re_.load(self.p,'homewidgets'),counts.get),{2})
+ def test_a_row_home_asks_for_without_unreleased_titles_is_not_called_empty(self):
+  import json
+  re_=self.script.re_;path='plugin://plugin.video.themoviedb.helper/?info=discover&tmdb_type=tv&with_networks=213'
+  row={'label':'Netflix Originals','path':path};other={'label':'HBO Originals','path':path.replace('213','49')}
+  re_.save(self.p,'homewidgets',[row,other])
+  asked=portrait.released_only(row)['path'];self.assertNotEqual(asked,path)      # the address Home really uses
+  copy=Path(self.p)/(re_.LISTINGS%re_.copy_key(asked));copy.parent.mkdir(parents=True,exist_ok=True)
+  copy.write_text(json.dumps({'items':[{'path':'x'}]}))
+  self.assertEqual(re_.empty_rows(self.p,re_.load(self.p,'homewidgets')),{1})      # the one without a copy still is
  def test_folder_counter_asks_kodi_for_one_item(self):
   import json
   asked=[]
@@ -261,8 +272,8 @@ class InfoRowsAndGrid(unittest.TestCase):
   v=portrait.info_variables();ET.fromstring('<a>'+v+'</a>')
   for key,_,info,setting,_,_ in portrait.INFO_ROWS:
    self.assertIn('<variable name="Portrait_Info_%s"><value condition="%s'%(key,portrait.info_shown(key,setting)),v);self.assertIn('info=%s&amp;'%info,v)
-  # Owner 2026-12-12: Starring, Crew and More Like This are off until switched on; the other rows are on until switched off.
-  self.assertEqual(set(portrait.INFO_OPT_IN),{'cast','crew','similar','videos'});self.assertTrue(all(portrait.info_shown(k,'x').startswith('Skin.HasSetting(KodiIOS.Info.') for k in portrait.INFO_OPT_IN));self.assertEqual(portrait.info_shown('seasons','x'),'System.AlwaysTrue');self.assertEqual(portrait.info_shown('collection','x'),'System.AlwaysTrue')
+  # Owner 2026-12-28: Starring, Crew and Videos & Trailers are on until switched off; More Like This is off until switched on; Seasons and Collection always show.
+  self.assertEqual((set(portrait.INFO_OPT_IN),set(portrait.INFO_OPT_OUT)),({'similar'},{'cast','crew','videos'}));self.assertTrue(all(portrait.info_shown(k,'x').startswith('!Skin.HasSetting(KodiIOS.Info.No') for k in portrait.INFO_OPT_OUT));self.assertTrue(all(portrait.info_shown(k,'x').startswith('Skin.HasSetting(KodiIOS.Info.') for k in portrait.INFO_OPT_IN));self.assertEqual(portrait.info_shown('seasons','x'),'true');self.assertEqual(portrait.info_shown('collection','x'),'true')
   page=portrait.video_info('<window type="dialog" id="2003"><controls/></window>')
   for n in range(len(portrait.INFO_ROWS)):self.assertIn('id="%d"'%(portrait.INFO_ID+n),page)
   self.assertIn('id="4"',page)   # Kodi's plot textbox stays
@@ -346,5 +357,32 @@ class HideControls(unittest.TestCase):
   self.assertEqual(loads[3],('!Skin.HasSetting(ios_osd_timeout_3)','Skin.SetBool(ios_osd_timeout_3)'))
   self.assertIn('!Player.Paused',osd.ARM_WHEN)                                          # they stay while paused
   self.assertIn('!String.IsEqual(Skin.String(OSD_Timeout),0)',osd.ARM_WHEN)            # 0 still means never
+
+class ShowDetails(unittest.TestCase):
+ """Owner screenshot 2026-12-19: a show opened as an episode drew the movie page (Play, Download, "· 56m", no plot)."""
+ def setUp(self):self.page=portrait.video_info('<window><controls/></window>')
+
+ def test_an_episode_that_names_its_show_gets_the_episodes_button_not_play_and_download(self):
+  self.assertIn('String.IsEqual(ListItem.DBType,episode)',self.page)
+  self.assertIn('info=seasons&amp;tmdb_type=tv&amp;tmdb_id=$VAR[Portrait_Info_ShowId]',self.page.replace('&tmdb_type','&amp;tmdb_type').replace('&tmdb_id','&amp;tmdb_id'))
+  ET.fromstring(self.page)
+
+ def test_the_facts_line_never_starts_with_a_separator(self):
+  variables=portrait.info_meta_variables()
+  root=ET.fromstring('<v>'+variables+'</v>')
+  meta=[v for v in root if v.get('name')=='Portrait_Info_Meta'][0]
+  lines=[(v.get('condition'),v.text.split('[/COLOR]',1)[1]) for v in meta]
+  self.assertTrue(lines[2][1].startswith('$INFO[ListItem.Duration(mins),,m]'))          # no year, no genre: the duration leads, with no dot before it
+  self.assertTrue(lines[0][1].startswith('$INFO[ListItem.Year]'))
+
+ def test_details_on_a_show_or_an_episode_opens_the_show_page_and_movies_keep_the_page(self):
+  # Owner 2026-12-20: "tv show details make no sense but movie details do". Seen in the desktop rig: the page closed and the show's page was asked for.
+  self.assertIn('<onload condition=',self.page);self.assertIn('SetFocus(9010)',self.page)
+  start=self.page.index('id="9010"');button=self.page[start:self.page.index('</control>',start)]
+  self.assertIn('<onfocus>Close</onfocus>',button)
+  self.assertIn('Portrait_Info_ShowId',button)
+
+ def test_a_show_title_comes_from_the_show_when_the_item_is_an_episode(self):
+  self.assertIn('Portrait_Info_Title',portrait.info_meta_variables())
 
 if __name__=='__main__':unittest.main()

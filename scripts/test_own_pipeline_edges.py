@@ -4,10 +4,11 @@ import sys
 import types
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import own_pipeline as p  # noqa: E402
 from test_own_pipeline import Service, row  # noqa: E402
@@ -119,25 +120,25 @@ class Race(unittest.TestCase):
         self.assertEqual(seen, [False, False])
 
     def test_a_chosen_quality_that_is_only_fetchable_falls_to_a_stored_row_of_another_quality_before_peers(self):
-        # PC log 2026-12-12: 720p chosen, every 720p row unstored on the service (zero seeders), a stored 1080p sat unused and the play waited 104 s.
+        # (Sir, 2026-12-30: only a smaller one; the qualities of the log are swapped here.) PC log 2026-12-12: 720p chosen, every 720p row unstored on the service (zero seeders), a stored 1080p sat unused and the play waited 104 s.
         import threading
-        rows = [row(c, '720p', 1, 9 - i) for i, c in enumerate('abc')] + [row('d', '1080p', 2, 5)]
+        rows = [row(c, '1080p', 1, 9 - i) for i, c in enumerate('abc')] + [row('d', '720p', 2, 5)]
         old = (p.RACE_SECONDS, p.RACE_STORED_SECONDS)
         p.RACE_SECONDS = p.RACE_STORED_SECONDS = 0.3
         release, lines = threading.Event(), []
         try:
             def resolve_fn(item, request, token, cancel=None, timeout=0):
                 if item['torrent_hash'] == 'd' * 40:
-                    return 'https://h/1080.mkv'
+                    return 'https://h/720.mkv'
                 release.wait(2)
                 raise TimeoutError('slow')
             pool = [Service('debrid', cached={'d' * 40})]
-            result = p.run({'media_type': 'movie'}, search_of(rows), pool, 't', resolve_fn, choose=lambda ranked: '720p', log=lines.append)
+            result = p.run({'media_type': 'movie'}, search_of(rows), pool, 't', resolve_fn, choose=lambda ranked: '1080p', log=lines.append)
             release.set()
         finally:
             p.RACE_SECONDS, p.RACE_STORED_SECONDS = old
         self.assertEqual(result.kind, p.PLAY)
-        self.assertEqual((result.quality, result.wanted), ('1080p', '720p'))
+        self.assertEqual((result.quality, result.wanted), ('720p', '1080p'))
         self.assertTrue(any('still fetching' in t and 'another quality' in t for t in lines))
 
     def test_a_chosen_quality_the_service_does_not_hold_is_asked_together_and_raced_briefly_when_another_quality_is_stored(self):
@@ -145,7 +146,7 @@ class Race(unittest.TestCase):
         # The first probe covers eight rows; ten 720p rows leave three nobody asked about.
         import threading
         hashes = 'abcdefghij'
-        rows = [row(c, '720p', 1, 20 - i) for i, c in enumerate(hashes)] + [row('z', '1080p', 2, 5)]
+        rows = [row(c, '1080p', 1, 20 - i) for i, c in enumerate(hashes)] + [row('z', '720p', 2, 5)]
         old = (p.RACE_STORED_SECONDS, p.RACE_SECONDS)
         p.RACE_STORED_SECONDS, p.RACE_SECONDS = 0.3, 30
         release, lines, asked, waits = threading.Event(), [], [], []
@@ -153,18 +154,18 @@ class Race(unittest.TestCase):
             def resolve_fn(item, request, token, cancel=None, timeout=0):
                 waits.append(timeout)
                 if item['torrent_hash'] == 'z' * 40:
-                    return 'https://h/1080.mkv'
+                    return 'https://h/720.mkv'
                 release.wait(2)
                 raise TimeoutError('slow')
             def probe(item, request, token):
                 asked.append(item['torrent_hash'][0])
                 return item['torrent_hash'][0] == 'z'
-            result = p.run({'media_type': 'movie'}, search_of(rows), [Service('debrid')], 't', resolve_fn, choose=lambda ranked: '720p', log=lines.append, probe=probe)
+            result = p.run({'media_type': 'movie'}, search_of(rows), [Service('debrid')], 't', resolve_fn, choose=lambda ranked: '1080p', log=lines.append, probe=probe)
             release.set()
         finally:
             p.RACE_STORED_SECONDS, p.RACE_SECONDS = old
         self.assertEqual(result.kind, p.PLAY)
-        self.assertEqual((result.quality, result.wanted), ('1080p', '720p'))
+        self.assertEqual((result.quality, result.wanted), ('720p', '1080p'))
         self.assertEqual(sorted(asked), sorted(hashes + 'z'))            # every 720p row was asked about, none twice
         self.assertNotIn(p.UNCHECKED_SECONDS, waits)                     # none was waited for on its own
         self.assertTrue(any('prepare state=preparing race' in t and 'first=0s' in t for t in lines))    # the race was the short one
@@ -529,50 +530,77 @@ class Main(unittest.TestCase):
 
 class ContinueStore(unittest.TestCase):
     def test_the_entry_is_saved_even_when_the_add_on_folder_does_not_exist_yet(self):
-        # xbmcvfs.File(..., 'w') does not make folders: on a profile that never ran the watch add-on the first entry was lost and the log still said "recorded".
+        # On a profile that never ran the watch add-on the first entry was lost and the log still said "recorded".
         import importlib
-        files, folders = {}, set()
-        vfs = types.ModuleType('xbmcvfs')
-        vfs.translatePath = lambda path: path
-        vfs.exists = lambda path: path in files or path in folders
+        import tempfile
+        with tempfile.TemporaryDirectory() as home:
+            place = lambda path: str(Path(home, path.split('://', 1)[-1]))
+            vfs = types.ModuleType('xbmcvfs')
+            vfs.translatePath = place
+            vfs.exists = lambda path: Path(place(path)).exists()
+            vfs.mkdirs = lambda path: Path(place(path)).mkdir(parents=True, exist_ok=True) or True
+            kodi = types.ModuleType('xbmcaddon')
+            kodi.Addon = lambda ident='': types.SimpleNamespace(getAddonInfo=lambda key: str(ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch'))
+            saved = {k: sys.modules.get(k) for k in ('xbmcvfs', 'xbmcaddon')}
+            sys.modules.update(xbmcvfs=vfs, xbmcaddon=kodi)
+            try:
+                import own_play
+                importlib.reload(own_play)
+                lines = []
+                own_play.remember({'type': 'movie', 'title': 'Heat', 'year': '1995', 'tmdb': '949'}, lines.append)
+            finally:
+                for k, v in saved.items():
+                    if v is None:
+                        sys.modules.pop(k, None)
+                    else:
+                        sys.modules[k] = v
+            self.assertTrue(any('continue: recorded' in t for t in lines), lines)
+            kept = [f.read_text(encoding='utf-8') for f in Path(home).rglob('continue.json')]
+            self.assertEqual(len(kept), 1)
+            self.assertIn('949', kept[0])
 
-        def mkdirs(path):
-            folders.add(path)
-            return True
-        vfs.mkdirs = mkdirs
+    def test_a_link_answered_to_kodi_starts_at_the_saved_place(self):
+        # PC, 2026-12-30: the remembered link was dead, the fresh one was found with "resume=3651s" and played from 0. Of an add-on's answer Kodi (CPluginDirectory::GetPluginResult) takes
+        # over the details; the StartOffset property is not among them, a resume point with a length is.
+        import own_play
+        import unittest.mock as mock
 
-        class File(object):
-            def __init__(self, path, mode='r'):
-                self.path, self.mode = path, mode
+        class Tag(object):
+            point = None
 
-            def read(self):
-                return files.get(self.path, '')
+            def setResumePoint(self, position, total=0):
+                Tag.point = (position, total)
 
-            def write(self, text):
-                folder = self.path.rsplit('/', 1)[0] + '/'
-                if self.mode == 'w' and folder in folders:
-                    files[self.path] = text
+            def __getattr__(self, name):
+                return lambda *a, **k: None
 
-            def close(self):
-                pass
-        vfs.File = File
-        kodi = types.ModuleType('xbmcaddon')
-        kodi.Addon = lambda ident='': types.SimpleNamespace(getAddonInfo=lambda key: str(ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch'))
-        saved = {k: sys.modules.get(k) for k in ('xbmcvfs', 'xbmcaddon')}
-        sys.modules.update(xbmcvfs=vfs, xbmcaddon=kodi)
-        try:
-            import own_play
-            importlib.reload(own_play)
-            lines = []
-            own_play.remember({'type': 'movie', 'title': 'Heat', 'year': '1995', 'tmdb': '949'}, lines.append)
-        finally:
-            for k, v in saved.items():
-                if v is None:
-                    sys.modules.pop(k, None)
-                else:
-                    sys.modules[k] = v
-        self.assertTrue(any('continue: recorded' in t for t in lines), lines)
-        self.assertTrue(files)
+        class Item(object):
+            def __init__(self, *a, **k):
+                self.tag = Tag()
+
+            def getVideoInfoTag(self):
+                return self.tag
+
+            def __getattr__(self, name):
+                return lambda *a, **k: None
+        with mock.patch.dict(sys.modules, {'xbmcgui': types.SimpleNamespace(ListItem=Item)}), mock.patch.object(own_play, 'info_for', lambda *a, **k: {}):
+            for offset, total, want in ((3651, 7200, (3651, 7200)), (3651, 0, (3651, 3652)), (0, 7200, None)):
+                Tag.point = None
+                own_play.play_item('https://x/y', {'type': 'movie', 'title': 'Heat'}, offset, total)
+                self.assertEqual(Tag.point, want)
+
+    def test_the_length_goes_along_with_the_place(self):
+        import own_play
+        import unittest.mock as mock
+        entry = {'position': 3651, 'total': 7200}
+        module = types.SimpleNamespace(record=lambda *a, **k: 'movie:949', load=lambda read: {'items': {'movie:949': entry}})
+        place = {}
+        with mock.patch.object(own_play, '_continue', lambda: (module, None, None)), mock.patch.object(own_play, 'art_for', lambda v: {}):
+            self.assertEqual(own_play.remember({'type': 'movie', 'title': 'Heat', 'tmdb': '949'}, lambda text: None, place=place), 3651)
+        self.assertEqual(place, {'total': 7200})
+        source = (shared_files.LIB / 'own_play.py').read_text(encoding='utf-8')
+        self.assertIn("remember(values, deps.get('log'), place=place)", source)
+        self.assertIn("play_item(url, values, offset, place.get('total') or 0)", source)
 
 
 if __name__ == '__main__':

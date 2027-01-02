@@ -5,9 +5,11 @@ import time
 import unittest
 import urllib.parse
 from pathlib import Path
+from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import more_token
 import simkl_api as sk
 
@@ -102,7 +104,7 @@ class Simkl(unittest.TestCase):
         state, tokens = sk.poll_device('DEV', Fake((200, {'access_token': 'A2', 'refresh_token': 'R2', 'expires_in': 604800})))
         self.assertEqual((state, tokens), ('signed_in', {'access': 'A2', 'refresh': 'R2', 'expires_at': 1000 + 604800}))
         self.assertTrue(sk.save_token(self.p, tokens['access'], 'Sam', tokens['refresh'], tokens['expires_at']))
-        self.assertEqual(more_token.read('simkl', self.p), {'access': 'A2', 'refresh': 'R2', 'expires_at': 605800, 'account': 'Sam'})
+        self.assertEqual(more_token.read('simkl', self.p), {'access': 'A2', 'refresh': 'R2', 'expires_at': 605800, 'account': 'Sam', 'sign': mock.ANY})
         # no expires_in: seven days
         self.assertEqual(sk.poll_device('DEV', Fake((200, {'access_token': 'A'})))[1]['expires_at'], 1000 + 7 * 86400)
 
@@ -119,7 +121,7 @@ class Simkl(unittest.TestCase):
         self.assertEqual((refresh_call[0], refresh_call[1].split('?')[0]), ('POST', 'https://api.simkl.com/oauth2/token'))
         self.assertEqual(refresh_call[3], {'grant_type': 'refresh_token', 'refresh_token': 'R1', 'client_id': CID})
         self.assertEqual(user_call[2]['Authorization'], 'Bearer NEW')
-        self.assertEqual(more_token.read('simkl', self.p), {'access': 'NEW', 'refresh': 'R9', 'expires_at': 1000 + 604800, 'account': 'Sam'})
+        self.assertEqual(more_token.read('simkl', self.p), {'access': 'NEW', 'refresh': 'R9', 'expires_at': 1000 + 604800, 'account': 'Sam', 'sign': mock.ANY})
 
     def test_no_refresh_while_the_token_has_days_left(self):
         sk._now = lambda: 1000.0
@@ -185,7 +187,7 @@ class Simkl(unittest.TestCase):
         sk.account(self.p, fake)
         sk.add_history(self.p, 'movie', {'tmdb': 603}, request=fake)
         sk.playback(self.p, fake)
-        sk.watched(self.p, request=Fake((200, {'movies': []}), (200, {'shows': []})))
+        sk.watched(self.p, request=Fake((200, {'movies': []}), (200, {'shows': []}), (200, {})))
         start = Fake((200, {'device_code': 'D', 'user_code': 'U'}))
         sk.start_device(start)
         sk.poll_device('D', start)
@@ -244,7 +246,7 @@ class Simkl(unittest.TestCase):
         self.assertEqual((fake.calls[-1][0], fake.calls[-1][1].split('?')[0]), ('POST', 'https://api.simkl.com/sync/history'))
         self.assertEqual(fake.calls[-1][3], {'movies': [{'ids': {'tmdb': 603, 'imdb': 'tt0133093'}, 'watched_at': '2026-12-22T10:00:00Z'}]})
         sk.add_history(self.p, 'episode', {'tmdb': '1399', 'imdb': 'tt0944947'}, season=2, episode=5, request=fake)
-        self.assertEqual(fake.calls[-1][3], {'shows': [{'ids': {'tmdb': 1399, 'imdb': 'tt0944947'}, 'seasons': [{'number': 2, 'episodes': [{'number': 5}]}]}]})
+        self.assertEqual(fake.calls[-1][3], {'shows': [{'ids': {'tmdb': 1399, 'imdb': 'tt0944947'}, 'use_tmdb_seasons': True, 'seasons': [{'number': 2, 'episodes': [{'number': 5}]}]}]})
         with self.assertRaises(sk.Problem):
             sk.add_history(self.p, 'episode', {'tmdb': 1}, request=fake)
 
@@ -273,15 +275,62 @@ class Simkl(unittest.TestCase):
                              {'status': 'plantowatch', 'movie': {'ids': {'tmdb': 2}}}]}
         shows = {'shows': [{'status': 'watching', 'last_watched_at': 'L', 'show': {'ids': {'tmdb': 5}},
                             'seasons': [{'number': 1, 'episodes': [{'number': 1, 'watched_at': 'A'}, {'number': 2}]}]}]}
-        fake = Fake((200, movies), (200, shows))
+        fake = Fake((200, movies), (200, shows), (200, {}))
         rows = sk.watched(self.p, since='2026-01-01T00:00:00Z', request=fake)
         first = urllib.parse.urlsplit(fake.calls[0][1])
         self.assertEqual(first.path, '/sync/all-items/movies')      # no trailing slash
         self.assertEqual(urllib.parse.parse_qs(first.query)['date_from'], ['2026-01-01T00:00:00Z'])
         self.assertEqual(urllib.parse.urlsplit(fake.calls[1][1]).path, '/sync/all-items/shows')
         self.assertEqual(rows, [{'kind': 'movie', 'ids': {'tmdb': 1}, 'season': None, 'episode': None, 'watched_at': '2026-01-01T00:00:00Z'},
-                                {'kind': 'episode', 'ids': {'tmdb': 5}, 'season': 1, 'episode': 1, 'watched_at': 'A'},
-                                {'kind': 'episode', 'ids': {'tmdb': 5}, 'season': 1, 'episode': 2, 'watched_at': 'L'}])
+                                {'kind': 'episode', 'ids': {'tmdb': 5}, 'season': 1, 'episode': 1, 'watched_at': 'A'}])      # episode 2 has no time of its own: not proven watched
+        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(fake.calls[1][1]).query)['include_all_episodes'], ['original'])      # 'yes' makes up episodes nobody recorded
+
+    def seen(self, group, *rows):
+        """(tmdb, season, episode) of the episodes in one list; the other lists are empty, which Simkl answers with {}."""
+        order = {'movies': 0, 'shows': 1, 'anime': 2}
+        fake = Fake(*[(200, {group: list(rows)} if order[group] == at else {}) for at in range(3)])
+        out = sk.watched(self.p, request=fake)
+        self.assertEqual([urllib.parse.urlsplit(c[1]).path.rsplit('/', 1)[1] for c in fake.calls], ['movies', 'shows', 'anime'])
+        for call in fake.calls[1:]:
+            query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(call[1]).query))
+            self.assertEqual((query['extended'], query['episode_watched_at'], query['include_all_episodes']), ('full,full_seasons_tmdb', 'yes', 'original'))
+        return [(r['ids'].get('tmdb'), r['season'], r['episode']) for r in out]
+
+    @staticmethod
+    def row(tmdb, season, *episodes, **more):
+        ext = more.pop('ext', None)
+        return dict({'status': 'watching', 'show': {'ids': {'tmdb': tmdb}, 'ext_ids': {'tmdb': ext} if ext else None},
+                     'seasons': [{'number': season, 'episodes': [dict(one, watched_at='A') for one in episodes]}]}, **more)
+
+    def test_an_anime_season_is_told_in_tmdb_numbers(self):
+        """api.simkl.org guides/anime.md: season 2 of Attack on Titan is a title of its own that starts at 1."""
+        on = lambda number, season, episode, site='tmdb': {'number': number, site: {'season': season, 'episode': episode}}
+        self.assertEqual(self.seen('anime', self.row('1429', 1, on(1, 2, 1), on(2, 2, 2), anime_type='tv')), [(1429, 2, 1), (1429, 2, 2)])
+        self.assertEqual(self.seen('anime', self.row('37854', 1, on(199, 10, 4, 'tvdb'))), [(37854, 10, 4)])      # no TMDb numbers: TheTVDB's stand there instead
+        self.assertEqual(self.seen('anime', self.row('1429', 1, {'number': 1})), [])      # neither: it could be any season's first
+        self.assertEqual(self.seen('anime', self.row('1429', 1, on(1, 2, 1), status='plantowatch')), [])
+        self.assertEqual(self.seen('anime', self.row('1333100', 1, on(1, 1, 1), anime_type='movie')), [])      # a film's id is no show's
+
+    def test_a_show_is_told_in_tmdb_numbers_where_simkl_gives_them(self):
+        """Simkl's own example, Medium: 3x2 is not on TMDb, 3x3 is TMDb's 3x2."""
+        medium = self.row('36', 3, {'number': 1, 'tmdb': {'season': 3, 'episode': 1}}, {'number': 2}, {'number': 3, 'tmdb': {'season': 3, 'episode': 2}})
+        self.assertEqual(self.seen('shows', medium), [(36, 3, 1), (36, 3, 2)])
+        self.assertEqual(self.seen('shows', self.row('5', 1, {'number': 4})), [(5, 1, 4)])      # none at all: its own
+
+    def test_an_episode_on_another_tmdb_show_is_told_under_that_show(self):
+        """Simkl's own example, Will & Grace: seasons 9 to 11 are TMDb show 74321, seasons 1 to 3."""
+        ext = [{'ext_id': '74321', 'seasons': [[9, 11]], 'episodes': None, 'ext_seasons': [[1, 3]], 'ext_episodes': None},
+               {'ext_id': '74321', 'seasons': [0], 'episodes': [12], 'ext_seasons': [0], 'ext_episodes': [1]}]
+        self.assertEqual(self.seen('shows', self.row('4454', 11, {'number': 18, 'tmdb': {'season': 3, 'episode': 18}}, ext=ext)), [(74321, 3, 18)])
+        self.assertEqual(self.seen('shows', self.row('4454', 8, {'number': 1, 'tmdb': {'season': 8, 'episode': 1}}, ext=ext)), [(4454, 8, 1)])
+        self.assertEqual(self.seen('shows', self.row('4454', 0, {'number': 12, 'tmdb': {'season': 0, 'episode': 1}}, {'number': 3, 'tmdb': {'season': 0, 'episode': 3}}, ext=ext)),
+                         [(74321, 0, 1), (4454, 0, 3)])
+
+    def test_a_place_in_an_anime(self):
+        place = {'progress': 40, 'type': 'episode', 'anime': {'ids': {'tmdb': '1429'}, 'anime_type': 'tv'}, 'episode': {'season': 1, 'number': 4, 'tvdb_season': 2, 'tvdb_number': 4}}
+        bare = dict(place, episode={'season': 1, 'number': 4})      # which season it is nobody says
+        rows = sk.playback(self.p, Fake((200, [place, bare])))
+        self.assertEqual([(r['ids'], r['season'], r['episode']) for r in rows], [({'tmdb': 1429}, 2, 4)])
 
     def test_sign_out_removes_only_simkl(self):
         more_token.save('realdebrid', {'access': 'rd-token'}, self.p)
@@ -291,6 +340,21 @@ class Simkl(unittest.TestCase):
         self.assertFalse(sk.signed_in(self.p))
         self.assertEqual(more_token.get('realdebrid', self.p), 'rd-token')
         self.assertEqual(more_token.get('premiumize', self.p), 'pm-token')
+
+    def test_a_sign_in_has_a_mark_of_its_own_until_the_accounts_number_is_known(self):
+        with tempfile.TemporaryDirectory() as home:
+            sk.save_token(home, 'one', '', 'r', 0)
+            mark = sk.whose(home)
+            sk.save_token(home, 'one', 'Sam', 'r', 0)      # saved again with the name
+            self.assertEqual((sk.whose(home), sk.is_mine(home, mark), sk.is_mine(home, None)), (mark, True, False))
+            with mock.patch.object(sk, '_call', return_value={'user': {'name': 'Sam'}, 'account': {'id': 7}}) as call:
+                sk.know_account(home)
+                sk.know_account(home)
+            self.assertEqual((call.call_count, sk.whose(home), sk.is_mine(home, mark)), (1, '7', True))
+            sk.save_token(home, 'two', '', 'r', 0)
+            self.assertFalse(sk.is_mine(home, mark) or sk.is_mine(home, '7'))
+            more_token.save('simkl', {'access': 'old'}, home)      # from before 1.5
+            self.assertTrue(sk.whose(home) is None and sk.is_mine(home, None))
 
 
 if __name__ == '__main__':

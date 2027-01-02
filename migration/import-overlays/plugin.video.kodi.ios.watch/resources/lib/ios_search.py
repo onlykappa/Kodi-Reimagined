@@ -115,7 +115,10 @@ def fetch(rpc, query, urlopen=None, key=None):
     """Both TMDb Helper searches at once: [(kind, title, files)] in SECTIONS order."""
     found = {}
     if urlopen is None:
-        from urllib.request import urlopen
+        import urllib.request
+
+        def urlopen(url, timeout):
+            return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'KodiReimagined'}), timeout=timeout)
     key = _key() if key is None else key
 
     def one(kind):

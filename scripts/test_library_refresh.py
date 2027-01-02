@@ -5,20 +5,27 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import parse_qs,urlsplit
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
 WATCH=ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch'
 sys.path.insert(0,str(WATCH/'resources/lib'))
-sys.path.append(str(ROOT/'migration/bundled-bootstrap/resources/lib'))   # device_words: the page's boot_path() is fake here
+sys.path.append(str(shared_files.LIB))   # device_words: the page's boot_path() is fake here
 import ios_library as page
 
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
 entry=load('watch_entry',WATCH/'default.py')
-worker=load('library_watch',ROOT/'migration/bundled-bootstrap/resources/lib/library_watch.py')
-drive_lib=load('drive_library_fixture',ROOT/'migration/bundled-bootstrap/resources/lib/drivelibrary.py')
+worker=load('library_watch',shared_files.LIB/'library_watch.py')
+drive_lib=load('drive_library_fixture',shared_files.LIB/'drivelibrary.py')
 LIBRARY=page.page_url({'type':'movie'})
+
+import as_phone
+
+def setUpModule():      # the page as on a phone, with its / paths: on a Windows PC it takes the PC's own branches
+ patcher=mock.patch.object(page,'os',as_phone.phone_os(paths=True));patcher.start();unittest.addModuleCleanup(patcher.stop)
+ patcher=mock.patch.object(entry,'os',as_phone.phone_os());patcher.start();unittest.addModuleCleanup(patcher.stop)   # the PC presses Back on the empty page instead
 
 class Navigation(unittest.TestCase):
  def modules(self):

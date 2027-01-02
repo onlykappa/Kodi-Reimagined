@@ -7,11 +7,12 @@ import tempfile
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.BOOT))
 sys.path.insert(0, HERE)
 import p2p_engine_rest  # noqa: E402
 import provider_fallback_hooks as hooks  # noqa: E402
@@ -23,6 +24,7 @@ import p2p_ask  # noqa: E402
 p2p_ask.asking = lambda profile=None: False      # these plays are past the P2P question (board p2p-ask-01); test_p2p_ask.py covers it
 
 
+@unittest.skipUnless(os.name == 'nt', 'P2P is on the PC only: a phone answers no at once (test_phone_no_p2p.py)')
 class Merged(unittest.TestCase):
     go, P2P_ON = cards.Cards.go, cards.Cards.P2P_ON      # the card tests' own way through own_play.main
 
@@ -52,7 +54,7 @@ class Merged(unittest.TestCase):
 
             home = types.SimpleNamespace(setProperty=lambda *a: None, clearProperty=lambda *a: None, getProperty=lambda k: '')
             with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {
-                    'xbmcgui': types.SimpleNamespace(Window=lambda i: home),
+                    'p2p_switch': types.SimpleNamespace(windows=lambda: True), 'xbmcgui': types.SimpleNamespace(Window=lambda i: home),
                     'xbmc': types.SimpleNamespace(log=lambda *a: None, LOGINFO=1, getInfoLabel=lambda k: '', sleep=lambda ms: None),
                     'xbmcaddon': types.SimpleNamespace(Addon=lambda ident=None: types.SimpleNamespace(getSetting=lambda k: '', setSetting=lambda k, v: None)),
                     'xbmcvfs': types.SimpleNamespace(translatePath=lambda p: tmp), 'win_dialogs': None, 'peer_window': types.SimpleNamespace(progress=progress), 'peer_card': None,

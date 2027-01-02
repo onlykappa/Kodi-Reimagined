@@ -5,10 +5,11 @@ prepares both variants, so this isolates the navigation change. Input skin/profi
 """
 import argparse,importlib.util,json,shutil,statistics,subprocess,sys,tempfile,time
 from pathlib import Path
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode=True
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import navigation,portrait
 
 def benchmark(source,before_ref,samples):

@@ -1,10 +1,12 @@
 """ISSUE-766: leaving a Drive movie froze the screen 2.3-3.1 s (log 57fb08b4): Kodi's close waited for the Drive block being read. Back now cuts the reads first."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, unittest, xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 sys.path.insert(0, str(BOOT))
 import player_osd as osd  # noqa: E402

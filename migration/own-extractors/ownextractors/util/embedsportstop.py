@@ -7,6 +7,7 @@ import platform
 import ssl
 from requests.adapters import HTTPAdapter
 from urllib3.util.ssl_ import create_urllib3_context
+from .cert_check import CheckedSession, strict
 
 
 def is_xbox():
@@ -17,7 +18,7 @@ class _EmbedTLSAdapter(HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):
         ctx = create_urllib3_context(ssl_version=ssl.PROTOCOL_TLS)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-        ctx.check_hostname = False
+        strict(ctx)
         ctx.set_ciphers(
             "TLS_AES_256_GCM_SHA384:"
             "TLS_CHACHA20_POLY1305_SHA256:"
@@ -153,8 +154,7 @@ def get_embedsportstop_stream(url: str) -> str:
         'x-requested-with': 'XMLHttpRequest',
     }
 
-    session = requests.Session()
-    session.verify = False
+    session = CheckedSession("EmbedSportStop")
     session.mount("https://", _EmbedTLSAdapter())
 
     # GET the embed page first to establish session/cookies and extract dynamic tokens

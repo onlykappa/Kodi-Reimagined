@@ -1,9 +1,10 @@
 """Kodi for Windows ships a Python without unittest: no add-on runtime file may import it unguarded (beta 5 live: provider_worker died with ModuleNotFoundError)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import pathlib,re,unittest
+import shared_files
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-RUNTIME=[ROOT/'migration/bundled-bootstrap',ROOT/'migration/windows']
+RUNTIME=[shared_files.BOOT,ROOT/'migration/windows']
 
 
 class NoUnittestAtRuntime(unittest.TestCase):
@@ -19,7 +20,7 @@ class NoUnittestAtRuntime(unittest.TestCase):
 
     def test_the_worker_still_patches_when_unittest_is_missing(self):
         import importlib,sys,types,builtins
-        sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0,str(shared_files.LIB))
         real=builtins.__import__
         def blocked(name,*a,**k):
             if name.split('.')[0]=='unittest':raise ImportError(name)

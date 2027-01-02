@@ -4,6 +4,7 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast
 import base64
 import codecs
+import itertools
 import json
 import os
 import sys
@@ -12,9 +13,10 @@ import time
 import unittest
 from unittest import mock
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import hosted_sources as h  # noqa: E402
 import own_domains as od  # noqa: E402
@@ -195,6 +197,35 @@ class Reading(unittest.TestCase):
         self.assertEqual(h.pixeldrain_api('https://files.example/a.mkv'), 'https://files.example/a.mkv')
 
 
+class ReleaseNumbers(unittest.TestCase):
+    """A made-up show TMDb counts as season 2 while releases say season 17."""
+
+    def request(self):
+        numbering = {'tmdb_season': 2, 'tmdb_episode': 5, 'season': 17, 'part': None, 'episode': 5, 'by_season': True}
+        return {'media_type': 'episode', 'show_title': 'Made Up Show', 'season': 2, 'episode': 5,
+                'expected': {'titles': ['Made Up Show'], 'season': 2, 'episode': 5, 'numbering': numbering}}
+
+    def page(self, *names):
+        return '<div class="season-item"><h3>Season</h3>%s</div>' % ''.join(episode_row(n, '1.2', str(i)) for i, n in enumerate(names))
+
+    def labels(self, page, want):
+        return [r['label'].split()[0] for r in h.parse_rows(page, True, want['season'], want['episode'], want.get('also'))]
+
+    def test_the_releases_number_is_found_and_goes_before_tmdbs(self):
+        want = h.wanted(self.request())
+        self.assertEqual(want['also'], (17, 5))
+        self.assertEqual(self.labels(self.page('Show.S17E05.1080p', 'Show.S17E06.1080p'), want), ['Show.S17E05.1080p'])
+        self.assertEqual(self.labels(self.page('Old.S02E05.1080p', 'Show.S17E05.1080p'), want), ['Show.S17E05.1080p'])
+
+    def test_tmdbs_number_still_counts_where_the_page_has_no_other(self):
+        want = h.wanted(self.request())
+        self.assertEqual(self.labels(self.page('Show.S02E05.1080p'), want), ['Show.S02E05.1080p'])
+        plain = self.request()
+        del plain['expected']['numbering']
+        self.assertIsNone(h.wanted(plain)['also'])
+        self.assertEqual(self.labels(self.page('Show.S17E05.1080p'), h.wanted(plain)), [])
+
+
 class Checking(unittest.TestCase):
     def check(self, response, expect=0.0):
         return h.check_file('https://files.example/a.mkv', 'https://buttons.example/x', lambda *a, **k: response, expect)
@@ -291,6 +322,36 @@ class OpenEnded(unittest.TestCase):
         self.assertIsNone(h._walk({'gate': GATE % 'x', 'gb': 6.0}, BASE + '/title/', fetch, lambda: False, 1e12, lambda: 0.0, lines.append))
         self.assertTrue(any('no playable file' in line for line in lines))
 
+    def rows_with(self, answer, count=4):
+        """The rows of a title whose gates lead to one file site, which gives `answer` -> (file sites asked, log)"""
+        asked, lines = [], []
+
+        def fetch(url, headers=None, byte_range=None, timeout=None):
+            for n in range(count):
+                if url == GATE % n:
+                    return reply(200, gate_page(HUB % n))
+                if url == HUB % n:
+                    asked.append(n)
+                    return dict(answer)
+            return reply(404)
+        rows = [{'gate': GATE % n, 'gb': 2.0, 'quality': '1080p', 'label': 'row %d' % n} for n in range(count)]
+        self.assertIsNone(h._open_rows(rows, BASE + '/title/', fetch, lambda: False, 1e12, lambda: 0.0, lines.append))
+        return asked, lines
+
+    def test_a_silent_file_site_is_left_after_two_rows(self):
+        """Tester, 2026-12-31: four rows of 12 s each on one site that did not answer, 30 s for "Nothing found", and the log said "no button page"."""
+        asked, lines = self.rows_with({'status': 0, 'headers': {}, 'body': '', 'final': '', 'error': 'TimeoutError'})
+        self.assertEqual(asked, [0, 1])
+        self.assertIn('row: no answer from the file site (TimeoutError)', lines)
+        self.assertTrue(any(word in lines[0].lower() for word in h._BAD_WORDS))      # so this "nothing" is not remembered for ten minutes
+        self.assertFalse([key for key in h._host_rest if h.family(HUB % 0) in key])      # the next Play asks it again
+
+    def test_a_page_without_a_file_says_nothing_about_the_other_rows(self):
+        self.assertEqual(self.rows_with(reply(200, 'file removed'))[0], [0, 1, 2, 3])
+        self.assertEqual(self.rows_with({'status': 0, 'headers': {}, 'body': '', 'final': '', 'error': 'Busy'})[0], [0, 1, 2, 3])
+        asked, lines = self.rows_with(reply(404))
+        self.assertEqual((asked, lines[0]), ([0, 1, 2, 3], 'row: file site status 404'))
+
 
 class Scanning(unittest.TestCase):
     def setUp(self):
@@ -310,6 +371,29 @@ class Scanning(unittest.TestCase):
         self.assertTrue(any(ranged for _, ranged in world.calls), 'the file itself was asked for with a Range request')
         self.assertNotIn(GATE % 'heavy', [u for u, _ in world.calls], 'the first playable row ends the scan')
         self.assertTrue(all('http' not in line for line in lines), 'no address in any log line: %r' % lines)
+
+    def test_the_log_says_how_long_each_request_took_and_never_an_address(self):
+        _, lines = self.run_scan(full_world())
+        times = [line for line in lines if 'times: ' in line]
+        self.assertEqual(len(times), 1, lines)
+        self.assertRegex(times[0], r'first file after \d+\.\d s \| .*4khdhub \(\d+\): search \d\.\d, page \d\.\d, page')
+        self.assertRegex(times[0], r'file \d\.\d')
+        self.assertNotIn('example', times[0])
+
+    def test_the_log_says_once_what_the_whole_search_cost(self):
+        """Sir, 2026-12-31: respect every limit. The checks of the outside servers' files and what comes after the first file were in no line."""
+        lines, over, world = [], [], full_world()
+        h._side_by_side([('one', lambda own: {'url': 'https://a.example/1'}, 0), ('two', lambda own: time.sleep(.2), 0)], lambda: False, time.monotonic() + 5, time.monotonic, lines.append, {},
+                        ended=lambda: over.append(time.monotonic()))
+        end = time.monotonic() + 5
+        while not over and time.monotonic() < end:
+            time.sleep(.01)
+        time.sleep(.1)
+        self.assertEqual(len(over), 1)
+        times = h.Times(time.monotonic)
+        times.watch('4khdhub', world)(BASE + '/')
+        times.watch('addon files', lambda *a: {'status': 206})('https://a.example/1', {}, 'bytes=0-', 5, 1)
+        self.assertEqual(times.total(), 'asked in all: 4khdhub 1, addon files 1')
 
     def test_a_dead_row_falls_through_to_the_next(self):
         world = full_world()
@@ -389,8 +473,9 @@ class Scanning(unittest.TestCase):
         world = full_world()
         self.assertIsNone(h.scan(request(), fetch=world, cancel=lambda: True))
         self.assertEqual(world.calls, [])
-        ticks = iter([0.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0])
+        ticks = itertools.count(0.0, 100.0)
         self.assertIsNone(h.scan(request(), fetch=world, clock=lambda: next(ticks), seconds=5))
+        self.assertEqual(world.calls, [], 'the time was up before the first request')
 
     def test_a_crashing_fetch_is_a_quiet_none(self):
         def broken(url, headers=None, byte_range=None, timeout=None):
@@ -656,6 +741,41 @@ class SiteMoves(unittest.TestCase):
         found = h.scan(request(), fetch=world, now=lambda: 1000.0)
         self.assertIsNotNone(found)
         self.assertEqual(h.site_base(world), 'https://new.site.example')
+
+    def test_the_address_is_looked_up_once_a_day_and_not_with_every_play(self):
+        """Laptop log, 2026-12-31: 8 requests for each film, 7 of them for the address; every Play is a new Python."""
+        import proven_addresses
+        od.SITES['4khdhub']['known'] = ['new.site.example']
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(proven_addresses, 'folder', return_value=folder):
+            world = self.moved('new.site.example')
+            self.assertEqual(h.site_base(world), 'https://new.site.example')
+            self.assertEqual(len(world.calls), 1, 'the known address alone; the guesses only when it has moved')
+            place = os.path.join(folder, h.ADDRESS_FILE)
+            for _ in range(3):
+                h._domains.clear()
+                self.assertEqual(h.site_base(world), 'https://new.site.example')
+            self.assertEqual(len(world.calls), 1)
+            h._domains.clear()      # it moved again: the kept one fails, and a new one is looked for and kept
+            od.SITES['4khdhub']['known'] = ['next.site.example']
+            world = self.moved('next.site.example')
+            self.assertIsNotNone(h.scan(request(), fetch=world, now=lambda: 1000.0))
+            with open(place, encoding='utf-8') as handle:
+                self.assertEqual(json.load(handle)['good']['4khdhub'][0], 'next.site.example')
+            for spoiled in ('no json', '[]', '{"good": {"4khdhub": ["evil.example/path", 1]}}', '{"good": {"4khdhub": ["later.example", 99999999999]}}'):
+                with open(place, 'w', encoding='utf-8') as handle:
+                    handle.write(spoiled)
+                h._domains.clear()
+                self.assertEqual(h.site_base(world), 'https://next.site.example', spoiled)
+
+    def test_a_search_that_is_stopped_does_not_call_the_address_bad(self):
+        od.SITES['4khdhub']['known'] = ['new.site.example']
+
+        def stopped(url, **options):
+            raise h.Stop()
+        h.site_base(stopped)
+        self.assertEqual(h._domains['d'].state['bad'], {})
+        world = self.moved('new.site.example')
+        self.assertEqual((h.site_base(world), len(world.calls)), ('https://new.site.example', 1))
 
     def test_a_parked_page_at_the_new_address_is_rejected_and_the_known_site_is_used(self):
         od.SITES['4khdhub']['known'] = ['parked.site.example']

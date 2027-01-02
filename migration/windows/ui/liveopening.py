@@ -7,10 +7,12 @@ Properties (set by live_opening_ring): lo.logo (a file), lo.initials, lo.name, l
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 
 WINDOW = 'IOSWinLiveOpening.xml'
@@ -27,12 +29,15 @@ def prop(name):
     return '$INFO[Window.Property(%s)]' % name
 
 
-def _pill(ident, x, y, w, text, fill, ink, onleft, onright, visible, hot):
-    return ('<control type="button" id="%d"><visible>%s</visible><left>%d</left><top>%d</top><width>%d</width><height>80</height><label>[B]%s[/B]</label><font>wd_action</font>'
+def _pill(ident, x, y, w, text, fill, ink, onleft, onright, visible):
+    """A button as on the approved board and on the sports card: its own colours always, with a soft ring while it has the focus."""
+    focus = '<visible>Control.HasFocus(%d) + %s</visible>' % (ident, visible)
+    ring = p.image(x - 8, y - 8, w + 16, 96, p.MEDIA + 'pill_96.png', '80FFFFFF', focus, border=48) + p.image(x - 3, y - 3, w + 6, 86, p.MEDIA + 'pill_96.png', BLACK, focus, border=43)
+    return ring + ('<control type="button" id="%d"><visible>%s</visible><left>%d</left><top>%d</top><width>%d</width><height>80</height><label>[B]%s[/B]</label><font>wd_action</font>'
             '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny>'
             '<texturefocus border="40" colordiffuse="%s">%spill_96.png</texturefocus><texturenofocus border="40" colordiffuse="%s">%spill_96.png</texturenofocus>'
             '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown></control>'
-            % (ident, visible, x, y, w, text, p.WHITE, ink, hot, p.MEDIA, fill, p.MEDIA, onleft, onright, ident, ident))
+            % (ident, visible, x, y, w, text, ink, ink, fill, p.MEDIA, fill, p.MEDIA, onleft, onright, ident, ident))
 
 
 def xml():
@@ -66,8 +71,8 @@ def xml():
     body += p.label(460, 794, 1000, 40, prop('lo.sub'), 'wd_body', GREY, 'center', '<aligny>center</aligny><visible>%s</visible>' % FAILED)
     body += p.surface(CX - 36, 650, 72, 72, 'pill_72.png', '29FF453A', 36, '<visible>%s</visible>' % FAILED)
     body += p.label(CX - 36, 650, 72, 72, '[B]![/B]', 'wd_page', RED, 'center', '<aligny>center</aligny><visible>%s</visible>' % FAILED)
-    body += _pill(RETRY, CX - 290, 920, 270, 'Try again', 'FFFFFFFF', 'FF000000', RETRY, BACK, FAILED, p.WHITE)
-    body += _pill(BACK, CX + 20, 920, 270, 'Back', '2EFFFFFF', 'FF000000', RETRY, BACK, FAILED, p.WHITE)
+    body += _pill(RETRY, CX - 290, 920, 270, 'Try again', p.WHITE, BLACK, RETRY, BACK, FAILED)
+    body += _pill(BACK, CX + 20, 920, 270, 'Back', 'FF2C2C2E', p.WHITE, RETRY, BACK, FAILED)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi-iOS desktop: Windows live channel opening card (black) -->\n'
             '<window><defaultcontrol always="true">%d</defaultcontrol>'
             '<animation effect="fade" start="0" end="100" time="120">WindowOpen</animation><animation effect="fade" start="100" end="0" time="120">WindowClose</animation>'

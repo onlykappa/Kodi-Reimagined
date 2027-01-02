@@ -44,7 +44,7 @@ class SmoothPages(unittest.TestCase):
 
     def test_the_lock_names_the_new_build_and_this_patch(self):
         lock = json.loads(LOCK.read_text())
-        self.assertEqual(lock['build_tag'], 'kodi-ios-portrait-r39')   # r39's patch (the show page's episode lists answer touches only over their rows, ISSUE-768); executable_release is r39 (built)
+        self.assertEqual(lock['build_tag'], 'kodi-ios-portrait-r47')   # r47: the read hold (read_hold.py, test_read_hold.py); r45: a dialog that left is drawn away; r44 differs for iPads only (ipad_turn.py); r43: the patch with the season page at its top (ISSUE-400) and, for iPads, ipad_turn.py
         self.assertEqual(lock['patch_sha256'], hashlib.sha256(PATCH.read_bytes()).hexdigest())
 
 

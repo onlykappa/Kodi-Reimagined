@@ -67,6 +67,69 @@ class Direct(unittest.TestCase):
         self.assertEqual(art['fanart'], 'https://image.tmdb.org/t/p/original/f.jpg')
         self.assertEqual(art['icon'], 'http://other/x/w780/y.jpg')
 
+    def test_a_films_cast_and_crew_come_in_one_answer(self):
+        """Measured 2026-12-30, new person: TMDb Helper took 10.9 s for the first cast row and 7.1 s for the same one again."""
+        asked = []
+
+        def people(url):
+            asked.append(url)
+            return {'cast': [{'id': 7, 'name': 'Second', 'character': 'B', 'order': 1, 'profile_path': None}, {'id': 9, 'name': 'First', 'character': 'A', 'order': 0, 'profile_path': '/f.jpg'},
+                             {'id': 9, 'name': 'First', 'character': 'A2', 'order': 4, 'profile_path': '/f.jpg'}, {'id': 3, 'name': 'No order', 'character': None}],
+                    'crew': [{'id': 8, 'name': 'Boss', 'job': 'Director', 'department': 'Directing'}, {'id': 4, 'name': 'Pen', 'job': 'Writer', 'department': 'Writing'},
+                             {'id': 8, 'name': 'Boss', 'job': 'Producer', 'department': 'Production'}]}
+        data = showcache.build_direct('info=cast&tmdb_type=movie&tmdb_id=5', 'k', people)
+        self.assertEqual(asked, ['https://api.themoviedb.org/3/movie/5/credits?api_key=k&language=en-US'])
+        self.assertEqual([(i['label'], i['label2']) for i in data['items']], [('First', 'A / A2'), ('Second', 'B'), ('No order', '')])
+        first = data['items'][0]
+        self.assertEqual(first['url'], 'plugin://plugin.video.themoviedb.helper/?info=details&tmdb_type=person&tmdb_id=9')
+        self.assertEqual({k: first['infoproperties'][k] for k in ('tmdb_id', 'tmdb_type', 'role', 'character')}, {'tmdb_id': 9, 'tmdb_type': 'person', 'role': 'A / A2', 'character': 'A / A2'})
+        self.assertEqual(first['art'], {'thumb': 'https://image.tmdb.org/t/p/w500/f.jpg', 'icon': 'https://image.tmdb.org/t/p/w342/f.jpg'})
+        self.assertEqual(data['items'][1]['art'], {})
+        self.assertEqual(data['content'], 'actors')
+        (params, crew), = data['extra']
+        self.assertEqual(params, 'info=crew&tmdb_type=movie&tmdb_id=5')
+        self.assertEqual([(i['label'], i['label2']) for i in crew['items']], [('Pen', 'Writer'), ('Boss', 'Director / Producer')])      # by number, as TMDb Helper lists them
+        self.assertEqual(crew['items'][1]['infoproperties']['department'], 'Directing')
+
+    def test_a_shows_people_are_those_of_all_its_seasons(self):
+        url = []
+
+        def people(address):
+            url.append(address)
+            return {'created_by': [{'id': 2, 'name': 'Maker', 'profile_path': '/m.jpg'}], 'aggregate_credits': {
+                'cast': [{'id': 6, 'name': 'Same place', 'order': 3, 'roles': []}, {'id': 4, 'name': 'Lower number', 'order': 3, 'roles': []},
+                         {'id': 1, 'name': 'Lead', 'order': 0, 'total_episode_count': 62, 'roles': [{'character': 'X'}, {'character': 'Y'}]}],
+                'crew': [{'id': 2, 'name': 'Maker', 'department': 'Writing', 'jobs': [{'job': 'Writer'}, {'job': 'Story'}]}]}}
+        data = showcache.build_direct('info=crew&tmdb_type=tv&tmdb_id=5', 'k', people)
+        self.assertEqual(url, ['https://api.themoviedb.org/3/tv/5?api_key=k&language=en-US&append_to_response=aggregate_credits'])
+        self.assertEqual([i['label2'] for i in data['items']], ['Creator / Writer / Story'])
+        self.assertEqual([i['label'] for i in data['extra'][0][1]['items']], ['Lead', 'Lower number', 'Same place'])
+        cast = data['extra'][0][1]['items'][0]
+        self.assertEqual((cast['label2'], cast['infoproperties']['episodes']), ('X / Y', 62))
+        self.assertNotIn('tvshow.tmdb_id', showcache.show_ids(data, data['items'][0]['infoproperties']))      # a person is not the show
+
+    def test_only_plain_people_lists_are_answered(self):
+        self.assertTrue(showcache.cacheable('info=cast&tmdb_type=movie&tmdb_id=5'))
+        for other in ('info=cast&tmdb_type=movie&query=Heat&year=1995', 'info=cast&tmdb_type=tv&tmdb_id=5&season=1', 'info=cast&tmdb_type=person&tmdb_id=5', 'info=cast&tmdb_type=movie&tmdb_id=5&page=2',
+                      'info=seasons&tmdb_type=movie&tmdb_id=5'):
+            self.assertFalse(showcache.cacheable(other), other)
+
+    def test_people_are_asked_again_from_tmdb_when_old_and_never_rebuilt_behind_the_page(self):
+        import json, tempfile, time as clock
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+        for age, language, asks in ((60, 'en', 0), (showcache.REFRESH * 5, 'en', 0), (showcache.KEEP + 5, 'en', 1), (60, 'fr', 1)):
+            with tempfile.TemporaryDirectory() as folder:
+                path, window, calls = str(Path(folder) / 'x.json'), {}, []
+                Path(path).write_text(json.dumps({'t': clock.time() - age, 'sig': 'signed in then|en', 'kind': 'cast', 'items': [{'label': 'old'}]}), encoding='utf-8')
+                win = NS(getProperty=lambda k: window.get(k, ''), setProperty=window.__setitem__, clearProperty=lambda k: window.pop(k, None))
+                fresh = {'t': clock.time(), 'sig': '|' + language, 'kind': 'cast', 'items': [{'label': 'new'}]}
+                with patch.object(showcache, '_window', lambda: win), patch.object(showcache, '_path', lambda p: path), patch.object(showcache, '_sig', lambda: '|' + language), \
+                        patch.object(showcache, 'direct', lambda p: calls.append(p) or dict(fresh)), patch.object(showcache, 'replay', lambda h, d: None), \
+                        patch.dict(sys.modules, xbmc=NS(log=lambda *a: None, LOGINFO=1)):
+                    self.assertTrue(showcache.serve(['', '3', '?info=cast&tmdb_type=movie&tmdb_id=5']))
+                self.assertEqual((len(calls), window), (asks, {}), (age, language))
+
     def test_no_key_or_bad_id_gives_none(self):
         self.assertIsNone(showcache.build_direct('info=seasons&tmdb_type=tv&tmdb_id=5', '', get))
         self.assertIsNone(showcache.build_direct('info=seasons&tmdb_type=tv&tmdb_id=x', 'k', get))

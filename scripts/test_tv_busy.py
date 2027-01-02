@@ -7,10 +7,11 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 for folder in ('migration/windows/ui', 'migration/bundled-bootstrap/resources/lib', 'migration/windows/service.kodi.windows.bootstrap', 'scripts'):
-    sys.path.insert(0, str(ROOT / folder))
+    sys.path.insert(0, str(shared_files.path(folder)))
 import exit_page
 import playontv_ui as pt
 import tv_busy
@@ -133,10 +134,10 @@ class PlayPressedHere(unittest.TestCase):
         self.assertEqual(pt.busy_words('Night at the Museum: Secret of the Tomb', 'Bedroom')[0], 'Playing on Bedroom')
 
     def test_every_way_in_asks_first(self):
-        for name, before in (('migration/bundled-bootstrap/resources/lib/own_play.py', 'return _main(argv, deps)\n    finally'), ('migration/bundled-bootstrap/live.py', 'self.started = play('),
+        for name, before in (('migration/bundled-bootstrap/resources/lib/own_play.py', 'result = _main(argv, deps)\n'), ('migration/bundled-bootstrap/live.py', 'self.started = play('),
                              ('migration/bundled-bootstrap/sports_game.py', 'sports_opening.open_early('), ('migration/bundled-bootstrap/sports_live.py', 'provider.play(source, log'),
                              ('migration/import-overlays/plugin.video.kodi.ios.watch/default.py', 'ios_watch_dialog.fast_stream(handle')):
-            text = (ROOT / name).read_text(encoding='utf-8')
+            text = (shared_files.path(name)).read_text(encoding='utf-8')
             self.assertLess(text.index('tv_busy.blocks('), text.index(before), name)
 
 

@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,sys,tempfile,unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 spec=importlib.util.spec_from_file_location('win_service',ROOT/'migration/windows/service.kodi.windows.bootstrap/service.py')
 service=importlib.util.module_from_spec(spec)
 with mock.patch.dict(sys.modules,{'xbmc':mock.MagicMock(),'xbmcgui':mock.MagicMock(),'xbmcvfs':mock.MagicMock(),'xbmcaddon':mock.MagicMock()}):
@@ -50,19 +51,20 @@ class OwnDownloadsDefault(unittest.TestCase):
     def test_the_pc_settings_page_drops_testing_and_the_drive_promise(self):
         text=(ROOT/'scripts/windows_apply_ui.py').read_text(encoding='utf-8')
         for words in ('Downloads (testing)','Tap a quality, it goes to Drive'):self.assertIn(words,text)
-        shared=(ROOT/'migration/bundled-bootstrap/resources/lib/settings_page.py').read_text(encoding='utf-8')
+        shared=(shared_files.LIB/'settings_page.py').read_text(encoding='utf-8')
         self.assertIn('Downloads (testing)',shared)       # the phone keeps its words
 
     def test_the_streaming_page_the_pc_draws_says_downloads_not_testing(self):
         sys.path.insert(0,str(ROOT/'migration/windows/service.kodi.windows.bootstrap'))
         with mock.patch.dict(sys.modules,{'xbmc':mock.MagicMock(),'xbmcgui':mock.MagicMock(),'xbmcvfs':mock.MagicMock(),'xbmcaddon':mock.MagicMock()}):
-            import switch_pages
-            lib=str(ROOT/'migration/bundled-bootstrap/resources/lib')
+            import p2p_switch
+            with mock.patch.object(p2p_switch,'windows',lambda:True):import settings_page,switch_pages      # the page the PC draws, also when this test runs on Linux
+            lib=str(shared_files.LIB)
             captions=[c for c,_ in switch_pages.groups('streaming',lib)]
-            notes=' '.join(switch_pages.notes('streaming',lib).values())
+            lines=list(switch_pages.notes('streaming',lib).values());notes=' '.join(lines)      # read in here: after the `with` the page would be loaded anew, on Linux as the phone's
         self.assertIn('Downloads',captions);self.assertNotIn('Downloads (testing)',captions)
         self.assertIn('Where downloads go',notes);self.assertNotIn('as before. On: the app searches and shows',notes)
-        self.assertTrue(all(len(n)<=130 for n in switch_pages.notes('streaming',lib).values()))      # a help line the page draws in two lines (the third was clipped)
+        self.assertTrue(all(len(n)<=130 for n in lines))      # a help line the page draws in two lines (the third was clipped)
 
 
 if __name__=='__main__':unittest.main()

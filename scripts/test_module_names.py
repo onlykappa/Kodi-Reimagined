@@ -4,10 +4,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1] / 'migration'
 WINDOWS = ROOT / 'windows/service.kodi.windows.bootstrap'
-SHARED = (ROOT / 'bundled-bootstrap', ROOT / 'bundled-bootstrap/resources/lib')
+SHARED = (shared_files.BOOT, shared_files.LIB)
 
 
 class ModuleNames(unittest.TestCase):

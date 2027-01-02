@@ -2,9 +2,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,types,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import continue_guard as g
 WATCH=ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'
 sys.path.insert(0,str(WATCH))
@@ -64,9 +65,23 @@ class Rules(unittest.TestCase):
     def test_a_fallback_stops_closes_and_plays_once(self):
         home=Home();home.setProperty(g.MARK,g.note(PARAMS,lambda:1000.0));did=[];logs=[]
         v=g.step(home,lambda:False,lambda:True,lambda:did.append('stop'),lambda:did.append('close'),lambda u:did.append(('play',u)),logs.append,lambda:1012.0)
-        self.assertEqual(v,'fallback');self.assertEqual(did[:2],['stop','close']);self.assertEqual(did[2],('play',g.retry_url(PARAMS)));self.assertEqual(home.getProperty(g.MARK),'')
+        self.assertEqual(v,'fallback');self.assertEqual(did[:2],['stop','close']);self.assertEqual(did[2],('play',g.retry_url(PARAMS)+',resume'));self.assertEqual(home.getProperty(g.MARK),'')
         self.assertIn('12 s, failure box up',logs[0]);self.assertNotIn('http',logs[0])
         self.assertEqual(g.step(home,lambda:False,lambda:True,lambda:1,lambda:1,lambda u:self.fail('twice'),logs.append,lambda:1013.0),'none')   # the note is gone: nothing runs again
+    def test_a_film_started_meanwhile_is_never_stopped(self):
+        """Review H18: film A does not open; while its rescue reads and writes files, the person starts film B, by any way."""
+        for name,value in ((g.MARK,g.note(dict(PARAMS,tmdb_id='2'),lambda:1011.0)),('KodiIOS.OpenWanted','1011.0'),('KodiIOS.Open',json.dumps({'t':1011.0,'via':'live'})),('playing','1')):
+            for when in ('before','forget','stop','close'):
+                home=Home();mark=g.note(PARAMS,lambda:1000.0,'','k');home.setProperty(g.MARK,mark);home.setProperty('KodiIOS.OpenWanted','999.0');did=[]
+                def newer(step):
+                    if step==when:home.setProperty(name,value)
+                def do(step):did.append(step);newer(step)
+                newer('before')
+                verdict=g.step(home,lambda:bool(home.getProperty('playing')),lambda:True,lambda:do('stop'),lambda:do('close'),lambda url:did.append(url),lambda text:None,lambda:1012.0,forget=lambda key:newer('forget'))
+                with self.subTest(name=name,when=when):
+                    if when=='before' and name==g.MARK:self.assertIn('tmdb_id=2',did[-1]);continue      # its own note, its own rescue
+                    self.assertEqual(did,{'before':[],'forget':[],'stop':['stop','close'],'close':['stop','close']}[when]);self.assertIn(verdict,('newer','ok'))
+                    self.assertEqual(home.getProperty(g.MARK),value if name==g.MARK else '')
     def test_a_picture_clears_the_note(self):
         home=Home();home.setProperty(g.MARK,g.note(PARAMS,lambda:1000.0))
         self.assertEqual(g.step(home,lambda:True,lambda:False,lambda:self.fail('stop'),lambda:1,lambda u:self.fail('play'),lambda t:1,lambda:1003.0),'ok');self.assertEqual(home.getProperty(g.MARK),'')
@@ -89,16 +104,24 @@ class Wiring(unittest.TestCase):
         self.assertFalse(m.fast_stream(7,dict(PARAMS,ios_fast='0'),read,alive=lambda u:True,play=never,now=lambda:1500.0))
         played=[];self.assertTrue(m.fast_stream(7,PARAMS,read,alive=lambda u:True,play=lambda *a:played.append(a),now=lambda:1500.0));self.assertEqual(len(played),1)
     def test_the_service_runs_the_guard_and_the_plugin_leaves_the_note(self):
-        svc=(ROOT/'migration/bundled-bootstrap/service.py').read_text();self.assertIn('continue_guard.watch(home,',svc);self.assertIn("Window.IsActive(yesnodialog) | Window.IsActive(okdialog)",svc)
+        svc=(shared_files.BOOT/'service.py').read_text();self.assertIn('continue_guard.watch(home,',svc);self.assertIn("Window.IsActive(yesnodialog) | Window.IsActive(okdialog)",svc)
         self.assertIn('continue_guard.note(params,now,remembered,item_key)',(WATCH/'ios_watch_dialog.py').read_text())
     def test_the_source_search_waits_three_seconds_for_a_page_that_is_opening(self):
-        svc=(ROOT/'migration/bundled-bootstrap/service.py').read_text();self.assertIn('if opened<3:return False',svc)
+        svc=(shared_files.BOOT/'service.py').read_text();self.assertIn('if opened<3:return False',svc)
 class ForgetsTheSavedVersion(unittest.TestCase):
     """Owner 2026-11-25 (build 698 log f12dfcdd): the guard's second try replayed the same saved version through Umbrella at once, no list, the same slow server; and the loading circle sat over the list."""
     def run_fallback(self,key='episode:73223:2:8',forget=None):
         home=Home();home.p[g.MARK]=g.note(PARAMS,lambda:1000.0,'https://x/y.mkv',key);played=[];logs=[];calls=[]
         g.step(home,lambda:False,lambda:False,lambda:calls.append('stop'),lambda:calls.append('close'),lambda url:(calls.append('play'),played.append(url)),logs.append,
                now=lambda:1000+g.LIMIT,opened=lambda:False,forget=forget);return home,played,logs,calls
+    def test_the_second_try_answers_kodis_own_question(self):
+        """Laptop tester 2026-12-30: after a dead link Kodi asked "Resume from / Play from beginning" a second time, and nothing went on until it was answered."""
+        import from_start,time
+        for chosen,word in ((False,',resume'),(True,',noresume')):
+            home=Home();home.p[g.MARK]=g.note(PARAMS,lambda:1000.0,'u','k');played=[]
+            if chosen:home.p[from_start.NOTE]='k@%d'%time.time()
+            g.step(home,lambda:False,lambda:False,lambda:None,lambda:None,played.append,lambda x:None,now=lambda:1000+g.LIMIT)
+            self.assertEqual(played,[g.retry_url(PARAMS)+word])
     def test_the_note_carries_the_title_key(self):
         self.assertEqual(json.loads(g.note(PARAMS,lambda:1.0,'u','k1'))['key'],'k1');self.assertEqual(json.loads(g.note(PARAMS,lambda:1.0))['key'],'')
     def test_a_dead_link_makes_the_guard_forget_the_saved_version_before_the_second_try(self):
@@ -110,8 +133,8 @@ class ForgetsTheSavedVersion(unittest.TestCase):
         def broken(key):raise OSError('disk')
         home,played,logs,calls=self.run_fallback(forget=broken);self.assertEqual(len(played),1);self.assertTrue(any('could not forget' in l for l in logs))
     def test_the_overlay_passes_the_key_and_the_service_wires_forget_and_the_picker_closes_the_circle(self):
-        overlay=(WATCH/'ios_watch_dialog.py').read_text();service=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
-        picker=(ROOT/'migration/bundled-bootstrap/resources/lib/umbrella_picker.py').read_text()
+        overlay=(WATCH/'ios_watch_dialog.py').read_text();service=(shared_files.BOOT/'service.py').read_text()
+        picker=(shared_files.LIB/'umbrella_picker.py').read_text()
         self.assertIn('continue_guard.note(params,now,remembered,item_key)',overlay);self.assertIn('forget=forget',service);self.assertIn('ios_continue.forget_choice(read,write,item_key)',service)
         self.assertLess(picker.index(' share(meta)\n close_circle()'),picker.index('choice=deck.run('))   # closed before the list opens
         self.assertIn("clearProperty('KodiIOS.ContinueOpening')",picker)
@@ -185,7 +208,7 @@ class ProgressAwareGuard(unittest.TestCase):
         self.assertFalse(m.keep_resume(read,write,'k',500,2400));self.assertEqual(m.resume_of(read,'k')[0],1098.0)      # a later, higher point stays
         self.assertFalse(m.keep_resume(read,write,'missing',500,2400));self.assertIsNone(m.resume_of(read,'missing'))
     def test_the_service_wires_the_log_reader_and_the_resume_helpers(self):
-        svc=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+        svc=(shared_files.BOOT/'service.py').read_text()
         for text in ('demuxing=lambda since:continue_guard.demuxer_started(log_tail(),since)','resume=resume,restore=restore','ios_continue.keep_resume'):self.assertIn(text,svc)
 
 if __name__=='__main__':unittest.main()

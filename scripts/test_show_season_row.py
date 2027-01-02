@@ -5,7 +5,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import re,sys,unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];LIB=shared_files.LIB
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(LIB))
 import portrait as p
@@ -26,7 +27,7 @@ class SeasonRow(unittest.TestCase):
 
  def test_there_is_no_pinned_season_row_any_more(self):
   # ISSUE-493 pinned a row of pills under Back; the owner removed it (2026-11-28) for the season link beside the Episodes heading
-  src=(ROOT/'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+  src=(shared_files.LIB/'portrait.py').read_text()
   self.assertNotIn('pinned_visible',src);self.assertNotIn('def season_pin',src);self.assertNotIn('pinned_chip',src)
 
 if __name__=='__main__':unittest.main()

@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import json,sys,unittest,urllib.parse
 from pathlib import Path
 from unittest.mock import MagicMock,patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import direct_stream as ds, backup_playback as bp, source_contract as c, source_health as sh, alldebrid as ad, debrid_account as da
 
 HASH='a'*40
@@ -115,19 +116,16 @@ class Hook(unittest.TestCase):
   with patch.object(p2p_switch,'windows',return_value=True):      # the PC: whatever the switch allows, and nothing else
    for answer in (True,False):
     with patch.object(p2p_switch,'allowed',return_value=answer):self.assertIs(hooks.direct_wanted(),answer)
-  phone=patch.object(p2p_switch,'windows',return_value=False)      # the rest is the phone's rule
-  phone.start();self.addCleanup(phone.stop)
-  with patch.object(debrid_token,'has',return_value=True),patch.object(debrid_account,'is_unavailable',return_value=False):
-   self.assertFalse(hooks.direct_wanted(),'a working key keeps the old refusal')
-   with patch.dict(sys.modules,{'xbmc':MagicMock()}):
-    with self.assertRaises(ValueError):hooks.dispatch(sel,cancel=lambda:False)
-  with patch.object(debrid_token,'has',return_value=False):
-   self.assertTrue(hooks.direct_wanted(),'no debrid key at all: peers are the way')
-  with patch.object(debrid_token,'has',return_value=True),patch.object(debrid_account,'is_unavailable',return_value=True):
-   self.assertTrue(hooks.direct_wanted())
+  with patch.object(p2p_switch,'windows',return_value=False):      # a phone: never peers, with or without a key (Version 1.5)
+   for has in (True,False):
+    with patch.object(debrid_token,'has',return_value=has),patch.object(debrid_account,'is_unavailable',return_value=True):
+     self.assertFalse(hooks.direct_wanted())
+     with patch.dict(sys.modules,{'xbmc':MagicMock(),'xbmcaddon':MagicMock()}):
+      with self.assertRaises(ValueError):hooks.dispatch(sel,cancel=lambda:False)
+  pc=patch.object(p2p_switch,'windows',return_value=True);pc.start();self.addCleanup(pc.stop)      # the rest is the PC's route
   calls=[]
   fake_direct=types.SimpleNamespace(stream=lambda *a,**k:calls.append(k.get('health')) or 'playing')
-  mods={'xbmc':MagicMock(),'xbmcgui':MagicMock(),'elementum_download':types.SimpleNamespace(_torrent_gate=lambda stream=False:None,Canceled=Canceled),'p2p_rules':types.SimpleNamespace(stream_best=lambda *a,**k:calls.append(k.get('health')) or (CAND,'playing'),STATUS='s'),'backup_playback':MagicMock()}
+  mods={'xbmc':MagicMock(),'xbmcgui':MagicMock(),'xbmcaddon':MagicMock(),'elementum_download':types.SimpleNamespace(_torrent_gate=lambda stream=False:None,Canceled=Canceled),'p2p_rules':types.SimpleNamespace(stream_best=lambda *a,**k:calls.append(k.get('health')) or (CAND,'playing'),STATUS='s'),'backup_playback':MagicMock()}
   with patch.object(hooks,'direct_wanted',return_value=True),patch.dict(sys.modules,mods):
    self.assertTrue(hooks.dispatch(sel,cancel=lambda:False))
   self.assertEqual(len(calls),1)

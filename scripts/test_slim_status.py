@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 import library_page  # noqa: E402
 import portrait  # noqa: E402

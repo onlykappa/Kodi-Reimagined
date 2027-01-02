@@ -63,6 +63,8 @@ int kr_remux_served(int video);
 // r8: the same, counting only receivers other than the phone's own player (User-Agent not AppleCoreMedia on an
 // iPhone/iPad): what the TV took. 0 video segments while the TV played: it never got a picture.
 int kr_remux_served_external(int video);
+// Bytes written to the TV since the app started (never the phone's own player).
+long long kr_remux_tv_bytes(void);
 // r52: video segment requests in progress (the TV asked, the segment is not made yet: a slow source, not a codec).
 int kr_remux_video_waiting(void);
 // r6: the running session's video CODECS value ("avc1.640028", "hvc1.2.4.L120.90"), "" when none.
@@ -81,6 +83,7 @@ int kr_remux_compat_clients(void);
 int kr_remux_prefetched(void);
 // r8: 0 turns making segments ahead off (host tests measure with and without it), 1 on (the default).
 void kr_remux_set_prefetch(int on);
+void kr_remux_set_sdr_for_hdr(int on);   // setting airplay_sdr_copy_for_hdr: an HDR10 film is offered to every receiver as H.264 SDR (default on)
 // ISSUE-326: 1 when a subtitle cue file for segment seg is answered empty at once (behind the resume position).
 int kr_remux_subtitle_answer_now(int seg);
 // r10: the subtitles burned into the converted picture (compat), taken by the next kr_remux_start: ordinal >= 0 is
@@ -94,6 +97,8 @@ int kr_remux_burn_track(void);
 // Build611: the start of the video segment the receiver most recently jumped to (a seek), if that was within max_age_seconds; -1 otherwise.
 // Stall recovery resumes there rather than at the player's stale clock.
 double kr_remux_recent_seek_target(double max_age_seconds);
+// `seconds`, or the start of the next video piece when under 1 s of this one is left.
+double kr_remux_resume_point(double seconds);
 // Names the position the next (re)loaded stream starts at: playlists carry it as EXT-X-START and a TV's converted resume window is prepared for it.
 void kr_remux_set_resume(double seconds);
 #ifdef KR_REMUX_TEST

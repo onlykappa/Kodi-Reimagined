@@ -14,8 +14,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_sources as o            # noqa: E402
 import sports_espn                 # noqa: E402
 import sports_source_check as sc   # noqa: E402

@@ -5,9 +5,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 sys.path.insert(0, str(BOOT))
@@ -60,10 +61,14 @@ class Room(unittest.TestCase):
         return lm.room_props(store)
 
     def test_the_card_says_used_of_total_with_the_free_space(self):
+        from unittest import mock
+        phone = mock.patch.object(lm.wide_page, 'wide', lambda: False)      # the PC page has no room for the account name
+        phone.start()
+        self.addCleanup(phone.stop)
         p = self.card(3 * GB, 15 * GB, 185 * 1024 ** 2)
         self.assertEqual(p['store.line'], '185 MB of 15 GB')
         self.assertIn('Kodi 185 MB', p['store.legend'])
-        self.assertTrue(p['store.free'].startswith('12') and 'free' in p['store.free'] and 'Alex' in p['store.free'])
+        self.assertEqual(p['store.free'], '12 GB free · Alex')
         self.assertEqual((p['store.quota'], p['store.low']), ('1', ''))
         self.assertTrue(0 < p['store.pct'] <= p['store.pct2'] <= 100)
 

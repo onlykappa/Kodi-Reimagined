@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import copy,datetime,importlib.util,json,sys,tempfile,types,unittest
 from pathlib import Path
 from unittest.mock import Mock,patch
-ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'migration/bundled-bootstrap/resources/lib'),str(ROOT/'scripts')]
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(shared_files.LIB),str(ROOT/'scripts')]
 import episode_watch as watch,episode_watch_runtime as runtime,debrid_drive,elementum_cloud,elementum_download
 from test_elementum_cloud import url,magnet
 
@@ -185,16 +186,44 @@ class Runtime(unittest.TestCase):
  def test_season_sheet_offers_two_choices_and_following_moved_to_the_bell(self):
   """Owner 2026-11-14 (mockup board G): Full season and Choose episodes only. Following new episodes is the bell on the
   show page (anticipated.py), so the season menu never enrolls a show."""
+  # The app's own sheet first; the phone keeps Kodi's list for when the sheet cannot be shown (Windows says so instead).
+  import choice_sheet
   fixture,home,props=self.setup_runtime();fixture.dialog.select.return_value=-1
-  spec=importlib.util.spec_from_file_location('follow_download_entry',ROOT/'migration/bundled-bootstrap/download.py')
+  spec=importlib.util.spec_from_file_location('follow_download_entry',shared_files.BOOT/'download.py')
   entry=importlib.util.module_from_spec(spec);spec.loader.exec_module(entry)
   with patch.dict(sys.modules,{'elementum_engine':types.SimpleNamespace(running=lambda:False,ensure_here=lambda:False)}),\
        patch.object(sys,'argv',['download.py','kind=season','title=Show','season=1','path=plugin://plugin.video.themoviedb.helper/?tmdb_id=123&tmdb_type=tv&season=1']),\
        patch.object(elementum_download,'follow') as follow:
-   entry.run()
+   with patch.object(choice_sheet,'choose',return_value=-1) as choose:entry.run()
+   sheet=choose.call_args[0][0];fixture.dialog.select.assert_not_called()
+   phone=types.SimpleNamespace(**{k:getattr(entry.os,k) for k in dir(entry.os) if not k.startswith('__')});phone.name='posix'
+   with patch.object(choice_sheet,'choose',side_effect=RuntimeError),patch.object(entry,'os',phone):entry.run()
+  self.assertEqual((sheet['heading'],[row['label'] for row in sheet['rows']]),('Show',['Full season','Choose episodes\u2026']))
   labels=[item.getLabel() if hasattr(item,'getLabel') else str(item) for item in fixture.dialog.select.call_args[0][1]]
-  self.assertEqual(len(labels),2);self.assertTrue(labels[0].endswith('Full season[/B]') or 'Full season' in labels[0])
+  self.assertEqual([label.split('\x1f')[0] for label in labels],['[B]Full season[/B]','[B]Choose episodes\u2026[/B]'])
   self.assertEqual(watch.load(fixture.tmp.name)['shows'],{});follow.assert_not_called()
+ def test_every_ticked_episode_and_the_whole_season_go_to_the_season_download(self):
+  """PC, 2026-12-31: five episodes were ticked and "Download 5" pressed; only the first was queued, with no word about the others."""
+  import choice_sheet,own_download,peer_download,season_sources,win_download_flow
+  files=[{'episode':n,'title':'%d. Part %d'%(n,n),'label':'x','filetype':'file','firstaired':'2020-01-0%d'%n} for n in range(1,7)]
+  def press(pick,ticked,signed_out=True,handled=True):
+   fixture,home,props=self.setup_runtime();seen=[]
+   fixture.mods['xbmc'].executeJSONRPC=lambda text:json.dumps({'result':{'files':files}})
+   spec=importlib.util.spec_from_file_location('ticked_download_entry',shared_files.BOOT/'download.py')
+   entry=importlib.util.module_from_spec(spec);spec.loader.exec_module(entry)
+   with patch.object(sys,'argv',['download.py','kind=season','title=Show','season=1','path=plugin://plugin.video.themoviedb.helper/?tmdb_id=123&tmdb_type=tv&season=1']),\
+        patch.object(choice_sheet,'choose',return_value=pick),patch.object(win_download_flow,'pick_episodes_loading',return_value=(ticked,[False]*6)),\
+        patch.object(win_download_flow,'poster_for',return_value=''),patch.object(entry,'owned_copy',return_value=None),\
+        patch.object(own_download,'enabled',return_value=False),patch.object(peer_download,'wanted',return_value=signed_out),\
+        patch.object(peer_download,'start_one',side_effect=lambda values:seen.append(('one',values['episode'])) or True),\
+        patch.object(own_download,'start_season',side_effect=lambda values,numbers,owned:seen.append(('season',values['title'],list(numbers))) or handled),\
+        patch.object(season_sources,'build',side_effect=lambda *a,**k:seen.append(('old',list(a[8]),a[10]))):
+    entry.run()
+   return seen
+  self.assertEqual(press(1,[0,1,2,3,5]),[('season','Show',[1,2,3,4,6])])
+  self.assertEqual(press(1,[2]),[('one','3')])                      # one episode: as before
+  self.assertEqual(press(0,None),[('season','Show',[1,2,3,4,5,6])])
+  self.assertEqual(press(1,[0,2],handled=False),[('season','Show',[1,3]),('old',[1,3],{1:'Part 1',3:'Part 3'})])      # never fewer than were ticked
  def setup_runtime(self):
   from test_elementum_cloud import Route
   fixture=Route();fixture.setUp();self.addCleanup(fixture.doCleanups)
@@ -203,7 +232,7 @@ class Runtime(unittest.TestCase):
   fixture.mods['xbmcgui'].Window=lambda ident:home;fixture.mods['xbmcgui'].ListItem=lambda label='',label2='':label+'\x1f'+label2
   return fixture,home,props
  def test_startup_wiring_never_runs_an_episode_check_on_the_main_thread(self):
-  source=(ROOT/'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+  source=(shared_files.BOOT/'service.py').read_text(encoding='utf-8')
   self.assertIn('target=defer(30,episode_watch_runtime.run)',source);self.assertIn('setup_done.is_set',source)
  def test_queue_requires_request_result_not_just_a_source_pick(self):
   from test_elementum_cloud import Route
@@ -224,6 +253,7 @@ class Runtime(unittest.TestCase):
   elementum_cloud.route(url(uri=magnet(),season='1',episode='2'))
   self.assertIn('123',watch.load(fixture.tmp.name)['shows'], repr(fixture.dialog.mock_calls));self.assertEqual(fixture.jobs()[0]['show_tmdb'],'123')
  def test_runtime_catalog_picker_and_queue_work_together_without_dialogs(self):
+  # The engine's way (Windows). A phone has no engine: the next test.
   import drivelibrary,library_scan,source_match
   spec=importlib.util.spec_from_file_location('episode_picker',ROOT/'migration/deck-picker/deck_picker.py')
   picker=importlib.util.module_from_spec(spec);spec.loader.exec_module(picker)
@@ -232,14 +262,15 @@ class Runtime(unittest.TestCase):
   details={'id':123,'name':'Show','first_air_date':'2026-10-01','seasons':[{'season_number':1,'air_date':'2026-10-01'}]}
   def api(request,timeout):
    import io
-   return io.BytesIO(json.dumps({'episodes':[ep(2,today)]} if '/season/' in request else details).encode())
+   return io.BytesIO(json.dumps({'episodes':[ep(2,today)]} if '/season/' in request.full_url else details).encode())
   def follow(request,**kwargs):
    self.assertIn('/show/123/season/1/episode/2/download',request)
    result=picker.run('Show S01E02',['4K (15 / 1) [2.00 GB] WEB H.265 - Source\nShow.S01E02.2160p.HDR\nicon.png'],
                     expect=source_match.expected('episode',['Show'],tmdb='123',season=1,episode=2))
    self.assertEqual(result,0)
    kwargs['route'](url(uri=magnet(),season='1',episode='2'))
-  with patch.object(runtime.urllib.request,'urlopen',side_effect=api),patch.object(source_match,'tmdb_key',return_value='synthetic'),\
+  import p2p_switch
+  with patch.object(p2p_switch,'windows',return_value=True),patch.object(runtime.urllib.request,'urlopen',side_effect=api),patch.object(source_match,'tmdb_key',return_value='synthetic'),\
        patch.object(drivelibrary,'client',return_value=(object(),'drive')),patch.object(library_scan,'remote_files',return_value=[]),\
        patch.dict(sys.modules,{'elementum_engine':types.SimpleNamespace(running=lambda:True,ensure_here=lambda:True),'ios_downloaded':types.SimpleNamespace(completed_copy=lambda *a,**k:None)}),\
        patch.object(elementum_download,'follow',side_effect=follow),patch.object(picker,'_home',return_value=home):
@@ -247,6 +278,66 @@ class Runtime(unittest.TestCase):
    self.assertEqual(count,1);self.assertEqual(len(fixture.jobs()),1)
    self.assertEqual(runtime.pass_once(fixture.tmp.name,home,lambda:True,lambda *a,**k:None),0)
   self.assertFalse(home.getProperty(watch.AUTO));fixture.dialog.select.assert_not_called();fixture.dialog.ok.assert_not_called()
+ def test_a_phone_queues_the_new_episode_with_its_own_search_and_no_dialog(self):
+  import debrid_pick,drivelibrary,library_scan,own_download,own_play,own_pipeline,p2p_switch,source_match
+  fixture,home,props=self.setup_runtime();now=time.time();today=datetime.datetime.fromtimestamp(now,datetime.timezone.utc).date().isoformat()
+  watch.register(fixture.tmp.name,'123','Show',1,1,{'quality':'4k','codec':'HEVC'},now-86400)
+  details={'id':123,'name':'Show','first_air_date':'2026-10-01','seasons':[{'season_number':1,'air_date':'2026-10-01'}]}
+  def api(request,timeout):
+   import io
+   return io.BytesIO(json.dumps({'episodes':[ep(2,today)]} if '/season/' in request.full_url else details).encode())
+  asked=[];rows=[{'name':'Show.S01E02.2160p.WEB','torrent_hash':'a'*40,'quality':'4K'}]
+  def survey(request,search,pool,**kwargs):
+   asked.append((request.get('tmdb'),str(request.get('season')),str(request.get('episode'))));return rows,''
+  engine=types.SimpleNamespace(running=lambda:self.fail('a phone has no engine'),ensure_here=lambda:self.fail('a phone has no engine'))
+  with patch.object(p2p_switch,'windows',return_value=False),patch.object(runtime.urllib.request,'urlopen',side_effect=api),patch.object(source_match,'tmdb_key',return_value='synthetic'),\
+       patch.object(drivelibrary,'client',return_value=(object(),'drive')),patch.object(library_scan,'remote_files',return_value=[]),\
+       patch.dict(sys.modules,{'elementum_engine':engine,'ios_downloaded':types.SimpleNamespace(completed_copy=lambda *a,**k:None)}),\
+       patch.object(elementum_download,'follow',side_effect=lambda *a,**k:self.fail('the engine was asked')),\
+       patch.object(own_download,'_services',return_value=[types.SimpleNamespace(name='alldebrid')]),patch.object(own_download,'_destination',return_value='drive'),\
+       patch.object(own_download,'survey',side_effect=survey),patch.object(own_download,'_notice',return_value=lambda *a:None),\
+       patch.object(own_play,'tv_details',lambda *a,**k:{}),patch.object(own_play,'season_offset',lambda *a,**k:0):
+   self.assertEqual(runtime.pass_once(fixture.tmp.name,home,lambda:True,lambda *a,**k:None),1)
+   self.assertEqual(asked,[('123','1','2')]);jobs=fixture.jobs();self.assertEqual(len(jobs),1);self.assertEqual(jobs[0]['show_tmdb'],'123')
+   self.assertEqual(runtime.pass_once(fixture.tmp.name,home,lambda:True,lambda *a,**k:None),0);self.assertEqual(len(fixture.jobs()),1)      # once, not again at the next look
+  fixture.dialog.select.assert_not_called();fixture.dialog.ok.assert_not_called()
+ def test_only_a_download_to_the_phone_itself_waits_for_wifi(self):
+  import cache_tune,own_download
+  for kind,where,waits in ((True,'pc',True),(False,'pc',False),(True,'drive',False),(True,'premiumize',False)):
+   with patch.object(cache_tune,'on_mobile',return_value=kind),patch.object(own_download,'_destination',return_value=where):
+    self.assertEqual(runtime.waits_for_wifi('p'),waits,(kind,where))
+  with patch.object(cache_tune,'on_mobile',side_effect=OSError):self.assertFalse(runtime.waits_for_wifi('p'))
+ def test_mobile_data_is_known_behind_a_vpn_and_on_an_ipv6_only_network(self):
+  import cache_tune
+  wifi,cell,v6,vpn=('en0','192.168.1.5'),('pdp_ip0','10.1.2.3'),('v4-rmnet_data1','192.0.0.4'),('utun4','10.8.0.2')
+  near=[('en0','fe80::1'),('en0','169.254.9.9'),('awdl0','fe80::2'),('lo0','127.0.0.1')]
+  for address,table,mobile in (('10.1.2.3',[cell],True),('192.0.0.4',[v6],True),('192.168.1.5',[wifi,cell],False),
+    ('10.8.0.2',[vpn,cell]+near,True),('10.8.0.2',[('tun0','10.8.0.2'),v6,('wlan0','fe80::3')],True),('10.8.0.2',[vpn,cell,wifi],False),
+    ('10.8.0.2',[('tun0','10.8.0.2'),v6,('wlan1','192.168.43.1')],True),('10.8.0.2',[('tun0','10.8.0.2'),v6,('wlan0','192.168.1.5'),('wlan1','192.168.43.1')],False),
+    ('10.8.0.2',[('tun0','10.8.0.2'),('sipa_eth0','10.4.0.9')],True),('10.4.0.9',[('seth_lte0','10.4.0.9')],True),('10.8.0.2',[vpn],False),('10.0.0.1',[('eth0','10.0.0.1')],False),('',[],False)):
+   self.assertEqual(cache_tune.on_mobile(address,table),mobile,(address,table))
+  self.assertEqual((cache_tune.kind_of('v4-rmnet0'),cache_tune.kind_of('v4-wlan0')),('cellular','wifi'))
+ def test_on_mobile_data_the_alert_comes_and_the_download_follows_on_wifi(self):
+  import debrid_pick,drivelibrary,library_scan,own_download,p2p_switch,source_match
+  fixture,home,props=self.setup_runtime();now=time.time();today=datetime.datetime.fromtimestamp(now,datetime.timezone.utc).date().isoformat()
+  watch.register(fixture.tmp.name,'123','Show',1,1,{'quality':'4k','codec':'HEVC'},now-86400)
+  def alert_on(state):state['shows']['123']['alert']=True
+  watch.update(fixture.tmp.name,alert_on)
+  details={'id':123,'name':'Show','first_air_date':'2026-10-01','seasons':[{'season_number':1,'air_date':'2026-10-01'}]}
+  def api(request,timeout):
+   import io
+   return io.BytesIO(json.dumps({'episodes':[ep(2,today)]} if '/season/' in request.full_url else details).encode())
+  asked=[];told=[]
+  with patch.object(p2p_switch,'windows',return_value=False),patch.object(runtime.urllib.request,'urlopen',side_effect=api),patch.object(source_match,'tmdb_key',return_value='synthetic'),\
+       patch.object(drivelibrary,'client',return_value=(object(),'drive')),patch.object(library_scan,'remote_files',return_value=[]),\
+       patch.dict(sys.modules,{'ios_downloaded':types.SimpleNamespace(completed_copy=lambda *a,**k:None)}),patch.object(debrid_pick,'signed_in',return_value=True),\
+       patch.object(runtime,'alert',lambda *a,**k:told.append(1)),patch.object(own_download,'quiet_one',side_effect=lambda *a,**k:asked.append(1) or True):
+   with patch.object(runtime,'waits_for_wifi',return_value=True):self.assertEqual(runtime.pass_once(fixture.tmp.name,home,lambda:True,lambda *a,**k:None),0)
+   self.assertEqual((len(asked),len(told)),(0,1));self.assertEqual(watch.sweep.last['unresolved'],1)
+   def rested(state):state['shows']['123']['last_check']=0
+   watch.update(fixture.tmp.name,rested)
+   with patch.object(runtime,'waits_for_wifi',return_value=False):self.assertEqual(runtime.pass_once(fixture.tmp.name,home,lambda:True,lambda *a,**k:None),1)
+   self.assertEqual((len(asked),len(told)),(1,1))
  def test_quiet_account_failure_does_not_interrupt_the_user(self):
   fixture,home,props=self.setup_runtime();fixture.addon.getSetting.return_value=''
   elementum_cloud.route(url(uri=magnet(),season='1',episode='2'),quiet=True,request_id='missing')

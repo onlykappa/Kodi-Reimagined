@@ -2,11 +2,17 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,threading,time,unittest,urllib.request
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import drive_proxy as dp
 import driveupload as du
 
 DATA=bytes(range(256))*4096   # 1 MiB
+
+import as_phone
+
+def setUpModule():      # these are the phone's reads: on a Windows PC the proxy takes the PC's own branches
+    as_phone.for_module(unittest,dp)
 
 class FakeResp(io.BytesIO):
     def __init__(self,status,body,headers):super().__init__(body);self.status=status;self.h=headers
@@ -257,13 +263,10 @@ class StartingMark(unittest.TestCase):
         self.assertTrue(airplay.starting(h,1030.0));self.assertFalse(airplay.starting(h,1000.0+airplay.STARTING_FOR+1))
         airplay.clear_starting(h);self.assertFalse(airplay.starting(h,1001.0))
     def test_play_on_tv_marks_the_start_and_clears_it_on_every_way_out(self):
-        src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/cast.py').read_text()
+        src=(shared_files.BOOT/'cast.py').read_text()
         self.assertEqual(src.count('airplay.mark_starting(home,time.time())'),1)
-        self.assertEqual(src.count('airplay.clear_starting(home)'),4)     # link too slow and the person stops, failure while starting, TV playing, every other outcome
+        self.assertEqual(src.count('airplay.clear_starting(home)'),5)     # link too slow and the person stops (before and after the start), failure while starting, TV playing, every other outcome
         self.assertLess(src.index('airplay.mark_starting(home,time.time())'),src.index("airplay.clear_starting(home)"))
-
-if __name__=='__main__':unittest.main()
-
 
 class ContainerKind(unittest.TestCase):
     """PC #139: 69 hops to open one film; the proxy now logs what each hop read and what the file is (Windows only)."""
@@ -275,3 +278,6 @@ class ContainerKind(unittest.TestCase):
         self.assertEqual(drive_proxy.container_kind(b'\x47\x40\x00\x10'), 'ts')
         self.assertEqual(drive_proxy.container_kind(b'hello world!'), 'other')
         self.assertEqual(drive_proxy.container_kind(b''), 'other')
+
+
+if __name__=='__main__':unittest.main()

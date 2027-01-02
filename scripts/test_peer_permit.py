@@ -5,9 +5,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import socket, sys, types, unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.LIB)]
 import peer_permit, torrent_prompt, swarm_scan, dht_peers, provider_fallback_hooks as hooks
 
 HASH = 'a' * 40
@@ -31,6 +32,14 @@ class Fresh(unittest.TestCase):
         self.os = patch.object(torrent_prompt.os, 'name', 'posix')      # the phone's code path; the Windows look is the same reader
         self.os.start()
         self.addCleanup(self.os.stop)
+        import p2p_switch      # P2P is Windows only now (Version 1.5): what follows is the gate where P2P exists
+        pc = patch.object(p2p_switch, 'windows', lambda: True)
+        pc.start()
+        self.addCleanup(pc.stop)
+        import torrent_gate      # the PC's own wider gate has its own tests; here it is peer_permit alone
+        gate = patch.object(torrent_gate, 'needed', lambda profile=None: False)
+        gate.start()
+        self.addCleanup(gate.stop)
 
 
 class Order(Fresh):

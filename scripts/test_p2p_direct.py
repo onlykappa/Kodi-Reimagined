@@ -14,9 +14,10 @@ import unittest
 import urllib.parse
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/windows'), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(shared_files.LIB), str(ROOT / 'migration/windows'), str(Path(__file__).resolve().parent)]
 import backup_playback as bp  # noqa: E402
 import p2p_direct as pd  # noqa: E402
 import p2p_guard  # noqa: E402
@@ -370,6 +371,67 @@ class Playing(Base):
         film = self.film(engine, drip_every=0.4)
         self.later(4, lambda: engine.have.update(range(40)))
         self.assertEqual(Kodi(film.url).read(0, 6 * PIECE), engine.data(0, 6 * PIECE))
+
+    def reader(self, film):
+        """Kodi reading the film from its front on a thread of its own -> what it has got so far."""
+        got = bytearray()
+
+        def read():
+            try:
+                answer = Kodi(film.url, 20).open(0)
+                while True:
+                    data = answer.read1(65536)
+                    if not data:
+                        return
+                    got.extend(data)
+            except (OSError, http.client.HTTPException, ValueError):
+                pass
+        threading.Thread(target=read, daemon=True).start()
+        return got
+
+    def until(self, there, seconds=10):
+        end = time.monotonic() + seconds
+        while not there():
+            self.assertLess(time.monotonic(), end, 'it never came')
+            time.sleep(0.02)
+
+    def test_while_a_piece_is_missing_and_nothing_is_left_to_play_whole_pictures_go_out(self):
+        """Laptop, 2026-12-31: a piece needed 24 s. Kodi's reader gives up when ONE picture takes it 20 s, and 8 bytes every 2 s never make one: the film ended by itself."""
+        engine = self.engine(mkv(SIZE), begin=range(20))
+        film = self.film(engine, drip_every=0.2, seconds=100)      # 3 s of it: about 314 kB
+        got = self.reader(film)
+        self.until(lambda: film.missing() > 1)
+        kept = 20 * PIECE - len(got)
+        self.assertGreater(kept, 250000)
+        before = len(got)
+        time.sleep(0.7)
+        self.assertLess(len(got) - before, 100)      # Kodi still has film to play: only its line is kept awake
+        film.hungry, before, began = True, len(got), time.monotonic()
+        self.until(lambda: len(got) - before > 3000)
+        time.sleep(1)
+        a_portion = kept * 0.2 / pd.PATIENCE
+        self.assertLess(len(got) - before, (time.monotonic() - began + 0.4) / 0.2 * a_portion * 1.2)      # and not all at once: it has to last
+        engine.have.update(range(40))
+        self.until(lambda: len(got) == SIZE)
+        self.assertEqual(bytes(got), engine.data(0, SIZE))
+        self.assertEqual(film.missing(), 0.0)
+
+    def test_what_is_kept_back_lasts_longer_than_the_card_waits_and_gives_a_second_of_film_in_twenty(self):
+        import stream_recovery
+        self.assertGreater(pd.PATIENCE, stream_recovery.PEER_SECONDS)
+        self.assertGreaterEqual(pd.SPARE_SECONDS * 20 / pd.PATIENCE, 0.75)
+        for size, seconds in ((600 << 20, 600), (60 << 30, 7200)):
+            engine = self.engine(mkv(SIZE), begin=range(1))
+            film = pd.Film(engine.base, dict(engine.detail(), size=size), seconds=seconds)
+            self.addCleanup(film.close)
+            self.assertEqual(film.spare, min(pd.SPARE_MOST, int(size * 3 / seconds)))
+
+    def test_a_start_and_a_skip_are_not_held_up_by_what_is_kept_back(self):
+        engine = self.engine(mkv(SIZE), begin=range(4))
+        film = self.film(engine, seconds=100)
+        got = self.reader(film)
+        self.until(lambda: film.missing())
+        self.assertGreater(len(got), 4 * PIECE * 0.8)
 
     def test_back_while_a_read_never_returns_ends_it_and_the_traffic_within_half_a_second(self):
         for begin in (20 * PIECE, 3 * PIECE):      # after a seek, and in the middle of a read

@@ -52,11 +52,13 @@ class FreshLinkIsNotChecked(unittest.TestCase):
 
     def test_an_older_link_is_still_checked(self):
         called = []
-        d._link_alive = lambda url, timeout=6: called.append(url) or True
+        d._link_alive = lambda url, timeout=6, size=None: called.append(url) or True      # the full check also reads the film's size
         played = []
         read = self.fast.seeded(at=1000.0)
         self.assertTrue(d.fast_stream(7, self.fast.PARAMS, read, play=lambda h, entry, url, pos, total: played.append(url), now=lambda: 1000.0 + d.WINDOWS_SKIP_CHECK + 60))
         self.assertTrue(called)
+        d._link_alive = lambda url, timeout=6, size=None: False
+        self.assertFalse(d.fast_stream(7, self.fast.PARAMS, read, play=lambda *a: self.fail('refused'), now=lambda: 1000.0 + d.WINDOWS_SKIP_CHECK + 60))
 
 
 if __name__ == '__main__':

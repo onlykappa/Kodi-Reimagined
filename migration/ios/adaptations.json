@@ -26,9 +26,8 @@
       "replacement": "Local library browsing; playback backend not yet configured"
     },
     {
-      "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json[13]/path",
-      "reason": "Excluded or deferred backend",
-      "replacement": "Local library browsing; playback backend not yet configured"
+      "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json[13]",
+      "reason": "Off Home (Sir, 2026-12-31): one row of the film library is enough, Local library"
     },
     {
       "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json[14]/label",
@@ -41,9 +40,8 @@
       "replacement": "Local library browsing; playback backend not yet configured"
     },
     {
-      "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json[15]/path",
-      "reason": "Excluded or deferred backend",
-      "replacement": "Local library browsing; playback backend not yet configured"
+      "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json[15]",
+      "reason": "Off Home (Sir, 2026-12-31): one row of the film library is enough, Local library"
     },
     {
       "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-powermenu.json[3]/path",
@@ -349,18 +347,8 @@
       "retained_menu_slot": true
     },
     {
-      "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json[13]",
-      "target_label": "Live Sports",
-      "retained_menu_slot": true
-    },
-    {
       "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json[14]",
       "target_label": "Local library",
-      "retained_menu_slot": true
-    },
-    {
-      "location": "addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json[15]",
-      "target_label": "Elementum-SSD",
       "retained_menu_slot": true
     },
     {
@@ -432,7 +420,6 @@
     "media/local_media_root_04/",
     "media/local_media_root_06/",
     "media/local_media_root_07/",
-    "media/local_media_root_08/",
     "media/local_media_root_09/",
     "media/network_source_10/",
     "media/network_source_11/",

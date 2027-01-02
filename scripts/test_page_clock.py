@@ -2,9 +2,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,types,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import page_clock
 
 class Clock(unittest.TestCase):
@@ -18,7 +19,7 @@ class Clock(unittest.TestCase):
         self.assertEqual(lines,['page: x: opened empty in 0 ms'])
 
 class Wiring(unittest.TestCase):
-    BOOT=ROOT/'migration/bundled-bootstrap'
+    BOOT=shared_files.BOOT
     def test_the_pages_log_their_first_frame(self):
         for name in ('sports_live.py','sports_upcoming.py','sports_leagues.py'):
             src=(self.BOOT/name).read_text();self.assertIn('page_clock.Clock(',src,name);self.assertIn('.done(',src,name)

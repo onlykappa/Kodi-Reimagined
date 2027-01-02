@@ -5,9 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import bootstrap  # noqa: E402
 
 ADDON = '<addon id="skin.arctic.fuse.3" name="Arctic Fuse 3" version="1.0"/>'

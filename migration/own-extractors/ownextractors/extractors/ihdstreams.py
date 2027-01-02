@@ -8,6 +8,7 @@ from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 from ..models import *
 from .._core import fetch_page, get_session
 from ..icons import icons
+from ..util import cert_check
 from ..util.resolver import UniversalResolver
 from ..util.stream_proxy import get_stream_proxy
 from ..tools import debug_log
@@ -127,7 +128,7 @@ class IHDStreams(JetExtractor):
                 return ""
             if not data.get("segments") and data.get("url"):
                 try:
-                    resp = get_session().get(data["url"], headers=headers, timeout=12, verify=False)
+                    resp = cert_check.get(get_session(), "iHDStreams", data["url"], headers=headers, timeout=12)
                     if resp.status_code != 200:
                         debug_log(f"[iHDStreams] grant JSON HTTP {resp.status_code}", xbmc.LOGWARNING)
                         return ""

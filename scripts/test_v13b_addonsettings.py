@@ -8,9 +8,10 @@ import unittest
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/windows/ui'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(ROOT / 'migration/windows/ui'), str(shared_files.LIB)]
 spec = importlib.util.spec_from_file_location('v13b_addonsettings_page', ROOT / 'migration/windows/ui/addonsettings.py')
 ui = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ui)

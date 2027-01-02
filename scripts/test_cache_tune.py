@@ -1,13 +1,15 @@
 """Roadmap 1B.3: Kodi's cache read factor follows the connection (Wi-Fi x10, cellular x4) and never overrides the owner."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import cache_tune as ct
 import open_timing as ot
 
@@ -40,6 +42,7 @@ class Tuning(unittest.TestCase):
         self.assertEqual(ct.link_kind('8.8.8.8', table), 'other')
         self.assertEqual(ct.link_kind('', []), 'other')
 
+    @unittest.skipIf(host_limits.PC,'no getifaddrs on Windows; runs on GitHub')
     def test_real_interface_table_reads_on_this_host(self):
         names = [name for name, _ in ct.interfaces()]
         self.assertTrue(names)               # at least the loopback

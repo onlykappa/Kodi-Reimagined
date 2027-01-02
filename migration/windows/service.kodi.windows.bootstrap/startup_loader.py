@@ -313,7 +313,7 @@ def localize_photos(folder, set_property, fetch=None, workers=6, log=lambda text
     def download(url, path):
         import urllib.request
         tmp = path.with_suffix('.part')
-        with urllib.request.urlopen(small_photo_url(url), timeout=15) as response, open(str(tmp), 'wb') as out:
+        with urllib.request.urlopen(urllib.request.Request(small_photo_url(url), headers={'User-Agent': 'KodiReimagined'}), timeout=15) as response, open(str(tmp), 'wb') as out:
             out.write(response.read())
         tmp.replace(path)
 
@@ -373,7 +373,7 @@ def daemon_map(job, items, workers, wait=lambda seconds: False):
         threading.Thread(target=work, name='kodi-windows-lookup', daemon=True).start()
     for _ in items:
         while not done.acquire(timeout=0.2):
-            if wait(0):return None
+            if wait(0.01):return None      # never 0: Kodi's waitForAbort(0) waits until Kodi closes, so the pictures were never saved and were fetched at every start
     return results
 
 
@@ -455,8 +455,8 @@ def fast_genre_photos(portrait, rpc, set_property, read, write, now, busy=lambda
     if found is None:return photos        # Kodi is closing: nothing is waited for
     used = set()
     for (_, gid), files in zip(categories, found):
-        photos[str(gid)] = portrait.pick_photo(files, used);used.add(photos[str(gid)])
-    if any(photos.values()):write(json.dumps({'time': now(), 'photos': photos}))
+        photos[str(gid)] = portrait.pick_photo(files, used) or photos.get(str(gid), '');used.add(photos[str(gid)])      # no answer: the tile keeps the picture it has
+    if any(found):write(json.dumps({'time': now(), 'photos': photos}))
     for gid, url in photos.items():
         if url:set_property(portrait.GENRE_PHOTO + gid, url)
     return photos

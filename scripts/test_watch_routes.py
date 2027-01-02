@@ -2,6 +2,7 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 from urllib.parse import parse_qs,urlsplit
 path=Path(__file__).resolve().parents[1]/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_watch_routes.py'
 spec=importlib.util.spec_from_file_location('watch',path);watch=importlib.util.module_from_spec(spec);spec.loader.exec_module(watch)
@@ -17,8 +18,12 @@ class WatchTests(unittest.TestCase):
   browse='plugin://plugin.video.themoviedb.helper/?info=seasons&tmdb_id=42';item=self.item('tvshow',info='seasons');url=watch.wrap_item_r1(item,browse);params={k:v[0] for k,v in parse_qs(urlsplit(url).query).items()};self.assertEqual(watch.choices(params)[0]['url'],browse)
  def test_episode_uses_exact_season_and_episode(self):
   result=watch.choices({'kind':'episode','tmdb_id':'42','season':'0','episode':'3'},True);self.assertEqual(result[0]['url'],'plugin://plugin.video.elementum/show/42/season/0/episode/3/forcelinks')
+ def test_a_phone_has_no_elementum_row(self):
+  with mock.patch('os.name','posix'):rows=watch.choices({'kind':'movie','tmdb_id':'42'})
+  self.assertEqual([r['action'] for r in rows],['drive'])
  def test_unready_elementum_never_autoplays_or_substitutes(self):
-  rows=watch.choices({'kind':'movie','tmdb_id':'42'});self.assertEqual(rows[0]['action'],'engine_status');self.assertTrue(all(not r['url'].startswith('plugin://plugin.video.elementum/') for r in rows));self.assertEqual(rows[1]['url'],'plugin://plugin.googledrive/')
+  with mock.patch('os.name','nt'):rows=watch.choices({'kind':'movie','tmdb_id':'42'})      # the row is the PC's
+  self.assertEqual(rows[0]['action'],'engine_status');self.assertTrue(all(not r['url'].startswith('plugin://plugin.video.elementum/') for r in rows));self.assertEqual(rows[1]['url'],'plugin://plugin.googledrive/')
  def test_ready_test_route_prioritizes_elementum(self):self.assertEqual(watch.choices({'kind':'movie','tmdb_id':'42'},True)[0]['action'],'elementum')
  def test_arbitrary_folder_route_rejected(self):
   with self.assertRaises(ValueError):watch.choices({'kind':'tvshow','tmdb_id':'42','browse':'plugin://untrusted/?info=seasons'})

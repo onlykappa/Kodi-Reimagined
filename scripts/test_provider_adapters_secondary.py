@@ -7,9 +7,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast,hashlib,importlib.util,json,os,sys,tempfile,types,unittest,zipfile
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 from provider_adapters import prism,otaku
 
 FIXTURES=Path(os.environ.get('PROVIDER_FIXTURES','/workspace/scratch/provider-fallback'))

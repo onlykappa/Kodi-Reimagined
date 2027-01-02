@@ -2,8 +2,9 @@
 Run: python3 -B scripts/measure_local_match.py. This is a measurement of the name-matching rule only; real playlists differ and the number must be re-taken on the owner's own list."""
 import sys
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import live_view as lv
 
 # (area, channel name, group, truly local to that area?)

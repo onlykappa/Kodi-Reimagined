@@ -18,7 +18,7 @@ class QuietConnection(unittest.TestCase):
   self.assertIn('initialSeekAllowed = NO; recoveryDeadline = ticks + 30;',section)
  def test_a_quiet_read_is_cut_and_retried(self):
   self.assertLessEqual(int(re.search(r'#define STALL_SECONDS (\d+)',SRC).group(1)),5)
-  self.assertIn('else if(now-s->progress_ns>(int64_t)STALL_SECONDS*1000000000LL){s->stalled=1;return 1;}',SRC)
+  self.assertIn('else if(now-s->progress_ns>(int64_t)s->stall_s*1000000000LL){s->stalled=1;return 1;}',SRC)
   self.assertIn('if (s->io) avio_closep(&s->io);   // never read again from a connection that went quiet',SRC)
   # Elementum's server waits for torrent pieces: no watchdog there.
   self.assertIn('!strstr(url,":65220/")',SRC)
@@ -55,6 +55,18 @@ class QuietConnection(unittest.TestCase):
   self.assertIn('if (recoveryDeadline) return;',seek)
   self.assertIn('ticks >= recoveryDeadline',timer)
   self.assertIn('playbackStateFor(generation,-1,0)',timer[:timer.index('// r6: Apple')])
+ def test_a_reload_skips_an_almost_finished_piece_and_keeps_the_subtitle_choice(self):
+  # B4: under 1 s before a piece ends the reload begins with the next one; the new player item does not switch subtitles back on.
+  objc=(ROOT/'migration/airplay-ios/build-airplay.sh').read_text()
+  timer=objc[objc.index('stallWatch = [NSTimer scheduledTimerWithTimeInterval:1.0'):]
+  reload=timer[timer.index('still stuck at %.1f s after a source stall'):timer.index('waiting = player.timeControlStatus')]
+  self.assertIn('double target = kr_remux_resume_point(jump >= 0 ? jump : here);',timer)
+  self.assertLess(timer.index('selectedMediaOptionInMediaSelectionGroup:had'),timer.index('[player replaceCurrentItemWithPlayerItem:next];',timer.index('still stuck at %.1f s')))
+  seek=timer[timer.index('if (resumeAt >= 0 && item.status'):timer.index('// r6: Apple')]
+  self.assertIn('if (!wanted || again) [seekItem selectMediaOption:again inMediaSelectionGroup:legible];',seek)
+  point=REMUX[REMUX.index('double kr_remux_resume_point(double seconds) {'):REMUX.index('void kr_remux_set_resume(double seconds) {')]
+  self.assertIn('next-seconds<1.0',point)
+  self.assertIn('pthread_mutex_trylock(&S.lock)',point)   # the main thread never waits
  def test_prepared_index_is_repaired_or_segmented(self):
   # ISSUE-337 (owner log d8524f8d): "no usable fragment index; Apple's player gets the MP4 itself", then -11819.
   self.assertIn('qsort(fr,(size_t)n,sizeof *fr,frag_by_offset);',REMUX)
@@ -71,6 +83,34 @@ class QuietConnection(unittest.TestCase):
   self.assertIn('test_quiet_connection(argv[2]);',TEST)
   self.assertIn("second cast uses the saved keyframe scan",TEST)
   self.assertIn("'quiet'",SERVER)
+
+class NativeStallRepairs(unittest.TestCase):
+ """AirPlay faults B1, B2 and B6 (2026-12-28). Wiring only: this code is compiled and played on a Mac build and a phone, not here."""
+ OBJC=(ROOT/'migration/airplay-ios/build-airplay.sh').read_text()
+ def test_no_reload_while_bytes_reach_the_tv(self):
+  self.assertIn('static atomic_llong tv_bytes;',REMUX)
+  self.assertIn('long long kr_remux_tv_bytes(void)',REMUX)
+  self.assertEqual(REMUX.count('if(t_tv)atomic_fetch_add(&tv_bytes,'),2)   # the pieces and the prepared file
+  self.assertIn('quietTicks = tvBytes > lastBytes ? 0 : quietTicks + 1;',self.OBJC)
+  self.assertIn('external && stuckTicks >= 6 && quietTicks >= 6 && recoveries < 3',self.OBJC)
+ def test_the_reload_limit_moves_while_film_arrives_but_ends_at_120_s(self):
+  timer=self.OBJC[self.OBJC.index('stallWatch = [NSTimer scheduledTimerWithTimeInterval:1.0'):]
+  move=timer[timer.index('if (!recoveryDeadline) recoveryLimit = 0;'):timer.index('if (restarting) return;')]
+  self.assertIn('else if (!quietTicks && recoveryDeadline - ticks < 30) {',move)
+  self.assertIn('if (!recoveryLimit) recoveryLimit = recoveryDeadline + 90;',move)   # 30 s + 90 s
+  self.assertIn('recoveryDeadline = MIN(ticks + 30, recoveryLimit);',move)
+ def test_the_tv_is_let_go_before_the_message_shows(self):
+  body=self.OBJC[self.OBJC.index('static void showProblem('):self.OBJC.index('static void showNoPicture(')]
+  before=body[body.index('problem left to Kodi'):body.index('UIAlertController *alert')]
+  self.assertIn('[airplayController.player pause];',before)
+  self.assertIn('[stallWatch invalidate]; stallWatch = nil;',before)
+  self.assertIn('stopRemuxFor(atomic_load(&remuxTicket));',before)
+ def test_a_close_from_the_app_takes_the_player_with_the_message(self):
+  body=self.OBJC[self.OBJC.index('void kodi_airplay_close(void) {'):]
+  body=body[:body.index('airplayController = nil;')]
+  self.assertIn('airplayHolder.presentedViewController ? airplayHolder.presentingViewController : airplayHolder',body)
+  self.assertNotIn('[airplayHolder dismissViewControllerAnimated',body)
+
 
 class SubtitleCueFile(unittest.TestCase):
  """Owner log 74b16a87: a subtitle worker that needed 26 s answered 503 every 5 s and froze the Apple TV's player at 3.2 s."""

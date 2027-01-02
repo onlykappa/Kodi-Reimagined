@@ -6,10 +6,11 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.BOOT))
+sys.path.insert(0, str(shared_files.LIB))
 spec = importlib.util.spec_from_file_location('windows_sportsleagues', ROOT / 'migration/windows/ui/sportsleagues.py')
 sl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sl)

@@ -3,6 +3,7 @@ import json
 import importlib.util,sys,types,unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('deck_picker',ROOT/'migration/deck-picker/deck_picker.py')
 dp=importlib.util.module_from_spec(spec);spec.loader.exec_module(dp)
@@ -52,7 +53,7 @@ class WatchMenuDetails(unittest.TestCase):
   self.assertEqual(props['Deck.Picker.Title'],'Orange Is the New Black');self.assertEqual(props['Deck.Picker.Meta'],'S01E01  |  2013  |  59 min')
   self.assertEqual((props['Deck.Picker.Poster'],props['Deck.Picker.Fanart'],props['Deck.Picker.Plot']),('poster.jpg','fan.jpg','Piper goes to prison.'))
 
-UMB=ROOT/'migration/bundled-bootstrap/resources/lib'
+UMB=shared_files.LIB
 uspec=importlib.util.spec_from_file_location('umbrella_picker',UMB/'umbrella_picker.py')
 up=importlib.util.module_from_spec(uspec);uspec.loader.exec_module(up)
 def source(q,name,size,info,source='TORRENT UNCHECKED',debrid='AllDebrid'):
@@ -150,13 +151,18 @@ class UmbrellaPage(unittest.TestCase):
  def test_a_pick_is_remembered_for_the_title_just_started(self):
   import json,tempfile,time,os
   with tempfile.TemporaryDirectory() as tmp:
-   path=os.path.join(tmp,'continue.json')
+   import importlib.util
+   import shared_files
+   sys.path.insert(0,str(shared_files.LIB))
+   spec=importlib.util.spec_from_file_location('watch_continue',shared_files.ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_continue.py')
+   module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+   path=os.path.join(tmp,'continue.json');door=module.Files(path);store=(module,door.read,door.write)
    json.dump({'current':'episode:1:1:1','items':{'episode:1:1:1':{'title':'I Wasn\'t Ready','tvshowtitle':'Orange Is the New Black','played':time.time()}}},open(path,'w'))
    item=dp.parse_all(ITEMS)[2]
-   self.assertTrue(dp.remember(item,'Orange Is the New Black S01E01',path))
+   self.assertTrue(dp.remember(item,'Orange Is the New Black S01E01',store))
    saved=json.load(open(path))['items']['episode:1:1:1']['version'];self.assertEqual((saved['name'],saved['quality']),(item['name'],'1080p'))
-   self.assertFalse(dp.remember(item,'Some Other Show S02E03',path))   # another title: left alone
-   self.assertFalse(dp.remember(item,'Orange Is the New Black S01E01',path,now=time.time()+3600))   # too long ago
+   self.assertFalse(dp.remember(item,'Some Other Show S02E03',store))   # another title: left alone
+   self.assertFalse(dp.remember(item,'Orange Is the New Black S01E01',store,now=time.time()+3600))   # too long ago
  def test_disc_copies_and_huge_files_go_last_with_a_warning(self):
   items=['2160p (40 / 0) [72.4 GB] Blu-Ray H.265 - Torrentio\nThe.Dark.Knight.2008.COMPLETE.UHD.BLURAY-GROUP\nicon.png',
          '2160p (30 / 0) [55.0 GB] Remux H.265 - Torrentio\nThe.Dark.Knight.2008.2160p.UHD.BluRay.REMUX-GROUP\nicon.png',
@@ -239,7 +245,7 @@ class NothingFoundState(unittest.TestCase):
   code=(ROOT/'migration/deck-picker/deck_picker.py').read_text()
   self.assertIn("self.setProperty('deck.empty', u'' if self.rows or self.mode != u'all' else",code)
   self.assertIn('elif controlId == 32512:',code)
-  self.assertIn("SetProperty(deck.retry,true)",(ROOT/'migration/bundled-bootstrap/resources/lib/portrait.py').read_text())
+  self.assertIn("SetProperty(deck.retry,true)",(shared_files.LIB/'portrait.py').read_text())
 
 class SeasonBuildPicks(unittest.TestCase):
  def test_whole_series_pack_comes_after_a_single_episode(self):
@@ -281,7 +287,7 @@ class BestOverall(unittest.TestCase):
   dead=self.mk(1,2,'1.2 GB','Naruto.Shippuden.S01E03.1080p.BluRay.x264','BluRay H.264')
   self.assertEqual(dp.auto_choose([hevc,dead],{'quality':'1080p','strict_quality':True,'runtime':23})['idx'],0)
  def test_runtime_reaches_the_pick(self):
-  src=(ROOT/'migration/bundled-bootstrap/resources/lib/season_sources.py').read_text()
+  src=(shared_files.LIB/'season_sources.py').read_text()
   self.assertIn("runtime=episode_minutes(tmdb,season,episode)",src)
 
 class Lanes(unittest.TestCase):
@@ -423,17 +429,17 @@ class LighterFirst(unittest.TestCase):
  def test_unknown_length_and_downloads_are_left_alone(self):
   self.assertEqual(self.order(0.0),[0,1,2,3]);self.assertEqual(self.order(7200.0,u'download'),[0,1,2,3])
  def test_the_umbrella_picker_gives_the_list_the_titles_length(self):
-  text=(ROOT/'migration/bundled-bootstrap/resources/lib/umbrella_picker.py').read_text()
+  text=(shared_files.LIB/'umbrella_picker.py').read_text()
   self.assertIn("deck.RUNTIME[0],deck.RUNTIME_GUESSED[0]=title_seconds(meta)",text)
   import importlib.util
-  spec=importlib.util.spec_from_file_location('up_t',ROOT/'migration/bundled-bootstrap/resources/lib/umbrella_picker.py');up=importlib.util.module_from_spec(spec);spec.loader.exec_module(up)
+  spec=importlib.util.spec_from_file_location('up_t',shared_files.LIB/'umbrella_picker.py');up=importlib.util.module_from_spec(spec);spec.loader.exec_module(up)
   self.assertEqual(up.title_seconds({'duration':1320}),(1320.0,False));self.assertEqual(up.title_seconds({'duration':22}),(1320.0,False));self.assertEqual(up.title_seconds({'runtime':22}),(1320.0,False))   # seconds, or a small number of minutes
   self.assertEqual(up.title_seconds({'tvshowtitle':'New Girl'}),(2700.0,True));self.assertEqual(up.title_seconds({'title':'Heat'}),(6600.0,True)); self.assertEqual(up.title_seconds(None),(6600.0,True))   # no length: a typical one, marked as a guess
 
 class SheetLoadsOnWindows(unittest.TestCase):
  def test_our_quality_sheet_loads_when_kodi_six_has_no_xbmc_modules(self):
   """Beta 5 on Windows: `from kodi_six import xbmcaddon` failed, the error was swallowed and Kodi's plain Pick a quality box showed."""
-  boot=str(ROOT/'migration/bundled-bootstrap')
+  boot=str(shared_files.BOOT)
   stubs={'kodi_six':types.ModuleType('kodi_six')}   # a kodi_six that has no xbmcaddon, as on Windows
   for name in ('xbmc','xbmcgui','xbmcvfs'):stubs[name]=mock.MagicMock()
   addon=types.ModuleType('xbmcaddon');addon.Addon=lambda *a,**k:types.SimpleNamespace(getAddonInfo=lambda key:boot)

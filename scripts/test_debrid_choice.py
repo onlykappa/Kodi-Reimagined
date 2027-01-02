@@ -4,11 +4,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.BOOT))
 import accounts  # noqa: E402
 import debrid_choice as dc  # noqa: E402
 import debrid_pick  # noqa: E402
@@ -127,7 +128,7 @@ class DriveQueueFindsTheKey(unittest.TestCase):
             self.assertEqual(pooled.allowed, ['debrid'])
 
     def test_service_gives_the_queue_the_add_on_folder_not_the_profile_root(self):
-        text = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        text = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn("debrid_pick.drive_api(profile/'addon_data'/'service.kodi.ios.bootstrap'", text)
         self.assertNotIn('debrid_pick.drive_api(profile,', text)
 

@@ -22,13 +22,28 @@ import windows_exe_name
 import windows_mfra_patch
 import windows_sleep_patch
 from windows_initialize import ROOT, stage
+from windows_installer import RELEASE
 
 NAME = 'Kodi-Reimagined-Windows-x64-TEST'
-APP_VERSION = '1.3'   # the app's own version, shown in Settings > System information (set_values.version_words); change it with each version
+APP_VERSION = '1.5'   # the app's own version, shown in Settings > System information (set_values.version_words); change it with each version
+LAST_OUT = 240         # the highest number a package has had so far: 239 is the public 1.4, 240 every test package of 1.5 and 1.6
+BUILD = 244            # the number of the next real release: above every package that is out, or no installed app is offered it. Set with the version, for the release only
 ENGINE_NAME = 'Kodi Reimagined (peer engine)'   # what the Windows Firewall pop-up calls the peer engine
 FORBIDDEN_SUFFIX = ('.log', '.pyc', '.dylib')            # anywhere
 PROFILE_FORBIDDEN_SUFFIX = ('.db', '.sqlite')            # in the profile (portable_data): a database there is the owner's; add-ons ship public seed databases
 FORBIDDEN_NAMES = ('settings.xml.bak', 'oauth.json', 'tokens.json')
+RELEASE_README = """Kodi Reimagined for Windows, Version %s
+
+Start it from the Start menu, or with "Start Reimagined.cmd" in this folder. Your settings, library and sign-ins are in the folder
+portable_data; a normal Kodi on this PC is never read or changed.
+
+Keyboard: arrows move, Enter selects, Backspace/Esc goes back, F toggles full screen.
+Windows 10/11 64-bit.
+
+The Kodi program files are the official Kodi 21.3 Omega x64 (GPL-2.0-or-later). THIRD-PARTY-NOTICES.txt and the folder LICENSES
+name the other programs inside; add-on licences are in each add-on's folder under addons.
+"""
+LICENCES = ROOT / 'migration/windows/licences'      # what the package says about the programs of others in it
 README = """Kodi Reimagined for Windows - TEST package (not a release)
 
 1. Unzip this folder anywhere you can write to (for example C:\\KodiReimagined). Do not use Program Files.
@@ -48,6 +63,21 @@ inside each add-on folder under addons, and PACKAGE-MANIFEST.json lists every fi
 
 
 PREBAKED = (('addon_data', 'plugin.video.kodi.ios.watch', 'listings'), ('addon_data', 'skin.arctic.fuse.3', 'settings.xml'))
+BAKED_SKIN = (('addon_data', 'script.skinvariables'), ('addon_data', 'service.kodi.windows.bootstrap', 'skin_includes.json'))   # the ready-made views and shortcuts (windows_bake.py)
+
+
+def is_release(env=None):
+    return (os.environ if env is None else env).get('PACKAGE_KIND') == RELEASE
+
+
+def build_number(env=None):
+    """The number in build.json. A test package has the one its workflow gives; the real release has BUILD, because the private repository counts its runs from 1 and the public app is at 239."""
+    env = os.environ if env is None else env
+    if not is_release(env):
+        return int(env.get('GITHUB_RUN_NUMBER') or 0)
+    if type(BUILD) is not int or BUILD <= LAST_OUT:
+        raise RuntimeError('A release needs its own number, above %d: BUILD in scripts/windows_package.py' % LAST_OUT)
+    return BUILD
 
 
 def _prebaked(relative):
@@ -55,7 +85,9 @@ def _prebaked(relative):
     parts = relative.parts
     if parts[:1] == ('userdata',):
         parts = parts[1:]
-    return parts[:3] == PREBAKED[0] and relative.suffix == '.json' and len(parts) == 4 or parts == PREBAKED[1]
+    if parts[:2] == BAKED_SKIN[0]:
+        return relative.suffix == '.json' and len(parts) > 2      # script.skinvariables' own files: the row layout and view numbers, nothing of an owner's
+    return parts[:3] == PREBAKED[0] and relative.suffix == '.json' and len(parts) == 4 or parts == PREBAKED[1] or parts == BAKED_SKIN[1]
 
 
 def audit(root):
@@ -114,13 +146,15 @@ def build(install, payload, output):
             if engine.stat().st_size > 1 << 20:
                 print('peer engine name: %s %s' % (engine.relative_to(work).as_posix(), 'set' if windows_exe_name.set_description(engine, ENGINE_NAME) else 'NOT set'))
                 print('manifest entries resealed: %d' % reseal(work, [engine]))
-        number = int(os.environ.get('GITHUB_RUN_NUMBER') or 0)
+        number = build_number()
         if number:   # CI only: the zip names its own build (tester, #102: every log said build "unknown", commit "unknown" because only the installer copy had this file)
             folder = work / 'addons' / 'service.kodi.windows.bootstrap'
             folder.mkdir(parents=True, exist_ok=True)
             (folder / 'build.json').write_text(json.dumps({'build': number, 'version': APP_VERSION, 'channel': 'windows', 'commit': os.environ.get('GITHUB_SHA') or 'unknown',
                                                            'workflow_run': os.environ.get('GITHUB_RUN_ID') or ''}), encoding='utf-8')
-        (work / 'README-TEST.txt').write_text(README, encoding='utf-8', newline='\r\n')
+        name, text = ('README.txt', RELEASE_README % APP_VERSION) if is_release() else ('README-TEST.txt', README)
+        (work / name).write_text(text, encoding='utf-8', newline='\r\n')
+        shutil.copytree(LICENCES, work, dirs_exist_ok=True)
         problems = audit(work)
         if problems:
             raise ValueError('Package would contain private or generated files: ' + ', '.join(problems[:10]))
@@ -129,7 +163,7 @@ def build(install, payload, output):
             if path.is_file():
                 files[path.relative_to(work).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
         manifest = {'schema': 1, 'name': NAME, 'kodi': json.loads((ROOT / 'migration/windows/foundation.json').read_text())['version'],
-                    'test_package': True, 'accounts_included': False, 'files': files}
+                    'test_package': not is_release(), 'accounts_included': False, 'files': files}
         (work / 'PACKAGE-MANIFEST.json').write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding='utf-8')
         target = output / (NAME + '.zip')
         with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:

@@ -14,8 +14,14 @@ fi
 test "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" || { echo "Kodi tag $TAG moved"; exit 1; }
 # A restored cache holds a previously patched tree; start from the pinned tag each time.
 git -C "$SRC" checkout --quiet -- xbmc tools/depends
+# The files our patch adds are not the tag's, so the line above leaves them there from the last build.
+awk '/^--- \/dev\/null/{getline; sub(/^\+\+\+ b\//,""); sub(/\r$/,""); print}' "$HERE/kodi-21.3-portrait.patch" | while read -r f; do rm -f "$SRC/$f"; done
 git -C "$SRC" apply --check "$HERE/kodi-21.3-portrait.patch"
 git -C "$SRC" apply "$HERE/kodi-21.3-portrait.patch"
+# iPads turn as they are held: this app only, Android builds from the patch above too.
+python3 -B "$HERE/ipad_turn.py" "$SRC"
+# Kodi's own player leaves the server alone while the film goes to a TV: this app only.
+python3 -B "$HERE/read_hold.py" "$SRC"
 python3 -B "$HERE/../../scripts/test_seek_release.py" --source-tree "$SRC"
 JOBS=$(getconf _NPROCESSORS_ONLN)
 cd "$SRC/tools/depends"
@@ -50,5 +56,7 @@ otool -L "$OUT/Kodi" > "$OUT/Kodi.dylibs.txt"
 lipo -info "$OUT/Kodi"
 ( cd "$OUT" && shasum -a 256 Kodi > Kodi.sha256 )
 shasum -a 256 "$HERE/kodi-21.3-portrait.patch" | cut -d' ' -f1 > "$OUT/patch.sha256"
+shasum -a 256 "$HERE/ipad_turn.py" | cut -d' ' -f1 > "$OUT/ipad-turn.sha256"
+shasum -a 256 "$HERE/read_hold.py" | cut -d' ' -f1 > "$OUT/read-hold.sha256"
 echo "$COMMIT" > "$OUT/kodi-commit.txt"
 cat "$OUT/Kodi.sha256"

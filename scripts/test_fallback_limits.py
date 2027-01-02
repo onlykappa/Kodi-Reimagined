@@ -1,9 +1,10 @@
 """The sooti.info fallback's rest and request budget survive a new interpreter and a restart, in one small file in the app's data folder that holds times only; and the fallback
-stays what Sir allowed (2026-12-25): the one pinned configuration, one request per play, a failing server leaving exactly "nothing found", a cancel that ends at once, and no
+stays what Sir allowed (2026-12-25): the two pinned configurations (sooti.info, then 111477), one request per play each, a failing server leaving exactly "nothing found", a cancel that ends at once, and no
 request before a play. Made-up answers and a stand-in Kodi, no network."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -11,11 +12,12 @@ import threading
 import time
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
-LIB = os.path.join(ROOT, 'migration', 'bundled-bootstrap', 'resources', 'lib')
+LIB = str(shared_files.LIB)
 sys.path.insert(0, LIB)
 sys.path.insert(0, HERE)
 import hosted_sources as hs  # noqa: E402
@@ -34,6 +36,11 @@ def reply(status=200, body='{"streams": []}', headers=None, error=''):
 class Limits(Kodi):
     def setUp(self):
         Kodi.setUp(self)
+        # Isolate this service's persisted budget and cancellation. The complete
+        # Windows two-endpoint order is covered by test_fallback_gate/111477.
+        endpoint = mock.patch.object(ss, 'configured_endpoints', return_value=[ss.CANDIDATE])
+        endpoint.start()
+        self.addCleanup(endpoint.stop)
         self.answer = reply(429, '', {'retry-after': '3600'})
         self.asked = []
         self.wall = 1800000000.0
@@ -105,7 +112,7 @@ class Persisted(Limits):
         for word in ('sooti', 'http', 'tt0063350', 'Old', 'Film', 'movie', 'mkv'):
             self.assertNotIn(word, text)
         data = json.loads(text)
-        self.assertEqual(len(data), 1)
+        self.assertEqual(len(data), 1, 'one short record per address')      # setUp asks this one server alone
         for key, record in data.items():
             self.assertTrue(re.fullmatch(r'[0-9a-f]{16}', key))
             self.assertLessEqual(set(record), {'rest', 'asked'})
@@ -156,9 +163,15 @@ class Allowed(Limits):
         found = scan.wait(hs.SCAN_SECONDS)
         return found, len(self.asked), time.monotonic() - started
 
-    def test_only_the_pinned_internet_archive_configuration(self):
-        self.assertEqual(ss.CANDIDATE, ('https://sooti.info', {'DebridServices': [{'provider': 'httpstreaming', 'httpInternetArchive': True}]}))
-        self.assertEqual(ss.ENDPOINTS, (ss.CANDIDATE,))
+    def test_only_the_reviewed_explicit_account_free_http_configuration(self):
+        import sootio_http
+        self.assertEqual(ss.CANDIDATE, ('https://sooti.click', sootio_http.configuration()))
+        other = ss.stremio_111477
+        self.assertEqual(ss.ENDPOINTS, (ss.CANDIDATE, other.ENDPOINT), 'sooti first, then 111477, and nothing else')
+        self.assertEqual((other.ORIGIN, other.CONFIG), ('https://st.111477.xyz', 'https://a.111477.xyz/::sort=file-asc::limit=2'))
+        self.assertTrue(other.ENDPOINT[0].startswith(other.ORIGIN + '/config/'))
+        self.assertEqual(other.ENDPOINT[1], {}, 'nothing of ours is sent along')
+        self.assertEqual(other.ENDPOINT[2], {'p2p_allowed': True, 'max_candidates': 2, 'filter_non_feature': True, 'workers': 1, 'site': '111477', 'plan_limit_reset_utc': True})
         self.assertIs(ss.AGGREGATE, False)
         self.assertEqual(ss.Policy().attempts, 1, 'no retries')
 
@@ -258,18 +271,19 @@ class BeforeAPlay(unittest.TestCase):
 
     def test_only_a_play_reaches_the_fallback(self):
         users = {'stremio_source': set(), 'hosted': set()}
-        for folder, _dirs, files in os.walk(os.path.join(ROOT, 'migration')):
-            for name in files:
-                if not name.endswith('.py'):
-                    continue
-                with open(os.path.join(folder, name), encoding='utf-8', errors='replace') as handle:
-                    text = handle.read()
-                if re.search(r'(?m)^\s*(import|from) .*\bstremio_source\b', text):
-                    users['stremio_source'].add(name)
-                if re.search(r'hosted_sources\.start\(|\bstart_hosted\(|\bstart_late\(|hosted_sources\.scan\(', text):
-                    users['hosted'].add(name)
-        self.assertEqual(users['stremio_source'], {'hosted_sources.py', 'hosted_providers.py'})      # the second one only for a Check the owner presses
-        self.assertEqual(users['hosted'] - {'hosted_sources.py'}, {'own_play.py'}, 'the service, the title-page prefetch and the lists never start it')
+        for _, path in shared_files.walk():
+            text = path.read_text(encoding='utf-8', errors='replace')
+            if re.search(r'(?m)^\s*(import|from) .*\bstremio_source\b', text):
+                users['stremio_source'].add(path.name)
+            if re.search(r'hosted_sources\.start\(|\bstart_hosted\(|\bstart_late\(|hosted_sources\.scan\(', text):
+                users['hosted'].add(path.name)
+        self.assertEqual(users['stremio_source'], {'hosted_sources.py', 'hosted_providers.py',
+                         'sootio_http.py', 'hosted_service_address.py', 'catalogue_refresh.py', 'provider_discovery.py', 'pc_downloads.py', 'hosted_download.py', 'skip_intro.py', 'own_play.py'})
+        for name in ('catalogue_refresh.py', 'provider_discovery.py', 'pc_downloads.py', 'hosted_download.py', 'skip_intro.py', 'own_play.py'):
+            text = Path(LIB, name).read_text(encoding='utf-8')
+            self.assertNotIn('stremio_source.scan(', text)  # these jobs import Retry-After parsing only, Skip intro and a play with hosted files only the episode's IMDb number
+        self.assertEqual(users['hosted'] - {'hosted_sources.py'}, {'own_play.py', 'hosted_download.py', 'next_ahead.py', 'search_ahead.py', 'stream_spare.py'},      # a download somebody asked for is as good as a play; so is the next
+                         'the lists never start it, and an open page only on Windows, by the rules in search_ahead.py (Sir, 2026-12-31)')      # episode in the last minutes of this one (Advisor 2026-12-30): one search, taken over by its play; and a film that stands still looks for another file
         with open(os.path.join(LIB, 'own_play.py'), encoding='utf-8') as handle:
             main = handle.read()
         main = main[main.index('\ndef main('):]

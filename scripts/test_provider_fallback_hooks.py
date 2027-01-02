@@ -8,8 +8,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,sys,tempfile,types,unittest,urllib.parse
 from pathlib import Path
 from unittest.mock import Mock,patch
-ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
-sys.path[:0]=[str(LIB),str(ROOT/'migration/bundled-bootstrap')]
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];LIB=shared_files.LIB
+sys.path[:0]=[str(LIB),str(shared_files.BOOT)]
 import provider_fallback as pf,provider_fallback_hooks as hooks,source_match,season_sources,episode_watch,elementum_download,umbrella_picker
 import torrent_gate  # noqa: E402
 torrent_gate.needed = lambda profile=None: False      # these tests are about the backup chain, with fake providers; the torrent gate has its own tests (test_torrent_gate.py)
@@ -222,8 +223,9 @@ class AutomaticPeers(unittest.TestCase):
           'p2p_engine_rest':T.SimpleNamespace(wake=lambda **k:True,watch=lambda *a,**k:0,rest=lambda **k:True,rest_if_idle=lambda **k:True,call=lambda *a,**k:True,forget=lambda *a,**k:0,gone_watch=None),
           'debrid_account':T.SimpleNamespace(shared_health=lambda:None),'source_contract':T.SimpleNamespace(Outcome=type('Outcome',(Exception,),{}))}
     with patch.dict(S.modules,mods),patch.object(hooks.os,'name',os_name):
-     self.assertTrue(hooks.direct({'candidates':[{'id':1},{'id':2}],'candidate':{'id':1}},{}))
-    self.assertEqual(seen['cands'],[{'id':1},{'id':2}])
+     went=hooks.direct({'candidates':[{'id':1},{'id':2}],'candidate':{'id':1}},{})
+    pc=os_name=='nt'      # a phone has no P2P (Version 1.5): it answers no and looks for nobody
+    self.assertEqual((went,seen.get('cands')),(True,[{'id':1},{'id':2}]) if pc else (False,None))
 
 
 class DirectDownloadHandoff(unittest.TestCase):

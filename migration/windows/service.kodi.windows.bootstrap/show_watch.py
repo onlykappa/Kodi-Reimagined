@@ -117,7 +117,7 @@ def run(xbmc, monitor, log, clock=time.monotonic):
             # PC #105: this watcher never logged anything, so its test (the page's content being "seasons" from a service thread) was never true. It now looks at the two lists
             # by id, whichever container Kodi counts as the current one, and says what it sees every 10 s while a show page is open (counts and flags only).
             if not xbmc.getCondVisibility('Window.IsActive(videos)'):
-                state['since'] = None
+                state['since'], state['tried'] = None, ''      # once per opening: the same show may come up empty again
                 continue
             # Sir 2026-12-26: a bare "Season 1, Season 2" list stood where the show page should be, and no log said what that list was
             if xbmc.getCondVisibility('Control.HasFocus(51)'):

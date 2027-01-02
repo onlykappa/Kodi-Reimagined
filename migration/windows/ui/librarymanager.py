@@ -8,10 +8,12 @@ script (library_manager.py) draws the grid on Windows. Same ids and properties a
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 import status_ui as u
 import library_files_page as lp
@@ -43,10 +45,16 @@ def tab(ident, x, w, label, key):
                 ident, x, w, TOOL_H, p.e(label), p.WHITE, p.WHITE, p.MEDIA))
 
 
+def drawn_again(filled):
+    """A short fade once a button's words are there. Kodi gives a button that is as wide as its words the width of the words before, so a word that came later stood as "..." until something
+    else made it draw again (HOME PC, 2027-01-01: the "All ready" chip)."""
+    return '<animation effect="fade" start="0" end="100" time="200" condition="%s">Conditional</animation>' % filled
+
+
 def chip(k, x, y, w):
     """One small state pill, coloured by its state (the same properties as the phone's poster badge)."""
     out = ('<control type="grouplist"><left>%d</left><top>%d</top><width>%d</width><height>40</height><orientation>horizontal</orientation>'
-           '<usecontrolcoords>true</usecontrolcoords>' % (x, y, w))
+           '<usecontrolcoords>true</usecontrolcoords>%s' % (x, y, w, drawn_again(u.has(k + 'badge'))))
     for name, tint in CHIP_COLORS:
         out += ('<control type="button"><width min="60" max="%d">auto</width><height>40</height><label>%s</label><font>wd_s_chip</font>'
                 '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><textoffsetx>14</textoffsetx><aligny>center</aligny>'
@@ -91,7 +99,9 @@ def toolbar():
     out += u.group(p, 14, u.id_bar(p, lp.STORE_USED, bar_x, TOOL_H // 2 - 7, bar_w, 14, 'FF8E8E93', texture='pill21.png', border=10) +
                    u.id_bar(p, lp.STORE_OURS, bar_x, TOOL_H // 2 - 7, bar_w, 14, u.BLUE, track='01000000', texture='pill21.png', border=10), quota)
     low = u.has('store.low')
-    out += u.group(p, TOOL_H, u.text(p, STORE_X + STORE_W - 24 - 260, 0, 260, TOOL_H, u.P('store.free'), 'wd_caption', p.GREY, 'right'), u.neg(low))
+    out += u.group(p, TOOL_H, u.text(p, STORE_X + STORE_W - 24 - 260, 0, 260, TOOL_H, u.P('store.free'), 'wd_caption', p.GREY, 'right'), u.neg(low) + ' + ' + quota)
+    # without figures it is a sentence ("Space left is not available right now."), cut on one line: two lines
+    out += u.group(p, TOOL_H, p.textbox(STORE_X + STORE_W - 24 - 260, 0, 260, TOOL_H, u.P('store.free'), 'wd_caption', p.GREY).replace('<label>', '<align>right</align><aligny>center</aligny><label>', 1), u.neg(quota))
     out += u.group(p, TOOL_H, u.text(p, STORE_X + STORE_W - 24 - 260, 0, 260, TOOL_H, u.P('store.free'), 'wd_caption', 'FFFF9F0A', 'right'), low)
     sort_x = STORE_X + STORE_W + GAP
     out += u.card(p, sort_x, 0, SORT_W, TOOL_H, u.SURF2) + u.tap(p, lp.SORT, sort_x, 0, SORT_W, TOOL_H)

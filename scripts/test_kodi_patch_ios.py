@@ -18,6 +18,28 @@ class KodiPatch(unittest.TestCase):
         self.assertIn('+#if defined(TARGET_DARWIN_EMBEDDED)', s)
         self.assertIn('+    label = indentation + label;', s)
 
+    def test_a_dialog_that_left_is_drawn_away(self):
+        """Android emulator, 2027-01-01: the welcome page stayed on the screen for 29 s after Back. A Python dialog is a CGUIMediaWindow or CGUIWindow, never a CGUIDialog, so the
+        mark of CGUIDialog::DoProcess does not exist for it. It leaves the list in RemoveDialog(), before Remove(): both must note it, and only Process() may ask."""
+        s = self.section('xbmc/guilib/GUIWindowManager.cpp')
+        self.assertEqual(s.count('+      m_dialogTaken = true;') + s.count('+    m_dialogTaken = true;'), 2)
+        self.assertEqual(s.count('+    MarkDirty();'), 1)
+        self.assertLess(s.index('+    m_dialogTaken = false;'), s.index('+    MarkDirty();'))
+        self.assertIn('CGUIWindowManager::Process(', s[:s.index('+    MarkDirty();')].rsplit('@@', 1)[1])
+        self.assertIn('+  bool m_dialogTaken{false};', self.section('xbmc/guilib/GUIWindowManager.h'))
+
+    def test_a_jump_does_not_wait_without_end_for_a_slow_server(self):
+        """Android emulator, 2026-12-31: a server at 50 bytes a second, a jump a little ahead, then Stop: no answer for more than 60 s. CReadState::Seek waited for 32 KB without a limit."""
+        s = self.section('xbmc/filesystem/CurlFile.cpp')
+        self.assertIn('-    if (FillBuffer(m_bufferSize) != FILLBUFFER_OK)\n', s)
+        self.assertIn('+    if (FillBuffer(m_bufferSize, 2000ms) != FILLBUFFER_OK)\n', s)
+        loop = s[s.index('+int8_t CCurlFile::CReadState::FillBuffer('):]
+        self.assertLess(loop.index('+  const XbmcThreads::EndTime<> endFill{limit};'), loop.index('+    if (limit > 0ms && endFill.IsTimePast())'))
+        self.assertIn('+      return FILLBUFFER_NO_DATA;', loop)      # the caller, CCurlFile::Seek, connects anew then
+        head = self.section('xbmc/filesystem/CurlFile.h')
+        self.assertIn('limit = std::chrono::milliseconds::zero());', head)      # Kodi's other calls name no limit and stay as they were
+        self.assertIn('+#include <chrono>', head)
+
     def test_number_and_pin_prompts_use_the_iphone_keyboard(self):
         s = self.section('xbmc/dialogs/GUIDialogNumeric.cpp')
         self.assertIn('+#include "guilib/GUIKeyboardFactory.h"', s)

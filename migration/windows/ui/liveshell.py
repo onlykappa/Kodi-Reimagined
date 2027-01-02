@@ -264,7 +264,20 @@ def other_heads(root):
 
 
 TAB0, TAB_MAX = 9600, 10                       # live.py uses the same: 9600 + 40 x (the tight row) + 20 x (the chosen look) + the tab's place
+CHOSEN_IN = 10                                 # + the tab's place: the group around the chosen word, hidden with it
+TO_FOR_YOU = TAB0 + 80                         # where Back leads: nobody sees it, it puts the focus on the For You word
+ROW = 30                                       # the row itself: without a number Kodi takes its 'noop' for its own number 0, and Left on the first word went round to the last
 TAB_TOP, TAB_H = 360, 97                       # 210 on the screen (the body is lifted 150); the line under the chosen word is the last 5
+
+
+def after_tab(tight):
+    """Right of a tab row. Kodi gives every word in a row its neighbours in the row as Left and Right, whatever the page says (CGUIControlGroupList::AddControl), and every tab is there twice, grey
+    and chosen: the marker stood on the hidden twins and on the empty places, nothing lit up and each tab took two presses (Laptop tester, 2026-12-31). A hidden group is passed over, so
+    the chosen word, which must be able to take the focus while hidden, stands in a group of its own (CHOSEN_IN). In there it has the row's own Right: from the chosen word to the next
+    tab, from the last tab to the search."""
+    first = TAB0 + 40 * tight
+    return (''.join('<onright condition="Control.HasFocus(%d) + !String.IsEmpty(Window().Property(tab.%d))">%d</onright>' % (first + 20 + n, n + 1, first + n + 1) for n in range(TAB_MAX - 1)) +
+            '<onright>%d</onright>' % SEARCH)
 
 
 def tab_words(root):
@@ -272,20 +285,26 @@ def tab_words(root):
     draws every item equally wide, so these are buttons; live.py fills tab.0 .. tab.9 and tab.on. The group keeps the list's number 9210: every key that led there still does."""
     old = _ctl(root, TABS)
     holder = _parent(root, old)
-    ways = ''.join(ET.tostring(n, encoding='unicode') for n in old if n.tag in ('onup', 'ondown', 'onleft', 'onright'))
+    ways = ''.join(ET.tostring(n, encoding='unicode') for n in old if n.tag in ('onup', 'ondown'))
     rows = ''
     for tight, (gap, font) in enumerate(((74, 'wd_tab'), (40, 'wd_action'))):
         buttons = ''
         for n in range(TAB_MAX):
             for chosen in (0, 1):
-                buttons += ('<control type="button" id="%d"><width min="30" max="600">auto</width><height>%d</height><font>%s</font><label>$INFO[Window().Property(tab.%d)]</label>'
+                word = ('<control type="button" id="%d"><width min="30" max="600">auto</width><height>%d</height><font>%s</font><label>$INFO[Window().Property(tab.%d)]</label>'
                             '<align>center</align><aligny>center</aligny><textoffsetx>0</textoffsetx><textcolor>%s</textcolor><focusedcolor>FF4FA8FF</focusedcolor>%s'
-                            '<visible allowhiddenfocus="true">!String.IsEmpty(Window().Property(tab.%d)) + %sString.IsEqual(Window().Property(tab.on),%d)</visible></control>'
+                            '<visible%s>!String.IsEmpty(Window().Property(tab.%d)) + %sString.IsEqual(Window().Property(tab.on),%d)</visible></control>'
                             % (TAB0 + 40 * tight + 20 * chosen + n, TAB_H, font, n, 'FFFFFFFF' if chosen else 'FF8E8E93',
                                '<texturefocus>special://skin/extras/portrait/live_tab_on.png</texturefocus><texturenofocus>special://skin/extras/portrait/live_tab_on.png</texturenofocus>' if chosen
-                               else '<texturefocus /><texturenofocus />', n, '' if chosen else '!', n))
-        rows += ('<control type="grouplist"><left>%d</left><top>%d</top><width>%s</width><height>%d</height><orientation>horizontal</orientation><itemgap>%d</itemgap><scrolltime>200</scrolltime>%s'
-                 '<visible>%sString.IsEmpty(Window().Property(tabs.tight))</visible>%s</control>' % (M, TAB_TOP, old.findtext('width'), TAB_H, gap, ways, '!' if tight else '', buttons))
+                               else '<texturefocus /><texturenofocus />',
+                               # the chosen look gets the focus in the moment before it is drawn (a press, Back); the grey one keeps it in the moment after it is pressed, or Kodi puts it
+                               # on the page's first control (GUIWindow.cpp DoProcess), but cannot be reached while it is hidden
+                               ' allowhiddenfocus="%s"' % ('true' if chosen else 'Control.HasFocus(%d)' % (TAB0 + 40 * tight + n)),
+                               n, '' if chosen else '!', n))
+                buttons += ('<control type="grouplist" id="%d"><width min="30" max="600">auto</width><height>%d</height><orientation>horizontal</orientation><itemgap>0</itemgap>%s'
+                            '<visible>String.IsEqual(Window().Property(tab.on),%d)</visible>%s</control>' % (TAB0 + 40 * tight + CHOSEN_IN + n, TAB_H, ways, n, word) if chosen else word)
+        rows += ('<control type="grouplist" id="%d"><left>%d</left><top>%d</top><width>%s</width><height>%d</height><orientation>horizontal</orientation><itemgap>%d</itemgap><scrolltime>200</scrolltime>%s<onleft>noop</onleft>%s'
+                 '<visible>%sString.IsEmpty(Window().Property(tabs.tight))</visible>%s</control>' % (TAB0 + 40 * tight + ROW, M, TAB_TOP, old.findtext('width'), TAB_H, gap, ways, after_tab(tight), '!' if tight else '', buttons))
     group = ET.fromstring('<control type="group" id="%d">%s</control>' % (TABS, rows))
     holder.insert(list(holder).index(old), group)
     holder.remove(old)
@@ -358,6 +377,61 @@ def wide_local_rows(root, first=9503, count=3, extra=1776 - 972):
                 elif node.get('type') in ('label', 'textbox') and left > 200 and width > 400:
                     _set(node, 'width', width + extra)               # the words
         _set(lst, 'width', 1920 - 2 * M + 18)
+
+
+def _prop(key, value=None):
+    return '!String.IsEmpty(Window().Property(%s))' % key if value is None else 'String.IsEqual(Window().Property(%s),%s)' % (key, value)
+
+
+def _tab(name, *more):
+    return ' + '.join([_prop('state', 'ok'), _prop('tab', name)] + list(more))
+
+
+# Where Down leads from the tab row: the first line whose condition holds.
+INTO = [(_prop('state', 'empty'), 9109), (_prop('state', 'none'), 9108), (_prop('state', 'error'), 9106),
+        (_tab('cat', 'Integer.IsGreater(Container(9531).NumItems,0)'), 9531),
+        (_tab('local', _prop('sec.localpage')), 9530), (_tab('local', _prop('local.empty', 'true')), 9125), (_tab('local'), 9120),
+        (_tab('foryou', _prop('sec.cont')), 9501), (_tab('foryou', _prop('sec.favs')), 9502), (_tab('foryou'), 9401)]
+LIVE_ON = 'Skin.HasSetting(Portrait.HasLive) + !Skin.HasSetting(Portrait.TabOff.live)'
+AREA_DOWN = [(_prop('sec.localpage'), 9530), (_prop('local.empty', 'true'), 9125)]
+STAY = [('', 'noop')]
+UP_TO_TABS = [('', TABS)]
+
+
+def arrow_keys(root, first_pill):
+    """The arrows between the tab row and what the chosen tab shows. The keyboard step (dpad.py) links a control to its eight nearest only: the tab row's eight were all parts of For You, so Down
+    went nowhere on Local, News and the other tabs, and Up did not lead out of their lists (Laptop tester, 2026-12-31). It leaves alone what is set here.
+    Kodi passes over a target that cannot take the focus and goes on with that target's own arrow. So the tab row's group has the arrows as well: Sports' Live channels and the messages have no tabs."""
+    up = [(LIVE_ON, NAV_LIVE), ('', first_pill)]
+    ways = {9530: (UP_TO_TABS, STAY, STAY, [('', 9120)]), 9531: (UP_TO_TABS, STAY, STAY, STAY), 9120: (UP_TO_TABS, AREA_DOWN, AREA_DOWN, None), 9125: ([('', 9120)], STAY, STAY, STAY),
+            9106: (UP_TO_TABS, [('', 9107)], STAY, STAY), 9107: ([('', 9106)], STAY, STAY, STAY), 9108: (UP_TO_TABS, STAY, STAY, STAY), 9109: (UP_TO_TABS, STAY, STAY, STAY)}
+    tabs = _ctl(root, TABS)
+    todo = [(node, (up, INTO, None, None)) for node in [tabs] + [g for g in tabs.iter('control') if g.get('type') == 'grouplist']] + [(_ctl(root, ident), four) for ident, four in ways.items()]
+    for node, four in todo:
+        for tag, targets in zip(('onup', 'ondown', 'onleft', 'onright'), four):
+            if node is None or targets is None:
+                continue
+            for old in node.findall(tag):
+                node.remove(old)
+            for condition, target in targets:
+                ET.SubElement(node, tag, **({'condition': condition} if condition else {})).text = str(target)
+
+
+def back_to_tabs(root):
+    """Back on another tab shows For You (live.py). The list that is hidden then kept the focus: the arrows moved in it unseen, and Enter would have started a channel nobody sees (real keys, 2026-12-31).
+    Kodi runs a control's onback before the page's script hears of the key: the focus goes to the For You word that is about to be drawn as the chosen one (it takes the focus while hidden).
+    Its group is hidden still, and a key's way does not lead into a hidden group (GetFirstFocusableControl), a SetFocus does: so the way leads to TO_FOR_YOU, which does that."""
+    other = '%s + !%s + %s' % (_prop('state', 'ok'), _prop('tab', 'foryou'), 'String.IsEmpty(Window().Property(solo))')
+    words = [c for c in _ctl(root, TABS).iter('control') if c.get('type') == 'button']      # each word: Kodi asks the control that has the focus, not its row
+    for node in words + [_ctl(root, ident) for ident in (9120, 9125, 9530, 9531)]:
+        if node is not None:
+            ET.SubElement(node, 'onback', condition=other).text = str(TO_FOR_YOU)
+    tabs = _ctl(root, TABS)
+    holder = _parent(root, tabs)
+    holder.insert(list(holder).index(tabs) + 1, ET.fromstring(
+        '<control type="button" id="%d"><left>0</left><top>0</top><width>1</width><height>1</height><label /><texturefocus /><texturenofocus />'
+        '<onfocus condition="%s">SetFocus(%d)</onfocus><onfocus condition="%s">SetFocus(%d)</onfocus><visible allowhiddenfocus="true">false</visible></control>'
+        % (TO_FOR_YOU, _prop('tabs.tight'), TAB0 + 60, 'String.IsEmpty(Window().Property(tabs.tight))', TAB0 + 20)))
 
 
 def no_old_back(root, home):
@@ -450,6 +524,8 @@ def place(page_xml, home_xml=None):
             if target and pill.find(tag) is None:
                 ET.SubElement(pill, tag).text = str(target)
     no_old_back(root, home)
+    arrow_keys(root, home.NAV_BASE)
+    back_to_tabs(root)
     marker = ET.Comment('windows-live-shell')
     controls.insert(0, marker)
     return ET.tostring(root, encoding='unicode')

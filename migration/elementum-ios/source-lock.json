@@ -68,6 +68,12 @@
       "install": "app",
       "url": "https://raw.githubusercontent.com/jurialmunkey/repository.jurialmunkey/09bef6c5af3df8789c74dd0fe49dc0416750662d/repo/zips/repository.jurialmunkey/repository.jurialmunkey-3.4.zip",
       "sha256": "972ba8bda0dd16108a1601534e547a774522d73cd2c7919ce651a2d32af7a3fd"
+    },
+    "plugin.video.youtube": {
+      "version": "7.4.4",
+      "install": "app",
+      "url": "https://mirrors.kodi.tv/addons/omega/plugin.video.youtube/plugin.video.youtube-7.4.4.zip",
+      "sha256": "d744e5ba2d2b50924a9fa5624f4d209c2be95b97ef1ad1682cafbed160fb428f"
     }
   },
   "go_toolchain": {

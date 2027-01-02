@@ -1,13 +1,14 @@
 import ssl
 from requests.adapters import HTTPAdapter
 from urllib3.util.ssl_ import create_urllib3_context
+from . import cert_check
 
 
 class _ProxyTLSAdapter(HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):
         context = create_urllib3_context(ssl_version=ssl.PROTOCOL_TLS)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
-        context.check_hostname = False
+        cert_check.strict(context)
         context.set_ciphers(
             "TLS_AES_256_GCM_SHA384:"
             "TLS_CHACHA20_POLY1305_SHA256:"

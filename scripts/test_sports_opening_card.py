@@ -4,9 +4,10 @@ import json,sys,types,unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace as NS
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import portrait,sports_opening as op,sports_opening_page as pg,notifications_skin as ns
 
 def game(state='live',away=None,home=None,league='NCAAB'):
@@ -106,7 +107,7 @@ class Card(unittest.TestCase):
         o,_=self.make();seen={};o.window=NS(setProperty=lambda k,v:seen.__setitem__(k,v));o.stage('Getting the source ready')
         self.assertEqual((o.stage_text,seen['stage']),('Getting the source ready',)*2)
     def test_the_pieces_are_connected(self):
-        lib=ROOT/'migration/bundled-bootstrap/resources/lib'
+        lib=shared_files.LIB
         self.assertIn("home.setProperty('KodiIOS.SportsOpeningChoice'",(lib/'sports_loop_router.py').read_text())
         jet=(lib/'sports_jet.py').read_text();self.assertIn('shown = bool(opening and opening.fail())',jet);self.assertIn("stage('Opening your game')",jet)
         text=(lib/'sports_opening.py').read_text()

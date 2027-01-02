@@ -7,11 +7,12 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,os,re,sys,tempfile,time,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
 WATCH=ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch'
 spec=importlib.util.spec_from_file_location('ios_cache',WATCH/'resources/lib/ios_cache.py')
 cache=importlib.util.module_from_spec(spec);spec.loader.exec_module(cache)
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import portrait
 
 TRENDING='plugin://plugin.video.themoviedb.helper/?info=trending_week&tmdb_type=movie'
@@ -200,6 +201,16 @@ class RefreshTests(Base):
   self.assertEqual(self.fetched,[]);self.assertTrue(self.flags.on(key,TRENDING))
   cache.refresh([(key,TRENDING)],self.store,self.flags,self.fetch,lambda s:False,lambda:1001+cache.MAX_AGE)
   self.assertEqual(self.fetched,[TRENDING])
+ def test_a_half_filled_answer_never_empties_a_good_copy(self):   # 2026-12-30: Home's line under the title showed the year alone on a second start
+  key,other=cache.row_key(TRENDING),cache.row_key(POPULAR);day=10**6
+  bare={'files':[{k:v for k,v in ANSWER['files'][0].items() if k not in ('genre','mpaa','plot')}]}
+  self.store.write(other,POPULAR,cache.from_rpc(ANSWER),0)                # the same film, whole, in another row
+  cache.refresh([(key,TRENDING)],self.store,self.flags,lambda url:bare,lambda s:False,lambda:day)
+  entry=self.store.load(key);info=entry['items'][0]['info']
+  self.assertEqual((info['genre'],info['mpaa'],info['year']),(['Horror'],'R',2026));self.assertFalse(cache.stale(entry,day+cache.SEED_FRESH+1))
+  self.store.remove(other);self.store.remove(key)
+  cache.refresh([(key,TRENDING)],self.store,self.flags,lambda url:bare,lambda s:False,lambda:day)   # nothing to fill it from: asked again in a quarter of an hour
+  entry=self.store.load(key);self.assertFalse(cache.stale(entry,day+60));self.assertTrue(cache.stale(entry,day+cache.SEED_FRESH+1))
  def test_failed_or_empty_run_keeps_the_old_copy_and_sets_no_flag(self):
   key,new=cache.row_key(TRENDING),cache.row_key(POPULAR)
   self.store.write(key,TRENDING,cache.from_rpc(ANSWER),0)
@@ -420,8 +431,15 @@ class ReusedInterpreterTests(unittest.TestCase):
    tree=ast.parse(f.read_text())
    tables={t.id for n in tree.body if isinstance(n,ast.Assign) and isinstance(n.value,(ast.List,ast.Dict,ast.Set,ast.ListComp,ast.DictComp))
            for t in n.targets if isinstance(t,ast.Name)}
+   if f.name=='ios_library.py':tables-={'LISTING'}   # the listing being built now: set and put back to None inside the same run (checked below)
+   if f.name=='ios_watch_dialog.py':tables-={'STEPS','ONE'}   # the seconds of the open that runs now: begun anew by every one and emptied at its end (checked below)
+   if f.name=='ios_watch_dialog.py':      # the row picked on the early sheet: early_sheet runs first in every open and empties it before anything else, so no pick reaches the next film
+    tables-={'PICKED'}
+    first=[n for n in next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='early_sheet').body if not (isinstance(n,ast.Expr) and isinstance(n.value,ast.Constant))][0]
+    self.assertEqual(ast.unparse(first),'PICKED.clear()')
    for node in ast.walk(tree):
-    self.assertNotIsInstance(node,ast.Global,f.name)  # nothing carried from one run to the next
+    # nothing carried from one run to the next. One exception: the sign over an episode's open is set and cleared inside the same run (checked below).
+    if not (f.name=='episode_open.py' and isinstance(node,ast.Global) and node.names==['_sign']):self.assertNotIsInstance(node,ast.Global,f.name)
     # module-level tables are read only: a reused interpreter would keep what one run put in them
     if isinstance(node,ast.Call) and isinstance(node.func,ast.Attribute) and isinstance(node.func.value,ast.Name):
      self.assertFalse(node.func.value.id in tables and node.func.attr in ('append','extend','update','pop','clear','insert','add','setdefault','remove'),
@@ -429,6 +447,14 @@ class ReusedInterpreterTests(unittest.TestCase):
     if isinstance(node,(ast.Assign,ast.AugAssign)):
      for t in (node.targets if isinstance(node,ast.Assign) else [node.target]):
       self.assertFalse(isinstance(t,ast.Subscript) and isinstance(t.value,ast.Name) and t.value.id in tables,'%s:%d'%(f.name,node.lineno))
+  self.assertRegex((base/'resources/lib/episode_open.py').read_text(encoding='utf-8'),r'finally:\s*sign\.close\(\)\s*_sign = None')
+  self.assertRegex((base/'resources/lib/ios_library.py').read_text(encoding='utf-8'),r'finally:\s*listing\.set\(\);LISTING\[0\]=None')
+  dialog=(base/'resources/lib/ios_watch_dialog.py').read_text(encoding='utf-8')
+  second=next(n for n in ast.parse(dialog).body if isinstance(n,ast.FunctionDef) and n.name=='second_play')   # ONE: this run's note that a Play is under way, emptied before anything else ...
+  self.assertEqual(ast.unparse(second.body[1]),'ONE[:] = []')
+  over=dialog[dialog.index('def play_over('):].split('\ndef ')[0];self.assertIn('while ONE:',over);self.assertIn('ONE.pop()',over)      # ... and at the end of the run, which the build puts in a finally
+  built=(ROOT/'scripts/build_import_review.py').read_text(encoding='utf-8');self.assertRegex(built,r'finally:\\n +play_over\(')
+  self.assertIn('finally:_sign_off();_opened()',dialog);self.assertIn('STEPS[:]=[]',dialog[dialog.index('def _opened('):].split('try:')[0])
   text=(base/'default.py').read_text()+(base/'resources/lib/ios_library.py').read_text()
   self.assertNotIn('\nsys.path.insert',text)
   self.assertEqual(text.count('not in sys.path:sys.path.insert'),2)

@@ -8,10 +8,11 @@ import tempfile
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import archive_sources as arc  # noqa: E402
 import free_http as fh  # noqa: E402
@@ -252,6 +253,16 @@ class SwitchedOff(unittest.TestCase):
         with with_p2p(None):
             self.assertEqual(own_play.start_hosted(deps, {'title': 'x'}), 'scan')
         self.assertEqual(started, [1])
+
+    def test_a_second_look_is_the_same_search_for_one_quality(self):
+        import types
+        import own_play
+        asked = []
+        deps = {'pool': [], 'hosted': lambda request, cancel=None, log=None: asked.append(request) or types.SimpleNamespace()}
+        with with_p2p(None):
+            scan = own_play.start_hosted(deps, {'title': 'x', 'media_type': 'movie'})
+        scan.look('1080p')
+        self.assertEqual(asked[1:], [{'title': 'x', 'media_type': 'movie', 'prefer': '1080p', 'only': '1080p', 'second': True}])
 
 
 if __name__ == '__main__':

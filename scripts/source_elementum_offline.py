@@ -16,14 +16,8 @@ def run(inputs, output):
         raise ValueError('Output must be absent or empty')
     lock = json.loads(source.LOCK.read_text())
     airplay = json.loads(source.AIRPLAY.read_text())['framework_release']
-    framework = lock['framework_release']
     root = 'https://github.com/onlykappa/kodi-reimagined-components/releases/download/'
-    lookup = {
-        lock['plugin_release']['client_zip_url']: inputs / 'elementum-client.zip',
-        lock['burst']['url']: inputs / 'burst.zip',
-        root + framework['tag'] + '/' + framework['asset']: inputs / 'elementum.framework.zip',
-        root + airplay['tag'] + '/' + airplay['asset']: inputs / 'KodiAirPlay.framework.zip',
-    }
+    lookup = {root + airplay['tag'] + '/' + airplay['asset']: inputs / 'KodiAirPlay.framework.zip'}
     for name, spec in lock.get('extras', {}).items():
         lookup[spec['url']] = inputs / ('extra-' + name + '.zip')
 
@@ -70,7 +64,7 @@ def run(inputs, output):
         result = source.run(output, lock, get=local_only, modules=modules, airplay=airplay)
     finally:
         socket.socket, socket.create_connection = original_socket, original_connection
-    return {'elementum': result['elementum'], 'verified_module_trees': len(result['modules']),
+    return {'engine': result.get('engine', False), 'verified_module_trees': len(result['modules']),
             'verified_extra_archives': len(result['extras']), 'frameworks': result['frameworks'],
             'scope': 'local staging only; no runtime, IPA or iPhone test'}
 

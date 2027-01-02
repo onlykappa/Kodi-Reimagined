@@ -1,15 +1,19 @@
 """Playing a film with the arrow keys (board v1.2/player-01-arrow-keys, approved 2026-12-27): the ring's path, the bar, the menus over the video and the hide time."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import ast
+import importlib.util
 import sys
 import types
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 for folder in ('migration/windows/ui', 'migration/windows/service.kodi.windows.bootstrap', 'migration/bundled-bootstrap/resources/lib'):
-    sys.path.insert(0, str(ROOT / folder))
+    sys.path.insert(0, str(shared_files.path(folder)))
 import osd_keys
 import player
 import tracksheets
@@ -28,7 +32,7 @@ class Path_(unittest.TestCase):
     def test_the_boards_ring_path(self):
         to = lambda ident, way: [t for t, _ in ways(ident, way)]
         for ident, way, targets in (('7101', 'right', ['7103', '7124']), ('7124', 'right', ['7121']), ('7121', 'right', ['7122']), ('7122', 'right', ['7123']), ('7123', 'right', ['7102']),
-                                    ('7111', 'up', ['7101']), ('7111', 'down', ['7133']), ('7113', 'up', ['7102', '7123']), ('7133', 'up', ['7112', '7201']), ('7133', 'down', ['7141']),
+                                    ('7111', 'up', ['7101']), ('7111', 'down', ['7133']), ('7113', 'up', ['7102', '7123']), ('7133', 'up', ['7161', '7112', '7201']), ('7133', 'down', ['7141']),
                                     ('7141', 'up', ['7133']), ('7142', 'right', ['7132']), ('7132', 'right', ['7151']), ('7132', 'up', ['7133']), ('7151', 'up', ['7132']),
                                     ('7152', 'up', ['7132']), ('7153', 'up', ['7132']), ('7201', 'down', []), ('7101', 'left', []), ('7101', 'up', []), ('7153', 'right', [])):
             if ident != '7201':
@@ -160,6 +164,38 @@ class MenusAndTime(unittest.TestCase):
             self.assertEqual((keys['up'], keys['down'], keys['left'], keys['right']),
                              ('OSD', 'OSD', 'RunScript(service.kodi.windows.bootstrap,osdskip,back)', 'RunScript(service.kodi.windows.bootstrap,osdskip,forward)'), device)
         self.assertEqual(film.find('keyboard').findtext('backspace'), 'Stop')                       # Back leaves the film at once (choice 1, A)
+
+
+class Entry(unittest.TestCase):
+    """The key maps run the service file as a script; its main() must reach the key code (2026-12-30: an arrow showed "Setup error")."""
+
+    def test_the_arrow_and_card_keys_reach_their_code(self):
+        spec = importlib.util.spec_from_file_location('windows_service_entry', ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py')
+        service = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(service)
+        calls = []
+        fake = types.ModuleType('xbmc')
+        keys = types.ModuleType('osd_keys')
+        keys.skip = lambda xbmc, way: calls.append(('skip', xbmc is fake, way))
+        keys.cards = lambda xbmc: calls.append(('cards', xbmc is fake))
+        with mock.patch.dict(sys.modules, {'xbmc': fake, 'osd_keys': keys}):
+            service.main(['service.py', 'osdskip', 'forward'])
+            service.main(['service.py', 'osdcards'])
+        self.assertEqual(calls, [('skip', True, 'forward'), ('cards', True)])
+
+    def test_every_page_name_imports_what_it_uses(self):
+        """Any 'import xbmc' inside main() makes the name local there: a branch that uses it without importing it fails only when pressed."""
+        source = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
+        main = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == 'main')
+        imported = lambda node: {(a.asname or a.name).split('.')[0] for n in ast.walk(node) if isinstance(n, ast.Import) for a in n.names}
+        local, have, missing = imported(main), set(), []
+        for statement in main.body:
+            used = {n.id for n in ast.walk(statement) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+            if isinstance(statement, ast.If):
+                missing += [(statement.lineno, name) for name in sorted((used & local) - imported(statement) - have)]
+            elif isinstance(statement, ast.Import):
+                have |= imported(statement)
+        self.assertEqual(missing, [])
 
 
 if __name__ == '__main__':

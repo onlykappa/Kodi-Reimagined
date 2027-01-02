@@ -6,10 +6,11 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'migration/windows/ui'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.append(str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
 import drivelibrary
 import reimagined_language as language
@@ -38,6 +39,27 @@ class Details(unittest.TestCase):
             found = drivelibrary.movie_details('1', 'k', {}, server(self.ANSWERS, asked))
         self.assertEqual((found['name'], found['plot']), ('La película', 'A plot.'))
         self.assertIn('include_image_language=es%2Cen%2Cnull', asked[0])
+
+    def test_a_title_saved_without_its_own_language_is_asked_once_more(self):
+        """audio_language needs it; facts saved before 2026-12-30 lack it."""
+        import own_play
+        with tempfile.TemporaryDirectory() as profile:
+            path = Path(profile, 'addon_data/service.kodi.ios.bootstrap/drive-library-art.json')
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({'show:1': {'name': 'Old', 'poster': 'p'}}), encoding='utf-8')
+            asked = []
+
+            def get(url):
+                asked.append(url)
+                if len(asked) == 1:
+                    raise OSError('no network')
+                return json.dumps({'id': 1, 'name': 'New', 'original_language': 'en'})
+            ask = lambda **more: own_play.info_for({'tmdb': '1', 'type': 'episode'}, profile, 'k', get, **more)
+            self.assertEqual((ask(cached_only=True)['name'], len(asked)), ('Old', 0))
+            self.assertEqual(ask()['name'], 'Old')                                   # no network: the old facts stay
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['show:1']['poster'], 'p')
+            self.assertEqual(ask()['spoken'], 'en')
+            self.assertEqual((ask()['name'], len(asked)), ('New', 2))                # and never again
 
     def test_episodes_are_filled_one_by_one(self):
         answers = {'es': {'episodes': [{'episode_number': 1, 'name': 'Uno', 'overview': ''}, {'episode_number': 2, 'name': 'Dos', 'overview': 'Trama'}]},

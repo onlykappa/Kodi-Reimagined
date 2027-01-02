@@ -8,8 +8,9 @@ usage: portrait_rig.py --kodi-build DIR --addons DIR --fuse DIR --home DIR [--si
 import argparse,importlib.util,json,os,re,shutil,subprocess,sys,time
 sys.dont_write_bytecode=True
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 def module(name):
  spec=importlib.util.spec_from_file_location('rig_'+name,LIB/(name+'.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 FUSE='skin.arctic.fuse.3'

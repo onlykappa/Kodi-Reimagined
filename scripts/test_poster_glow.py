@@ -5,10 +5,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import poster_glow as g  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
@@ -87,7 +88,7 @@ class Files(unittest.TestCase):
 
 class Pages(unittest.TestCase):
     def test_the_backdrops_draw_the_glow_not_the_enlarged_poster(self):
-        src = (ROOT / 'migration/bundled-bootstrap/resources/lib/pages.py').read_text()
+        src = (shared_files.LIB / 'pages.py').read_text()
         self.assertNotIn("<left>-540</left><top>-250</top>", src)
         self.assertIn('KodiIOS.WatchHold.Glow', src)
         self.assertIn("P('glow')", src)

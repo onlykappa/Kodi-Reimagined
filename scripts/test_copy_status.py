@@ -6,9 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(ROOT / 'migration/deck-picker'))
 import work_state  # noqa: E402
@@ -52,7 +53,7 @@ class Graphs(unittest.TestCase):
         data = transfer_history.track({}, 1010, out)
         self.assertEqual(sorted(data['jobs']), ['up', 'up.1'])
         self.assertEqual(transfer_history.running(data, 1010), ['up', 'up.1'])
-        src = (ROOT / 'migration/bundled-bootstrap/library_status.py').read_text()
+        src = (shared_files.BOOT / 'library_status.py').read_text()
         self.assertIn("v.get('job')==s['live_job']", src)
 
 

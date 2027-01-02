@@ -6,10 +6,11 @@ import sys
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import p2p_cards  # noqa: E402
 import stream_quality  # noqa: E402
@@ -18,6 +19,8 @@ from test_own_pipeline import Service, row  # noqa: E402
 import hosted_sources as hs  # noqa: E402
 
 FOUND = {'url': 'https://files.example/film.mp4', 'headers': {}, 'size': 3 << 30, 'type': 'video/mp4', 'quality': '720p', 'name': 'x', 'site': 'archive', 'subtitles': []}
+import p2p_ask  # noqa: E402
+p2p_ask.asking = lambda profile=None: False      # these plays are past the P2P question (board p2p-ask-01); test_p2p_ask.py covers it
 assert p2p_cards.Last      # the real module is loaded here, before any test swaps p2p_switch for a fake
 LINE = 'Looking for a hosted file · may take up to 30 seconds'
 
@@ -169,6 +172,64 @@ class Cards(unittest.TestCase):
         self.assertIsNone(error)
         return events, calls, ops, scans
 
+    def first_card(self, hosted, extra='', only=True):
+        """Nobody signed in, P2P off, as in the app: own_play finds that out itself. -> events."""
+        import own_play
+        events = []
+        Sheet.log, Sheet.answers, Sheet.press_back, Sheet.made = events, [], False, []
+        main = te.Main('run_main')
+        deps = main.deps(hosted=lambda request, cancel=None, log=None: events.append('hosted') or hosted(events), last_ops=Ops(events), windows=True, peers=lambda *a: None)
+        for name in ('pool', 'token', 'resolve', 'search'):
+            del deps[name]
+        argv = list(te.Main.ARGV)
+        argv[2] += extra
+        import own_pipeline
+        asked = own_pipeline.request_from_params
+        none = types.SimpleNamespace(services=lambda **k: [], signed_in=lambda profile=None: False)
+        switch = types.ModuleType('p2p_switch')
+        switch.path, switch.on, switch.peers = (lambda profile=None: ''), (lambda profile=None: False), (lambda profile=None: False)
+        hs.forget_memory()
+        with mock.patch.dict(sys.modules, {'p2p_switch': switch, 'debrid_pick': none, 'debrid_token': types.SimpleNamespace(get=lambda: '')}), \
+                mock.patch.object(stream_quality, 'Sheet', Sheet), mock.patch.object(stream_quality, 'auto_on', lambda visible=None: False), \
+                mock.patch('importlib.reload', lambda module: module), mock.patch.object(own_play, 'peers_only', lambda: True), mock.patch.object(own_play, 'only_hosted', lambda: only), \
+                mock.patch.object(own_play, 'load_ahead', lambda: events.append('loading')), \
+                mock.patch.object(own_pipeline, 'request_from_params', lambda *a, **k: events.append('request') or asked(*a, **k)):
+            result, calls, error = main.run_main(argv, deps)
+        self.assertIsNone(error)
+        return events, calls
+
+    def test_the_card_opens_before_the_search_is_made_ready(self):
+        """Laptop, 2026-12-31: 1.0 s from the closed sheet to this card, 0.3 of it getting the search ready first."""
+        events, calls = self.first_card(lambda events: Scan(FOUND, events))
+        self.assertEqual([e for e in events if e in ('loading', 'own card', 'request', 'hosted')], ['loading', 'own card', 'request', 'hosted'])
+        self.assertEqual(events.count('open'), 1, 'one card, not a second one later')
+        self.assertEqual(calls['resolved'][0], (7, True))
+        self.assertIn('close', events)
+
+    def test_it_opens_early_only_where_a_hosted_search_follows(self):
+        for extra, only in (('&no_hosted=1', True), ('', False)):
+            with self.subTest(extra=extra, only=only):
+                events, _ = self.first_card(lambda events: Scan(FOUND, events), extra, only)
+                self.assertNotIn('loading', events)
+                if 'own card' in events:
+                    self.assertLess(events.index('request'), events.index('own card'))
+
+    def test_no_search_after_all_leaves_no_card_behind(self):
+        events, calls = self.first_card(lambda events: None)
+        self.assertEqual(events[events.index('own card'):][:3], ['own card', 'card', 'open'])
+        self.assertIn('close', events[events.index('hosted'):])
+        self.assertNotEqual(calls['resolved'][0], (7, True))
+
+    def test_loading_ahead_never_says_a_word(self):
+        import own_play
+        seen = []
+
+        def load(name):
+            seen.append(name)
+            raise ImportError(name)
+        own_play.load_ahead(load).join(5)
+        self.assertEqual(seen, ['hosted_sources'])
+
     def lines(self, events):
         return [e for e in events if e.startswith('line:')]
 
@@ -247,12 +308,13 @@ class Cards(unittest.TestCase):
 
     # ---- not Windows ---------------------------------------------------------------------------------------------------------------------
 
-    def test_r7_not_windows_no_card_no_line_no_last_card(self):
-        for kwargs in (dict(pool=[], current='', p2p_on=False), dict(rows=None, found=None, signed=('torbox', 'realdebrid')), dict(pool=[], current='', p2p_on=True)):
+    def test_r7_a_phone_shows_the_hosted_line_and_the_last_card_like_the_pc(self):      # Version 1.5, board mobile-02
+        import own_play
+        for kwargs in (dict(pool=[], current='', p2p_on=False), dict(rows=None, found=None, signed=('torbox', 'realdebrid'))):
             events, calls, ops, scans = self.go(windows=False, **dict(dict(rows=[row('a', '1080p', 2, 5)], found=None), **kwargs))
-            self.assertEqual(self.lines(events), [], kwargs)
-            self.assertNotIn('own card', events, kwargs)
-            self.assertFalse([e for e in events if e.startswith('message:')], kwargs)
+            self.assertEqual(self.lines(events), ['line:' + own_play.HOSTED_LINE], kwargs)
+            self.assertEqual(len([e for e in events if e.startswith('message:')]), 1, kwargs)
+            self.assertNotIn('peers', events, kwargs)
 
     # ---- cancel at each step ------------------------------------------------------------------------------------------------------------
 
@@ -344,6 +406,15 @@ class Cards(unittest.TestCase):
         events, calls, ops, scans = self.go(peers=peers, **self.P2P_ON)
         self.assertTrue(seen['cancelled'])
 
+    def test_n5_the_p2p_question_that_cannot_be_shown_starts_no_peers_and_no_torrent_search(self):
+        """The question comes before anything torrent. This sheet cannot show it (it has no question in it), and that is never a yes."""
+        with mock.patch.object(p2p_ask, 'asking', lambda profile=None: True):
+            events, calls, ops, scans = self.go(**self.P2P_ON)
+        self.assertIn('wait', events, 'the hosted files were asked first')
+        for never in ('search', 'peers', 'fallback'):
+            self.assertNotIn(never, events)
+        self.assertIn('close', events)
+
     def test_n4_a_cancel_in_the_last_resort_check_ends_the_play_no_peers_no_question(self):
         flip = lambda: [setattr(card, '_cancelled', True) for card in Sheet.made]
         events, calls, ops, scans = self.go(on_state=flip, **self.P2P_ON)
@@ -353,16 +424,6 @@ class Cards(unittest.TestCase):
         self.assertFalse([e for e in events if e.startswith('message:')])
         self.assertEqual(calls['notes'], [])
         self.assertIn('close', events)
-
-    def test_n5_not_windows_the_card_still_closes_before_the_peers_route(self):
-        seen = {}
-
-        def peers(selected, request, cancel):
-            seen['closed_before'] = 'close' in Sheet.log
-            Sheet.log.append('peers')
-            return False
-        events, calls, ops, scans = self.go(peers=peers, windows=False, **self.P2P_ON)
-        self.assertTrue(seen.get('closed_before'), 'the phone keeps its old order')
 
 
 if __name__ == '__main__':

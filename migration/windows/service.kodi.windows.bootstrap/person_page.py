@@ -4,6 +4,7 @@ It lies on top of the page it came from, so Back finds that page as it was, on t
 film page and one Videos window, so the steps are kept here (Walk): each script waits under what it opened and shows its page again when that is closed. A person opened further
 along is a script of its own; HOLD says whose turn it is, so only the last one acts. Compatible with Kodi's embedded Python 3.8."""
 import json
+import os
 import threading
 import time
 
@@ -197,6 +198,7 @@ class Data:
         self.ident, self.name, self.photo, self.role, self.crew = ident, name, photo, role, crew
         self.get, self.t, self.month, self.today, self.language = get, words, month, today, language or 'en'
         self.props, self.rows, self.story, self.failed, self.ready = {}, {}, '', False, threading.Event()
+        self.fit, self.story_lines = (pd.STORY_SIZE, pd.STORY_W), pd.STORY_LINES       # a phone's story box is narrower (person_phone_page.py)
 
     def load(self):
         self.ready.clear()
@@ -214,7 +216,7 @@ class Data:
             with_logos(top, self.get, self.language)
             self.rows = pd.layout(rows, top)
             self.props = {'facts': pd.facts(role, found, self.today, self.t, self.month), 'story': self.story or self.t('No life story available yet.'),
-                          'none': '' if self.story else '1', 'more': '1' if pd.lines(self.story) > pd.STORY_LINES else ''}
+                          'none': '' if self.story else '1', 'more': '1' if pd.lines(self.story, *self.fit) > self.story_lines else ''}
         except Exception:        # no internet, no answer, or one that cannot be read
             self.failed = True
         finally:
@@ -399,18 +401,57 @@ def month_name(xbmc, language):
     return name
 
 
+def tmdb():
+    """(the language, TMDb, the words) of the app that runs this page."""
+    if os.name == 'nt':
+        import addon_meta
+        import shared
+        return addon_meta.language(), addon_meta.web(addon_meta.tmdb_key()), shared.t
+    return shared_tmdb()
+
+
+def shared_tmdb():
+    """The same from the shared add-on's own files, on a phone and for its pages on a PC."""
+    import urllib.parse
+    import urllib.request
+    import reimagined_words
+    import source_match
+
+    def get(path, query):
+        key = source_match.tmdb_key()
+        if not key:
+            raise ValueError('no key')
+        address = 'https://api.themoviedb.org/3%s?%s' % (path, urllib.parse.urlencode(dict(query, api_key=key)))
+
+        def read(url):
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'KodiReimagined'}), timeout=8) as answer:
+                return answer.read().decode('utf-8')
+        return json.loads(read(address)) if path.startswith('/search/') else reimagined_words.tmdb(read, address)
+    return reimagined_words.tmdb_language(), get, reimagined_words.t
+
+
+def film_page(gui, ident, title='', poster=''):
+    """A film's page over the page that is open (Favourites > View Details), closed again when this comes back. Kodi's own call, not TMDb Helper's call_auto: that one sends a Back
+    of its own when the page closes, and after Play it met Kodi's waiting circle and called the start off."""
+    language, get, words = shared_tmdb()
+    data = Data(ident, '', '', '', False, get, words, None, None, language[:2])
+    data.rows = {'known': [{'kind': 'movie', 'id': ident, 'title': title, 'poster': poster}]}      # shown when TMDb gives no answer
+    gui.Dialog().info(data.film(ident, gui))
+
+
 def run():
     import xbmc
     import xbmcgui
-    import addon_meta
-    import shared
     home = xbmcgui.Window(10000)
     read = lambda key: home.getProperty(PAGE + key)
     ident = pd.number(read('Id'), read('Unique'), read('Path'))
-    language = addon_meta.language()
+    language, get, words = tmdb()
     now = time.localtime()
-    data = Data(ident, read('Name'), read('Photo') or read('Thumb'), read('Role'), read('Kind') == 'crew', addon_meta.web(addon_meta.tmdb_key()), shared.t, month_name(xbmc, language),
+    data = Data(ident, read('Name'), read('Photo') or read('Thumb'), read('Role'), read('Kind') == 'crew', get, words, month_name(xbmc, language),
                 (now.tm_year, now.tm_mon, now.tm_mday), language[:2])
+    if os.name != 'nt':
+        import person_phone_page as phone
+        data.fit, data.story_lines = (phone.STORY_SIZE, 1080 - 2 * 54), phone.STORY_LINES
     under = None
     if xbmc.getCondVisibility('Window.IsVisible(movieinformation)'):
         film = lambda label: xbmc.getInfoLabel('ListItem.' + label)

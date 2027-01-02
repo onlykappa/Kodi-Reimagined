@@ -2,9 +2,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import auto_subtitles as a
 
 FORCED={'index':0,'language':'eng','name':'American English','isforced':True}
@@ -49,8 +50,8 @@ class Once(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_the_service_and_the_script_use_it(self):
-        portrait=(ROOT/'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        portrait=(shared_files.LIB/'portrait.py').read_text()
         self.assertIn('auto_subtitles.consider(',portrait);self.assertIn("RunScript(service.kodi.ios.bootstrap,tracks,auto)",portrait)
-        tracks=(ROOT/'migration/bundled-bootstrap/tracks.py').read_text()
+        tracks=(shared_files.BOOT/'tracks.py').read_text()
         self.assertIn("if mode == 'auto':",tracks);self.assertIn("'speed', 'auto')",tracks);self.assertIn("for name in ('item', 'video', 'played', 'search', 'fetch_result', 'apply'):",tracks)
 if __name__=='__main__':unittest.main()

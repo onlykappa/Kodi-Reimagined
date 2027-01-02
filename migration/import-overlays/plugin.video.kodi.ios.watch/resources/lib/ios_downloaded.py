@@ -62,12 +62,38 @@ def find(folders,kind,title,year='',season='',episode='',walk=None,accept=lambda
     if not best or size>best[0]:best=(size,path)
  return best[1] if best else None
 
+def engine_record():
+ """A phone that had the download engine (Version 1.5 removed it): its folders and the files it had finished (engine_leftovers.py). None while the engine is there, or never was."""
+ try:
+  import json,xbmcaddon,xbmcvfs
+  try:
+   xbmcaddon.Addon('plugin.video.elementum');return None
+  except Exception:pass
+  with open(os.path.join(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/'),'engine_folders.json'),encoding='utf-8') as handle:data=json.load(handle)
+  # iOS can move the app's folder on a reinstall: a saved path inside Documents follows it.
+  home=xbmcvfs.translatePath('special://home/').replace('\\','/')
+  def follow(path):
+   path=str(path or '')
+   if path and '/Documents/' in home and '/Documents/' in path and not os.path.isdir(path):return home.split('/Documents/')[0]+'/Documents/'+path.split('/Documents/',1)[1]
+   return path
+  return {'folders':[follow(p) for p in data['folders']][:3],'finished':set(data['finished'])}
+ except Exception:return None
+
+ENGINE=('127.0.0.1',18220)   # elementum_engine.PORT; Elementum's own old port was asked here until 2026-12-31, so a finished film that was still seeding never showed up
+def ask_engine(url):
+ """The engine's answer. Is anybody there at all is asked first, for a moment: Windows needs 2 s to say that a port of this device is closed, and each Library page waited for it."""
+ import socket,urllib.request
+ socket.create_connection(ENGINE,.3).close()
+ return urllib.request.urlopen(url,timeout=3).read()
+
 def finished_names(get=None,strict=False):
  """Names of the torrents Elementum reports 100% done (a finished torrent stays in its download folder while it
  seeds, before Elementum moves it to Kodi Downloads)."""
- import json,urllib.request
- get=get or (lambda url:urllib.request.urlopen(url,timeout=3).read())
- try:return {t.get('name','') for t in json.loads(get('http://127.0.0.1:65220/torrents/list')) if float(t.get('progress') or 0)>=100 and t.get('name')}
+ import json
+ record=engine_record() if get is None else None
+ if record is not None:return record['finished']      # there is no engine to ask: what it had finished was written down before it went
+ get=get or ask_engine
+ try:return {t.get('name','') for t in json.loads(get('http://%s:%d/torrents/list'%ENGINE)) if float(t.get('progress') or 0)>=100 and t.get('name')}
  except Exception:
   if strict:raise LookupError('Could not verify completion of an existing torrent')
   return set()
@@ -75,7 +101,7 @@ def finished_names(get=None,strict=False):
 def finished_only(path,root,names):
  """True when a file under Elementum's download folder belongs to a finished torrent (file or top folder name)."""
  rel=os.path.relpath(path,root).split(os.sep)
- return bool(names) and (rel[0] in names or os.path.splitext(rel[-1])[0] in names or rel[-1] in names)
+ return bool(names) and (rel[0] in names or os.path.splitext(rel[-1])[0] in names or rel[-1] in names or '/'.join(rel) in names)
 
 def folders():
  """Elementum's completed-download folders (the phone's Kodi Downloads), then its download folder."""
@@ -84,7 +110,9 @@ def folders():
   e=xbmcaddon.Addon('plugin.video.elementum')
   # Retain empty slots: removing one reclassified the active download folder as a completed folder.
   return [xbmcvfs.translatePath(e.getSetting(k)) if e.getSetting(k) else '' for k in ('completed_movies_path','completed_shows_path','download_path')]
- except Exception:return []
+ except Exception:
+  record=engine_record()
+  return record['folders'] if record else []
 
 def pc_roots(kind):
  """Windows: the Movies / TV Shows folders of Videos\\Kodi Downloads where downloads sent to This PC are saved (pc_downloads.py). Elementum's download folder is the same
@@ -96,7 +124,7 @@ def pc_roots(kind):
   boot=os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'),'resources','lib')
   if boot not in sys.path:sys.path.append(boot)
   import pc_downloads
-  return [os.path.join(pc_downloads.root(),'Movies' if kind=='movie' else 'TV Shows')]
+  return [os.path.join(place,'Movies' if kind=='movie' else 'TV Shows') for place in pc_downloads.roots()]
  except Exception:return []
 
 def default_completed_folder(kind):
@@ -116,10 +144,14 @@ def default_completed_folder(kind):
     boot=os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'),'resources','lib')
     if boot not in sys.path:sys.path.append(boot)
     import pc_downloads
-    found.append(os.path.join(pc_downloads.root(),'Movies' if kind=='movie' else 'TV Shows'))
+    found.extend(os.path.join(place,'Movies' if kind=='movie' else 'TV Shows') for place in pc_downloads.roots())
    except Exception:pass
   return found
  except (ImportError,AttributeError,TypeError,ValueError):return []
+
+def kept_folders(kind):
+ """The folders downloads are listed from: Remove empties them, it never takes one of them away."""
+ return [p for p in folders()+default_completed_folder(kind)+pc_roots(kind) if p]
 
 def completed_files(kind,folder_list=None,names=None):
  """List completed phone videos, including verified finished torrents that are still seeding.
@@ -145,7 +177,7 @@ def completed_files(kind,folder_list=None,names=None):
  for path in scan(done):
   if not any(os.path.commonpath([os.path.realpath(path),base])==base for base in active):found.add(path)
  found.update(scan(pc_roots(kind)) if folder_list is None else [])      # saved by this app to This PC: complete even though Elementum's download folder is the same
- pending.update(scan(active))
+ pending.update(path for path in scan(active) if path not in found)      # what is known to be whole needs no question to the engine
  if pending:
   names=finished_names() if names is None else names
   found.update(p for p in pending if any(finished_only(p,base,names) for base in active))

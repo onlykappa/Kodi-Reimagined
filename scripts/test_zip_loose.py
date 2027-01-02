@@ -3,8 +3,9 @@ Black Clover S2E8, five SubDL results, "No subtitle file for this episode" every
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,unittest,zipfile
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import track_menu as tm,subtitle_sources as ss
 
 def zipped(*names):
@@ -34,6 +35,6 @@ class Loose(unittest.TestCase):
         found=ss.subdl_parse(body,'en',2,8)
         self.assertEqual([r['episode_match'] for r in found],[True,False])
     def test_the_failed_download_names_the_files(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/tracks.py').read_text()
+        text=(shared_files.BOOT/'tracks.py').read_text()
         self.assertIn("log('subtitle files in the last zip: %s'",text)
 if __name__=='__main__':unittest.main()

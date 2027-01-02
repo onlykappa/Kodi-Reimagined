@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast,concurrent.futures,io,json,sys,tempfile,threading,types,unittest,urllib.error,urllib.request
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib';sys.path[:0]=[str(LIB),str(ROOT/'scripts')]
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];LIB=shared_files.LIB;sys.path[:0]=[str(LIB),str(ROOT/'scripts')]
 import umbrella_recovery as recovery,remote_media
 from test_remote_media import DATA,Reply
 
@@ -180,7 +181,7 @@ class OneCheckPerPick(unittest.TestCase):
  def test_no_pick_note_checks_as_before(self):
   for note in ('',None,'not json','{}'):self.assertTrue(recovery.worth_checking(note,'x.mkv',{}))
  def test_the_picker_leaves_the_note_and_the_hook_reads_it(self):
-  lib=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'
+  lib=shared_files.LIB
   self.assertIn('umbrella_recovery.WANT',(lib/'umbrella_picker.py').read_text())
   self.assertIn("worth_checking(home.getProperty(WANT),record['filename'],_CHECKED)",(lib/'umbrella_recovery.py').read_text())
 

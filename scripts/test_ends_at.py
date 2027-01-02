@@ -3,9 +3,10 @@ Player.FinishTime covers everything but a drag in progress; ends_at.py covers th
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import datetime, sys, unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import ends_at as ea
 
 
@@ -64,7 +65,7 @@ class Loop(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_the_service_runs_it_and_the_controls_read_it(self):
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn('ends_at.run(', service); self.assertIn('ends_at.PROPERTY', service)
         import player_osd
         self.assertIn('KodiIOS.EndsAt', player_osd.window()); self.assertEqual(ea.PROPERTY, 'KodiIOS.EndsAt')

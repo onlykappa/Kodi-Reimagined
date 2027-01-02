@@ -14,6 +14,7 @@ usage: perf_rig_bench.py --rig DIR [--launcher CMD --log FILE] [--runs 3] [--dis
 """
 import argparse,json,os,re,signal,statistics,subprocess,sys,time,urllib.request
 from pathlib import Path
+import shared_files
 
 def rpc(method,params=None,port=8089,timeout=3):
  body=json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params or {}}).encode()
@@ -116,7 +117,7 @@ def one_run(rig,display,settle,idle,launcher=None,log=None):
   out['python_invocations']=len(re.findall(r'CPythonInvoker\(\d+, ',text)) and len(set(re.findall(r'CPythonInvoker\((\d+), ',text)))
   # Tab switches (the portrait hubs share one window; Portrait.Tab picks the group).
   # Tab switches with the tab bar's own actions (portrait.tab_actions of the tree under test, conditions dropped).
-  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+  sys.path.insert(0,str(shared_files.LIB))
   import portrait
   for name,container in (('movies',14000),('tv',24000),('home',4000)):
    t=time.monotonic()

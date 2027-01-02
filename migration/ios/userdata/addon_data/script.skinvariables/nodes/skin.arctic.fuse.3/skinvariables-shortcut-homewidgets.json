@@ -88,22 +88,11 @@
     "widget_style": "Poster"
   },
   {
-    "label": "Live Sports",
-    "path": "videodb://movies/titles/",
-    "icon": "special://profile/media/local_media_root_06/",
-    "target": ""
-  },
-  {
     "label": "Local library",
-    "path": "videodb://movies/titles/",
+    "path": "plugin://plugin.video.kodi.ios.watch/?action=here",
     "icon": "special://profile/media/local_media_root_07/",
-    "target": "videos"
-  },
-  {
-    "label": "Elementum-SSD",
-    "path": "videodb://movies/titles/",
-    "icon": "special://profile/media/local_media_root_08/",
-    "target": "videos"
+    "target": "videos",
+    "widget_style": "Poster"
   },
   {
     "label": "Video add-ons",

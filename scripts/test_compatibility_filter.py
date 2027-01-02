@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import copy,sys,tempfile,threading,json,unittest
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'migration/bundled-bootstrap/resources/lib'),str(ROOT/'scripts')]
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(shared_files.LIB),str(ROOT/'scripts')]
 import prepare_downloads as prep,library_rows,work_state
 from test_drive_prepare import Drive,Native,Stream
 
@@ -280,7 +281,7 @@ class Filter(unittest.TestCase):
   self.assertFalse(self.q.inspection_deferred())                       # on mobile data the scan skips inspecting by itself
   self.assertTrue(prep.check_requested(self.tmp.name))                 # and the request itself is never dropped
  def test_service_runs_the_check_only_when_no_job_waits_first(self):
-  svc=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  svc=(shared_files.BOOT/'service.py').read_text()
   self.assertIn("if not preparation.inspection_deferred():",svc)
  def test_a_restarted_refresh_does_not_read_the_same_videos_again(self):
   calls=[];self.native.probe=lambda url:(calls.append(url),dict(self.probe))[1]
@@ -307,7 +308,7 @@ class Filter(unittest.TestCase):
   prep.request_check(self.tmp.name,inspect=True);self.refresh();self.assertEqual(len(calls),2)
   job=self.q.state['jobs'][self.slot];job['status']='waiting'           # not done: read
   prep.request_check(self.tmp.name,inspect=True);self.refresh();self.assertEqual(len(calls),3)
-  self.assertIn("inspect='full'",(ROOT/'migration/bundled-bootstrap/library_status.py').read_text())
+  self.assertIn("inspect='full'",(shared_files.BOOT/'library_status.py').read_text())
 
 class RereadReason(unittest.TestCase):
  """ISSUE-301 (owner, build 466: Refresh read 49 videos one by one): the log says why each one is opened again."""
@@ -320,7 +321,7 @@ class RereadReason(unittest.TestCase):
   self.assertEqual(prep.reread_reason(good,dict(item,version='2')),'changed on Drive')
   self.assertEqual(prep.reread_reason(dict(good,probe_version=0),item),'checks updated')
   self.assertEqual(prep.reread_reason(good,item,full=True),'Check Every Video')
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/prepare_downloads.py').read_text()
+  src=(shared_files.LIB/'prepare_downloads.py').read_text()
   self.assertIn("reread_reason(old,item,full)",src)
 
 

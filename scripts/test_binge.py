@@ -1,13 +1,15 @@
 """binge (auto-play the next episode): what is remembered at the start, what starts at a natural end, and what never does. No Kodi."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import os
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.BOOT))
 import binge  # noqa: E402
 
 EP = {'type': 'episode', 'showtitle': 'The Bear', 'season': 2, 'episode': 3, 'uniqueid': {'tvshow.tmdb': '136315'}, 'file': 'x'}
@@ -188,6 +190,30 @@ class UpNextCard(unittest.TestCase):
         import up_next
         self.assertEqual(up_next.next_label(EP), 'S02 \u00b7 E04')
 
+    def test_every_language_fits_the_buttons(self):
+        """Phone rig, 2026-12-30: "Abbrechen" was cut off in the slim row. The skin's bold font at 40, the largest a phone has it."""
+        import glob
+        import re
+        import pages
+        fonts = [f for f in glob.glob(os.path.expanduser('~/Kodi-*/*/addons/skin.arctic.fuse.3/fonts/Inter-Bold.ttf')) if os.path.isfile(f)]
+        if not fonts:
+            self.skipTest('no built copy with the skin fonts')
+        from PIL import ImageFont
+        bold, seen = ImageFont.truetype(fonts[0], 40), 0
+        said = {'Play Now': [], 'Cancel': [], 'Keep Watching': [], 'Stop': []}
+        for path in glob.glob(str(ROOT / 'migration/windows/service.kodi.windows.bootstrap/resources/language/*/strings.po')):
+            with open(path, encoding='utf-8') as handle:
+                text = handle.read()
+            for word in said:
+                said[word] += [word] + re.findall(r'msgid "%s"\nmsgstr "(.+)"' % word, text)
+        self.assertIn('Abbrechen', said['Cancel'])
+        for xml_text in (pages.up_next_card(), pages.still_watching_card()):
+            for width, word in re.findall(r'<control type="button" id="\d+"><left>\d+</left><top>\d+</top><width>(\d+)</width><height>\d+</height><label>([^<]+)</label>', xml_text):
+                seen += 1
+                for value in said[word]:
+                    self.assertLessEqual(bold.getlength(value) + 20, int(width), value)
+        self.assertEqual(seen, 6)
+
     def test_the_windows_build_and_are_registered_for_landscape(self):
         import pages
         import xml.dom.minidom
@@ -195,9 +221,9 @@ class UpNextCard(unittest.TestCase):
             xml.dom.minidom.parseString(xml_text.encode())
         self.assertIn('id="9901"', pages.up_next_card())
         self.assertIn('id="9911"', pages.still_watching_card())
-        portrait = (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        portrait = (shared_files.LIB / 'portrait.py').read_text()
         self.assertEqual(portrait.count("'IOSUpNext.xml'"), 2)
-        self.assertIn("'1080i/'+UP_NEXT:up_next_card()", (ROOT / 'migration/bundled-bootstrap/resources/lib/pages.py').read_text())
+        self.assertIn("'1080i/'+UP_NEXT:up_next_card()", (shared_files.LIB / 'pages.py').read_text())
 
 
 if __name__ == '__main__':

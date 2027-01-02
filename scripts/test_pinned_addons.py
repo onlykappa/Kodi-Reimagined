@@ -8,9 +8,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import pinned_addons as pa  # noqa: E402
 
 
@@ -47,7 +48,7 @@ class BlockUpdates(unittest.TestCase):
         self.assertFalse(requests.due())
         now[0] = 305
         self.assertTrue(requests.due())
-        source = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        source = (shared_files.BOOT / 'service.py').read_text()
         self.assertNotIn('threading.Timer(5,put_back)', source)
         self.assertLess(source.index('pinned_addons.block_updates('), source.index('from bootstrap import'))
 
@@ -63,7 +64,7 @@ class BlockUpdates(unittest.TestCase):
             self.assertEqual(sorted(rows), sorted((a, 1) for a in pa.PATCHED))
 
     def test_the_service_runs_the_guard_and_survives_an_unpatched_clouddrive(self):
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertLess(service.index('pinned_addons.restore('), service.index('target=keep_copying'))
         self.assertIn('except ImportError:', service);self.assertIn('pinned_addons.use_clouddrive(', service)
 
@@ -72,7 +73,7 @@ class Watchdog(unittest.TestCase):
     """ISSUE-269: a crashed copy thread says so once and starts again, never a silent freeze."""
     def test_it_tells_once_and_starts_again(self):
         import ast, types
-        src = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        src = (shared_files.BOOT / 'service.py').read_text()
         tree = ast.parse(src)
         fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'keep_copying')
         notes, logs, waits = [], [], []

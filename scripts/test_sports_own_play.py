@@ -6,10 +6,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_sources as o  # noqa: E402
 import sports_jet as sj  # noqa: E402
 
@@ -76,7 +77,7 @@ class OwnPlay(unittest.TestCase):
         self.assertEqual([e for e in events if not e.startswith(('sports:', 'jet:'))], ['made', 'open', 'stage Opening your game', 'play', 'wait', 'close'])
 
     def test_the_branch_is_before_jet_in_play_one(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/sports_jet.py').read_text()
+        text = (shared_files.LIB / 'sports_jet.py').read_text()
         self.assertLess(text.index('own_sources.NAME'), text.index("module, reason = import_jet()\n    if module is None:\n        raise RuntimeError('JetExtractors missing"))
 
 

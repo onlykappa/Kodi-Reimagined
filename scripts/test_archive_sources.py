@@ -4,8 +4,9 @@ import json
 import os
 import sys
 import unittest
+import shared_files
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import archive_sources as a
 import hosted_sources as hs
 import own_play
@@ -90,6 +91,16 @@ class Scan(unittest.TestCase):
         world = World()
         self.assertIsNone(a.scan({'media_type': 'movie', 'title': 'Film'}, fetch=world.fetch))
         self.assertEqual(world.calls, [])
+
+    def test_a_file_with_its_index_at_the_end_says_so(self):
+        """Laptop, 2026-12-31: The Last Man on Earth, 18 s to the picture; only files named by Sootio carried it."""
+        import struct
+        size = 1200 * 1024 * 1024
+        head = struct.pack('>I4s8x', 16, b'ftyp') + struct.pack('>I4s', size - 3000016, b'mdat') + b'x' * 100
+
+        def fetch(url, byte_range=None, **k):
+            return {'status': 206, 'headers': {'content-type': 'video/mp4', 'content-range': 'bytes 0-0/%d' % size}, 'body': '', 'error': '', **({'head': head} if byte_range == 'bytes=0-' else {})}
+        self.assertEqual(hs.check_file('https://archive.org/download/film/film.mp4', 'https://archive.org/', fetch, gate=True)['index_at'], size - 3000000)
 
     def test_a_failing_network_never_raises(self):
         def boom(url, **kw):

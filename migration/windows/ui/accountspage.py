@@ -8,10 +8,12 @@ the shared row builders (same ids, properties, actions, pills and states); only 
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 import accounts as shared_accounts
 import settings_page as sp
@@ -170,7 +172,6 @@ def subtitles_row(y, moves):
     none = 'String.IsEmpty(Window(Home).Property(Windows.SubKey))'
     out = '<control type="group"><left>0</left><top>%d</top><width>%d</width><height>%d</height>' % (y, W, ROW)
     out += _button(SUBTITLES_ID, moves, '<onclick>%s</onclick>' % SUBTITLES_ACTION)
-    out += p.image(96, 0, W - 96 - 24, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % SUBTITLES_ID)
     out += _tile('FF5E5CE6', 'closed-captioning.png')
     out += p.label(96, 7, 800, 32, '[B]Subtitles[/B]', 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
     out += p.label(96, 36, 1000, 26, "No key needed. Subtitles come from OpenSubtitles, through Stremio's public server", 'wd_caption', p.GREY, 'left', '<scroll>false</scroll><visible>%s</visible>' % none)
@@ -211,10 +212,13 @@ def page():
     h = ROW
     inner = subtitles_row(0, moves[SUBTITLES_ID])
     body += ('<control type="group"><width>%d</width><height>%d</height>' % (W, h) + p.surface(0, 0, W, h, 'round_s.png', p.SURFACE, CARD_R) + inner + '</control>' + _gap(GAP))
-    link_rows = ''.join(
-        '<control type="group"><width>%d</width><height>%d</height>' % (W, ROW) + p.surface(0, 0, W, ROW, 'round_s.png', p.SURFACE, CARD_R) + _button(9611 + i, moves[9611 + i]) +
+    # One card with a hairline, as the groups above: as two cards without a gap their round corners ran into each other (HOME PC, 2026-12-31).
+    h = ROW * len(links)
+    line = lambda i: p.image(96, 0, W - 96 - 24, 1, p.MEDIA + 'white.png', '24EBEBF5', '<visible>!Control.HasFocus(%d)</visible>' % (9611 + i)) if i else ''
+    link_rows = '<control type="group"><width>%d</width><height>%d</height>' % (W, h) + p.surface(0, 0, W, h, 'round_s.png', p.SURFACE, CARD_R) + ''.join(
+        '<control type="group"><left>0</left><top>%d</top><width>%d</width><height>%d</height>' % (i * ROW, W, ROW) + _button(9611 + i, moves[9611 + i]) + line(i) +
         _tile(c, g) + p.label(96, 0, 800, ROW, '[B]%s[/B]' % t, 'wd_button', p.WHITE, 'left', '<aligny>center</aligny>') + p.icon(W - 52, (ROW - 22) // 2, 22, 'chevron-right.png', p.GREY) + '</control>'
-        for i, (t, g, c, a_) in enumerate(links))
+        for i, (t, g, c, a_) in enumerate(links)) + '</control>'
     body += link_rows + _gap(60)
     arrow = p.nav_button(9001, M - 10 + 18, 16, 'chevron-left.png', [('', 'Close')], '<ondown>9300</ondown>')
     title = p.label(M + 118, 32, 900, 76, 'Accounts', 'wd_page', p.WHITE, 'left')

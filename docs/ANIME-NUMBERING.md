@@ -1,11 +1,11 @@
 # Anime numbering table
 
 `migration/bundled-bootstrap/resources/lib/anime_map.json`, read by `anime_match.py`. It says how releases number a show when that differs from TMDb.
-Each show was checked on two public pages, one at a time, through a web fetch tool that summarises the page: TMDb (counts and episode numbers) and an encyclopaedic or catalogue page (where each cour starts and what it is called). No third-party dataset is used.
+The original shows were checked against TMDb and an encyclopaedic or catalogue page for the cour boundaries and titles. Outstanding checks are recorded separately below. No third-party dataset is used.
 
 ## Shows
 
-All checked 2026-12-27.
+The following shows were checked on 2026-12-27.
 
 | Show | TMDb id | What differs | Pages |
 |---|---|---|---|
@@ -23,6 +23,30 @@ All checked 2026-12-27.
 | Fire Force | 88046 | Season 3 Part 2 is numbered from 1 by anime sites; TMDb counts 13-25. | [1](https://www.themoviedb.org/tv/88046/seasons) [2](https://www.themoviedb.org/tv/88046/season/3) [3](https://en.wikipedia.org/wiki/Fire_Force_season_3) [4](https://myanimelist.net/anime/59229) |
 | Sword Art Online | 45782 | War of Underworld Part 2 is numbered from 1; TMDb counts 13-23 of its season 4. | [1](https://www.themoviedb.org/tv/45782/seasons) [2](https://www.themoviedb.org/tv/45782/season/4) [3](https://en.wikipedia.org/wiki/List_of_Sword_Art_Online_episodes) [4](https://myanimelist.net/anime/40540) |
 
+## Bleach (TMDb 30984)
+
+The supplied episode numbering puts 366 episodes in season 1 and Thousand-Year Blood War in season 2. Releases also call season 2 season 17 and keep episode numbers 1–50. The arc title counts 1–50, including when it carries its own S01 marker.
+
+Season 17, checked 2026-12-29 by search results only: thetvdb.com (series/bleach/seasons/official/17, S17E40 is the last episode of the third part) and fictionhorizon.com (season 17 episode 47 is the seventh of the fourth part). The Japanese names of the arc and of its parts 2 to 4, and the short form "Bleach TYBW", are in the table.
+
+Names added 2026-12-30, each read on two public pages:
+
+| Name | Pages |
+|---|---|
+| Ketsubetsu-tan (part 2) | [1](https://ja.wikipedia.org/wiki/BLEACH_%E5%8D%83%E5%B9%B4%E8%A1%80%E6%88%A6%E7%AF%87) [2](https://www.animenewsnetwork.com/encyclopedia/anime.php?id=26771) |
+| Soukoku-tan / Sokoku-tan (part 3) | [1](https://myanimelist.net/anime/56784) [2](https://en.wikipedia.org/wiki/Bleach:_Thousand-Year_Blood_War) |
+| Kashin-tan (part 4) | [1](https://myanimelist.net/anime/60636) [2](https://en.wikipedia.org/wiki/Bleach:_Thousand-Year_Blood_War) |
+| Bleach TYBW | [1](https://comicbook.com/anime/news/bleach-tybw-part-4-anime-2026/) [2](https://essential-japan.com/news/bleach-tybw-final-season-reveals-official-title-and-teaser-trailer) |
+
+| Part | TMDb season 2 | Part episode numbers |
+|---|---|---|
+| Part 1 | 1–13 | 1–13 |
+| Part 2, The Separation | 14–26 | 1–13 |
+| Part 3, The Conflict | 27–40 | 1–14 |
+| Part 4, The Calamity | 41–50 | 1–10 |
+
+S02E48 is S17E48, Thousand-Year Blood War episode 48, The Calamity episode 8 and absolute episode 414. The plain show title uses absolute numbering. `Bleach - 048` belongs to season 1.
+
 ## Left out
 
 - **Re:Zero** (TMDb 65942): anime sites number Season 2 Part 2 from 1, but TMDb's season 2 page returned 404, so its episode numbers are unconfirmed.
@@ -32,11 +56,10 @@ All checked 2026-12-27.
 
 ## Still to check
 
-Not looked at, or not finished. None of these has a row, and whether they need one is unconfirmed.
+The following shows have no row yet. Bleach's outstanding check is recorded above.
 
 - Re:Zero (65942): retry the season 2 page on TMDb.
 - Demon Slayer (85937): needs a source for how releases number each arc.
-- Bleach: Thousand-Year Blood War (cours under their own titles).
 - Sakamoto Days, Fruits Basket, JoJo's Bizarre Adventure, Tokyo Revengers, Vinland Saga, Kaiju No. 8, Shield Hero.
 - Every show in the table again whenever a new season or cour is announced: rows stop at the episodes TMDb had on the date above.
 
@@ -44,6 +67,10 @@ Not looked at, or not finished. None of these has a row, and whether they need o
 
 1. Open `themoviedb.org/tv/<id>/seasons` and each season page: note the episode numbers TMDb uses.
 2. On a second page (broadcaster, publisher or episode list) find where each cour or season starts, the number it starts at, and its title. If two pages cannot confirm it, leave the show out.
-3. Add every entry of the show. One row is one release entry: `tmdb_season`, `first`, `last` (TMDb episode numbers), `start` (the releases' number for `first`), `season` and `part` (what releases call it, or null), `titles` (names used for this entry only; never the plain show title). Rows of one TMDb season must not overlap.
+3. Add every entry of the show. A row holds `tmdb_season`, `first`, `last` (TMDb episode numbers), `start` (the releases' number for `first`), `season`, `part` and `titles` (entry names only, never the plain show title). Top-level rows of one TMDb season must not overlap.
+   - For additional verified numberings, add a non-empty `ways` list to the row. Each way supplies `first`, `last`, `start`, `season`, `part` and `titles`. It inherits the TMDb season and must stay inside the parent span.
+   - With `ways`, an empty title list identifies a release season. A named way applies under its listed titles only. Its `season` and `part` constrain any explicit markers following the title.
+   - Give a continuous numbering one continuous span, even when other ways restart inside it. A pack's first visible number must agree with its own numbering. Conflicting readings are refused.
+   - Existing rows without additional ways retain their original matching rules. `search_words` returns one string. `search_queries` returns the extra queries in table order.
 4. Set `DATA_SHA256` in `anime_match.py` to the SHA-256 of the file with `\n` line endings.
 5. Add the pages and date to the table above, then run `python3 -B scripts/test_anime_match.py`.

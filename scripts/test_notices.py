@@ -1,7 +1,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,importlib.util,json,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT
 sys.path.insert(0,str(BOOT/'resources/lib'))
 import notices,portrait
 spec=importlib.util.spec_from_file_location('notifications_page',BOOT/'notifications.py');page=importlib.util.module_from_spec(spec);spec.loader.exec_module(page)
@@ -28,6 +29,13 @@ class NoticeTests(unittest.TestCase):
   notices.add(P,'download','Saving to This PC','Other \u00b7 It is in Library when it finishes',now=500)
   notices.add(P,'download','Saved to this PC','Charade \u00b7 in Library',now=600)
   self.assertEqual(sum(1 for i in notices.load(P) if i['title']=='Saving to This PC'),1)      # another download's row stays
+
+ def test_a_saved_notice_that_says_more_still_replaces_its_saving_row(self):
+  P=self.profile
+  for n,name in enumerate(('Charade','Moon','Moon \u00b7 S01 E01')):notices.add(P,'download','Saving to This PC',name+' \u00b7 It is in Library when it finishes',now=100*(n+1))
+  notices.add(P,'download','Saved to this PC','Charade \u00b7 4K \u2192 720p \u00b7 1.8 GB \u00b7 in Library',now=500)
+  notices.add(P,'download','Saved to this PC','Moon \u00b7 S01 E01 \u00b7 D:\\Films',now=600)      # another folder is named (pc_downloads)
+  self.assertEqual([i['text'] for i in notices.load(P) if i['title']=='Saving to This PC'],['Moon \u00b7 It is in Library when it finishes'])
 
  def test_a_download_that_is_already_on_this_pc_replaces_its_saving_row(self):
   P=self.profile
@@ -103,6 +111,10 @@ class NoticeTests(unittest.TestCase):
 
 class TorrentListTests(unittest.TestCase):
  def test_engine_list_shared_for_two_seconds(self):
+  import p2p_switch
+  from unittest.mock import patch
+  with patch.object(p2p_switch,'windows',return_value=False):self.assertEqual(notices.torrent_list(),[])      # a phone has no engine to ask
+  pc=patch.object(p2p_switch,'windows',return_value=True);pc.start();self.addCleanup(pc.stop)
   calls=[]
   def fake(url):calls.append(url);return b'[]'
   notices._LIST.update(at=-1e9,data=None)

@@ -3,9 +3,10 @@ folder, a Wi-Fi-only background filler, wipe on stop."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os,sys,tempfile,time,unittest,urllib.request
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import drive_proxy as dp,drive_cache as dc
 import test_drive_proxy as base
 DATA=base.DATA;B=64*1024
@@ -19,6 +20,11 @@ def wait(check,seconds=5):
 
 def files(folder):
     return sorted(str(p.relative_to(folder)) for p in Path(folder).rglob('*.blk'))
+
+import as_phone
+
+def setUpModule():      # these are the phone's reads: on a Windows PC the proxy takes the PC's own branches
+    as_phone.for_module(unittest,dp,dc)
 
 class Disk(unittest.TestCase):
     def setUp(self):

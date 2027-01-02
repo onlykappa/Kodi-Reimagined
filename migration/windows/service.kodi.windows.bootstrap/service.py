@@ -67,6 +67,7 @@ def needs_full_check(profile):
     receipt = Path(profile) / 'addon_data' / ID / 'startup.json'
     try:old = json.loads(receipt.read_text(encoding='utf-8'))
     except (OSError, ValueError):return True
+    if not isinstance(old, dict):old = {}      # null or a list is valid JSON too: read as nothing recorded
     return old.get('initialization') != 'completed' or not old.get('verified')
 
 
@@ -76,6 +77,7 @@ def initialize(root, profile, enabled, hash_files=True, rest=None):
     receipt = profile / 'addon_data' / ID / 'startup.json'
     try:old = json.loads(receipt.read_text(encoding='utf-8')) if receipt.exists() else {}
     except ValueError:old = {}
+    if not isinstance(old, dict):old = {}      # null or a list in the file: set-up used to end in "Setup could not finish" at every start
     state = {'schema': 1, 'initialization': 'in_progress',
              'installation': 'upgrade' if old else 'fresh',
              'onboarding': old.get('onboarding', 'pending')}
@@ -157,10 +159,17 @@ def verify_later(xbmc, monitor, root, profile, delay=60):
         xbmc.log('Kodi Windows package check failed: ' + type(error).__name__ + where(error), xbmc.LOGERROR)
 
 
+FILL = 'Portrait.Fill'      # = ui/home.py FILL
+
+
 def finish_startup(xbmc, xbmcgui, root, profile):
     """The shared start-up page (Startup.xml) puts the first-open cover up and waits for set-up to take it off. The phone's own service
-    does that; Windows does not run it, so without this the cover would stay."""
+    does that; Windows does not run it, so without this the cover would stay. Home's rows get their source the moment it goes, and Kodi only gives a list a new source while its row
+    is processed: FILL keeps the empty rows processed for three seconds (ui/home.py, wanted), else those without a preview strip stay empty until Home is opened again."""
     try:
+        if xbmc.getCondVisibility('Skin.HasSetting(Portrait.FirstCover)'):
+            xbmc.executebuiltin('SetProperty(%s,1,home)' % FILL)
+            xbmc.executebuiltin('AlarmClock(wdfill,ClearProperty(%s,home),00:03,silent)' % FILL)
         xbmc.executebuiltin('Skin.Reset(Portrait.FirstCover)')
         if xbmcgui.Window(10000).getProperty('Portrait.Tab') == 'cover':xbmc.executebuiltin('ClearProperty(Portrait.Tab,home)')
     except Exception as error:
@@ -485,6 +494,17 @@ def settle(xbmc, xbmcgui, root, profile, monitor, screen, first_run=False, ready
     except Exception as error:
         missed('the alerts', error)
     try:
+        import safe_update_win
+        master = Path(xbmcvfs.translatePath('special://masterprofile/'))
+        threading.Thread(target=safe_update_win.afterwards, args=(xbmc, xbmcgui, monitor, root, master), name='kodi-windows-after-update', daemon=True).start()
+    except Exception as error:
+        missed('what became of an update', error)
+    try:
+        import next_after
+        next_after.start(xbmc, xbmcgui, root, log)   # the next episode by itself, with its cards: the shared service that does it on a phone is off here
+    except Exception as error:
+        missed('the next episode', error)
+    try:
         import queued_box
         threading.Thread(target=queued_box.run, args=(xbmc, xbmcgui, monitor, log), name='kodi-windows-queued-box', daemon=True).start()
     except Exception as error:
@@ -556,6 +576,14 @@ def seed_nodes(root, profile, log):
                 (target / item.name).write_bytes(item.read_bytes())
                 copied.append(item.name)
         if copied:log('Kodi Windows row definitions: %d files copied into the profile' % len(copied))
+        try:
+            import sys
+            lib = str(Path(root) / 'addons/service.kodi.ios.bootstrap/resources/lib')
+            if lib not in sys.path:sys.path.insert(0, lib)
+            import navigation
+            if navigation.retire_rows(profile):log('Kodi Windows row definitions: the ready-made rows were brought up to date')
+        except Exception as error:
+            log('Kodi Windows row definitions not looked through: ' + type(error).__name__)
         return copied
     except Exception:
         return []
@@ -604,8 +632,17 @@ def build_skin_includes(xbmc, root, profile, monitor, log):
         versions = {'skin': _version(skin / 'addon.xml'), 'package': _version(Path(root) / 'addons' / ID / 'addon.xml'), 'nodes': NODES_REVISION}
         stamp = Path(profile) / 'addon_data' / ID / INCLUDES_STAMP
         built = skin / INCLUDES_MARK      # goes when the skin folder is replaced: a kept profile alone must not say "built" (test copy, 2026-12-27)
-        try:done = json.loads(stamp.read_text(encoding='utf-8')) == versions and built.is_file()
-        except (OSError, ValueError):done = False
+        try:
+            saved = json.loads(stamp.read_text(encoding='utf-8'))
+            # The package may ship the generated files ready-made (scripts/windows_bake.py): a mark that says `baked`, and in a NEW profile a stamp that says it too. A profile that was
+            # there before (an update from 1.4, or the same version put on again) has only its own stamp: the skin folder now holds the ready-made files, not that person's rows, so
+            # the build runs once and writes its own stamp and mark.
+            baked = built.is_file() and bool(json.loads(built.read_text(encoding='utf-8')).get('baked'))
+            done = {key: value for key, value in saved.items() if key != 'baked'} == versions and built.is_file() and (not baked or bool(saved.get('baked')))
+        except (OSError, ValueError, AttributeError):done = False
+        if done and baked:      # accepted once: from now on the rows are this person's own, and the same package put on again must build them, not bring the ready-made ones
+            atomic(stamp, versions)
+            atomic(built, versions)
         if done:return False
         shared = Path(root) / 'addons/service.kodi.ios.bootstrap'
         for folder in (shared / 'resources/lib', shared):
@@ -808,6 +845,22 @@ def settled_later(xbmc, xbmcgui, monitor, seconds=10):
         xbmcgui.Window(10000).setProperty('KodiWindows.Settled', '1')
 
 
+def started_well(xbmc, monitor, root, data, ready=None, seconds=10):
+    """Set-up went through, Home (or the first-run sheet, ready) stands and Kodi still runs a little later: this build has started well. The installer of a safe update waits for this
+    note, else it puts the old version back (scripts/windows_installer_safe.py). data is always the first profile's: the installer knows no other."""
+    try:
+        while not (xbmc.getCondVisibility('Window.IsVisible(home)') or ready is not None and ready.is_set()):
+            if monitor.waitForAbort(0.5):return
+        if monitor.waitForAbort(seconds):return
+        import safe_update
+        import updater
+        build = updater.installed_build(root)
+        if build and safe_update.started(str(data), build):
+            xbmc.log('Kodi Windows: build %d has started well' % build, xbmc.LOGINFO)
+    except Exception as error:
+        xbmc.log('Kodi Windows start note not written: ' + type(error).__name__, xbmc.LOGWARNING)
+
+
 def start_live(xbmc, monitor, root, profile, log):
     """The phone's service sets Live up a few seconds after launch (tabs_sync: the Live tab and Portrait.HasLive; live_ahead: the saved answer so the first opening draws at once). The PC runs
     only the workers of runtime.py, not that service, so neither ran and the Windows Home never showed Live although the free channels (Pluto, Plex, Samsung, Roku, Tubi, Xumo, the news
@@ -923,6 +976,18 @@ def run():
                           name='kodi-windows-first-pictures', daemon=True).start()
     except Exception as error:
         xbmc.log('Kodi Windows tab previews: unavailable: ' + type(error).__name__, xbmc.LOGWARNING)
+    try:   # Continue Watching is let in behind the previews the moment its list is ready, not after set-up
+        import tab_rows
+        import threading as _threading
+        _threading.Thread(target=tab_rows.first_answer, args=(xbmc, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-windows-continue-row', daemon=True).start()
+    except Exception as error:
+        xbmc.log('Kodi Windows tab rows: first answer unavailable: ' + type(error).__name__, xbmc.LOGWARNING)
+    try:   # the lists of Movies and TV, one tab after the other, once Home's own are in
+        import tab_rows
+        import threading as _threading
+        _threading.Thread(target=tab_rows.first_tabs, args=(xbmc, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO)), name='kodi-windows-first-tabs', daemon=True).start()
+    except Exception as error:
+        xbmc.log('Kodi Windows tab rows: first tabs unavailable: ' + type(error).__name__, xbmc.LOGWARNING)
     try:   # before Elementum starts its daemon (about 10 s later): a daemon a crashed Kodi left behind holds its port and makes the new one restart in a loop
         import elementum_stale
         elementum_stale.clear(profile, lambda text: xbmc.log(text, xbmc.LOGINFO))
@@ -933,15 +998,6 @@ def run():
         engine_job.watch(profile, monitor, lambda text: xbmc.log(text, xbmc.LOGINFO))
     except Exception as error:
         xbmc.log('Kodi Windows Elementum: tying unavailable: ' + type(error).__name__, xbmc.LOGWARNING)
-    try:   # also before its daemon starts: downloads from peers are saved to Videos\Kodi Downloads, not kept in memory (owner decision 2026-12-19)
-        if xbmc.getCondVisibility('System.HasAddon(plugin.video.elementum)'):
-            import xbmcaddon, peer_folder
-            engine = xbmcaddon.Addon('plugin.video.elementum')
-            folder = peer_folder.apply(engine.getSetting, engine.setSetting)
-            if folder:
-                xbmc.log('Kodi Windows Elementum: downloads from peers are saved to ' + folder, xbmc.LOGINFO)
-    except Exception as error:
-        xbmc.log('Kodi Windows Elementum: download folder not set: ' + type(error).__name__, xbmc.LOGWARNING)
     shut_engine(xbmc, xbmcgui, root, monitor)
     try:   # film folders a closed or crashed Kodi left in the temp folder (cast_space.py); in its own thread, gigabytes take a while
         import threading
@@ -1046,6 +1102,7 @@ def run():
             threading.Thread(target=settle, args=(xbmc, xbmcgui, root, profile, monitor, screen, first_run, ready), daemon=True).start()
             if first_run:threading.Thread(target=early_welcome, args=(xbmc, xbmcgui, root, profile, monitor, ready, screen), name='kodi-windows-early-welcome', daemon=True).start()
             threading.Thread(target=settled_later, args=(xbmc, xbmcgui, monitor), daemon=True).start()
+            threading.Thread(target=started_well, args=(xbmc, monitor, root, Path(xbmcvfs.translatePath('special://masterprofile/')) / 'addon_data' / ID, ready), name='kodi-windows-started-well', daemon=True).start()
             xbmc.log('Kodi Windows timing: workers started %.2f s after the service entered' % (_time.monotonic() - _began), xbmc.LOGINFO)
             import give_way
             gentle = give_way.Monitor(monitor, xbmcgui.Window(10000))      # these step aside while a page is opening
@@ -1253,6 +1310,10 @@ def main(argv):
         import events_page
         events_page.show()   # What happened lately (Version 1.2 Set 2 board 10 screens 3-7)
         return
+    if len(argv) > 1 and argv[1] == 'report':
+        import report_win
+        report_win.show()   # Settings > Reimagined settings > Help > Report a problem (board settings-31)
+        return
     if len(argv) > 1 and argv[1] == 'addons_zip':
         import addons_zip
         addons_zip.show()   # Install from zip file (board 6)
@@ -1283,11 +1344,11 @@ def main(argv):
         playontv_ui.start()   # the corner button of the player and Tools > AirPlay test
         return
     if len(argv) > 2 and argv[1] == 'osdskip':      # Left / Right while only the film shows (keymap)
-        import osd_keys
+        import osd_keys, xbmc   # xbmc is local to main (other branches import it), so each branch that uses it must import it
         osd_keys.skip(xbmc, argv[2])
         return
     if len(argv) > 1 and argv[1] == 'osdcards':
-        import osd_keys
+        import osd_keys, xbmc
         osd_keys.cards(xbmc)
         return
     if len(argv) > 1 and argv[1] == 'pillkey':

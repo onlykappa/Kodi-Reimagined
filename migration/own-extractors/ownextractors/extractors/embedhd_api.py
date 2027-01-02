@@ -1,7 +1,7 @@
 from ..models import *
 from .._core import get_session
 from ..util.stream_proxy import get_stream_proxy
-from ..util import taifood_mint
+from ..util import cert_check, taifood_mint
 from typing import Optional, List
 import time
 import xbmc
@@ -92,11 +92,10 @@ class EmbedHDApi(JetExtractor):
             return True
         try:
             headers = self._get_session_headers()
-            r = get_session().get(
-                self.api_url,
+            r = cert_check.get(
+                get_session(), "EmbedHDApi", self.api_url,
                 headers=headers,
                 timeout=self.timeout,
-                verify=False,
             )
             if r.status_code == 200:
                 data = r.json()

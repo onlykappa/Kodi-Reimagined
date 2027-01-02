@@ -1,0 +1,12 @@
+{
+  "note": "The player part YouTube needs for the trailers (Sir, 2026-12-28), Kodi's own archive, unaltered, so Kodi can update it. YouTube itself is pinned in migration/elementum-ios/source-lock.json. Kodi's mirror has no player part for x86: an x86 emulator shows the trailer page, but a trailer does not play there.",
+  "player": {
+    "id": "inputstream.adaptive",
+    "version": "21.5.25",
+    "library": "libinputstream.adaptive.so",
+    "abi": "arm64-v8a",
+    "url": "https://mirrors.kodi.tv/addons/omega/inputstream.adaptive+android-aarch64/inputstream.adaptive-21.5.25.zip",
+    "kept": "inputstream.adaptive-21.5.25.android-aarch64.zip",
+    "sha256": "5bec8b8ca1f1ca8264e32455cb34b2939e523f9bdb18cd65d7383d18afdf04cb"
+  }
+}

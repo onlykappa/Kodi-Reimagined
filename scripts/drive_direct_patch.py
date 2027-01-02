@@ -79,6 +79,7 @@ from clouddrive.common.ui.logger import Logger
 class GoogleAccountSignin(object):
     """Direct Google consent, then the unchanged account and drive save flow."""
     TIMEOUT = 300
+    ip_before_pin = None      # the add-on's error handler (ui/addon.py) reads it from every sign-in; without it each refused sign-in ended in silence (build 1406)
 
     def __init__(self, provider, account_manager, common_addon, addon_name, progress_dialog, progress_dialog_bg, monitor):
         self._provider = provider
@@ -115,6 +116,13 @@ class GoogleAccountSignin(object):
         except google_direct.ConfigError as error:
             import xbmcgui
             xbmcgui.Dialog().ok('Google Drive', str(error))
+            return None
+        except (google_direct.Refused, google_direct.Stopped) as error:
+            import xbmcgui
+            google_direct.log(str(error))
+            self.pin_dialog.close()      # first: the sentence must not stand behind the sheet
+            self._sheet_gone()
+            xbmcgui.Dialog().ok('Google Drive', google_direct.plain_words(error))
             return None
         finally:
             if self.pin_dialog:
@@ -170,7 +178,7 @@ class GoogleAccountSignin(object):
                 break
         self.pin_dialog.close()
         self._sheet_gone()
-        if self.cancelled() or time.time() >= max_waiting_time:
+        if self.cancelled() or (not tokens_info and time.time() >= max_waiting_time):      # tokens of the last second count
             return None
         if not tokens_info:
             raise RuntimeError('Google Drive sign-in did not finish.')

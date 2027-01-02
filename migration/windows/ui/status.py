@@ -10,14 +10,18 @@ this wider bar and row (Windows copy only: the phone's source is never edited).
 from pathlib import Path
 import re
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import library_page as lp
+import focusring
 import status_ui as u
+from reimagined_wordsui import X
 
 W, H = 1920, 1080
 M = 72                                   # page margin
@@ -149,7 +153,7 @@ def summary():
         b += ('<control type="image" id="%d"><left>%d</left><top>%d</top><width>0</width><height>%d</height>'
               '<texture border="8" colordiffuse="%s">%spill21.png</texture></control>') % (lp.SEGMENTS + i, S0 + BAR_X, BAR_Y, BAR_H, tint, p.MEDIA)
     cw = (BAR_W - 3 * 16) // 4
-    for i, (key, title, tint) in enumerate((('ready', 'Ready', p.GREEN), ('working', 'Working', u.PURPLE), ('next', 'Up next', p.ACCENT), ('kept', 'Kept', p.GREY))):
+    for i, (key, title, tint) in enumerate((('ready', 'Ready', p.GREEN), ('working', X('Working', 'busy'), u.PURPLE), ('next', 'Up next', p.ACCENT), ('kept', 'Kept', p.GREY))):
         x = S0 + BAR_X + i * (cw + 16)
         b += p.image(x, TILE_Y, cw, TILE_H, p.MEDIA + 'r27.png', u.SURF2, border=20)
         if key != 'ready':     # DEC-047: the ready count is a number only
@@ -178,6 +182,7 @@ def xml():
              '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny><scroll>false</scroll>'
              '<texturefocus border="36" colordiffuse="FF636366">%sglass_72.png</texturefocus><texturenofocus border="36" colordiffuse="FF3A3A3C">%sglass_72.png</texturenofocus>'
              '<onclick>noop</onclick></control>' % (lp.CHECK, W - M - 240, p.ACCENT, p.ACCENT, p.MEDIA, p.MEDIA))
+    body += focusring.image(W - M - 240, 34, 240, 72, 36, lp.CHECK, True)      # its two greys look the same (HOME PC, 2026-12-31)
     body += summary() + left + right
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<window><defaultcontrol always="true">9001</defaultcontrol><controls>' + body + '</controls></window>')
 

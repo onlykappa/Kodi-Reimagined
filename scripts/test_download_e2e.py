@@ -15,10 +15,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import hashlib, json, os, random, re, sys, tempfile, unittest, urllib.parse
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import debrid_drive, driveupload, transfer_control, work_state  # noqa: E402
 
 SHOW = 'Naruto Shippūden'

@@ -260,6 +260,17 @@ def is_column(root, page=False):
     return groups[-1] if groups else None
 
 
+ROW_NAME = 548      # rows_page.slot: the width of a row's name
+
+
+def long_names(column, delta):
+    """IOSRows.xml: a row's name and its grey line keep the phone's 548 while the arrows beside them move to the far right, so names were cut at a third of the row (HOME PC, 2026-12-31).
+    They get the room the arrows left."""
+    for text in column.iter('control'):
+        if text.get('type') == 'label' and _num(text, 'width') == ROW_NAME and re.search(r'Property\(row\.\d+\.(title|sub)\)', text.findtext('label') or ''):
+            _set(text, 'width', ROW_NAME + delta)
+
+
 def place(page_xml, page=False):
     """The page stretched, or the same text when it is not a full page in the centred column (a dialog, or already drawn for the window)."""
     body = page_xml.split('?>', 1)[1] if page_xml.lstrip().startswith('<?xml') else page_xml
@@ -270,6 +281,7 @@ def place(page_xml, page=False):
     _set(column, 'left', INSET)
     _set(column, 'width', OLD_W + DELTA)
     widen(column, OLD_W, DELTA)
+    long_names(column, DELTA)
     if not hoist(column):
         flatten(column)
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi-iOS desktop: full width -->\n' + ET.tostring(root, encoding='unicode') + '\n'

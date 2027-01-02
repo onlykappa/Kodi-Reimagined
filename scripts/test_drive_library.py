@@ -2,9 +2,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,sys,tempfile,unittest
 from unittest.mock import Mock,patch
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
-spec=importlib.util.spec_from_file_location('drivelibrary',ROOT/'migration/bundled-bootstrap/resources/lib/drivelibrary.py');lib=importlib.util.module_from_spec(spec);spec.loader.exec_module(lib)
+sys.path.append(str(shared_files.LIB))   # as in the service: drivelibrary saves through file_lock, which waits out Windows
+spec=importlib.util.spec_from_file_location('drivelibrary',shared_files.LIB/'drivelibrary.py');lib=importlib.util.module_from_spec(spec);spec.loader.exec_module(lib)
 spec=importlib.util.spec_from_file_location('ios_library',ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_library.py');page=importlib.util.module_from_spec(spec);spec.loader.exec_module(page)
 FOLDER=lib.FOLDER
 
@@ -140,6 +142,7 @@ class DriveLibrary(unittest.TestCase):
   self.assertEqual(len(seen),4)
  def test_local_show_groups_generic_pack_names_and_preserves_episode_coordinates(self):
   import ios_downloaded
+  import as_phone;phone=patch.object(page,'os',as_phone.phone_os(paths=True));phone.start();self.addCleanup(phone.stop)   # a phone's / paths
   paths=['/phone/Kodi Downloads/TV Shows/Breaking Bad/Season 1/S01E02.mkv',
          '/phone/Kodi Downloads/TV Shows/Breaking Bad/Season 1/Episode S01E01.mkv',
          '/phone/Kodi Downloads/TV Shows/Other Show/Season 1/S01E01.mkv']
@@ -154,6 +157,7 @@ class DriveLibrary(unittest.TestCase):
   self.assertTrue(all(r[0] in paths[:2] for r in episodes))
  def test_local_season_pack_alternate_coordinate_names_keep_the_show_identity(self):
   import ios_downloaded
+  import as_phone;phone=patch.object(page,'os',as_phone.phone_os(paths=True));phone.start();self.addCleanup(phone.stop)   # a phone's / paths
   with patch.object(ios_downloaded,'completed_files',return_value=[
        '/phone/Kodi Downloads/TV Shows/Lanterns/Season 1/S01 E02.mkv',
        '/phone/Kodi Downloads/TV Shows/Lanterns/Season 1/1x03.mkv']):
@@ -162,6 +166,7 @@ class DriveLibrary(unittest.TestCase):
   self.assertEqual([e['episode'] for e in entries],['2','3'])
  def test_local_movie_infers_generic_filename_from_release_folder_and_filters_tv(self):
   import ios_downloaded
+  import as_phone;phone=patch.object(page,'os',as_phone.phone_os(paths=True));phone.start();self.addCleanup(phone.stop)   # a phone's / paths
   with patch.object(ios_downloaded,'completed_files',return_value=[
        '/phone/Kodi Downloads/Movies/Heat (1995)/movie.mkv','/phone/Kodi Downloads/Movies/Show.S01E01.mkv']):
    entries=page.local_entries('movie',lib)
@@ -226,6 +231,26 @@ class DriveLibrary(unittest.TestCase):
    result=lib.load_json(path,None)
    self.assertIn(result['writer'],range(32));self.assertEqual(len(result['entries']),1000)
    self.assertEqual([p.name for p in Path(tmp).iterdir()],['drive-library.json'])
+class NobodySignedIn(unittest.TestCase):
+ """An empty Library page loaded the whole Drive package to learn that nobody is signed in (HOME PC, 2026-12-31)."""
+ def test_only_a_certain_no_is_a_no(self):
+  import sqlite3
+  with tempfile.TemporaryDirectory() as folder:
+   self.assertTrue(lib.no_account(folder))                       # never opened
+   store=sqlite3.connect(_os.path.join(folder,'accounts.db'));store.execute('create table store(key text unique, value text)');store.commit()
+   self.assertTrue(lib.no_account(folder))                       # signed out again
+   store.execute("insert into store values('made-up','{}')");store.commit()
+   self.assertFalse(lib.no_account(folder))
+   store.execute('delete from store');store.commit();store.close()
+   Path(folder,'accounts.cfg').write_text('{}');self.assertFalse(lib.no_account(folder));_os.remove(_os.path.join(folder,'accounts.cfg'))      # an older version's accounts
+   Path(folder,'accounts.db').write_bytes(b'no store at all');self.assertFalse(lib.no_account(folder))
+  self.assertFalse(lib.no_account('special://profile/x'));self.assertFalse(lib.no_account(None))
+ def test_the_package_is_not_loaded_for_it(self):
+  with tempfile.TemporaryDirectory() as folder:
+   addon=Mock();addon.Addon.return_value.getAddonInfo.return_value=folder
+   with patch.dict(sys.modules,{'xbmcaddon':addon,'xbmcvfs':Mock(translatePath=lambda path:path),'pinned_addons':None,'driveupload':None}):
+    self.assertEqual(lib.client(),(None,None))
+
 class Duplicates(unittest.TestCase):
  """Owner (build 152): the same show must not get two Drive folders, nor the same episode two preparations."""
  def setUp(self):

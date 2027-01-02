@@ -5,7 +5,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import io,json,sys,tempfile,unittest,urllib.error
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(LIB))
 import alldebrid,debrid_drive,driveupload,notices
@@ -187,7 +188,7 @@ class LaneLearning(unittest.TestCase):
   quick={}
   debrid_drive.learn_lanes(quick,2,1024,5)                   # a few seconds say nothing
   self.assertEqual(quick,{})
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/debrid_drive.py').read_text(encoding='utf-8')
+  src=(shared_files.LIB/'debrid_drive.py').read_text(encoding='utf-8')
   self.assertIn('if not busy and not converting():',src)       # E19: runs beside a conversion are not learned from
  def test_old_lane_speeds_are_forgotten_so_a_faster_line_gets_more_lanes(self):
   # ISSUE-206 (build-356 log: 3 lanes at 13-17 MB/s on a 22 MB/s uplink, never 4): the slow 4-6 lane numbers from the
@@ -437,7 +438,7 @@ class NetworkTrouble(unittest.TestCase):
 class DownloadProblemsPage(unittest.TestCase):
  def load(self):
   import importlib.util
-  root=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap'
+  root=shared_files.BOOT
   spec=importlib.util.spec_from_file_location('copy_problems',root/'copy_problems.py');cp=importlib.util.module_from_spec(spec);spec.loader.exec_module(cp)
   return root,cp
  def test_the_approved_page_groups_problems_by_what_can_be_done(self):
@@ -542,7 +543,7 @@ class DownloadProblemsPage(unittest.TestCase):
   for ident in (page.BACK,page.RETRY,page.CLEAR,page.ROW,page.ACT+page.SLOTS-1,page.FILTER0+3,page.HEAD_CLEAR,page.HEAD_CLEAR+page.SLOTS-1):
    self.assertIn('id="%d"'%ident,xml)
   self.assertIn('No download problems',xml);self.assertIn(page.WINDOW,portrait.__dict__.get('copy_problems_page').WINDOW)
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/copy_problems.py').read_text(encoding='utf-8')
+  src=(shared_files.BOOT/'copy_problems.py').read_text(encoding='utf-8')
   self.assertIn("elif control == page.CLEAR or page.HEAD_CLEAR <= control < page.HEAD_CLEAR + page.SLOTS:",src)   # same alert as the red Clear
 
 class TwoLanes(unittest.TestCase):
@@ -834,7 +835,7 @@ class PlayedVersions(unittest.TestCase):
                    ['movie','episode','season','season'])
  def test_service_takes_them_back_from_elementum(self):
   src=(BOOT/'service.py').read_text(encoding='utf-8')
-  self.assertIn("debrid_drive.adopt(profile,notices.torrent_list(),xbmc.Player().isPlayingVideo())",src)
+  self.assertIn("debrid_drive.adopt(profile,_others,xbmc.Player().isPlayingVideo() or p2p_streams.starting(",src)
   self.assertIn("driveupload.remove_torrent(tid)",src[src.index('def debrid_loop'):])
 
 

@@ -1,5 +1,37 @@
 # Persistent progress
 
+## Windows hosted repair and catalogue integration
+
+Source fixes for Sootio, 111477 scheduling and 4KHDHub deadline handling are now
+combined with the prepared catalogue/Chrome/Drive work on `chat/provider-check`.
+Sootio's reviewed new address validates a real file through the actual app modules
+on Windows Python 3.8.10 (one file, 3.31 s; both range forms checked). The old
+address resets the connection here. 4KHDHub's actual file host answered 206 then
+403; 111477 returned candidates but its tested file host answered 429. Those
+server refusals remain, with bounded fallback/cooldown behavior rather than retries.
+See `docs/HOSTED-WINDOWS-REPAIR-REVIEW.md`. Final combined offline verification
+passes all 661 tests on Python 3.8.10. No commit, push, package dispatch,
+installation or playback claim.
+Full source check now has 64 unchanged findings after correcting one fake URL
+test fixture; changed-file checks are clean. The owner exception is still pending.
+
+## Private Windows automatic catalogue handoff candidate
+
+Implemented on `chat/provider-check`: installed-Chrome extension/native host,
+in-app setup and bounded scan, persistent deduplicated shared catalogue, scanner
+availability checks, per-device Google Drive union sync and existing-dialog UI.
+See `docs/AUTOMATIC-CATALOGUE-HANDOFF.md` for limits and evidence. Final offline
+Python 3.8 runner passes all 423 tests, including the unknown-peer and cross-app
+Drive fixes. Browser DOM 27, worker 7, setup 4, initializer 55, package 9 and
+installer 8 tests pass. Live UIndex in Chrome currently fails with
+ERR_QUIC_PROTOCOL_ERROR. Real handoff, cloud sync, playback and mobile acceptance
+remain pending. Commit/build awaits an owner exception for the existing full-
+project checker findings; changed-file source scan has no findings.
+
+The owner's earlier exports have also been imported into the installed portable
+profile's new catalogue: 9,857 unique hashes retained for the upgraded scanner.
+This is local metadata preparation, not proof the old installed app reads it.
+
 ## Provider checks and approved UIndex expansion, 2026-12-28
 
 Private branch `chat/provider-check` starts at the owner's exact `512c7bfc`
@@ -95,6 +127,16 @@ asserting zero torrent requests, peer starts or cards. No production VPN check
 was loosened. Full native visual acceptance remains the owner's build test.
 Native visuals, live provider availability, playback and upgrade acceptance await
 the eventual owner-tested build. New clients default off pending that testing.
+
+## Android phone app, 2026-12-27 (branch claude/focused-ride-x70jgj)
+
+Test build 5 (private) runs on the owner's Android 12 phone. Later work has passed in the rig only: run 51711202929, all 11 jobs, Android 11, 12, 14 and 16. Everything done, open and not approved: [ANDROID-HANDOFF.md](ANDROID-HANDOFF.md).
+
+## Android foundation and rig, 2026-12-23 (branch claude/focused-ride-x70jgj, from claude/quirky-gates-ej8dnk; emulator rig only, nothing on a phone, no customized APK)
+
+Plan: [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md). Rig guide: [ANDROID-RIG.md](ANDROID-RIG.md). Decision: DEC-AND-001 (iPhone portrait pages, base Version 1.1 `0f9c46fe`).
+**Failures and fixes:** run 51463825100: the emulator did not start; fixed by setting `ANDROID_AVD_HOME`. Run 51465350351: Kodi started on all three emulators, then `adb push` into Kodi's data folder was refused (Android 11 and 14); the rig now copies as root below the storage layer. Run 51466376635: all three jobs passed, but the probe's library-load test found no library to copy and never ran; the probe was changed in `a5a8eeb` and rerun. Run 51467127695: a copied library loads on both portrait jobs and HTTPS worked on Android 11 portrait this time (Android 14 reached GitHub's API but was rate-limited, 403); the landscape job failed at first start (first read as a lost start command; that was wrong). Run 51468162770: portrait Android 11 passed, and the copied library is proven mapped there; landscape crashed because the turn to landscape restarted Kodi's unpacking screen and Kodi opened before its files were there (landscape job removed, the app is portrait); on Android 14 the probe left no trace, cause unknown, so it now saves after every check and Kodi's debug log is on. Run 51469338083: both portrait jobs green, everything checked passes on Android 11 and 14; the Android 14 failure did not repeat and is unexplained.
+**Result (run 51466376635):** official Kodi 21.3 starts on Android 11 and 14; the portrait copy gets an upright full-screen window (1080 x 2195 and 1080 x 2204); 382 of 382 shared 1.1 modules import; Android refuses to run a program Kodi wrote itself. **Pages (run 51472991379):** the 1.1 app's own set-up finished on Android 11 and 13 of 13 pages opened with live content (rig pictures, not a phone). Android 14 failed in set-up because the unpacked skin folder had changed; fixed in `f3e2065`. In run 51474661336 set-up completed on Android 14 (142 s), then Kodi froze while stopping its version-check add-on, before any page; that add-on is now left out. Run 51476101445 (`d737323`): 13 of 13 pages, Android's Back key and a browser link on both Android 11 and Android 14. Run 51478295096 dragged a finger over five pages on Android 11: Settings, Sports and the episode list scroll; Home and Live do not when the drag starts on a poster or channel, and the top of the show page cannot be reached. The iPhone's Kodi has its own touch scrolling that official Android Kodi lacks; see ANDROID-ROADMAP A1. Before that, run 51470831812 failed on both: Android 14 restarted Kodi's unpacking screen, Android 11 refused a file label (errno 13). Details: ANDROID-RIG.md, Findings. Owner order (DEC-AND-002): debrid, Live TV and Sports first; P2P is separate, later development. Next: roadmap A1.
 
 ## Component releases move to their own repository, 2026-12-19 (branch components/move-to-own-repo; owner request; nothing built)
 
@@ -1942,3 +1984,81 @@ Prepared on feature/111477-v1.3-48a9884 against 48a9884; endpoint/filter, per-en
 ### 2026-12-26: build 1308 episode failure follow-up
 
 Reviewed the owner's log against exact commit 9558485: 111477 was reached but its first candidate failed the response verifier; the one-candidate cap prevented rescue by another listed file. The owner requested a pushed test fix. Permit two sequential primary candidates, stop on the first success, retain gates/cooldowns/deadline and add fixed-label response diagnostics without private data. Windows focused checks pass: 111 Stremio (one optional skip), 87 hosted/transport, 20 free-HTTP, eight package and seven installer tests. See HOSTED-1308-SECOND-CANDIDATE and docs/INTEGRATION-111477-WINDOWS-1.3.md. Private build only; runtime acceptance remains pending.
+
+
+### Final Windows hosted/catalogue integration review
+
+Private branch `chat/provider-check`, base `bc91fe8`. All thirteen owner-approved HTTP sources
+are explicitly configured; ten new child rows reuse existing Hosted details/checks/switches.
+Fourteen Hosted rows, 63 overall providers. Sootio domain repair, bounded file probes,
+source fairness/provenance/dedup and isolated cooldowns are integrated with the prepared
+Chrome/catalogue/Drive code. Parallel profile updates use short cross-process transactions.
+789 offline tests pass on Python 3.8, including Stop, gates and persistent waits.
+Windows package/installer/private-release/retained-addon checks pass 51 tests.
+Live Pixeldrain file verified; Archive verified earlier but a later sampled file timed out.
+111477 resolves to its documented relay but still timed out at twenty seconds; no playback claim.
+Empty sampled responses are not proof of broken sites. Details and all thirteen outcomes:
+`docs/HOSTED-WINDOWS-REPAIR-REVIEW.md`. UIndex live test is deferred by owner; real Drive sync,
+new-package Kodi playback and native mobile acceptance remain untested.
+Full project scan: 64 unchanged findings; changed/new files: zero findings.
+Owner explicitly approved proceeding with the private test build while recording these
+64 unchanged findings. This scoped exception does not suppress scan results.
+Only chat/provider-check may be pushed; private Windows release only, no merge or IPA.
+
+
+### Private Windows build 21: corrupt SQLite initialization handle
+
+Run 52655111986, commit 2f9d134, failed the offline regression step before packaging.
+The corrupt-catalogue test reached its expected harmless search-history fallback,
+but Windows cleanup failed with WinError 32: browser_catalog.connect opened SQLite
+and schema initialization raised before the connection was returned to its caller.
+The caller could not close the unreturned handle; collection timing differed on CI.
+Fix: connect closes its own connection if either table or index initialization fails,
+then rethrows the original error. The ordinary caller still owns successful handles.
+No damaged data is deleted, no test cleanup error is ignored and no test is skipped.
+A deterministic regression retains a mock connection and fails on both schema failure
+positions before the fix; it passes after. The original real corrupt-file test remains.
+Retest: all 38 catalogue tests pass on Python 3.8 and 3.12. Full-run and private rerun
+results are recorded in the delivery; CI uses Python 3.11. No installer was published
+by build 21. The owner-approved exception for 64 unchanged project-scan findings remains
+scoped to this private test build. Only chat/provider-check is pushed.
+
+
+### Saved links and hosted sources: 1.5 backend handoff
+
+Owner requested backend-only work on the existing review/chat-1.5 checkout,
+preserving 39857438 and its Windows-probe repair. No skin XML, board layouts
+or artwork changed. Contract: docs/BACKEND-SAVED-LINKS-HOSTED-1.5.md.
+Saved links now expose two migrated Drive/automatic choices, independent
+one-off saves, pending/running Stop, one state snapshot, retained success
+and import facts, and import/export results. Legacy request timestamps are
+handled during migration rather than replayed after an opted-out upgrade.
+The legacy single-control action stays compatible; future boards use the
+two-field configuration API. Chrome tools remain callable but hidden from
+this feature. Local SQLite recording, private per-device Drive snapshots,
+scopes, file access and storage locations are retained.
+Hosted APIs retain fourteen rows and individual switches, add effective
+state, last-check facts, bounded rest seconds, canonical address and three
+repair outcomes. Resting rows count not checked; only the ten child sites
+count as sources. Untrusted manifests/redirects retain address memory and
+record cooldowns; Stop keeps prior results. No fabricated check progress.
+Backend direct-list refresh and weekly candidate review are opt-in jobs;
+they use existing network gates, Stop, bounds and metadata-only storage.
+Reported/declared labels enter a review queue, never automatically granting
+network trust or installing readers. Ordinary UIndex reads no longer force
+a configured Chrome bridge. New wording is in all six language files.
+Early verification caught a declaration-reader gate audit gap and worker
+wiring indentation; both were corrected and have regression coverage.
+Final review caught the old-request replay edge case, stale success-time
+loss, and misleading timeout/account reasons; targeted tests cover them.
+The package probe retains real root-log reads and thirty-second menu
+waits, now also allowing thirty seconds to close a slow modal and refusing
+to open another page after a failed close. No runtime errors are skipped.
+Full offline, language, package and source reports are outside Git. Real
+Google Drive saving, hosted playback, native package acceptance and native
+mobile remain unproven. No phone work was performed.
+The standing owner-approved 64 unchanged source-scan findings remain
+recorded for the private Windows test only; no scanner rules are suppressed.
+The local origin is public and is not a push/release target. Only the
+previously authorized private chat/provider-check branch may receive this
+backend build. No public push, main/beta update, merge or IPA is authorized.

@@ -550,6 +550,10 @@ def search_xml(portrait, home=None):
         focus.text = str(SEARCH_BOX)
     holder.extend(rings)
     holder.extend(_nav('search', SEARCH_BOX))
+    home_ui = _load('home')
+    own_tab = home_ui.NAV_BASE + next(place for place, key, _, _ in home_ui.TABS if key == 'search')
+    for ident in (SEARCH_BOX, SEARCH_COVER):      # up to this page's own tab; with no way named the arrow keys' step (dpad.py) took the first one, Home (PC, 2026-12-31)
+        _set(_ctl(holder, ident), 'onup', own_tab)
     focus_later(root, 'KodiSearchFocus', SEARCH_BOX)
     return _page(root, [holder], bar)
 

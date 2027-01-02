@@ -103,6 +103,8 @@ class Real(unittest.TestCase):
     def test_the_ones_with_fixes(self):
         """Our own files come back from the version they were made for; and from a next version that moved everything down, with nothing else changed."""
         zips = {i: Path(REAL) / (i + '.zip') for i in ('script.elementum.burst', 'script.module.jurialmunkey', 'plugin.video.themoviedb.helper')}
+        if not zips['script.elementum.burst'].is_file():
+            self.skipTest('the phones fetch no Burst')
         for ident, (theirs, ours) in self.built(zips).items():
             with self.subTest(ident):
                 made = pack.make(theirs, ours)

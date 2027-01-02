@@ -5,10 +5,11 @@ import sys
 import unittest
 import unittest.mock
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import own_sources as o  # noqa: E402
 import own_strm  # noqa: E402

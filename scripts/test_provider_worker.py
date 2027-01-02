@@ -4,9 +4,10 @@ import http.server,json,os,shutil,sys,tempfile,threading,time,unittest,urllib.re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import provider_fallback as fallback
 import provider_fallback_worker as worker
 # CI executes the same pinned requests engine shipped in the app, even on a bare Python runner.
@@ -41,7 +42,7 @@ class SlowBody(http.server.BaseHTTPRequestHandler):
 
 class Worker(unittest.TestCase):
     def setUp(self):
-        self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name);self.folder=self.root/'job';self.folder.mkdir(mode=0o700)
+        self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name).resolve();self.folder=self.root/'job';self.folder.mkdir(mode=0o700)
         (self.root/'addon.xml').write_text('<addon id="fixture"><requires><import addon="xbmc.python" version="3.0.0"/></requires></addon>')
         self.native=SimpleNamespace(getAddonInfo=lambda key:str(self.root),getSetting=lambda key:'')
         self.xbmc=SimpleNamespace(log=mock.Mock(),executebuiltin=mock.Mock())
@@ -133,6 +134,12 @@ class Worker(unittest.TestCase):
         settings=worker.AddonSettings(addon,'synthetic',{'token':None,'enabled':'enabled'}).getSettings()
         self.assertEqual((settings.getString('token'),settings.getBool('enabled')),('synthetic',True))
         self.assertEqual((settings.getString('other'),settings.getBool('other'),settings.getInt('n')),('own other',False,3))
+    def test_prism_is_given_no_debrid_key_and_no_debrid_switch(self):
+        self.assertEqual(sorted(worker.ACCOUNT_KEYS),['otaku','pov'])
+        addon=SimpleNamespace(getSetting=lambda key:'')
+        proxy=worker.AddonSettings(addon,'synthetic',worker.ACCOUNT_KEYS.get('prism',{}))
+        for key in ('alldebrid.apikey','alldebrid.enabled','alldebrid.token','ad.token','ad.enabled','rd.auth','premiumize.token','tb.token'):
+            self.assertEqual(proxy.getSetting(key),'',key)
     def test_recursive_module_dependencies_are_available_to_the_isolated_invoker(self):
         for name,xml in {'plugin':'<addon><requires><import addon="module.one"/></requires></addon>',
           'one':'<addon><requires><import addon="module.two"/><import addon="plugin" optional="true"/></requires><extension point="xbmc.python.module" library="lib"/></addon>',

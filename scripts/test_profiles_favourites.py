@@ -10,9 +10,10 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 LIB = BOOT / 'resources/lib'
 
 
@@ -199,7 +200,9 @@ class PagesXml(unittest.TestCase):
         xml = self.xml('IOSProfiles.xml')
         self.assertIn(pr.FOOT, xml)
         self.assertIn(portrait.ACCENT, xml)     # blue text and tick (policy 4.3: text blue is 4FA8FF)
-        self.assertNotIn('FF0A84FF', xml)       # the fill blue is not used for text or glyphs here
+        # the one place for the fill blue: the Back arrow while it is focused (owner, 2026-12-22); no text or other glyph
+        others = re.sub(r'<texture colordiffuse="FF0A84FF">[^<]*chevron-left\.png</texture><visible>Control\.HasFocus\(9001\)</visible>', '', xml)
+        self.assertNotIn('FF0A84FF', others)
 
     def test_favourites_page_has_empty_text_footer_and_edit_only_when_there_are_favourites(self):
         xml = self.xml('IOSFavourites.xml')
@@ -229,7 +232,7 @@ class PagesXml(unittest.TestCase):
         root = ET.fromstring(settings.read_text())
         clicks = {c.get('id'): [o.text for o in c.findall('onclick')] for c in root.iter('control') if c.get('id')}
         self.assertEqual(clicks['9133'], ['RunScript(service.kodi.ios.bootstrap,profiles_page)'])
-        self.assertEqual(clicks['9172'], ['RunScript(service.kodi.ios.bootstrap,favourites_manager)'])
+        self.assertFalse([c for c in clicks.values() if 'RunScript(service.kodi.ios.bootstrap,favourites_manager)' in c])      # board mobile-11: no Favourites row on a phone
 
     def test_the_pages_are_registered_and_their_scripts_exist(self):
         dispatch = load('default_pf', BOOT / 'default.py')

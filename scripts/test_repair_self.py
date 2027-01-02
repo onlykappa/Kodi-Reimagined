@@ -118,7 +118,7 @@ class Real(follow.Folders):
         keys = sr.sites()
         self.assertIn(('debrid', '1337x'), keys)
         self.assertIn(('sports', 'g'), keys)
-        self.assertEqual([k for s, k in keys if s == 'hosted'], ['4khdhub'])
+        self.assertEqual([k for s, k in keys if s == 'hosted'], [k for k in sr.hp.KEYS if k not in ('archive', '111477')])
 
     def test_it_does_what_the_page_does_and_keeps_the_vpn_rule(self):
         with mock.patch.object(torrent_gate, 'may_search', return_value=False), mock.patch.object(provider_checks, 'check') as check:

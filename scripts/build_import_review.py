@@ -98,7 +98,7 @@ def patch_helper(files,id):
  if router in files:
   text=files[router].decode()
   old='        play_player(handle=self.handle if self.handle != -1 else None, **self.params)';assert text.count(old)==1
-  files[router]=text.replace(old,'        from ios_watch_dialog import fast_copy\n        if fast_copy(self.handle if self.handle != -1 else None, self.params):\n            return\n'+old).encode()
+  files[router]=text.replace(old,'        from ios_watch_dialog import fast_copy, play_over\n        try:\n            if fast_copy(self.handle if self.handle != -1 else None, self.params):\n                return\n    '+old+'\n        finally:\n            play_over()').encode()
   changes.append('A downloaded copy plays before TMDb Helper builds its player list (no 1-2 s details fetch)')
  # Roadmap 1C.4: the service asks (RunPlugin ... info=ios_warm) for the details of titles on screen, so TMDb Helper has
  # them cached when Play is tapped. Skipped, not failed, if a later TMDb Helper changes this method.
@@ -126,6 +126,14 @@ def patch_helper(files,id):
    files[reupdate]=text.replace(old,'        # KODI-IOS: the fixed 2 s wait removed; the folder path is compared at once.\n').encode()
    changes.append('No fixed 2 s wait before every play (TMDb Helper re-update listing)')
   else:missed.append('2 s wait (reupdate.py)')
+ # Desktop rig, 2026-12-28: a start without internet left Home's big picture and four rows empty for six hours after it was back, because the empty answers were kept like real ones.
+ kept=prefix+'resources/tmdbhelper/lib/items/directories/lists_default.py'
+ if kept in files:
+  text=files[kept].decode();old='        return self.get_uncached_items(*args, **kwargs)\n'
+  if text.count(old)==1:
+   files[kept]=text.replace(old,'        found = self.get_uncached_items(*args, **kwargs)\n        return found if (found.get(\'items\') if isinstance(found, dict) else found) else None  # KODI-IOS: an empty answer (no internet) is never kept\n').encode()
+   changes.append('A list that came back empty (no internet) is asked again, not kept for six hours')
+  else:missed.append('empty lists (lists_default.py)')
  change=patch_listitem_tools(files,prefix)
  if change:changes.append(change)
  elif prefix+'resources/tmdbhelper/lib/monitor/listitemtools.py' in files:missed.append('closed window (listitemtools.py)')

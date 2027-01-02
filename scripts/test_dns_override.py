@@ -3,9 +3,10 @@ addresses and worked on DoH's)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,socket,sys,tempfile,types,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import dns_override as d,host_check as hc
 
 OK='ok TLSv1.3';BAD='tls refused ([SSL] unknown error)'
@@ -38,7 +39,7 @@ class Refresh(unittest.TestCase):
             d.refresh(f,('a.example',),lambda h:[],lambda h:[],lambda h,a:BAD);self.assertEqual(d.load(f),{})
 class Hosts(unittest.TestCase):
     def test_the_service_no_longer_runs_the_crew_patch_and_the_host_lists_agree(self):
-        svc=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+        svc=(shared_files.BOOT/'service.py').read_text()
         self.assertNotIn('sports_crew_patch',svc);self.assertNotIn('dns_override',svc)   # its only reader was The Crew's lookup wrapper (retired 2026-12-06)
         self.assertEqual(hc.HOSTS,d.HOSTS)
 if __name__=='__main__':unittest.main()

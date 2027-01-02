@@ -10,9 +10,10 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'), str(shared_files.LIB)]
 import windows_updates as up  # noqa: E402
 import addons_data as data  # noqa: E402
 import engine_net  # noqa: E402
@@ -77,9 +78,16 @@ class Build(unittest.TestCase):
         kinds = {v.get('name'): [(x.get('condition'), x.text) for x in v] for v in ET.parse(page).getroot()}
         itself, shown = [v for v in kinds['Windows_Addon_Version'] if 'kw.addon.version.' in (v[0] or '')], [v for v in kinds['Windows_Addon_Version'] if 'kw.addon.version.' not in (v[0] or '')]
         self.assertEqual(kinds['Windows_Addon_Version'], itself + shown)      # one that updated itself first: the build does not know its version
-        self.assertIn(('String.IsEqual(ListItem.Property(Addon.ID),plugin.video.pov) + !String.IsEmpty(Window(Home).Property(kw.addon.version.plugin.video.pov))', '$INFO[Window(Home).Property(kw.addon.version.plugin.video.pov)]'), itself)
+        updates = parts.bootstrap('addon_selfupdate')
+        line = lambda i: ('String.IsEqual(ListItem.Property(Addon.ID),%s) + !String.IsEmpty(Window(Home).Property(kw.addon.version.%s))' % (i, i), '$INFO[Window(Home).Property(kw.addon.version.%s)]' % i)
+        self.assertIn(line('plugin.video.themoviedb.helper'), itself)
+        self.assertEqual(itself, [line(i) for i in updates.IDS])
+        self.assertFalse(REMOVED & set(updates.IDS))
         self.assertEqual(shown, [('String.IsEqual(ListItem.AddonVersion,1:1.0)', '1.0'), ('String.StartsWith(ListItem.AddonVersion,1:1.6.8)', '1.6.8'), (None, '$INFO[ListItem.AddonVersion]')])
         self.assertEqual(kinds['Windows_Addon_Needs'], [('String.IsEqual(ListItem.Property(Addon.ID),c.c)', '2 add-ons'), (None, None)])
+
+
+REMOVED = {'plugin.video.pov', 'plugin.video.otaku', 'plugin.video.prism', 'plugin.video.jacktook', 'plugin.video.magneto'}      # out of the app since 1.4
 
 
 def ap_parts():
@@ -366,7 +374,9 @@ class Visit(unittest.TestCase):
         self.assertLessEqual(len(data.INTEGRATED), 2 * preintegrated.ROWS)
         self.assertIn('plugin.video.youtube', data.INTEGRATED)
         self.assertNotIn('plugin.video.youtube', data.kept())      # it must stay updatable
-        self.assertEqual(set(data.INTEGRATED), set(data.INTEGRATED_NAMES))
+        self.assertEqual(set(data.INTEGRATED_NAMES) - set(data.INTEGRATED), {'plugin.video.pov', 'plugin.video.otaku', 'plugin.video.prism'})      # taken out of 1.4; only their names are still known
+        self.assertLessEqual(set(data.INTEGRATED), set(data.INTEGRATED_NAMES))
+        self.assertFalse(REMOVED & set(data.INTEGRATED))
         self.assertFalse([i for i in data.INTEGRATED if 'crew' in i or 'loop' in i])
         text = (ROOT / 'migration/windows/ui/preintegrated.py').read_text(encoding='utf-8')
         self.assertIn('ROW_H, ROWS, COL_W = 126, %d,' % preintegrated.ROWS, text)

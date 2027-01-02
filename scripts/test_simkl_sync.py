@@ -4,9 +4,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
 import ios_continue
 import simkl_api
@@ -142,13 +143,13 @@ class Marking(Base):
         self.addCleanup(setattr, simkl_api, 'SIMKL_CLIENT_ID', old)
         self.assertEqual(sy.on_finished(self.p, MOVIE, simkl_api, 99), 'dropped')
 
-    def test_sign_in_again_drops_with_one_notice(self):
+    def test_sign_in_again_keeps_everything_with_one_notice(self):
         sy.queue_add(self.p, MOVIE, 1)
         sy.queue_add(self.p, EPISODE, 2)
         self.api.fail = simkl_api.Problem('again', 'sign_in_again')
-        self.assertEqual(sy.flush_queue(self.p, self.api, notify=self.notify), (0, 0))
+        self.assertEqual(sy.flush_queue(self.p, self.api, notify=self.notify), (0, 2))
         self.assertEqual(self.notes, ['Simkl'])
-        self.assertEqual(sy.queue_load(self.p), [])
+        self.assertEqual(len(sy.queue_load(self.p)), 2)      # told once the sign-in is back (H09, 3)
 
 
 class Scrobble(Base):

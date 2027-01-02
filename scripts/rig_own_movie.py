@@ -10,9 +10,10 @@ Evidence class: desktop Kodi rig. It is not the iPhone, not a live site, not a d
 """
 import http.server,json,os,socketserver,subprocess,sys,tempfile,threading,time
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 RIG=Path(os.environ.get('KODI_RIG_HOME',Path.home()/'.cache/kodi-rig'))
 GB=1<<30
 CASES=('cached','preparing','failure','no_service','resume','episode_pack','plugin_url')

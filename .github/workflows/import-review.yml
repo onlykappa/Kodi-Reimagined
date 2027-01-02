@@ -65,6 +65,13 @@ on:
   # bundle; the IPA (foundation, portrait pieces, Elementum, build, prerelease) is built only when asked for: Run workflow
   # (workflow_dispatch) on the branch, or the "build-ipa" label on the pull request.
   workflow_dispatch:
+    inputs:
+      number:
+        description: The build's number, above every beta (the last one is 1403)
+        required: true
+        type: string
+env:
+  KODI_IPAD_SIDEWAYS: '1'      # the pages of an iPad held sideways come with 1.5
 permissions:
   contents: read
 # A requested IPA build (Run workflow) has its own group, so a later push's test run never cancels it.
@@ -78,6 +85,14 @@ jobs:
       contents: write
     timeout-minutes: 50
     steps:
+      # A package without them would have no Drive sign-in and nobody would be told. Only whether they are there is looked at; nothing is printed.
+      - name: The Google Drive values are there
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CLIENT: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+          SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          if [ -z "$CLIENT" ] || [ -z "$SECRET" ]; then echo "::error::Google Drive sign-in would be missing: a value is empty in this repository"; exit 1; fi
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -85,6 +100,19 @@ jobs:
       # Every verified third-party download of this run is copied here (scripts/source_mirror.py) and published as release third-party-sources-1 at the end.
       - name: Folder for the kept third-party copies
         run: echo "KODI_IOS_PRESERVE_DIR=$RUNNER_TEMP/third-party-sources" >> "$GITHUB_ENV"
+      # The app offers every public build with a higher number as an update, so a package needs a number above every beta: it is given at the start (Run workflow).
+      # A pull request's run keeps the old count.
+      - name: The build's number
+        env:
+          NUMBER: ${{ inputs.number }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if ! [[ "$NUMBER" =~ ^[0-9]{4,6}$ ]] || ! [ "$NUMBER" -gt 1403 ]; then echo "::error::The number must be above 1403, the last beta"; exit 1; fi
+          else
+            NUMBER=$GITHUB_RUN_NUMBER
+            if [ "$GITHUB_REPOSITORY" != "onlykappa/Kodi-Reimagined" ]; then NUMBER=$((NUMBER + 1361)); fi
+          fi
+          echo "KODI_IOS_BUILD=$NUMBER" >> "$GITHUB_ENV"
       # The phone runs CPython 3.11: the bundle's .pyc files must come from the same version (build_customized_ipa.precompile).
       - name: Python 3.11 for the bundle bytecode
         id: py311
@@ -96,8 +124,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/provider_addons.py --output "$RUNNER_TEMP/provider-inputs"
-      - name: Install pyflakes (the undefined-name test must not skip)
-        run: python3 -m pip install 'pyflakes==4.1.0'
+      - name: Install pyflakes and Pillow (the undefined-name test must not skip; the poster test makes its own pictures)
+        run: python3 -m pip install 'pyflakes==4.1.0' 'pillow==13.0.0'
       - name: Test staged import and navigation safety
         env:
           KODI_IOS_PYTHON311: ${{ steps.py311.outputs.python-path }}
@@ -105,6 +133,9 @@ jobs:
           PROVIDER_FIXTURES: ${{ runner.temp }}/provider-inputs
           KODI_REQUIRE_PROVIDER_FIXTURES: '1'
         run: |
+          # Every file runs, also after a red one: one run names all of them, and the step fails at the end (2026-12-31; before, it stopped at the first).
+          red=()
+          python3() { command python3 "$@" || red+=("${@: -1}"); }
           python3 -B scripts/test_startup_sequence.py
           python3 -B scripts/test_ios_navigation.py
           python3 -B scripts/test_native_startup.py
@@ -125,6 +156,10 @@ jobs:
           python3 -B scripts/test_cast_cache.py
           python3 -B scripts/test_torrent_prompt.py
           python3 -B scripts/test_airplay_recover.py
+          python3 -B scripts/test_airplay_next_steps.py
+          python3 -B scripts/test_cast_lead.py
+          python3 -B scripts/test_quiet_link.py
+          python3 -B scripts/test_home_stays.py
           python3 -B scripts/test_player_scrubber.py
           python3 -B scripts/test_page_clock.py
           python3 -B scripts/test_sports_nonblocking.py
@@ -196,6 +231,11 @@ jobs:
           python3 -B scripts/test_own_streamseast.py
           python3 -B scripts/test_own_domains.py
           python3 -B scripts/test_hosted_sources.py
+          python3 -B scripts/test_search_enough.py
+          python3 -B scripts/test_pack_rule.py
+          python3 -B scripts/test_pack_episode.py
+          python3 -B scripts/test_hosted_jumps.py
+          python3 -B scripts/test_hosted_opening.py
           python3 -B scripts/test_sports_pause.py
           python3 -B scripts/test_sports_fawa.py
           python3 -B scripts/test_sports_hls_proxy.py
@@ -308,6 +348,18 @@ jobs:
           python3 -B scripts/test_stream_integrity.py
           python3 -B scripts/test_native_http.py
           python3 -B scripts/test_pinned_addons.py
+          python3 -B scripts/test_phone_selfupdate.py
+          python3 -B scripts/test_phone_providers_route.py
+          python3 -B scripts/test_phone_person_textures.py
+          python3 -B scripts/test_phone_card_corners.py
+          python3 -B scripts/test_phone_dropped.py
+          python3 -B scripts/test_phone_continue_names.py
+          python3 -B scripts/test_phone_update_page.py
+          python3 -B scripts/test_phone_upscale_off.py
+          python3 -B scripts/test_phone_words.py
+          python3 -B scripts/test_phone_language.py
+          python3 -B scripts/test_phone_downloads.py
+          python3 -B scripts/test_phone_provider_rules.py
           python3 -B scripts/test_netwatch.py
           python3 -B scripts/test_copy_status.py
           python3 -B scripts/test_library_show_menu.py
@@ -384,8 +436,10 @@ jobs:
           python3 -B scripts/test_addon_settings_catalog.py
           python3 -B scripts/test_notification_taps.py
           python3 -B scripts/test_service_start_order.py
+          python3 -B scripts/test_provider_question.py
           python3 -B scripts/test_trakt_rows.py
           python3 -B scripts/test_getting_ready.py
+          python3 -B scripts/test_skin_setting_names.py
           python3 -B scripts/test_torrent_card.py
           python3 -B scripts/test_peer_card.py
           python3 -B scripts/test_last_run.py
@@ -400,7 +454,7 @@ jobs:
           # Native receiver resume regression gate (also part of the full native run):
           # airplay-remux.yml receiver_handoff_only=true -> run_host_tests.sh --receiver-handoff.
           # Executes test_receiver_resume_handoff against real HTTP/cache/converter; no device claim.
-          bash -n migration/airplay-ios/remux/tests/run_host_tests.sh
+          bash -n migration/airplay-ios/remux/tests/run_host_tests.sh || red+=(run_host_tests.sh)
           python3 -B scripts/test_airplay_long_fragments.py
           python3 -B scripts/test_airplay_source_stall.py
           python3 -B scripts/test_airplay_send_speed.py
@@ -465,12 +519,181 @@ jobs:
           python3 -B scripts/test_stream_open_speed.py
           python3 -B scripts/test_episode_card.py
           python3 -B scripts/test_page_watch.py
-          python3 -B scripts/test_choose_source.py
-          python3 -B scripts/test_onepace.py
-          python3 -B scripts/test_onepace_show.py
-          python3 -B scripts/test_season_status.py
-          python3 -B scripts/test_sports_events.py
-          python3 -B scripts/test_connection_speed.py
+          python3 -B scripts/test_phone_no_p2p.py
+          python3 -B scripts/test_p2p_phone_gate.py
+          python3 -B scripts/test_torrent_gate.py
+          python3 -B scripts/test_fallback_gate.py
+          python3 -B scripts/test_free_route.py
+          python3 -B scripts/test_phone_settings_values.py
+          python3 -B scripts/test_phone_person_page.py
+          python3 -B scripts/test_phone_trailer.py
+          python3 -B scripts/test_phone_youtube.py
+          python3 -B scripts/test_phone_card_messages.py
+          python3 -B scripts/test_addons_page.py
+          python3 -B scripts/test_addon_search.py
+          python3 -B scripts/test_audio_language.py
+          python3 -B scripts/test_net_wait.py
+          python3 -B scripts/test_device_words.py
+          python3 -B scripts/test_language_change.py
+          python3 -B scripts/test_waiting_words.py
+          python3 -B scripts/test_module_names.py
+          python3 -B scripts/test_entry_scripts.py
+          python3 -B scripts/test_python38_compat.py
+          python3 -B scripts/test_service_scopes.py
+          python3 -B scripts/test_debug_default.py
+          python3 -B scripts/test_after_debrid.py
+          python3 -B scripts/test_alldebrid_vpn_block.py
+          python3 -B scripts/test_anime_match.py
+          python3 -B scripts/test_archive_sources.py
+          python3 -B scripts/test_backup_providers.py
+          python3 -B scripts/test_check_as_play.py
+          python3 -B scripts/test_check_beside.py
+          python3 -B scripts/test_check_first.py
+          python3 -B scripts/test_check_mark.py
+          python3 -B scripts/test_check_verdict.py
+          python3 -B scripts/test_choice_sheet.py
+          python3 -B scripts/test_closed_pages.py
+          python3 -B scripts/test_customisation.py
+          python3 -B scripts/test_settings_sections.py
+          python3 -B scripts/test_skin_settings.py
+          python3 -B scripts/test_files_browser.py
+          python3 -B scripts/test_file_pick.py
+          python3 -B scripts/test_debrid_expiry.py
+          python3 -B scripts/test_debrid_services.py
+          python3 -B scripts/test_details_warm.py
+          python3 -B scripts/test_drive_signin.py
+          python3 -B scripts/test_drive_upload_pieces.py
+          python3 -B scripts/test_film_language.py
+          python3 -B scripts/test_free_http_gate.py
+          python3 -B scripts/test_hosted_providers.py
+          python3 -B scripts/test_hosted_transport.py
+          python3 -B scripts/test_link_check.py
+          python3 -B scripts/test_link_history.py
+          python3 -B scripts/test_link_page.py
+          python3 -B scripts/test_link_warm.py
+          python3 -B scripts/test_loading_lines.py
+          python3 -B scripts/test_more_stream.py
+          python3 -B scripts/test_own_events.py
+          python3 -B scripts/test_own_pipeline.py
+          python3 -B scripts/test_own_pipeline_edges.py
+          python3 -B scripts/test_own_providers.py
+          python3 -B scripts/test_own_strm.py
+          python3 -B scripts/test_pick_trace.py
+          python3 -B scripts/test_pixeldrain.py
+          python3 -B scripts/test_poster_glow.py
+          python3 -B scripts/test_premiumize_cloud.py
+          python3 -B scripts/test_premiumize_cloud_layouts.py
+          python3 -B scripts/test_premiumize_key.py
+          python3 -B scripts/test_premiumize_library.py
+          python3 -B scripts/test_premiumize_library_page.py
+          python3 -B scripts/test_premiumize_transfers.py
+          python3 -B scripts/test_profiles_favourites.py
+          python3 -B scripts/test_provider_address_search.py
+          python3 -B scripts/test_provider_checks.py
+          python3 -B scripts/test_provider_native14.py
+          python3 -B scripts/test_provider_pack14.py
+          python3 -B scripts/test_provider_starter.py
+          python3 -B scripts/test_providers_page.py
+          python3 -B scripts/test_rd_fetch_progress.py
+          python3 -B scripts/test_reader_rules.py
+          python3 -B scripts/test_repair_backups.py
+          python3 -B scripts/test_repair_history.py
+          python3 -B scripts/test_repair_results.py
+          python3 -B scripts/test_repair_self.py
+          python3 -B scripts/test_resume.py
+          python3 -B scripts/test_retired_addons.py
+          python3 -B scripts/test_saved_list_start.py
+          python3 -B scripts/test_show_timing.py
+          python3 -B scripts/test_simkl_api.py
+          python3 -B scripts/test_simkl_sync.py
+          python3 -B scripts/test_simkl_worker.py
+          python3 -B scripts/test_sports_own_play.py
+          python3 -B scripts/test_sports_page_fixes.py
+          python3 -B scripts/test_sports_presence.py
+          python3 -B scripts/test_sports_source_rank.py
+          python3 -B scripts/test_sports_source_view.py
+          python3 -B scripts/test_stop_cut.py
+          python3 -B scripts/test_stop_log.py
+          python3 -B scripts/test_stremio_111477.py
+          python3 -B scripts/test_stremio_addon.py
+          python3 -B scripts/test_stremio_filters.py
+          python3 -B scripts/test_stremio_hosted_pipeline.py
+          python3 -B scripts/test_stremio_source.py
+          python3 -B scripts/test_stremio_source_app_path.py
+          python3 -B scripts/test_tab_numbers.py
+          python3 -B scripts/test_tabs_live.py
+          python3 -B scripts/test_live_back.py
+          python3 -B scripts/test_live_hls.py
+          python3 -B scripts/test_live_logos.py
+          python3 -B scripts/test_live_page.py
+          python3 -B scripts/test_live_providers.py
+          python3 -B scripts/test_live_snapshot.py
+          python3 -B scripts/test_live_speed.py
+          python3 -B scripts/test_live_stills_cache.py
+          python3 -B scripts/test_live_view.py
+          python3 -B scripts/test_trakt_page.py
+          python3 -B scripts/test_transfers.py
+          python3 -B scripts/test_upload_timeout.py
+          python3 -B scripts/test_zip_gate.py
+          python3 -B scripts/test_zip_install.py
+          python3 -B scripts/test_hosted_memory.py
+          python3 -B scripts/test_hosted_page_phone.py
+          python3 -B scripts/test_phone_one_tap.py
+          python3 -B scripts/test_json_errors.py
+          python3 -B scripts/test_local_library_row.py
+          python3 -B scripts/test_stream_spare.py
+          python3 -B scripts/test_back_shield.py
+          python3 -B scripts/test_every_test_runs.py
+          python3 -B scripts/test_continue_art.py
+          python3 -B scripts/test_download_start.py
+          python3 -B scripts/test_android_tablet.py
+          python3 -B scripts/test_button_names.py
+          python3 -B scripts/test_ios_simulator.py
+          python3 -B scripts/test_ipad_film.py
+          python3 -B scripts/test_ipad_turn.py
+          python3 -B scripts/test_read_hold.py
+          python3 -B scripts/test_page_finds.py
+          python3 -B scripts/test_same_name_show.py
+          python3 -B scripts/test_skin_extras.py
+          python3 -B scripts/test_skin_number.py
+          python3 -B scripts/test_subtitle_second_start.py
+          python3 -B scripts/test_tablet.py
+          python3 -B scripts/test_tablet_addon.py
+          python3 -B scripts/test_tablet_package.py
+          python3 -B scripts/test_tablet_pages.py
+          python3 -B scripts/test_wide_page.py
+          python3 -B scripts/test_windows_inview.py
+          python3 -B scripts/test_addons_phone_page.py
+          python3 -B scripts/test_fast_start.py
+          python3 -B scripts/test_hosted_ahead.py
+          python3 -B scripts/test_hosted_download.py
+          python3 -B scripts/test_hosted_open_page.py
+          python3 -B scripts/test_hosted_quality.py
+          python3 -B scripts/test_two_devices_simkl.py
+          python3 -B scripts/test_simkl_elsewhere.py
+          python3 -B scripts/test_simkl_order.py
+          python3 -B scripts/test_simkl_ui.py
+          python3 -B scripts/test_hosted_phone_page.py
+          python3 -B scripts/test_links_phone.py
+          python3 -B scripts/test_phone_text_fits.py
+          python3 -B scripts/test_report_phone.py
+          python3 -B scripts/test_skip_intro_phone.py
+          python3 -B scripts/test_tools_phone.py
+          python3 -B scripts/test_zip_phone.py
+          python3 -B scripts/test_airplay_a7_a9.py
+          python3 -B scripts/test_airplay_other_version.py
+          python3 -B scripts/test_airplay_private_pin.py
+          python3 -B scripts/test_airplay_relay_wait.py
+          python3 -B scripts/test_airplay_subs.py
+          python3 -B scripts/test_airplay_subtitles.py
+          python3 -B scripts/test_airplay_timeline.py
+          python3 -B scripts/test_ios_final_check.py
+          if [ ${#red[@]} -gt 0 ]; then
+            echo "::error::${#red[@]} red test files: ${red[*]}"
+            printf 'RED  %s\n' "${red[@]}"
+            exit 1
+          fi
+          echo "All test files are green"
       - name: Acquire public pinned sources and build review ZIP
         run: |
           python3 -B scripts/build_import_review.py --foundation-report reports/ios-foundation-addon-audit.json --output "$RUNNER_TEMP/kodi-import-review"
@@ -479,6 +702,7 @@ jobs:
           python3 -B scripts/smoke_import_bundle.py --bundle "$RUNNER_TEMP/kodi-import-review/Kodi-iOS-Customized-Import.zip" --report "$RUNNER_TEMP/kodi-import-review/full-import-smoke.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
+        continue-on-error: true      # a review copy only: full storage for saved files must not stop the app's build after it
         with:
           name: kodi-ios-customized-import-review
           path: ${{ runner.temp }}/kodi-import-review/*
@@ -499,11 +723,21 @@ jobs:
           printf '%s  %s\n' "$want" "$RUNNER_TEMP/customized-foundation/foundation.deb" | sha256sum --check
           mkdir -p "$KODI_IOS_PRESERVE_DIR" && cp "$RUNNER_TEMP/customized-foundation/foundation.deb" "$KODI_IOS_PRESERVE_DIR/$deb"
           dpkg-deb --extract "$RUNNER_TEMP/customized-foundation/foundation.deb" "$RUNNER_TEMP/customized-foundation/unpacked"
+      - name: Does Google accept this app's Drive sign-in?
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'build-ipa')
+        env:
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: python3 -B scripts/google_client_check.py
       - name: Acquire pinned portrait pieces (rotation-aware Kodi executable, Liquid Glass tab bar)
         if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'build-ipa')
+        env:
+          GH_TOKEN: ${{ github.token }}      # reads this repository's own releases: glass bar r11 and engine r40 are kept only there
         run: python3 -B scripts/ios_portrait.py --fetch "$RUNNER_TEMP/portrait-inputs"
-      - name: Acquire pinned Elementum client, iPhoneOS engine framework and kodi-six
+      - name: Acquire pinned Python modules, app add-ons and the AirPlay framework (no download engine)
         if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'build-ipa')
+        env:
+          GH_TOKEN: ${{ github.token }}      # the AirPlay framework from r85 on is kept only in this repository's own releases
         run: python3 -B scripts/fetch_elementum_inputs.py --output "$RUNNER_TEMP/elementum-inputs"
       - name: Acquire the five pinned subtitle fonts (numbered 1 to 5, SIL Open Font License)
         if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'build-ipa')
@@ -520,6 +754,9 @@ jobs:
           # The bundle was just rebuilt from pinned, hash-checked sources; pin the IPA to that exact bundle.
           bundle_sha=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sha256'])" "$RUNNER_TEMP/kodi-import-review/import-review-report.json")
           python3 -B scripts/build_customized_ipa.py --app "$RUNNER_TEMP/customized-foundation/unpacked/Applications/Kodi.app" --deb "$RUNNER_TEMP/customized-foundation/foundation.deb" --bundle "$RUNNER_TEMP/kodi-import-review/Kodi-iOS-Customized-Import.zip" --expected-sha256 "$bundle_sha" --work "$RUNNER_TEMP/customized-app" --output "$RUNNER_TEMP/customized-ipa" --elementum "$RUNNER_TEMP/elementum-inputs" --portrait-inputs "$RUNNER_TEMP/portrait-inputs" --providers "$RUNNER_TEMP/provider-inputs" --fonts "$RUNNER_TEMP/subtitle-fonts"
+      - name: What 1.5 promises is in the finished package
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 -B scripts/ios_final_check.py "$RUNNER_TEMP"/customized-ipa/*.ipa "$KODI_IOS_BUILD"
       # The owner installs the raw .ipa: publish it as a prerelease asset instead of a zipped artifact.
       - name: Publish raw IPA as a prerelease download
         if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'build-ipa')
@@ -527,7 +764,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          RUN: ${{ github.run_number }}
+          RUN: ${{ env.KODI_IOS_BUILD }}
           DEFAULT: ${{ github.event.repository.default_branch }}
         run: |
           ipa=$(ls "$RUNNER_TEMP"/customized-ipa/*.ipa)
@@ -540,7 +777,7 @@ jobs:
       # 2026-11-24 (ISSUE-470): POV's upstream repository began answering 404 and stopped a build. Every pinned third-party source, as this run downloaded and verified it, is
       # kept as a release of the components repository (onlykappa/kodi-reimagined-components); provider_addons.py falls back to it (digest checked) when an upstream address fails.
       - name: Keep a copy of every pinned third-party source (release provider-sources-1)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.repository == 'onlykappa/Kodi-Reimagined'      # the private repository has no key for the components repository
         env:
           GH_TOKEN: ${{ secrets.COMPONENTS_TOKEN || github.token }}
           REPO: ${{ vars.COMPONENTS_REPO || 'onlykappa/kodi-reimagined-components' }}
@@ -554,7 +791,7 @@ jobs:
           fi
       # 2026-11-24: the same for every other third-party download (official Kodi add-on archives, jurialmunkey's, Elementum client and Burst, CocoScrapers, kodi-six modules, the Kodi 21.3 package).
       - name: Keep a copy of every third-party download (release third-party-sources-1)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.repository == 'onlykappa/Kodi-Reimagined'      # the private repository has no key for the components repository
         env:
           GH_TOKEN: ${{ secrets.COMPONENTS_TOKEN || github.token }}
           REPO: ${{ vars.COMPONENTS_REPO || 'onlykappa/kodi-reimagined-components' }}

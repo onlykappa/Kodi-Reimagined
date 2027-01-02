@@ -6,8 +6,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import windows_convert as wc  # noqa: E402
 
 FFMPEG = shutil.which('ffmpeg')
@@ -150,7 +151,7 @@ class WithoutConverter(unittest.TestCase):
             self.assertTrue(pd.waiting_work(folder))
 
     def test_the_service_lists_and_never_converts_without_it(self):
-        text = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'service.py').read_text(encoding='utf-8')
         self.assertIn('listing=True)', text)
         self.assertIn("if converter and xbmcaddon.Addon().getSettingBool('prepare_downloads'):", text)
         self.assertIn("(not converter or not xbmcaddon.Addon().getSettingBool('prepare_downloads'))", text)

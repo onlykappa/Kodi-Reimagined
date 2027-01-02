@@ -9,9 +9,10 @@ import tempfile
 import unittest
 import urllib.request
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 WORDS = 'a test may not reach the engine'
 # Tries the engine's port and says what happened. Nothing is sent even where it is not refused.
 TRY = ("import socket\n"

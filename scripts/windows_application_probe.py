@@ -9,11 +9,16 @@ from pathlib import Path
 import shutil
 import subprocess
 import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from windows_initialize import ROOT,ID,stage
 from windows_runtime_probe import download,rpc,wait_for
 from windows_payload import build
+
+
+# Without these the app is not itself: watching, sign-ins, transfers, notices, search.
+CORE={'continue_watching','drive_proxy','episode_watch','notifications','playback_pacing','search ahead','setup_status','shared_jobs','simkl_sync','trakt_sync','transfers'}
 
 
 def main():
@@ -42,8 +47,10 @@ def main():
         def workers_ready():
             status=json.loads((profile/'addon_data'/ID/'workers.json').read_text(encoding='utf-8'))
             workers=status['workers']
-            if len(workers)!=7 or any(x['state']!='running' or x.get('retries') for x in workers.values()):
-                raise RuntimeError('Application workers not healthy: '+json.dumps(workers))
+            # by name, not by number: it still wanted the 8 of the first version, with 27 running (2026-12-31)
+            missing=sorted(CORE-set(workers));sick={name:x for name,x in workers.items() if x['state']!='running' or x.get('retries')}
+            if missing or sick:
+                raise RuntimeError('Application workers not healthy: missing '+json.dumps(missing)+', not well '+json.dumps(sick))
             return workers
         for name in ('fresh','restart'):
             receipt=profile/'addon_data'/ID/'workers.json'
@@ -58,11 +65,12 @@ def main():
             result[name+'_settled_workers']=workers_ready()
             state=json.loads((profile/'addon_data'/ID/'startup.json').read_text(encoding='utf-8'))
             if state['initialization']!='completed':raise RuntimeError('Initialization failed')
-            def engine_http():
-                with urllib.request.urlopen('http://127.0.0.1:18220/torrents/list',timeout=5) as response:
-                    json.load(response)  # Real engine API, not an optional web UI.
-                    return response.status
-            result[name+'_engine_http']=wait_for(engine_http,process,45)
+            # The P2P engine stays off until somebody switches P2P on: on a fresh app nothing may answer on its port (it was awaited here until 2026-12-31).
+            try:
+                with urllib.request.urlopen('http://127.0.0.1:18220/torrents/list',timeout=5):pass
+            except urllib.error.HTTPError as error:raise RuntimeError('The P2P engine answers although P2P is off: '+str(error.code))
+            except OSError:result[name+'_engine']='off, as it must be'
+            else:raise RuntimeError('The P2P engine answers although P2P is off')
             rpc('Application.Quit');process.wait(timeout=45)
             result[name+'_exit']=process.returncode
         result['passed']=True

@@ -1,12 +1,17 @@
 """An add-on's settings.xml as our own settings pages (docs/design/settings-redesign-mockups.html board G): both file formats, labels, conditions, values."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import importlib.util
+import io
 import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import addon_settings_catalog as cat  # noqa: E402
 
 V2 = """<settings version="1"><section id="x"><category id="general" label="128"><group id="1" label="248">
@@ -114,14 +119,48 @@ class Categories(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
-    BOOT = ROOT / 'migration/bundled-bootstrap'
+    BOOT = shared_files.BOOT
 
     def test_the_page_is_registered_and_the_account_rows_open_it(self):
         self.assertIn("'addon_settings'", (self.BOOT / 'default.py').read_text())
         accounts = (self.BOOT / 'resources/lib/accounts.py').read_text()
-        for addon in ('script.trakt',):   # Elementum, Umbrella and TMDb Helper have no Accounts row any more (owner, 2026-12-04)
-            self.assertIn('RunScript(service.kodi.ios.bootstrap,addon_settings,%s)' % addon, accounts)
-            self.assertNotIn('Addon.OpenSettings(%s)' % addon, accounts)
+        import accounts as page_rows   # Trakt's row opens our own Trakt page (board trakt-page), the other add-ons' rows our settings pages
+        trakt = next(s for s in page_rows.SERVICES if s['key'] == 'trakt')
+        self.assertEqual(trakt['manage'], 'RunScript(service.kodi.ios.bootstrap,trakt_page)')
+        self.assertIn("'trakt_page'", (self.BOOT / 'default.py').read_text())
+        self.assertNotIn('Addon.OpenSettings(script.trakt)', accounts)
+
+    def test_one_press_of_the_arrow_is_one_step_back(self):
+        """The arrow's own Close comes as an action and its click comes too: both went back, so one press in a category closed the whole page (a real click on the PC, 2026-12-31)."""
+        spec = importlib.util.spec_from_file_location('addon_settings_arrow', self.BOOT / 'addon_settings.py')
+        page = importlib.util.module_from_spec(spec)
+        seen = []
+
+        class Any:
+            def __init__(self, *a): pass
+            def __getattr__(self, name): return lambda *a: ''
+
+        class Dialog(Any):
+            closed = 0
+            def close(self): self.closed += 1
+            def getControl(self, _): return Any()
+            def doModal(self):
+                self.onInit()
+                for first in ('action', 'click'):
+                    self.where, self.closed = 1, 0      # inside a category
+                    for _ in range(2):
+                        for part in (first, 'click' if first == 'action' else 'action'):
+                            self.onClick(9001) if part == 'click' else self.onAction(types.SimpleNamespace(getId=lambda: 92))
+                        seen.append((self.where, self.closed))
+
+        xml = '<settings>' + ''.join('<category label="%s"><setting id="%s" label="%s" type="bool" default="true"/></category>' % (n, n, n) for n in ('One', 'Two')) + '</settings>'
+        mods = dict(xbmc=Any(), xbmcaddon=types.SimpleNamespace(Addon=Any), xbmcgui=types.SimpleNamespace(WindowXMLDialog=Dialog, Dialog=Any, ListItem=Any),
+                    xbmcvfs=types.SimpleNamespace(File=lambda path: io.StringIO(xml)), choice_sheet=Any(), win_dialogs=types.SimpleNamespace(wrap=lambda d: d))
+        with mock.patch.dict(sys.modules, mods), mock.patch.object(sys, 'path', [str(self.BOOT)] + sys.path):
+            spec.loader.exec_module(page)
+            page.run('an.addon')
+        self.assertEqual(seen, [(None, 0), (None, 1)] * 2)      # to the list of categories, then out
+        self.assertIn("[('', 'Close')]", (self.BOOT / 'resources/lib/settings_category_page.py').read_text(encoding='utf-8'))      # the page's arrow, which the script leaves the press to
 
     def test_changes_save_as_they_are_made_with_no_cancel_or_done(self):
         source = (self.BOOT / 'addon_settings.py').read_text()

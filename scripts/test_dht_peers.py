@@ -7,10 +7,11 @@ import sys
 import threading
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import dht_peers as d  # noqa: E402
 import peer_permit  # noqa: E402
 peer_permit.permit = lambda clock=None: (True, '')      # these tests are about the sockets; the permit has its own tests (test_peer_permit.py)
@@ -33,6 +34,8 @@ def node(answer):
                 data, addr = sock.recvfrom(2048)
             except socket.timeout:
                 continue
+            except OSError:
+                return      # stop() closed the socket
             query = d.bdecode(data)
             asked.append(query[b'q'])
             sock.sendto(d.bencode({'t': query[b't'], 'y': b'r', 'r': answer(query[b'a'])}), addr)

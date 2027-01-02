@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import re, sys, unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait
 
 
@@ -20,7 +21,7 @@ class Card(unittest.TestCase):
     def test_no_row_is_drawn_as_chosen_and_a_tap_names_its_episode(self):
         self.assertEqual(portrait.episode_item(True), portrait.episode_item(False))   # the focused card (the highlight that stayed after scrolling) is gone
         self.assertNotIn('round_s.png', portrait.episode_item(True))
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        text = (shared_files.LIB / 'portrait.py').read_text()
         self.assertEqual(text.count('<onclick>SetProperty(KodiIOS.EpisodeTap,'), 1)   # one template
     def test_a_list_that_loads_its_items_from_content_never_has_its_own_onclick(self):
         # ISSUE-487 (owner log f8c6f27b): such a list runs its own onclick INSTEAD of opening the tapped item, so every tap did nothing.
@@ -33,7 +34,7 @@ class Card(unittest.TestCase):
         named = [c.get('id') for c in lists if c.find('onclick') is not None and 'EpisodeTap' in (c.findtext('onclick') or '')]
         self.assertEqual(named, ['52'])   # the plain episode list still names its taps in the open record
     def test_both_episode_lists_use_the_same_row_height(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        text = (shared_files.LIB / 'portrait.py').read_text()
         self.assertIn("'%s<itemlayout height=\"%d\">%s</itemlayout><focusedlayout height=\"%d\">%s</focusedlayout>%s</control>')", text)
         self.assertEqual(text.count('EPISODE_H,episode_item(False),EPISODE_H,episode_item(True)'), 2)
 
@@ -59,9 +60,24 @@ class Card(unittest.TestCase):
         f = ns['plot_lines']
         self.assertEqual([f(''), f(None), f('short'), f('x' * 61), f('x ' * 90), f('x' * 900)], [0, 0, 1, 2, 3, 4])
 
+    def test_the_season_count_leaves_out_specials_and_groups(self):
+        """Seen 2026-12-31: a show with five seasons said "7 Seasons" (Specials and the add-on's Groups row were counted)."""
+        import re
+        var = portrait.SHOW_VARS[portrait.SHOW_VARS.index('name="Portrait_Show_Seasons"'):].split('</variable>')[0]
+        self.assertNotIn('NumItems', var)
+        rows = re.findall(r'IsEqual\(Container\(50\)\.ListItemAbsolute\((\d+)\)\.Season,(\d+)\) \+ !Integer\.IsEqual\(Container\(50\)\.ListItemAbsolute\((\d+)\)\.Season,(\d+)\)">([^<]*)<', var)
+
+        def said(seasons):
+            at = lambda n: seasons[n] if n < len(seasons) else None
+            return next((word for a, b, c, d, word in rows if at(int(a)) == int(b) and at(int(c)) != int(d)), '')
+        self.assertEqual(said([1, 2, 3, 4, 5, 0, 5]), '5 Seasons')     # Specials, then Groups, which carries the number of seasons
+        self.assertEqual(said([1, 2, 3, 4]), '4 Seasons')
+        self.assertEqual(said([1, 0, 1]), '')                          # one season: no word, as before
+        self.assertEqual(said([2019, 2020, 0]), '')                    # seasons named by year: nothing rather than a wrong number
+
     def test_show_facts_line_has_seasons_and_certificate(self):
         # Approved board 5: "8.5 · 2016 · 4 Seasons · 15 · Mystery"
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        text = (shared_files.LIB / 'portrait.py').read_text()
         self.assertIn('$VAR[Portrait_Show_Year]$VAR[Portrait_Show_Seasons,  ·  ]$VAR[Portrait_Show_Certificate,  ·  ]$VAR[Portrait_Show_Genres,  ·  ]', text)
         self.assertIn('name="Portrait_Show_Seasons"', text)
         self.assertIn('name="Portrait_Show_Certificate"', text)

@@ -1,6 +1,7 @@
 """How would you like to get it? (board 1, 2026-12-08): the page, its answers, its foot line and where the watch add-on opens it."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
+import re
 import sys
 import threading
 import time
@@ -8,9 +9,11 @@ import types
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(LIB))
 import watch_get as w
@@ -59,6 +62,29 @@ class Rows(unittest.TestCase):
         self.assertEqual(w.foot(1), ('1 source ready', 'ready'))
         values = w.props({'title': 'The Man with the Bag', 'sub': '2026', 'poster': 'p.jpg'}, 12)
         self.assertEqual((values['title'], values['sub'], values['head'], values['foot'], values['foot_state']), ('The Man with the Bag', '2026', 'How would you like to get it?', '12 sources ready', 'ready'))
+
+    def test_the_whole_card_speaks_the_chosen_language(self):      # Android chat, 2026-12-31: the heading and the line under it stayed English in a German Kodi
+        import page_words
+        import reimagined_words as words
+        folder = ROOT / 'migration/windows/service.kodi.windows.bootstrap/resources/language'
+        ids = page_words.numbers(folder / words.ENGLISH / 'strings.po')
+        for code in words.NATIVE:
+            if code == words.ENGLISH:
+                continue
+            said = {int(number): text for number, text in re.findall(r'^msgctxt "#(\d+)"\nmsgid ".*"\nmsgstr "(.*)"', (folder / code / 'strings.po').read_text(encoding='utf-8'), re.M)}
+            local = lambda english, ctx='': said[ids[(english, ctx)]]
+            with mock.patch.object(w, 't', local):
+                values, ready = w.props({}), w.props({}, 12)
+            self.assertEqual([values['head'], values['hint'], values['foot'], ready['foot']],
+                             [local(w.HEAD), local(w.HINT), local(w.FINDING), local('%d sources ready') % 12], code)
+            self.assertNotIn(w.HEAD, values.values(), code)
+            for xml, drawn in ((pages.watch_get_sheet(portrait()), ('Stream', 'Download', 'Cancel')),
+                               (pages.busy_dialog('Kodi-iOS', 'p_pill'), ('Stream', 'Download', 'Cancel', w.HEAD, w.HINT))):      # the card, and its copy in the loading dialog
+                page = page_words.translate(xml, ids)
+                for word in drawn:
+                    self.assertIn('[B]%s[/B]' % word if word != w.HINT else word, xml)
+                    self.assertNotIn('>%s<' % word, page.replace('[B]', '').replace('[/B]', ''), code)
+                    self.assertTrue(said[ids[(word, '')]], (code, word))
 
 
 class Page(unittest.TestCase):

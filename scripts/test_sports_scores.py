@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import copy,sys,threading,time,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT/'migration/bundled-bootstrap/resources/lib'),str(ROOT/'scripts')]
+sys.path[:0]=[str(shared_files.LIB),str(ROOT/'scripts')]
 import sports_jet as sj
 import sports_scores as scores
 from test_sports_espn import NOW,body,event,team
@@ -42,7 +43,7 @@ class Scores(unittest.TestCase):
  def test_live_page_refreshes_once_when_background_scores_arrive(self):
   import ast,types
   from unittest.mock import patch
-  tree=ast.parse((ROOT/'migration/bundled-bootstrap/sports_live.py').read_text())
+  tree=ast.parse((shared_files.BOOT/'sports_live.py').read_text())
   node=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='loop')
   states=iter([False,False,True]);revisions=iter([0,1]);calls=[]
   env={'xbmc':types.SimpleNamespace(Monitor=lambda:object()),'sports_provider':types.SimpleNamespace(get=lambda:types.SimpleNamespace(score_revision=lambda:next(revisions))),'time':types.SimpleNamespace(monotonic=lambda:0),'EVERY':30}

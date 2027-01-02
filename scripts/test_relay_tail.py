@@ -3,9 +3,10 @@ almost every time and Kodi's reads waited up to 28 s; the opening from the phone
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,sys,unittest,urllib.request
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import remote_media as rm
 
 DATA=bytes((i*7+i//251)%256 for i in range(30*1024*1024))   # 30 MiB: 8 blocks of 4 MiB

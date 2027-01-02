@@ -2,6 +2,7 @@
 without the upstream remote config, whitelist check or scraper updater. Offline: Kodi modules are stubbed, no network."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib
+import importlib.util
 import json
 import sys
 import types
@@ -28,10 +29,37 @@ def stub_kodi():
         sys.modules[name] = m
 
 
+# What the scrapers import from outside Python. Kodi ships them as add-ons; a PC may have none. Only a missing one gets an empty stand-in, enough for
+# the modules to load and register (all these tests do): nothing here shows that a scraper works.
+PACKAGES = {
+    'bs4': (), 'cloudscraper': (), 'requests': ('adapters', 'sessions'), 'urllib3': ('util', 'util.ssl_'), 'six': ('moves',),
+    'Crypto': ('Cipher', 'Util', 'Util.Padding', 'PublicKey'), 'Cryptodome': ('Cipher', 'Util', 'Util.Padding', 'PublicKey'),
+    'cryptography': ('hazmat', 'hazmat.primitives', 'hazmat.primitives.ciphers', 'hazmat.primitives.ciphers.aead'),
+}
+
+
+class Empty:
+    def __init__(self, *a, **k): pass
+    def __getattr__(self, n): return Empty()
+    def __call__(self, *a, **k): return Empty()
+
+
+def stub_missing_packages():
+    for top, inner in PACKAGES.items():
+        if importlib.util.find_spec(top) is not None:
+            continue
+        for name in (top,) + tuple(top + '.' + part for part in inner):
+            m = types.ModuleType(name)
+            m.__path__ = []
+            m.__getattr__ = lambda n: type(n, (Empty,), {}) if n[:1].isupper() else Empty()
+            sys.modules[name] = m
+
+
 class OwnExtractors(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         stub_kodi()
+        stub_missing_packages()
         sys.path.insert(0, str(BASE))
         cls.pkg = importlib.import_module('ownextractors.extractor')
         cls.ex = importlib.import_module('ownextractors.extractors')

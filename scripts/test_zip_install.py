@@ -1,7 +1,8 @@
 """Install from a zip file (zip_install.py, ISSUE-504)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os,sys,tempfile,time,unittest,zipfile
-sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','migration','bundled-bootstrap','resources','lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import zip_install as z
 
 MANIFEST='<?xml version="1.0"?><addon id="plugin.video.example" name="Example Streams" version="2.4.1">'\

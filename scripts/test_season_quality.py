@@ -10,10 +10,11 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 spec = importlib.util.spec_from_file_location('deck_picker', ROOT / 'migration/deck-picker/deck_picker.py')
 dp = importlib.util.module_from_spec(spec)
@@ -84,9 +85,9 @@ class RepairQuality(unittest.TestCase):
             self.assertEqual(library_repair.chosen(profile, '31910', ready), '1080p')
         self.assertEqual(library_repair.tries_for('1080p'), ['1080p'])                    # no "any quality" pass after it
         self.assertEqual(library_repair.tries_for(''), [None])
-        page = (ROOT / 'migration/bundled-bootstrap/library_repair_page.py').read_text()
+        page = (shared_files.BOOT / 'library_repair_page.py').read_text()
         self.assertIn("library_repair.tries_for(a.get('quality'))", page)
-        manager = (ROOT / 'migration/bundled-bootstrap/library_manager.py').read_text()
+        manager = (shared_files.BOOT / 'library_manager.py').read_text()
         self.assertGreaterEqual(manager.count('library_repair.chosen(profile, tmdb, '), 2)
         self.assertNotIn('library_repair.qualities(', manager)
 
@@ -126,7 +127,7 @@ class AfterTheCopy(unittest.TestCase):
             self.assertEqual((after['status'], after['low_quality']), ('failed', True))
             found = debrid_drive.problems(debrid_drive.load(p))
             self.assertEqual(found[0]['kind'], 'source')
-            spec2 = importlib.util.spec_from_file_location('copy_problems', ROOT / 'migration/bundled-bootstrap/copy_problems.py')
+            spec2 = importlib.util.spec_from_file_location('copy_problems', shared_files.BOOT / 'copy_problems.py')
             cp = importlib.util.module_from_spec(spec2);spec2.loader.exec_module(cp)
             self.assertEqual(cp.plain(found[0]), ('Not the quality you picked', 'source'))
         # The next automatic search for the episode leaves that version out (failed, not cancelled).
@@ -188,7 +189,7 @@ class DeletedMidConversion(unittest.TestCase):
             self.assertEqual([x['id'] for x in prep.preparation_problems(shown)], [])         # not listed as problems
         cloud = (LIB / 'prepare_cloud.py').read_text()
         self.assertIn('except prep.SourceGone as error:', cloud)
-        self.assertIn('prepare_downloads.forget(profile, removed)', (ROOT / 'migration/bundled-bootstrap/library_manager.py').read_text())
+        self.assertIn('prepare_downloads.forget(profile, removed)', (shared_files.BOOT / 'library_manager.py').read_text())
         self.assertIn('prepare_downloads.forget(', (ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_remove.py').read_text())
 
 
@@ -198,7 +199,7 @@ class RefreshLists(unittest.TestCase):
     def test_a_refresh_lists_at_once_and_keeps_the_inspection_for_later(self):
         src = (LIB / 'prepare_downloads.py').read_text()
         self.assertIn('if listing_only and inspection:', src);self.assertIn('inspection=False;self.inspection_pending=True', src)
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn("preparation.scan(can_prepare,force=True,listing_only=True)", service)
         self.assertIn("preparation.marker_time()!=getattr(preparation,'listed_for',None)", service)
         with tempfile.TemporaryDirectory() as p:
@@ -239,7 +240,7 @@ class SlowOnAirPlay(unittest.TestCase):
 class ProblemsPageAndMemory(unittest.TestCase):
     """ISSUE-257 (titles not cut at the episode, Clear All for a show) and ISSUE-258 (a season without real 1080p remembered)."""
     def test_episode_first_titles_and_clear_for_a_show(self):
-        spec2 = importlib.util.spec_from_file_location('copy_problems', ROOT / 'migration/bundled-bootstrap/copy_problems.py')
+        spec2 = importlib.util.spec_from_file_location('copy_problems', shared_files.BOOT / 'copy_problems.py')
         cp = importlib.util.module_from_spec(spec2);spec2.loader.exec_module(cp)
         p = {'title': 'Naruto Shippuuden · S1 E5', 'group': 'source', 'why': 'x', 'kind': 'source', 'error': 'x', 'reason': 'x'}
         self.assertEqual(cp.short_title(p), 'S1 E5 · Naruto Shippuuden');self.assertEqual(cp.show_of(p), 'Naruto Shippuuden')
@@ -259,7 +260,7 @@ class ProblemsPageAndMemory(unittest.TestCase):
 class FindTakesTheBestVersion(unittest.TestCase):
     """ISSUE-263 (owner: "have it select highest quality available then I can upscale later")."""
     def test_find_on_an_episode_runs_the_automatic_search(self):
-        spec2 = importlib.util.spec_from_file_location('copy_problems', ROOT / 'migration/bundled-bootstrap/copy_problems.py')
+        spec2 = importlib.util.spec_from_file_location('copy_problems', shared_files.BOOT / 'copy_problems.py')
         cp = importlib.util.module_from_spec(spec2);spec2.loader.exec_module(cp)
         p = {'title': 'Naruto Shippuuden · S1 E6', 'job_kind': 'episode', 'season': '1', 'episode': '6', 'show_tmdb': '31910'}
         with tempfile.TemporaryDirectory() as profile:
@@ -267,7 +268,7 @@ class FindTakesTheBestVersion(unittest.TestCase):
             self.assertIn('tmdb=31910', args);self.assertIn('episodes=1:6', args);self.assertIn('title=Naruto Shippuuden', args)
             self.assertIsNone(cp.auto_find(profile, dict(p, show_tmdb='')))            # no show: the manual search
             self.assertIsNone(cp.auto_find(profile, dict(p, job_kind='movie')))
-        src = (ROOT / 'migration/bundled-bootstrap/copy_problems.py').read_text()
+        src = (shared_files.BOOT / 'copy_problems.py').read_text()
         self.assertIn("RunScript(service.kodi.ios.bootstrap,library_repair_page,%s)", src)
         state = {'jobs': [{'title': 'Naruto Shippuuden', 'kind': 'episode', 'season': '1', 'episode': '6', 'status': 'failed',
                            'error': 'Problem: File not available due to no peer', 'show_tmdb': 31910, 'hash': 'a' * 40}]}

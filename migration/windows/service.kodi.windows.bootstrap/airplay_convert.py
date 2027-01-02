@@ -110,11 +110,16 @@ def works(ffmpeg, name):
         return False
 
 
+# The Intel chip's quality, lower is better. Sir, 2027-01-01, an Apple TV: "this gotta be 720" (23). Measured on a grainy 1080 clip: 23 keeps 84 % of the fine detail at 1.9 Mbit/s, 18 88 % at 4.1,
+# 16 92 % at 7.0; the speed is the same. The whole film lies on this PC's disk while it plays: 18 is about 2 GB an hour, 16 over 3.
+QSV_QUALITY = '18'
+
+
 def video_args(name):
     if name == 'h264_nvenc':
         return ['-c:v', name, '-preset', 'p4', '-rc', 'vbr', '-cq', '23', '-b:v', '0', '-pix_fmt', 'yuv420p']
     if name == 'h264_qsv':
-        return ['-c:v', name, '-global_quality', '23', '-pix_fmt', 'nv12']
+        return ['-c:v', name, '-global_quality', QSV_QUALITY, '-pix_fmt', 'nv12']
     if name == 'h264_amf':
         return ['-c:v', name, '-quality', 'balanced', '-rc', 'cqp', '-qp_i', '22', '-qp_p', '22', '-pix_fmt', 'yuv420p']
     return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p']
@@ -122,6 +127,11 @@ def video_args(name):
 
 QSV_TONEMAP = 'vpp_qsv=tonemap=1:format=nv12:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709'
 CPU_TONEMAP = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p'
+# The same colours for a picture the processor makes anyway (AV1, VP9): 1080 lines first and the light and the colours in one step. 4K on a Ryzen 7, 2026-12-31: 0.5x the other way round,
+# 1.1x (AV1) and 1.6x (VP9) so; without the mapping 1.45x and 2.9x.
+SMALL_TONEMAP = "scale=-2:'min(1080,ih)',zscale=t=linear:npl=100:p=bt709,format=gbrpf32le,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+CARD_TONEMAP = 'hwdownload,format=p010le,' + SMALL_TONEMAP      # the graphics card reads the picture: 4K AV1 at 1.6x instead of 1.1x
+CARD_READS = ['-hwaccel', 'd3d11va', '-hwaccel_output_format', 'd3d11']
 
 
 def hdr_video(name):
@@ -129,20 +139,71 @@ def hdr_video(name):
     pieces kept the bt2020/PQ tags, the TV read four of them, said 'playing' with nothing loaded and showed no picture. The colours are mapped to normal (bt709) ones: on the Intel chip
     (decoded and mapped there, 2x the speed of playing from a debrid link), else on the processor (about 1.1x on that PC)."""
     if name == 'h264_qsv':
-        return ['-vf', QSV_TONEMAP, '-c:v', 'h264_qsv', '-global_quality', '23']
+        return ['-vf', QSV_TONEMAP, '-c:v', 'h264_qsv', '-global_quality', QSV_QUALITY]
     return ['-vf', CPU_TONEMAP] + [x for x in video_args(name) if x not in ('-pix_fmt', 'yuv420p', 'nv12')]
 
 
 def input_args(args):
-    """Options that go before -i: the Intel chip decodes the picture when the colours are mapped there."""
-    return ['-hwaccel', 'qsv', '-hwaccel_output_format', 'qsv'] if QSV_TONEMAP in args else []
+    """Options that go before -i: the Intel chip decodes the picture when the colours are mapped there, any card an AV1 picture that card_reads() said yes to."""
+    if any(x.startswith(CARD_TONEMAP) for x in args):      # subtitles may be drawn after it
+        return list(CARD_READS)
+    return ['-hwaccel', 'qsv', '-hwaccel_output_format', 'qsv'] if any(x.startswith(QSV_TONEMAP) for x in args) else []
 
 
-def plan(info, subs='all', h264=None):
-    """ffmpeg options for the picture and sound of a file whose `ffmpeg -i` facts (windows_convert.parse_info) are given: (arguments, says, playable)."""
+def card_reads(ffmpeg, source, before=()):
+    """True when this PC's graphics card reads the picture of this very film: one picture is tried (under a second). Without it ffmpeg would go through the whole film and make nothing."""
+    try:
+        return subprocess.run([ffmpeg, '-hide_banner', '-v', 'error', '-xerror'] + CARD_READS + list(before) + ['-i', source, '-map', '0:v:0', '-frames:v', '1', '-vf', 'hwdownload,format=p010le', '-f', 'null', '-'],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, creationflags=NO_WINDOW).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+class Sound(object):
+    """The sound track the TV gets: the one this PC plays, which is the person's choice or Kodi's own (the language set there). Sir, 2026-12-31: English picked here, Portuguese on the TV,
+    because the film's first track was sent always.
+    ask: () -> Kodi's answer to Player.GetProperties (currentaudiostream, audiostreams); same: () -> True while this PC still has the film open that went to the TV."""
+
+    def __init__(self, ask, same=lambda: True):
+        self.ask, self.same = ask, same
+        self.tracks = []          # one entry per track, as Kodi says them
+        self.want = 0             # the track the next stream is made with, counted from 0
+        self.want = self.handled = self.sent = self.now() or 0      # sent: what the film as it was sent first has; handled: the last choice here that was acted on
+        self.before = self.want
+
+    def now(self):
+        """The number of the track this PC plays, None when Kodi does not say."""
+        try:
+            if not self.same():
+                return None
+            said = self.ask() or {}
+            tracks, number = said.get('audiostreams') or [], (said.get('currentaudiostream') or {}).get('index')
+        except Exception:   # noqa: BLE001
+            return None
+        if not isinstance(number, int) or isinstance(number, bool) or not 0 <= number < max(1, len(tracks)):
+            return None
+        self.tracks = tracks
+        return number
+
+    def plain(self):
+        """True when a TV that reads the film itself begins with this track too: the only one, or the first and no other is marked as the usual one."""
+        return len(self.tracks) < 2 or (self.want == 0 and not any(track.get('isdefault') for track in self.tracks[1:]))
+
+    def changed(self):
+        """The track picked here since the last look, once it stood for two looks; else None."""
+        number, before = self.now(), self.before
+        self.before = number if number is not None else before
+        return number if number is not None and number == before and number != self.handled else None
+
+
+def plan(info, subs='all', h264=None, sound=0, colours=True):
+    """ffmpeg options for the picture and sound of a file whose `ffmpeg -i` facts (windows_convert.parse_info) are given: (arguments, says, playable). sound: which sound track, from 0.
+    colours: False leaves an HDR picture that is neither HEVC nor H.264 in its own colours (a PC too slow for the mapping)."""
     streams = info.get('streams') or []
     video = next((s for s in streams if s.get('kind') == 'video' and s.get('codec') not in ('mjpeg', 'png', 'bmp')), None)
-    audio = next((s for s in streams if s.get('kind') == 'audio'), None)
+    audios = [s for s in streams if s.get('kind') == 'audio']
+    sound = sound if 0 <= sound < len(audios) else 0
+    audio = audios[sound] if audios else None
     if video is None:
         return [], 'no picture', False
     codec = (video.get('codec') or '').lower()
@@ -155,10 +216,12 @@ def plan(info, subs='all', h264=None):
         args += ['-c:v', 'copy', '-tag:v', 'hvc1']
     elif codec == 'h264':
         args += ['-c:v', 'copy']
+    elif info.get('hdr') and colours:
+        args += ['-vf', SMALL_TONEMAP, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']
     else:
         args += ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p']
     if audio is not None:
-        args += ['-map', '0:a:0']
+        args += ['-map', '0:a:%d' % sound]
         if (audio.get('codec') or '').lower() == 'aac':
             args += ['-c:a', 'copy']
         else:
@@ -172,8 +235,8 @@ def plan(info, subs='all', h264=None):
         if kept:
             args += ['-c:s', 'mov_text'] + ENGLISH_DEFAULT
     copied = codec == 'h264' or (codec == 'hevc' and not h264)      # the log said 'copied picture hevc' while it was encoded to H.264 (PC 2026-12-18)
-    return args, '%s picture %s%s, sound %s' % ('copied' if copied else 'encoded', codec or '?', ' to H.264 (%s)%s' % (h264, ', HDR colours mapped' if info.get('hdr') else '') if (h264 and codec == 'hevc') else '',
-                                                 ((audio or {}).get('codec') or 'none')), True
+    return args, '%s picture %s%s, sound %s%s' % ('copied' if copied else 'encoded', codec or '?', ' to H.264 (%s)%s' % (h264, ', HDR colours mapped' if info.get('hdr') else '') if (h264 and codec == 'hevc') else ', HDR colours mapped' if SMALL_TONEMAP in args else '',
+                                                 ((audio or {}).get('codec') or 'none'), ' (track %d of %d)' % (sound + 1, len(audios)) if len(audios) > 1 else ''), True
 
 
 class Converter(object):
@@ -187,6 +250,7 @@ class Converter(object):
         self.address, self.info = address, info
         self.parallel = False      # set by the page for a video the app's own stream route made (a loopback broker link): several connections are fine there, never for the Drive proxy (quota)
         self.h264 = False          # set by the page: this receiver gets an H.264 picture (third-party model, or it did not play the copied one before)
+        self.sound = 0             # which of the film's sound tracks the TV gets (Sound)
         self.adopt = adopt         # a folder the service already started the remux in (airplay_prewarm): start() waits for it instead of running ffmpeg again
         if folder:
             os.makedirs(folder, exist_ok=True)
@@ -196,10 +260,10 @@ class Converter(object):
         self.says = ''
         self.cancelled = threading.Event()
 
-    def facts(self):
+    def facts(self, source=None):
         """`ffmpeg -i` of the source: the duration and the streams (windows_convert.parse_info). Only used when Kodi's own codec labels are missing."""
         import windows_convert
-        done = subprocess.run([self.ffmpeg, '-hide_banner', '-i', self.source], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60,
+        done = subprocess.run([self.ffmpeg, '-hide_banner', '-i', source or self.source], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60,
                               creationflags=NO_WINDOW)
         found = windows_convert.parse_info(done.stderr or '')
         found['hdr'] = any(x in (done.stderr or '') for x in ('smpte2084', 'arib-std-b67'))      # PQ (HDR10, Dolby Vision) or HLG
@@ -208,7 +272,7 @@ class Converter(object):
     def start(self):
         if not self.adopt:
             import airplay_prewarm
-            running = airplay_prewarm.existing(self.source)      # the service's run began after the tap was pressed: wait for that one, do not fetch the file a second time
+            running = airplay_prewarm.existing(self.source, sound=self.sound)      # the service's run began after the tap was pressed: wait for that one, do not fetch the file a second time
             if running:
                 self.adopt = running
                 self.log('convert: the background run began meanwhile, waiting for it')
@@ -259,7 +323,7 @@ class Converter(object):
         """Make the MP4 (picture and sound copied when the TV plays them, English subtitles added when the file has none) and return its path, or None. Used by start() and by the service's background run."""
         info = self.info or self.facts()
         want = encoder(self.ffmpeg) if self.h264 else None
-        args, self.says, playable = plan(info, h264=want)
+        args, self.says, playable = plan(info, h264=want, sound=self.sound)
         hevc = any((x.get('codec') or '').lower() == 'hevc' for x in info.get('streams') or [] if x.get('kind') == 'video')
         self.encoded, self.copied_hevc = bool(want and hevc), bool(hevc and not want)
         self.log('convert: %s' % self.says)
@@ -295,12 +359,12 @@ class Converter(object):
         if not self._run(args, out):
             if self.cancelled.is_set() or not self.refused:
                 return None
-            args, says, playable = plan(self.facts(), subs='text', h264=want)      # a picture-based subtitle track (PGS, DVD) cannot become text: run again with the text tracks only
+            args, says, playable = plan(self.facts(), subs='text', h264=want, sound=self.sound)      # a picture-based subtitle track (PGS, DVD) cannot become text: run again with the text tracks only
             self.log('convert: subtitle track refused, again with the text tracks only')
             if not self._run(args, out):
                 if self.cancelled.is_set():
                     return None
-                args, says, playable = plan(self.facts(), subs='none', h264=want)      # the text tracks failed as well: the picture and sound alone still play
+                args, says, playable = plan(self.facts(), subs='none', h264=want, sound=self.sound)      # the text tracks failed as well: the picture and sound alone still play
                 self.log('convert: subtitle tracks refused again, again with none (English is added from the subtitle source when a key is set)')
                 if not self._run(args, out):
                     return None
@@ -310,11 +374,17 @@ class Converter(object):
             self._add_english(out)
         return out
 
+    broke_off = False      # the last run failed because the source broke off: the page then does not blame the TV
+
     def _run(self, args, out):
         """One ffmpeg run to `out`; True when the file is whole. self.refused says a subtitle track was the reason it stopped."""
-        self.refused = False
-        command = [self.ffmpeg, '-y', '-hide_banner', '-loglevel', 'error'] + input_args(args) + ['-i', getattr(self, 'local', None) or self.source] + args + ['-dn', '-movflags', '+faststart', out]
+        import airplay_stream
+        self.refused = self.broke_off = False
+        source = getattr(self, 'local', None) or self.source
+        web = airplay_stream.web_args(source)      # read from the web: a connection that breaks is opened again from the same byte
+        command = [self.ffmpeg, '-y', '-hide_banner', '-loglevel', 'warning' if web else 'error'] + input_args(args) + web + ['-i', source] + args + ['-dn', '-movflags', '+faststart', out]
         self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+        self.heard = airplay_stream.Words(self.process) if web else None      # ends a run whose server always breaks at the same place
         deadline = time.monotonic() + LIMIT
         while self.process.poll() is None:
             if cast_space.full(self.folder):
@@ -329,11 +399,33 @@ class Converter(object):
         if self.process.returncode != 0 or not os.path.isfile(out) or os.path.getsize(out) < 1000:
             said = self._error()
             self.refused = (refused_subtitles(said) or bad_duration(said)) and any('-c:s' == x for x in args)
+            self.broke_off = bool(web and not self.cancelled.is_set() and (self.heard.stuck is not None or airplay_stream.BROKE.search(said)))
             self.log('convert: ffmpeg stopped (code %s): %s' % (self.process.returncode, said))
+            return False
+        if web and self._cut_off(out):
+            self.broke_off = True
             return False
         return True
 
+    def _cut_off(self, out):
+        """ffmpeg ends with code 0 also when its server broke off for good: a third of a film was sent to the TV as the whole one (made-up server, 2026-12-31). Only when it said so itself:
+        a file whose header names a wrong length is no broken one."""
+        self._error()      # reads what it said to the end
+        if not self.heard.cut:
+            return False
+        try:
+            want = float((self.info or self.facts()).get('duration') or 0)
+            got = float(Converter.facts(self, out).get('duration') or 0)
+        except Exception:   # noqa: BLE001 - a length nobody can read says nothing against the file
+            return False
+        if not want or got >= want - max(30, want / 50):
+            return False
+        self.log('convert: the source broke off, %d of %d s are there: not sent' % (got, want))
+        return True
+
     def _error(self):
+        if getattr(self, 'heard', None) is not None:
+            return self.heard.text()
         try:
             return re.sub(r'https?://\S+', '<link>', (self.process.stderr.read() or b'').decode('utf-8', 'replace')[-600:])
         except Exception:

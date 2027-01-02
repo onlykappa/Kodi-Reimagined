@@ -6,6 +6,7 @@ import xbmc
 from urllib.parse import urlparse, urljoin, parse_qsl, quote
 from typing import Optional, List
 from ..tools import debug_log
+from .cert_check import CheckedSession
 
 try:
     from . import jsunpack
@@ -19,13 +20,12 @@ except ImportError:
     _HAS_TLS_ADAPTER = False
 
 
-def _get_ssl_session() -> requests.Session:
-    """Create a requests Session with SSL verification disabled for streaming sites."""
-    sess = requests.Session()
+def _get_ssl_session(who: str = "Resolver") -> requests.Session:
+    """Create a requests Session with a browser-like TLS look; see cert_check for sites with a bad certificate."""
+    sess = CheckedSession(who)
     if _HAS_TLS_ADAPTER:
         sess.mount("https://", _ProxyTLSAdapter())
         sess.mount("http://", _ProxyTLSAdapter())
-        sess.verify = False
     return sess
 
 
@@ -34,7 +34,7 @@ class UniversalResolver:
 
     def __init__(self, user_agent: str = None, log_prefix: str = "[Resolver]"):
         self.user_agent = user_agent or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        self._session = _get_ssl_session()
+        self._session = _get_ssl_session(log_prefix.strip("[]"))
         self.log_prefix = log_prefix
         self.max_depth = 4
         self.stream_referer = None

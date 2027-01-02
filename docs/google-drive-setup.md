@@ -6,7 +6,7 @@ Phase 3 delivers a credential-free configuration, reproducible add-on packages a
 
 The target remains iPhone 16 Pro, owner-reported iOS 27.0.1, non-jailbroken, using the owner's sideloader. The intended deployment artifact is an unsigned ARM64 Kodi IPA. Foundation conversion, entitlements, signing, profile import and exact OS compatibility are unresolved Phase 4 work; these add-on ZIPs are not an IPA. Read [foundation research](ios-foundation.md), [configuration import](ios-configuration.md) and [OAuth trust design](google-drive-oauth-design.md).
 
-Use pinned Google Drive **1.6.8** (`f8229d0fbf2f6546536780c1e551caac6e7f8281`) and Cloud Drive Common **1.5.11** (`7d22102557bb95b89abcd2f055597db6f54da05c`). The older Omega catalogue entry is not equivalent. Provenance/file identities are in [source-lock](../migration/google-drive/source-lock.json); archive results are in [package evidence](../reports/drive-addon-packages.json).
+Use pinned Google Drive **1.6.14** (`4afe90331a9bb8aed4324e3686f2fb6d410f338d`) and Cloud Drive Common **1.5.21** (`35c94f265eab8324e504f3929ce05da359c17eed`). The older Omega catalogue entry is not equivalent. Provenance/file identities are in [source-lock](../migration/google-drive/source-lock.json); the [package evidence](../reports/drive-addon-packages.json) is from the earlier 1.6.8 / 1.5.11 archives.
 
 The verified source cache and archives stay outside Git. To reproduce from that cache, run from the repository:
 
@@ -17,12 +17,9 @@ python3 -B scripts/package_drive_addons.py \
   --private-source-userdata /home/deck/.var/app/tv.kodi.Kodi/data/userdata
 ```
 
-This reads the source profile only to compare sensitive values; it writes no source files. All 97 pinned inputs are hash-checked. Production ZIPs include licenses, exclude upstream tests/editor files, and are deterministic. No account database, personal STRM, media or original add-on settings are bundled.
+This reads the source profile only to compare sensitive values; it writes no source files. All 103 pinned inputs are hash-checked. Production ZIPs include licenses, exclude upstream tests/editor files, and are deterministic. No account database, personal STRM, media or original add-on settings are bundled.
 
-| Archive | SHA-256 |
-| --- | --- |
-| plugin.googledrive-1.6.8.zip | `2ec3cf757e782dcfea86cb4c796a4ab889e44d71e07bbc2ff41a9c3f6011a727` |
-| script.module.clouddrive.common-1.5.11.zip | `d54b274fab576d5337f542472a9f166a64fdf2001de0899c4809beadeeb0ab2e` |
+The archives are `plugin.googledrive-1.6.14.zip` and `script.module.clouddrive.common-1.5.21.zip`; no checksums are recorded here for these versions yet.
 
 ## Target installation procedure — pending Phase 4
 

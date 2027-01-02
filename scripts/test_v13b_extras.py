@@ -10,10 +10,11 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
-sys.path[:0] = [str(BOOT), str(ROOT / 'migration/windows/ui'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(BOOT), str(ROOT / 'migration/windows/ui'), str(shared_files.LIB)]
 import openon
 import set_extra as extra
 import set_page

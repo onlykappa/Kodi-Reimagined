@@ -8,9 +8,10 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.LIB)]
 import sports_f1_map as fm
 
 load = lambda name: json.loads((ROOT / 'scripts/fixtures' / name).read_text(encoding='utf-8'))

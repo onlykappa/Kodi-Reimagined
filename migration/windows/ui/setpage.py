@@ -12,16 +12,19 @@ Rows carry ListItem properties: kind (heading | switch | value | action | info),
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import addonshome as home
 import capsule
 import addonsettings as layout
 import filepicker as fp
+import tools_phone_rules as rules
 from reimagined_wordsui import X
 
 NAME = 'IOSSetPage.xml'
@@ -33,6 +36,7 @@ CAT_X, CAT_Y, CAT_W, CAT_H = layout.CAT_X, layout.CAT_Y, layout.CAT_W, layout.CA
 LIST_X, LIST_Y, LIST_W = layout.LIST_X, layout.LIST_Y, layout.LIST_W
 ROW_H = layout.ROW_H
 PAD = layout.PAD
+FACT_W = LIST_W - 2 * PAD - 420      # the value of a fact (System information)
 LEVEL_Y, RESET_Y, LR_H = 870, 960, 90               # Level and Reset: two rows of one card under the sections (boards 1-8 .lvc: .acts bottom 10, .lr 30 px, x 3)
 HELP_W = 1160            # ends before the round Play on TV button (48 + 104 from the right edge)
 HELP_H, HELP_FOOT = 90, 24            # the help line's two lines and the room under them; the list ends 4 above it: nine whole rows
@@ -127,7 +131,9 @@ def _row(focused):
                      '<scroll>%s</scroll><visible>![%s]</visible>' % ('true' if focused else 'false', wide)) +   # bracketed: '!' + wide hid the label whenever a value showed (beta 1)
              p.label(PAD, 0, LIST_W - 2 * PAD, ROW_H, '$INFO[ListItem.Label]', capsule.BODY_FONT, p.WHITE, 'left', '<scroll>false</scroll><visible>%s</visible>' % wide) +
              p.label(LIST_W - PAD - 500, 0, 500, ROW_H, '$INFO[ListItem.Label2]', capsule.BODY_FONT, p.GREY, 'right',
-                     '<scroll>false</scroll><visible>![%s] + ![%s]</visible>' % (switch, chevron)) +
+                     '<scroll>false</scroll><visible>![%s] + ![%s] + ![%s]</visible>' % (switch, chevron, KIND('info'))) +
+             # a fact's words are short and its value can be long ("AMD Ryzen 7 ... with Radeon Graphics" was cut at 500)
+             p.label(LIST_W - PAD - FACT_W, 0, FACT_W, ROW_H, '$INFO[ListItem.Label2]', capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll><visible>%s</visible>' % KIND('info')) +
              p.label(LIST_W - PAD - 500, 0, 500, ROW_H, with_chevron, capsule.BODY_FONT, p.GREY, 'right', '<scroll>false</scroll><visible>%s</visible>' % chevron) +
              p.image(LIST_W - PAD - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_on.png', p.WHITE, '<visible>%s + %s</visible>' % (switch, on)) +
              p.image(LIST_W - PAD - 128, (ROW_H - 58) // 2, 128, 58, p.MEDIA + 'toggle_off.png', p.WHITE, '<visible>%s + !%s</visible>' % (switch, on)))
@@ -157,6 +163,19 @@ def white_pill(ident, x, y, w, moves):
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />%s</control>'
             % (ident, x, y, w, PILL_H, moves) +
             capsule.words(x, y, w, PILL_H, X('Back'), 'FF000000'))
+
+
+CREDITS_Y, CREDIT_H = 918, 36                       # board v1.5/credits-01, A: 612 px and lines of 24 px on the 720 px page; More details ends at 868 (eight rows)
+
+
+def credits():
+    """The credits at the foot of System information > More details: two logos and plain words, nothing to press or to reach with the arrow keys."""
+    x, y, room = LIST_X + PAD, CREDITS_Y, LIST_W - 2 * PAD - 68
+    line = lambda n, words: p.label(x + 68, y + n * CREDIT_H, room, CREDIT_H, words, 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
+    return ('<control type="group"><visible>!String.IsEmpty(%s)</visible>' % PROP('sp.credits') +
+            p.image(x, y + 7, 51, 22, p.MEDIA + 'brand_tmdb.png', aspect='>keep') + line(0, rules.TMDB) +
+            p.image(x + 10, y + CREDIT_H + 2, 31, 31, p.MEDIA + 'tile100.png', SEP_W) + p.image(x + 12, y + CREDIT_H + 4, 27, 27, p.MEDIA + 'brand_simkl.png') +
+            ''.join(line(n + 1, '%s \u00b7 [COLOR %s]%s[/COLOR]' % (X(words), p.ACCENT, rules.LINKS[n])) for n, words in enumerate(rules.CREDITS)) + '</control>')
 
 
 TITLE_X = 120                                       # the board's .sh: the page's name starts 120 px in (1280 px render: board 80, ours was 112)
@@ -216,7 +235,7 @@ def page():
              p.label(0, 418, W, 50, '$INFO[%s]' % PROP('sp.soon.line'), capsule.BODY_FONT, p.GREY, 'center') +
              white_pill(PAGE_BACK, px, py, 600, '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright>' % (BACK, PAGE_BACK, PAGE_BACK, PAGE_BACK))) +
              '</control>')
-    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + FOOT(_lr_card() + level + reset + help_line) + settings + soon + whole)
+    body = (p.image(0, 0, W, H, p.MEDIA + 'white.png', p.BG) + back + title + sections + FOOT(_lr_card() + level + reset + help_line) + settings + credits() + soon + whole)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Kodi Reimagined: settings page, desktop (Version 1.2 Set 2) -->\n'
             '<window><defaultcontrol always="true">%d</defaultcontrol><animation effect="fade" start="0" end="100" time="160">WindowOpen</animation>'
             '<controls>%s</controls></window>\n' % (SETTINGS, body))

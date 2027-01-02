@@ -2,9 +2,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import tls_roots as t
 
 class Roots(unittest.TestCase):
@@ -18,7 +19,7 @@ class Roots(unittest.TestCase):
         def boom():raise ImportError('certifi')
         self.assertEqual(t.apply(env,boom,lambda p:True),'');self.assertEqual(env,{})
     def test_the_service_applies_it_before_anything_else_and_says_so(self):
-        text=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+        text=(shared_files.BOOT/'service.py').read_text()
         self.assertLess(text.index('import tls_roots;_TLS_ROOTS=tls_roots.apply()'),text.index('from bootstrap import'))
         self.assertIn("Kodi iOS startup: TLS roots",text)
     def test_openssl_honours_the_variable_for_a_new_default_context(self):

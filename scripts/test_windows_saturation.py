@@ -7,11 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('windows_saturation', ROOT / 'migration/windows/service.kodi.windows.bootstrap/saturation.py')
 sat = importlib.util.module_from_spec(spec);spec.loader.exec_module(sat)
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import picture
 
 

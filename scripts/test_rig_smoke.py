@@ -1,6 +1,7 @@
 """Roadmap 3.4: the real-Kodi smoke runner's own logic (no Kodi needed): what counts as a broken page, that every check
 points at a page, helper or log line that exists, and that a failing page fails the run."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import re
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import rig_smoke as rs
+import shared_files
 
 
 class Scanner(unittest.TestCase):
@@ -41,13 +43,13 @@ class Checks(unittest.TestCase):
     def test_names_are_unique_and_each_check_opens_something_real(self):
         names = [c['name'] for c in CHECKS()]
         self.assertEqual(len(names), len(set(names)))
-        default = (ROOT / 'migration/bundled-bootstrap/default.py').read_text()
+        default = (shared_files.BOOT / 'default.py').read_text()
         pages = set(re.findall(r"'([a-z_]+)'", re.search(r'^PAGES=\((.*?)\)', default, re.M).group(1)))
         pages |= {'transfers'}                      # the rig's copy of default.py adds it (kodi_rig.bootstrap_copy)
         for check in CHECKS():
             if 'page' in check:
                 self.assertIn(check['page'][0], pages, check['name'])
-                self.assertTrue((ROOT / 'migration/bundled-bootstrap' / (check['page'][0] + '.py')).exists(), check['name'])
+                self.assertTrue((shared_files.BOOT / (check['page'][0] + '.py')).exists(), check['name'])
                 self.assertEqual(check['expect'], '"page":"%s"' % check['page'][0], check['name'])
             elif 'script' in check:
                 helper = (ROOT / 'scripts' / check['script'][0])
@@ -58,7 +60,7 @@ class Checks(unittest.TestCase):
                 self.assertTrue(check['builtin'].startswith('ActivateWindow('), check['name'])
 
     def test_the_diagnostic_line_the_pages_log_is_the_one_the_checks_look_for(self):
-        default = (ROOT / 'migration/bundled-bootstrap/default.py').read_text()
+        default = (shared_files.BOOT / 'default.py').read_text()
         self.assertIn("diagnostics.event(write,'ui','open',page=page)", default)
         import json
         compact = json.dumps({'component': 'ui', 'event': 'open', 'page': 'notifications'}, sort_keys=True, separators=(',', ':'))
@@ -69,7 +71,7 @@ class Checks(unittest.TestCase):
         self.assertIn('choice_sheet.choose(', helper)
         for name in ('watch', 'resume', 'quality'):
             self.assertIn("'%s': {" % name, helper)
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import choice_sheet, anticipated
         namespace = {'anticipated': anticipated}
         source = helper[helper.index('SPECS = {'):helper.index("name = sys.argv")]
@@ -130,6 +132,7 @@ class RunnerFlow(unittest.TestCase):
             runner = rs.Runner(rig)
             return runner.run(self.CHECK, settle=0), rig
 
+    @unittest.skipIf(host_limits.PC,'no ImageMagick convert on this PC; runs on GitHub')
     def test_a_page_that_opens_cleanly_and_draws_passes(self):
         result, rig = self.run_one(lambda page: 'Kodi iOS diagnostic {"event":"open","page":"%s"}' % page, 'gradient:white-black')
         self.assertTrue(result['ok'], result['problems'])
@@ -144,6 +147,7 @@ class RunnerFlow(unittest.TestCase):
         result, _ = self.run_one(lambda page: 'nothing useful', 'gradient:white-black')
         self.assertTrue(any('did not open' in p for p in result['problems']))
 
+    @unittest.skipIf(host_limits.PC,'no ImageMagick convert on this PC; runs on GitHub')
     def test_a_blank_picture_fails(self):
         result, _ = self.run_one(lambda page: '"page":"notifications"', 'xc:black')
         self.assertTrue(any('blank picture' in p for p in result['problems']))

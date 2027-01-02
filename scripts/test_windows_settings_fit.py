@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/ui'))
 import settings
 
-LONGEST = ('\u25cf Real-Debrid in use', '\u25cf Premiumize in use', '\u25cf AllDebrid in use', '1023.9 GB used', 'Not signed in', '10 accounts', 'Google Drive', 'Not in this build')
+LONGEST = ('\u25cf Real-Debrid in use', '\u25cf Premiumize in use', '\u25cf AllDebrid in use', '1023.9 GB used', 'Not signed in', '10 accounts', 'Google Drive', 'Not in this version')
 
 
 def fonts():

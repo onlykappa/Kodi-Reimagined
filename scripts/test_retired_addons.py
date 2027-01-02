@@ -1,7 +1,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import retired_addons as r
 
 
@@ -79,19 +80,23 @@ class Removed(unittest.TestCase):
         for keep in ('jetextractors','elementum','bootstrap','themoviedb','kodi.ios'):self.assertFalse(any(keep in a for a in r.RETIRED+r.LEFTOVERS))
 
 
-class WindowsKeepsYouTube(unittest.TestCase):
-    """Sir, 2026-12-23: Windows brings YouTube for the trailers; the phone still removes it."""
-    def test_only_the_phone_removes_it(self):
+class YouTubeStays(unittest.TestCase):
+    """Every app brings YouTube for the trailers (Sir: Windows 2026-12-23, the phones 2026-12-28); its old variant still goes."""
+    def test_no_platform_removes_it_or_switches_it_off(self):
         import os, tempfile
         from unittest import mock
         import retired_addons as r
-        for windows, left in ((True, True), (False, False)):
+        for windows in (True, False):
+            calls = []
             with tempfile.TemporaryDirectory() as t:
                 folder = os.path.join(t, 'addons', 'plugin.video.youtube')
                 os.makedirs(folder)
+                os.makedirs(folder + '.fusion')
                 with mock.patch.object(r, 'windows', lambda: windows):
-                    r.remove_once(lambda *a: {}, os.path.join(t, 'marks'), lambda text: None, os.path.join(t, 'addons'), os.path.join(t, 'data'))
-                self.assertEqual(os.path.isdir(folder), left)
+                    r.remove_once(lambda *a: calls.append(a) or {}, os.path.join(t, 'marks'), lambda text: None, os.path.join(t, 'addons'), os.path.join(t, 'data'))
+                self.assertTrue(os.path.isdir(folder))
+                self.assertFalse(os.path.isdir(folder + '.fusion'))
+                self.assertEqual([a[1]['addonid'] for a in calls if len(a) > 1 and 'addonid' in a[1]], ['plugin.video.youtube.fusion'])
 
 
 if __name__=='__main__':unittest.main()

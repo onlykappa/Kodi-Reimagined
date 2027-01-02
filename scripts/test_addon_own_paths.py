@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import addon_fixes
 import addon_own_paths as paths
+import addon_repairs
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,6 +39,7 @@ def stand_in(folder, ident, newline='\n'):
         target = Path(folder) / ident / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(text.replace('\n', newline).encode('utf-8'))
+    (Path(folder) / ident / 'addon.xml').write_text('<addon id="%s"/>' % ident)
 
 
 class Paths(unittest.TestCase):
@@ -51,7 +53,8 @@ class Paths(unittest.TestCase):
             for _fix, ident in paths.ALL:
                 stand_in(self.addons, ident, newline)
             self.assertGreaterEqual(len(paths.left_over(self.addons)), 16)
-            paths.run(self.addons)
+            for fix, _ident in paths.ALL:
+                fix(self.addons)
             self.assertEqual(paths.left_over(self.addons), [])
             paths.check(self.addons)
 
@@ -94,8 +97,8 @@ class Paths(unittest.TestCase):
 
     def test_the_build_runs_it_and_the_try_on_list_has_it(self):
         build = (ROOT / 'scripts/windows_payload.py').read_text(encoding='utf-8')
-        self.assertLess(build.index('provider_addons.install('), build.index('addon_own_paths.run(addons)'))
-        self.assertLess(build.index('addon_own_paths.run(addons)'), build.index('addon_own_paths.check(addons)'))
+        self.assertLess(build.index('provider_addons.install('), build.index("addon_repairs.run(addons,'windows',only=addon_repairs.OWN_PATHS)"))
+        self.assertLess(build.index("addon_repairs.run(addons,'windows',only=addon_repairs.OWN_PATHS)"), build.index('addon_own_paths.check(addons)'))
         listed = {fix.__name__ for fix, _, _ in addon_fixes.FIXES}
         self.assertTrue({fix.__name__ for fix, _ in paths.ALL} <= listed)
 
@@ -104,15 +107,18 @@ class Retired(unittest.TestCase):
     def test_missing_kept_addon_still_stops_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             stand_in(folder, paths.HELPER)
-            with self.assertRaises(FileNotFoundError):
-                paths.run(folder)      # YouTube is still required
+            with self.assertRaisesRegex(ValueError, paths.YOUTUBE):      # YouTube is still required
+                addon_repairs.run(folder, 'windows', only=addon_repairs.OWN_PATHS)
 
     def test_windows_pack_without_prism_or_pov_still_patches_kept_addons(self):
         with tempfile.TemporaryDirectory() as folder:
             stand_in(folder, paths.HELPER)
             stand_in(folder, paths.YOUTUBE)
-            paths.run(folder)
+            self.assertEqual(addon_repairs.run(folder, 'windows', only=addon_repairs.OWN_PATHS), list(addon_repairs.OWN_PATHS))
             paths.check(folder)
+            stand_in(folder, paths.POV)      # a copy that comes back unrepaired stops the build
+            with self.assertRaisesRegex(ValueError, paths.POV):
+                paths.check(folder)
 
 
 if __name__ == '__main__':

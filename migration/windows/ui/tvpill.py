@@ -7,9 +7,11 @@ row (playontv_ui.watch_edges sees that Down had nowhere to go; board v1.2/player
 import re
 import sys
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[3]
-for folder in (ROOT / 'migration/bundled-bootstrap/resources/lib',):
+for folder in (shared_files.LIB,):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 import portrait as p

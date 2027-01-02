@@ -5,13 +5,18 @@ watcher and the set-up that gives TMDb Helper its source routes, so on a fresh i
 download opened only TMDb Helper. The same log showed 244 skin reloads: the patched Fuse Home schedules ReloadSkin() on every load while Home.FirstRun is unset unless KodiIOS.Activating is set,
 and the lock was only set after the page. This test pins the order in the source."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import json
 import re
 import sys
+import tempfile
+import textwrap
+import types
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
-SERVICE = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+SERVICE = (shared_files.BOOT / 'service.py').read_text(encoding='utf-8')
 RUN = SERVICE[SERVICE.index('def run():'):]
 
 
@@ -20,6 +25,130 @@ def at(text):
     if found < 0:
         raise AssertionError('not found in run(): %r' % text)
     return found
+
+
+class DeviceJobs(unittest.TestCase):
+    """Beta, 2026-12-31: without the Google Drive add-on no download to the device ever began, its worker was started behind the look for that add-on."""
+    PHONES = ['audio_language_loop', 'pc_downloads_loop', 'premiumize_lists', 'premiumize_transfers_loop', 'simkl_loops', 'trakt_sync_loop']
+
+    def setUp(self):
+        import ast
+        from unittest import mock
+        self.started, self.waits, self.there, self.broken, self.worker = [], [], [False], [], []
+        me, tree = self, ast.parse(SERVICE)
+        body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('drive_uploads', 'keep_copying')]
+
+        class Thread(object):
+            def __init__(self, target, args=(), daemon=None):
+                self.target = target
+
+            def start(self):
+                me.started.append(self.target)
+
+        def use_clouddrive(*args):      # the first step that needs Drive
+            me.broken.append(1)
+            raise RuntimeError('Drive broke')
+        self.xbmc = types.SimpleNamespace(LOGINFO=1, LOGWARNING=2, log=lambda *a: None, getCondVisibility=lambda text: 'googledrive' in text and self.there[0], Player=None)
+        window = types.SimpleNamespace(getProperty=lambda name: '', setProperty=lambda *a: None)
+        fakes = {'xbmc': self.xbmc, 'xbmcaddon': mock.Mock(), 'xbmcgui': types.SimpleNamespace(Window=lambda number: window), 'xbmcvfs': types.SimpleNamespace(translatePath=lambda path: path),
+                 'startup_gate': types.SimpleNamespace(build=lambda xbmc, monitor, *a: (None, types.SimpleNamespace(waitForAbort=monitor.waitForAbort), lambda delay, target: target)), 'slowdown': mock.Mock(),
+                 'pinned_addons': types.SimpleNamespace(use_clouddrive=use_clouddrive), 'netwatch': mock.Mock(),
+                 'pc_downloads_worker': types.SimpleNamespace(run=lambda folder, wait, log, failed, aborted: (log('a line'), me.worker.append((folder, wait, aborted))))}
+        patched = mock.patch.dict(sys.modules, fakes)
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.names = {'os': types.SimpleNamespace(name='posix', path=_os.path), 'sys': sys, 'time': __import__('time'), 'json': json, 'Path': Path, 'LOCK': 'lock', 't': str, 'airplay': mock.Mock(),
+                      'diagnostics': types.SimpleNamespace(redact=str, log_exception=lambda *a: None), 'notices': mock.Mock(), 'threading': types.SimpleNamespace(Thread=Thread)}
+        exec(compile(ast.Module(body=body, type_ignores=[]), 'service', 'exec'), self.names)
+
+    def monitor(self, rounds=2, then=None):
+        def wait(seconds):
+            self.waits.append(seconds)
+            if then:
+                then()
+            return len(self.waits) >= rounds
+        return types.SimpleNamespace(waitForAbort=wait, abortRequested='aborted')
+
+    def names_started(self):
+        return sorted(target.__name__ for target in self.started)
+
+    def test_without_the_drive_add_on_the_devices_downloads_begin_once(self):
+        monitor = self.monitor()
+        self.names['keep_copying'](monitor, Path('home'), Path('profile'))
+        self.assertEqual(self.names_started(), self.PHONES)
+        self.assertEqual(self.waits, [60, 60])      # it stays until Kodi closes: a PC takes a return for a fault
+        self.assertFalse(self.broken)
+        next(target for target in self.started if target.__name__ == 'pc_downloads_loop')()      # and nothing it uses is made only further down
+        self.assertEqual([(Path(folder), wait, aborted) for folder, wait, aborted in self.worker], [(Path('profile/addon_data/service.kodi.ios.bootstrap'), monitor.waitForAbort, 'aborted')])
+
+    def test_an_error_in_the_drive_part_starts_no_second_worker(self):
+        self.there[0] = True
+        self.names['keep_copying'](self.monitor(3), Path('home'), Path('profile'))
+        self.assertEqual((len(self.broken), self.names_started()), (3, self.PHONES))
+
+    def test_the_add_on_may_come_later(self):
+        self.names['keep_copying'](self.monitor(3, lambda: self.there.__setitem__(0, True)), Path('home'), Path('profile'))
+        self.assertTrue(self.broken)
+        self.assertEqual(self.names_started(), self.PHONES)
+
+    def test_a_broken_add_on_on_a_pc_does_not_end_the_downloads(self):
+        self.names['os'].name, self.there[0] = 'nt', True
+        kodi = types.SimpleNamespace(waitForAbort='kodi waits', abortRequested='kodi ends')
+
+        def attempt(behind):      # runtime.py: WorkerMonitor, a new one for each attempt, cancelled after it
+            monitor = self.monitor()
+            monitor.kodi, monitor.abortRequested = behind, 'the attempt ends'
+            with self.assertRaises(RuntimeError):
+                self.names['drive_uploads'](monitor, Path('home'), Path('profile'))
+        attempt(kodi)
+        attempt(kodi)
+        once = ['pc_downloads_loop', 'premiumize_lists', 'premiumize_transfers_loop']
+        self.assertEqual(self.names_started(), once)
+        next(target for target in self.started if target.__name__ == 'pc_downloads_loop')()
+        self.assertEqual(self.worker[0][1:], ('kodi waits', 'kodi ends'))      # it goes on until Kodi closes
+        attempt(types.SimpleNamespace(waitForAbort='w', abortRequested='a'))      # the service itself began anew: the old loops ended with it
+        self.assertEqual(self.names_started(), sorted(2 * once))
+
+
+class SecondStart(unittest.TestCase):
+    """iPhone builds 1382 and 1384 (2026-12-31): the second start after a new installation did the whole set-up once more, because the first one left only one of its two marks."""
+    PIECE = textwrap.dedent('\n'.join(('  ' + line) if not line.startswith('  ') else line for line in RUN[RUN.index("  if result=='IN PROGRESS':"):RUN.index('  if first_open and xbmc.getSkinDir()==FUSE:')].splitlines()))
+
+    def start(self, profile, generated=False, result='COMPLETE', changed=0, revision='r1'):
+        """The end of one start. `generated`: its set-up built the views. Returns how often this part built them again."""
+        built = []
+        names = {'result': result, 'generated': generated, 'profile': profile, 'json': json, 'REVISION': revision, 'FUSE': 'fuse', 'navigation': {'changed_files': changed}, 'api': None, 't': str,
+                 'xbmc': types.SimpleNamespace(getSkinDir=lambda: 'fuse'), 'restore': lambda *a: None, 'xbmcgui': types.SimpleNamespace(Dialog=lambda: types.SimpleNamespace(ok=lambda *a: None))}
+
+        def prepare_generated(sync=True):
+            built.append(sync)
+            names['generated'] = True
+        names['prepare_generated'] = prepare_generated
+        exec(self.PIECE, names)
+        return len(built)
+
+    def setUp(self):
+        self.profile = Path(tempfile.mkdtemp())
+        self.marks = self.profile / 'addon_data/service.kodi.ios.bootstrap'
+
+    def test_a_finished_first_start_is_not_done_again(self):
+        self.assertEqual(self.start(self.profile, generated=True), 0)
+        self.assertEqual(sorted(p.name for p in self.marks.iterdir()), ['reimagined-skin-ready', 'startup-ready.json'])
+        self.assertEqual(self.start(self.profile), 0)
+
+    def test_an_older_phone_without_the_mark_gets_its_one_repair(self):
+        self.start(self.profile, generated=True)
+        (self.marks / 'reimagined-skin-ready').unlink()
+        self.assertEqual([self.start(self.profile), self.start(self.profile)], [1, 0])
+
+    def test_changed_files_or_a_new_revision_still_build_again(self):
+        self.start(self.profile, generated=True)
+        self.assertEqual([self.start(self.profile, changed=2), self.start(self.profile, revision='r2'), self.start(self.profile, revision='r2')], [1, 1, 0])
+
+    def test_a_set_up_that_broke_off_is_repeated(self):
+        self.start(self.profile, generated=True, result='IN PROGRESS')
+        self.assertFalse((self.marks / 'reimagined-skin-ready').exists())
+        self.assertEqual(self.start(self.profile), 1)
 
 
 class Order(unittest.TestCase):
@@ -49,7 +178,7 @@ class Order(unittest.TestCase):
 
     def test_the_lock_is_cleared_when_set_up_ends_or_after_the_checklist_page(self):
         self.assertRegex(RUN, r"if not welcome_next:window\.clearProperty\(LOCK\)")
-        self.assertRegex(RUN, r"finally:uncover\(\);window\.clearProperty\(LOCK\)")   # the checklist page's own thread
+        self.assertRegex(RUN, r"finally:\s*uncover\(\);window\.clearProperty\(LOCK\)")   # the checklist page's own thread
         self.assertIn("welcome_next=bool(first_open and state['stage']=='complete')", RUN)
 
     def test_set_up_stages_feed_the_screen_and_a_failure_to_open_it_never_stops_set_up(self):
@@ -84,7 +213,7 @@ class Order(unittest.TestCase):
         self.assertIn("else:uncover()", RUN)   # a start that is not a first open never leaves it up
         self.assertIn("ready_screen=None;uncover()", RUN)   # nor does a screen that could not open
         self.assertIn("if not welcome_next:uncover()", RUN)
-        self.assertIn("finally:uncover()", RUN)   # nor a checklist that ended
+        self.assertRegex(RUN, r"finally:\s*uncover\(\)")   # nor a checklist that ended
 
     def test_background_jobs_start_through_the_quiet_gate(self):
         # Owner, 2026-12-03 (logs b36e1e9e, 983388ce): a game opened at launch found sources 29-36 s later because everything started at once.

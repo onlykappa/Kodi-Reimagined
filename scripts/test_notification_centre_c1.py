@@ -6,9 +6,10 @@ import time
 import unittest
 from unittest import mock
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 sys.path.insert(0, str(BOOT))
 import notifications_skin as ns  # noqa: E402
@@ -56,10 +57,6 @@ class Model(unittest.TestCase):
         self.assertEqual(props['msg.1.ll'], '1')
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class WindowsToastsAndCounts(unittest.TestCase):
     """Owner approved 2026-12-19 (windows-notifications-board): every message is also a toast on the PC, and the filter column counts its rows."""
 
@@ -83,3 +80,7 @@ class WindowsToastsAndCounts(unittest.TestCase):
         import notifications
         items = [{'kind': 'download', 'title': 'a', 'text': ''}, {'kind': 'download', 'title': 'a', 'text': ''}, {'kind': 'problem', 'title': 'b'}, {'kind': 'info', 'title': 'c'}]
         self.assertEqual(notifications.filter_counts(items), {'count.all': '3', 'count.general': '1', 'count.downloads': '1', 'count.problems': '1'})
+
+
+if __name__ == '__main__':
+    unittest.main()

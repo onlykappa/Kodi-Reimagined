@@ -168,7 +168,7 @@ async def main():
                 devices = await pyatv.scan(loop, timeout=float(message.get('timeout') or 6), protocol={Protocol.AirPlay})
                 found = {str(c.identifier): c for c in devices}
                 say('scan: %d AirPlay devices in %.1f s' % (len(devices), time.monotonic() - began))
-                send({'ok': True, 'devices': [{'id': str(c.identifier), 'name': str(c.name), 'model': str(getattr(getattr(c, 'device_info', None), 'model', '') or '')} for c in devices]})
+                send({'ok': True, 'devices': [{'id': str(c.identifier), 'address': str(getattr(c, 'address', None) or ''), 'name': str(c.name), 'model': str(getattr(getattr(c, 'device_info', None), 'model', '') or ''), 'raw': str(getattr(getattr(c, 'device_info', None), 'raw_model', '') or '')} for c in devices]})
             elif cmd == 'play':
                 conf = found.get(str(message.get('id')))
                 if conf is None:
@@ -303,7 +303,7 @@ async def main():
                     send({'ok': False, 'error': 'NotPlaying', 'text': ''})
                     continue
                 try:
-                    moved = tvos26.seek(float(message.get('position') or 0)) if tvos26 is not None else None
+                    moved = tvos26.seek(float(message.get('position') or 0), quick=bool(message.get('quick'))) if tvos26 is not None else None
                     moved = await asyncio.wait_for(moved, 14) if moved is not None else None
                 except Exception as error:
                     say('seek: %s' % type(error).__name__)

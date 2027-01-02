@@ -10,9 +10,10 @@ import unittest
 import unittest.mock
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/windows/ui')]
+sys.path[:0] = [str(shared_files.LIB), str(ROOT / 'migration/windows/ui')]
 import page_guard
 import tapcircle
 
@@ -130,10 +131,25 @@ class Taps(unittest.TestCase):
             self.assertEqual(page_guard.page_of(other), '', other)
 
     def test_every_page_named_is_one_the_entries_know(self):
-        default = (ROOT / 'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8')
+        default = (shared_files.BOOT / 'default.py').read_text(encoding='utf-8')
         service = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
         self.assertEqual([p for p in page_guard.IOS_PAGES if "'%s'" % p not in default], [])
         self.assertEqual([p for p in page_guard.WINDOWS_PAGES if "'%s'" % p not in service], [])
+
+    def test_every_page_a_command_names_is_one_the_entry_knows(self):
+        """HOME PC, 2026-12-31: Open on a failed download did nothing. The entry did not know `transfers` and ran the repair script in its place."""
+        import re
+        known = {}
+        exec('\n'.join(line for line in (shared_files.BOOT / 'default.py').read_text(encoding='utf-8').splitlines() if line.startswith('PAGES')), known)
+        named = {}
+        for folder in (shared_files.BOOT, ROOT / 'migration/windows'):
+            for path in folder.rglob('*'):
+                if path.suffix in ('.py', '.xml', '.json') and not path.name.startswith('test_'):
+                    for page in re.findall(r"RunScript\(service\.kodi\.ios\.bootstrap,(\w+)", path.read_text(encoding='utf-8', errors='replace')):
+                        named.setdefault(page, path.name)
+        named.pop('premiumize_key_card', None)      # only in its own description: more_signin_page runs it
+        self.assertIn('transfers', named)
+        self.assertEqual({page: name for page, name in named.items() if page not in known['PAGES']}, {})
 
 
 class Windows(unittest.TestCase):
@@ -345,7 +361,7 @@ class Lock(unittest.TestCase):
                     unittest.mock.patch.object(service, 'main', side_effect=ran.append):
                 service.guarded(['service.py', 'setpage'])
             self.assertEqual(bool(ran), opens, (locks, master))
-        default = (ROOT / 'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8')
+        default = (shared_files.BOOT / 'default.py').read_text(encoding='utf-8')
         self.assertLess(default.index('import page_guard'), default.index("System.HasLocks"))
 
     def test_no_name_is_misspelt(self):
@@ -435,13 +451,21 @@ class Circle(unittest.TestCase):
         self.assertEqual(out.count('SetProperty'), 2)
         self.assertEqual(tapcircle.answer(out, page_guard), out)
 
+    def test_a_press_on_sports_is_answered_like_every_page(self):
+        """2026-12-30: Sports had its own look at double taps, so it was left out here, and with that it had no circle and the warm-ups did not step aside while it opened."""
+        press = '<onclick>RunScript(service.kodi.ios.bootstrap,sports)</onclick>'
+        self.assertEqual(tapcircle.answer(press, page_guard), '<onclick>SetProperty(KodiWindows.Opening,sports,home)</onclick>' + press)
+        text = (shared_files.BOOT / 'default.py').read_text(encoding='utf-8')
+        own, line, guard = (text.index(part) for part in ("mark='KodiIOS.Opening.'+page", "if os.name=='nt' and page=='sports':twice=False", 'import page_guard'))
+        self.assertTrue(own < line < guard)         # one of the two decides: the older look would end a second press with the circle still on
+
     def test_the_circle_always_goes(self):
         root = ET.fromstring(tapcircle.window(page_guard.PROPERTY).split('?>', 1)[1])
         self.assertEqual(root.findtext('onload'), 'AlarmClock(kwopening,ClearProperty(KodiWindows.Opening,home),00:08,silent)')
         self.assertEqual({c.get('type') for c in root.iter('control')}, {'image'})        # nothing to press, nothing to focus
 
     def test_the_phone_does_not_use_it(self):
-        text = (ROOT / 'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'default.py').read_text(encoding='utf-8')
         self.assertIn("if os.name=='nt':", text)
         self.assertLess(text.index("if os.name=='nt':"), text.index('import page_guard'))
 

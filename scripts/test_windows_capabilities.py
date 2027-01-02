@@ -11,10 +11,11 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 WIN = ROOT / 'migration/windows'
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 
 
@@ -85,6 +86,16 @@ class IosOnlyHelpersDegrade(unittest.TestCase):
         """Why the adapter exists: with no UIKit the shared check answers background."""
         import app_state
         self.assertFalse(app_state.foreground(clock=lambda: 100.0, read=lambda: None))
+
+    def test_on_android_the_app_counts_as_in_front(self):
+        """With "not known" the checks for new episodes never ran there; an iPhone whose reading fails stays careful."""
+        import app_state
+        from unittest.mock import patch
+        with patch.object(app_state, '_runtime', {'send': None}):
+            for is_android in (True, False):
+                with patch.object(app_state, 'android', lambda: is_android), patch.dict(app_state._cache, at=-10.0, value=None):
+                    self.assertEqual(is_android, app_state.foreground(clock=lambda: 200.0))
+                    self.assertFalse(app_state.background(clock=lambda: 300.0))
 
 
 class WindowsAppState(unittest.TestCase):

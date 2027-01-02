@@ -138,6 +138,53 @@ class Files(Stream):
         self.assertFalse(any(route.startswith('delete/') for route in engine.sent))
 
 
+class Dropped(Stream):
+    """The background loop removes a stream's torrent that stayed in the engine (laptop, 2026-12-31: the delete failed on an open file, and 577 MB stayed with no note)."""
+    def left(self, older=False):
+        state, down, torrents = self.folders()
+        ident = torrent(torrents, 'Film', ['film.mkv', 'Screens/one.png'])
+        (down / 'Film' / 'Screens').mkdir(parents=True)
+        for name in ('film.mkv', 'Screens/one.png'):
+            (down / 'Film' / name).write_bytes(b'film')
+        p2p_streams.note(str(state), ident, time.time() + (60 if older else 0))
+        return str(state), down, torrents, ident
+
+    def test_a_file_that_was_open_at_the_delete_goes_a_little_later(self):
+        state, down, torrents, ident = self.left()
+        work = []
+
+        def forget(h):
+            os.remove(torrents / ('%s.torrent' % h))      # the engine forgets it, and the files stay
+            return True
+        with patch.object(p2p_files.os, 'name', 'nt'):
+            self.assertTrue(p2p_files.drop(state, (str(down), str(torrents)), ident.upper(), forget, start=work.append))
+            self.assertEqual((list(p2p_files.leftovers(state)), p2p_streams.hashes(state), (down / 'Film').exists()), ([ident], set(), True))
+            with patch.object(p2p_files.finish, '__defaults__', ((1,), lambda s: None)):
+                work[0]()
+        self.assertEqual((list(down.iterdir()), p2p_files.leftovers(state)), ([], {}))
+
+    def test_no_answer_keeps_the_streams_note_and_an_older_file_is_not_looked_after(self):
+        state, down, torrents, ident = self.left()
+        with patch.object(p2p_files.os, 'name', 'nt'):
+            self.assertFalse(p2p_files.drop(state, (str(down), str(torrents)), ident, lambda h: False, start=self.fail))
+            self.assertEqual(p2p_streams.hashes(state), {ident})
+        p2p_files.remember(state, ident, None)
+        p2p_streams.discard(state, ident)
+        p2p_streams.note(state, ident, time.time() + 60)      # the files were there before this stream
+        with patch.object(p2p_files.os, 'name', 'nt'):
+            self.assertTrue(p2p_files.drop(state, (str(down), str(torrents)), ident, lambda h: True, start=self.fail))
+        self.assertEqual((p2p_files.leftovers(state), (down / 'Film' / 'film.mkv').exists()), ({}, True))
+
+    def test_the_next_start_takes_the_empty_folders_too_and_no_other(self):
+        state, down, torrents, ident = self.left()
+        p2p_files.sweep(state, (str(down), str(torrents)))
+        self.assertEqual(list(down.iterdir()), [])
+        state, down, torrents, ident = self.left()
+        (down / 'Film' / 'mine.txt').write_bytes(b'x')
+        p2p_files.sweep(state, (str(down), str(torrents)))
+        self.assertEqual([p.name for p in (down / 'Film').iterdir()], ['mine.txt'])
+
+
 class Late(unittest.TestCase):
     """What the engine's delete left because the player still held it (PC 2026-12-25: "The directory is not empty")."""
     def run_finish(self, prepare, held=0, waits=(1, 1)):

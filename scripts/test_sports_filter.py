@@ -4,11 +4,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.BOOT))
 import sports_filter as sf  # noqa: E402
 
 GAMES = [{'id': 1, 'league': 'NFL', 'sport': 'American football'}, {'id': 2, 'league': 'NBA', 'sport': 'Basketball'},
@@ -92,7 +93,7 @@ class Provider(unittest.TestCase):
         self.assertEqual(self.wrapped([]).game('nba-1'), self.base.game('nba-1'))
 
     def test_pages_get_the_wrapper(self):
-        src = (ROOT / 'migration/bundled-bootstrap/resources/lib/sports_provider.py').read_text()
+        src = (shared_files.LIB / 'sports_provider.py').read_text()
         self.assertIn('return sports_filter.wrap(_get())', src)
 
 class EditSheet(unittest.TestCase):
@@ -141,7 +142,7 @@ class EditActions(unittest.TestCase):
         self.assertEqual(a({'NBA'}, self.ROWS, 'nonsense'), {'NBA'})
 
     def test_it_is_a_page_the_app_can_run(self):
-        default = (ROOT / 'migration/bundled-bootstrap/default.py').read_text()
+        default = (shared_files.BOOT / 'default.py').read_text()
         self.assertIn("'sports_edit'", default)
 
     def test_the_sheet_xml_is_well_formed_with_unique_ids_and_real_hit_areas(self):

@@ -209,10 +209,12 @@ class PageDraw:
         self.steps = self.steps + 1 if moving else 0
         if moving and self.steps % self.BAR_EVERY:
             return
+        import page_scroll
         top, height = page.thumb()
         self.call('bar', 'top', top, self.bar.setPosition, 1886, top)
         self.call('size', 'height', height, self.bar.setHeight, height)
-        for name, key, value in (('long', 'KodiWinLong', bool(page.limit)), ('slid', 'KodiWinSlid', page.offset > 100)):
+        for name, key, value in (('long', 'KodiWinLong', bool(page.limit)), ('slid', 'KodiWinSlid', page.offset > 100),
+                                 ('aside', 'KodiWinAside', page.offset > page_scroll.ASIDE_FROM)):
             run = self.window.setProperty if value else self.window.clearProperty
             self.call(name, key, value, run, *((key, '1') if value else (key,)))
 

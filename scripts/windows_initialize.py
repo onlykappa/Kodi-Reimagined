@@ -13,6 +13,9 @@ from pathlib import Path
 import shutil
 import xml.etree.ElementTree as ET
 
+import shared_files
+import windows_addon_xml
+
 ROOT = Path(__file__).resolve().parents[1]
 ID = 'service.kodi.windows.bootstrap'
 SKIN = 'skin.arctic.fuse.3'
@@ -189,16 +192,28 @@ def _stage(install, source):
     shared = addons / 'service.kodi.ios.bootstrap/addon.xml'
     if shared.exists():
         descriptor = ET.parse(shared)
-        for extension in list(descriptor.getroot().findall('extension')):
-            if extension.get('point') == 'xbmc.service':descriptor.getroot().remove(extension)
+        windows_addon_xml.without_service(descriptor.getroot())
         descriptor.write(shared, encoding='utf-8', xml_declaration=True)
     shutil.copytree(ROOT / 'migration/windows' / ID, addons / ID)
     application_runtime=(addons/'service.kodi.ios.bootstrap/addon.xml').is_file()
     if application_runtime:
+        # Small source-only connector; uses installed Chrome and Python, never a
+        # bundled browser, account state, user extension ID or machine profile.
+        chrome_resources = addons / ID / 'resources'
+        reader = chrome_resources / 'chrome-reader'
+        reader.mkdir(parents=True, exist_ok=True)
+        for name in ('manifest.json', 'popup.html', 'popup.js', 'reader-core.js', 'lease.js', 'pagination.js', 'native-worker.js'):
+            shutil.copy2(ROOT / 'migration/browser-chrome-reader' / name, reader / name)
+        helper = chrome_resources / 'native-host'
+        (helper / 'scripts').mkdir(parents=True, exist_ok=True)
+        libraries = helper / 'migration/bundled-bootstrap/resources/lib'
+        libraries.mkdir(parents=True, exist_ok=True)
+        for name in ('chrome_metadata_host.py', 'install_chrome_metadata_host.py'):
+            shutil.copy2(ROOT / 'scripts' / name, helper / 'scripts' / name)
+        for name in ('browser_native_bridge', 'browser_page_results', 'browser_catalog', 'shared_link_catalog'):
+            shutil.copy2(shared_files.find(name, ROOT), libraries / (name + '.py'))
         descriptor=addons/ID/'addon.xml';tree=ET.parse(descriptor)
-        required_node=tree.getroot().find('requires')
-        for name in ('service.kodi.ios.bootstrap','plugin.googledrive','script.module.clouddrive.common','plugin.video.kodi.ios.watch','plugin.video.youtube'):
-            ET.SubElement(required_node,'import',addon=name)
+        windows_addon_xml.with_needed(tree.getroot())
         tree.write(descriptor,encoding='utf-8',xml_declaration=True)
         # Shared transfer functions use Addon() for these existing preferences. drive_upload_delete is read every upload pass (service.py); without it getSettingBool raised TypeError 'Invalid setting type' every 20 s on the PC (2026-12-20). True (owner 2026-12-20): with Drive signed in the PC deletes its copy of a download after the upload is verified, like the phone; only the shared upload pass does it and it checks the upload first.
         settings=addons/ID/'resources/settings.xml';settings.parent.mkdir(exist_ok=True)
@@ -227,6 +242,12 @@ def _stage(install, source):
     prebake = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(prebake)
     prebake.prebake(install, profile)
+    # Fuse's generated views and shortcuts, ready-made, so a new person does not wait ~30 s for them and then see the skin reload (windows_bake.py); a skin they no longer match gets none
+    spec = importlib.util.spec_from_file_location('windows_bake', str(Path(__file__).resolve().parent / 'windows_bake.py'))
+    windows_bake = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(windows_bake)
+    baked = windows_bake.seed(install, install / 'portable_data')
+    print(windows_bake.report(baked))
     # Some existing providers require a writable module at special://home/addons.
     # Copy only the build's explicit source payload, never a personal profile.
     writable=addons/'service.kodi.ios.bootstrap/payload'
@@ -238,6 +259,11 @@ def _stage(install, source):
     advanced = install / 'system/advancedsettings.xml'
     root = ET.parse(advanced).getroot() if advanced.is_file() else ET.Element('advancedsettings', version='1.0')
     (root.find('splash') if root.find('splash') is not None else ET.SubElement(root, 'splash')).text = 'false'
+    # HTTP/2 off on Windows (Sir, 2026-12-29): Kodi 21.3 here carries curl 7.67, whose read over HTTP/2 never comes back while a fast host keeps sending, and Kodi hangs with it
+    # (13 minutes, a hosted episode; repeated with a server of our own, where HTTP/1.1 ran clean). Every install replaces this file, and a person's own entry in the profile is read
+    # after it and wins. The iPhone carries curl 8.10, which returns after each round, and keeps HTTP/2.
+    network = root.find('network') if root.find('network') is not None else ET.SubElement(root, 'network')
+    (network.find('disablehttp2') if network.find('disablehttp2') is not None else ET.SubElement(network, 'disablehttp2')).text = 'true'
     ET.ElementTree(root).write(advanced, encoding='utf-8', xml_declaration=True)
     keys = profile / 'keymaps';keys.mkdir()
     shutil.copy2(ROOT / 'migration/windows/keymaps/desktop.xml', keys / 'windows-desktop.xml')

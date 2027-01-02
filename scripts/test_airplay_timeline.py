@@ -1,7 +1,9 @@
 """Owner 2026-12-13: one section of the log, a line a second from pressing TV until the AirPlay ends."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os, sys, unittest
+import shared_files
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'migration', 'bundled-bootstrap')
+ROOT = str(shared_files.BOOT)
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'resources', 'lib')]
 import airplay_timeline as t  # noqa: E402
 

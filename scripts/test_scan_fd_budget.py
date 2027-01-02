@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import network_scan as n  # noqa: E402
 
 
@@ -45,7 +46,7 @@ class FdBudget(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
     def test_the_service_skips_the_scan_on_a_vpn(self):
-        text = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        text = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn("network scan: skipped, a VPN is the default route", text)
 
 

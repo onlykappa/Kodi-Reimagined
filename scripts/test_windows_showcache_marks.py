@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration' / 'windows'))
@@ -67,7 +68,7 @@ class Tick(unittest.TestCase):
     def test_the_episode_row_shows_its_tick_from_the_play_count(self):
         """ListItem.IsPlayed is never set on a page's own list, so the shared tick alone would stay hidden."""
         for folder in ('bundled-bootstrap/resources/lib', 'windows/ui'):
-            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration' / folder))
+            sys.path.insert(0, str(shared_files.path(folder)))
         import show
         source = Path(show.__file__).read_text(encoding='utf-8')
         self.assertIn(".replace(p.BADGE['watched'], TICK)", source)

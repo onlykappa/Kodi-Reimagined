@@ -2,7 +2,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys,unittest,urllib.parse,threading,uuid,hashlib
 from pathlib import Path
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import sports_loop_proxy_compat as compat
 class Tests(unittest.TestCase):
  def test_opaque_alias_preserves_exact_signed_and_relative_paths(self):

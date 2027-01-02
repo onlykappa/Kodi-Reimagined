@@ -5,6 +5,7 @@ Shows, with no network and no account: Accounts with the AllDebrid row, the sign
 "Waiting for peers" background progress. The sheets are the app's own choice sheet and Kodi's own dialogs; a fake code is used (no request goes to AllDebrid)."""
 import os,sys,time
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
 RIG=Path(os.environ.get('KODI_RIG_HOME',Path.home()/'.cache/kodi-rig'))
@@ -22,7 +23,7 @@ def run():
 
 def inside(name):
     import xbmc,xbmcgui,xbmcaddon
-    sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+    sys.path.insert(0,str(shared_files.LIB))
     import choice_sheet,debrid_signin_ui,torrent_prompt,p2p_rules
     here=xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
     if name=='signin_pin':choice_sheet.choose(debrid_signin_ui.pin_spec('ABCD'),xbmcgui=xbmcgui,xbmc=xbmc,path=here)

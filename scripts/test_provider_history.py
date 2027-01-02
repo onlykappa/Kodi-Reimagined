@@ -9,9 +9,10 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import independent_sites as sites                  # noqa: E402
 import provider_fallback                           # noqa: E402
 import provider_fallback_worker as worker          # noqa: E402
@@ -221,8 +222,8 @@ class Counts(unittest.TestCase):
 
 class Privacy(unittest.TestCase):
     def test_the_list_includes_the_ten_native_clients(self):
-        self.assertEqual(len(sites.SITES), 32)
-        self.assertTrue({'therarbg', 'torrentfunk'} <= set(sites.SITES))
+        self.assertEqual(len(sites.SITES), 33)
+        self.assertTrue({'therarbg', 'torrentfunk', 'tokyotosho'} <= set(sites.SITES))
 
 
 if __name__ == '__main__':

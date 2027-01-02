@@ -2,9 +2,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json, sys, unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
 import info_fill as fill
 
@@ -67,7 +68,7 @@ class Wiring(unittest.TestCase):
         library = (ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_library.py').read_text()
         self.assertIn("tag.setPlot(entry['plot'])", library)
     def test_the_service_runs_it_and_the_card_shows_the_property(self):
-        portrait = (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        portrait = (shared_files.LIB / 'portrait.py').read_text()
         self.assertIn('info_fill.run(', portrait); self.assertIn('   info_started()\n', portrait)
         import pages
         card = pages.info_card()

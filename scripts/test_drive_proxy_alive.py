@@ -4,10 +4,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import drive_proxy  # noqa: E402
 
 
@@ -96,7 +97,7 @@ class Alive(unittest.TestCase):
         self.assertIn('live_proxy_port(xbmc,xbmcgui,xbmcvfs)', text)
 
     def test_the_service_uses_the_supervisor(self):
-        text = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        text = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn('drive_proxy.supervise(', text)
 
 

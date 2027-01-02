@@ -6,9 +6,10 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path[:0] = [str(BOOT), str(BOOT / 'resources/lib')]
 import sports_game as game_page
 import sports_game_page as page

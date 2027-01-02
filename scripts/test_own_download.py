@@ -4,10 +4,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_pipeline as p  # noqa: E402
 import own_download as d  # noqa: E402
 import download_route  # noqa: E402
@@ -68,6 +69,13 @@ class SeasonCardSizes(unittest.TestCase):
         cards = d.season_cards({1: ep(1), 2: ep(2)})
         self.assertEqual(round(cards[0]['size'] / float(1 << 30), 1), 3.0)
         self.assertEqual(cards[0]['episodes'], 2)
+
+    def test_the_card_of_free_hosted_files_says_gigabytes(self):
+        """PC, 2026-12-31: "14364565979.0 GB". Their sizes are in GB already; our own search's are in bytes."""
+        import own_pipeline
+        for provider, each in (('hosted', 6.7), ('local', int(6.7 * (1 << 30)))):
+            rows = {n: [dict(row('c', '1080p', 1), name='Show.S01E0%d.1080p' % n, provider=provider, size=each)] for n in (1, 2)}
+            self.assertAlmostEqual(own_pipeline.size_gb(d.season_cards(rows)[0]), 13.4, 1)
 
 
 class SurveyOrder(unittest.TestCase):
@@ -384,10 +392,19 @@ class Glue(unittest.TestCase):
 
 class Switch(unittest.TestCase):
     def test_off_by_default_and_on_when_the_skin_setting_is_on(self):
-        self.assertFalse(d.enabled(lambda cond: False))
-        seen = []
-        self.assertTrue(d.enabled(lambda cond: seen.append(cond) or True))
-        self.assertIn(d.SWITCH, seen[0])
+        import p2p_switch
+        from unittest import mock
+        with mock.patch.object(p2p_switch, 'windows', lambda: True):      # the switch is the PC's
+            self.assertFalse(d.enabled(lambda cond: False))
+            seen = []
+            self.assertTrue(d.enabled(lambda cond: seen.append(cond) or True))
+            self.assertIn(d.SWITCH, seen[0])
+
+    def test_a_phone_always_downloads_with_the_app_itself(self):
+        import p2p_switch
+        from unittest import mock
+        with mock.patch.object(p2p_switch, 'windows', lambda: False):
+            self.assertTrue(d.enabled(lambda cond: False))
 
 
 if __name__ == '__main__':

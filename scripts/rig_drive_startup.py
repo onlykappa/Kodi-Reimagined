@@ -8,6 +8,7 @@ real OAuth/Google throughput, full skin/watch lookup, iPhone or TV evidence. Med
 import sys,json,time,urllib.request,tempfile,hashlib,io,re,subprocess,threading
 from pathlib import Path
 import argparse,os
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--fixture',required=True,type=Path)
@@ -17,7 +18,7 @@ args=parser.parse_args()
 work=args.work.resolve()
 if work==ROOT or ROOT in work.parents:parser.error('--work must be outside the checkout')
 work.mkdir(parents=True,exist_ok=True)
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import drive_proxy as dp
 fixture=args.fixture.read_bytes()
 class Resp(io.BytesIO):

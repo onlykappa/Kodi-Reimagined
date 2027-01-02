@@ -9,9 +9,10 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-BOOT=ROOT/'migration/bundled-bootstrap'
+BOOT=shared_files.BOOT
 sys.path[:0]=[str(BOOT),str(BOOT/'resources/lib')]
 import sports_model as sm
 import sports_leagues as leagues
@@ -213,7 +214,7 @@ class Structure(unittest.TestCase):
                 self.assertGreaterEqual(int(c.findtext('width')),118)
         self.assertIn('sports_leagues',dispatcher.PAGES)
         source=(BOOT/'resources/lib/portrait.py').read_text()
-        self.assertIn('sports_leagues_page.files(ns)',source)
+        self.assertIn('at_phone_width(sports_leagues_page.files)',source)
         self.assertIn('Path(sports_leagues_page.__file__)',source)
         self.assertGreaterEqual(page.SCROLL_CLEAR,720)
 

@@ -9,9 +9,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(ROOT / 'migration/deck-picker'))
 import quality_choice as qc  # noqa: E402
@@ -72,10 +73,10 @@ class Boards(unittest.TestCase):
     def test_board_d_on_the_show_page(self):
         page = (LIB / 'library_show_page.py').read_text()
         self.assertIn("'Waiting for your choice'", page);self.assertIn('CHOOSE', page)
-        manager = (ROOT / 'migration/bundled-bootstrap/library_manager.py').read_text()
+        manager = (shared_files.BOOT / 'library_manager.py').read_text()
         self.assertIn("quality_choice.waiting(profile, self.tmdb())", manager)
         self.assertIn("RunScript(service.kodi.ios.bootstrap,quality_choice,tmdb=%s,season=%d)", manager)
-        self.assertIn("'quality_choice'", (ROOT / 'migration/bundled-bootstrap/default.py').read_text())
+        self.assertIn("'quality_choice'", (shared_files.BOOT / 'default.py').read_text())
 
 
 class Gate(unittest.TestCase):
@@ -141,7 +142,7 @@ class Repair(unittest.TestCase):
         import library_repair
         state, why = library_repair.repair(lambda *a, **k: {'held': True}, None, '1', 'Show', 2, 33, ['1080p'])
         self.assertEqual((state, why), ('held', 'Waiting for your choice'))
-        page = (ROOT / 'migration/bundled-bootstrap/library_repair_page.py').read_text()
+        page = (shared_files.BOOT / 'library_repair_page.py').read_text()
         self.assertIn("Looking up %d episodes", page)
         self.assertIn("quality_choice.state(profile, tmdb, season) in ('asking', 'looking')", page)
 

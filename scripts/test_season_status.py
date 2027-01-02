@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, unittest
 from pathlib import Path
+import shared_files
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import library_rows as lr
 import onepace_show
 
@@ -47,7 +48,7 @@ class Seasons(unittest.TestCase):
             self.assertEqual(onepace_show.arc_name(tmp, 1), 'Romance Dawn'); self.assertEqual(onepace_show.arc_name(tmp, 2), '')
 
     def test_the_page_groups_before_it_pools(self):
-        text = (ROOT / 'migration/bundled-bootstrap/library_status.py').read_text()
+        text = (shared_files.BOOT / 'library_status.py').read_text()
         self.assertIn('library_rows.pools(library_rows.group_seasons(items,', text)
 
 

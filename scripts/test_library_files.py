@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0, str(shared_files.LIB))
 import library_files as lf
 
 MB = 1024 ** 2
@@ -119,7 +120,7 @@ class Page(unittest.TestCase):
     """library_manager.fill: every property board A reads."""
     def setUp(self):
         import importlib.util
-        root = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+        root = shared_files.BOOT
         spec = importlib.util.spec_from_file_location('library_manager', root / 'library_manager.py')
         self.lm = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.lm)
@@ -166,7 +167,7 @@ class RepairSaysWhy(unittest.TestCase):
         # ISSUE-226 / P6 (owner log a1729c16): Repair must not look like it worked when it can't.
         import tempfile
         import prepare_downloads as prep
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.BOOT))
         import library_manager as lm
         err = 'This file has tracks MP4 cannot preserve; original retained'
         self.assertIn('DVD picture subtitles', prep.cannot_prepare(err, {}))
@@ -181,7 +182,7 @@ class RepairSaysWhy(unittest.TestCase):
         self.assertIn('still plays in Kodi', one);self.assertIn('Find Another Version', one)
         many = lm.repair_words([{}] * 8, 'x')
         self.assertIn('8 videos', many);self.assertIn('They still play in Kodi', many)
-        src = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/library_manager.py').read_text()
+        src = (shared_files.BOOT / 'library_manager.py').read_text()
         self.assertIn('prepare_downloads.cannot_prepare(r.get(\'problem\'), caps)', src)   # Repair All: one message, the rest retried
 
 
@@ -201,7 +202,7 @@ class RepairShowsAtOnce(unittest.TestCase):
             self.assertFalse(prep.wakes_work(d))
             prep.request(d, 'up', 'a');self.assertFalse(prep.wakes_work(d))                    # moving in the queue does not stop an upscale
             prep.request(d, 'retry', 'a');self.assertTrue(prep.wakes_work(d))
-        root = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+        root = shared_files.BOOT
         self.assertIn('converting() and not prepare_downloads.wakes_work(profile)', (root / 'service.py').read_text())
         self.assertIn('prepare_downloads.apply_to(prepare_downloads.load(profile), prepare_downloads.pending_requests(profile)', (root / 'library_manager.py').read_text())
 
@@ -210,7 +211,7 @@ class WatchedFreeUp(unittest.TestCase):
     def test_model_reads_watched_and_free_up_offers_them(self):
         # ISSUE-197 (owner, build 347): Free Up Space › Watched episodes was never filled.
         import importlib.util, json, os, tempfile
-        root = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+        root = shared_files.BOOT
         spec = importlib.util.spec_from_file_location('library_manager_w', root / 'library_manager.py')
         lm = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(lm)
@@ -300,8 +301,12 @@ class MovieGrid(unittest.TestCase):
 
     def test_view_switch_is_remembered(self):
         import tempfile, portrait, library_files_page as page
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.BOOT))
         import library_manager as lm
+        from unittest import mock
+        phone = mock.patch.object(lm.wide_page, 'wide', lambda: False)      # a wide page draws the grid only
+        phone.start()
+        self.addCleanup(phone.stop)
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(lm.load_view(d), 'list')
             lm.save_view(d, 'grid')
@@ -368,7 +373,7 @@ class SelectAndDelete(unittest.TestCase):
         xml = sp.page(portrait)
         for needle in ('circle-check.png', 'id="%d"' % sp.DELETE, 'id="%d"' % sp.ALL, 'id="%d"' % sp.DONE, 'FFFF453A'):
             self.assertIn(needle, xml)
-        root = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/library_manager.py'
+        root = shared_files.BOOT / 'library_manager.py'
         self.assertIn('elif control == show_page.SELECT:', root.read_text())
 
 
@@ -404,14 +409,14 @@ class FreeUpSpace(unittest.TestCase):
         import portrait, library_files_page as a, library_freeup_page as f
         self.assertIn('id="%d"' % a.STORE, a.page(portrait))
         self.assertIn('Review', f.page(portrait))
-        root = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/library_manager.py'
+        root = shared_files.BOOT / 'library_manager.py'
         self.assertIn('elif control == page.STORE:', root.read_text())
 
 
 class ShowBack(unittest.TestCase):
     def test_the_show_pages_back_button_closes_it(self):
         # Build 347 log: twelve taps on IOSLibraryShow.xml control 9001, none handled (the round button has no onclick).
-        root = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+        root = shared_files.BOOT
         manager = (root / 'library_manager.py').read_text()
         show = manager[manager.index('class Show(xbmcgui.WindowXMLDialog):'):]   # DEC-047 board C: a dialog
         self.assertIn('if control == show_page.BACK:\n                # Build 347', show)
@@ -458,11 +463,11 @@ class DriveProblems(unittest.TestCase):
             self.assertEqual(len(sent), 1)
             self.assertEqual(ld.notify_drive_problems({}, seen, add), 0)      # fixed: nothing; a new one later is new
             self.assertEqual(ld.notify_drive_problems(cache, seen, add), 1)
-        svc = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/service.py').read_text()
+        svc = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn("library_delete.notify_drive_problems(", svc)
 
     def test_settings_row(self):
-        root = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+        root = shared_files.BOOT
         # ISSUE-329: no Settings row any more; the list opens from a Notifications message (test_drive_problem_notice).
         self.assertNotIn("R(9458,", (root / 'resources/lib/settings_page.py').read_text())
         self.assertIn("library_manager,check", (root / 'resources/lib/library_delete.py').read_text())
@@ -497,7 +502,7 @@ class Repair(unittest.TestCase):
         self.assertEqual(lr.episodes_arg(lr.args(args)['episodes']), [(1, 3), (1, 9)])
 
     def test_the_pages_use_it(self):
-        root = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'
+        root = shared_files.BOOT
         manager = (root / 'library_manager.py').read_text()
         self.assertIn("RunScript(service.kodi.ios.bootstrap,library_repair_page,%s)", manager)
         self.assertIn("repair_rows([r for r in problems if not r.get('id')], self.data, self.show, self.episodes)", manager)

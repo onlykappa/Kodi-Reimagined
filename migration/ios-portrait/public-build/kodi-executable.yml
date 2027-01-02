@@ -1,0 +1,83 @@
+name: Kodi iPhone executable (temporary branch)
+# NOT a workflow where it lies: for the public components repository it is copied to .github/workflows/ of the branch build-ios, which is deleted after the download.
+# build-ios.yml (the app) starts on the same branch: leave it out of this commit, or both run.
+# Only a push to that branch starts it; a repeat is a new push. No secrets: github.token alone. Nothing is released or tagged; the results are artifacts.
+# The steps, the runner and the cache keys are those of kodi-ios-portrait.yml. Like there, Xcode is the runner's own; its version is printed.
+on:
+  push:
+    branches: [build-ios]
+permissions:
+  contents: read
+concurrency:
+  group: kodi-ios-portrait
+  cancel-in-progress: false      # a Kodi build takes hours: a second push waits
+jobs:
+  executable:
+    name: Kodi executable for the iPhone
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: The patch is the locked one, and the tools of this runner
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          here=pathlib.Path('migration/ios-portrait');lock=json.loads((here/'source-lock.json').read_text(encoding='utf-8'))
+          assert hashlib.sha256((here/lock['patch']).read_bytes()).hexdigest()==lock['patch_sha256'],'The patch is not the one in source-lock.json'
+          print('building',lock['build_tag'])
+          PY
+          xcodebuild -version; df -h / | tail -1
+      # Kodi's depends take most of the build time; keep them (and their build stamps) even when a later step fails.
+      - name: Restore built Kodi depends
+        id: depends
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ${{ runner.temp }}/kodi-ios/depends
+            ${{ runner.temp }}/kodi-ios/xbmc
+          key: kodi-ios-depends-21.3-Omega-${{ runner.os }}-${{ runner.arch }}-v1
+      - name: Build patched Kodi executable for iPhoneOS
+        id: build
+        timeout-minutes: 330      # below the job's own limit, so the depends and the logs are still kept
+        run: bash migration/ios-portrait/build-kodi-ios.sh "$RUNNER_TEMP/kodi-ios" "$RUNNER_TEMP/kodi-ios-out"
+      - name: Check whether depends finished
+        id: built
+        if: always()
+        run: test -f "$RUNNER_TEMP/kodi-ios/depends/.depends-built" && echo "ok=true" >> "$GITHUB_OUTPUT" || true
+      - name: Save built Kodi depends
+        if: always() && steps.depends.outputs.cache-hit != 'true' && steps.built.outputs.ok == 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: |
+            ${{ runner.temp }}/kodi-ios/depends
+            ${{ runner.temp }}/kodi-ios/xbmc
+          key: kodi-ios-depends-21.3-Omega-${{ runner.os }}-${{ runner.arch }}-v1
+      - name: Zip and both checksums
+        run: |
+          cd "$RUNNER_TEMP/kodi-ios-out"
+          zip -q Kodi-portrait-executable.zip Kodi
+          shasum -a 256 Kodi Kodi-portrait-executable.zip | tee SHA256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-ios-portrait-executable
+          path: |
+            ${{ runner.temp }}/kodi-ios-out/Kodi-portrait-executable.zip
+            ${{ runner.temp }}/kodi-ios-out/*.txt
+            ${{ runner.temp }}/kodi-ios-out/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: kodi-ios-portrait-logs
+          path: ${{ runner.temp }}/kodi-ios/*.log
+          if-no-files-found: warn
+          retention-days: 3
+      - name: The change is in it (after the upload, so that a wrong look costs no build)
+        run: |
+          for words in 'Kodi iOS jump: only' 'Tablet: turns as it is held' 'Kodi iOS read hold: reading ahead rests'; do
+            grep -aq "$words" "$RUNNER_TEMP/kodi-ios-out/Kodi" || { echo "::error::Not in the executable: $words"; exit 1; }
+          done

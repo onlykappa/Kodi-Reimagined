@@ -5,7 +5,6 @@ import re
 from typing import List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
-import urllib3
 import xbmc
 
 from .._core import fetch_page, get_session
@@ -17,12 +16,8 @@ from ..models import (
     JetLink,
 )
 from ..tools import debug_log
+from ..util import cert_check
 from ..util.stream_proxy import get_stream_proxy
-
-try:
-    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-except Exception:
-    pass
 
 
 _SITE_ORIGIN = "https://kingdome.li"
@@ -162,11 +157,10 @@ class Kingdome(JetExtractor):
         """Check that the playlist host actually has a live HLS feed."""
         try:
             session = get_session(origin=_SITE_ORIGIN, referer=_SITE_ORIGIN + "/")
-            response = session.get(
-                url,
+            response = cert_check.get(
+                session, "Kingdome", url,
                 headers=self._headers(),
                 timeout=(5, self.timeout),
-                verify=False,
             )
             body = response.text or ""
             ok = response.status_code == 200 and "#EXTM3U" in body
@@ -179,7 +173,7 @@ class Kingdome(JetExtractor):
                 )
             return ok
         except Exception as exc:
-            debug_log(f"[Kingdome] Playlist check failed for {url}: {exc}", xbmc.LOGWARNING)
+            debug_log(f"[Kingdome] Playlist check failed: {type(exc).__name__}", xbmc.LOGWARNING)
             return False
 
     @staticmethod

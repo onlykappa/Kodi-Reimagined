@@ -27,9 +27,9 @@ jobs:
         run: |
           git init common
           git -C common remote add origin https://github.com/cguZZman/script.module.clouddrive.common.git
-          git -C common fetch --depth=1 origin 7d22102557bb95b89abcd2f055597db6f54da05c
+          git -C common fetch --depth=1 origin 35c94f265eab8324e504f3929ce05da359c17eed
           git -C common checkout --detach FETCH_HEAD
-          test "$(git -C common rev-parse HEAD)" = 7d22102557bb95b89abcd2f055597db6f54da05c
+          test "$(git -C common rev-parse HEAD)" = 35c94f265eab8324e504f3929ce05da359c17eed
       - name: Run all upstream tests, including loopback streaming cases
         working-directory: common
         run: |

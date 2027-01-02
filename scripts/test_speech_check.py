@@ -7,9 +7,10 @@ import random
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(LIB))
 import speech_check as sc  # noqa: E402
@@ -230,7 +231,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('kodi_speech_words', native)
         self.assertIn('int kr_speech_pcm(', (ROOT / 'migration/airplay-ios/remux/src/kr_speech.h').read_text())
         self.assertIn('test_speech_sound(', (ROOT / 'migration/airplay-ios/remux/tests/test_remux.c').read_text())
-        tracks = (ROOT / 'migration/bundled-bootstrap/tracks.py').read_text()
+        tracks = (shared_files.BOOT / 'tracks.py').read_text()
         self.assertEqual(tracks.count('self.checked_video()'), 2)   # Choose-another (apply) and the check that now runs after Download and apply has put the subtitle on
         self.assertIn('speech_check.for_playing(', (LIB / 'dub_captions.py').read_text())
         self.assertIn("NSSpeechRecognitionUsageDescription", (ROOT / 'scripts/build_customized_ipa.py').read_text())
@@ -254,7 +255,7 @@ class Choosing(unittest.TestCase):
         self.assertEqual(sc.describe({'match_speech': 'unknown', 'match_speech_agreement': .213, 'match_speech_shift': 0.0}), 'unknown (agreement 0.21, shift 0.0 s)')
         self.assertEqual(sc.describe({'match_speech': 'shift', 'match_speech_agreement': None, 'match_speech_shift': -3.5}), 'shift (agreement n/a, shift -3.5 s)')
     def test_the_menu_tries_the_next_results_when_the_check_cannot_decide(self):
-        text = (ROOT / 'migration/bundled-bootstrap/tracks.py').read_text()
+        text = (shared_files.BOOT / 'tracks.py').read_text()
         self.assertIn("log('speech check: %d words heard, this subtitle: %s' % (len(heard), speech_check.describe(selected)))", text)
         self.assertIn("selected.get('match_speech') == 'unknown'", text)
         self.assertIn('best = speech_check.best_fit(heard, files)', text)

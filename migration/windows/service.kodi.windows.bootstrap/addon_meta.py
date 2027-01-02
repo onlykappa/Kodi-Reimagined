@@ -284,7 +284,7 @@ def web(key):
         address = '%s%s?%s' % (TMDB, path, urllib.parse.urlencode(dict(query, api_key=key())))
 
         def read(url):
-            with urllib.request.urlopen(url, timeout=8) as answer:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'KodiReimagined'}), timeout=8) as answer:
                 return answer.read().decode('utf-8')
         found = words()
         if found is None or path.startswith('/search/'):      # the add-on's own name is matched against English titles

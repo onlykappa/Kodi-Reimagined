@@ -12,9 +12,10 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 LIB = BOOT / 'resources/lib'
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(BOOT), str(LIB)]
@@ -351,7 +352,7 @@ class Flows(unittest.TestCase):
                     {'id': '9', 'releases': ['Film.2019.spanish'], 'impaired': False, 'match_reason': '', 'match_rejected': False}]):
                 menu.onClick(tracks.HOLD_FIND)
                 for _ in range(100):
-                    if menu.props.get('page') == 'choose':
+                    if menu.props.get('back') and menu.rows[0]['index'] == 0:      # the rows come last
                         break
                     time.sleep(0.02)
             self.assertEqual(menu.props['page'], 'choose')

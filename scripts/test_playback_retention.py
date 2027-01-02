@@ -4,8 +4,9 @@ import json,os,sys,tempfile,unittest,urllib.parse
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 sys.path.insert(0,str(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
 import ios_library as page,ios_continue as history,drivelibrary as drive,portrait,library_watch
 
@@ -48,7 +49,7 @@ class Resolving(unittest.TestCase):
    def close(self):pass
   modules={'xbmc':SimpleNamespace(log=Mock(),LOGWARNING=2),'xbmcgui':SimpleNamespace(ListItem=Item,Dialog=lambda:dialog),
            'xbmcplugin':plugin,'xbmcvfs':SimpleNamespace(File=MemoryFile)}
-  with patch.dict(sys.modules,modules):page.play_downloaded(7,values)
+  with patch.dict(sys.modules,modules),patch.object(history,'files',lambda vfs:(lambda path:files.get(path,''),files.__setitem__)):page.play_downloaded(7,values)
   return plugin,json.loads(files[history.STORE]),dialog
  def values(self,**kw):
   value=dict(path=drive.play_url('D','file'),kind='movie',title='Inception',year='2010',resume='3600',total='8800',ask='1');value.update(kw);return value
@@ -92,7 +93,9 @@ class Progress(unittest.TestCase):
   store=Mock();store.load.return_value={'items':{'x':{'position':3600,'total':8800}},'current':'x'}
   player=Mock();player.isPlayingVideo.return_value=True;player.getTime.return_value=0;player.getTotalTime.return_value=8800;now=[0]
   tick=portrait.progress_tracker(player,store,None,None,lambda:now[0]);tick();store.update.assert_not_called()
-  now[0]=21;tick();self.assertEqual(store.update.call_args.args[-2:],(0,8800))
+  now[0]=21;tick();self.assertEqual(store.update.call_args.args[-2:],(3600,8800))   # nobody asked for 0 (from_start.py): the saved place stays
+  for second in range(31,341,10):now[0]=second;player.getTime.return_value=second-21;tick()   # watched from there for five minutes: it counts
+  self.assertEqual(store.update.call_args.args[-2:],(310,8800))
  def test_tv_progress_is_saved_and_not_overwritten_during_handoff_to_paused_kodi(self):
   store=Mock();store.load.return_value={'items':{'x':{'position':120,'total':8800}},'current':'x'}
   player=Mock();player.isPlayingVideo.return_value=True;player.getTime.return_value=120;player.getTotalTime.return_value=8800
@@ -159,7 +162,7 @@ class ContinueWatchingSaysWhatItFollows(unittest.TestCase):
  """ISSUE-299 (owner, build 442: Continue Watching only showed downloaded things): one log line per playback."""
  def test_logs_the_followed_title_or_none(self):
   import importlib.util,types
-  lib=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'
+  lib=shared_files.LIB
   sys.path.insert(0,str(lib))
   import portrait
   for data,expect in (({'items':{'k':{'kind':'episode','player':'umbrella','position':0}},'current':'k'},'following episode · umbrella'),

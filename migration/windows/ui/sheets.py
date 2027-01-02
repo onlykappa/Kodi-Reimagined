@@ -14,6 +14,17 @@ MAX_HEIGHT = 1020         # a card never taller than this on the 1080 canvas
 MAX_SCALE = 0.72          # nor larger than this: a short sheet stays a card, not a wall
 SCRIM = 9098
 PAGES = ('IOSSeasonQuality.xml', 'IOSSeasonReady.xml', 'IOSSeasonEpisodes.xml', 'IOSSeasonMenu.xml')
+BELL = 'IOSBell*.xml'     # the bell of a show: one window for each number of rows (pages.BELL_VARIANTS)
+BELL_LIST, BELL_ROW, BELL_TALL, BELL_STRIP = '9770', 132, 1490, 44      # COMING UP, a row of it, the tallest sheet whose words stay readable as a card, the strip with the chevron
+
+# Sheets that are a whole phone page with the sheet drawn near its foot: the sheet's own top on that page and how much of it is the card. Left as they were, these stood partly or wholly
+# outside a 1080-high window (found by inview.py, 2026-12-31). The number stepper is not here: all of it is in view.
+SHEETS = {'IOSSportsRemind.xml': (1060, 1000),      # Sports, Remind me
+          'IOSUpscaleCopy.xml': (300, 1310),        # AI Upscale: one copy that is being made
+          'IOSLibraryItem2.xml': (150, 1650),       # Library manager: one episode or movie
+          'IOSPlaylistSheet.xml': (850, 1180),      # Add a playlist
+          'IOSNoticeDetail.xml': (310, 1490)}       # Notifications: one message (1780 on the phone; its parts scroll)
+NOTICE, NOTICE_TALL = 'IOSNoticeDetail.xml', 1780
 
 
 def card_of(controls):
@@ -77,7 +88,8 @@ def best_fit(card):
 
 PILL = 96
 ACCENT = 'FF4FA8FF'
-CLOSERS = ('9721', '9731', '9761')      # Cancel (quality), Cancel (ready), Done (season menu): text-only on the phone
+CLOSERS = ('9721', '9731', '9761', '9773')      # Cancel (quality), Cancel (ready), Done (season menu, bell): text-only on the phone
+SLIM = ('9761', '9773')
 
 
 def closers(card):
@@ -89,7 +101,7 @@ def closers(card):
             found = True
             # A 96-high pill centred in the phone's 118-high slot: it was 118 and touched the Download button above it.
             slot = int(node.findtext('height'))
-            pill = 72 if node.get('id') == '9761' else PILL      # Done sits just above the season list: a slimmer pill leaves a gap
+            pill = 72 if node.get('id') in SLIM else PILL      # Done sits just above the season list: a slimmer pill leaves a gap
             node.find('top').text = str(int(node.findtext('top')) + (slot - pill) // 2 - 2)
             node.find('height').text = str(pill)
             node.find('align').text = 'center'
@@ -113,16 +125,122 @@ def closers(card):
                                   % (PORTRAIT[0] - 54 - 240, MEDIA, MEDIA)))
 
 
-def wrap(xml):
+def fewer_rows(card):
+    """The bell with many rows: on a phone it is as tall as the phone, on a PC the two switches were below the screen and could be flipped unseen (HOME PC, 2026-12-31). COMING UP shows fewer
+    rows at once and scrolls, with the chevron the full list has; everything under it moves up. Returns how many rows went out of view."""
+    size = lambda node, tag: int(node.findtext(tag) or 0)
+    listed = next((n for n in card.iter('control') if n.get('id') == BELL_LIST), None)
+    height = size(card, 'height')
+    if listed is None or height <= BELL_TALL:
+        return 0
+    rows, top = size(listed, 'height') // BELL_ROW, size(listed, 'top')
+    parent = next(p for p in card.iter('control') if listed in list(p))
+    frame = next(n for n in parent if n.get('type') == 'image' and size(n, 'top') == top)
+    strip = size(frame, 'height') - rows * BELL_ROW      # only the full list has room for the chevron under it
+    cut = next((n for n in range(1, rows) if height - n * BELL_ROW + BELL_STRIP - strip <= BELL_TALL), rows - 1)
+    less = cut * BELL_ROW + strip - BELL_STRIP
+    foot = top + rows * BELL_ROW
+    for node in parent:      # the fade over the last row and the chevron stand at the list's foot
+        if node is not listed and node is not frame and node.find('top') is not None:
+            node.find('top').text = str(size(node, 'top') - cut * BELL_ROW)
+    listed.find('height').text = str((rows - cut) * BELL_ROW)
+    frame.find('height').text = str((rows - cut) * BELL_ROW + BELL_STRIP)
+
+    def up(box, base):
+        for node in box.findall('control'):
+            if node is parent:
+                continue
+            at = base + size(node, 'top')
+            if at >= foot and node.find('top') is not None:
+                node.find('top').text = str(size(node, 'top') - less)
+            elif node.get('type') == 'group':
+                up(node, at)
+    up(card, 0)
+    for node in card.iter('control'):
+        if node.get('type') == 'image' and size(node, 'height') == height + 140:
+            node.find('height').text = str(height - less + 140)
+    card.find('height').text = str(height - less)
+    for node in card.findall('animation'):
+        for edge in ('start', 'end'):
+            if node.get(edge) == '0,%d' % height:
+                node.set(edge, '0,%d' % (height - less))
+    return cut
+
+
+def lift(controls, top, height):
+    """The sheet of a whole phone page as a card of its own: the page's dim layers go (wrap draws them), the rest keeps its numbers inside a group that is moved up by the sheet's top."""
+    size = lambda node, tag: int(float(node.findtext(tag) or 0))
+    parts = list(controls)
+    groups = [c for c in parts if c.get('type') == 'group' and size(c, 'height') == PORTRAIT[1]]
+    if groups:      # portrait.bottom_anchored: one group as high as the phone
+        parts = [c for c in groups[-1] if c.tag == 'control']
+    # Full-page layers: the dim picture and the button behind the sheet. A sheet's own parts are never as high as the phone and at its very top.
+    parts = [c for c in parts if not (c.get('type') in ('image', 'button') and size(c, 'top') == 0 and (c.find('bottom') is not None or size(c, 'height') >= PORTRAIT[1]))]
+    card = ET.fromstring('<control type="group"><left>0</left><top>0</top><height>%d</height></control>' % height)      # no width: a 1080-wide column here would be stretched by fullwidth.py
+    page = ET.SubElement(card, 'control', {'type': 'group'})
+    for tag, value in (('left', 0), ('top', -top), ('width', PORTRAIT[0]), ('height', PORTRAIT[1])):
+        ET.SubElement(page, tag).text = str(value)
+    page.extend(parts)
+    back = next(n for n in page.iter('control') if n.get('type') == 'image' and size(n, 'top') == top)
+    if size(back, 'width') == PORTRAIT[0]:      # from edge to edge and running past the foot of the phone; the others are drawn as cards already
+        back.find('height').text = str(height)
+        back.find('texture').text = MEDIA + 'round.png'
+        back.find('texture').set('border', '64')
+    return card
+
+
+def shorter_notice(card, height):
+    """A message's sheet: its parts stand in a list that scrolls and the log lines in another, so both give up what the card is shorter than the phone's sheet. A short message made the
+    phone's sheet sink (`drop`, notifications.sheet_drop); the card gets less high by the same amount and stays in the middle."""
+    size = lambda node, tag: int(float(node.findtext(tag) or 0))
+    less = NOTICE_TALL - height
+    for node in card.iter('control'):
+        if node.get('type') in ('grouplist', 'list') and size(node, 'height') > less + 200:
+            node.find('height').text = str(size(node, 'height') - less - (30 if node.get('type') == 'grouplist' else 0))      # 30: the last row does not touch the card's edge
+        elif node.get('type') == 'button' and size(node, 'top') > PORTRAIT[1] - 200:
+            raise ValueError('The notice sheet has a button at the foot outside a group')
+    for group in card.iter('control'):
+        for node in group.findall('control'):
+            if size(node, 'top') == PORTRAIT[1] - 170:      # Share Log, at the sheet's foot
+                node.find('top').text = str(size(node, 'top') - less)
+    holder = next(g for g in card.iter('control') if any('Property(drop)' in (a.get('condition') or '') for a in g.findall('animation')))
+    back = next(n for n in holder.findall('control') if n.get('type') == 'image' and size(n, 'width') == PORTRAIT[0])
+    place, told = list(holder).index(back), []
+    for anim in holder.findall('animation'):
+        when = anim.get('condition') or ''
+        if 'Property(drop)' not in when:
+            continue
+        down = int(anim.get('end').split(',')[1]) - less
+        if down <= 0:
+            holder.remove(anim)
+            place -= 1
+            continue
+        anim.set('end', '0,%d' % (down // 2))
+        low = ET.fromstring(ET.tostring(back))
+        low.find('height').text = str(height - down)
+        low.append(ET.fromstring('<visible>%s</visible>' % when))
+        told.append((low, when))
+    for low, _ in reversed(told):
+        holder.insert(place, low)
+    back.append(ET.fromstring('<visible>%s</visible>' % ' + '.join('![%s]' % when for _, when in told)))
+
+
+def wrap(xml, sheet=None, name=''):
     root = ET.fromstring(xml)
     controls = root.find('controls')
     if controls is None:
         raise ValueError('Window has no controls')
-    card = card_of(list(controls))
-    if ET.fromstring(xml).find('.//control[@id="9701"]') is not None:
-        best_fit(card)
-    closers(card)
-    top, height = int(card.findtext('top')), int(card.findtext('height'))
+    if sheet:
+        card = lift(controls, *sheet)
+        if name == NOTICE:
+            shorter_notice(card, sheet[1])
+    else:
+        card = card_of(list(controls))
+        if ET.fromstring(xml).find('.//control[@id="9701"]') is not None:
+            best_fit(card)
+        closers(card)
+        fewer_rows(card)
+    height = int(card.findtext('height'))
     scale = min(MAX_SCALE, MAX_HEIGHT / float(height))
     for child in list(controls):
         controls.remove(child)
@@ -153,11 +271,12 @@ def install(skin, pages=PAGES):
     if not portrait.is_dir() or not landscape.is_dir():
         raise ValueError('Stage the generated application skin first')
     done = []
-    for name in pages:
+    extra = [n for n in SHEETS if (portrait / n).is_file()] if pages is PAGES else []
+    for name in tuple(pages) + tuple(sorted(p.name for p in portrait.glob(BELL))) + tuple(extra):
         source = portrait / name
         if not source.is_file():
             raise ValueError('Generated page is missing: ' + name)
-        (landscape / name).write_text(wrap(source.read_text(encoding='utf-8')), encoding='utf-8')
+        (landscape / name).write_text(wrap(source.read_text(encoding='utf-8'), SHEETS.get(name), name), encoding='utf-8')
         done.append(name)
     choice = landscape / 'IOSChoiceSheet.xml'      # the grey "Not now" capsule is 96 high: pill_128 with border 48 drew pointed ends (PC build 90)
     if choice.is_file():

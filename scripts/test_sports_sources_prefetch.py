@@ -2,9 +2,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import os
 """Sources for live games are looked for before anyone presses check (owner, 2026-11-20)."""
 import sys,unittest
+from unittest import mock
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import sports_sources_prefetch as pf
 
 class Provider:
@@ -118,6 +120,28 @@ class BackToBack(unittest.TestCase):
         pf.watch(lambda:P(),lambda:False,wait,every=60,first=20,poke=lambda:False)
         self.assertEqual(ticks[:2],[20,80])
 
+class NewLive(unittest.TestCase):   # a game that goes live after the first look is searched at once, ahead of the others, and again soon
+    def make(self,games):
+        self.provider=Provider(games);self.now=[1000.0];self.logs=[]
+        return pf.Prefetch(lambda:self.provider,lambda:False,self.logs.append,clock=lambda:self.now[0],sleep=lambda s:self.now.__setitem__(0,self.now[0]+s))
+    def test_a_game_that_just_flipped_to_live_goes_ahead_of_an_older_game_of_a_bigger_league(self):
+        p=self.make([dict(game('old',100),league='NFL')])
+        p.tick();self.now[0]+=pf.NEW_LIVE_FOR+1
+        self.provider.games['fresh']=game('fresh',2000)
+        self.assertEqual(p.tick(),'fresh')
+    def test_games_already_live_at_the_first_look_are_not_new(self):
+        p=self.make([dict(game('a',100),league='NBA'),dict(game('b',200),league='NFL')])
+        self.assertEqual([p.tick(),p.tick()],['b','a'])   # league order, as before
+    def test_a_new_game_without_a_source_is_searched_again_after_45_seconds_not_five_minutes(self):
+        p=self.make([dict(game('old',100),league='NFL')])
+        p.tick();self.now[0]+=pf.NEW_LIVE_FOR+1
+        self.provider.games['fresh']=game('fresh',2000)
+        p.tick();self.now[0]+=pf.NEW_LIVE_RETRY-5;self.assertNotEqual(p.tick(),'fresh')
+        self.now[0]+=10;self.assertEqual(p.tick(),'fresh')
+    def test_the_log_says_when_a_game_went_live_and_how_long_its_search_took(self):
+        p=self.make([game('a',100)]);p.tick()
+        self.assertTrue(any('went live' in l for l in self.logs));self.assertTrue(any('search started' in l for l in self.logs))
+
 class Watch(unittest.TestCase):
     """A Sports page opened pokes the loop: the look happens at once, not at the next minute (owner, build 618)."""
     def run_watch(self,pokes,seconds):
@@ -141,10 +165,16 @@ class NewLive(unittest.TestCase):   # 4b (owner 2026-12-17): a game that has jus
         p.tick();now[0]+=pf.NEW_LIVE_FOR+1
         provider.games['fresh']=game('fresh',2000)
         self.assertEqual(p.tick(),'fresh')   # 'old' (NFL) would have gone first before this change
-    def test_a_new_live_game_with_no_source_is_asked_again_within_a_minute(self):
+    def test_a_new_live_game_with_no_source_is_asked_again_within_a_minute(self):   # Windows rule: a game live at the first look counts as new
         provider=Provider([game('a',100)]);now=[1000.0]
-        p=pf.Prefetch(lambda:provider,lambda:False,lambda t:None,clock=lambda:now[0],sleep=lambda s:now.__setitem__(0,now[0]+s))
-        p.tick();now[0]+=pf.NEW_LIVE_RETRY+1;self.assertEqual(p.tick(),'a')
+        with mock.patch.object(pf,'WINDOWS',True):
+            p=pf.Prefetch(lambda:provider,lambda:False,lambda t:None,clock=lambda:now[0],sleep=lambda s:now.__setitem__(0,now[0]+s))
+            p.tick();now[0]+=pf.NEW_LIVE_RETRY+1;self.assertEqual(p.tick(),'a')
+    def test_on_the_phone_a_game_live_at_the_first_look_waits_the_normal_retry(self):
+        provider=Provider([game('a',100)]);now=[1000.0]
+        with mock.patch.object(pf,'WINDOWS',False):
+            p=pf.Prefetch(lambda:provider,lambda:False,lambda t:None,clock=lambda:now[0],sleep=lambda s:now.__setitem__(0,now[0]+s))
+            p.tick();now[0]+=pf.NEW_LIVE_RETRY+1;self.assertIsNone(p.tick())
 
 class Launch(unittest.TestCase):   # build 639 log fd1d028c: the first game's Play button waited 30 s for Crew's first scan
     def test_after_launch_it_looks_on_wifi_without_sports_having_been_opened(self):
@@ -157,7 +187,7 @@ class Launch(unittest.TestCase):   # build 639 log fd1d028c: the first game's Pl
         self.assertTrue(pf.idle_for_search('2000',1000,2000+pf.SEEN_FOR+1,True))
         self.assertFalse(pf.idle_for_search('bad',1000,1100,True))   # unreadable counts as not opened
     def test_the_service_uses_it_and_first_look_is_at_the_warm_up(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/service.py').read_text()
+        text=(shared_files.BOOT/'service.py').read_text()
         self.assertIn('sports_sources_prefetch.idle_for_search(',text);self.assertIn('first=sports_sources_prefetch.WARM_AFTER',text)
 
 if __name__=='__main__':unittest.main()

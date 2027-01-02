@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys,threading,time,types,unittest
 from pathlib import Path
 from unittest.mock import MagicMock,patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(Path(__file__).resolve().parent))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB));sys.path.insert(0,str(Path(__file__).resolve().parent))
 import accounts,debrid_signin_ui as ui,debrid_token as dt,torrent_prompt as tp,choice_sheet as cs,source_contract as c,backup_playback as bp,p2p_rules as p2p
 from test_debrid_account import Service,Clock
 import tempfile
@@ -12,7 +13,7 @@ class Accounts(unittest.TestCase):
  def test_alldebrid_row_follows_the_own_sign_in(self):
   s=[x for x in accounts.SERVICES if x['key']=='alldebrid'][0]
   off=accounts.status(s,True,lambda k:'',own=lambda k:False);on=accounts.status(s,True,lambda k:'',own=lambda k:True)
-  self.assertEqual((off['signed'],off['text'],off['button']),(False,'Not signed in','Sign In'));self.assertEqual((on['signed'],on['text'],on['button']),(True,'Signed in',''))
+  self.assertEqual((off['signed'],off['text'],off['button']),(False,'Not signed in','Sign in'));self.assertEqual((on['signed'],on['text'],on['button']),(True,'Signed in',''))
   self.assertIn('debrid_signin_page',off['action']);self.assertTrue(on['action'].endswith(',manage)'))
  def test_the_row_sits_in_streaming_and_sources_and_ids_stay_inside_the_service_range(self):
   keys=[x['key'] for x in accounts.SERVICES];self.assertEqual(accounts.SERVICES[keys.index('alldebrid')]['section'],0);self.assertLess(len(accounts.SERVICES),10,'service buttons are 9601..9609; links start at 9611')
@@ -89,7 +90,7 @@ class Flow(unittest.TestCase):
  def test_a_page_address_from_alldebrid_is_used_when_it_is_a_secure_link(self):
   self.assertEqual(ui.PAGE,'https://alldebrid.com/pin/')
  def test_the_page_passes_the_opener_only_with_the_framework(self):
-  import pathlib;text=(pathlib.Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/debrid_signin_page.py').read_text();self.assertIn('open_link=_opener()',text);self.assertIn('native_open.library() is not None',text)
+  import pathlib;text=(shared_files.BOOT/'debrid_signin_page.py').read_text();self.assertIn('open_link=_opener()',text);self.assertIn('native_open.library() is not None',text)
  def test_cancel_leaves_nothing_behind(self):
   svc=Service(10**6);self.assertEqual(self.run_it(svc,lambda spec:-1),'canceled');self.assertEqual(self.notes,[]);self.assertFalse(dt.own(self.dir.name))
  def test_failure_is_one_problem_notice_with_one_step(self):
@@ -126,14 +127,35 @@ class TMDbSignIn(unittest.TestCase):
   import tmdb_signin_patch as patcher,hashlib,ast
   from unittest.mock import patch
   source=('class TraktAuthenticator:\n    def auth_dialog(self):\n'+patcher.OLD+'\n    def ask_to_login(self):\n'+
-          '        # We only ask once per instance to avoid spamming user with login prompts\n        return self.login()\n'+
+          patcher.MARKER+'\n            return\n        return self.login_device()\n'+
+          '    def notify_failure(self):\n        Dialog().ok(get_localized(32103), get_localized(32111))\n'+
+          '    def notify_signed_out(self):\n        Dialog().ok(get_localized(32103), get_localized(32112))\n'+
           '    def poller(self):\n        return self.trakt_api.get_authorisation_token(self.device_code)\n').encode()
   with patch.object(patcher,'SHA',hashlib.sha256(source).hexdigest()):result=patcher.patch(source)
   ast.parse(result)
   self.assertIn(b'tmdb_signin.progress(self.user_code,self.expires_in)',result)
   self.assertIn(b'self.trakt_api.get_authorisation_token(self.device_code)',result)
   self.assertNotIn(b'DialogProgress()',result)
+  windows=source.replace(b'\n',b'\r\n')      # as the maker's own file is
+  with patch.object(patcher,'SHA',hashlib.sha256(windows).hexdigest()):self.assertEqual(patcher.patch(windows),result.replace(b'\n',b'\r\n'))
+  self.assertLess(result.index(b'KodiIOS.Activating'),result.index(b'self.attempted_login'))
+  # During the first setup the refused question must not come back as "sign-in failed" (desktop rig, 2026-12-28); afterwards the message is there as before.
+  import types
+  shown=[];busy=['true'];gui=types.SimpleNamespace(Window=lambda n:types.SimpleNamespace(getProperty=lambda k:busy[0]))
+  space={'Dialog':lambda:types.SimpleNamespace(ok=lambda *a:shown.append(a)),'get_localized':str};exec(result.decode(),space);who=space['TraktAuthenticator']()
+  with patch.dict(sys.modules,{'xbmcgui':gui}):
+   who.notify_failure();who.notify_signed_out();self.assertEqual(shown,[])
+   busy[0]='';who.notify_failure();self.assertEqual(shown,[('32103','32111')])
   with self.assertRaises(ValueError):patcher.patch(b'upstream changed')
+  # TMDb Helper 6.22 moved the file and the build went on without the sheet: now that stops it.
+  import tempfile
+  with tempfile.TemporaryDirectory() as folder:
+   root=Path(folder);self.assertIsNone(patcher.apply(root))
+   (root/'plugin.video.themoviedb.helper').mkdir()
+   with self.assertRaises(ValueError):patcher.apply(root)
+   file=root/patcher.ADDON/patcher.REL;file.parent.mkdir(parents=True);file.write_bytes(source)
+   with patch.object(patcher,'SHA',hashlib.sha256(source).hexdigest()):self.assertEqual(patcher.apply(root),(file,source,result))
+   self.assertEqual(file.read_bytes(),result)
  def test_tmdb_sheet_does_not_restart_the_trakt_addon(self):
   import signin_dialogs,portrait
   files=signin_dialogs.files(portrait)

@@ -4,9 +4,10 @@ import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.BOOT))
+sys.path.insert(0, str(shared_files.LIB))
 
 
 class LiveOrder(unittest.TestCase):

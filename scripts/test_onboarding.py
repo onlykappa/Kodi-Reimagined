@@ -11,9 +11,10 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT/'migration/bundled-bootstrap'), str(ROOT/'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.BOOT), str(shared_files.LIB)]
 import onboarding
 import onboarding_state as state
 import onboarding_page as page
@@ -21,17 +22,18 @@ import onboarding_page as page
 
 class Receipts(unittest.TestCase):
     def test_service_keeps_the_phone_awake_for_sign_in_and_waits_to_show_the_welcome_page(self):
-        source = ROOT/'migration/bundled-bootstrap/service.py'
+        source = shared_files.BOOT/'service.py'
         run = next(n for n in ast.parse(source.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == 'run')
         # Execute the real launch prefix against a small Kodi SDK fixture, stopping
         # before the first provider worker. No auth or network is involved.
         run.body = run.body[:next(i for i, n in enumerate(run.body) if isinstance(n, ast.FunctionDef) and n.name == 'sports_data_loop')]
         with tempfile.TemporaryDirectory() as folder:
             mark = str(time.time() - 1)
+            working = []      # inside a worker Kodi is closing: a thread runs in line here, so a worker that goes on until Kodi closes (the phone's _download_shown) would never end
             gui = types.SimpleNamespace(Window=lambda _:types.SimpleNamespace(getProperty=lambda _:mark, setProperty=lambda *a:None))
             xbmc = types.SimpleNamespace(LOGINFO=1, LOGWARNING=2, log=lambda *a:None,
                 getCondVisibility=lambda _:True, getSkinDir=lambda:'skin.arctic.fuse.3', getInfoLabel=lambda _: 'fixture',
-                Monitor=lambda:types.SimpleNamespace(waitForAbort=lambda _:False))
+                Monitor=lambda:types.SimpleNamespace(waitForAbort=lambda _:bool(working)))
             vfs = types.SimpleNamespace(translatePath=lambda _:folder)
             diagnostics = types.SimpleNamespace(configure=lambda *a:None, event=lambda *a, **k:None)
             keeps, reasons = [], []
@@ -39,13 +41,19 @@ class Receipts(unittest.TestCase):
             def watch(keep, why, wait, log, **kwargs):
                 reason = why();reasons.append(reason);keep(int(bool(reason)))
             def thread(target, args=(), kwargs=None, **options):
-                return types.SimpleNamespace(start=lambda:target(*args, **(kwargs or {})))
+                def start():
+                    working.append(target)
+                    try:
+                        target(*args, **(kwargs or {}))
+                    finally:
+                        working.pop()
+                return types.SimpleNamespace(start=start)
             ns = dict(t=lambda s,ctx='':s, __file__=str(source), Path=Path, time=time, os=__import__('os'), sys=sys,
                       _TLS_ROOTS='', _IMPORT_SECONDS=0, _PARTS=[], diagnostics=diagnostics, FUSE='skin.arctic.fuse.3', LOCK='KodiIOS.Activating',
                       airplay=types.SimpleNamespace(library_path=lambda _:None, cached_load=lambda _:lib, playback_active=lambda *a:False),
                       updates=types.SimpleNamespace(updates_folder=lambda _:Path(folder)/'Updates'),
                       threading=types.SimpleNamespace(Thread=thread), background=types.SimpleNamespace(watch=watch))
-            with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcvfs':vfs, 'xbmcaddon':types.SimpleNamespace(),
+            with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcvfs':vfs, 'xbmcaddon':types.SimpleNamespace(Addon=lambda *a:{}['no such add-on']),
                                          'subtitle_fonts':types.SimpleNamespace(run=lambda *a:None)}), patch.object(onboarding, 'run') as shown:
                 exec(compile(ast.fix_missing_locations(ast.Module(body=[run], type_ignores=[])), str(source), 'exec'), ns)
                 ns['run']()
@@ -56,7 +64,7 @@ class Receipts(unittest.TestCase):
 
     def test_service_shows_the_checklist_page_once_after_the_first_open_set_up(self):
         # The page now follows the "Getting Kodi ready" screen (test_getting_ready.py, test_service_start_order.py); it is shown only while welcome.json is still pending.
-        text = (ROOT/'migration/bundled-bootstrap/service.py').read_text()
+        text = (shared_files.BOOT/'service.py').read_text()
         self.assertIn("first_open='--recover' not in sys.argv and onboarding_state.pending(welcome_folder)", text)
         self.assertIn('if onboarding_state.pending(welcome_folder):', text)
         self.assertLess(text.index("stage('complete')"), text.index('import onboarding;onboarding.run()'))
@@ -102,13 +110,13 @@ class Screen(unittest.TestCase):
         import portrait
         text = page.page(portrait)
         labels = [c.findtext('label') for c in ET.fromstring(text).iter('control')]
-        for want in ('Set up Kodi', 'STREAMING', 'LIBRARY', 'WATCH HISTORY', 'MORE', 'Pick one of four', 'Library and downloads', 'Marks what you watch', '[B]Trakt or Simkl[/B]', 'Choose ›',
-                     'Episodes and games', '[B]Debrid services[/B]', '[B]Google Drive[/B]', '$INFO[Window.Property(progress)] \u00b7 change any time in Accounts',
+        for want in ('Set up Kodi', 'STREAMING', 'LIBRARY', 'WATCH HISTORY', 'MORE', 'Pick one of four', 'Change ›', 'Marks what you watch', '[B]Trakt or Simkl[/B]', 'Choose ›',
+                     'Episodes and games', '[B]Debrid services[/B]', '[B]Where downloads are stored[/B]', '$INFO[Window.Property(progress)] \u00b7 change any time in Accounts',
                      '$INFO[Window.Property(primary)]', 'Subscribe ›', '\u2713'):
             self.assertIn(want, labels)
         for gone in ('OPTIONAL', 'Optional', 'Four quick steps', '[B]AllDebrid[/B]', 'Restore'):
             self.assertNotIn(gone, text)
-        self.assertIn('brand_drive.png', text); self.assertIn('circle-check.png', text)      # Watch history: a red tick tile (was the Trakt logo)
+        self.assertIn('brand_drive.png', page.store(portrait)); self.assertIn('circle-check.png', text)      # Watch history: a red tick tile (was the Trakt logo)
 
     def test_a_signed_in_account_without_a_subscription_moves_the_button_on(self):
         import setup_state, tool_windows
@@ -205,20 +213,21 @@ class Screen(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             def show(cls, xml):
                 w = cls();w.onInit()
-                self.assertEqual(w.props['primary'], 'Skip for now');self.assertEqual(w.props['progress'], '0 of 4 done')
-                for ident in (9101, 9102, 9103):w.onClick(ident)          # Google Drive, Watch history, Notifications
+                if xml == page.STORE_WINDOW:w.onClick(page.STORE_BASE + 1);return          # Google Drive on the store page
+                self.assertEqual(w.props['primary'], 'Skip for now');self.assertEqual(w.props['progress'], '1 of 4 done')      # This iPhone is there from the start
+                for ident in (9101, 9102, 9103):w.onClick(ident)          # Where downloads are stored, Watch history, Notifications
                 w.onClick(9200)                                           # nothing is set: the white button says Skip for now and leaves
                 self.assertTrue(w.closed);self.assertTrue(w.stop.is_set())
-            xbmc = types.SimpleNamespace(executebuiltin=calls.append, log=lambda *a:None, LOGWARNING=2)
+            xbmc = types.SimpleNamespace(executebuiltin=lambda command, wait=False: calls.append(command), log=lambda *a:None, LOGWARNING=2)
             gui = types.SimpleNamespace(WindowXMLDialog=Window, Window=lambda _:home)
             with patch.dict(sys.modules, {'xbmc':xbmc, 'xbmcgui':gui, 'xbmcaddon':types.SimpleNamespace(),
                                          'xbmcvfs':types.SimpleNamespace(translatePath=lambda _:folder)}), \
                  patch.object(onboarding, 'on_windows', return_value=False), patch.object(setup_state, 'gather', return_value={}), patch.object(tool_windows, 'show', show), \
-                 patch.object(native_notify, 'ask', side_effect=lambda:calls.append('permission')), \
+                 patch.object(native_notify, 'ask', side_effect=lambda:calls.append('permission')), patch('page_wait.until_done', lambda x, command, *a: calls.append(command)), \
                  patch.object(threading.Thread, 'start', side_effect=RuntimeError("can't start new thread")):
                 state.record(folder, 'shown')
                 onboarding.run()
-            self.assertIn('plugin.googledrive', calls[0]);self.assertIn('watch_history_page', calls[1]);self.assertEqual(calls[2], 'permission')
+            self.assertIn('drive_accounts_page', calls[0]);self.assertIn('watch_history_page', calls[1]);self.assertEqual(calls[2], 'permission')
             self.assertFalse(state.pending(folder));self.assertFalse(home.getProperty('KodiIOS.OnboardingOpen'))
 
 
@@ -272,7 +281,7 @@ class HomeNetworkRow(unittest.TestCase):
         self.assertEqual(calls, ['addresses'])
 
     def test_the_phones_checklist_is_unchanged(self):
-        self.assertEqual(page.KEYS, ('alldebrid', 'drive', 'trakt', 'notify'))      # first-run-signin board: Debrid services first
+        self.assertEqual(page.KEYS, ('alldebrid', 'download', 'trakt', 'notify'))      # first-run-signin board: Debrid services first
         self.assertNotIn('home', page.KEYS)
 
 

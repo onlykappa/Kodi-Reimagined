@@ -8,9 +8,10 @@ records any connection to a non-loopback address (none is allowed except inside 
 """
 import json,os,shutil,socket,ssl,subprocess,sys,tempfile,threading,time,urllib.parse
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT/'migration/bundled-bootstrap/resources/lib'),str(ROOT/'scripts')]
+sys.path[:0]=[str(shared_files.LIB),str(ROOT/'scripts')]
 import source_contract as c, source_health as sh, provider_fallback as pf, independent_sites as sites, independent_search as isearch, fresh_resolve as fr
 import backup_playback as bp, direct_stream as ds, p2p_rules as p2p, debrid_account as da, alldebrid as ad, source_match as sm, sports_match as sp, debrid_token as dt
 import provider_addons as providers
@@ -79,7 +80,7 @@ def _():
 
 @scenario('outage','dead remote configuration / all sites down: typed offline, not empty','typed offline outcome and no results')
 def _():
-    o,f,rep=sites.search_all(MOVIE,fetch=ti.Fetch(all_fail(ConnectionError())));assert (o,f)==(c.OFFLINE,[]) and set(rep.values())=={c.OFFLINE},(o,rep);return o
+    o,f,rep=sites.search_all(MOVIE,fetch=ti.Fetch(all_fail(ConnectionError())));assert (o,f)==(c.OFFLINE,[]) and rep.pop('mediafusion')==c.ACCOUNT_REQUIRED and set(rep.values())=={c.OFFLINE},(o,rep);return o      # MediaFusion has no account here, so it is never asked
 
 @scenario('outage','dead aggregator (Knaben) while others answer','others answer; aggregator reported offline and cooled down')
 def _():
@@ -119,7 +120,7 @@ def _():
 @scenario('outage','complete offline mode (network-less namespace, real sockets)','typed offline for every request; staged bundle still imports and searches fixtures')
 def _():
     if not (shutil.which('unshare') and subprocess.run(['unshare','-rn','true'],capture_output=True).returncode==0):return 'skipped: no unshare here'
-    code='import sys;sys.path[:0]=[%r];import independent_search as s,source_contract as c\ntry:\n s.default_fetch("https://example.com/",3)\nexcept Exception as e:print(c.classify(e))'%str(ROOT/'migration/bundled-bootstrap/resources/lib')
+    code='import sys;sys.path[:0]=[%r];import independent_search as s,source_contract as c\ntry:\n s.default_fetch("https://example.com/",3)\nexcept Exception as e:print(c.classify(e))'%str(shared_files.LIB)
     r=subprocess.run(['unshare','-rn',sys.executable,'-I','-c',code],capture_output=True,text=True,timeout=30);assert r.stdout.strip()==c.OFFLINE,(r.stdout,r.stderr[-200:]);return r.stdout.strip()
 
 @scenario('outage','malformed feeds and pages for every site family','every family: layout changed, never a fabricated result')
@@ -258,12 +259,12 @@ def _():
     names=['debrid_token.py','debrid_account.py','source_health.py','direct_stream.py','p2p_rules.py','fresh_resolve.py','backup_playback.py','independent_sites.py','independent_search.py','sports_match.py','source_contract.py']
     pat=re.compile(r'(?i)(apikey|api_key|token|password|secret)\s*[=:]\s*["\'][A-Za-z0-9_\-]{20,}["\']')
     for n in names:
-        text=(ROOT/'migration/bundled-bootstrap/resources/lib'/n).read_text();assert not pat.search(text),n
+        text=(shared_files.LIB/n).read_text();assert not pat.search(text),n
     return '%d modules checked'%len(names)
 
 @scenario('privacy','the app never runs downloaded code','update flow has no exec/eval/import of downloaded data')
 def _():
-    text=(ROOT/'migration/bundled-bootstrap/resources/lib/updates.py').read_text()
+    text=(shared_files.LIB/'updates.py').read_text()
     for w in ('exec(','eval(','importlib','__import__','subprocess','compile(','runpy'):assert w not in text,w
     return 'updates.py clean'
 

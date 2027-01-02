@@ -4,8 +4,9 @@ service may import a name it also uses before that import."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,unittest
 from pathlib import Path
+import shared_files
 
-SERVICE=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/service.py'
+SERVICE=shared_files.BOOT/'service.py'
 
 class Scoping(unittest.TestCase):
     def test_no_name_used_before_its_local_import(self):

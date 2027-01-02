@@ -6,10 +6,11 @@ import sys
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import hosted_sources as hs  # noqa: E402
 import stremio_source as ss  # noqa: E402
@@ -33,7 +34,7 @@ class AppPath(unittest.TestCase):
         mods['xbmcplugin'].setResolvedUrl = lambda handle, ok, item: calls['resolved'].append((handle, ok)) or calls['resolved_items'].append(item)
         return mods, calls
 
-    def run_app(self, deps_more, p2p_on=False):
+    def run_app(self, deps_more, p2p_on=False, without=()):
         import importlib
         mods, calls = self.kodi()
         saved = {k: sys.modules.get(k) for k in mods}
@@ -43,6 +44,8 @@ class AppPath(unittest.TestCase):
             import own_play
             importlib.reload(own_play)
             deps = te.Main('run_main').deps(**dict({'search': te.search_of([]), 'pool': [], 'log': lines.append}, **deps_more))
+            for name in without:
+                deps.pop(name)
             switch = types.ModuleType('p2p_switch')
             switch.path = lambda profile=None: ''
             switch.on = lambda profile=None: p2p_on
@@ -78,6 +81,43 @@ class AppPath(unittest.TestCase):
         item = calls['resolved_items'][0]
         self.assertEqual(item.path, results[0]['url'], 'a file with no required header opens as its plain address')
         self.assertTrue(all('http' not in line for line in lines if line.startswith('subtitles')))
+
+    def light(self, signed_in, take):
+        """The play as the app itself makes it: nothing is handed in but the hosted scan. The torrent search and the services' tools cannot be loaded at all."""
+        import debrid_pick
+        import debrid_token
+        results = self.found()
+        prefetch = types.ModuleType('own_prefetch')
+        prefetch.take, prefetch.Store = take, lambda folder: None
+        shut = {} if signed_in else {'independent_sites': None, 'integrated_stream': None, 'swarm_scan': None, 'p2p_offer': None}
+        with mock.patch.dict(sys.modules, dict(shut, own_prefetch=prefetch)), \
+                mock.patch.object(debrid_pick, 'signed_in', lambda profile=None: signed_in), mock.patch.object(debrid_pick, 'services', lambda **more: []), \
+                mock.patch.object(debrid_token, 'get', lambda profile=None: ''):
+            return self.run_app({'hosted': self.starter(results, []), 'choose': None}, without=('search', 'pool', 'token', 'resolve')) + (results,)
+
+    def test_with_hosted_files_alone_no_torrent_tool_is_loaded(self):      # laptop, 2026-12-31: 1.2 s of making ready before the first server was asked
+        def never(*a, **k):
+            raise AssertionError('the saved torrent searches were read')
+        calls, lines, results = self.light(False, never)
+        self.assertEqual(calls['resolved'], [(7, True)], lines)
+        self.assertEqual(calls['resolved_items'][0].path, results[0]['url'])
+        self.assertFalse([line for line in lines if 'saved search' in line], lines)
+
+    def test_with_a_service_everything_is_made_ready_as_before(self):
+        asked = []
+        self.light(True, lambda *a, **k: asked.append(1))
+        self.assertEqual(asked, [1])
+
+    def test_only_a_certain_answer_takes_the_short_way(self):
+        import own_play
+        import free_http
+        for signed, route, short in ((False, 'free', True), (True, 'free', False), (False, 'hosted_first', False), (False, '', False)):
+            with mock.patch.object(free_http, 'route', lambda profile=None, has_debrid=None: route):
+                self.assertEqual(own_play.only_hosted(lambda: signed), short, (signed, route))
+
+        def broken():
+            raise OSError
+        self.assertFalse(own_play.only_hosted(broken))
 
     def test_a_required_header_travels_in_the_address_the_player_opens(self):
         results = [r for r in self.found() if r['headers']]

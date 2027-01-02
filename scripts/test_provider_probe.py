@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import http.server,sys,threading,time,unittest
 from pathlib import Path
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import provider_fallback as f
 class Server(http.server.ThreadingHTTPServer):daemon_threads=True
 class Handler(http.server.BaseHTTPRequestHandler):

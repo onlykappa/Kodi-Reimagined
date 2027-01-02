@@ -10,9 +10,10 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 import subtitle_match as sm
 import track_menu as tm
@@ -231,14 +232,14 @@ class Controller(unittest.TestCase):
         service = (BOOT / 'service.py').read_text()
         self.assertIn('target=subtitle_match.run', service)
 
-    def test_no_usable_track_never_turns_subtitles_off(self):
-        # ISSUE-298 (review of PR #30): every track rejected must leave the owner's subtitles on, with the reasons published.
+    def test_no_usable_track_turns_only_a_wrong_one_off(self):
+        # ISSUE-298 (review of PR #30) left every refused one on; Sir, 2026-12-30: subtitles must match, so another episode's goes off (test_subtitle_wrong.py).
         matcher = sm.PlaybackMatcher()
         changes, published = [], []
         state = {'streams': [{'index': 0, 'name': 'Naruto.S01E06', 'language': 'en'}],
                  'current': 0, 'enabled': True, 'video': VIDEO}
         matcher.step('video', lambda: state, changes.append, published.append)
-        self.assertEqual(changes, [])
+        self.assertEqual(changes, [None])
         self.assertTrue(json.loads(published[-1])[0]['match_rejected'])
 
     def test_playback_hook_waits_for_streams(self):

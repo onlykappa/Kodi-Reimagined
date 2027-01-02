@@ -6,13 +6,17 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_pipeline as p  # noqa: E402
 import own_prefetch as pf  # noqa: E402
-from test_own_pipeline import Service, row  # noqa: E402
+import provider_fallback  # noqa: E402
+import source_match  # noqa: E402
+from test_own_pipeline import Service, row as film_row  # noqa: E402
 
 EP = {'type': 'episode', 'tmdb': '1396', 'season': '1', 'episode': '3', 'title': 'Breaking Bad'}
 
@@ -23,6 +27,10 @@ class Clock(object):
 
     def __call__(self):
         return self.now
+
+
+def row(*args):
+    return film_row(*args, name='Breaking.Bad.S01E03.%s')      # a phone keeps only single episodes (pack_rule)
 
 
 def request_for(values):
@@ -130,6 +138,60 @@ class Saving(unittest.TestCase):
         self.assertFalse(pf.prefetch(EP, self.store, request_for, self.search([]), [], lambda: False))
         self.assertFalse(self.store.running(pf.key_of(EP)))
 
+    def none_of(self, outcome):
+        return lambda request, cancel=None, timeout=0: (outcome, [], {})
+
+    def test_no_source_at_all_is_an_answer_for_one_play(self):
+        """Laptop, 2026-12-30: such a film was searched for 11.6 s on its page and for 10.9 s again after Play."""
+        pf.prefetch(EP, self.store, request_for, self.none_of('empty'), [], lambda: False)
+        self.assertEqual(pf.take(EP, self.store, log=self.logs.append), [])
+        self.assertIn('not searched again', self.logs[-1])
+        self.assertIsNone(pf.take(EP, self.store))      # the next press looks again
+
+    def test_the_tap_does_not_search_again_right_after_a_nothing(self):
+        """Play closes the page for a moment, and its sheet named the title again: a second search began, and the play waited 8.9 s for it (laptop, 2026-12-31)."""
+        key = pf.key_of(EP)
+        self.store.nothing(key)
+        refuse = lambda *a, **k: self.fail('searched again')
+        self.assertFalse(pf.prefetch(dict(EP, _hint=True), self.store, request_for, refuse, [], lambda: False))
+        self.assertEqual(pf.take(EP, self.store), [])      # the play still has the answer
+        asked = []
+        pf.prefetch(dict(EP, _hint=True), self.store, request_for, lambda *a, **k: asked.append(1) or self.search([])(*a, **k), [], lambda: False)
+        self.assertEqual(asked, [1])      # it was used up: the next one looks
+
+    def test_only_a_real_and_new_nothing_counts(self):
+        for outcome in ('offline', 'timeout', 'refused', 'canceled'):
+            pf.prefetch(EP, self.store, request_for, self.none_of(outcome), [], lambda: False)
+            self.assertIsNone(pf.take(EP, self.store), outcome)
+        pf.prefetch(EP, self.store, request_for, self.none_of('empty'), [], lambda: False)
+        self.clock.now += pf.NOTHING + 1
+        self.assertIsNone(pf.take(EP, self.store))
+        pf.prefetch(EP, self.store, request_for, self.none_of('empty'), [], lambda: False)
+        self.assertIsNone(pf.take(EP, pf.Store(self.tmp.name, self.clock, build='another')))
+
+    def test_a_page_opened_again_searches_again_and_a_full_list_stays(self):
+        asked = []
+        for _ in range(2):
+            pf.prefetch(EP, self.store, request_for, lambda *a, **k: asked.append(1) or ('empty', [], {}), [], lambda: False)
+        self.assertEqual(len(asked), 2)
+        pf.prefetch(EP, self.store, request_for, self.search([row('a', '1080p', 2, 5)]), [], lambda: False)
+        self.clock.now += pf.RECHECK + 1
+        pf.prefetch(EP, self.store, request_for, self.none_of('empty'), [], lambda: False)
+        with mock.patch('pack_rule.phone', return_value=False):      # a phone refuses a list this old without a stored source
+            self.assertEqual(len(pf.take(EP, self.store)), 1)
+
+    def test_a_play_that_waited_for_it_gets_it_too(self):
+        key = pf.key_of(EP)
+        self.store.begin(key)
+        self.assertEqual(pf.take(EP, self.store, sleep=lambda s: self.store.nothing(key)), [])
+
+    def test_the_play_then_asks_no_site(self):
+        import own_pipeline
+        for saved, searches in (([], 0), (None, 1)):
+            asked = []
+            result = own_pipeline.run(request_for(EP), lambda *a, **k: asked.append(1) or ('empty', [], {}), [], '', None, saved=saved)
+            self.assertEqual((result.kind, result.why, result.empty, len(asked)), (own_pipeline.NONE, 'no_sources', True, searches))
+
     def test_play_waits_for_a_search_that_is_still_running_and_never_longer_than_the_limit(self):
         key = pf.key_of(EP)
         self.store.merge(key, state='running', time=self.clock())
@@ -158,7 +220,7 @@ class Saving(unittest.TestCase):
         pf.prefetch(EP, self.store, request_for, self.search([row('a', '1080p', 2, 5)]), [], lambda: False)
         data = json.loads(Path(self.store.path()).read_text())
         self.assertEqual(sorted(data), ['entries'])
-        self.assertEqual(sorted(list(data['entries'].values())[0]), ['found', 'state', 'time', 'with_imdb'])
+        self.assertEqual(sorted(list(data['entries'].values())[0]), ['build', 'found', 'state', 'time', 'took', 'with_imdb'])
 
     def test_the_copy_answer_is_kept_beside_the_sources_and_survives_a_dropped_search(self):
         pf.warm_copy(EP, self.store, lambda *a: {'path': '/x.mkv', 'source': 'local'}, lambda: False)
@@ -208,6 +270,104 @@ class TwoDays(unittest.TestCase):
         self.assertEqual(taken[0]['cache'], 'unchecked')          # but a play may still use it, with the cache answer not trusted
         clock.now += pf.KEEP
         self.assertIsNone(store.fresh(K1))
+
+
+class OldList(unittest.TestCase):
+    """A list from another build is never played from; one older than ten minutes only with a single source that was stored."""
+    def setUp(self):
+        import pack_rule
+        for target in (mock.patch.object(pack_rule, 'phone', lambda: True),):
+            target.start()
+            self.addCleanup(target.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder, self.clock, self.key = tmp.name, Clock(), pf.key_of(EP)
+        self.store = pf.Store(tmp.name, self.clock, build='2')
+        exp = source_match.expected('episode', ['Breaking Bad'], season=1, episode=3)
+        self.request = provider_fallback.request_from_expected(exp, 'stream')
+
+    single = staticmethod(lambda h, cache: dict(row(h, '1080p', 2, 5), cache=cache))
+    pack = staticmethod(lambda h, cache, **more: dict(film_row(h, '1080p', 40, 5, name='Breaking.Bad.S01.%s'), cache=cache, **more))
+
+    def take(self, **kw):
+        return pf.take(EP, self.store, request=self.request, **dict({'sleep': lambda s: self.fail('waited')}, **kw))
+
+    def test_another_builds_list_is_not_used_and_its_links_and_copy_stay(self):
+        links = {'x': {'url': 'https://h/v', 'time': self.clock()}}
+        pf.Store(self.folder, self.clock, build='1').merge(self.key, state='done', time=self.clock(), found=[self.single('a', 'cached')], with_imdb=True, links=links, copy={}, copy_time=self.clock())
+        self.assertIsNone(self.take())
+        self.assertIsNone(self.store.fresh(self.key, pf.RECHECK))      # the page searches again
+        self.store.begin(self.key)
+        self.assertEqual((self.store.entry(self.key)['links'], self.store.copy(self.key)), (links, {}))
+        self.store.save(self.key, [self.single('b', 'cached')])
+        self.assertEqual(len(self.take()), 1)
+        entries = self.store._all()
+        del entries[self.key]['build']      # as builds up to 1385 wrote it
+        self.store._write(entries)
+        self.assertIsNone(self.take())
+
+    def test_an_old_list_with_a_stored_single_is_used_at_once_also_during_a_refresh(self):
+        self.store.save(self.key, [self.pack('a', 'cached'), self.single('b', 'cached')])
+        self.clock.now += pf.RECHECK + 1
+        self.assertEqual(len(self.take()), 2)
+        self.store.begin(self.key)
+        self.assertEqual(len(self.take()), 2)
+
+    def test_an_old_list_of_packs_or_unstored_rows_waits_for_the_refresh(self):
+        for rows in ([self.pack('a', 'cached')], [self.pack('a', 'cached', file=True)], [self.pack('a', 'cached'), self.single('b', 'uncached')], [self.single('b', 'unknown')]):
+            with self.subTest([r['name'] for r in rows]):
+                self.store.save(self.key, rows)
+                self.assertEqual(len(self.take()), len(rows))      # just made: used
+                self.clock.now += pf.RECHECK + 1
+                self.assertIsNone(self.take())                     # no refresh running: the play searches itself
+                self.store.begin(self.key)
+                ticks = []
+
+                def sleep(seconds):
+                    ticks.append(1)
+                    if len(ticks) == 3:
+                        self.store.save(self.key, [self.single('c', 'cached')])
+                self.assertEqual([r['torrent_hash'][0] for r in self.take(sleep=sleep)], ['c'])
+                self.assertEqual(len(ticks), 3)
+
+    def test_a_refresh_that_finds_nothing_or_never_ends_gives_no_list(self):
+        self.store.save(self.key, [self.pack('a', 'cached')])
+        self.clock.now += pf.RECHECK + 1
+        self.store.begin(self.key)
+        ticks = iter(range(100))
+        self.assertIsNone(self.take(sleep=lambda s: None, clock=lambda: next(ticks), limit=5))
+        self.assertIsNone(self.take(sleep=lambda s: self.store.drop(self.key)))
+
+    def test_the_first_tap_after_an_update_plays_a_stored_source_of_the_new_list(self):
+        """own_play.main with its own saved-list step: another build's list is there, the page's new search ends while the play waits."""
+        import independent_sites
+        import own_play
+        import own_providers
+        import test_own_pipeline_edges as te
+        values = {'type': 'movie', 'tmdb': '949'}
+        key, tried = pf.key_of(values), []
+        film = lambda h, cache: dict(film_row(h, '1080p', 2, 5, name='Heat.1995.%s'), cache=cache, cache_service='torbox' if cache == 'cached' else '')
+        pf.Store(self.folder, build='1').merge(key, state='done', time=pf.time.time() - 10627, found=[film('a', 'uncached')], with_imdb=True)
+        new = pf.Store(self.folder, build='2')
+        new.begin(key)
+        timer = threading.Timer(0.5, lambda: new.save(key, [film('b', 'uncached'), film('c', 'cached')]))
+        main = te.Main('run_main')
+        deps = main.deps(resolve=lambda item, request, token, cancel=None, timeout=0: tried.append(item['torrent_hash'][0]) or 'https://x/y.mkv')
+        del deps['search']
+        with mock.patch.object(own_providers, 'profile_dir', lambda: self.folder), mock.patch.object(pf, 'this_build', lambda: '2'), \
+                mock.patch.object(independent_sites, 'search_all', lambda *a, **k: self.fail('searched again')):
+            timer.start()
+            _, calls, error = main.run_main(te.Main.ARGV, deps)
+        timer.join()
+        self.assertIsNone(error)
+        self.assertEqual((tried, calls['resolved']), (['c'], [(7, True)]))
+
+    def test_windows_with_peers_only_keeps_its_old_list(self):
+        import pack_rule
+        self.store.save(self.key, [self.single('a', 'unknown')])
+        self.clock.now += pf.RECHECK + 1
+        with mock.patch.object(pack_rule, 'phone', lambda: False):
+            self.assertEqual(len(self.take()), 1)
 
 
 class Unlock(unittest.TestCase):

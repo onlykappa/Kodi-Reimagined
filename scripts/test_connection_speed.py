@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, tempfile, unittest, os
 from pathlib import Path
+import shared_files
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import connection_speed as cs
 
 MB = 1024 * 1024
@@ -78,7 +79,7 @@ class Advice(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_streams_feed_it_and_the_list_uses_it(self):
-        lib = ROOT / 'migration/bundled-bootstrap/resources/lib'
+        lib = shared_files.LIB
         self.assertIn("connection_speed.record(meter,now)", (lib / 'remote_media.py').read_text())
         picker = (lib / 'umbrella_picker.py').read_text()
         self.assertIn("deck.STREAM[0]=connection_speed.delivery(stream);deck.WIFI[0]=float(line or 0);deck.LIMIT[0]=connection_speed.allowed(stream,line)", picker); self.assertIn("connection_speed.advice(stream,deck.LIMIT[0],line)", picker)
@@ -87,7 +88,7 @@ class Wiring(unittest.TestCase):
     def test_the_block_trace_records_a_sample(self):
         import remote_media
         class Fake: pass
-        f = Fake(); f.born = 0.0; f.logged = 0; f._log = lambda line: None
+        f = Fake(); f.born = 0.0; f.logged = 0; f._log = lambda line: None; f.remote_url = 'https://host.example/film.mkv'
         # call the real method on a bare object: only successful blocks with a size count
         remote_media.Foreground._trace(f, 'block', 1, 0.0, size=4 * MB)
         self.assertEqual(len(f.speed_meter.items), 1)

@@ -10,10 +10,11 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
-sys.path[:0] = [str(BOOT), str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/windows/ui')]
+sys.path[:0] = [str(BOOT), str(shared_files.LIB), str(ROOT / 'migration/windows/ui')]
 import install_card                                       # noqa: E402
 import vpn_gate                                           # noqa: E402
 import vpn_remind                                         # noqa: E402

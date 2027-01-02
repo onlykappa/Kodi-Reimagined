@@ -4,8 +4,9 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_pipeline as pipeline  # noqa: E402
 import own_play  # noqa: E402
 import source_match  # noqa: E402
@@ -36,9 +37,9 @@ class RuntimeForTheFit(unittest.TestCase):
         box, asked = self.lookup('nt', {'type': 'episode', 'tmdb': '1396', 'season': '2', 'episode': '5'}, {'runtime': 47})
         self.assertEqual((box, asked), ({'seconds': 47 * 60}, ['/tv/1396/season/2/episode/5']))
 
-    def test_other_systems_start_nothing_and_keep_the_guess(self):
+    def test_a_phone_does_the_same(self):
         box, asked = self.lookup('posix', {'type': 'movie', 'tmdb': '603'}, {'runtime': 136})
-        self.assertEqual((box, asked), ({}, []))
+        self.assertEqual((box, asked), ({'seconds': 136 * 60}, ['/movie/603']))
 
     def test_an_odd_or_missing_length_is_ignored(self):
         for answer in ({}, {'runtime': 0}, {'runtime': 9000}, {'runtime': 'x'}, None):

@@ -5,9 +5,10 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import accounts
 import more_token
 import premiumize_account as pa
@@ -21,14 +22,14 @@ def states(**signed):
     out = []
     for s in accounts.SERVICES:
         on = bool(signed.get(s['key']))
-        out.append({'signed': on, 'text': '', 'button': '' if on else 'Sign In', 'action': ''})
+        out.append({'signed': on, 'text': '', 'button': '' if on else 'Sign in', 'action': ''})
     return out
 
 
 class Row(unittest.TestCase):
     def test_signed_out_it_says_sign_in_and_opens_the_key_sheet(self):
         st = accounts.status(SVC['premiumize'], True, lambda k: '', own=lambda k: False)
-        self.assertEqual((st['signed'], st['button'], st['text']), (False, 'Sign In', 'Not signed in'))
+        self.assertEqual((st['signed'], st['button'], st['text']), (False, 'Sign in', 'Not signed in'))
         self.assertIn('more_signin_page,premiumize', st['action'])
 
     def test_signed_in_it_shows_the_kept_line_and_opens_the_cloud_page(self):

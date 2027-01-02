@@ -10,17 +10,40 @@ NATIVE=('.so','.dll','.dylib','.exe','.pyd','.a','.framework')
 def digest(data):return hashlib.sha256(data).hexdigest()
 
 # Version 1.4 (Sir, 2026-12-27): the Windows package no longer brings Jacktook and its Radar, Magneto, or routing (only Jacktook and the already retired Embuary info use it).
-# The native pack also replaces Prism, POV and Otaku, including their context menus. Other add-ons and the phone's lock stay unchanged.
+# The native pack also replaces Prism, POV and Otaku, including their context menus. Version 1.5 (Sir, 2026-12-28): the phone app drops the same ones (phone_lock, drop_from_app).
 WINDOWS_DROPPED=('plugin.video.jacktook','script.jacktook.radar','script.module.magneto','script.module.routing','plugin.video.pov','plugin.video.otaku','plugin.video.prism','context.prism','context.otaku')
 
 def windows_lock(lock=None):
  """The reviewed lock without what Windows no longer brings."""
  lock=dict(lock or json.loads(LOCK.read_text()))
  lock['packages']=[p for p in lock['packages'] if p['id'] not in WINDOWS_DROPPED]
- lock['roots']=[r for r in lock['roots'] if r not in WINDOWS_DROPPED]
+ lock['roots']=[r for r in lock.get('roots',[]) if r not in WINDOWS_DROPPED]
  lock['provider_packages']=[]   # no Prism scraper payload without its retired add-on
  lock['license_texts']=[x for x in lock.get('license_texts',[]) if 'Jacktook' not in x['purpose']]
  return lock
+
+# The phone app leaves out what Windows leaves out, and the two Embuary helpers Windows 1.4 stopped bringing.
+# The first skin goes with them: it needs the two helpers, the app has not used it since its own skin, and Windows never brought it.
+PHONE_DROPPED=WINDOWS_DROPPED+('script.embuary.helper','script.embuary.info','skin.arctic.zephyr.mod')
+
+def phone_lock(lock=None):
+ return windows_lock(lock)
+
+def drop_from_app(addonroot,system=None):
+ """Delete the dropped add-ons the foundation app itself carries, and their lines in the system manifest. Refuses when an add-on that stays needs one.
+ Returns the removed ids."""
+ addonroot=Path(addonroot)
+ removed=sorted(n for n in PHONE_DROPPED if (addonroot/n).is_dir())
+ for d in addonroot.iterdir():
+  if not d.is_dir() or d.name in PHONE_DROPPED or not (d/'addon.xml').is_file():continue
+  needed=[i.get('addon') for i in ET.parse(d/'addon.xml').getroot().findall('requires/import') if i.get('optional')!='true' and i.get('addon') in PHONE_DROPPED]
+  if needed:raise ValueError('%s needs a dropped add-on: %s'%(d.name,', '.join(needed)))
+ for name in removed:shutil.rmtree(addonroot/name)
+ if system:
+  tree=ET.parse(system);root=tree.getroot();gone=[a for a in root.findall('addon') if a.text in PHONE_DROPPED]
+  for a in gone:root.remove(a)
+  if gone:tree.write(system,encoding='utf-8',xml_declaration=True)
+ return removed
 
 # The Loop's repository only answers Kodi's own client (anything else gets a search-engine page). The owner approved fetching it as Kodi does (2026-11-15).
 KODI_CLIENT='Kodi/21.3 (Linux; Android 11) App_Bitness/64 Version/21.3'
@@ -28,12 +51,21 @@ KODI_ONLY=('https://loopaddon.uk/',)
 
 PRIVATE_RELEASE='https://github.com/onlykappa/kodi-reimagined-components/releases/download/provider-sources-1/'
 
+def pinned_names():
+ """The kept copies a build may take: every part the reviewed lock itself pins, by its name there, and nothing else. Only three names stood here before, so a part whose own
+ address failed stopped the build although its copy was there (24 parts come from mirrors.kodi.tv, which answered 429 to a build on 2026-12-29)."""
+ lock=json.loads(LOCK.read_text())
+ return {asset_name(spec) for part in ('packages','provider_packages','data_assets') for spec in lock.get(part,[])}
+
 def fetch(url):
  if url.startswith(PRIVATE_RELEASE):
-  name=url[len(PRIVATE_RELEASE):]
-  if name not in ('plugin.video.pov-6.11.03.zip','plugin.video.pov-6.12.14.zip','script.module.magneto-6.11.01.zip'):
-   raise ValueError('Unapproved private provider asset')
-  return subprocess.run(['gh','release','download','provider-sources-1','--repo','onlykappa/kodi-reimagined-components','--pattern',name,'--output','-'],check=True,stdout=subprocess.PIPE).stdout
+  name=urllib.parse.unquote(url[len(PRIVATE_RELEASE):])      # mirror_url() writes the + of "1.16.0+matrix.1" as %2B
+  if name not in pinned_names():raise ValueError('Unapproved private provider asset')
+  for attempt in range(4):   # the same four tries and waits as a public download: Android's pack stopped after 10 minutes on one short network dropout; the digest check still decides what is accepted
+   try:return subprocess.run(['gh','release','download','provider-sources-1','--repo','onlykappa/kodi-reimagined-components','--pattern',name,'--output','-'],check=True,stdout=subprocess.PIPE).stdout
+   except subprocess.CalledProcessError:   # gh itself missing (FileNotFoundError) is not caught: that fails at once
+    if attempt==3:raise
+    time.sleep(2*(attempt+1))
  agent=KODI_CLIENT if url.startswith(KODI_ONLY) else 'Kodi-iOS-provider-build'
  for attempt in range(4):   # a download can fail on a passing network or proxy error; the digest check still decides what is accepted
   try:
@@ -114,7 +146,8 @@ def validate_asset(data,spec):
  if not data.startswith(b'SQLite format 3\0'):raise ValueError('Provider mapping database header mismatch')
  with tempfile.TemporaryDirectory() as temp:
   path=Path(temp)/'mappings.db';path.write_bytes(data)
-  with sqlite3.connect('file:'+str(path)+'?mode=ro&immutable=1',uri=True) as database:
+  database=sqlite3.connect('file:'+str(path)+'?mode=ro&immutable=1',uri=True)
+  try:
    if database.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('Provider mapping database integrity failure')
    found={row[0] for row in database.execute("SELECT name FROM sqlite_master WHERE type='table'")}
    if found!=set(spec['tables']):raise ValueError('Unexpected provider mapping database tables')
@@ -122,6 +155,8 @@ def validate_asset(data,spec):
     if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',table):raise ValueError('Invalid provider mapping table')
     columns={row[1] for row in database.execute('PRAGMA table_info('+table+')')}
     if not set(required)<=columns:raise ValueError('Provider mapping database schema mismatch')
+  finally:
+   database.close()
 
 _IPA={}
 
@@ -192,10 +227,11 @@ def run(output,lock=None,get=fetch,preserved=None):
  (output/'source-lock.json').write_text(json.dumps(lock,sort_keys=True)+'\n')
  return {'packages':receipts,'native_code':False,'accounts_included':False}
 
-def install(inputs,addonroot,bootstrap,lock=None):
+def install(inputs,addonroot,bootstrap,lock=None,phone=False):
  """Install app add-ons, required writable copies, and the Prism scraper payload; report every source patch."""
  inputs=Path(inputs);addonroot=Path(addonroot);bootstrap=Path(bootstrap);lock=lock or json.loads(LOCK.read_text())
  if json.loads((inputs/'source-lock.json').read_text())!=lock:raise ValueError('Provider input lock differs from reviewed source lock')
+ if phone:lock=phone_lock(lock)      # the inputs are the full reviewed set; the app gets what it still carries
  receipt={'addons':[],'profile_copies':[],'reused':[],'patches':[],'excluded':[],'providers':[],'data_assets':[]}
  # Minimums apply to the dependency graph, rather than forcing an older module over the foundation's newer one.
  minimums={}

@@ -9,10 +9,11 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-sys.path[:0] = [str(ROOT / 'migration/windows/ui'), str(ROOT / 'migration/bundled-bootstrap'), str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(HERE)]
+sys.path[:0] = [str(ROOT / 'migration/windows/ui'), str(shared_files.BOOT), str(shared_files.LIB), str(HERE)]
 import p2p_ask  # noqa: E402
 import p2p_page  # noqa: E402
 import p2p_switch  # noqa: E402
@@ -65,7 +66,7 @@ class Setting(unittest.TestCase):
                 self.assertEqual(p2p_ask.holds(self.folder), held, (debrid, on, ask))
         with mock.patch.object(p2p_switch, 'windows', lambda: False):
             self.assertFalse(p2p_ask.holds(self.folder))
-        text = (ROOT / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'service.py').read_text(encoding='utf-8')
         self.assertLess(text.index('p2p_ask.holds()'), text.index('own_prefetch.prefetch(values'))
 
 
@@ -118,7 +119,7 @@ class Once(unittest.TestCase):
             self.assertFalse(p2p_ask.first(dict(EPISODE, episode='2'), home, lambda: 3066))
             p2p_ask.stopped({'end': False}, home, lambda: 3200)      # a Stop of the person's own, later
             self.assertNotIn(p2p_ask.YES, home.kept)
-        self.assertIn("__import__('p2p_ask').stopped(data)", (ROOT / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8'))
+        self.assertIn("__import__('p2p_ask').stopped(data)", (shared_files.BOOT / 'service.py').read_text(encoding='utf-8'))
 
 
 FOUND = {'state': vc.ON, 'home': '203.0.113.5', 'now': '198.51.100.7', 'vpn': True, 'checks': []}
@@ -332,6 +333,20 @@ class Drawn(unittest.TestCase):
                 else:
                     self.assertLessEqual(p2p_view._lines(said, size, room), lines, (lang, said))
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows only')
+    def test_a_heading_fits_beside_the_service_s_logo(self):
+        """Board windows-17: 60 wide, 20 between; the box has one or two lines for the heading (message_size)."""
+        import quality
+        room = quality.INNER - 56 - quality.LOGO - 20
+        for lang in ('en_gb', 'de_de', 'es_es', 'fr_fr', 'it_it', 'pt_pt'):
+            words = po(lang)
+            for text in ('%s is still fetching it', 'Sign in to %s again', '%s says no', 'Nothing found while %s is off'):
+                for service in ('Real-Debrid', 'Premiumize', 'AllDebrid', 'TorBox'):
+                    said = (words[text] or text) % service
+                    lines = 1 if stream_quality.message_size(said, '', True) == 's' else 2
+                    self.assertLessEqual(p2p_view._lines(said, 30, room), lines, (lang, said))
+        self.assertIn('msg.logo', quality.quality_xml())
+
     def test_the_window(self):
         import quality
         import xml.etree.ElementTree as ET
@@ -348,7 +363,7 @@ class Drawn(unittest.TestCase):
         sheet.cards = [dict(card, found=True, seeders='24 seeders', tone='mid') for card in sheet.cards]
         out = sheet.props()
         self.assertEqual({out['q.%d.%s' % (n, k)] for n in (1, 2, 3, 4) for k in ('seeders', 'tone')}, {''})
-        sheet.state['early'] = True
+        sheet.state['early'] = '1080p'
         sheet.window = types.SimpleNamespace(setProperty=lambda *a: None, setFocusId=lambda i: None)
         self.assertEqual(sheet.message('a', 'b', list('wxyz'), wait=lambda s: sheet.state.update(pressed=4) if s < 0.2 else None, size='p', ready='r'), 4)
         self.assertNotIn('early', sheet.state)

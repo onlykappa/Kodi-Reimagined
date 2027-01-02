@@ -11,10 +11,11 @@ import urllib.error
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.BOOT))
 import independent_sites as sites       # noqa: E402
 import providers_board as board         # noqa: E402
 import providers_page as page           # noqa: E402
@@ -112,7 +113,7 @@ class Words(unittest.TestCase):
         self.assertEqual(record['kind'], contract.REFUSED)
         props = page.stream_detail_properties(row(self.profile, 'torlock'), NOW, IDLE, 'torlock')
         self.assertEqual(props['what.title'], 'Refuses us')
-        self.assertIn('asked this PC to wait', props['what.text'])
+        self.assertIn('asked this PC to wait' if os.name == 'nt' else 'asked this phone to wait', props['what.text'])
         self.assertIn(page.clock_of(until), props['what.text'])
         self.assertEqual(sp.health_of(self.profile).state('torlock'), 'cooldown')      # searches wait as well
 
@@ -328,7 +329,7 @@ class Sections(unittest.TestCase):
         props = self.home()
         sports, debrid = len(self.extractors), len(self.data['debrid'])
         import backup_providers as bp
-        self.assertEqual(props['n.total'], str(len(sp.rows(self.profile)) + 4 + sports))      # one number
+        self.assertEqual(props['n.total'], str(len(sp.rows(self.profile)) + len(board.hp.KEYS) + sports))
         self.assertEqual(sum(int(props[k]) for k in ('n.working', 'n.attention', 'n.unchecked', 'n.off')), int(props['n.total']))
         self.assertEqual(debrid, len(sp.rows(self.profile)) + len(bp.KEYS))
         self.assertEqual(props['n.sources'], '0')                                                   # nothing found yet: the history is empty
@@ -359,9 +360,9 @@ class Sections(unittest.TestCase):
         board.hp.save(board.folder_of(self.profile), {k: {'at': int(NOW), 'state': 'vpn' if k == '111477' else 'blocked'} for k in board.hp.KEYS})
         self.data = board.gather(self.profile, self.extractors)
         props = self.home()
-        self.assertEqual(props['attn.lead'], '7 need a look first:')
-        self.assertEqual(props['attn.more'], 'and 3 more')
-        self.assertEqual(self.home('', 'off')['attn.lead'], '4 need a look first:')      # Debrid / P2P is not in use
+        self.assertEqual(props['attn.lead'], '%d need a look first:' % (len(board.hp.KEYS) + 3))
+        self.assertEqual(props['attn.more'], 'and %d more' % (len(board.hp.KEYS) + 3 - board.CHIPS))
+        self.assertEqual(self.home('', 'off')['attn.lead'], '%d need a look first:' % len(board.hp.KEYS))
         listed = board.section_properties('attention', self.data, {'service': 'AllDebrid', 'p2p': 'off'}, NOW, dict(IDLE))
         self.assertEqual(listed['prov.1.head'], 'TORRENT PROVIDERS \u00b7 3')
 

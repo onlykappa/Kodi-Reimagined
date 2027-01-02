@@ -1,12 +1,14 @@
 """Offline regression coverage for approved UIndex lists and catalog browsing."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os
 import sys
 import unittest
 import types
 from unittest import mock
 from pathlib import Path
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 from provider_candidate_uindex import UIndex, unique, Featured
 import independent_sites as sites
 import uindex_browse
@@ -19,6 +21,14 @@ def html(digest='1' * 40, seeders=5):
 
 
 class Lists(unittest.TestCase):
+    def test_configured_chrome_is_optional_for_normal_public_list_searches(self):
+        with mock.patch('browser_native_bridge.existing', return_value=object()):
+            urls = []
+            rows = UIndex().collect(lambda url: urls.append(url) or html(), {})
+        self.assertEqual(len(urls), 4)
+        self.assertFalse(any('search.php' in url for url in urls))
+        self.assertEqual(len(rows), 1)
+
     def test_enabled_once(self):
         self.assertEqual(sites.SITES.count('uindex'), 1)
 
@@ -131,7 +141,7 @@ class CheckTriesAFilm(unittest.TestCase):
 
 class SecondPress(unittest.TestCase):
     def test_a_press_right_after_the_start_is_not_a_stop(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.BOOT))
         import providers_board
         self.assertEqual([providers_board.pressed_twice({'began': 100.0}, clock=lambda: at) for at in (101.5, 102.5)], [True, False])
         self.assertFalse(providers_board.pressed_twice({}, clock=lambda: 0.1))

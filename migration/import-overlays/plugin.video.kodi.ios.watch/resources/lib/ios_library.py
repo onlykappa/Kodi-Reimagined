@@ -142,10 +142,12 @@ def movie_warm_target(rows):
  return ''
 
 def let_go(xbmc):
- """Before Kodi is given another video: a P2P film still on lets its waiting reads go, or the switch hangs (p2p_leave)."""
+ """Before Kodi is given another video: a P2P film still on lets its waiting reads go, or the switch hangs (p2p_leave). Windows: a film still on is closed first, as own_play does.
+ Kodi waited 14 s for a silent host, and the end of that film took the new one with it: Home (laptop, 2026-12-31)."""
  try:
   import xbmcvfs
-  boot_path(xbmcvfs);__import__('p2p_leave').leaving(xbmc)
+  boot_path(xbmcvfs);leave=__import__('p2p_leave')
+  if not (os.name=='nt' and leave.first(xbmc,own=True)):leave.leaving(xbmc)
  except Exception:pass
 
 
@@ -589,6 +591,15 @@ def pm_browse(handle,folder_id=''):
   xbmcplugin.addDirectoryItem(handle,route,li,isFolder=False)
  xbmcplugin.setContent(handle,'files');xbmcplugin.endOfDirectory(handle,cacheToDisc=False)
 
+def refused_download(xbmc,xbmcgui):
+ """Continue Watching still lists a download whose file is gone (deleted in the Files app): it says so, and the loading circle ends at once. It used to turn for a minute and say
+ nothing (desktop rig, 2026-12-28)."""
+ try:
+  xbmcgui.Window(10000).clearProperty('KodiIOS.ContinueOpening')      # continue_guard.OPENING: the service keeps the circle up while it is set
+  for name in ('busydialognocancel','busydialog'):xbmc.executebuiltin('Dialog.Close(%s,true)'%name)
+  xbmcgui.Dialog().notification(_w('Library'),_w('Could not open this file. Try again.'),xbmcgui.NOTIFICATION_WARNING,4000)
+ except Exception:pass
+
 def play_downloaded(handle,params):
  """Resolve a completed copy directly and retain progress in the same history used by Continue Watching."""
  import xbmc,xbmcgui,xbmcplugin,xbmcvfs
@@ -601,7 +612,7 @@ def play_downloaded(handle,params):
   from ios_downloaded import completed_files
   local=os.path.realpath(path) in {os.path.realpath(copy) for copy in completed_files('movie' if params.get('kind')=='movie' else 'tv')}
  if not (local or drive or cloud):
-  xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
+  refused_download(xbmc,xbmcgui);xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
  position=seconds(params.get('resume'));total=seconds(params.get('total'))
  if total and position>=0.92*total:position=0
  if drive and os.name=='nt':   # PC 2026-12-15: the proxy reads the file's start and end, and the fragment the video starts at, now, while the rest of this resolves and Kodi opens it (threaded, never waited for)
@@ -669,14 +680,7 @@ def play_downloaded(handle,params):
    'path':params.get('path',''),'file':li.getPath(),'downloaded':True}))
  except Exception:pass
  import ios_continue
- def read(location):
-  source=xbmcvfs.File(location)
-  try:return source.read()
-  finally:source.close()
- def write(location,text):
-  target=xbmcvfs.File(location,'w')
-  try:target.write(text)
-  finally:target.close()
+ read,write=ios_continue.files(xbmcvfs)
  try:
   # Owner (build 252 screenshot): Continue Watching showed "the maze runner" and "phony" with no picture: the
   # record kept the file's name and no art. It takes the Library's saved TMDb name, id and art now.
@@ -689,47 +693,55 @@ def play_downloaded(handle,params):
    player=SimpleNamespace(tmdb_type='tv',tmdb_id=params.get('tmdb_id') or rec_info.get('tmdb_id'),season=params.get('season','0'),episode=params.get('episode','0'),
                           details=SimpleNamespace(infolabels={'title':rec_info.get('title') or params.get('title',''),
                                                               'tvshowtitle':rec_info.get('tvshowtitle') or params.get('show','')},art=rec_art))
-   ios_continue.record(player,read,write,choice='local',preserve_player=True)
+   ios_continue.record(player,read,write,choice='local',preserve_player=True,where=path)
   else:
-   data=ios_continue.load(read);data.pop('current',None);ios_continue.save(data,write)
+   ios_continue.follow(read,write,None)
  except (OSError,ValueError,RuntimeError):xbmc.log('Kodi iOS Library: playback history could not be updated',xbmc.LOGWARNING)
  let_go(xbmc)
  mark_resolved()
  xbmcplugin.setResolvedUrl(handle,True,li)
 
+def parts(steps,started):
+ """' (start 0.4, files 0.2)': the parts of a page, [(name, when it was done)], that took a tenth of a second or more."""
+ out=[]
+ for name,at in steps:
+  if at-started>=.1:out.append('%s %.1f'%(name,at-started))
+  started=at
+ return ' (%s)'%', '.join(out) if out else ''
+
 def directory(handle,params):
  # Build 192 (owner: "pressing movies under library takes a few seconds"): how long a Library page took, in kodi.log.
  import time as _time
- started=_time.monotonic()
+ started=_time.monotonic();steps=[]
  import threading
  listing=LISTING[0]=threading.Event()
- try:return _directory(handle,params)
+ try:return _directory(handle,params,lambda name:steps.append((name,_time.monotonic())))
  finally:
   listing.set();LISTING[0]=None    # the PC's prefetches asked during the listing (prefetch_copy) start now
   try:
    import xbmc
-   xbmc.log('Kodi iOS Library: %s page in %.2f s'%(params.get('type','?'),_time.monotonic()-started),xbmc.LOGINFO)
+   xbmc.log('Kodi iOS Library: %s page in %.2f s'%(params.get('type','?'),_time.monotonic()-started)+parts(steps,started),xbmc.LOGINFO)
   except Exception:pass
 
-def _directory(handle,params):
+def _directory(handle,params,step=lambda name:None):
  import xbmc,xbmcaddon,xbmcgui,xbmcplugin,xbmcvfs
  kind='tv' if params.get('type')=='tv' else 'movie';folder=params.get('folder');show=params.get('show','')
  local=params.get('local')=='1';merge=params.get('merge')=='1';episodes=bool(folder or local or merge);year=params.get('year','')
  show_page=kind=='tv' and episodes and bool(show)
  boot_path(xbmcvfs)
  import drivelibrary as lib
- state_dir=xbmcvfs.translatePath(STATE)
+ state_dir=xbmcvfs.translatePath(STATE);step('start')
  def rpc(method,args):
   try:return json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':args}))).get('result',{})
   except ValueError:return {}
- rows=[] if episodes else library_rows(kind,rpc)
+ rows=[] if episodes else library_rows(kind,rpc);step("Kodi's library")
  try:
   helper=xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.themoviedb.helper').getAddonInfo('path'))
   key=lib.tmdb_key(helper)
  except Exception:key=''
  art_path=os.path.join(state_dir,'drive-library-art.json');art_cache=lib.load_json(art_path,{})
  # Posters must never hold up a directory: the visible-page worker fills missing art later.
- get=None
+ get=None;step('helper')
  if show_page:
   phone=[];cloud=[]
   try:phone=local_entries('tv',lib)
@@ -778,12 +790,14 @@ def _directory(handle,params):
   except OSError as error:
    xbmc.log('Kodi iOS Library: phone download listing failed: '+type(error).__name__,xbmc.LOGWARNING)
    xbmcgui.Dialog().notification(_w('Library'),_w('Phone downloads could not be checked'),xbmcgui.NOTIFICATION_WARNING,4000)
+ step('downloads')
  try:
   if not show_page and not local and (folder or not merge) and xbmc.getCondVisibility('System.AddonIsEnabled(plugin.googledrive)'):
    rows+=drive_rows(kind,folder,show,lib,state_dir,art_cache,key,get,params.get('fresh')=='1',params.get('loose')=='1',year,cached_only=True)
  except Exception as error:
   xbmc.log('Kodi iOS Library: Google Drive listing failed: '+type(error).__name__,xbmc.LOGWARNING)
   xbmcgui.Dialog().notification(_w('Library'),_w('Google Drive could not be listed'),xbmcgui.NOTIFICATION_WARNING,4000)
+ step('Drive')
  try:   # Premiumize cloud: signed in, its videos are in the Library by themselves (a person with Drive and Premiumize has both)
   if not show_page and not local and not folder and not merge:
    import premiumize_library as _pml
@@ -791,6 +805,7 @@ def _directory(handle,params):
  except Exception as error:
   xbmc.log('Kodi iOS Library: Premiumize cloud listing failed: '+type(error).__name__,xbmc.LOGWARNING)
   xbmcgui.Dialog().notification(_w('Library'),_w('Premiumize cloud could not be listed'),xbmcgui.NOTIFICATION_WARNING,4000)
+ step('Premiumize')
  if kind=='tv' and episodes and not show_page:rows=episode_rows(rows,show,lib,art_cache,key,get)
  elif kind=='tv':rows=merge_shows(rows)
  else:
@@ -804,7 +819,7 @@ def _directory(handle,params):
   rows=movie_resume_rows(rows,rpc,history)
   warm_copy(movie_warm_target(rows),xbmcvfs)   # roadmap 1A.4: the movie most likely to be resumed
   prefetch_copy(movie_warm_target(rows),xbmcvfs)
- seen=set()
+ step('places');seen=set()
  seasons={str(row[3].get('season')) for row in rows if row[3].get('mediatype')=='season'}
  if seasons:props['KodiIOS.ShowSeasons']='%d Season%s'%(len(seasons),'' if len(seasons)==1 else 's')
  plots=[plot_lines(row[3].get('plot','')) for row in rows if row[3].get('mediatype')=='episode']
@@ -841,5 +856,5 @@ def _directory(handle,params):
  # button and the long-press menu keeps Refresh Library.
  content='seasons' if show_page and params.get('season') is None else ('episodes' if episodes else ('movies' if kind=='movie' else 'tvshows'))
  xbmcplugin.setContent(handle,content)
- xbmcplugin.setPluginCategory(handle,show or (_w('Downloaded Movies') if kind=='movie' else _w('Downloaded TV Shows')))
+ xbmcplugin.setPluginCategory(handle,show or (_w('Downloaded Movies') if kind=='movie' else _w('Downloaded TV Shows')));step('list')
  xbmcplugin.endOfDirectory(handle,cacheToDisc=False)

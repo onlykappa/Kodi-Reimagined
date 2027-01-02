@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('portrait',ROOT/'migration/bundled-bootstrap/resources/lib/portrait.py');p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+spec=importlib.util.spec_from_file_location('portrait',shared_files.LIB/'portrait.py');p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 
 class GenrePhotos(unittest.TestCase):
  def run_once(self,cache='',now=1000.0,art=None):

@@ -8,9 +8,10 @@ import argparse
 import json
 import sys
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import provider_starter as starter  # noqa: E402
 
 OUT = ROOT / 'migration/bundled-bootstrap' / starter.FILE

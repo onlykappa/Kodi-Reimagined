@@ -1,14 +1,16 @@
-"""The join of main into 1.3: the phone's rows under a title are off until switched on; on Windows they stay on until switched off (Settings > Customisation)."""
+"""The join of main into 1.3: on Windows the rows under a title are on until switched off (Settings > Customisation). The phone has its own switches: Starring, Crew and
+Videos & Trailers are on until switched off, More Like This is off until switched on (owner, 2026-12-28)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 for folder in ('migration/bundled-bootstrap/resources/lib', 'migration/windows/ui', 'migration/windows/service.kodi.windows.bootstrap'):
-    sys.path.insert(0, str(ROOT / folder))
+    sys.path.insert(0, str(shared_files.path(folder)))
 import portrait as p
 import title
 
@@ -31,10 +33,12 @@ class Rows(unittest.TestCase):
         self.assertEqual(pc, {row[3] for row in p.INFO_ROWS})
         self.assertEqual({row['setting'] for row in switch_pages.flat('info')}, {row['setting'] for _, rows, _ in settings_page.INFO_PC for row in rows})
 
-    def test_the_phone_keeps_them_off_until_switched_on(self):
+    def test_the_phone_follows_its_own_switches(self):
         found = conditions(p.info_variables())
         for key, setting in p.INFO_OPT_IN.items():
-            self.assertIn('Skin.HasSetting(%s)' % setting, found[key], key)
+            self.assertTrue(found[key].startswith('Skin.HasSetting(%s)' % setting), key)
+        for key, setting in p.INFO_OPT_OUT.items():
+            self.assertTrue(found[key].startswith('!Skin.HasSetting(%s)' % setting), key)
 
     def test_the_quality_tags_start_at_the_page_margin(self):
         import xml.etree.ElementTree as ET

@@ -5,10 +5,11 @@ import sys
 import unittest
 import urllib.request
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import drive_stream as ds  # noqa: E402
 
 
@@ -51,7 +52,7 @@ class Revive(unittest.TestCase):
         self.assertFalse(stream.ensure())
 
     def test_the_prepare_job_calls_it_before_asking_for_the_link_and_tolerates_a_double_without_it(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/prepare_cloud.py').read_text()
+        text = (shared_files.LIB / 'prepare_cloud.py').read_text()
         self.assertLess(text.index('_revive(q)'), text.index("source = q.stream.url(item['id'])"))
         import prepare_cloud as pc
         class Double: pass

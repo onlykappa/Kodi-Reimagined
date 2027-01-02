@@ -6,9 +6,10 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/windows/ui'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(ROOT / 'migration/windows/ui'), str(shared_files.LIB)]
 import title
 
 
@@ -45,6 +46,11 @@ class Outside(unittest.TestCase):
             self.assertTrue(text(ident).endswith(title.CLOSE_PAGE))
             for ours in ('kodi.ios.watch', 'elementum', 'themoviedb'):
                 self.assertNotIn(ours, text(ident).lower())
+
+    def test_our_play_button_starts_the_film_once(self):
+        """Kodi 21.3 (CGUIDialogVideoInfo::OnMessage, CONTROL_BTN_PLAY): a press on control 8 closes this page and plays. An order of ours as well started a kept link twice (laptop, 2026-12-31)."""
+        self.assertEqual([c.text for c in self.control(8).findall('onclick')], ['noop'])
+        self.assertNotIn(title.PLAY_OUT, range(5, 16))      # the numbers Kodi has a use for: this one gives its order itself
 
     def test_one_main_button_for_each_kind(self):
         self.assertEqual(title.SHOWN[title.PLAY_OUT], '!ListItem.IsFolder')

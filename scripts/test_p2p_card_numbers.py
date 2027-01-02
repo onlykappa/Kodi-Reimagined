@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'scripts')]
+sys.path[:0] = [str(shared_files.LIB), str(ROOT / 'scripts')]
 import p2p_direct                         # noqa: E402
 import p2p_race                           # noqa: E402
 import peer_card as pc                    # noqa: E402

@@ -10,10 +10,9 @@ import random
 import traceback
 from urllib.parse import urlparse, urljoin, unquote, quote
 from bs4 import BeautifulSoup
-import urllib3
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from ..tools import debug_log
 from ..util import backdoor2_store
+from ..util.cert_check import CheckedSession, strict
 from ..util.stream_proxy import build_proxy_url, get_stream_proxy
 from .._core import get_session
 
@@ -21,15 +20,13 @@ _tls_session = None
 try:
     import ssl
     from requests.adapters import HTTPAdapter
-    _ctx = ssl.create_default_context()
-    _ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
-    _ctx.check_hostname = False
-    _ctx.verify_mode = ssl.CERT_NONE
     class _LowSecAdapter(HTTPAdapter):
         def init_poolmanager(self, *a, **kw):
-            kw['ssl_context'] = _ctx
+            ctx = ssl.create_default_context()
+            ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+            kw['ssl_context'] = strict(ctx)
             super().init_poolmanager(*a, **kw)
-    _tls_session = requests.Session()
+    _tls_session = CheckedSession("BckDr2")
     _tls_session.mount("https://", _LowSecAdapter())
     _tls_session.mount("http://", _LowSecAdapter())
 except Exception:
@@ -384,14 +381,14 @@ class BckDr2(JetExtractor):
             try:
                 resp = _tls_session.request(
                     method, url, headers=headers, timeout=timeout,
-                    verify=False, **kwargs,
+                    **kwargs,
                 )
             except Exception:
                 resp = None
         if resp is None:
             resp = get_session().request(
                 method, url, headers=headers, timeout=timeout,
-                verify=False, **kwargs,
+                **kwargs,
             )
         # Every dembed/player page fetch funnels through here — remember the
         # page-minted TICKET the edge token API now requires as &tk=.

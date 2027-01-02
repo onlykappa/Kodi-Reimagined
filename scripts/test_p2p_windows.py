@@ -6,9 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.BOOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/windows/ui'))
 import p2p_cards  # noqa: E402
 import p2p_page  # noqa: E402
@@ -48,12 +49,12 @@ class Switch(unittest.TestCase):
             self.assertTrue(p2p_switch.with_debrid(self.profile))
         self.assertFalse(p2p_switch.on(self.profile))      # signing out again does not bring it back
 
-    def test_a_damaged_file_is_off_and_the_phone_is_unchanged(self):
+    def test_a_damaged_file_is_off_and_the_phone_has_no_p2p(self):
         with open(os.path.join(self.profile, p2p_switch.NAME), 'w') as handle:
             handle.write('{')
         self.assertFalse(p2p_switch.on(self.profile))
         with patch.object(p2p_switch, 'windows', lambda: False):
-            self.assertTrue(p2p_switch.allowed(self.profile))
+            self.assertFalse(p2p_switch.allowed(self.profile))
 
 
 class Page(unittest.TestCase):
@@ -364,6 +365,15 @@ class LastResort(unittest.TestCase):
         self.assertEqual(card.said[0][1:], ('Nothing was found with Real-Debrid or as a hosted file. P2P is the last way.', ['Switch off debrid and use P2P', 'Not now']))
         self.assertEqual((ops.ran, ops.used), ([p2p_cards.SWITCH_OFF_PAGE], []))
 
+    def test_a_search_without_one_torrent_offers_no_p2p(self):
+        """P2P plays the same torrents: with none found it is no way at all (tester, 2026-12-30). Season packs that were left out do not count as none."""
+        for signed, body, buttons in ((['realdebrid'], 'Nothing was found with Real-Debrid or as a hosted file.', ['Not now']),
+                                      (['realdebrid', 'premiumize'], 'Nothing was found with Real-Debrid or as a hosted file. You can try Premiumize.', ['Try Premiumize', 'Not now'])):
+            card, result = Card(0), Result('none', 'no_sources')
+            result.empty = True
+            self.assertTrue(p2p_cards.last_resort(self.VALUES, result, sheet=card, ops=Ops(signed, 'realdebrid')))
+            self.assertEqual(card.said[0][1:], (body, buttons))
+
     def test_one_other_service_is_named_and_tried_without_a_second_hosted_search(self):
         import urllib.parse
         ops = Ops(['debrid', 'premiumize'], 'debrid')
@@ -506,7 +516,8 @@ class OnTheCard(unittest.TestCase):
 
 
 class NoDownloadWithoutDebridOrP2P(unittest.TestCase):
-    """Sir, 2026-12-24: the Download button shows with a debrid service in use or P2P on."""
+    """Sir, 2026-12-24: the Download button shows with a debrid service in use or P2P on. Since hosted downloads (Version 1.5) one film or episode also shows it when only free hosted
+    files can carry it: nobody without debrid and P2P could reach them (Home PC, 2026-12-30). A season or show needs debrid or P2P as before."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -532,7 +543,51 @@ class NoDownloadWithoutDebridOrP2P(unittest.TestCase):
         self.assertTrue(self.hidden('', False))                       # off again: hidden again
         self.assertFalse(self.hidden('Real-Debrid', False))
         self.assertFalse(self.hidden('Real-Debrid', True))
-        self.assertFalse(self.hidden('', False, windows=False))       # the phone keeps its own
+        self.assertTrue(self.hidden('', False, windows=False))        # a phone has no P2P: only a debrid service shows them
+        self.assertTrue(self.hidden('', True, windows=False))
+        self.assertFalse(self.hidden('Real-Debrid', False, windows=False))
+
+    def one_hidden(self, debrid='', switch=False, off=(), windows=True, state=None):
+        import free_http
+        import hosted_providers
+        for key in hosted_providers.KEYS:
+            hosted_providers.set_off(self.profile, key, key in off)
+        with patch.object(free_http, 'p2p_state', state or free_http.p2p_state):
+            self.hidden(debrid, switch, windows)
+        return self.props.get(p2p_switch.PROPERTY_ONE) == '1'
+
+    def test_one_film_or_episode_shows_it_when_hosted_files_can_carry_it(self):
+        import hosted_providers
+        for windows in (True, False):
+            self.assertFalse(self.one_hidden(windows=windows))
+            self.assertEqual(self.props.get(p2p_switch.PROPERTY), '1')      # the season and the show stay without
+            self.assertTrue(self.one_hidden(off=hosted_providers.KEYS, windows=windows))
+            self.assertFalse(self.one_hidden(off=[k for k in hosted_providers.KEYS if k != 'archive'], windows=windows))
+            self.assertFalse(self.one_hidden(debrid='Real-Debrid', off=hosted_providers.KEYS, windows=windows))
+        self.assertFalse(self.one_hidden(switch=True, off=hosted_providers.KEYS))
+        self.assertFalse(self.one_hidden(state=lambda profile=None: 'unknown'))      # a check that fails shows it
+
+    def test_switching_a_hosted_source_tells_the_buttons_at_once(self):
+        import hosted_providers
+        window = self.window
+        gui = type(sys)('xbmcgui')
+        gui.Window = lambda ident: window
+        with patch.dict(sys.modules, {'xbmcgui': gui}), patch.object(p2p_switch, 'debrid_name', lambda profile=None: ''):
+            for key in hosted_providers.KEYS:
+                hosted_providers.set_off(self.profile, key, True)
+            self.assertEqual(self.props.get(p2p_switch.PROPERTY_ONE), '1')
+            hosted_providers.set_off(self.profile, 'archive', False)
+            self.assertNotIn(p2p_switch.PROPERTY_ONE, self.props)
+
+    def test_pressing_it_asks_hosted_files_first_never_p2p(self):
+        import free_http
+        import own_download
+        import peer_download
+        asked = []
+        with patch.object(free_http, 'route', lambda profile=None, has_debrid=None: 'free'), patch.object(own_download, 'start_one', lambda values, deps=None: asked.append('hosted') or True), \
+                patch.object(own_download, '_chooser', lambda *a, **k: asked.append('p2p')):
+            self.assertTrue(peer_download.start_one({'type': 'movie', 'tmdb': '1', 'title': 'A'}))
+        self.assertEqual(asked, ['hosted'])
 
     def test_a_check_that_fails_leaves_the_buttons(self):
         def broken(profile=None):
@@ -576,10 +631,13 @@ class NoDownloadWithoutDebridOrP2P(unittest.TestCase):
     def test_the_favourites_hold_menu_drops_its_download_row(self):
         import favourites_page
         entry = {'kind': 'movie', 'tmdb': '27205', 'title': 'A film', 'removable': True}
-        with patch.object(p2p_switch, 'no_download', lambda profile=None: True):
+        first = lambda kind: favourites_page.menu_options(dict(entry, kind=kind))[0][0]['label']
+        with patch.object(p2p_switch, 'no_download', lambda profile=None: True), patch.object(p2p_switch, 'no_download_one', lambda profile=None: True):
             self.assertEqual([o[0]['label'] for o in favourites_page.menu_options(entry)], ['View Details', 'Remove from Favourites'])
-        with patch.object(p2p_switch, 'no_download', lambda profile=None: False):
-            self.assertEqual(favourites_page.menu_options(entry)[0][0]['label'], 'Download')
+        with patch.object(p2p_switch, 'no_download', lambda profile=None: True), patch.object(p2p_switch, 'no_download_one', lambda profile=None: False):
+            self.assertEqual((first('movie'), first('tv')), ('Download', 'View Details'))      # hosted files: a film, not a whole show
+        with patch.object(p2p_switch, 'no_download', lambda profile=None: False), patch.object(p2p_switch, 'no_download_one', lambda profile=None: False):
+            self.assertEqual((first('movie'), first('tv')), ('Download', 'Download'))
 
 
 class CardHandOver(unittest.TestCase):

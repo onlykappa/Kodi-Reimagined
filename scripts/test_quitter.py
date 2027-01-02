@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
 sys.path.insert(0, str(BOOT))
 import quitter
+import shared_files
 
 
 class Home(dict):
@@ -59,7 +60,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(asked, ['torrents/pause', 'shutdown'])
 
     def test_from_the_quit_on_the_engine_is_off_and_not_wanted(self):
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import engine_want
         self.assertEqual(quitter.QUITTING, engine_want.QUITTING)
         home = Home({engine_want.STATE: engine_want.UP, engine_want.ASKED: '99999999999'})
@@ -150,12 +151,21 @@ class Finish(unittest.TestCase):
 @unittest.skipUnless(os.name == 'nt', 'Windows only')
 class Real(unittest.TestCase):
     def test_a_stand_in_kodi_and_its_program_are_gone_within_two_seconds_but_a_strangers_program_stays(self):
+        self.quit(True, 1.7)
+
+    def test_a_slow_quit_spares_the_same_programs(self):
+        """The settings are never seen saved: the second process (taskkill) and this one end Kodi at the limit."""
+        self.quit(False, quitter.LIMIT + 2.5)
+
+    def quit(self, saved, most):
+        """Beside the engine and a stranger: an update's Setup (in the profile) and Try again (in the program's folder), both started by Kodi, both needed after it."""
         import shutil
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder, 'My Kodi')
             root.mkdir()
             ping = Path(os.environ['SystemRoot'], 'System32', 'PING.EXE')
-            shutil.copy(ping, root / 'engine.exe')
+            for name in ('engine.exe', 'Kodi-Reimagined-Setup-x64.exe', 'again.exe'):
+                shutil.copy(ping, root / name)
             code = textwrap.dedent('''
                 import os, subprocess, sys, time
                 sys.path.insert(0, %r)
@@ -165,24 +175,28 @@ class Real(unittest.TestCase):
                     setProperty = dict.__setitem__
                 own = subprocess.Popen([r'%s', '-n', '60', '127.0.0.1'], stdout=subprocess.DEVNULL)
                 other = subprocess.Popen([r'%s', '-n', '20', '127.0.0.1'], stdout=subprocess.DEVNULL)
+                setup, again = [subprocess.Popen([os.path.join(r'%s', name), '-n', '20', '127.0.0.1'], stdout=subprocess.DEVNULL) for name in ('Kodi-Reimagined-Setup-x64.exe', 'again.exe')]
                 time.sleep(0.3)
-                print(own.pid, other.pid, flush=True)
-                open(r'%s', 'w').write('x')
-                quitter.finish(Home(), r'%s', r'%s', False, False, lambda text: print(text, flush=True))
+                print(own.pid, other.pid, setup.pid, again.pid, flush=True)
+                if %r: open(r'%s', 'w').write('x')
+                quitter.finish(Home({quitter.KEEP: str(again.pid)}), r'%s', r'%s', False, False, lambda text: print(text, flush=True))
                 time.sleep(30)
-            ''') % (str(BOOT), root / 'engine.exe', ping, root / 'guisettings.xml', root, root)
+            ''') % (str(BOOT), root / 'engine.exe', ping, root, saved, root / 'guisettings.xml', root, root)
             kodi = subprocess.Popen([sys.executable, '-B', '-c', code], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            own, other = [int(x) for x in kodi.stdout.readline().split()]
+            own, *others = [int(x) for x in kodi.stdout.readline().split()]
             began = time.monotonic()
             kodi.wait(10)
             took, said = time.monotonic() - began, kodi.stdout.readline()
+            if not saved:
+                time.sleep(1.5)      # the second process has had its turn too
             system = quitter.Windows()
             try:
-                self.assertLess(took, 1.7, said)
+                self.assertLess(took, most, said)
                 self.assertFalse(self.alive(own))
-                self.assertTrue(self.alive(other))
+                self.assertEqual([self.alive(x) for x in others], [True] * 3)
             finally:
-                subprocess.run(['taskkill', '/F', '/PID', str(other)], capture_output=True)
+                for other in others:
+                    subprocess.run(['taskkill', '/F', '/PID', str(other)], capture_output=True)
                 kodi.stdout.close()
 
     @staticmethod

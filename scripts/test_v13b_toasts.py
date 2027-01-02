@@ -8,9 +8,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
 sys.path[:0] = [str(LIB), str(ROOT / 'migration/windows/ui'), str(BOOT)]
 

@@ -5,15 +5,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
 from urllib.parse import parse_qs,urlsplit
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
 WATCH=ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch'
 sys.path.insert(0,str(WATCH/'resources/lib'))
-sys.path.append(str(ROOT/'migration/bundled-bootstrap/resources/lib'))   # device_words: the page's boot_path() is fake here
+sys.path.append(str(shared_files.LIB))   # device_words: the page's boot_path() is fake here
 import ios_library as page,ios_continue as history,ios_downloaded
-spec=importlib.util.spec_from_file_location('download_show_drive',ROOT/'migration/bundled-bootstrap/resources/lib/drivelibrary.py')
+spec=importlib.util.spec_from_file_location('download_show_drive',shared_files.LIB/'drivelibrary.py')
 drive=importlib.util.module_from_spec(spec);spec.loader.exec_module(drive)
-spec=importlib.util.spec_from_file_location('download_show_worker',ROOT/'migration/bundled-bootstrap/resources/lib/library_watch.py')
+spec=importlib.util.spec_from_file_location('download_show_worker',shared_files.LIB/'library_watch.py')
 worker=importlib.util.module_from_spec(spec);spec.loader.exec_module(worker)
 
 def episode(path,season=1,number=1,**extra):
@@ -162,11 +163,16 @@ class Playback(unittest.TestCase):
    def close(inner):pass
   modules={'xbmc':SimpleNamespace(log=Mock(),LOGWARNING=2),'xbmcgui':SimpleNamespace(ListItem=Item),'xbmcplugin':plugin,
            'xbmcvfs':SimpleNamespace(File=MemoryFile)}
-  with patch.dict(sys.modules,modules):page.play_downloaded(7,values)
+  with patch.dict(sys.modules,modules),patch.object(history,'files',lambda vfs:(lambda path:files.get(path,''),files.__setitem__)):page.play_downloaded(7,values)
   return plugin,json.loads(files[history.STORE])
  def test_provider_or_external_url_cannot_be_resolved_as_a_download(self):
   for path in ('https://example.invalid/movie.mkv','plugin://plugin.video.elementum/movie/99/play','plugin://plugin.googledrive/?action=browse&item_id=x'):
    plugin,data=self.run_play({'path':path});self.assertFalse(plugin.setResolvedUrl.call_args.args[1])
+ def test_a_download_that_is_gone_says_so_and_ends_the_circle(self):
+  xbmc,gui=Mock(),Mock();page.refused_download(xbmc,gui)
+  gui.Window.return_value.clearProperty.assert_called_once_with('KodiIOS.ContinueOpening')
+  self.assertEqual([c.args[0] for c in xbmc.executebuiltin.call_args_list],['Dialog.Close(busydialognocancel,true)','Dialog.Close(busydialog,true)'])
+  self.assertIn('Could not open this file',gui.Dialog.return_value.notification.call_args.args[1])
  def test_drive_copy_resumes_and_preserves_existing_umbrella_choice(self):
   old={'items':{'episode:99:1:2':dict(kind='episode',tmdb_id='99',tvshowtitle='Lanterns',season='1',episode='2',player='umbrella',version={'name':'remembered'},position=50,total=600)},'current':'unrelated'}
   path=drive.play_url('D','e2');plugin,data=self.run_play(dict(path=path,resume='120',total='600',tmdb_id='99',season='1',episode='2',show='Lanterns',title='Trust Fall'),old)

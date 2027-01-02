@@ -5,9 +5,10 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 sys.path.insert(0, str(BOOT))
@@ -56,6 +57,16 @@ class Taps(unittest.TestCase):
                 self.assertFalse(a & b)
         others = {int(c.get('id')) for c in tree().iter('control') if c.get('id') and c.get('type') == 'button'} - set().union(*ranges)
         self.assertFalse(others & set().union(*ranges))
+
+class WayToTryAgain(unittest.TestCase):
+    def test_a_failure_from_before_notices_had_a_way_finds_its_download(self):
+        jobs = [{'id': 'a', 'status': 'failed', 'title': 'Example: Part Two', 'ended': 1000.0}, {'id': 'b', 'status': 'failed', 'title': 'Example: Part Two', 'ended': 5000.0},
+                {'id': 'c', 'status': 'done', 'title': 'Other', 'ended': 5000.0}]
+        way = lambda **more: notice_help.download_action(dict({'title': "Couldn't download this", 'text': 'Example: Part Two: Choose another source.', 'time': 5000.4, 'action': ''}, **more), jobs)
+        self.assertEqual(way(), 'RunScript(service.kodi.ios.bootstrap,transfers,history,b)')
+        self.assertEqual(way(time=1000.2), 'RunScript(service.kodi.ios.bootstrap,transfers,history,a)')
+        self.assertEqual([way(time=3000), way(text='Other: made-up'), way(title='Saved to this PC'), way(action='RunScript(x)')], ['', '', '', ''])
+
 
 class Titles(unittest.TestCase):
     def test_colour_tags_and_capitals_are_cleaned(self):

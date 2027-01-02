@@ -5,10 +5,12 @@ resources/lib/p2p_view.py. The Port box above the switch is board settings-20 (i
 from pathlib import Path
 import math
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import p2p_view
@@ -118,7 +120,7 @@ PICTURES.update({
     'p2p_list1.png': _round(1048, 90, 32), 'p2p_list2.png': _round(1048, 180, 32), 'p2p_list3.png': _round(1048, 270, 32), 'p2p_list4.png': _round(1048, 360, 32),
     'p2p_port2.png': _round(632, 190, 32), 'p2p_port3.png': _round(632, 222, 32), 'p2p_pill.png': _round(76, 68, 34), 'p2p_pill_gap.png': _round(84, 76, 38),
     'p2p_pill_ring.png': _round(98, 90, 45), 'p2p_mark.png': _round(44, 36, 18),
-    'p2p_proton.png': (ROOT / 'migration/bundled-bootstrap/resources/logos/brand_protonvpn.png').read_bytes,
+    'p2p_proton.png': (shared_files.BOOT / 'resources/logos/brand_protonvpn.png').read_bytes,
     'p2p_tg_on.png': _switch(True), 'p2p_tg_off.png': _switch(False)})
 
 
@@ -155,6 +157,11 @@ def _text(x, y, w, h, text, font, color, condition='', align='left', lines=False
 
 
 # The pill's widths and its mark's, in p2p_view's steps: from "+ Add port" and a four-digit number to the longest words of the six languages.
+def _arrow(way, *steps):
+    """One arrow key: the first step whose condition holds. A hidden or grey control takes no focus, so a step to one names when it is there."""
+    return ''.join('<on%s%s>%d</on%s>' % (way, ' condition="%s"' % shown if shown else '', to, way) for shown, to in steps)
+
+
 PILLS, MARKS = range(180, 401, p2p_view.PILL_STEP), range(72, 157, p2p_view.MARK_STEP)
 PORT_X, PORT_END, PILL_Y, PILL_H = 103, 715, 698, 68
 
@@ -174,7 +181,7 @@ def _port():
         pill += p.image(x + 22, PILL_Y + 20, 28, 28, p.MEDIA + 'p2p_i_plus.png', 'FF8CC8FF', _v(add))
         pill += _text(x + 60, PILL_Y, w - 60, PILL_H, own('p.port.add'), 'wd_s_label', 'FF8CC8FF', add)
         pill += ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
-                 '<onup>%d</onup><ondown>%d</ondown><onright>%d</onright></control>' % (PORT, x, PILL_Y, w, PILL_H, ASK, SWITCH, BUTTONS[0]))
+                 '%s<ondown>%d</ondown><onright>%d</onright></control>' % (PORT, x, PILL_Y, w, PILL_H, _arrow('up', (_set('p.ask'), ASK), ('', BACK)), SWITCH, BUTTONS[0]))
         row += '<control type="group">%s%s</control>' % (_v(_eq('p.port.w', w)), pill)
     for w in MARKS:
         x = PORT_END - 62 - w
@@ -228,7 +235,7 @@ def _status():
     out += _pic(596, 912, 108, 60, 'p2p_tg_off.png', '66FFFFFF', _eq('p.switch', 'grey'))
     out += ('<control type="button" id="%d"><left>103</left><top>888</top><width>632</width><height>108</height><label></label><texturefocus /><texturenofocus />'
             '<onup condition="%s">%d</onup><onup condition="%s">%d</onup><onup>%d</onup><ondown>%d</ondown><onright>%d</onright><enable>!String.IsEqual(Window.Property(p.switch),grey)</enable></control>'
-            % (SWITCH, _set('p.port'), PORT, _empty('p.port') + ' + ' + _set('p.ask'), ASK, BACK, BUTTONS[0], BUTTONS[0]))
+            % (SWITCH, _set('p.port'), PORT, _empty('p.port') + ' + ' + _set('p.ask'), ASK, BACK, SWITCH, BUTTONS[0]))      # nothing stands under it
     return out
 
 
@@ -311,7 +318,7 @@ def _buttons():
         up = BUTTONS[n - 1] if n else BACK
         down = BUTTONS[n + 1] if n + 1 < len(BUTTONS) else ident
         out += ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
-                '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft>%s</control>' % (ident, MX, y, MW, h, up, down, SWITCH, _v(shown)))
+                '<onup>%d</onup><ondown>%d</ondown>%s%s</control>' % (ident, MX, y, MW, h, up, down, _arrow('left', ('!' + _eq('p.switch', 'grey'), SWITCH), ('', BACK)), _v(shown)))
     moves = ''
     for rows, by in enumerate(DOWN):
         if by:
@@ -324,7 +331,8 @@ def xml():
     body = p.image(0, 0, 1920, 1440, p.MEDIA + 'white.png', p.BG)
     body += _text(172, 30, 1500, 108, own('p.title'), 'wd_v12_page', WHITE)
     body += _status() + _ask() + _port() + _about() + _vpn() + _buttons()
-    body += p.nav_button(BACK, 60, 30, 'chevron-left.png', [('', 'Close')], '<ondown>%d</ondown>' % SWITCH)
+    body += p.nav_button(BACK, 60, 30, 'chevron-left.png', [('', 'Close')],
+                         _arrow('down', (_set('p.ask'), ASK), (_set('p.port'), PORT), ('!' + _eq('p.switch', 'grey'), SWITCH), ('', BUTTONS[0])))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s, P2P page, desktop -->\n<window type="dialog"><defaultcontrol always="false">%d</defaultcontrol>'
             '<animation effect="fade" start="0" end="100" time="160">WindowOpen</animation><controls>%s</controls></window>\n') % (p.MARKER, SWITCH, body)
 

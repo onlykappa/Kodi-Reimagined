@@ -4,9 +4,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import background
 
 
@@ -67,7 +68,7 @@ class Recovery(unittest.TestCase):
         self.assertGreaterEqual(len(keeps), 299)
 
     def test_the_service_passes_the_notice_to_the_keep_alive(self):
-        source = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        source = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn('"notify":lambda title,text:notices.note("info",title,text)', source)
 
 

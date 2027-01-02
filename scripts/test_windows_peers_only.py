@@ -4,9 +4,10 @@ import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_play
 
 
@@ -51,7 +52,7 @@ class PeersOnly(unittest.TestCase):
         self.assertEqual(seen, [None])
 
     def test_the_card_is_skipped_before_it_opens(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/own_play.py').read_text(encoding='utf-8')
+        text = (shared_files.LIB / 'own_play.py').read_text(encoding='utf-8')
         at = text.index("and peers_only():")
         self.assertLess(at, text.index("how['begin']()"))
         # the run below reads deps['choose']: the skip must set it (PC 2026-12-20: a KeyError ended the play with "None of the sources would start")

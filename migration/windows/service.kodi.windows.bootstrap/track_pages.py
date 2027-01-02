@@ -5,8 +5,11 @@ SubtitleDelayMinus actions, read back from the Player.SubtitleDelay label), subt
 the main thing (the list of streams, a sub-page with its own Back; switch; open the search). Back goes one step up.
 """
 import json
+import os
+import re
+import sys
 
-from shared import t
+from shared import module, t
 
 VOLUME_STEP = 5
 AUDIO_DELAY_STEP = 0.1        # board player-01: Left / Right change the audio delay by 0.1 sec
@@ -15,15 +18,11 @@ STREAM_ROWS = 5
 
 
 def stream_text(stream):
-    """'English 5.1 (AC3)' from a Player.GetProperties stream: its language, name and codec, whatever the file gives."""
+    """'English, Atmos (6 AC3)' from a Player.GetProperties stream: its language, name and codec, whatever the file gives."""
     if not stream:
         return ''
-    parts = []
-    for key in ('language', 'name'):
-        value = str(stream.get(key) or '').strip()
-        if value and value not in parts:
-            parts.append(value)
-    text = ' '.join(parts) or t('Unnamed')
+    language, _, more = _named(stream)
+    text = ', '.join(x for x in (language, more) if x) or t('Unnamed')
     detail = str(stream.get('codec') or '').upper()
     channels = stream.get('channels')
     if detail and channels:
@@ -31,14 +30,59 @@ def stream_text(stream):
     return '%s (%s)' % (text, detail) if detail else text
 
 
+def _lib(name):
+    try:
+        import importlib
+        return importlib.import_module(name)
+    except ImportError:
+        return module(name)
+
+
+def _named(stream):
+    """(the language's full name, '' / 'deaf' / 'forced' / 'forced deaf', what else the file calls the track) -- never a code like "eng", nothing twice."""
+    match, menu = _lib('subtitle_match'), _lib('track_menu')
+    code, name = str(stream.get('language') or '').strip(), str(stream.get('name') or '').strip()
+    if not match or not menu:
+        return code, '', name
+    said = match.language(name)
+    language = menu.language_name(said if said and match.base(said) == match.base(code) else code) if match.language(code) else match.NAMES.get(code) or ''
+    kind = ' '.join(word for word, true in (('forced', match.forced(stream)), ('deaf', match.impaired(stream) or re.search(r'(?i)\bcc\b', name))) if true)
+    if name.endswith('(External)'):
+        return language, kind, t('Downloaded')
+    own = OWN_NAMES.get(match.base(code), '')
+    more = [word for word in re.findall(r"[^\s()\[\],;/_]+", name) if word != '-' and word.lower() not in OF_KIND and word.lower() != own and
+            not (match.base(word) == match.base(code) and len(word) > 1 and match.base(code)) and not (said in match.BASE and match.language(word) == said)]
+    return language, kind, ' '.join(more)
+
+
+OF_KIND = {'sdh', 'cc', 'forced', 'full', 'subtitle', 'subtitles', 'subs', 'hi', 'hearing', 'impaired'}
+OWN_NAMES = {'es': 'español', 'fr': 'français', 'de': 'deutsch', 'it': 'italiano', 'pt': 'português', 'nl': 'nederlands', 'sv': 'svenska', 'da': 'dansk', 'no': 'norsk', 'fi': 'suomi', 'pl': 'polski',
+             'tr': 'türkçe', 'ru': 'русский', 'ja': '日本語', 'ko': '한국어', 'zh': '中文'}
+
+
+def subtitle_text(stream):
+    """'English', 'English, for the deaf', 'English, forced', 'English, forced, for the deaf', and what else tells the track from the others."""
+    if not stream:
+        return ''
+    language, kind, more = _named(stream)
+    return ', '.join(x for x in (language, *({'deaf': t('for the deaf'), 'forced': t('forced')}[word] for word in kind.split()), more) if x) or t('Unnamed')
+
+
 def seconds(value):
     return '%.3f s' % float(value)
 
 
-def stream_rows(streams, current):
-    """[(index, words, in use)] of a Player.GetProperties list of streams."""
+def stream_rows(streams, current, subtitle=False):
+    """[(index, words, in use)] of a Player.GetProperties list of streams. Subtitles that nobody can tell apart are one row: the one in use, else the first."""
     now = (current or {}).get('index')
-    return [(s.get('index'), stream_text(s), s.get('index') == now) for s in streams or [] if s.get('index') is not None]
+    rows = [(s.get('index'), subtitle_text(s) if subtitle else stream_text(s), s.get('index') == now) for s in streams or [] if s.get('index') is not None]
+    if not subtitle:
+        return rows
+    out = {}
+    for row in rows:
+        if row[1] not in out or row[2]:
+            out[row[1]] = row
+    return list(out.values())
 
 
 def volume_step(volume):
@@ -53,6 +97,22 @@ def show(kind):
     def rpc(method, params):
         reply = json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})))
         return None if 'error' in reply else reply.get('result', True)
+
+    def chose(off, stream=None):
+        """Off stays off for this film or show until a subtitle is chosen again (subtitle_memory.py)."""
+        try:
+            import xbmcvfs
+            lib = os.path.join(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'), 'resources', 'lib')
+            if lib not in sys.path:
+                sys.path.insert(0, lib)
+            import subtitle_memory
+            if audio:
+                subtitle_memory.viewer_sound(xbmc, xbmcgui, xbmcvfs, stream)
+            else:
+                folder = subtitle_memory.playing(xbmc, xbmcgui, xbmcvfs)[0]
+                subtitle_memory.viewer(xbmc, xbmcgui, xbmcvfs, off, stream, subtitle_memory.file_of(folder, stream.get('name')) if stream and folder else None)
+        except Exception as error:
+            xbmc.log('Kodi Windows subtitle sheet: the choice was not kept (%s)' % type(error).__name__, xbmc.LOGINFO)
 
     def player():
         found = rpc('Player.GetActivePlayers', {}) or []
@@ -76,7 +136,8 @@ def show(kind):
                 return
             names = ['audiostreams', 'currentaudiostream'] if audio else ['subtitles', 'currentsubtitle']
             props = rpc('Player.GetProperties', {'playerid': pid, 'properties': names}) or {}
-            self.rows = stream_rows(props.get(names[0]), props.get(names[1]))
+            self.found = props.get(names[0]) or []
+            self.rows = stream_rows(props.get(names[0]), props.get(names[1]), not audio)
             if not self.rows:
                 return                     # nothing to pick from: the row stays as it is
             items = []
@@ -104,10 +165,13 @@ def show(kind):
             pid = player()
             if pid is None or not 0 <= n < len(self.rows):
                 return
+            stream = next((s for s in self.found if s.get('index') == self.rows[n][0]), None)
             if audio:
                 rpc('Player.SetAudioStream', {'playerid': pid, 'stream': self.rows[n][0]})
+                chose(False, stream)
             else:
                 rpc('Player.SetSubtitle', {'playerid': pid, 'subtitle': self.rows[n][0], 'enable': True})
+                chose(False, stream)
             xbmc.sleep(150)
             self.up()
 
@@ -115,6 +179,7 @@ def show(kind):
             pid = player()
             if pid is not None:
                 rpc('Player.SetSubtitle', {'playerid': pid, 'subtitle': 'on' if on else 'off'})
+                chose(not on)
                 xbmc.sleep(150)
                 self.draw()
 
@@ -138,7 +203,7 @@ def show(kind):
             else:
                 props = rpc('Player.GetProperties', {'playerid': pid, 'properties': ['currentsubtitle', 'subtitleenabled']}) or {}
                 self.setProperty('ts.on', '1' if props.get('subtitleenabled') else '')
-                self.setProperty('ts.stream', stream_text(props.get('currentsubtitle')) or t('None'))
+                self.setProperty('ts.stream', subtitle_text(props.get('currentsubtitle')) or t('None'))
                 self.setProperty('ts.delay', xbmc.getInfoLabel('Player.SubtitleDelay') or '0.000 s')
 
         def change(self, control, direction):

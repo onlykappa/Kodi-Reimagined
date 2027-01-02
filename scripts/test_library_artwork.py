@@ -4,10 +4,11 @@ import importlib.util,json,sys,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+import shared_files
 
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap/resources/lib'
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.LIB
 sys.path.insert(0,str(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
-sys.path.append(str(ROOT/'migration/bundled-bootstrap/resources/lib'))   # device_words: the page's boot_path() is fake here
+sys.path.append(str(shared_files.LIB))   # device_words: the page's boot_path() is fake here
 import ios_library as page
 
 def load(name,path):
@@ -19,6 +20,11 @@ RESPONSE=json.dumps({'results':[{'id':42,'poster_path':'/poster.jpg','backdrop_p
 
 def movie(title='Heat',year='1995',**extra):
  return dict(title=title,year=year,season='',episode='',path='/phone/'+title+'.mkv',id=title,name=title+'.mkv',**extra)
+
+import as_phone
+
+def setUpModule():      # the page as on a phone, with its / paths: on a Windows PC it takes the PC's own branches
+ patcher=mock.patch.object(page,'os',as_phone.phone_os(paths=True));patcher.start();unittest.addModuleCleanup(patcher.stop)
 
 class CachedForeground(unittest.TestCase):
  def test_actual_directory_uses_cached_only_rows_and_never_overwrites_hydrated_cache(self):
@@ -51,8 +57,9 @@ class CachedForeground(unittest.TestCase):
   self.assertEqual(cache,{});network.assert_not_called()
   self.assertIn('poster',drive.artwork('movie','Heat','1995','KEY',cache,network));network.assert_called_once()
  def test_spaced_episode_only_filename_uses_parent_show(self):
-  import ios_downloaded
-  with mock.patch.object(ios_downloaded,'completed_files',return_value=['/phone/TV Shows/Lanterns/Season 1/S01 E02.mkv']):
+  import ios_downloaded,posixpath
+  with mock.patch.object(ios_downloaded,'completed_files',return_value=['/phone/TV Shows/Lanterns/Season 1/S01 E02.mkv']),\
+       mock.patch.object(page.os,'path',posixpath),mock.patch.object(page.os,'sep',posixpath.sep):
    entries=page.local_entries('tv',drive)
   self.assertEqual([(e['title'],e['season'],e['episode']) for e in entries],[('Lanterns','1','2')])
 

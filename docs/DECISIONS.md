@@ -1,5 +1,28 @@
 # Decision register
 
+## DEC-HOST-WINDOWS-REPAIR: Windows first, then catalogue integration
+
+Owner deferred UIndex live testing while the site is down and asked to repair
+111477, 4KHDHub and Sootio on Windows before moving forward. Use the existing
+private branch and preserve the prepared catalogue changes. Refresh only reviewed
+Sootio service origins; manifest identity is not playback proof. Bound Windows
+native stages and prioritize 111477 within fallback while preserving mobile order,
+account/P2P gates, source switches and cooldowns. Remote 403/429 responses are
+not repaired by bypassing them. Native mobile and actual packaged playback remain
+future acceptance. See `HOSTED-WINDOWS-REPAIR-REVIEW.md` for live/offline evidence.
+
+## DEC-CATALOGUE-001: Private Windows handoff and existing Drive sync
+
+Owner requested automatic Chrome-to-Kodi transfer, shared mobile/iOS catalogue,
+import/export UI and a new private Windows build, choosing the existing Google
+Drive integration. Work stays on private `chat/provider-check`; no other branch,
+public release or merge. Windows first; native mobile evidence remains pending.
+Use installed Chrome, optional explicit permissions and a small current-user
+native connector using existing Python. Store/share metadata only, deduplicate
+by hash, retain provenance, and recheck current availability through existing
+gated scanner paths. Opt-in per-device Drive snapshots avoid shared-file races.
+Detailed limits, tests and unverified behavior: `AUTOMATIC-CATALOGUE-HANDOFF.md`.
+
 ## DEC-001 — Accepted owner constraints
 
 Retain Arctic Fuse 3 experience where feasible; exclude Umbrella from future target; keep original Deck/SSD read-only; preserve saved account state privately. Alternative of publishing raw backups rejected because they contain credentials. Evidence: README.md and docs/private-account-transfer.md. Roadmap approval does not approve merge or release.
@@ -1001,3 +1024,187 @@ Supported behaviour and explicit limitations, kept in one table (`migration/wind
 - **Not used:** 2Peckle, FebBox and PenguPlay (they need a login or a shared token).
 - **Evidence (host and desktop-PC network only, 2026-12-24):** the 4KHDHub chain answered without a challenge page; 10 of 10 test titles (5 films, 5 first episodes) gave a file that answers a 1-byte Range request with 206 in 2 to 10 s, on `workers.dev` and `cloudflarestorage.com` hosts. **Not proven:** real playback or seeking, link lifetime or IP binding, a phone's network, titles outside this list. The owner's iPhone evidence is still needed before any phone claim.
 - **Rights:** the site lists release-group copies with no licence. Same posture as the other providers (`SOURCE-PROVIDER-RIGHTS-REVIEW.md`): the app reads public pages only; the legal call is the owner's. Page shapes and the gate's hiding scheme were read from Sootio (Apache-2.0) and checked live; no code is copied.
+## DEC-107: Both Version 1 apps live on `main` (owner, 2026-12-22)
+
+- Owner: "can u do that so main is on version 1?" `main` now carries iPhone Version 1 (`claude/airplay-sports-1219` @ 04196b34, build-1373) and Windows Version 1 (`feature/windows-feel` @ 5dd65265, windows-201).
+- This replaces the 2026-12-09 rule "Further Windows work must not edit iOS sources". Windows behaviour in the shared add-on stays behind `os.name == 'nt'`; a shared fix that is not gated changes the phone too and needs a phone test before a release.
+- New feature branches start from `main`. Release tags keep the `windows-N` and `build-N` format for the in-app updaters.
+- Hand-merged: `default.py` (both page lists), `own_play.py` (iPhone's failed-AirPlay quality rule), `sports_sources_prefetch.py` (iPhone's first-look rule inside the Windows lock and priority), `check_project.py` (both allowlists), two test files (Windows tests for the stored-quality race and direct-only route), `windows-release.yml` (main's copy, which made windows-201). ROADMAP and ISSUES keep main's Version 1 text; the Windows roadmap is kept in `docs/archive/ROADMAP-HISTORY-WINDOWS.md` and its issues in `docs/archive/ISSUES-HISTORY-WINDOWS.md`. PROGRESS keeps both sides.
+
+## DEC-AND-001: Android uses the iPhone portrait pages; the base is Version 1.1 (owner, 2026-12-23)
+
+- **Owner:** "Use the existing iOS pages (portrait) on Android. Do not remake pages." and "Base it on Version 1.1: release windows-223, commit 0f9c46fe1274c02e207b62fe4bb7e1534e2f6e3b (branch feature/v1.1-debrid-ui)."
+- **What it means:** the Android app shows the same generated portrait skin (`portrait.py`, `pages.py`) as the iPhone. There are no Android page designs, mockups or a second skin. Where the iPhone uses something Apple-only, Android uses the Kodi-drawn version that the pages already have: the skin's own floating tab bar instead of the native glass bar, and Kodi's own dialogs instead of native notifications.
+- **Platform boundary:** Android gets its own start-up adapter, as Windows has (`migration/windows`, Windows owner direction of 2026-12-09). Android-only code lives in `migration/android` and `scripts/android_*.py`. A shared change that Android needs (for example a skin condition that today reads only `System.Platform.IOS`) is a separate, reviewed change, checked on the iPhone before it ships.
+- **Base:** `migration/android/foundation.json` pins the 1.1 commit and the official Kodi 21.3 APKs. Version 1.1 is not merged into `main`; the rig checks out the pinned commit by itself.
+- **Not decided:** the package name and signing key of a real Android app, whether landscape video needs native Kodi changes, and how P2P runs on Android. See [ANDROID-ROADMAP.md](ANDROID-ROADMAP.md).
+
+## DEC-AND-002: Android gets debrid, Live TV and Sports first; P2P is separate, later development (owner, 2026-12-23)
+
+- **Owner:** "p2p can be a different development and it can be in development id rather have normal debrid and live tv and sports working first before p2p".
+- **What it means:** P2P is not part of the first Android milestone (ANDROID-ROADMAP A4) and does not block a test APK. Until it is built, the Android app labels P2P "in development" and does not start peer streams or downloads, including the signed-out fallback of DEC-106.
+
+## DEC-AND-003: No on-screen back arrows on Android (owner, 2026-12-23)
+
+**Superseded by DEC-AND-010 (2026-12-24).**
+
+- **Owner:** "back buttons can be removed on the pages and stuff like that due to android having a back button".
+- **What it means:** the iPhone pages stay as they are (DEC-AND-001), minus the back arrow at the top left, because Android's own Back does that job. The iPhone and Windows apps keep theirs.
+- **Order:** an arrow goes only after Android's Back is shown to do the same thing on that page. Until then the arrow stays, so nobody is stuck.
+- **"Stuff like that":** other controls that only go back (for example the X on a Library item) are listed with screenshots for the owner once the pages run on the Android rig. Buttons that do something, such as Cancel on a download or while a stream opens, stay.
+
+## DEC-AND-004: Android runs our own build of Kodi 21.3 with the iPhone's touch scrolling (owner, 2026-12-24)
+
+- **Asked:** "Want me to start building our own Android Kodi with the iPhone scrolling code?" **Owner:** "yes".
+- **Why:** rig run 51478295096 showed that official Android Kodi does not scroll Home or Live when a drag starts on a poster or channel, and cannot reach the top of the show page. The pages stay as they are (DEC-AND-001).
+- **What it means:** `migration/android/kodi` builds only Kodi's core library from the same pinned source as the iPhone, with the iPhone's own patch less its Apple-only files. Everything else stays the official APK. The iPhone's patch, pages and build are not changed.
+- **It also brings** the patch's other shared changes: Kodi's pop-ups go to the app's bell, the seek bar follows the finger, faster opening of network video, saturation in the Picture menu.
+- **Limits:** test builds only, as Actions artifacts. Nothing is released (AGENTS.md).
+
+## DEC-AND-005: On Android every video plays sideways, and the pages draw no back arrow (owner, 2026-12-24)
+
+- **Owner:** "we also need to ensure all videos play horizontally:)) and back buttons can be removed from ui pages since there already is one on and".
+- **Video:** the screen turns when a video starts and turns back when it ends, on its own, as on the iPhone. Our own Kodi library asks Android for it (`migration/android/kodi/patch_source.py`); the official one cannot. Either side of the phone may be up.
+- **Arrows (superseded by DEC-AND-010):** gone from every page (this carries out DEC-AND-003). Read in the 1.1 source: every page answers the Back key with what its arrow does. The Android rig presses Back on 10 main pages and 21 behind them.
+- **The player keeps its arrow** for now: it is a player control, not a page's.
+- **Back during a video** stops it, as the player's arrow does. Before, it left the picture and the video played on behind Home (rig run 51481708471).
+
+## DEC-AND-006: On Android, pages move up into the place the back arrow left (owner, 2026-12-24)
+
+**Superseded by DEC-AND-010 (2026-12-24).**
+
+- **Asked:** some pages have an empty strip at the top where the arrow was: move them up, or leave them? **Owner:** "uh jusy fill it yes move pages up:)".
+- **Moved:** the 21 pages where only the arrow stood in that row (list and distances: `UP` in `migration/android/bootstrap/android_top.py`). The large title goes to the arrow's height, the same as the Library tab's title; the rest follows by the same amount. Nothing else on the pages changes.
+- **Not moved:** pages with a button or a title in that row (Live, Sports, Accounts, Notifications...), as said to the owner. Favourites has its Edit button there once it holds something, so only the empty page moves.
+- **The name beside the arrow** (where it led, on the settings categories and the Favourites manager) goes with the arrow.
+- iPhone and Windows are unchanged. If a page is rebuilt differently, the Android build stops and names it.
+
+## DEC-AND-007: The black strip at the top stays on Android, as on the iPhone (owner, 2026-12-24)
+
+- **Asked:** the pages start below the camera and leave a black strip. A, artwork up to the edge; or B, Android's clock and battery in the strip, "like the iPhone". **Owner:** first "B just ensure it fits properly", then, with a screenshot of the iPhone: "wait iphone has black strip so keep black strip ig lol it doesnt show battery and clock".
+- **The option was described wrongly:** the iPhone app hides the clock and battery; its strip is plain black. Nothing was built.
+
+## DEC-AND-008: Play on TV on Android instead of AirPlay (owner, 2026-12-24)
+
+- **Owner, first:** "we will need to do airplay for for android:) should be easier with how open source andriod is". After hearing what each reaches: "yeah lets do that! Andiod users wont use apple tv lol or they would use ios version so yeah lets do play on tv instead so basically airplay haha".
+- **Decision:** the shared Play on TV (Roku, Chromecast / Google TV, DLNA smart TVs) is part of beta 1. AirPlay is dropped from the plan for now; it can come back if people with an Apple TV ask. Apple TV is not supported until then.
+- Debrid, Live TV and sports still come first (DEC-AND-002).
+
+## DEC-AND-009: Android test builds are private (owner, 2026-12-24)
+
+- **Owner:** offered a temporary download on the public repository: "No, Id want it to be a private build would that be doable for a beta?" Offered a private repository for the builds: "Yeah sure thats a great idea".
+- **Decision:** test apps are made in and downloaded from the private repository `onlykappa/kodi-reimagined-builds`, never as an artifact or release of the public one. The code stays here. The signing key is a secret of the private repository, never in Git.
+- Making an app still needs the owner's go-ahead (AGENTS.md).
+
+## DEC-AND-010: The pages' back arrows return on Android (owner, 2026-12-24)
+
+- **Owner, after using Test build 5 on a phone:** "we do need back buttons back it seems as thr on screen one doesnt stay up all the time so bring those back".
+- **Why:** while the app fills the screen, Android's own Back button is hidden until it is swiped in.
+- **What it means:** every page draws the arrow it has on the iPhone, in the same place, and the pages stand where the iPhone's do. This replaces DEC-AND-003, the arrows part of DEC-AND-005, and DEC-AND-006. Android's own Back keeps working beside the arrows.
+- **Kept from before:** the settings pages open on their arrow, so their title is not scrolled off (`AT_TOP` in `android_top.py`).
+
+## DEC-AND-011: Two fingers fill the screen with a video on Android (owner, 2026-12-24)
+
+- **Asked (AND-14):** A, pinch like YouTube: spread two fingers to fill the screen, pinch to go back, the app remembers it, no new button; or B, every video fills the screen by itself, which cuts about a sixth off a normal video. Shown with a labelled emulator picture of both states. **Owner:** "A!".
+- **What it means:** spreading two fingers over a playing video uses Kodi's own zoom (no stretching; what does not fit is cut off), pinching shows the whole video again. It works with the controls on the screen too. The last choice counts for every video and live channel, also after the app was closed. A new install starts with the whole video.
+- **Exception to the UI policy (4.5, every gesture has an on-screen alternative):** there is none for this one, because the chosen option has no new button. Nothing is lost without it: the whole video always shows.
+- **Stays black:** the strip on the camera's side (DEC-AND-007).
+- Android only. In Kodi itself: `InputManager.cpp` and `ApplicationPlayerCallback.cpp` in `migration/android/kodi/patch_source.py`.
+
+## DEC-AND-012: Android 1.5 takes the shared app from its own branch (owner, 2026-12-28)
+
+Android joins the iPhone 1.5 line and no longer copies a pinned Version 1.1 app (supersedes the base part of DEC-AND-001).
+Android changes still go into a copy only, by `scripts/android_payload.py`. The pinned Android Kodi library still holds the
+1.1 engine patch until it is built again, which needs the owner's yes.
+
+## DEC-AND-013: No P2P on the phones, so Android has no P2P code of its own (owner, 2026-12-27)
+
+- **Owner:** "P2P will stay out of mobile but hosted files MUST make it in."
+- The shared 1.5 code shuts P2P on everything that is not Windows, Android included. The Android swaps that asked for a sign-in
+  instead of P2P are gone (supersedes DEC-AND-002): they would also have stopped hosted files for somebody who is not signed in.
+- `scripts/test_android_copy.py` runs the Android copy as a phone with every way to the network trapped.
+
+## DEC-AND-014: Android installs its own update (owner, 2026-12-28)
+
+- Board v1.5/mobile-09, screens A to D, approved by the owner. Only an `.apk` of a release is offered; it goes to Download/Kodi Updates and must match its sha256.
+- The official app cannot install a file, so our library has the built-in `ReimaginedInstall` (`android_install.py`, Android's PackageInstaller from C++)
+  and the app one more permission, REQUEST_INSTALL_PACKAGES. It takes only this app's own package from Download/Kodi Updates, after the person's press.
+- Without UPDATE_PACKAGES_WITHOUT_USER_ACTION (not added) Android asks each time, so screen D follows C.
+
+
+### Final Windows hosted/catalogue integration review
+
+Private branch `chat/provider-check`, base `bc91fe8`. All thirteen owner-approved HTTP sources
+are explicitly configured; ten new child rows reuse existing Hosted details/checks/switches.
+Fourteen Hosted rows, 63 overall providers. Sootio domain repair, bounded file probes,
+source fairness/provenance/dedup and isolated cooldowns are integrated with the prepared
+Chrome/catalogue/Drive code. Parallel profile updates use short cross-process transactions.
+789 offline tests pass on Python 3.8, including Stop, gates and persistent waits.
+Windows package/installer/private-release/retained-addon checks pass 51 tests.
+Live Pixeldrain file verified; Archive verified earlier but a later sampled file timed out.
+111477 resolves to its documented relay but still timed out at twenty seconds; no playback claim.
+Empty sampled responses are not proof of broken sites. Details and all thirteen outcomes:
+`docs/HOSTED-WINDOWS-REPAIR-REVIEW.md`. UIndex live test is deferred by owner; real Drive sync,
+new-package Kodi playback and native mobile acceptance remain untested.
+Full project scan: 64 unchanged findings; changed/new files: zero findings.
+Owner explicitly approved proceeding with the private test build while recording these
+64 unchanged findings. This scoped exception does not suppress scan results.
+Only chat/provider-check may be pushed; private Windows release only, no merge or IPA.
+
+
+### Private Windows build 21: corrupt SQLite initialization handle
+
+Run 52655111986, commit 2f9d134, failed the offline regression step before packaging.
+The corrupt-catalogue test reached its expected harmless search-history fallback,
+but Windows cleanup failed with WinError 32: browser_catalog.connect opened SQLite
+and schema initialization raised before the connection was returned to its caller.
+The caller could not close the unreturned handle; collection timing differed on CI.
+Fix: connect closes its own connection if either table or index initialization fails,
+then rethrows the original error. The ordinary caller still owns successful handles.
+No damaged data is deleted, no test cleanup error is ignored and no test is skipped.
+A deterministic regression retains a mock connection and fails on both schema failure
+positions before the fix; it passes after. The original real corrupt-file test remains.
+Retest: all 38 catalogue tests pass on Python 3.8 and 3.12. Full-run and private rerun
+results are recorded in the delivery; CI uses Python 3.11. No installer was published
+by build 21. The owner-approved exception for 64 unchanged project-scan findings remains
+scoped to this private test build. Only chat/provider-check is pushed.
+
+
+### Saved links and hosted sources: 1.5 backend handoff
+
+Owner requested backend-only work on the existing review/chat-1.5 checkout,
+preserving 39857438 and its Windows-probe repair. No skin XML, board layouts
+or artwork changed. Contract: docs/BACKEND-SAVED-LINKS-HOSTED-1.5.md.
+Saved links now expose two migrated Drive/automatic choices, independent
+one-off saves, pending/running Stop, one state snapshot, retained success
+and import facts, and import/export results. Legacy request timestamps are
+handled during migration rather than replayed after an opted-out upgrade.
+The legacy single-control action stays compatible; future boards use the
+two-field configuration API. Chrome tools remain callable but hidden from
+this feature. Local SQLite recording, private per-device Drive snapshots,
+scopes, file access and storage locations are retained.
+Hosted APIs retain fourteen rows and individual switches, add effective
+state, last-check facts, bounded rest seconds, canonical address and three
+repair outcomes. Resting rows count not checked; only the ten child sites
+count as sources. Untrusted manifests/redirects retain address memory and
+record cooldowns; Stop keeps prior results. No fabricated check progress.
+Backend direct-list refresh and weekly candidate review are opt-in jobs;
+they use existing network gates, Stop, bounds and metadata-only storage.
+Reported/declared labels enter a review queue, never automatically granting
+network trust or installing readers. Ordinary UIndex reads no longer force
+a configured Chrome bridge. New wording is in all six language files.
+Early verification caught a declaration-reader gate audit gap and worker
+wiring indentation; both were corrected and have regression coverage.
+Final review caught the old-request replay edge case, stale success-time
+loss, and misleading timeout/account reasons; targeted tests cover them.
+The package probe retains real root-log reads and thirty-second menu
+waits, now also allowing thirty seconds to close a slow modal and refusing
+to open another page after a failed close. No runtime errors are skipped.
+Full offline, language, package and source reports are outside Git. Real
+Google Drive saving, hosted playback, native package acceptance and native
+mobile remain unproven. No phone work was performed.
+The standing owner-approved 64 unchanged source-scan findings remain
+recorded for the private Windows test only; no scanner rules are suppressed.
+The local origin is public and is not a push/release target. Only the
+previously authorized private chat/provider-check branch may receive this
+backend build. No public push, main/beta update, merge or IPA is authorized.

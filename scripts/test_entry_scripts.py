@@ -1,9 +1,11 @@
 """Scripts Kodi starts itself get no help with their imports: only their own folder is on the path. Each one's imports are run that way here,
 in a clean interpreter, so an import placed before its sys.path line fails (1.4: long press > Choose source)."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast, re, subprocess, sys, unittest
 from pathlib import Path
+import shared_files
 
-HERE = Path(__file__).resolve().parents[1] / 'migration' / 'bundled-bootstrap'      # the add-on; this test stays out of it
+HERE = shared_files.BOOT      # the add-on; this test stays out of it
 ADDON = 'service.kodi.ios.bootstrap'
 
 # Runs only the script's top-level imports and sys.path lines, in the order written: nothing the script does is started.

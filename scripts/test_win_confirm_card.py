@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,re,sys,unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import win_dialogs
 spec=importlib.util.spec_from_file_location('confirmsheet',ROOT/'migration/windows/ui/confirmsheet.py')
 sheet=importlib.util.module_from_spec(spec);spec.loader.exec_module(sheet)
@@ -49,7 +50,7 @@ class ConfirmCard(unittest.TestCase):
 
     def test_download_path_uses_it(self):
         for rel in ('migration/bundled-bootstrap/download.py','migration/bundled-bootstrap/resources/lib/provider_fallback_hooks.py'):
-            self.assertIn('win_dialogs',(ROOT/rel).read_text(encoding='utf-8'))
+            self.assertIn('win_dialogs',(shared_files.path(rel)).read_text(encoding='utf-8'))
 
 
 if __name__=='__main__':unittest.main()

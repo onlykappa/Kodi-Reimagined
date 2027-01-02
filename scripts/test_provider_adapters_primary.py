@@ -8,8 +8,9 @@ import ast,concurrent.futures,contextlib,dataclasses,enum,hashlib,html,importlib
 from pathlib import Path
 from string import printable
 from unittest.mock import Mock,patch
+import shared_files
 
-ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+ROOT=Path(__file__).resolve().parents[1];LIB=shared_files.LIB
 sys.path.insert(0,str(LIB))
 from provider_adapters import pov
 FIXTURES=Path(os.environ.get('KODI_PROVIDER_INPUTS') or os.environ.get('KODI_PROVIDER_FIXTURES') or str(ROOT.parent/'scratch/provider-fallback/addons'))

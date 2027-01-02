@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class IOSTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
-  for name in ['migration','reports','inventory','snapshot']:shutil.copytree(ROOT/name,self.root/name)
+  for name in ['migration','reports','inventory','snapshot']:shutil.copytree(ROOT/name,self.root/name,ignore=shutil.ignore_patterns('shared-flat-*'))
  def tearDown(self):self.tmp.cleanup()
  def refresh(self):
   p=self.root/'migration/ios/manifest.json';v=json.loads(p.read_text())

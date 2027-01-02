@@ -1,6 +1,6 @@
-"""Download the pinned Elementum client, its iPhoneOS engine framework, Burst and the Python modules they need,
-verifying every byte. Writes nothing and exits 0 when the framework release is not pinned yet, so the IPA builds
-without Elementum."""
+"""Download what the iPhone app takes from the pinned inputs: the Python modules, the extra app add-ons and the AirPlay framework, verifying every byte.
+No download engine: the phones have no P2P (Sir, 2026-12-27, Version 1.5), so its add-on, its search add-on and its framework are not fetched at all.
+The file keeps its old name (the workflow, the tests and the Windows build use functions from it)."""
 import argparse,hashlib,json,shutil,subprocess,tempfile,time,urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -82,29 +82,33 @@ def verified(get,url,sha,what,mirror=None,preserved=None):
 # repository's Releases page lists only the app builds.
 COMPONENTS='https://github.com/onlykappa/kodi-reimagined-components/releases/download/'
 
+def airplay_get(release,get,own=None):
+ """A getter for the pinned AirPlay framework: the release of the repository the build runs in first (from r85 it is kept only in the private builds repository), the public
+ components for the older ones. The caller checks the digest whichever it was."""
+ if own is None:from ios_portrait import own_release as own
+ def read(url):
+  data=own(release['tag'],release['asset'])
+  return data if data is not None else get(url)
+ return read
+
 def run(out,lock=None,get=fetch,modules=git_modules,airplay=None,mirror=None,preserved=None):
  if isinstance(preserved,(str,Path)):
   import provider_addons;preserved=provider_addons.preserved_store(preserved)
  mirror=mirror if mirror is not None else (fetch if get is fetch else None)
- lock=lock or json.loads(LOCK.read_text());fw=lock.get('framework_release') or {}
+ lock=lock or json.loads(LOCK.read_text())
  airplay=airplay or json.loads(AIRPLAY.read_text())['framework_release']
- if not fw.get('sha256'):return {'elementum':False,'reason':'framework release not pinned'}
- client=verified(get,lock['plugin_release']['client_zip_url'],lock['plugin_release']['client_zip_sha256'],'Elementum client',mirror,preserved)
- framework=verified(get,COMPONENTS+fw['tag']+'/'+fw['asset'],fw['sha256'],'Elementum framework',None,preserved)
- burst=verified(get,lock['burst']['url'],lock['burst']['sha256'],'Elementum Burst',mirror,preserved)
  extras={id:verified(get,x['url'],x['sha256'],id,mirror,preserved) for id,x in sorted(lock.get('extras',{}).items())}
  # Other native frameworks for Kodi.app/Frameworks, each published once per tag by its own macOS workflow.
  frameworks={}
  if airplay.get('sha256'):
-  frameworks['KodiAirPlay']=verified(get,COMPONENTS+airplay['tag']+'/'+airplay['asset'],airplay['sha256'],'AirPlay framework',None,preserved)
+  frameworks['KodiAirPlay']=verified(airplay_get(airplay,get),COMPONENTS+airplay['tag']+'/'+airplay['asset'],airplay['sha256'],'AirPlay framework',None,preserved)
  out.mkdir(parents=True,exist_ok=True);modules(lock['modules'],out/'modules')
  # 'app' add-ons ship inside Kodi.app; 'profile' ones are copied into the writable add-ons folder at first start.
  for id,data in extras.items():
   dest=out/('extras-'+lock['extras'][id]['install'])/(id+'.zip');dest.parent.mkdir(exist_ok=True);dest.write_bytes(data)
  for name,data in frameworks.items():
   dest=out/'frameworks'/(name+'.framework.zip');dest.parent.mkdir(exist_ok=True);dest.write_bytes(data)
- (out/'client.zip').write_bytes(client);(out/'framework.zip').write_bytes(framework);(out/'burst.zip').write_bytes(burst)
- return {'elementum':True,'client_sha256':lock['plugin_release']['client_zip_sha256'],'framework_sha256':fw['sha256'],'burst_sha256':lock['burst']['sha256'],'modules':sorted(id for spec in (lock['modules'] if isinstance(lock['modules'],list) else [lock['modules']]) for id in spec['trees']),'extras':sorted(extras),'frameworks':sorted(frameworks)}
+ return {'engine':False,'modules':sorted(id for spec in (lock['modules'] if isinstance(lock['modules'],list) else [lock['modules']]) for id in spec['trees']),'extras':sorted(extras),'frameworks':sorted(frameworks)}
 
 if __name__=='__main__':
  import os

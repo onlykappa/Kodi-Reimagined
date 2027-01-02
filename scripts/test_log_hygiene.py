@@ -6,9 +6,10 @@ import types
 import unittest
 import importlib.util
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import diagnostics
 
@@ -34,7 +35,7 @@ class ErrorText(unittest.TestCase):
 
 class Sources(unittest.TestCase):
     """Every place that writes an exception's message to kodi.log redacts it."""
-    FILES = [p for base in (ROOT / 'migration/bundled-bootstrap', ROOT / 'migration/import-overlays') for p in base.rglob('*.py')
+    FILES = [p for base in (shared_files.BOOT, ROOT / 'migration/import-overlays') for p in base.rglob('*.py')
              if '__pycache__' not in p.parts]
     CALL = re.compile(r"xbmc\.log\((.*?)(?:,\s*xbmc\.LOG\w+\)|$)")
     RAW = re.compile(r"str\(error\)|str\(e\)|,\s*error\)|%\s*error\b|%\(.*[,(]error\)")
@@ -79,7 +80,7 @@ class RepeatedNoise(unittest.TestCase):
     def test_keymaps_are_reloaded_only_when_a_keymap_file_changed(self):
         """Kodi reads the keymaps at launch; the service used to ask for a reload at every start (one batch of keymap
         lines per launch). Now only when the touch keymap changed, a skin was generated, or Recover ran."""
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertEqual(service.count("invoke('Action(reloadkeymaps)')"), 1)
         self.assertIn("if keys['changed'] or generated or '--recover' in sys.argv:invoke('Action(reloadkeymaps)')", service)
         self.assertIn("keys['changed']|=bool(navigation.get('keymap_changed'))", service)
@@ -91,7 +92,7 @@ class RepeatedNoise(unittest.TestCase):
         base = ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch'
         for path in base.rglob('*.py'):
             text = path.read_text()
-            self.assertNotIn('.setInfo(', text, path.name)      # Kodi 21 logs a deprecation warning per call
+            self.assertNotIn('.setInfo(', text.replace(".setInfo('video',{'size':", ''), path.name)   # one call stays: a file's size, which InfoTagVideo cannot set      # Kodi 21 logs a deprecation warning per call
             self.assertNotIn('.addStreamInfo(', text, path.name)
         self.assertIn('getVideoInfoTag()', (base / 'default.py').read_text())
 

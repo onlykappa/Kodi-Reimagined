@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import io,sys,threading,time,types,unittest,urllib.error
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import remote_media as remote
 
 DATA=bytes(range(256))*(5*1024*1024//256)
@@ -80,9 +81,12 @@ class Integrity(unittest.TestCase):
    calls.append(timeout)
    if len(calls)==1:raise urllib.error.HTTPError(SOURCE,403,'Fixture expiry',{},None)
    return Reply(*bounds(request))
-  source=self.source(open);source.opening_deadline=time.monotonic()+10
-  def renew(attempted):source.remote_url='https://fixture.invalid/fresh.mkv';source.opening_deadline=time.monotonic()+.1;return True
-  with patch.object(source,'_renew',side_effect=renew):self.assertEqual(source._fetch('media',0,99)[0],DATA[:100])
+  source=self.source(open);now=[0.0]
+  def clock():now[0]+=.001;return now[0]
+  with patch.object(time,'monotonic',side_effect=clock):
+   source.opening_deadline=time.monotonic()+10
+   def renew(attempted):source.remote_url='https://fixture.invalid/fresh.mkv';source.opening_deadline=time.monotonic()+.1;return True
+   with patch.object(source,'_renew',side_effect=renew):self.assertEqual(source._fetch('media',0,99)[0],DATA[:100])
   self.assertEqual(len(calls),2);self.assertGreater(calls[0],1);self.assertLessEqual(calls[1],.1)
 
 class BlockingUpstream:

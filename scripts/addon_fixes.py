@@ -4,7 +4,7 @@
 
 unpacks the text files of the archives into a temporary folder, puts each of our fixes in and says which fit. Nothing of the add-on is run and nothing in the
 project changes. A fix that depends on two add-ons (the Helper and its library) needs both archives. "Fits" means the places we change are still there, once; it
-does not prove the new version works. The build (windows_payload.build) puts the same functions in, in this order.
+does not prove the new version works. The builds put the same functions in; what goes into which device stands in addon_repairs.py.
 """
 import argparse
 import sys
@@ -14,11 +14,12 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import addon_own_paths as paths
+import addon_repairs as repairs
 import build_customized_ipa as ipa
 import build_import_review as review
 import windows_payload as payload
 
-HELPER, LIBRARY, ELEMENTUM = 'plugin.video.themoviedb.helper', 'script.module.jurialmunkey', 'plugin.video.elementum'
+HELPER, ELEMENTUM = 'plugin.video.themoviedb.helper', 'plugin.video.elementum'
 
 
 def patch_helper(addons):
@@ -36,20 +37,13 @@ def patch_helper(addons):
 FIXES = (
     (ipa.patch_drive, ('script.module.clouddrive.common',), 'Google sign-in page, safe connections, time limits'),
     (ipa.patch_trakt, ('script.trakt',), "Trakt's sign-in as the app's own page"),
-    (payload.trakt_when_signed_in, ('script.trakt',), 'runs only while someone is signed in'),
-    (payload.drive_when_signed_in, ('plugin.googledrive',), 'waits for an account'),
     (patch_helper, (HELPER,), 'downloaded copy first, no waits, watch choice'),
     (payload.add_showcache, (HELPER,), 'show pages from a saved listing'),
-    (payload.plain_helper_settings, (HELPER,), 'plain names in its settings, keys as dots'),
-    (payload.follow_language, (HELPER,), 'a language change without a restart'),
-    (payload.keep_empty_lists_out, (HELPER,), 'a failed request is not kept as an empty row'),
-    (payload.one_language_per_answer, (HELPER,), 'no old language after a change'),
-    (payload.latin_titles, (HELPER,), 'readable titles instead of boxes'),
-    (payload.leave_script_pages, (HELPER, LIBRARY), 'the crash of 2026-12-23'),
+    *((r.function, r.addons, r.why) for r in repairs.REPAIRS),      # the ones every device needs
     (ipa.patch_burst, ('script.elementum.burst',), 'title check and searching card'),
     (payload.patch_file_pick, (ELEMENTUM,), "the app answers Elementum's questions"),
     (payload.patch_engine_hold, (ELEMENTUM,), 'engine off until P2P is on'),
-) + tuple((fix, (ident,), 'finds its own files as a built-in add-on') for fix, ident in paths.ALL)
+) + tuple((fix, (ident,), 'finds its own files as a built-in add-on') for fix, ident in paths.ALL if fix.__name__ not in repairs.OWN_PATHS)
 TEXT = ('.py', '.xml', '.po', '.txt', '.json')
 
 

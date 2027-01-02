@@ -1,12 +1,14 @@
 """The mark of a running check (check_mark.py): fresh while its thread lives, gone after it, worth nothing when nobody renews it."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os
 import sys
 import threading
 import time
 import unittest
+import shared_files
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import check_mark
 
 
@@ -41,9 +43,9 @@ class Mark(unittest.TestCase):
         self.assertFalse(check_mark.running(None))
 
     def test_kodis_own_checks_ask_about_it(self):
-        with open(os.path.join(ROOT, 'migration', 'windows', 'service.kodi.windows.bootstrap', 'provider_autocheck.py'), encoding='utf-8') as handle:
+        with open(os.path.join(shared_files.LIB, 'provider_autocheck.py'), encoding='utf-8') as handle:
             quiet = handle.read().split('def quiet(self):')[1].split('def vpn_on')[0]
-        self.assertIn('not check_mark.running(self.home)', quiet)
+        self.assertIn('if check_mark.running(self.home)', quiet)
 
 
 if __name__ == '__main__':

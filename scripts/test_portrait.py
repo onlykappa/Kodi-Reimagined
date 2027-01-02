@@ -1,8 +1,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,plistlib,re,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('portrait',ROOT/'migration/bundled-bootstrap/resources/lib/portrait.py')
+spec=importlib.util.spec_from_file_location('portrait',shared_files.LIB/'portrait.py')
 portrait=importlib.util.module_from_spec(spec);spec.loader.exec_module(portrait)
 sys.path.insert(0,str(ROOT/'scripts'))
 import ios_portrait
@@ -17,6 +19,7 @@ DIALOG='<window><controls><control type="label" id="1" /><control type="group" i
 SETTINGS='<window><controls><control type="list" id="3" /><control type="image" id="98400" /></controls></window>'
 
 class PortraitTests(unittest.TestCase):
+ DRAWN=''      # the texture store of the first build: the other tests look their pictures up as a phone does, instead of drawing all of them again (67 builds took over 20 minutes)
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();base=Path(self.tmp.name)
   self.skin=base/'skin.arctic.fuse.3';(self.skin/'1080i').mkdir(parents=True)
@@ -30,14 +33,21 @@ class PortraitTests(unittest.TestCase):
    {'label':'Sports','path':'RunScript(script.loop.sportshub)','target':''},
    {'label':'Umbrella','path':'plugin://plugin.video.umbrella','target':'videos'},
    {'label':'Library','path':'videodb://movies/titles/','target':'videos'}]))
+  store=self.skin/portrait.TEXTURE_CACHE;fresh=self._testMethodName=='test_the_build_ships_the_texture_cache_for_this_code'      # that one checks a real drawing
+  if not fresh:self.stored(self.skin)
   self.files=portrait.build(self.skin,self.profile)
+  if fresh:self.drawn=len(portrait._TEX['new'])
+  if not PortraitTests.DRAWN:PortraitTests.DRAWN=store.read_text(encoding='utf-8')
+ def stored(self,skin):
+  store=Path(skin)/portrait.TEXTURE_CACHE
+  if PortraitTests.DRAWN:store.parent.mkdir(parents=True,exist_ok=True);store.write_text(PortraitTests.DRAWN,encoding='utf-8')
  def tearDown(self):self.tmp.cleanup()
  def read(self,rel):return ET.parse(self.skin/rel).getroot()
 
  def test_the_build_ships_the_texture_cache_for_this_code(self):
   # Option 4: the phone looks textures up instead of drawing them (iPhone 7, 24 s). The cache is made by the same code that ships.
   data=json.loads((self.skin/portrait.TEXTURE_CACHE).read_text());self.assertEqual(data['rev'],portrait.texture_rev())
-  self.assertGreaterEqual(len(data['items']),100)
+  self.assertGreaterEqual(len(data['items']),100);self.assertEqual(self.drawn,len(data['items']))      # all of them drawn now, none looked up
   self.assertEqual(portrait.texture_cache_start(self.skin),len(data['items']))
   again=portrait.portrait_files(self.skin,self.profile);self.assertEqual(portrait._TEX['new'],{})
   self.assertEqual({k:v for k,v in again.items() if k.startswith('extras/portrait/') and k.endswith('.png')},{k:v for k,v in self.files.items() if k.startswith('extras/portrait/') and k.endswith('.png')})
@@ -119,7 +129,7 @@ class PortraitTests(unittest.TestCase):
   files=portrait.portrait_files(self.skin,self.profile)
   self.assertTrue(files['fonts/'+portrait.SCORE_FONT].startswith(b'\x00\x01\x00\x00'))   # a TrueType file, kept in the repository as base64 text (score_font.py)
   self.assertTrue(files['extras/portrait/football.png'].startswith(b'\x89PNG'))              # drawn by portrait.football(): the repository takes no images
-  self.assertTrue((ROOT/'migration/bundled-bootstrap/resources/fonts/OFL-BarlowCondensed.md').is_file())   # its licence travels with it
+  self.assertTrue((shared_files.BOOT/'resources/fonts/OFL-BarlowCondensed.md').is_file())   # its licence travels with it
  def test_refresh_is_idempotent_and_follows_widget_changes(self):
   self.assertEqual(portrait.refresh(self.skin,self.profile),[])
   nodes=self.profile/'addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json'
@@ -134,12 +144,12 @@ class PortraitTests(unittest.TestCase):
  def test_a_start_changes_nothing_after_the_build(self):
   # Build 88: navigation framed the new video controls, the portrait refresh rewrote them, and each start
   # reloaded the skin four times. Navigation then portrait, as the bootstrap runs them, must settle at once.
-  nav=importlib.util.spec_from_file_location('nav2',ROOT/'migration/bundled-bootstrap/resources/lib/navigation.py');n=importlib.util.module_from_spec(nav);nav.loader.exec_module(n)
+  nav=importlib.util.spec_from_file_location('nav2',shared_files.LIB/'navigation.py');n=importlib.util.module_from_spec(nav);nav.loader.exec_module(n)
   skin=Path(self.tmp.name)/'fresh'/'skin.arctic.fuse.3';(skin/'1080i').mkdir(parents=True);(skin/'addon.xml').write_text(ADDON)
   plain='<?xml version="1.0" encoding="UTF-8"?>\n<window>\n<controls>\n<control type="label" id="1"><label>x</label></control>\n</controls>\n</window>\n'
   for name in ('Home.xml','VideoOSD.xml','DialogSeekBar.xml','Settings.xml','Includes.xml','Font.xml'):
    (skin/'1080i'/name).write_text(FONT if name=='Font.xml' else '<includes />' if name=='Includes.xml' else plain)
-  n.patch_skin(skin);portrait.build(skin,self.profile)
+  self.stored(skin);n.patch_skin(skin);portrait.build(skin,self.profile)
   for _ in range(2):self.assertEqual(n.patch_skin(skin),[]);self.assertEqual(portrait.refresh(skin,self.profile),[])
  def test_deck_page_for_portrait(self):
   page=self.read('portrait/DeckSourceSelect.xml');ids={c.get('id') for c in page.iter('control')}
@@ -167,7 +177,7 @@ class PortraitTests(unittest.TestCase):
     x=c.find('left')
     if x is not None and x.text.isdigit():self.assertLess(int(x.text)+int((c.find('width').text if c.find('width') is not None and c.find('width').text.isdigit() else 0)),1920,ET.tostring(c)[:200])
   self.assertTrue(files['extras/portrait/airplay.png'].startswith(b'\x89PNG'))
-  nav=importlib.util.spec_from_file_location('nav',ROOT/'migration/bundled-bootstrap/resources/lib/navigation.py');n=importlib.util.module_from_spec(nav);nav.loader.exec_module(n)
+  nav=importlib.util.spec_from_file_location('nav',shared_files.LIB/'navigation.py');n=importlib.util.module_from_spec(nav);nav.loader.exec_module(n)
   self.assertEqual(n.patch_osd(files['1080i/VideoOSD.xml'],'VideoOSD.xml'),files['1080i/VideoOSD.xml'])
  def test_landscape_video_text_clear_of_the_dynamic_island(self):
   # Build 191 (owner): over landscape video the title, "4K • 1 hr 37 mins", plot and "Ends at" (Fuse's info overlay)
@@ -180,15 +190,18 @@ class PortraitTests(unittest.TestCase):
   skin=Path(self.tmp.name)/'video'/'skin.arctic.fuse.3';(skin/'1080i').mkdir(parents=True);(skin/'addon.xml').write_text(ADDON)
   for name,data in {'Font.xml':FONT,'Includes.xml':'<includes />','Home.xml':'<window><controls /></window>','VideoOSD.xml':'<window><controls /></window>'}.items():(skin/'1080i'/name).write_text(data)
   for name in portrait.player_osd.INSET:(skin/'1080i'/name).write_text(fuse)
-  nav=importlib.util.spec_from_file_location('nav3',ROOT/'migration/bundled-bootstrap/resources/lib/navigation.py');n=importlib.util.module_from_spec(nav);nav.loader.exec_module(n)
-  n.patch_skin(skin);portrait.build(skin,self.profile)
+  nav=importlib.util.spec_from_file_location('nav3',shared_files.LIB/'navigation.py');n=importlib.util.module_from_spec(nav);nav.loader.exec_module(n)
+  self.stored(skin);n.patch_skin(skin);portrait.build(skin,self.profile)
   for _ in range(2):self.assertEqual(n.patch_skin(skin),[]);self.assertEqual(portrait.refresh(skin,self.profile),[])
   for name in portrait.player_osd.INSET:
    self.assertIn(name,portrait.OWN_1080I);self.assertFalse((skin/'portrait'/name).exists(),name)
    root=ET.parse(skin/'1080i'/name).getroot();top=list(root.find('controls'))
    inset=top[0];self.assertEqual((inset.findtext('left'),inset.findtext('right')),(str(SAFE),str(SAFE)),name)
    # Everything Fuse drew is inside the inset; only the safe-area frame (black bars outside the screen) is not.
-   self.assertEqual([c.get('id') for c in top[1:]],['98400'],name);self.assertEqual(len(list(inset.iter('include'))),1,name)
+   # A phone's Skip intro stands beside it (not on a PC): a clear area for the tap, the button SAFE from its edge by itself, and a note in the middle.
+   skip={c.get('id'):c for c in top[1:] if c.get('id') in ('71660','71620','7164')}
+   if skip:self.assertEqual((name,set(skip)),('VideoFullScreen.xml',{'71660','71620','7164'}));self.assertGreaterEqual(int(skip['71620'].findtext('right')),SAFE);self.assertTrue(skip['7164'].findtext('centerleft'))
+   self.assertEqual([c.get('id') for c in top[1:] if c.get('id') not in skip],['98400'],name);self.assertEqual(len(list(inset.iter('include'))),1,name)
    self.assertEqual(root.findtext('visible'),'$EXP[Exp_OSD_QuickInfo]')
   # Our controls: each piece pinned left or right stays SAFE from that edge; the right-hand group keeps SAFE inside.
   osd=ET.parse(skin/'1080i/VideoOSD.xml').getroot()
@@ -215,11 +228,11 @@ class PortraitTests(unittest.TestCase):
   # "Script invoked without an addon" (ISSUE-071): every RunScript of the setup add-on in the generated files names
   # the add-on and a page default.py knows, and that page exists.
   import re
-  spec=importlib.util.spec_from_file_location('boot_default',ROOT/'migration/bundled-bootstrap/default.py');d=importlib.util.module_from_spec(spec);spec.loader.exec_module(d)
+  spec=importlib.util.spec_from_file_location('boot_default',shared_files.BOOT/'default.py');d=importlib.util.module_from_spec(spec);spec.loader.exec_module(d)
   text=''.join(v.decode('utf-8','replace') for k,v in portrait.portrait_files(self.skin,self.profile).items() if k.endswith('.xml'))
   pages=set(re.findall(r'RunScript\(service\.kodi\.ios\.bootstrap,([a-z_]+)',text));self.assertTrue({'notifications','cast','speed'}<=pages,pages)
   for page in pages:
-   self.assertIn(page,d.PAGES);self.assertTrue((ROOT/'migration/bundled-bootstrap'/(page+'.py')).is_file(),page)
+   self.assertIn(page,d.PAGES);self.assertTrue((shared_files.BOOT/(page+'.py')).is_file(),page)
   self.assertNotIn('RunScript(special://xbmc/addons/service.kodi.ios.bootstrap/',text)
   path,argv=d.target(['default.py','download','kind=season','season=2']);self.assertTrue(path.endswith('download.py'));self.assertEqual(argv[1:],['kind=season','season=2'])
   path,argv=d.target(['default.py']);self.assertTrue(path.endswith('recover.py'))
@@ -264,6 +277,21 @@ class PortraitTests(unittest.TestCase):
    (self.skin/'1080i/VideoOSD.xml').write_text('<window />');portrait.refresh_if_needed(self.skin,self.profile);self.assertEqual(calls,[])
    home=self.skin/'1080i/Home.xml';home.write_text(home.read_text()+' ');portrait.refresh_if_needed(self.skin,self.profile);self.assertEqual(calls,[1])
   finally:portrait.refresh=real
+ def test_our_screen_shape_in_addon_xml_does_not_draw_the_pages_again(self):
+  # Android, 2027-01-01: an update put the package's addon.xml back; the start wrote the shape after it had noted the inputs, and the next start drew every page again (49.6 s, 0 files).
+  class X:
+   LOGINFO=1;LOGWARNING=2;LOGERROR=3
+   def log(self,m,level=0):pass
+   def getCondVisibility(self,c):return False
+   def getInfoLabel(self,k):return ''
+   def executeJSONRPC(self,r):return '{}'
+  portrait.build(self.skin,self.profile);addon=self.skin/'addon.xml';own=addon.read_text(encoding='utf-8');ran=[]
+  addon.write_text(own.replace('aspect="%s"'%portrait.RES[0][0],'aspect="9:19.5"'),encoding='utf-8');self.assertNotEqual(addon.read_text(encoding='utf-8'),own)
+  self.assertIn('addon.xml',portrait.refresh_skin(X(),ran.append,self.skin,self.profile));self.assertEqual(addon.read_text(encoding='utf-8'),own)
+  with mock.patch.object(portrait,'refresh',lambda *_:self.fail('the pages are drawn again')):
+   self.assertEqual(list(portrait.refresh_skin(X(),ran.append,self.skin,self.profile)),[])
+  setup=shared_files.find('service.py')
+  self.assertIn("invoke('UpdateLocalAddons');portrait.note_inputs(skin,profile)",setup.read_text(encoding='utf-8'))      # a tablet's set-up
  def test_own_1080i_files_are_not_inputs(self):
   # Build-132 start: a rebuild and full reload ~9 s after Home showed. Every 1080i file the refresh writes must stay out
   # of the fingerprint, or a later rewrite of it (navigation's start-up patching) would rebuild at every start.
@@ -297,6 +325,23 @@ class PortraitTests(unittest.TestCase):
    portrait.refresh_if_needed=lambda skin,profile:['portrait/Font.xml','portrait/Custom_1105_Search.xml']
    portrait.refresh_skin(xbmc,ran.append,self.skin,self.profile);self.assertIn('ReloadSkin()',ran)
   finally:portrait.refresh_if_needed=real
+ def test_the_log_says_skin_reloaded_only_when_it_was(self):
+  # Sir's iPhone, build 1388: "skin reloaded" in the log while the reload still waited for Home, and it never came.
+  class X:
+   LOGINFO=1;LOGWARNING=2;LOGERROR=3
+   def __init__(self,home,wide=False):self.logs=[];self.home=home;self.wide=wide
+   def log(self,m,level=0):self.logs.append(m)
+   def getCondVisibility(self,c):return c=='Window.IsActive(home)' and self.home
+   def getInfoLabel(self,k):return {'System.ScreenHeight':'1080' if self.wide else '1920','System.ScreenWidth':'1920' if self.wide else '1080'}.get(k,'')
+   def executeJSONRPC(self,r):return '{}'
+  portrait.build(self.skin,self.profile)
+  with mock.patch.object(portrait,'refresh_if_needed',lambda skin,profile:['portrait/Font.xml']):
+   for xbmc,closing,done in ((X(True),False,True),(X(False),True,False),(X(True,wide=True),False,False)):
+    ran=[];seen=[]
+    def wait(seconds):seen.append(any('skin reloaded' in line for line in xbmc.logs));return closing
+    portrait.refresh_skin(xbmc,lambda c:(ran.append(c),seen.append(any('skin reloaded' in line for line in xbmc.logs))),self.skin,self.profile,wait)
+    self.assertEqual('ReloadSkin()' in ran,done);self.assertEqual(any('skin reloaded' in line for line in xbmc.logs),done);self.assertFalse(any(seen))
+    self.assertEqual(any('the skin reload waits for Home' in line for line in xbmc.logs),not xbmc.wide)
  def test_the_first_launch_of_an_update_reloads_the_skin_once(self):
   # ISSUE-612 (owner, build 1009): pages opened after an update showed the OLD layout because files were rewritten with no reload.
   class X:
@@ -316,6 +361,37 @@ class PortraitTests(unittest.TestCase):
    ran.clear();portrait.refresh_if_needed=lambda skin,profile:[]   # nothing rewritten: no reload
    portrait.refresh_skin(xbmc,ran.append,self.skin,self.profile);self.assertNotIn('ReloadSkin()',ran)
   finally:portrait.refresh_if_needed=real
+ def test_an_updated_phone_loses_the_two_retired_rows_at_its_next_start(self):
+  """Set up already, same navigation revision, so set-up never runs update_nodes again (Mobile lead, 2026-12-31): the start itself takes the rows and draws Home once."""
+  import navigation,shared_files
+  class X:
+   LOGINFO=1;LOGWARNING=2;LOGERROR=3
+   def __init__(self):self.logs=[]
+   def log(self,m,level=0):self.logs.append(m)
+   def getCondVisibility(self,c):return False
+   def getInfoLabel(self,k):return {'System.ScreenHeight':'1920','System.ScreenWidth':'1080'}.get(k,'')
+   def executeJSONRPC(self,r):return '{}'
+  shipped=json.loads((shared_files.ROOT/'migration/ios/userdata'/portrait.NODES.format('homewidgets')).read_text(encoding='utf-8'));at=[r['label'] for r in shipped].index('Local library')
+  gone=lambda label,n,target:{'label':label,'path':'videodb://movies/titles/','icon':'special://profile/media/local_media_root_0%d/'%n,'target':target}
+  older=shipped[:at]+[gone('Live Sports',6,''),gone('Local library',7,'videos'),gone('Elementum-SSD',8,'videos')]+shipped[at+1:]
+  path=self.profile/portrait.NODES.format('homewidgets');rows=lambda:(self.skin/'portrait/Home.xml').read_text(encoding='utf-8').count('videodb://movies/titles/')
+  labels=lambda:[r['label'] for r in json.loads(path.read_text(encoding='utf-8'))]
+  def older_phone(items):
+   rank=lambda r:2 if r['path'].lower().startswith(navigation.LOCAL) else 1 if any(a in r['path'].lower() for a in navigation.ACCOUNT) else 0
+   path.write_text(json.dumps(sorted(items,key=rank)));portrait.refresh(self.skin,self.profile)
+   marker=self.profile/portrait.INPUTS;marker.parent.mkdir(parents=True,exist_ok=True);marker.write_text(json.dumps({'inputs':portrait.fingerprint(self.skin,self.profile)}))
+  called=[];real=navigation.update_nodes
+  older_phone(older);three=rows();self.assertIn('Live Sports',labels())
+  try:
+   navigation.update_nodes=lambda *a:called.append(1)
+   ran=[];xbmc=X();changed=portrait.refresh_skin(xbmc,ran.append,self.skin,self.profile)
+   self.assertNotIn('Live Sports',labels());self.assertNotIn('Elementum-SSD',labels());self.assertIn('Local library',labels())
+   self.assertIn('portrait/Home.xml',changed);self.assertLess(rows(),three);self.assertIn(portrait.HERE.split('?')[1]+'&amp;stamp=$INFO[Window(Home).Property(KodiIOS.HereStamp)]</content>',(self.skin/'portrait/Home.xml').read_text(encoding='utf-8'));self.assertEqual(ran.count('ReloadSkin()'),1);self.assertEqual(called,[])
+   ran.clear();self.assertEqual(list(portrait.refresh_skin(xbmc,ran.append,self.skin,self.profile)),[]);self.assertNotIn('ReloadSkin()',ran)      # the next start: nothing to do
+  finally:navigation.update_nodes=real
+  own=[dict(r,label='Films') if r['label']=='Local library' else r for r in older]
+  older_phone(own);kept,before=path.read_bytes(),rows();ran=[]
+  self.assertEqual(list(portrait.refresh_skin(X(),ran.append,self.skin,self.profile)),[]);self.assertEqual((path.read_bytes(),rows()),(kept,before));self.assertNotIn('ReloadSkin()',ran)
  def test_san_francisco_from_the_phone_when_present(self):
   with tempfile.TemporaryDirectory() as tmp:
    sys_font=Path(tmp)/'SFUI.ttf';sys_font.write_bytes(b'font');skin=Path(tmp)/'skin'
@@ -379,7 +455,7 @@ class PortraitTests(unittest.TestCase):
   xml=(self.skin/'portrait/DialogContextMenu.xml').read_text();self.assertIn('Control.IsVisible(1010)',xml);self.assertIn('!Control.IsVisible(1016)',xml)
   self.assertIn('Portrait_Ctx_Icon_0',(self.skin/'portrait/Includes.xml').read_text())
  def test_movie_and_show_folders_use_the_grid(self):
-  self.assertIn('<views>50,51,52,53</views>',(self.skin/'portrait/MyVideoNav.xml').read_text())
+  self.assertIn('<views>50,51,52,53,54,55</views>',(self.skin/'portrait/MyVideoNav.xml').read_text())   # 54 and 55: inside an outside add-on (test_addon_folder_page.py)
 
  def test_variables_defined_when_kodi_reads_1080i_includes(self):
   # Owner log, build 142: the includes came from 1080i (screen still landscape at skin load) and every portrait $VAR
@@ -419,6 +495,37 @@ class TextureCache(unittest.TestCase):
  def test_a_damaged_cache_is_ignored(self):
   (self.skin/portrait.TEXTURE_CACHE).parent.mkdir(parents=True,exist_ok=True);(self.skin/portrait.TEXTURE_CACHE).write_text('{not json')
   self.assertEqual(portrait.texture_cache_start(self.skin),0)
+ def updated(self,packed=None):
+  """A phone after an update: its own skin holds the store of the older build, the installed app the new one (packed changes that text). Returns the picture as drawn."""
+  pixel=lambda x,y:(x*3%256,y*9%256,7,255);app=self.skin/'app'
+  drawn=portrait.png(16,10,pixel);portrait.texture_cache_save(app);new=app/portrait.TEXTURE_CACHE;data=json.loads(new.read_text())
+  own=self.skin/portrait.TEXTURE_CACHE;own.parent.mkdir(parents=True,exist_ok=True);own.write_text(json.dumps({'rev':'older build','items':{k:'AAAA' for k in data['items']}}))
+  if packed:new.write_text(packed(data))
+  patcher=mock.patch.object(portrait,'packed_skin',lambda:app);patcher.start();self.addCleanup(patcher.stop)
+  return pixel,drawn
+ def test_after_an_update_the_pictures_come_from_the_installed_app(self):
+  pixel,drawn=self.updated();self.assertEqual(portrait.texture_cache_start(self.skin),1)
+  with mock.patch.object(portrait,'_draw_png',side_effect=AssertionError('drawn again')):self.assertEqual(portrait.png(16,10,pixel),drawn)
+ def test_a_bad_store_in_the_app_never_stops_the_drawing(self):
+  for name,packed in {'other code':lambda d:json.dumps({**d,'rev':'foreign'}),'half':lambda d:json.dumps(d)[:60],'a list':lambda d:'[]','no items':lambda d:json.dumps({'rev':d['rev']}),
+    'items a list':lambda d:json.dumps({**d,'items':[1]}),'damaged picture':lambda d:json.dumps({**d,'items':{k:v[:20] for k,v in d['items'].items()}}),'not text':lambda d:json.dumps({**d,'items':{k:5 for k in d['items']}})}.items():
+   with self.subTest(name):
+    pixel,drawn=self.updated(packed);portrait.texture_cache_start(self.skin);self.assertEqual(portrait.png(16,10,pixel),drawn)
+ def test_without_a_packed_skin_all_stays_as_it_was(self):
+  pixel,drawn=self.updated()
+  for gone in (lambda:self.skin/'nowhere',lambda:Path('x').parents[9]):
+   with mock.patch.object(portrait,'packed_skin',gone):self.assertEqual(portrait.texture_cache_start(self.skin),0);self.assertEqual(portrait.png(16,10,pixel),drawn)
+ def test_the_store_fits_the_finished_app_not_the_source(self):
+  import build_customized_ipa as packer
+  lib=self.skin/'lib';lib.mkdir();(lib/'portrait.py').write_text('x=1\n');(lib/'person_page.py').write_text('put in by the packer\n')
+  portrait.png(8,8,lambda x,y:(255,0,0,255));portrait.texture_cache_save(self.skin)
+  with self.assertRaises(AssertionError):packer.require_own_pictures(self.skin,lib)      # as up to beta 1397
+  portrait.texture_cache_save(self.skin,lib);packer.require_own_pictures(self.skin,lib)
+  (lib/'person_page.py').write_text('changed afterwards\n')
+  with self.assertRaises(AssertionError):packer.require_own_pictures(self.skin,lib)
+ def test_the_packed_skin_lies_beside_the_add_on_that_runs(self):
+  with mock.patch.object(portrait,'__file__',str(self.skin/'addons/service.kodi.ios.bootstrap/resources/lib/portrait.py')):
+   self.assertEqual(portrait.packed_skin(),self.skin.resolve()/'addons/skin.arctic.fuse.3')
 
 class ServiceTests(unittest.TestCase):
  def test_focused_item_published_only_on_home_and_hubs(self):
@@ -470,12 +577,15 @@ class WatchTests(unittest.TestCase):
 class IpaTests(unittest.TestCase):
  def test_info_plist_launches_portrait_and_keeps_landscape_for_video(self):
   with tempfile.TemporaryDirectory() as tmp:
-   app=Path(tmp);(app/'Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable':'Kodi','UISupportedInterfaceOrientations':['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']}))
+   app=Path(tmp);(app/'Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable':'Kodi','UISupportedInterfaceOrientations':['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],
+    'UISupportedInterfaceOrientations~ipad':['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']}))
    ios_portrait.allow_portrait(app);ios_portrait.allow_portrait(app)
    info=plistlib.loads((app/'Info.plist').read_bytes())
    self.assertEqual(info['UISupportedInterfaceOrientations'],
     ['UIInterfaceOrientationPortrait','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'])
+   self.assertEqual(info['UISupportedInterfaceOrientations~ipad'],info['UISupportedInterfaceOrientations']+['UIInterfaceOrientationPortraitUpsideDown'])      # an iPad with no upright in its list cannot show our upright-only Kodi
    self.assertEqual(info['UIInterfaceOrientation'],'UIInterfaceOrientationPortrait')
+   self.assertEqual(info['UIUserInterfaceStyle'],'Dark')
  def test_native_patch_targets_pinned_files(self):
   patch=(ROOT/'migration/ios-portrait/kodi-21.3-portrait.patch').read_text()
   for name in ['XBMCController.mm','WinSystemIOS.h','IOSEAGLView.mm','GUIControlGroupList.cpp','Info.plist.in','GUIWindow.cpp']:self.assertIn(name,patch)
@@ -613,10 +723,20 @@ class QuietReload(unittest.TestCase):
    if len(waits)==3:states['Window.IsActive(home)']=True
    return False
   self.assertTrue(portrait.quiet_before_reload(self.xbmc(states),wait));self.assertEqual(len(waits),3)
- def test_a_playing_video_holds_it_and_the_limit_lets_it_go(self):
-  states={'Window.IsActive(home)':True,'Player.HasMedia':True};waits=[]
+ def test_another_page_holds_it_and_the_limit_lets_it_go(self):
+  waits=[]
   def wait(seconds):waits.append(seconds);return False
-  self.assertTrue(portrait.quiet_before_reload(self.xbmc(states),wait,limit=10,every=2));self.assertEqual(len(waits),5)
+  self.assertTrue(portrait.quiet_before_reload(self.xbmc({'Window.IsActive(home)':False}),wait,limit=10,every=2));self.assertEqual(len(waits),5)
+ def test_a_film_holds_it_as_long_as_it_lasts(self):   # also a paused one: Player.HasMedia stays true. Its time does not count, what was left of the limit goes on after it
+  states={'Window.IsActive(home)':False};waits=[]
+  def wait(seconds):
+   waits.append(seconds)
+   if len(waits)==2:states['Player.HasMedia']=True
+   if len(waits)==4000:states['Player.HasMedia']=False
+   return False
+  self.assertTrue(portrait.quiet_before_reload(self.xbmc(states),wait,limit=10,every=2));self.assertEqual(len(waits),4003)
+ def test_closing_the_app_during_a_film_cancels_it(self):
+  self.assertFalse(portrait.quiet_before_reload(self.xbmc({'Player.HasMedia':True}),lambda seconds:True))
  def test_an_open_page_of_ours_holds_it(self):   # owner, build 1116: the Live page was open over Home when the update's reload threw him back
   states={'Window.IsActive(home)':True,'Player.HasMedia':False,'System.HasActiveModalDialog':True};waits=[]
   def wait(seconds):

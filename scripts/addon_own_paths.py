@@ -3,7 +3,7 @@
 A built-in add-on lives in the program's own add-ons folder; one that has updated itself lives in Kodi's (special://home/addons). Several add-ons build the path to themselves from
 the second, so as built-in ones their windows, pictures, lists and packages were not found. Each such place now asks Kodi where the add-on is, which is right in both.
 
-The build runs run() and then check(), which stops it when any packed add-on still reaches for itself under special://home/addons (a new version with a new place)."""
+The builds put paths_helper and paths_youtube in (addon_repairs.py). check() stops the Windows build when any packed add-on still reaches for itself under special://home/addons (a new version with a new place)."""
 import re
 from pathlib import Path
 
@@ -108,13 +108,6 @@ def paths_youtube(addons):
 
 
 ALL = ((paths_prism, PRISM), (paths_pov, POV), (paths_helper, HELPER), (paths_youtube, YOUTUBE), )
-
-
-def run(addons):
-    for fix, _ident in ALL:
-        if _ident in (PRISM, POV) and not (Path(addons) / _ident).exists():
-            continue      # retired from Windows; still validate a copy if present
-        fix(addons)
 
 
 def reaches_for_itself(ident):

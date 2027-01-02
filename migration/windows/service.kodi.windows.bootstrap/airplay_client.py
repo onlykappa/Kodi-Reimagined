@@ -9,6 +9,8 @@ import subprocess
 import threading
 import time
 
+import airplay_spike
+
 NO_WINDOW = 0x08000000      # CREATE_NO_WINDOW
 
 
@@ -90,7 +92,18 @@ class Helper(object):
                 return message
 
     def call(self, request, wait=60):
-        """One request, its reply. {"ok": False, "error": "Timeout"} when the helper stays silent for `wait` seconds (it is stopped then)."""
+        """One request, its reply. {"ok": False, "error": "Timeout"} when the helper stays silent for `wait` seconds (it is stopped then).
+        A search tells airplay_spike where the TVs are; a link to this PC is sent with the address the chosen TV can reach."""
+        if request.get('cmd') in ('start', 'play') and request.get('url'):
+            request = dict(request, url=airplay_spike.for_tv(request['url'], request.get('id')))
+            if airplay_spike.vpn_on():
+                self.log('a VPN is on: the TV gets this PC\'s address on the home network')
+        reply = self._call(request, wait)
+        if request.get('cmd') == 'scan' and reply.get('ok'):
+            airplay_spike.found(reply.get('devices') or [])
+        return reply
+
+    def _call(self, request, wait):
         with self.lock:
             process = self.process
             if process is None or process.poll() is not None:

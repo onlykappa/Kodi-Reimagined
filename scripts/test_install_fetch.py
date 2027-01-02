@@ -7,10 +7,11 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import install_fetch as fetch
 import zip_install
 

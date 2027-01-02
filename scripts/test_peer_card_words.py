@@ -8,11 +8,12 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import peer_card as pc  # noqa: E402
 import reimagined_words as words  # noqa: E402
 

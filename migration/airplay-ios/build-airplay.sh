@@ -433,6 +433,10 @@ static void showProblem(NSString *text) {
         return;
     }
     if (!airplayHolder || airplayHolder.presentedViewController) return;
+    // Nothing keeps playing behind the message: the TV is let go and the phone's server stops.
+    [stallWatch invalidate]; stallWatch = nil;
+    [airplayController.player pause];
+    stopRemuxFor(atomic_load(&remuxTicket));
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"AirPlay stopped" message:text
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
@@ -562,6 +566,13 @@ static void presentPlayer(NSString *link, NSString *name, BOOL converted, unsign
             // ISSUE-336: position watch for recovery after a source stall.
             __block double lastPos = -1;
             __block int stuckTicks = 0, stuckSince = 0, recoveries = 0, lastErrorTick = -1000;
+            // B4: what the viewer had picked for subtitles before a reload (nil with keepSubtitles: off).
+            __block BOOL keepSubtitles = NO;
+            __block NSString *keptSubtitle = nil;
+            // Seconds since the last byte went to the TV: a piece on its way is not a stall.
+            __block long long lastBytes = 0;
+            __block int quietTicks = 0;
+            __block int recoveryLimit = 0;   // the latest the moving reload limit may reach
             // r7: once per stream: restart with the picture converted to H.264 at the same position. NO when it cannot
             // (already tried, or no source to restart).
             BOOL (^restartCompat)(BOOL) = ^BOOL(BOOL hevc) {
@@ -645,6 +656,15 @@ static void presentPlayer(NSString *link, NSString *name, BOOL converted, unsign
                 if(generation!=atomic_load(&playGeneration)){[timer invalidate];return;}
                 AVPlayerItem *item = player.currentItem;
                 ticks++;
+                long long tvBytes = kr_remux_tv_bytes();
+                quietTicks = tvBytes > lastBytes ? 0 : quietTicks + 1;
+                lastBytes = tvBytes;
+                // A reload that is still sending film gets more time, 120 s in all.
+                if (!recoveryDeadline) recoveryLimit = 0;
+                else if (!quietTicks && recoveryDeadline - ticks < 30) {
+                    if (!recoveryLimit) recoveryLimit = recoveryDeadline + 90;
+                    recoveryDeadline = MIN(ticks + 30, recoveryLimit);
+                }
                 if (restarting) return;  // r7: the compat session is starting
                 // A replacement item can wait indefinitely for the original opening segment after a source stall.
                 // Stop a bounded recovery rather than playing at the wrong position or retrying forever.
@@ -658,6 +678,27 @@ static void presentPlayer(NSString *link, NSString *name, BOOL converted, unsign
                 if (resumeAt >= 0 && item.status == AVPlayerItemStatusReadyToPlay) {
                     playerNote(@"compat stream ready, resuming at %.1f s", resumeAt);
                     AVPlayerItem *seekItem = item;
+                    if (keepSubtitles) {   // B4: the new item picks the stream's default by itself
+                        keepSubtitles = NO;
+                        NSString *wanted = keptSubtitle;
+                        void (^restore)(AVMediaSelectionGroup *) = ^(AVMediaSelectionGroup *legible) {
+                            if (!legible) return;
+                            AVMediaSelectionOption *again = nil;
+                            for (AVMediaSelectionOption *option in legible.options)
+                                if ([option.displayName isEqualToString:wanted]) { again = option; break; }
+                            if (!wanted || again) [seekItem selectMediaOption:again inMediaSelectionGroup:legible];
+                        };
+                        if (@available(iOS 15.0, *)) {
+                            [seekItem.asset loadMediaSelectionGroupForMediaCharacteristic:AVMediaCharacteristicLegible completionHandler:^(AVMediaSelectionGroup *legible, NSError *error) {
+                                dispatch_async(dispatch_get_main_queue(), ^{ if (generation == atomic_load(&playGeneration)) restore(legible); });
+                            }];
+                        } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+                            restore([seekItem.asset mediaSelectionGroupForMediaCharacteristic:AVMediaCharacteristicLegible]);
+#pragma clang diagnostic pop
+                        }
+                    }
                     [player seekToTime:CMTimeMakeWithSeconds(resumeAt, 600) toleranceBefore:kCMTimeZero
                         toleranceAfter:kCMTimePositiveInfinity completionHandler:^(BOOL done) {
                             dispatch_async(dispatch_get_main_queue(), ^{
@@ -767,7 +808,7 @@ static void presentPlayer(NSString *link, NSString *name, BOOL converted, unsign
                 double here = CMTimeGetSeconds(player.currentTime);
                 if (isfinite(here) && fabs(here - lastPos) > 0.25) { lastPos = here; stuckTicks = 0; stuckSince = ticks; }
                 else stuckTicks++;
-                if (external && stuckTicks >= 6 && recoveries < 3 && lastErrorTick >= stuckSince - 15 &&
+                if (external && stuckTicks >= 6 && quietTicks >= 6 && recoveries < 3 && lastErrorTick >= stuckSince - 15 &&
                     kr_remux_video_waiting() == 0 && item.status != AVPlayerItemStatusFailed) {
                     recoveries++; stuckTicks = 0;
                     if (recoveries == 1) {
@@ -781,7 +822,13 @@ static void presentPlayer(NSString *link, NSString *name, BOOL converted, unsign
                             // chose (the latest jump the TV made, if recent) and have the new stream's playlists start there, so the TV does
                             // not first fetch segment 0.
                             double jump = kr_remux_recent_seek_target(60);
-                            double target = jump >= 0 ? jump : here;
+                            double target = kr_remux_resume_point(jump >= 0 ? jump : here);
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+                            AVMediaSelectionGroup *had = [item.asset mediaSelectionGroupForMediaCharacteristic:AVMediaCharacteristicLegible];
+#pragma clang diagnostic pop
+                            keepSubtitles = had != nil;
+                            keptSubtitle = had ? [item.currentMediaSelection selectedMediaOptionInMediaSelectionGroup:had].displayName : nil;
                             playerNote(@"still stuck at %.1f s after a source stall: reloading the stream there (resuming at %.1f s%s)", here,
                                        isfinite(target) && target > 0 ? target : 0.0, jump >= 0 ? ", the seek the viewer made" : "");
                             kr_remux_set_resume(isfinite(target) && target > 0 ? target : 0);
@@ -1254,6 +1301,11 @@ __attribute__((visibility("default"))) void kodi_airplay_start_at(double seconds
     atomic_store(&pendingStart, isfinite(seconds) && seconds > 0 ? seconds : 0.0);
 }
 
+// Setting airplay_sdr_copy_for_hdr (default on; Python sets it before each send): an HDR10 film is offered to every receiver as H.264 SDR.
+__attribute__((visibility("default"))) void kodi_airplay_sdr_for_hdr(int on) {
+    kr_remux_set_sdr_for_hdr(on);
+}
+
 // r5: why AirPlay could not play the last stream ("" when it could). Returns the length written.
 __attribute__((visibility("default"))) int kodi_airplay_message(char *buf, int len) {
     if (!buf || len <= 0) return 0;
@@ -1322,7 +1374,9 @@ __attribute__((visibility("default"))) void kodi_airplay_close(void) {
         [routeWatch invalidate];routeWatch=nil;
         clearPlaybackObservers();
         [airplayController.player pause];
-        [airplayHolder dismissViewControllerAnimated:YES completion:nil];
+        // With a message open on the player, dismissing the holder alone would take only the message away.
+        UIViewController *from = airplayHolder.presentedViewController ? airplayHolder.presentingViewController : airplayHolder;
+        [from dismissViewControllerAnimated:YES completion:nil];
         airplayHolder = nil;
         airplayController = nil;
     });
@@ -1468,7 +1522,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=$
   -I"$FF/include" -I"$REMUX/src" -c "$REMUX/src/kr_speech.m" -o "$WORK/kr_speech_objc.o"   # not kr_speech.o: that is kr_speech.c's
 OBJS+=("$WORK/kr_speech_objc.o")
 # Only Kodi's entry points are exported: Kodi has its own FFmpeg, these copies stay private to the framework.
-printf '_kodi_airplay_show\n_kodi_airplay_open\n_kodi_airplay_play\n_kodi_airplay_state\n_kodi_airplay_close\n_kodi_airplay_message\n_kodi_airplay_log\n_kodi_airplay_subtitles\n_kodi_background_keep\n_kodi_background_state\n_kodi_airplay_prepare\n_kodi_airplay_probe\n_kodi_airplay_prepare_streams\n_kodi_airplay_prepare_keep_image_subs\n_kodi_airplay_prepare_keep_dvd_subs\n_kodi_airplay_prepare_to\n_kodi_airplay_verify\n_kodi_airplay_prepare_hdr\n_kodi_airplay_probe_ex\n_kodi_airplay_prepare_audio_languages\n_kodi_airplay_prepare_background\n_kodi_airplay_prepare_subtitle_languages\n_kodi_airplay_prepare_marks\n_kodi_airplay_prepare_resume\n_kodi_airplay_start_at\n_kodi_airplay_serve\n_kodi_airplay_serve_segmented\n' > "$WORK/exports"
+printf '_kodi_airplay_show\n_kodi_airplay_open\n_kodi_airplay_play\n_kodi_airplay_state\n_kodi_airplay_close\n_kodi_airplay_message\n_kodi_airplay_log\n_kodi_airplay_subtitles\n_kodi_background_keep\n_kodi_background_state\n_kodi_airplay_prepare\n_kodi_airplay_probe\n_kodi_airplay_prepare_streams\n_kodi_airplay_prepare_keep_image_subs\n_kodi_airplay_prepare_keep_dvd_subs\n_kodi_airplay_prepare_to\n_kodi_airplay_verify\n_kodi_airplay_prepare_hdr\n_kodi_airplay_probe_ex\n_kodi_airplay_prepare_audio_languages\n_kodi_airplay_prepare_background\n_kodi_airplay_prepare_subtitle_languages\n_kodi_airplay_prepare_marks\n_kodi_airplay_prepare_resume\n_kodi_airplay_start_at\n_kodi_airplay_serve\n_kodi_airplay_serve_segmented\n_kodi_airplay_sdr_for_hdr\n' > "$WORK/exports"
 printf '_kodi_http_copy_max\n_kodi_http_copy_streams\n_kodi_http_copy\n_kodi_http_reads\n_kodi_airplay_serve_copy\n_kodi_airplay_network\n_kodi_airplay_settings\n_kodi_airplay_active\n_kodi_airplay_health\n_kodi_airplay_startup_budget\n_kodi_http_send\n' >> "$WORK/exports"
 printf '_kodi_airplay_prepare_upscale\n_kodi_airplay_upscale_support\n_kodi_airplay_upscale_model\n_kodi_device_state\n' >> "$WORK/exports"   # r48
 printf '_kodi_speech_words\n_kodi_speech_authorize\n_kodi_speech_state\n' >> "$WORK/exports"   # ISSUE-347 (r62)

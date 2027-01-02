@@ -8,10 +8,11 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.modules.setdefault('xbmc', types.SimpleNamespace(log=lambda *a, **k: None, LOGINFO=1))
 import library_index as li  # noqa: E402
 li._pc = lambda: False   # these tests describe the phone, which converts; the PC's Ready rule is in test_windows_prepare_ready
@@ -137,7 +138,7 @@ class SharedRecord(unittest.TestCase):
         props, ticks = {}, iter([False, False, True])
         li.publish(self.profile, lambda every: next(ticks), set_property=props.__setitem__, clock=lambda: 1000.0)
         self.assertEqual(props[li.PROPERTY], '1')
-        self.assertIn('target=library_index.publish,args=(profile,', (ROOT / 'migration/bundled-bootstrap/service.py').read_text())
+        self.assertIn('target=library_index.publish,args=(profile,', (shared_files.BOOT / 'service.py').read_text())
 
 
 class PagesReadTheIndex(unittest.TestCase):
@@ -154,7 +155,7 @@ class PagesReadTheIndex(unittest.TestCase):
                      'movie:': {'entries': [], 'driveid': 'd'}}
             with open(os.path.join(state, 'drive-library.json'), 'w') as f:
                 json.dump(stale, f)
-            spec = importlib.util.spec_from_file_location('library_manager_idx', ROOT / 'migration/bundled-bootstrap/library_manager.py')
+            spec = importlib.util.spec_from_file_location('library_manager_idx', shared_files.BOOT / 'library_manager.py')
             lm = importlib.util.module_from_spec(spec);spec.loader.exec_module(lm)
             data = lm.model(profile)
             index = li.load(profile)
@@ -180,7 +181,7 @@ class DownloadProblemsReadTheIndex(unittest.TestCase):
         import importlib.util, debrid_drive
         listing, prep, debrid = owner_state()
         index = li.build(listing, prep, debrid)
-        spec = importlib.util.spec_from_file_location('copy_problems_idx', ROOT / 'migration/bundled-bootstrap/copy_problems.py')
+        spec = importlib.util.spec_from_file_location('copy_problems_idx', shared_files.BOOT / 'copy_problems.py')
         cp = importlib.util.module_from_spec(spec);spec.loader.exec_module(cp)
         found = cp.from_index('/nonexistent', debrid_drive.problems(debrid), index)
         copies = [p for p in found if p['kind'] != 'cancelled']
@@ -242,7 +243,7 @@ class StopOrDeleteEverywhere(unittest.TestCase):
         index = li.refresh(self.profile)
         self.assertNotIn('d1-3', [e['id'] for e in index['videos']])
         self.assertEqual(li.counts(index, ('show', 'Naruto Shippuuden'))['total'], before - 1)
-        src = (ROOT / 'migration/bundled-bootstrap/library_manager.py').read_text()
+        src = (shared_files.BOOT / 'library_manager.py').read_text()
         self.assertIn("library_index.intend_for(profile, 'delete', drive_ids=", src)
 
 
@@ -295,10 +296,11 @@ class ReadWhileWritten(unittest.TestCase):
             target = str(Path(folder) / 'x.json')
             with mock.patch('os.replace', replace), mock.patch('time.sleep'), mock.patch.object(li.os, 'name', name):
                 try:
-                    li._write(target, {'a': 1})
+                    li._write(target, {'a': 1});gave_up = False
                 except PermissionError:
-                    return None, len(tries), [f.name for f in Path(folder).iterdir()]
-            return li._read(target, {}), len(tries), [f.name for f in Path(folder).iterdir()]
+                    gave_up = True
+            # outside the patch: on Linux a pretend 'nt' makes Path unusable
+            return None if gave_up else li._read(target, {}), len(tries), [f.name for f in Path(folder).iterdir()]
 
     def test_it_tries_again_on_windows_only(self):
         self.assertEqual(self.write('nt', 3), ({'a': 1}, 4, ['x.json']))

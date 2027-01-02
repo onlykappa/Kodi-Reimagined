@@ -2,7 +2,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import json,sys,unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
-LIB=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'
+import shared_files
+LIB=shared_files.LIB
 sys.path.insert(0,str(LIB))
 import portrait as p, sports_game_page as pg, sports_source_view as view, sports_source_check as check, sports_jet
 

@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,sys,tempfile,time,unittest,urllib.error
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import background,preparation_runtime as runtime
 class Runtime(unittest.TestCase):
  def test_a_finished_conversion_shows_what_is_left_to_upload(self):

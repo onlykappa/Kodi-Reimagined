@@ -1,7 +1,8 @@
 """Settings > Providers data (own_providers): the list is the real scraper list, a check stores what really came back, the switch changes what a search asks."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os, sys, tempfile, unittest, urllib.error
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+import shared_files
+sys.path.insert(0, str(shared_files.LIB))
 import own_providers as p
 import own_sources as o
 
@@ -56,6 +57,24 @@ class Providers(unittest.TestCase):
     def test_games_on_but_no_stream_needs_a_look(self):
         r = p.check(Fake('x', live(2), []), None, now=NOW)
         self.assertEqual((r['state'], r['tried'], r['playable']), ('broken', 2, 0))
+
+    def test_a_game_that_may_not_be_on_proves_nothing_against_the_site(self):
+        for name, event in (('starts in ten minutes', {'start': NOW + 600}), ('has just begun', {'start': NOW - 60}), ('began over three hours ago', {'start': NOW - 3 * 3600}),
+                            ('no start time', {'start': None})):
+            r = p.check(Fake('x', [dict(event, title='A v B', league='NBA')], []), None, now=NOW)
+            self.assertEqual((r['state'], r.get('verdict') or '', r['tried']), ('listing', '', 1), name)      # "No games", not a red "Failed"
+        r = p.check(Fake('x', [{'title': 'A v B', 'start': None, 'live_only': True}], []), None, now=NOW)
+        self.assertEqual(r['state'], 'broken')      # a site that lists only what is on
+
+    def test_the_games_surely_on_are_tried_first(self):
+        asked = []
+        class Spy(Fake):
+            def streams(self, event, fetch):
+                asked.append(event['ref'])
+                return []
+        soon = [{'title': 'A v B', 'start': NOW + 600, 'ref': 'soon%d' % n} for n in range(3)]
+        r = p.check(Spy('x', soon + [{'title': 'C v D', 'start': NOW - 1800, 'ref': 'on'}], []), None, now=NOW)
+        self.assertEqual((asked[0], len(asked), r['state']), ('on', 3, 'broken'))
 
     def test_nothing_found_takes_three_tries_and_the_page_says_how_many(self):
         for listed, tried, said in ((5, 3, 'any of the 3 tried'), (3, 3, 'any of the 3 tried'), (2, 2, 'Only 2 games'), (1, 1, 'Only one game')):

@@ -3,7 +3,8 @@ for 'Episode 8' with no season or episode and gave some other show's subtitle, w
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,json,sys,time,unittest
 from pathlib import Path
-SRC=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/tracks.py').read_text()
+import shared_files
+SRC=(shared_files.BOOT/'tracks.py').read_text()
 tree=ast.parse(SRC)
 func=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='continue_known')
 space={'json':json,'time':time};exec(compile(ast.Module([func],[]),'tracks.py','exec'),space)

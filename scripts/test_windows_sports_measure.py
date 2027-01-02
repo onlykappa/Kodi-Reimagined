@@ -4,10 +4,11 @@ import sys
 import threading
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import sports_measure as sm  # noqa: E402
 import sports_source_check as check  # noqa: E402
 import sports_source_probe as probe  # noqa: E402
@@ -66,10 +67,6 @@ class Measure(unittest.TestCase):
         self.assertLess(len(calls), 6)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class Wiring(unittest.TestCase):
     def test_the_service_entry_point_starts_without_a_name_error(self):
         """run() once ended in NameError (parallel undefined) and the prefetch silently never started."""
@@ -81,9 +78,13 @@ class Wiring(unittest.TestCase):
         monitor = mock.Mock()
         monitor.waitForAbort.return_value = True
         fakes = {'xbmc': xbmc, 'xbmcgui': xbmcgui, 'xbmcvfs': xbmcvfs, 'xbmcaddon': mock.MagicMock()}
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.BOOT))
         with mock.patch.dict(sys.modules, fakes):
             import sports_prefetch
             sports_prefetch.run(xbmc, xbmcgui, monitor, ROOT / 'migration' / 'x', logs.append)
         self.assertTrue(any('started' in line for line in logs), logs)
         self.assertFalse(any('not started' in line for line in logs), logs)
+
+
+if __name__ == '__main__':
+    unittest.main()

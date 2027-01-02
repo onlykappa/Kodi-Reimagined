@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os, sys, tempfile, unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import engine_progress as ep
 
 LINE = '2026-12-07 13:52:46.168 T:346748 warning <general>: [plugin.video.elementum] INFO  bittorrent   ▶ bufferTickerEvent  \x1b[0mBuffer. Pr: %d%%, Sp: 758 kB / 0 B, Con: %d/8 + 0/25, Pi: [59:100]\n'

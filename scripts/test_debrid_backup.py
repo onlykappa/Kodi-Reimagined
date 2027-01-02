@@ -5,8 +5,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import re,sys,unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(Path(__file__).resolve().parent))
+sys.path.insert(0,str(shared_files.LIB));sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode=True
 import alldebrid as ad,debrid_account as da,debrid_drive,debrid_pick as dp,integrated_stream,source_contract as c,source_health as sh,torbox as tb,torbox_account as ta
 from test_torbox import Service as FakeTorBox
@@ -197,9 +198,9 @@ class Stream(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
  def test_every_caller_goes_through_debrid_pick(self):
-  lib=ROOT/'migration/bundled-bootstrap/resources/lib';service=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  lib=shared_files.LIB;service=(shared_files.BOOT/'service.py').read_text()
   self.assertIn('debrid_pick.drive_api(profile',service);self.assertNotIn('alldebrid.AllDebrid(token,observe',service)
-  for name in ('provider_fallback.py','provider_fallback_hooks.py','direct_stream.py','elementum_cloud.py'):self.assertIn('debrid_pick',(lib/name).read_text(),name)
+  for name in ('provider_fallback.py','direct_stream.py','elementum_cloud.py'):self.assertIn('debrid_pick',(lib/name).read_text(),name)
   self.assertIn('debrid_pick',(lib/'integrated_stream.py').read_text())
  def test_the_workflow_runs_this_test(self):
   self.assertIn('python3 -B scripts/test_debrid_backup.py',(ROOT/'.github/workflows/import-review.yml').read_text())

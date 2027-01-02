@@ -11,10 +11,11 @@ import unittest
 import urllib.parse
 import urllib.request
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import debrid_token  # noqa: E402
 import hosted_sources as hs  # noqa: E402
@@ -29,7 +30,7 @@ WATCH_LIB = os.path.join(ROOT, 'import-overlays', 'plugin.video.kodi.ios.watch',
 FILM = {'media_type': 'movie', 'title': 'Heat', 'year': 1995, 'tmdb': '949'}      # as a Continue Watching link gives it: no IMDb id
 SHOW = {'media_type': 'episode', 'title': 'Breaking Bad', 'show_title': 'Breaking Bad', 'year': 2008, 'tmdb': '1396', 'season': 2, 'episode': 5}
 FILM_ASKED, SHOW_ASKED = '/stream/movie/tt0113277.json', '/stream/series/tt0903747:2:5.json'
-FILM_LOOKUP, SHOW_LOOKUP = '/movie/949/external_ids', '/tv/1396/external_ids'
+FILM_LOOKUP, SHOW_LOOKUP = '/movie/949', '/tv/1396/external_ids'      # a film's own page has the number, and the player has read that page already (its length)
 
 
 def load(name, path):
@@ -53,6 +54,14 @@ class Base(gate.Kodi):
                       mock.patch.object(source_match, '_cache', {}), mock.patch.object(source_match, '_cache_loaded', []), mock.patch.object(urllib.request, 'urlopen', offline)):
             patch.start()
             self.addCleanup(patch.stop)
+        self.addCleanup(self.let_go)      # the last one named is the first to run: while this test's own cache is still in place
+
+    def let_go(self):
+        """A lookup this test held ends before the next test begins. Its late answer was the next test's answer (the release build, 2027-01-01)."""
+        self.release.set()
+        end = time.monotonic() + 5
+        while source_match._asking and time.monotonic() < end:
+            time.sleep(0.01)
 
     def fetch(self, url, headers=None, byte_range=None, timeout=None):
         self.asked.append(url)
@@ -77,7 +86,8 @@ class Base(gate.Kodi):
 
     def assertAsked(self, ending):
         self.assertEqual(len(self.asked), 2, (self.asked, self.lines))      # sooti, then 111477, by the same id
-        self.assertTrue(self.asked[0].startswith(ss.CANDIDATE[0]) and not self.asked[1].startswith(ss.CANDIDATE[0]), self.lines)
+        expected = [False, True] if os.name == 'nt' else [True, False]
+        self.assertEqual([url.startswith(ss.CANDIDATE[0]) for url in self.asked], expected, self.lines)
         for url in self.asked:
             self.assertTrue(url.endswith(ending), url.rsplit('/stream/', 1)[-1])
 
@@ -89,6 +99,25 @@ class LookedUp(Base):
         self.assertEqual(self.lookups, [FILM_LOOKUP])
         self.assertAsked(FILM_ASKED)
         self.assertEqual(request, FILM, 'our own sources get what they got before')
+
+    def test_a_film_whose_length_was_read_asks_tmdb_nothing_more(self):      # 2026-12-30: 4.1 s of the 7.2 s to the first hosted file was this one question
+        import own_play
+        thread, box = own_play.start_runtime_lookup({'type': 'movie', 'tmdb': '949'})
+        thread.join(10)
+        self.scan(dict(FILM))
+        self.assertEqual(self.lookups, [FILM_LOOKUP])
+        self.assertAsked(FILM_ASKED)
+
+    def test_a_show_is_asked_for_at_the_start_of_the_play_and_only_once(self):
+        import own_play
+        thread = own_play.start_show_lookup({'type': 'episode', 'tmdb': str(SHOW['tmdb'])})
+        thread.join(10)
+        self.assertEqual(self.lookups, [SHOW_LOOKUP])
+        self.scan(dict(SHOW))
+        self.assertEqual(self.lookups, [SHOW_LOOKUP])
+        self.assertAsked(SHOW_ASKED)
+        for values in ({'type': 'movie', 'tmdb': '949'}, {'type': 'episode'}, {'type': 'episode', 'tmdb': '1', 'imdb': 'tt0113277'}):
+            self.assertIsNone(own_play.start_show_lookup(values))
 
     def test_an_episode_is_asked_with_the_shows_id_season_and_episode(self):
         self.scan(dict(SHOW))
@@ -128,7 +157,7 @@ class NoAnswer(Base):
             self.tmdb = {} if answer is None else {FILM_LOOKUP: answer}
             self.scan(dict(FILM))
             self.nothing_found()
-        self.assertEqual(len(self.lookups), 6)
+        self.assertEqual(len(self.lookups), 6 if os.name == 'nt' else 7)      # a phone asks TMDb once more, for its second service, when the first try had no answer at all
 
     def test_no_tmdb_id_means_no_lookup_and_no_search_by_title(self):
         for tmdb in (None, '', 'tt0113277', '9/../x'):
@@ -192,9 +221,10 @@ class NotWhenNotAsked(Base):
         self.p2p('not json')
         self.direct()
 
-    def test_p2p_on_asks_111477_only(self):
+    def test_p2p_on_asks_both(self):
         self.p2p('{"on": true}')
-        self.only_111477()
+        self.assertEqual(ss.scan(dict(FILM), log=self.lines.append), [])
+        self.assertEqual(sorted(u.startswith(ss.CANDIDATE[0]) for u in self.asked), [False, True], self.lines)      # Sootio's web files only (T4)
 
     def only_111477(self):
         self.assertEqual(ss.scan(dict(FILM), log=self.lines.append), [])
@@ -233,9 +263,10 @@ class NotWhenNotAsked(Base):
         self.scan(dict(FILM))
         self.nothing_sent()
 
-    def test_the_late_scan_after_debrid(self):
+    def test_the_late_scan_after_debrid_asks_them_by_the_looked_up_id(self):      # until 2026-12-31 it asked our own two sites only
         self.scan(dict(FILM), after_debrid=True)
-        self.nothing_sent()
+        self.assertEqual(self.lookups, [FILM_LOOKUP])
+        self.assertAsked(FILM_ASKED)
 
 
 class FromTheAppsOwnLinks(Base):
@@ -248,7 +279,7 @@ class FromTheAppsOwnLinks(Base):
         self.assertIsNone(error)
 
     def external(self):
-        return [path for path in self.lookups if path.endswith('/external_ids')]
+        return [path for path in self.lookups if path in (FILM_LOOKUP, SHOW_LOOKUP)]
 
     def continue_url(self, entry):
         sys.path.insert(0, WATCH_LIB)
@@ -268,7 +299,7 @@ class FromTheAppsOwnLinks(Base):
         self.assertAsked(SHOW_ASKED)
 
     def test_next_episode(self):
-        next_episode = load('next_episode_imdb', os.path.join(ROOT, 'bundled-bootstrap', 'next_episode.py'))
+        next_episode = load('next_episode_imdb', os.path.join(shared_files.BOOT, 'next_episode.py'))
         action, url = next_episode.plan({'type': 'episode', 'showtitle': 'Breaking Bad', 'season': 2, 'episode': 4}, 0, 1,
                                         current={'player': 'own', 'tmdb_id': '1396', 'year': '2008'})
         self.assertEqual(action, 'play')

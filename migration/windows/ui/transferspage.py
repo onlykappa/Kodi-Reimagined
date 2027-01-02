@@ -7,10 +7,12 @@ Google Drive green, Premiumize cloud pink, conversions purple); Pause shows only
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 import status_ui as u
 import transfers_page as tp
@@ -30,9 +32,43 @@ def _focus():
     return '<texturefocus border="44" colordiffuse="1FFFFFFF">%shl.png</texturefocus><texturenofocus />' % p.MEDIA
 
 
+def _stops():
+    """Everything below the tabs that can be pressed, from top to bottom: (id, when it is there)."""
+    job = tp._all(tp.RUN, u.has('title'))
+    out = [(tp.PAUSE, tp._all(job, u.has('can.pause'))), (tp.CANCEL, tp._all(job, u.has('can.cancel')))]
+    out += [(tp.OTHER + n, tp._all(tp.RUN, u.has('other.%d.title' % n))) for n in range(1, tp.OTHERS + 1)]
+    out += [(tp.START + n, tp._all(tp.RUN, u.has('next.%d.title' % n), u.has('next.%d.start' % n))) for n in range(1, tp.NEXT + 1)]
+    return out + [(tp.HACT + n, tp._all(tp.HIST, u.has('hist.%d.title' % n), u.has('hist.%d.act' % n))) for n in range(1, tp.HISTS + 1)]
+
+
+def _arrow(way, steps, last):
+    """One arrow key: the first step that is on the page now, else last. The list links none of its buttons by itself (they lie in groups), and Kodi gives a hidden one no focus."""
+    return ''.join('<on%s condition="%s">%d</on%s>' % (way, shown, ident, way) for ident, shown in steps) + '<on%s>%d</on%s>' % (way, last, way)
+
+
+def _arrows(ident):
+    """The four arrows of a button below the tabs: Pause and Cancel stand beside each other, all the others under each other."""
+    stops = _stops()
+    at = [i for i, _ in stops].index(ident)
+    before, after = stops[:at], stops[at + 1:]
+    pause, cancel = stops[:2]
+    left, right = [], []
+    if ident == tp.PAUSE:
+        after, right = after[1:], [cancel]
+    elif ident == tp.CANCEL:
+        before, left = [], [pause]
+    up = before[2:][::-1] + before[:2]      # the nearest above; from the first row Pause before Cancel
+    return (_arrow('up', up, tp.TAB_HIST if ident > tp.HACT else tp.TAB_RUN) + _arrow('down', after, ident) + _arrow('left', left, tp.BACK) + _arrow('right', right, ident))
+
+
 def _button(ident, x, y, w, h, extra='', focus=True):
     return ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label>%s%s</control>'
-            % (ident, x, y, w, h, _focus() if focus else '<texturefocus /><texturenofocus />', extra))
+            % (ident, x, y, w, h, _focus() if focus else '<texturefocus /><texturenofocus />', extra + _arrows(ident)))
+
+
+def _word_button(ident, x, y, w, h):
+    """A button that is only a word. Its marker is a pill of its own height: the rows' picture has edges of 44, Kodi draws it 88 tall at least, so on 72 it stuck out below the word."""
+    return p.image(x + 10, y, w - 20, h, p.MEDIA + 'pill_72.png', '1FFFFFFF', '<visible>Control.HasFocus(%d)</visible>' % ident, border=h // 2) + _button(ident, x, y, w, h, focus=False)
 
 
 def _group(height, body, cond='true'):
@@ -47,7 +83,7 @@ def _capsule(ident, x, y, w, h, label, colour, cond, slide=0, slide_cond=''):
     move = ('<animation type="conditional" condition="%s" effect="slide" start="0,0" end="-%d,0" time="0">Conditional</animation>' % (slide_cond, slide)) if slide else ''
     body = (p.image(x, y, w, h, p.MEDIA + 'pill_%d.png' % h, u.SURF2, '', border=h // 2) + p.label(x, y, w, h, label, 'wd_caption', colour, 'center', '<scroll>false</scroll>') +
             '<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label>'
-            '<texturefocus border="%d" colordiffuse="33FFFFFF">%spill_%d.png</texturefocus><texturenofocus /></control>' % (ident, x, y, w, h, h // 2, p.MEDIA, h))
+            '<texturefocus border="%d" colordiffuse="33FFFFFF">%spill_%d.png</texturefocus><texturenofocus />%s</control>' % (ident, x, y, w, h, h // 2, p.MEDIA, h, _arrows(ident)))
     return '<control type="group"><visible>%s</visible>%s%s</control>' % (cond, move, body)
 
 
@@ -109,7 +145,7 @@ def queued_row(n):
     b = u.row_back(p, k, W, 90, x=0)
     b += p.label(PAD, 6, 1100, 44, P(k + 'title'), 'wd_button', p.WHITE, 'left', '<scroll>false</scroll>')
     b += p.label(PAD, 48, 1100, 36, P(k + 'line'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>')
-    b += '<control type="group"><visible>%s</visible>%s</control>' % (u.has(k + 'start'), _button(tp.START + n, W - PAD - 220, 10, 220, 70, '') +
+    b += '<control type="group"><visible>%s</visible>%s</control>' % (u.has(k + 'start'), _word_button(tp.START + n, W - PAD - 220, 10, 220, 70) +
                                                                   p.label(W - PAD - 220, 10, 220, 70, 'Start now', 'wd_caption', p.ACCENT, 'center', '<scroll>false</scroll>'))
     return _group(90, b, tp._all(tp.RUN, u.has(k + 'title')))
 
@@ -123,7 +159,7 @@ def history_row(n):
     ok = 'String.IsEqual(Window().Property(%stone),ok)' % k
     for cond, colour in ((ok, p.GREEN), ('!' + ok, RED)):
         b += '<control type="group"><visible>%s</visible>%s</control>' % (cond, p.label(1120, 0, 330, ROW, '[B]%s[/B]' % P(k + 'status'), 'wd_caption', colour, 'right', '<scroll>false</scroll>'))
-    b += '<control type="group"><visible>%s</visible>%s</control>' % (u.has(k + 'act'), _button(tp.HACT + n, W - PAD - 220, 14, 220, 72, '') +
+    b += '<control type="group"><visible>%s</visible>%s</control>' % (u.has(k + 'act'), _word_button(tp.HACT + n, W - PAD - 220, 14, 220, 72) +
                                                                   p.label(W - PAD - 220, 14, 220, 72, P(k + 'act'), 'wd_caption', p.ACCENT, 'center', '<scroll>false</scroll>'))
     return head + _group(ROW, b, tp._all(tp.HIST, u.has(k + 'title')))
 
@@ -137,8 +173,8 @@ def tabs():
         out += p.image(x, y, tw, th, p.MEDIA + 'pill_56.png', u.SURF2, '<visible>%s</visible>' % u.neg(on), border=28)
         out += p.label(x, y, tw, th, name, 'wd_caption', 'FF000000', 'center', '<scroll>false</scroll><visible>%s</visible>' % on)
         out += p.label(x, y, tw, th, name, 'wd_caption', p.WHITE, 'center', '<scroll>false</scroll><visible>%s</visible>' % u.neg(on))
-    nav = {tp.TAB_RUN: '<onleft>%d</onleft><onright>%d</onright><ondown>%d</ondown>' % (tp.BACK, tp.TAB_HIST, tp.LIST),
-           tp.TAB_HIST: '<onleft>%d</onleft><ondown>%d</ondown>' % (tp.TAB_RUN, tp.LIST)}
+    nav = {tp.TAB_RUN: _arrow('left', [], tp.BACK) + _arrow('right', [], tp.TAB_HIST) + _arrow('down', _stops(), tp.TAB_RUN),
+           tp.TAB_HIST: _arrow('left', [], tp.TAB_RUN) + _arrow('down', _stops(), tp.TAB_HIST)}
     for i, ident in enumerate((tp.TAB_RUN, tp.TAB_HIST)):
         out += ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label>'
                 '<texturefocus border="28" colordiffuse="33FFFFFF">%spill_56.png</texturefocus><texturenofocus />%s</control>' % (ident, x0 + i * (tw + 12), y, tw, th, p.MEDIA, nav[ident]))
@@ -154,7 +190,7 @@ def page():
                    p.label(PAD, 0, W - 2 * PAD, 200, P('hist.empty'), 'wd_button', p.GREY, 'center', '<scroll>false</scroll>'), tp._all(tp.HIST, u.has('hist.empty')))
     shell = ('<control type="grouplist" id="%d"><left>%d</left><top>190</top><width>%d</width><bottom>0</bottom><orientation>vertical</orientation><itemgap>0</itemgap>'
              '<usecontrolcoords>true</usecontrolcoords><onup>%d</onup>%s</control>' % (tp.LIST, MARGIN, W, tp.TAB_RUN, rows))
-    arrow = p.nav_button(tp.BACK, MARGIN - 18, 40, 'chevron-left.png', [('', 'Close')], '<onright>%d</onright><ondown>%d</ondown>' % (tp.TAB_RUN, tp.TAB_RUN))
+    arrow = p.nav_button(tp.BACK, MARGIN - 18, 40, 'chevron-left.png', [('', 'Close')], _arrow('right', [], tp.TAB_RUN) + _arrow('down', _stops(), tp.TAB_RUN))
     title = (p.label(MARGIN + 100, 36, 900, 80, 'Transfers', 'wd_page', p.WHITE, 'left', '<scroll>false</scroll>') +
              p.label(MARGIN + 100, 112, 1000, 44, P('headline'), 'wd_caption', p.GREY, 'left', '<scroll>false</scroll>'))
     body = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', p.BG) + shell + title + arrow + tabs()

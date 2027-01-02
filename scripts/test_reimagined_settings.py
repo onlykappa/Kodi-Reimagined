@@ -6,9 +6,10 @@ import unittest
 from unittest import mock
 import importlib.util
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
 import debrid_choice
 import debrid_services as ds
@@ -48,7 +49,8 @@ class MoveTable(unittest.TestCase):
                 continue
             if label not in PHONE_ONLY:
                 self.assertIn(WIN_NAME.get(label, label), windows, label)
-            self.assertIn(label, phone, label)
+            if label != 'Favourites':      # board mobile-11: the PC's row only; a phone reaches them under Library
+                self.assertIn(label, phone, label)
 
     def test_a_row_moved_to_reimagined_is_on_the_page_and_off_settings_home(self):
         home_windows = [r[0] for r in win.right_rows(ALL)]
@@ -73,12 +75,16 @@ class MoveTable(unittest.TestCase):
     def test_the_four_groups_and_the_debrid_row_first(self):
         self.assertEqual([h for h, _ in rs.rows('phone')], ['Watching', 'Library & storage', 'App', 'Help'])
         self.assertEqual(rs.rows('win', lambda cap: True)[0][1], ['debrid', 'streaming', 'providers', 'p2p'])        # 1.2 board 12: no AI Upscale on the PC; 1.3: P2P
-        self.assertEqual(rs.rows('phone')[0][1], ['debrid', 'streaming', 'providers', 'upscale'])            # the phone is unchanged
+        self.assertEqual(rs.rows('phone')[0][1], ['debrid', 'streaming', 'providers', 'p2p', 'upscale'])     # board mobile-11; AI Upscale says Coming soon
         self.assertIn('favourites', dict(rs.rows('win'))['App'])     # kept: on the PC its manager has no other way in (asked of the owner)
-        self.assertEqual(dict(rs.rows('win'))['Help'], ['export', 'files', 'events', 'info'])
+        self.assertEqual(dict(rs.rows('win'))['Help'], ['report', 'export', 'files', 'events', 'info'])      # board settings-31, choice A
         self.assertIn('recovery', dict(rs.rows('phone'))['Help'])
         self.assertNotIn('recovery', dict(rs.rows('win'))['Help'])
         self.assertNotIn('AirPlay', ' '.join(rs.label(k) for k in rs.ITEMS))
+
+    def test_the_old_saved_sources_row_is_gone(self):      # Providers has the Saved links card instead (board v1.2/settings-34)
+        for platform in ('win', 'phone'):
+            self.assertFalse(any('saved_sources' in keys for _, keys in rs.rows(platform)), platform)
 
     def test_windows_drops_what_the_capability_table_says_it_lacks(self):
         table = dict(ALL, preparation_conversion={'status': 'unsupported'})
@@ -91,10 +97,11 @@ class MoveTable(unittest.TestCase):
         self.assertEqual(win.xml(ALL).count('[B]NEW[/B]'), 1)
         self.assertEqual(win.reimagined_xml(ALL).count('[B]NEW[/B]'), 0)          # Sir 2026-12-24: it cut "Pre-integrated add-ons"
 
-    def test_ids_are_unique_and_the_library_row_id_is_what_back_returns_to(self):
+    def test_ids_are_unique_and_the_boards_left_off_rows_are_gone(self):
         ids = [n for _, items in settings_page.reimagined_groups() for n, _ in items]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual(dict((k, n) for _, items in settings_page.reimagined_groups() for n, k in items)['library'], 9709)
+        keys = {k for _, items in settings_page.reimagined_groups() for _, k in items}
+        self.assertFalse(keys & {'library', 'favourites', 'activity'})      # board mobile-11
 
 
 class Search(unittest.TestCase):
@@ -121,6 +128,7 @@ class Values(unittest.TestCase):
     def test_the_card_and_the_row_name_the_service_in_use(self):
         self.assertEqual(rs.card_line(SIGNED, debrid_choice.REALDEBRID), 'Real-Debrid in use \u00b7 streaming, storage & more')
         self.assertIn('\u25cf Real-Debrid in use', rs.debrid_value(SIGNED, debrid_choice.REALDEBRID))
+        self.assertIn('\u25cf Real-Debrid[/COLOR]', rs.debrid_value(SIGNED, debrid_choice.REALDEBRID, phone=True))
         self.assertEqual(rs.card_line(SIGNED, debrid_choice.REALDEBRID, short=True), 'Real-Debrid in use \u00b7 streaming & more')      # Windows: the card is narrow
         self.assertEqual(rs.card_line({k: False for k in SIGNED}, debrid_choice.DEFAULT), 'Streaming, library, storage & more')
         self.assertEqual(rs.debrid_value(SIGNED, debrid_choice.OFF), 'None in use')

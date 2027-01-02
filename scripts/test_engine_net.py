@@ -6,9 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import engine_net as en  # noqa: E402
 import vpn_check as vc  # noqa: E402
 import vpn_flow as vf  # noqa: E402
@@ -202,7 +203,7 @@ class OrderInTheCode(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_the_download_page_no_longer_starts_the_engine_before_anything_is_asked(self):
-        text = (ROOT / 'migration/bundled-bootstrap/download.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'download.py').read_text(encoding='utf-8')
         self.assertNotIn('elementum_engine.ensure_here', text)
 
     def test_the_windows_service_shuts_the_engine_before_elementum_starts_its_daemon(self):

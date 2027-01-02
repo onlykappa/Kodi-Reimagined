@@ -9,14 +9,17 @@ it unchanged. Nothing in the shared sources is edited.
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 import status_ui as u
 import library_show_page as sp
 sys.path.insert(0, str(HERE))
+import librarymanager
 import onepage
 
 W, H = 1920, 1080
@@ -41,7 +44,7 @@ def numbers():
 
 def seasons():
     out = ('<control type="grouplist"><left>%d</left><top>0</top><width>%d</width><height>72</height><orientation>horizontal</orientation>'
-           '<itemgap>14</itemgap><usecontrolcoords>true</usecontrolcoords>' % (M, FULL))
+           '<itemgap>14</itemgap><usecontrolcoords>true</usecontrolcoords>%s' % (M, FULL, librarymanager.drawn_again(u.has('season.0'))))
     for n in range(sp.SEASONS):
         k = 'season.%d' % n
         out += ('<control type="button" id="%d"><width min="140" max="320">auto</width><height>64</height><label>%s</label><font>wd_button</font>'
@@ -144,10 +147,10 @@ def xml():
            '<itemgap>0</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime tween="cubic" easing="out">220</scrolltime><pagecontrol>%d</pagecontrol>%s</control>' % (sp.LIST, W, BAR, items))
     pair_w = 360
     px = W - M - pair_w
-    pair = (p.image(px, 40, pair_w, 96, p.MEDIA + 'pill_134.png', 'E01C1C1E', border=48) + p.image(px + pair_w - 130, 56, 3, 64, p.MEDIA + 'white.png', '24FFFFFF') +
+    pair = (p.image(px, 40, pair_w, 96, p.MEDIA + 'pill_96.png', 'E01C1C1E', border=48) + p.image(px + pair_w - 130, 56, 3, 64, p.MEDIA + 'white.png', '24FFFFFF') +
             u.link(p, sp.SELECT, px, 40, pair_w - 130, 96, 'Select', 'center', 'wd_button', p.WHITE) +
             u.glyph(p, px + pair_w - 65 - 20, 40 + 28, 40, 'ellipsis.png', p.WHITE) +
-            '<control type="button" id="%d"><left>%d</left><top>40</top><width>130</width><height>96</height><label></label><texturefocus colordiffuse="22FFFFFF" border="48">%spill_134.png</texturefocus><texturenofocus /></control>' % (sp.MORE, px + pair_w - 130, p.MEDIA))
+            '<control type="button" id="%d"><left>%d</left><top>40</top><width>130</width><height>96</height><label></label><texturefocus colordiffuse="22FFFFFF" border="48">%spill_96.png</texturefocus><texturenofocus /></control>' % (sp.MORE, px + pair_w - 130, p.MEDIA))
     back = sp._round(p, u, sp.BACK, M, 'chevron-left.png')
     tex = lambda tag, colour: '<%s colordiffuse="%s">%swhite.png</%s>' % (tag, colour, p.MEDIA, tag)
     bar = ('<control type="scrollbar" id="%d"><left>1902</left><top>130</top><width>10</width><bottom>10</bottom>%s%s%s<textureslidernib /><textureslidernibfocus />'

@@ -7,8 +7,9 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import last_release as lr  # noqa: E402
 import own_pipeline as p  # noqa: E402
 import own_play  # noqa: E402
@@ -73,19 +74,19 @@ class Tiebreak(unittest.TestCase):
         b['cache'] = p.UNCACHED
         self.assertEqual(self.order([b, a], fit={'last': 'ntb'})[0], 'S.S01E02.1080p-FLUX')
 
-    def test_other_systems_ignore_it(self):
+    def test_a_phone_does_the_same(self):
         rows = [row('S.S01E02.1080p.WEB-DL-FLUX', gb=4), row('S.S01E02.1080p.WEB-DL-NTb', gb=3)]
-        self.assertEqual(self.order(rows, 'posix', {'last': 'ntb'})[0], 'S.S01E02.1080p.WEB-DL-FLUX')
+        self.assertEqual(self.order(rows, 'posix', {'last': 'ntb'})[0], 'S.S01E02.1080p.WEB-DL-NTb')
 
 
 class Wiring(unittest.TestCase):
-    def test_the_fit_carries_the_last_group_on_windows_only(self):
+    def test_the_fit_carries_the_last_group_on_every_device(self):
         with mock.patch.object(own_play, 'display_hdr', lambda: None):
             with mock.patch.object(own_play, '_os_name', types.SimpleNamespace(name='nt')):
                 self.assertEqual(own_play.connection_fit({'media_type': 'episode'}, last='ntb')['last'], 'ntb')
                 self.assertNotIn('last', own_play.connection_fit({'media_type': 'episode'}))
             with mock.patch.object(own_play, '_os_name', types.SimpleNamespace(name='posix')):
-                self.assertNotIn('last', own_play.connection_fit({'media_type': 'episode'}, last='ntb'))
+                self.assertEqual(own_play.connection_fit({'media_type': 'episode'}, last='ntb')['last'], 'ntb')
 
 
 if __name__ == '__main__':

@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys, unittest
 from pathlib import Path
+import shared_files
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import drive_proxy as dp
 
 
@@ -23,7 +24,7 @@ class Stats(unittest.TestCase):
     def test_no_reads_no_line(self):
         self.assertIsNone(dp.ReadStats().line(1000.0))
     def test_the_proxy_records_every_read_and_every_second_try(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/drive_proxy.py').read_text()
+        text = (shared_files.LIB / 'drive_proxy.py').read_text()
         for needle in ("READS.retried(type(error).__name__", "READS.add(resp.status, attempt + 1, headers_ms", "summary = READS.line("):
             self.assertIn(needle, text)
 

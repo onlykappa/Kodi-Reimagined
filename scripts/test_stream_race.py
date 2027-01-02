@@ -7,9 +7,10 @@ import sys
 import unittest
 import urllib.request
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import remote_media as rm  # noqa: E402
 
 DATA = bytes(range(256)) * (30 * 1024 * 1024 // 256)       # 30 MiB: 8 blocks
@@ -57,7 +58,7 @@ class Race(unittest.TestCase):
         self.assertEqual(self.broker.previous[0], ids[1])
 
     def test_the_answered_check_asks_for_its_own_source(self):
-        source = (ROOT / 'migration/bundled-bootstrap/resources/lib/remote_media.py').read_text()
+        source = (shared_files.LIB / 'remote_media.py').read_text()
         self.assertIn("{'action':'stats','id':ident}", source)
 
 

@@ -7,9 +7,10 @@ import os
 import tempfile
 import unittest
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
 import reimagined_language as language
 import set_specs
@@ -238,7 +239,7 @@ class Change(unittest.TestCase):
     def test_a_row_answered_during_a_language_change_is_asked_for_again(self):
         import startup_loader
         self.assertEqual(startup_loader.LANGUAGE_STAMP, language.STAMP)
-        self.assertIn("'%s'" % language.STAMP, (ROOT / 'scripts/windows_payload.py').read_text(encoding='utf-8'))
+        self.assertIn("'%s'" % language.STAMP, (ROOT / 'scripts/addon_repairs.py').read_text(encoding='utf-8'))
 
     def test_a_settings_page_kodi_never_opened_just_ends(self):
         import types

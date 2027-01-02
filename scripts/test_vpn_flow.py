@@ -3,8 +3,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import vpn_check as vc  # noqa: E402
 import vpn_flow as vf  # noqa: E402
 

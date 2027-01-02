@@ -12,9 +12,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import accounts
@@ -52,7 +53,7 @@ class Refresh(unittest.TestCase):
             self.assertIn('Google Drive needs you to sign in again', env['drive_note']())
 
     def caller(self, relative, direct):
-        source = ROOT/relative
+        source = shared_files.path(relative)
         tree = ast.parse(source.read_text())
         fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'refresh')
         imports = [a.asname or a.name.split('.')[0] for n in ast.walk(fn) if isinstance(n, ast.Import) for a in n.names]
@@ -147,6 +148,39 @@ class Packaging(unittest.TestCase):
             post.assert_not_called()
         self.assertEqual(Dialog.messages, [('Google Drive', 'Google Drive sign-in is not configured in this build.')])
 
+    def refused(self, answer, when='code'):
+        """Google's page said yes, the app trades the code and gets this answer. -> what happened, in its order"""
+        tree = ast.parse(drive_direct_patch.UI)
+        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef))
+        order, pin = [], {'pin': 'P', 'url': 'https://accounts.google.com/x'}
+        session = {'code': 'c', 'error': '', 'redirect': 'http://127.0.0.1:1', 'verifier': 'v', 'server': Mock(), 'state': 's', 'began': 0}
+        session.update({'code': '', 'error': 'access_denied'} if when == 'no' else {})
+        sheet = types.SimpleNamespace(close=lambda: order.append('sheet closed'), show=Mock(), setProperty=Mock(), update=Mock(), iscanceled=lambda: False)
+        env = {'google_direct': google_direct, 'time': types.SimpleNamespace(time=lambda: 0), 'QRDialogProgress': types.SimpleNamespace(create=lambda *a: sheet)}
+        exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])), 'direct-ui', 'exec'), env)
+        progress = types.SimpleNamespace(close=Mock(), update=Mock(), iscanceled=lambda: False)
+        provider = types.SimpleNamespace(create_pin=lambda params: pin, register_networks=Mock(), fetch_tokens_info=lambda info, request_params: google_direct.fetch(info, cfg=('id', 'secret')))
+        common = types.SimpleNamespace(getLocalizedString=lambda ident: '%s %s' if ident == 32010 else '%s')
+        monitor = types.SimpleNamespace(abortRequested=lambda: False, waitForAbort=lambda _: False)
+        instance = env['GoogleAccountSignin'](provider, None, common, '', progress, progress, monitor)
+        gui = types.SimpleNamespace(Dialog=lambda: types.SimpleNamespace(ok=lambda *words: order.append(words)), getCurrentWindowDialogId=lambda: 9999)
+        with patch.dict(sys.modules, {'xbmcgui': gui}), patch.dict(google_direct.SESSIONS, {'P': session}), patch.object(google_direct, '_post', return_value=answer), \
+                patch.object(google_direct, 'log') as log:
+            self.assertIsNone(instance.run())
+        self.assertIsNone(instance.ip_before_pin)      # the add-on's own error handler reads it
+        return order, str(log.call_args_list)
+
+    def test_a_refused_sign_in_says_one_plain_sentence_in_front_of_the_sheet(self):
+        for answer in ((401, {'error': 'invalid_client'}), (400, {'error': 'invalid_grant'}), (200, {'access_token': 'only'})):
+            order, log = self.refused(answer)
+            self.assertEqual(order[:2], ['sheet closed', ('Google Drive', 'Google did not accept the sign-in. Try again. If it happens again, the app needs an update.')])
+            self.assertEqual(sum(isinstance(o, tuple) for o in order), 1)
+            self.assertIn('HTTP %d' % answer[0], log)
+
+    def test_a_person_who_says_no_at_google_reads_that_it_stopped(self):
+        order, _ = self.refused(None, when='no')
+        self.assertEqual(order[:2], ['sheet closed', ('Google Drive', 'Sign-in stopped')])
+
 
 FIXTURES = _os.environ.get('PROVIDER_FIXTURES', '')
 CHILD = r'''
@@ -214,6 +248,16 @@ other = Provider('onedrive'); calls = []
 signin.Request = lambda url, body, headers, **k: types.SimpleNamespace(request_json=lambda: calls.append((url, body)) or {'pin': '1', 'password': '2'})
 out['onedrive'] = other.create_pin(); out['onedrive asked'] = calls[0][1]
 out['classes'] = [type(ui.AccountSignin(types.SimpleNamespace(name=n), None, None, '', None, None, None)).__name__ for n in ('googledrive', 'onedrive')]
+# The add-on's own error handler with our sign-in: it reads attributes of it, and one was missing (build 1406: every refused sign-in ended in silence).
+class Says(Any):
+    def ok(self, *a): told.append(a)
+told, failed = [], []
+handler = page.CloudDriveAddon.__new__(page.CloudDriveAddon)
+handler.__dict__.update(_signin=ui.AccountSignin(drive, None, None, '', None, None, None), _addon_params={}, _common_addon=Addon(), _addon_name='Google Drive', _addonid='plugin.googledrive', _addon_version='1',
+                        _common_addon_version='1', _addon_url='plugin://x', _content_type='video', _dialog=Says(), _provider=drive)
+handler.get_provider = lambda: drive
+handler._handle_exception(OSError('no network'))
+out['handler said'] = len(told)
 print('RESULT' + json.dumps(out))
 '''
 
@@ -239,6 +283,7 @@ class RealLibrary(unittest.TestCase):
         self.assertIsNone(out['a missing file'])
         self.assertEqual(out['pin'], google_direct.AUTH)
         self.assertEqual(out['onedrive'], {'pin': '1', 'password': '2'}); self.assertIn('provider=onedrive', out['onedrive asked'])
+        self.assertEqual(out['handler said'], 1)
         self.assertEqual(out['classes'], ['GoogleAccountSignin', 'MakersAccountSignin'])
 
 
@@ -267,7 +312,7 @@ class RepositoryHygiene(unittest.TestCase):
             if not p.is_file(): continue
             data = p.read_bytes()
             if b'\0' in data[:8000]: continue  # Binary provider archives/images are not repository text source.
-            self.assertEqual(retired_in(name, data), [], name + ': retired auth reference')
+            self.assertEqual(retired_in(shared_files.name_of(p), data), [], name + ': retired auth reference')
 
     def test_the_check_still_catches_the_host_where_drive_signs_in(self):
         line = ('https://signin.someone.' + RETIRED_HOST).encode()
@@ -280,8 +325,10 @@ class RepositoryHygiene(unittest.TestCase):
 
     def test_no_python_module_imports_the_retired_auth_module(self):
         retired = 'signin' + '_server'
-        for p in list((ROOT/'migration').rglob('*.py')) + list((ROOT/'scripts').rglob('*.py')):
-            tree = ast.parse(p.read_text())
+        for p in [p for _, p in shared_files.walk()] + list((ROOT/'scripts').rglob('*.py')):
+            text = p.read_text(encoding='utf-8', errors='replace')
+            if retired not in text: continue      # an import has to spell it; parsing every file took five minutes
+            tree = ast.parse(text)
             for n in ast.walk(tree):
                 names = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ''] if isinstance(n, ast.ImportFrom) else []
                 self.assertFalse(any(retired in name.split('.') for name in names), str(p.relative_to(ROOT)))

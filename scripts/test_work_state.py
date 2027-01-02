@@ -3,7 +3,8 @@ docs/plans/build-193-roadmap.md and each cause in docs/LOG-REVIEW-192.md that th
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,io,json,sys,tempfile,threading,time,unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 sys.path[:0]=[str(LIB),str(BOOT)]
 import work_state as ws
@@ -150,7 +151,7 @@ class InstantCancel(unittest.TestCase):
    self.assertEqual(now['copies_waiting'],0)
    self.assertEqual([j['status'] for j in debrid_drive.load(p)['jobs']],['copying','new'])   # the copier still applies it
  def test_the_copier_wakes_on_a_cancel_and_forgets_requests_with_nothing_left(self):
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/service.py').read_text()
+  src=(shared_files.BOOT/'service.py').read_text()
   self.assertIn('while not nap(delay):',src);self.assertIn('if transfer_control.cancelled_copies(profile):return False',src)
   import debrid_drive
   forgot=[]
@@ -174,7 +175,7 @@ class WaitWords(unittest.TestCase):
    self.assertEqual(ws.retry_words({'net_tries':2},1300,1000),'Waiting for the network · trying again in 5 min')
   finally:ws.OFFLINE[0]=old
  def test_a_tmdb_wait_never_counts_toward_giving_up(self):
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/debrid_drive.py').read_text()
+  src=(shared_files.LIB/'debrid_drive.py').read_text()
   self.assertIn("if 'Waiting for TMDb' in str(error):",src);self.assertIn("getAddonInfo('path')",src)
 
 class Freshness(unittest.TestCase):
@@ -335,7 +336,7 @@ class FourLanes(unittest.TestCase):
   one=ws.build({'debrid':{'jobs':jobs,'lanes':{'0':lanes['0']},'current':lanes['0']}},NOW)   # one lane: one card, as before
   self.assertEqual(len([j for j in one['jobs'] if j['kind']=='copy']),1)
  def test_library_status_writes_only_what_changed(self):
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/library_status.py').read_text()
+  src=(shared_files.BOOT/'library_status.py').read_text()
   self.assertIn("if seen.get(key)==value:return",src);self.assertIn("self.bar(library_page.DOWN_BARS+n,r.get('pct') or 0)",src)
 
 class WifiOnly(unittest.TestCase):
@@ -351,7 +352,7 @@ class WifiOnly(unittest.TestCase):
    debrid_drive.hold(p,'')
    self.assertNotIn('hold',debrid_drive.load(p))
    self.assertEqual(len(debrid_drive.load(p)['jobs']),1)               # the queue is untouched
-  root=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap'
+  root=shared_files.BOOT
   self.assertIn('id="copy_wifi_only"',(root/'resources/settings.xml').read_text())
   self.assertIn("and not wifi_only_hold() and not slow_cell_hold(),on_done=done,",(root/'service.py').read_text())
 
@@ -428,5 +429,16 @@ class NoTorrentIds(unittest.TestCase):
    (d/'drive-library-art.json').write_text(json.dumps({'show:77':{'name':'Phony'},'tv:phony:':{'tmdb_id':'77'}}))
    self.assertEqual(ws.show_names(t),{'77':'Phony'})
   self.assertEqual(ws.show_names('/nonexistent'),{})
+
+class HeadlineOfHeldJobs(unittest.TestCase):
+    """Mobile lead 2026-12-30: a full phone said "paused by you", though nobody had paused anything."""
+    def test_who_stopped_it(self):
+        import work_state as w
+        by_me, full = {'state': w.PAUSED}, {'state': w.PAUSED, 'hold': 'room'}
+        say = lambda *jobs: w.headline(w.PAUSED, list(jobs), [], [], '', '')
+        self.assertEqual([say(by_me), say(full), say(by_me, full)], ['paused by you', 'No room', 'paused by you \u00b7 No room'])
+        self.assertEqual(w.headline(w.PAUSED, [full], [{'paused': True}], [], '', ''), 'paused by you \u00b7 No room \u00b7 1 up next')
+        self.assertEqual(w.headline(w.PAUSED, [], [{'paused': True}], [], '', ''), 'paused by you \u00b7 1 up next')
+
 
 if __name__=='__main__':unittest.main()

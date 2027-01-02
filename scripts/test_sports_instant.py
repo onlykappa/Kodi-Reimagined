@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os,sys,tempfile,threading,types,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
-ROOT=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap'
+ROOT=shared_files.BOOT
 sys.path[:0]=[str(ROOT),str(ROOT/'resources/lib')]
 for name in ('xbmc','xbmcgui','xbmcvfs','xbmcaddon'):sys.modules.setdefault(name,types.ModuleType(name))
 sys.modules['xbmc'].log=lambda *a,**k:None;sys.modules['xbmc'].LOGINFO=1

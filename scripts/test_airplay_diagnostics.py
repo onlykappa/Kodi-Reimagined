@@ -4,8 +4,9 @@ import json,sys,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import airplay_diagnostics as recorder,diagnostics,airplay,remote_media
 
 def sample(position=100,**changes):
@@ -91,7 +92,7 @@ class JudderSamples(unittest.TestCase):
   self.assertEqual([n for n,_ in j.observe(self.p(101,time_control=0,rate=0.0),15)],['state_change'])   # pause
   self.assertEqual([n for n,_ in j.observe(self.p(101),60)],['state_change'])                      # resumed after a 45 s gap: no slip
  def test_the_watch_loop_logs_them(self):
-  text=(ROOT/'migration/bundled-bootstrap/resources/lib/airplay_diagnostics.py').read_text()
+  text=(shared_files.LIB/'airplay_diagnostics.py').read_text()
   self.assertIn("for name,fields in judder.observe(player,now):diagnostics.event(write,'airplay',name",text)
 
 if __name__=='__main__':unittest.main()

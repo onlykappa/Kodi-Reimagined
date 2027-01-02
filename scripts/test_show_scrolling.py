@@ -6,8 +6,9 @@ it does not claim an iPhone GUI build or touch/render acceptance.
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re,shutil,subprocess,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import portrait
 
 class Layout(unittest.TestCase):
@@ -148,6 +149,44 @@ int main(){
    self.assertEqual(compiled.returncode,0,compiled.stderr)
    result=subprocess.run([str(binary)],capture_output=True,text=True)
    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+ def test_only_an_arrow_key_moves_the_page_to_the_episodes(self):
+  """ISSUE-400: Kodi gave a season's own page the focus on its episodes, and the page scrolled to the last one. The patch's own lines, compiled."""
+  compiler=shutil.which('c++') or shutil.which('g++') or shutil.which('clang++')
+  text=patched_fragment('GUIControlGroupList.cpp');start=text.index('const bool episodes');end=text.index('// find out whether this is the first or last control')
+  window=patched_fragment('GUIWindow.cpp')
+  self.assertRegex(window,r'm_portraitKeyMove = true;[^\n]*\n  SET_CONTROL_FOCUS\(nextControl, 0\);\n  CGUIControlGroupList::m_portraitKeyMove = false;')
+  if not compiler:self.skipTest('no C++ compiler here')
+  harness=r'''
+#include <algorithm>
+#include <cassert>
+enum { GUICONTAINER_LIST, OTHER };
+struct CGUIControl {int id=0,type=0;int GetID()const{return id;}int GetControlType()const{return type;}};
+struct CGUIBaseContainer: CGUIControl {bool touch=false;bool PortraitTouchFocus()const{return touch;}};
+struct Page {
+ static inline bool m_portraitKeyMove=false;bool show=true;float m_totalSize=5758,at=-1;
+ bool IsPortraitShowPage()const{return show;}float Size()const{return 2090;}void ScrollTo(float x){at=x;}
+ float focus(CGUIControl* control,float offset){at=-1;for(int once=0;once<1;++once){'''+text[start:end]+r'''at=-2;/* Kodi's own rule goes on */}return at;}
+};
+int main(){
+ Page page;CGUIBaseContainer episodes;episodes.type=GUICONTAINER_LIST;CGUIBaseContainer chips=episodes;chips.id=50;
+ for(int id:{52,60}){
+  episodes.id=id;episodes.touch=false;page.m_portraitKeyMove=false;page.m_totalSize=5758;
+  assert(page.focus(&episodes,1358)==-1);              // Kodi itself: the page stays
+  page.m_portraitKeyMove=true;assert(page.focus(&episodes,1358)==1358);      // an arrow key: the first episode at the top
+  page.m_totalSize=2238;assert(page.focus(&episodes,1358)==148);             // two episodes: no further than the end
+  page.m_totalSize=1798;assert(page.focus(&episodes,1358)==0);               // everything fits: the top
+  episodes.touch=true;assert(page.focus(&episodes,1358)==-1);
+ }
+ episodes.touch=false;
+ page.m_portraitKeyMove=false;assert(page.focus(&chips,1234)==-2);            // the chips keep Kodi's own rule
+ page.show=false;assert(page.focus(&episodes,1358)==-2);                      // and so does every other page
+}
+'''
+  with tempfile.TemporaryDirectory() as tmp:
+   source=Path(tmp)/'focus.cpp';binary=Path(tmp)/'focus';source.write_text(harness)
+   compiled=subprocess.run([compiler,'-std=c++17','-Wall','-Wextra','-Werror',str(source),'-o',str(binary)],capture_output=True,text=True)
+   self.assertEqual(compiled.returncode,0,compiled.stderr)
+   self.assertEqual(subprocess.run([str(binary)]).returncode,0)
  def test_gestures_share_one_route_and_end_without_independent_episode_snap(self):
   text=patched_fragment('GUIBaseContainer.cpp')
   self.assertIn('page->ScrollPortrait(-event.m_offsetY)',text)

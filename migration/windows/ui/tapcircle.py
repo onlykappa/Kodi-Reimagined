@@ -5,12 +5,15 @@ KodiWindows.Opening, so the circle (the approved white one, 96 wide in the middl
 page is there; the alarm below does so after 8 seconds whatever happened. It has no controls to press and never takes the focus. The player's own windows are left alone."""
 import importlib.util
 import re
+import sys
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 FILE = 'Custom_1157_TapCircle.xml'
 SECONDS = 8
 PLAYER = ('VideoOSD.xml', 'VideoFullScreen.xml', 'DialogSeekBar.xml', 'PlayerControls.xml')
-LIB = Path(__file__).resolve().parents[2] / 'bundled-bootstrap/resources/lib/page_guard.py'
+LIB = shared_files.LIB / 'page_guard.py'
 CLICK = re.compile(r'<onclick([^>]*)>(RunScript\([^<]*\))</onclick>')
 
 

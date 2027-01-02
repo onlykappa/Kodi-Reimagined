@@ -2,7 +2,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys,threading,unittest,urllib.request,urllib.error,http.cookiejar
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 from sports_hls_proxy import Proxy
 class Response:
  def __init__(self,r):self.r=r;self.status_code=r.status;self.headers=r.headers;self.url=r.url

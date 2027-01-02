@@ -4,9 +4,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import library_index as li  # noqa: E402
 import upscale_page as up  # noqa: E402
 import upscale_queue as uq  # noqa: E402
@@ -28,6 +30,9 @@ PREP = {'jobs': {
 
 class FromIndex(unittest.TestCase):
     def setUp(self):
+        phone = mock.patch.object(li, '_pc', lambda: False)      # a phone: a video waiting to be prepared is not ready (the PC never converts)
+        phone.start()
+        self.addCleanup(phone.stop)
         self.index = li.build(LISTING, PREP, {'jobs': []}, {}, {}, lambda: 1)
         self.state = up.jobs_from_index(self.index, PREP)
 
@@ -56,7 +61,7 @@ class FromIndex(unittest.TestCase):
         self.assertIn('n5', [k for k in data['asked']])
 
     def test_service_and_page_use_the_index(self):
-        boot = ROOT / 'migration/bundled-bootstrap'
+        boot = shared_files.BOOT
         self.assertIn('uq.plan(planning_state(profile, q.state)', (boot / 'resources/lib/upscale_cloud.py').read_text())
         self.assertIn('upscale_cloud.planning_state(profile', (boot / 'upscale_settings.py').read_text())
 

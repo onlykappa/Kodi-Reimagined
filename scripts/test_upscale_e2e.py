@@ -9,10 +9,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import json, sys, tempfile, types, unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import picture, upscale_cloud, upscale_page as up, upscale_queue as uq  # noqa: E402
 
 SHOW = 'Naruto Shippuden'
@@ -312,7 +313,7 @@ class PreparationFirst(Season):
         self.assertEqual({e['status'] for e in self.copies().values()} - {'waiting'}, set())   # stopped, back in line
         self.native.convert_to = original
         self.assertTrue(upscale_cloud._prep_waiting(self.q))
-        service = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn("and not upscale_cloud._prep_waiting(preparation):", service)        # and never starts beside one
         del self.q.state['jobs']['new']
         self.step(free=10 ** 12)

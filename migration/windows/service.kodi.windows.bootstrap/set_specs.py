@@ -76,6 +76,7 @@ PLAYER = {
         ('Videos', [
             H('TV shows'),
             SK('Stream.NoAutoNext', 'Auto-play next episode', True, help='Starts the next episode when one ends. Stopping it yourself never does.'),
+            SK('Stream.NoSkipIntro', 'Skip intro button', True, help='Shows a button while an opening plays. One press goes to the end of the opening. Nothing skips by itself.'),
             SK('Stream.NoSeasonKeep', 'Keep my quality for a season', True, help='Next episodes use the quality you chose.'),
             H('Quality'),
             SK(STREAM_QUALITY, 'Auto select quality', help='Plays the best match, no question.'),
@@ -298,7 +299,7 @@ LIVETV = {
 }
 
 SYSINFO = {
-    'title': 'System information', 'level': False, 'reset': False,
+    'title': 'System information', 'level': False, 'reset': False, 'credits': 'More details',      # the section with the credits at its foot (board v1.5/credits-01)
     'sections': [
         ('Summary', [
             H('This app'),
@@ -309,7 +310,7 @@ SYSINFO = {
             LIVE('Screen', 'py:screen'),
             LIVE('Free space', 'py:space'),
             H('Help'),
-            A('Save a bug report', 'py:bug_report', help='A file with what the app did lately, saved to Downloads. Sign-ins and keys are left out.'),
+            A('Report a problem', 'RunScript(service.kodi.windows.bootstrap,report)', help='One file about what went wrong, to send yourself'),
         ]),
         ('More details', [
             H('Internet'),
@@ -319,7 +320,7 @@ SYSINFO = {
             H('Hardware'),
             LIVE('Processor', 'py:processor'),
             LIVE('Memory in use', 'py:memory'),
-            LIVE('Graphics', 'System.RenderRenderer'),
+            LIVE('Graphics', 'py:graphics'),
         ]),
     ],
 }

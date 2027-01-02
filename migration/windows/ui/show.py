@@ -12,10 +12,12 @@ from copy import deepcopy
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import title
@@ -85,8 +87,9 @@ HAS_RESUME = ('!String.IsEmpty(Window(Home).Property(KodiIOS.ShowContinueEpisode
 def variables():
     """Windows-only variables for this page (Includes_WindowsShow.xml): the primary button says where you stopped, and the rows under the episodes ask TMDb Helper by the show's id."""
     out = ('<variable name="Windows_Season_Chip"><value condition="String.IsEqual(ListItem.Season,0)">%s</value><value condition="!String.IsEmpty(ListItem.Season)">$INFO[ListItem.Season,%s ,]</value><value>$INFO[ListItem.Label]</value></variable>' % (word('Specials'), word('Season')))
-    out += ('<variable name="Windows_Show_Seasons"><value condition="Container.Content(seasons) + Integer.IsGreater(Container.NumItems,0)">  \u00b7  $INFO[Container.NumItems] %s</value>'
-            '<value condition="!Container.Content(seasons) + Integer.IsGreater(Container(50).NumItems,0)">  \u00b7  $INFO[Container(50).NumItems] %s</value><value></value></variable>' % (word('Seasons'), word('Seasons')))
+    # Seasons 1, 2, 3... are counted, as on the phone: the list's own number has Specials and Groups in it (Breaking Bad said 7). Only "1 Season" is the PC's own.
+    one = 'Container.Content(seasons) + Integer.IsEqual(Container(50).ListItemAbsolute(0).Season,1) + !Integer.IsEqual(Container(50).ListItemAbsolute(1).Season,2)'
+    out += ('<variable name="Windows_Show_Seasons"><value condition="%s">  \u00b7  1 %s</value><value>$VAR[Portrait_Show_Seasons,  \u00b7  ]</value></variable>' % (one, word('Season')))
     out += ('<variable name="Windows_Show_Play_Label"><value condition="%s">%s</value><value>$VAR[Portrait_Show_Play_Label]</value></variable>' % (HAS_RESUME, RESUME))
     tmdb = 'plugin://plugin.video.themoviedb.helper/?info=%s&amp;tmdb_type=tv&amp;tmdb_id=$INFO[Container(50).ListItem.Property(tvshow.tmdb_id)]'
     for key, info in SHOW_ROWS:
@@ -281,7 +284,7 @@ def hero(shared):
            p.image(0, 0, 1300, HERO, 'special://skin/extras/windows/hero_left.png') +
            p.image(0, 0, 1000, HERO, 'special://skin/extras/windows/hero_left.png') +
            p.image(0, HERO - 260, W, 260, p.MEDIA + 'hero_fade.png') +
-           p.label(X, 130, 1200, 150, '$VAR[Portrait_Show_Title]', 'wd_title', p.WHITE, 'left', '<aligny>bottom</aligny><wrapmultiline>false</wrapmultiline><scroll>false</scroll>' + FRESH) +
+           p.label(X, 130, 1200, 150, '$VAR[Portrait_Show_Title]', 'wd_title', p.WHITE, 'left', '<aligny>bottom</aligny><wrapmultiline>false</wrapmultiline><scroll>false</scroll>' + FRESH + ROOM_FOR_BACK) +
            p.label(X, 320, 1100, 40, '[COLOR %s]$VAR[Portrait_Show_Rating,\u2605 ]  [/COLOR]$VAR[Portrait_Show_Year]$VAR[Windows_Show_Seasons]$VAR[Portrait_Show_Genres,  \u00b7  ]' % p.ACCENT,
                    'wd_body', p.GREY, 'left') +
            p.label(X, 452, 900, 32, '$INFO[Window(Home).Property(KodiIOS.ShowContinueLeft)]', 'wd_caption', p.GREY, 'left', '<visible>%s</visible>' % HAS_RESUME))
@@ -302,6 +305,8 @@ def hero(shared):
         ident = 9111 + n
         extra = ('<visible>%s</visible>' % shown) if shown else ''
         node = parse(p.circle_button(ident, X + 346 + 300 + 16 + n * 88, 368, 72, glyph, action, extra).replace('p_btn', 'wd_button'))[0]
+        if glyph == 'bell.png':      # gold while the show is followed, as the phone's bell
+            node.append(parse(p.icon((72 - 46) // 2, (72 - 46) // 2, 46, p.ICONS + glyph, p.BELL_GOLD, '<visible>!String.IsEmpty(Window(Home).Property(KodiIOS.Bell.On))</visible>'))[0])
         node.append(parse(closed_up)[0])
         group.append(node)
     # The title page's blue outline (tester 2026-12-24: nothing showed which button of a show page had the keys).
@@ -334,9 +339,9 @@ def hero(shared):
 
 
 # Owner 2026-12-12: only two round buttons: the star adds the show to Favourites, the bell tracks it for upcoming seasons (the page's own bell, 9004, same script).
-FAVOURITE = ('RunScript(service.kodi.windows.bootstrap,favourite,title=$ESCINFO[ListItem.TVShowTitle],'
-             'path=$ESCINFO[Container.FolderPath],thumb=$ESCINFO[ListItem.Art(tvshow.poster)])')
-BELL = ('RunScript(service.kodi.ios.bootstrap,anticipated_bell,tmdb=$INFO[Window(Home).Property(KodiIOS.Bell.Tmdb)],title=$ESCINFO[ListItem.TVShowTitle])')
+FAVOURITE = ('RunScript(service.kodi.windows.bootstrap,favourite,$ESCINFO[ListItem.TVShowTitle,title=],'
+             '$ESCINFO[Container.FolderPath,path=],$ESCINFO[ListItem.Art(tvshow.poster),thumb=])')
+BELL = ('RunScript(service.kodi.ios.bootstrap,anticipated_bell,tmdb=$INFO[Window(Home).Property(KodiIOS.Bell.Tmdb)],$ESCINFO[ListItem.TVShowTitle,title=])')
 ROUND = (('star.png', FAVOURITE, ''), ('bell.png', BELL, p.bell_shown()))
 ROUND_IDS = [9111 + n for n in range(len(ROUND))]
 CHIP_ID = 61
@@ -360,6 +365,11 @@ PLOT_BOX = 132         # four whole lines of 31.5 and room for the tails of the 
 SEASONS_TOP = HERO + 14 + PLOT_BOX + 10
 LIST_TOP = SEASONS_TOP + 150
 BACK_X = 4           # Back's ring is 96 wide from 6 right of here: whole on the screen with air (Sir's photo, 2026-12-27: it was cut by the left edge), clear of the titles at 111
+# Sir's choice A, 2026-12-31 (40 Design/Boards/v1.5/show-back-arrow-A-B.png): Back stays while the page moves, so the title, "Episodes" and the season chips make room for it
+# once the page is scrolled. Only these three: the small line, the buttons and the plot stay where they are. input_feel.PageDraw says when.
+ASIDE = 48
+ROOM_FOR_BACK = ('<animation effect="slide" start="0,0" end="%d,0" time="150" tween="cubic" easing="out" condition="!String.IsEmpty(Window(videos).Property(KodiWinAside))">Conditional'
+                 '</animation>') % ASIDE
 CHIP_H = 52
 CHIP_RING = 'wd_focus_52.png'     # the title page's blue outline at a season chip's height
 
@@ -386,11 +396,11 @@ def season_row(shared):
         '<textcolor>FFFFFFFF</textcolor><label>$VAR[Windows_Season_Chip]</label><visible>!%s</visible></control>' % (CHIP_H, on) +
         (p.image(0, 0, 190, CHIP_H, p.MEDIA + CHIP_RING, p.WHITE, '<visible>Control.HasFocus(%d)</visible>' % CHIP_ID, border=CHIP_H // 2) if focused else '') + '</control>')
     xml = ('<control type="group"><width>%d</width><height>150</height>' % W +
-           p.label(X, 0, 700, 56, word('Episodes'), 'wd_heading', p.WHITE, 'left', '<scroll>false</scroll><visible>!Container.Content(seasons)</visible>') +
-           p.label(X, 0, 700, 56, word('Episodes'), 'wd_heading', p.WHITE, 'left', '<scroll>false</scroll><visible>Container.Content(seasons)</visible>') +
+           p.label(X, 0, 700, 56, word('Episodes'), 'wd_heading', p.WHITE, 'left', '<scroll>false</scroll><visible>!Container.Content(seasons)</visible>' + ROOM_FOR_BACK) +
+           p.label(X, 0, 700, 56, word('Episodes'), 'wd_heading', p.WHITE, 'left', '<scroll>false</scroll><visible>Container.Content(seasons)</visible>' + ROOM_FOR_BACK) +
            ('<control type="list" id="%d"><left>%d</left><top>70</top><width>%d</width><height>%d</height><orientation>horizontal</orientation>'
             '<pagecontrol>6199</pagecontrol><onup>9002</onup><ondown>60</ondown><scrolltime tween="cubic" easing="out">250</scrolltime><visible>Container.Content(seasons) + Integer.IsGreater(Container(50).NumItems,1)</visible>'
-            '%s<onclick>SetFocus(%d)</onclick>'
+            '%s<onclick>SetFocus(%d)</onclick>' + ROOM_FOR_BACK +
             '<itemlayout width="202" height="%d">%s</itemlayout><focusedlayout width="202" height="%d">%s</focusedlayout>'
             '<content target="videos">$INFO[Container.FolderPath]</content></control>') % (
                 CHIP_ID, X, W - X, CHIP_H + 8, CHIP_PICK, CHIP_ID, CHIP_H + 8, chip(False), CHIP_H + 8, chip(True)) + SLIDER + '</control>')
@@ -681,7 +691,7 @@ def place(page_xml):
         # Item E (log 2026-12-14 08:22:04: focus 52, 9002, 52, 9002 in 2.4 s): the window loads again when a video stops, and these ran again 3 and 4 s later over the person's own focus.
         # They are for opening the page only, so they are skipped when the page comes back from the player.
         ET.SubElement(root, 'onload', {'condition': '!Window.Previous(fullscreenvideo) + !Window.Previous(videoosd)'}).text = text
-    for name in ('KodiWinSlid',):
+    for name in ('KodiWinSlid', 'KodiWinAside'):
         ET.SubElement(root, 'onload', {'condition': '!Window.Previous(fullscreenvideo) + !Window.Previous(videoosd)'}).text = 'ClearProperty(%s,videos)' % name
     # The window-level fade at the top drew a black bar over the first episode row while an episode list had focus.
     for holder in root.iter():
@@ -691,7 +701,7 @@ def place(page_xml):
     for node in root.iter('control'):                      # Back sits at the page's left edge, not inside the phone column
         if node.get('type') == 'group' and any(c.get('id') == '9001' for c in node.findall('control')):
             node.find('left').text = str(BACK_X - 420)   # in the left margin, clear of the episode numbers when the page is scrolled to them (owner, PC screenshots)
-    fit_bell_ring(root)
+    drop_phone_bell(root)
     column[list(column).index(old)] = new
     add_cover(root, new)
     clear_plain_list(root)
@@ -700,15 +710,12 @@ def place(page_xml):
     return ET.tostring(root, encoding='unicode')
 
 
-def fit_bell_ring(root):
-    """The bell sits 16 down the page and its button is 150 high: the ring the keyboard step draws round the whole button began above the screen. It gets its own 128 ring
-    here, still round the 112 bell, and the keyboard step leaves a button that has one alone. The bell does not move."""
-    import focusring
+def drop_phone_bell(root):
+    """The phone's bell (9004, top right) goes: the PC has its own beside Download, so a show with something to come showed two (HOME PC, 2027-01-01)."""
     for holder in root.iter():
-        for button in list(holder):
-            if button.tag == 'control' and button.get('type') == 'button' and button.get('id') == '9004' and button.findtext('height') == '150':
-                left, top = int(button.findtext('left') or 0), int(button.findtext('top') or 0)
-                holder.insert(list(holder).index(button) + 1, ET.fromstring(focusring.image(left + 11, top + 11, 128, 128, 64, 9004)))
+        for group in list(holder):
+            if group.tag == 'control' and group.get('type') == 'group' and any(c.get('id') == '9004' for c in group.findall('control')):
+                holder.remove(group)
 
 
 # Sir 2026-12-26: a show's listing that Kodi holds without its kind drew the skin's plain list ("Season 1, Season 2") after Stop. show_watch.py asks for it again; meanwhile the

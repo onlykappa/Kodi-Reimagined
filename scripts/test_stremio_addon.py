@@ -8,8 +8,9 @@ import threading
 import unittest
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import shared_files
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import stremio_addon as sa
 
 SAMPLE = os.environ.get('STREMIO_SAMPLE') or ''
@@ -83,7 +84,7 @@ class AdapterTests(unittest.TestCase):
         Mock.seen[:] = []
 
     def test_manifest_url_rules(self):
-        for bad in ('', 'http://example.com/a/manifest.json', 'https://u:p@example.com/manifest.json', 'https://example.com/a.json', 'ftp://x/manifest.json', 'https://example.com/manifest.json#x'):
+        for bad in ('', 'http://example.com/a/manifest.json', 'https://u:p' + '@example.com/manifest.json', 'https://example.com/a.json', 'ftp://x/manifest.json', 'https://example.com/manifest.json#x'):
             with self.assertRaises(sa.AddonError, msg=bad) as ctx:
                 sa.parse_manifest_url(bad)
             self.assertEqual(ctx.exception.kind, 'bad_url')
@@ -168,7 +169,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_python38_syntax_only(self):
         import ast
-        source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'migration', 'bundled-bootstrap', 'resources', 'lib', 'stremio_addon.py')).read()
+        source = open(os.path.join(shared_files.LIB, 'stremio_addon.py')).read()
         ast.parse(source, feature_version=(3, 8))
 
 

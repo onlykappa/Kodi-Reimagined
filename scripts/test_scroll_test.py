@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import re,sys,types,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT
 sys.path[:0]=[str(BOOT/'resources/lib'),str(BOOT)]
 import scroll_test as st
 

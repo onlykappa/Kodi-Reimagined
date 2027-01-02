@@ -4,7 +4,7 @@ Default: fetch three files from the pinned Kodi commit and apply the slider patc
 --source-tree: use the already-patched native build tree (no network).
 """
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
-import argparse,json,shutil,subprocess,tempfile,urllib.request
+import argparse,json,os,shutil,subprocess,tempfile,urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -37,6 +37,7 @@ struct CLog {template<class...T>static void Log(T...){}};
 namespace MathUtils {inline int round_int(double v){return std::lround(v);}inline float RoundF(float v,float interval){return interval?std::round(v/interval)*interval:v;}}
 namespace StringUtils {inline std::string Format(std::string,float p){return std::to_string(p);}}
 struct AlarmStub {double remaining=0;int starts=0,stops=0;double GetRemaining(const std::string&){return remaining;}void Stop(const std::string&,bool){stops++;remaining=0;}void Start(const std::string&,float secs,const std::string&,bool){starts++;remaining=secs;}} g_alarmClock;
+namespace KODI_IOS {inline bool TabletFilm(){return false;}}      // r44 (ipad_turn.py): a film on an iPad; false on an iPhone
 namespace IOSScrub {inline float percent=-1.0f;inline bool sliderReading=false;inline bool Active(){return !sliderReading&&percent>=0.0f;}}
 std::vector<float> submitted;int threaded=0,synchronous=0;
 #define SEND_CLICK_MESSAGE(a,b,c) ((void)0)
@@ -123,6 +124,9 @@ int main(){int cases=0;
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('--source-tree',type=Path);p.add_argument('--patch',type=Path,default=ROOT/'migration/ios-portrait/kodi-21.3-portrait.patch');args=p.parse_args()
+ if not shutil.which('c++') and not os.environ.get('CI'):
+  print('Skipping test_seek_release: c++ is not installed.')
+  return
  with tempfile.TemporaryDirectory(prefix='kodi-seek-') as tmp:
   tmp=Path(tmp);tree=args.source_tree or tmp/'source'
   files={'slider':'guilib/GUISliderControl.cpp','window':'guilib/GUIWindow.cpp','gesture':'input/touch/generic/GenericTouchActionHandler.cpp'}

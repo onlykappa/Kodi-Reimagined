@@ -8,10 +8,12 @@ Cancel 9811 (9813 while one is opening), outside tap 9812, and every window prop
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import watch
@@ -22,6 +24,7 @@ GREEN, DIM_OFF, DIM_BUSY, BLUE = 'FF30D158', 'A62C2C2E', 'B32C2C2E', 'FF0A84FF'
 GAP, BOX_H = 20, 124
 LOADER_DELAY = 1500
 # Board v1.2/settings-19: the card's message and service list. Numbers are the board's at twice its size.
+LOGO = 60      # a debrid service's own logo beside the heading (board windows-17: 30 of the board's points)
 RIGHT, INNER = CARD_X + 2 * PAD + POSTER[0], CARD_W - POSTER[0] - 3 * PAD
 MESSAGE_FONTS = (('wd_card_head', 'Inter-Bold.ttf', '30'), ('wd_card_body', 'Inter-Regular.ttf', '25'), ('wd_card_btn', 'Inter-Bold.ttf', '28'),
                  ('wd_card_ready', 'Inter-Bold.ttf', '25'))
@@ -146,9 +149,11 @@ def message_state():
                                                       p.label(RIGHT + 66, CARD_Y + ASK_TOP + 96, INNER - 94, 34, prop('msg.ready'), 'wd_card_ready', GREEN, 'left', '<scroll>false</scroll>')))
     one, two = is_('msg.size', 's'), '!' + is_('msg.size', 's') + ' + !' + asked
     for shown, head_h, body_y, body_h in ((one, 44, 74, 90), (two, 88, 118, 112)):
-        out += '<control type="group">%s%s%s</control>' % (
-            vis(shown), _wrapped(RIGHT + 28, top + 22, INNER - 56, head_h, '[B]%s[/B]' % prop('msg.h'), 'wd_card_head', p.WHITE),
-            _wrapped(RIGHT + 28, top + body_y, INNER - 56, body_h, prop('msg.b'), 'wd_card_body', 'FFA1A1A6'))
+        for logo, in_x, head_y, line_y in ((empty('msg.logo'), 0, 22, body_y), (has('msg.logo'), LOGO + 20, 31 if shown is one else 22, 88 if shown is one else body_y)):      # board windows-17: a service's own logo beside the heading
+            picture = p.image(RIGHT + 28, top + (20 if shown is one else 32), LOGO, LOGO, prop('msg.logo'), 'FFFFFFFF', aspect='>keep') if in_x else ''
+            out += '<control type="group">%s%s%s%s</control>' % (
+                vis(shown + ' + ' + logo), picture, _wrapped(RIGHT + 28 + in_x, top + head_y, INNER - 56 - in_x, head_h, '[B]%s[/B]' % prop('msg.h'), 'wd_card_head', p.WHITE),
+                _wrapped(RIGHT + 28, top + line_y, INNER - 56, body_h, prop('msg.b'), 'wd_card_body', 'FFA1A1A6'))
     pair = is_('msg.n', '2')
     slide = lambda by, shown: '<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (by, shown)
     down = lambda by: slide(by, pair)

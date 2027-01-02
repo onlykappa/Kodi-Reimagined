@@ -6,10 +6,11 @@ import sys
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import p2p_ask  # noqa: E402
 import test_own_pipeline_edges as te  # noqa: E402
@@ -45,8 +46,9 @@ class FreeRoute(unittest.TestCase):
         switch.path = lambda profile=None: ''
         switch.on = lambda profile=None: p2p_on
         switch.debrid_name = lambda profile=None: ''
+        switch.windows = lambda: True      # the PC's routes; a phone has no P2P (test_phone_no_p2p.py)
         switch.peers = lambda profile=None: False      # the module's own answer where no switch file exists (path ''): no quality card question here
-        more = {'pool': [] if pool is None else pool, 'search': search, 'hosted': hosted, 'peers': lambda *a, **k: spy.__setitem__('peers', spy['peers'] + 1),
+        more = {'windows': True, 'pool': [] if pool is None else pool, 'search': search, 'hosted': hosted, 'peers': lambda *a, **k: spy.__setitem__('peers', spy['peers'] + 1),
                 'fallback': lambda v: spy.__setitem__('fallback', spy['fallback'] + 1)}
         if cancel is not None:
             more['cancel'] = cancel
@@ -81,6 +83,7 @@ class FreeRoute(unittest.TestCase):
         switch.path = lambda profile=None: ''
         switch.on = lambda profile=None: False
         switch.debrid_name = lambda profile=None: ''
+        switch.windows = lambda: True      # the PC's routes; a phone has no P2P (test_phone_no_p2p.py)
         switch.peers = lambda profile=None: False
 
         def search(request, cancel=None, timeout=0, on_early=None):

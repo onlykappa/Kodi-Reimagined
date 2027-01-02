@@ -33,9 +33,11 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
+import shared_files
+
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
-BOOT = REPO / 'migration/bundled-bootstrap'
+BOOT = shared_files.boot(REPO)
 MOCKUPS = REPO / 'docs/design/library-status-mockups-r1.html'
 RIG = Path(os.environ.get('KODI_RIG_HOME', Path.home() / '.cache/kodi-rig')).expanduser()
 SRC, BUILD, MIRROR = RIG / 'kodi-src', RIG / 'kodi-build', RIG / 'kodi-mirror'

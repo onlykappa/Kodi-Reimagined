@@ -4,9 +4,10 @@ search find and how fast, for five films? Needs a running rig (kodi_rig.py start
 Nothing is downloaded or played from the sites; screenshots and the report stay in KODI_RIG_HOME (never in Git)."""
 import json,os,statistics,subprocess,sys,time
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT/'migration/bundled-bootstrap/resources/lib'),str(ROOT/'scripts')]
+sys.path[:0]=[str(shared_files.LIB),str(ROOT/'scripts')]
 RIG=Path(os.environ.get('KODI_RIG_HOME',Path.home()/'.cache/kodi-rig'))
 FILMS=[('The Dark Knight',2008,155),('Parasite',2019,496243),('Spirited Away',2001,129),('Mad Max: Fury Road',2015,76341),('Big Buck Bunny',2008,10378)]
 DISABLE=('plugin.video.elementum','script.elementum.burst','plugin.video.umbrella')

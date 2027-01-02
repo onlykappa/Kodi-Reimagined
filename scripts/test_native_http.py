@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ctypes,sys,types,unittest,urllib.error,urllib.request
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];LIB=shared_files.LIB
 sys.dont_write_bytecode=True;sys.path.insert(0,str(LIB))
 import native_http,driveupload
 
@@ -137,7 +138,7 @@ class Native(unittest.TestCase):
   self.assertEqual(send('PUT','https://upload/x',b'z'*(256*1024),{'Content-Range':'bytes 0-262143/9'})[0],308)
   self.assertEqual(calls,[('PUT',256*1024,'Kodi iOS Drive upload')])
  def test_service_wires_it(self):
-  src=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  src=(shared_files.BOOT/'service.py').read_text()
   self.assertIn('native=native_http.sender(native_lib)',src);self.assertIn(',native=native)',src)
   build=(ROOT/'migration/airplay-ios/build-airplay.sh').read_text()
   self.assertIn('int kodi_http_send(',build);self.assertIn('_kodi_http_send\\n',build)

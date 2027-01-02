@@ -10,9 +10,10 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import busy_hold
 import link_warm
 import remote_media as rm
@@ -211,15 +212,15 @@ class SheetStaysOnScreen(unittest.TestCase):
             self.assertNotIn('foot_state', page)
 
     def test_best_match_and_a_kept_quality_also_open_the_sheet(self):
-        source = (ROOT / 'migration/bundled-bootstrap/resources/lib/own_play.py').read_text(encoding='utf-8')
+        source = (shared_files.LIB / 'own_play.py').read_text(encoding='utf-8')
         body = source[source.index('    def begin():'):source.index('    def choose(ranked):')]
         self.assertNotIn('held()', body)
         self.assertNotIn('if earlier or', body)
 
     def test_the_chooser_settles_the_state_at_every_way_a_quality_gets_chosen(self):
-        source = (ROOT / 'migration/bundled-bootstrap/resources/lib/own_play.py').read_text(encoding='utf-8')
+        source = (shared_files.LIB / 'own_play.py').read_text(encoding='utf-8')
         body = source[source.index('def make_chooser'):source.index('def announce')]
-        self.assertEqual(len(re.findall(r'^\s+opening\(\)', body, re.M)), 3)   # auto sheet, kept quality, the sheet's answer
+        self.assertEqual(len(re.findall(r'^\s+opening\(\)', body, re.M)), 4)   # auto sheet, kept quality, the sheet's answer, the answer when it asks again
         self.assertIn('sheet_holds', body)
         self.assertIn('sheet_free', body)   # the closer gives the screen back
 
@@ -238,7 +239,7 @@ class SheetStaysOnScreen(unittest.TestCase):
             if condition.startswith('Window.IsActive'):
                 return False
             return True
-        with mock.patch.dict(sys.modules, {'xbmc': fake}):
+        with mock.patch.dict(sys.modules, {'xbmc': fake, 'xbmcgui': mock.MagicMock()}):
             own_play.linger({'sheet': Sheet()}, lambda: calls.append('closed'), sleep=lambda ms: now.__setitem__(0, now[0] + ms / 1000.0), visible=visible, clock=lambda: now[0])
         self.assertIn('Dialog.Close(busydialognocancel,true)', calls)
         self.assertEqual(calls[-1], 'closed')

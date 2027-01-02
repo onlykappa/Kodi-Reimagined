@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import gzip,sys,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 sys.dont_write_bytecode=True
 import live_playlist as lp,live_tmdb as tm
 
@@ -103,16 +104,37 @@ class Tmdb(unittest.TestCase):
   self.assertIsNone(tm.lookup(('movie','X','2019',None,None),boom))
 
 class WatchLiveClosesThePage(unittest.TestCase):
- """Owner log ed915187: the Live page is a modal window; left open it sat over the video (weird, in landscape) and back did not stop playback."""
- SRC=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/live.py').read_text()
+ """Owner log ed915187: the Live page is a modal window; left open it sat over the video (weird, in landscape) and back did not stop playback. Since 2026-12-31 a phone's page
+ stays until the picture is there, and closes then (its behaviour: test_live_back.PhoneOpening)."""
+ SRC=(shared_files.BOOT/'live.py').read_text()
  def test_watch_live_closes_the_page_then_watches_for_the_start(self):
   s=self.SRC
-  self.assertIn("self.started = play(card, profile, xbmc, xbmcgui, notify, None)\n            self.finish()",s)
+  self.assertIn("self.started = play(card, profile, xbmc, xbmcgui, notify, None, ring=getattr(self, 'ring', None))\n            self.finish()",s)
+  self.assertIn("            if xbmc.Player().isPlayingVideo():\n                live_opening_ring.close(ring, xbmc)",s)                    # a phone: at the first picture
   self.assertIn("self.watch_now(card)",s)                          # a tap plays at once (2026-12-10); holding a channel opens its menu instead
   self.assertIn("Dialog.Close(all,true)",s)
   self.assertIn("watch(started, profile, xbmc, notify",s)                  # Windows adds ring= and reopen= (the opening card)
   self.assertNotIn("threading.Thread(target=watch",s)
  def test_a_slow_channel_gets_time_to_open(self):
   import re;self.assertGreaterEqual(int(re.search(r'WAIT_PLAY = \d+ if os.name == .nt. else (\d+)',self.SRC).group(1)),30)        # the phone's wait: Windows has its own, shorter one on the same line (WAIT_PLAY = 16 if os.name == 'nt' else 30)
+
+class GuideInOneGo(unittest.TestCase):
+ """2026-12-29, desktop rig: five guides of 95 MB were built whole for 58 channels and held every other page up. The quick way gives the same answer."""
+ def guide(self,extra=b'',head=b'<?xml version="1.0" encoding="UTF-8"?>'):
+  import time
+  stamp=lambda t:time.strftime('%Y%m%d%H%M%S +0000',time.gmtime(t)).encode();self.now=1800000000;out=[]
+  for c in (b'a.us',b'b&amp;c.us',b'other'):
+   for k in range(-3,12):out.append(b'<programme start="%s" stop="%s" channel="%s"><title>T%d \xc3\xa9</title><desc>x</desc></programme>\n'%(stamp(self.now+k*3600),stamp(self.now+k*3600+3600),c,k+3))
+  return head+b'<tv><channel id="a.us"/>'+b''.join(out)+extra+b'</tv>'
+ def test_same_answer_however_the_pieces_are_cut(self):
+  import io
+  data=self.guide(b'<programme channel="a.us" start="1" stop="2"/>');want={'a.us','b&c.us'};old=lp._every(io.BytesIO(data),want,self.now,8*3600);self.assertEqual(set(old),want)
+  for size in (7,64,1000,1<<20):self.assertEqual(lp._quick(io.BytesIO(data),want,self.now,8*3600,size),old)
+  self.assertEqual(lp.upcoming(gzip.compress(data),want,self.now)['b&c.us'][0]['title'],'T3 \u00e9')
+ def test_another_encoding_is_read_the_old_way(self):
+  data=self.guide(head=b'<?xml version="1.0" encoding="UTF-8"?>').decode('utf-8').replace('UTF-8','ISO-8859-1').encode('latin-1')
+  self.assertEqual(lp.upcoming(data,{'a.us'},self.now)['a.us'][0]['title'],'T3 \u00e9')
+ def test_a_cut_off_guide_still_fails(self):
+  with self.assertRaises(Exception):lp.upcoming(self.guide()[:900],{'a.us'},1800000000)
 
 if __name__=='__main__':unittest.main()

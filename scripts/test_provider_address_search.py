@@ -7,8 +7,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import provider_address_search as addresses
 import provider_pack14 as pack
 import provider_recovery

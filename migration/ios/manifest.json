@@ -6,11 +6,11 @@
   "files": [
     {
       "path": "adaptations.json",
-      "sha256": "94d44f2e56d0b2a327b3515bbc440526d017f670c4e26d459f6fe2a684d104f5"
+      "sha256": "3aa09b549435549c4f5b2d73e8643660fa87c1e024663a54e0b726bb129ae4de"
     },
     {
       "path": "addon-plan.json",
-      "sha256": "ea7d47b9a5fad18372b5f5a48357b3fcb2128d3f8e1470c8f9eff28ce9d9feb5"
+      "sha256": "612922ff17c7f6085c7a18a3901b2688cf61cc868c2fa9bbaa64d8fe4f6f33e2"
     },
     {
       "path": "userdata/addon_data/plugin.googledrive/settings.xml",
@@ -42,7 +42,7 @@
     },
     {
       "path": "userdata/addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json",
-      "sha256": "1ffad57b09d3b30d5e26a9499d2af7ba46191bbf0382408b8d396b142bfcc069"
+      "sha256": "69fb1a0951c4175d91c91180b71f8d63b264d43147c6af5b42a026ab0aec59ba"
     },
     {
       "path": "userdata/addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-powermenu.json",

@@ -8,10 +8,12 @@ Ids: 9801 the upper pill, 9802 the lower one, 9803 the third. The Python side is
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 
 FILE = 'IOSWinConfirm.xml'

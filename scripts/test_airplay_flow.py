@@ -6,9 +6,10 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 sys.dont_write_bytecode = True
 import airplay_flow as f  # noqa: E402
@@ -66,7 +67,7 @@ class EpisodeCard(unittest.TestCase):
         self.assertEqual(f.stage_view('waiting_tv', kind='episode')['step0.label'], 'Episode opened')
         self.assertEqual(f.stage_view('opening')['step0.label'], 'Opening the movie')
     def test_cast_sets_kind_and_poster(self):
-        src = (ROOT / 'migration/bundled-bootstrap/cast.py').read_text()
+        src = (shared_files.BOOT / 'cast.py').read_text()
         self.assertIn("Player.Art(tvshow.poster)", src); self.assertEqual(src.count('kind=self.kind,poster=self.poster'), 2)
 
 

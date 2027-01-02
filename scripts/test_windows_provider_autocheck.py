@@ -7,9 +7,10 @@ import threading
 import types
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
 import provider_autocheck as pa  # noqa: E402
 
@@ -152,7 +153,7 @@ class Wired(unittest.TestCase):
         service = (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
         self.assertIn('provider_autocheck.run', service)
         own = Path(pa.__file__).read_text(encoding='utf-8')
-        for word in ('Dialog', 'executebuiltin', 'notification', 'ActivateWindow', 'notices.add', 'Thread'):
+        for word in ('xbmcgui.Dialog', 'WindowXML', 'doModal', 'executebuiltin', 'notification', 'ActivateWindow', 'notices.add', 'Thread'):
             self.assertNotIn(word, own)                     # no page, no message, and one thread: one request at a time
 
 

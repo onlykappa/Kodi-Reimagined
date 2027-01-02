@@ -6,7 +6,7 @@ import re
 from bs4 import BeautifulSoup
 from datetime import datetime
 from typing import Optional, List
-from ..util import find_iframes
+from ..util import cert_check, find_iframes
 
 class StreamEast(JetExtractor):
     def __init__(self) -> None:
@@ -31,7 +31,7 @@ class StreamEast(JetExtractor):
         return items
 
     def get_links(self, url):
-        r = get_session(referer=url.address).get(url.address, verify=False, timeout=self.timeout)
+        r = cert_check.get(get_session(referer=url.address), "TheStreamEast", url.address, timeout=self.timeout)
         soup = BeautifulSoup(r.text, "html.parser")
         if chooser := soup.select_one("div#Alternatifler"):
             servers = len(list(chooser.children))
@@ -41,7 +41,7 @@ class StreamEast(JetExtractor):
         return links
 
     def get_link(self, url):
-        r = get_session(referer=url.address).get(url.address, verify=False, timeout=self.timeout)
+        r = cert_check.get(get_session(referer=url.address), "TheStreamEast", url.address, timeout=self.timeout)
         soup = BeautifulSoup(r.text, "html.parser")
         iframe_elem = soup.select_one("iframe#iframe")
         if not iframe_elem or not iframe_elem.get("src"):

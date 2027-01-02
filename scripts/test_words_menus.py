@@ -6,10 +6,11 @@ import re
 import sys
 import unittest
 import xml.etree.ElementTree as ET
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 for part in ('migration/windows/ui', 'migration/bundled-bootstrap/resources/lib'):
-    sys.path.insert(0, str(ROOT / part))
+    sys.path.insert(0, str(shared_files.path(part)))
 import contextmenu as menu
 import notifications_skin
 import portrait
@@ -20,7 +21,7 @@ WORDS = {code: {number: text or source for number, _, source, text in words.entr
 # Kodi's own words for a few rows as they could read in another language, with the characters that would break a condition they were put into.
 KODI = {117: 'L\u00f6schen', 208: 'Abspielen', 10004: 'Einstellungen', 12021: 'Von Anfang an', 14076: 'Zu Favoriten hinzuf\u00fcgen', 14077: 'Aus Favoriten entfernen',
         15015: 'Entfernen', 16103: 'Als gesehen markieren', 16104: 'Als ungesehen markieren', 19033: 'Informationen', 15213: 'Abspielen mit [Player], + mehr | ...'}
-ADDON = re.compile(r'\$ADDON\[%s (\d+)\]' % re.escape(words.ADDON))
+ADDON = re.compile(r'\$ADDON\[%s (\d+)\]' % re.escape(wordsui.ADDON))
 
 
 def shown(text, code, kodi):

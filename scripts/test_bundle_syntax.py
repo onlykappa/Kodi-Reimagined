@@ -3,6 +3,7 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast
 import pathlib
 import unittest
+import shared_files
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FOLDERS = ('migration/bundled-bootstrap', 'migration/deck-picker', 'scripts')
@@ -13,7 +14,7 @@ class Syntax(unittest.TestCase):
         bad = []
         count = 0
         for folder in FOLDERS:
-            for path in sorted((ROOT / folder).rglob('*.py')):
+            for path in sorted(shared_files.path(folder).rglob('*.py')):
                 count += 1
                 try:
                     ast.parse(path.read_text(encoding='utf-8'), str(path))

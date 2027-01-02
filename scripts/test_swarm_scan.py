@@ -1,15 +1,17 @@
 """swarm_scan: the quick tracker look before peers are tried (owner log 8b99f0e2): a real UDP tracker on localhost, the ranking and the short wait for a swarm nobody was seen in."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import socket
 import struct
 import sys
 import threading
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import p2p_rules  # noqa: E402
 import swarm_scan  # noqa: E402
 import ticker  # noqa: E402
@@ -265,6 +267,7 @@ class ManyOpenSockets(unittest.TestCase):
     """The phone's service has over a hundred threads with their own sockets: a tracker socket numbered 1024 or more must still be read (select.select raises ValueError there, and the
     scan silently found nobody: owner iPhone 16 log c2d9ed2c, 0 of 22 answered)."""
 
+    @unittest.skipIf(host_limits.PC,'no resource module on Windows; runs on GitHub')
     def test_a_high_numbered_socket_still_gets_its_answer(self):
         import resource
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)

@@ -8,10 +8,12 @@ from pathlib import Path
 import math
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import focusring
@@ -285,15 +287,28 @@ def _view(ident, y, condition):
 
 
 def _tiles():
-    """The two link tiles: the icon square, the number, what it counts."""
+    """The link tiles: the icon square, the number, what it counts. Two as before; with a third one filled in (Saved links, board v1.2/settings-34: flex 1, 1, 1.25)
+    the three stand in one row without chevrons, as that board draws them."""
+    three = _has('tile.3.n')
+    looks = (('link', 'g'), ('clock', 'gy'), ('link', 'bl'))
     out = ''
-    for i, (icon, tone) in enumerate((('link', 'g'), ('clock', 'gy'))):
+    for i, (icon, tone) in enumerate(looks[:2]):
         x, y = X + i * 574, 880
-        out += ('<control type="group">%s' % _visible(_shape('home')) + _pic(x, y, 554, 152, 'pv_row.png', CARD) +
+        out += ('<control type="group">%s' % _visible(_shape('home') + ' + !' + three) + _pic(x, y, 554, 152, 'pv_row.png', CARD) +
                 _pic(x + 36, y + 32, 88, 88, 'pv_tile.png', TILE[tone]) + _icon_at(x + 56, y + 52, 48, icon, COLOUR[tone]) +
                 _text(x + 154, y + 24, 330, 56, _p('tile.%d.n' % (i + 1)), 'pv_row', WHITE) +
                 _text(x + 154, y + 80, 340, 48, _p('tile.%d.label' % (i + 1)), 'pv_sub', GREY) +
                 _chevron(x + 494, y + 61) + _button(72 + i, x, y, 554, 152) + focusring.image(x, y, 554, 152, 36, 72 + i) + '</control>')
+    # the same ids 72 and 73 stay the two buttons; only where they stand differs, so they slide and narrow with the layout
+    for i, (icon, tone) in enumerate(looks):
+        x, w, y = X + (0, 354, 708)[i], (334, 334, 420)[i], 880
+        out += ('<control type="group">%s' % _visible(_shape('home') + ' + ' + three) + _pic(x, y, w, 152, 'pv_row.png', CARD) +
+                _pic(x + 24, y + 32, 88, 88, 'pv_tile.png', TILE[tone]) + _icon_at(x + 44, y + 52, 48, icon, COLOUR[tone]) +
+                _text(x + 128, y + 14, w - 140, 56, _p('tile.%d.n' % (i + 1)), 'pv_row', WHITE) +
+                # the narrower cards take the words on two lines, as the board's own page does
+                '<control type="textbox"><left>%d</left><top>%d</top><width>%d</width><height>70</height><font>pv_sub</font><textcolor>%s</textcolor><label>%s</label></control>'
+                % (x + 128, y + 74, w - 130, GREY, _p('tile.%d.label' % (i + 1))) +
+                _button(75 + i, x, y, w, 152) + focusring.image(x, y, w, 152, 36, 75 + i) + '</control>')
     return out
 
 
@@ -335,6 +350,8 @@ def navigate(root):
             add(control, 'left', 9001, '!%s + !%s' % (menu, button))
             add(control, 'right', 80 if ident == 61 else ident)
             add(control, 'up', 9001)
+            if ident == 60:
+                add(control, 'down', 75, _has('tile.3.n'))
             add(control, 'down', {60: 72, 61: 61, 62: 70, 63: 74}[ident])
         elif ident == 80:
             add(control, 'left', 61)
@@ -347,6 +364,11 @@ def navigate(root):
             add(control, 'down', ident)
             add(control, 'left', 72 if ident == 73 else 50)
             add(control, 'right', 73)
+        elif ident in (75, 76, 77):      # the three tiles
+            add(control, 'up', 60)
+            add(control, 'down', ident)
+            add(control, 'left', 50 if ident == 75 else ident - 1)
+            add(control, 'right', min(ident + 1, 77))
 
 
 def page():

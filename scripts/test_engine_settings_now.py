@@ -7,9 +7,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(ROOT / 'scripts'), str(shared_files.LIB)]
 import engine_ready  # noqa: E402
 import engine_reload  # noqa: E402
 import windows_payload  # noqa: E402
@@ -111,7 +112,7 @@ class Shut(unittest.TestCase):
                 self.assertIs(engine_ready.locked({}, limit=0), answer)
 
 
-@unittest.skipUnless(os.environ.get('PROVIDER_FIXTURES'), 'needs the published Elementum')
+@unittest.skipUnless((Path(os.environ.get('PROVIDER_FIXTURES') or '.') / 'plugin.video.elementum.zip').is_file(), 'needs the published Elementum')
 class Published(unittest.TestCase):
     """The published Elementum with our lines in it, run with a stand-in Kodi. Its engine is not started."""
     def setUp(self):

@@ -16,7 +16,7 @@ Items keep TMDb Helper's own path, folder or playable kind, media type, ids, art
 item.*, isplayable...) and long-press entries, as Files.GetDirectory's customproperties returned them, so a tap or a
 long press does what it did on the TMDb Helper row.
 """
-import hashlib,json,os,re,time
+import json,os,re,time
 ROUTE='plugin://plugin.video.kodi.ios.watch/?action=cached&key='
 FOLDER='special://profile/addon_data/plugin.video.kodi.ios.watch/listings/'
 FLAG='PortraitCache.'   # rows: Skin.HasSetting(PortraitCache.<key>); heroes: Skin.String(PortraitCache.hero.<id>) = the hero's path
@@ -38,7 +38,9 @@ def cacheable(path):return str(path or '').startswith(CACHEABLE)
 # list's key without the page; its url says which page it holds, so a new page is fetched and the old copy replaced.
 PAGED=re.compile(r'[&?]page=\d+$')
 def unpaged(path):return PAGED.sub('',str(path or ''))
-def row_key(path):return 'r'+hashlib.sha1(unpaged(path).encode('utf-8')).hexdigest()[:15]
+def row_key(path):
+ import hashlib      # not needed to show a row
+ return 'r'+hashlib.sha1(unpaged(path).encode('utf-8')).hexdigest()[:15]
 def hero_key(spotlight):return 'hero.'+str(spotlight).lower()
 def valid_key(key):return bool(KEY.match(str(key or '')))
 def hero_skin_path(key):return 'Skin.String(HomeSwitcher.%s.Spotlight.Path)'%key.split('.',1)[1] if key.startswith('hero.') else ''
@@ -249,6 +251,27 @@ def stale(entry,now):
  age=now-float(entry['time'])
  return age>MAX_AGE or age<-600
 
+def thin(item):
+ """A film or show without genres: TMDb Helper listed it before it had its details."""
+ info=item.get('info') or {}
+ return info.get('mediatype') in ('movie','tvshow') and not info.get('genre')
+
+def fill(items,store):
+ """TMDb Helper sometimes answers before it has every title's details (seen 2026-12-30: 8 of the hero's 21 films without genres, 20 without a rating, so Home showed only the year).
+ What such a title lacks comes from the copies we already have, this list's own or another row's. Returns how many titles still have no genres."""
+ poor=[i for i in items if thin(i)]
+ if not poor:return 0
+ known={}
+ for key in store.keys():
+  for old in (store.load(key) or {}).get('items') or []:
+   if not thin(old):known.setdefault(old['path'],old)
+ for item in poor:
+  old=known.get(item['path'])
+  if old:
+   for part in ('info','art','ids'):
+    if old.get(part):item[part]=dict({k:v for k,v in old[part].items() if k not in ('playcount','resume')},**(item.get(part) or {}))
+ return sum(map(thin,poor))
+
 def refresh(lists,store,flags,fetch,wait,now=time.time,pause=1.0,log=lambda text:None,after_each=None):
  """Fill missing copies and refresh stale ones, one TMDb Helper run at a time; turn each row's flag on once its
  copy is on disk and reads back. A failed run keeps the old copy. wait(seconds) returns True when Kodi is exiting.
@@ -265,7 +288,8 @@ def refresh(lists,store,flags,fetch,wait,now=time.time,pause=1.0,log=lambda text
   try:
    items=from_rpc(fetch(url))
    if not items:raise ValueError('empty list')
-   if not store.write(key,url,items,now()):raise ValueError('copy did not read back')
+   stamp=now()-MAX_AGE+SEED_FRESH if fill(items,store) else now()   # a list with gaps is asked again soon, not in three hours
+   if not store.write(key,url,items,stamp):raise ValueError('copy did not read back')
   except TimeoutError:
    store.mark_stuck(key,now());raise
   except Exception as error:

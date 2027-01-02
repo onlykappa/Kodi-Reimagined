@@ -10,9 +10,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/bundled-bootstrap')]
+sys.path[:0] = [str(shared_files.LIB), str(shared_files.BOOT)]
 import p2p_engine_rest as er          # noqa: E402
 import p2p_guard                      # noqa: E402
 import p2p_test                       # noqa: E402

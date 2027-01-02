@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import caption_log as cl
+import shared_files
 
 
 def run(*lines):
@@ -18,6 +19,13 @@ class Verdicts(unittest.TestCase):
     def test_subtitles_off_when_airplay_started(self):
         r = run('Kodi iOS Play on TV: subtitles for AirPlay off', 'Kodi iOS AirPlay: compat: segment 0 converted in 5000 ms (83% of realtime) via GPU, source I/O 10 ms, 0 subtitle events, 0 frames drawn, subtitle preroll through 0.000 s')
         self.assertIn('subtitles off', r['verdict'])
+
+    def test_the_lines_of_1_5(self):
+        self.assertIn('subtitles off', run('Kodi iOS Play on TV: subtitles for AirPlay: off')['verdict'])
+        self.assertEqual(run('Kodi iOS Play on TV: subtitles for AirPlay: own')['selected'], 'own')
+        lost = run('Kodi iOS Play on TV: subtitles for AirPlay: download, not sent (no_file)')
+        self.assertEqual((lost['selected'], lost['verdict']), ('download', 'the chosen subtitle was not sent to the TV: no_file'))
+        self.assertIsNone(run('Kodi iOS Play on TV: subtitles for AirPlay: download, not sent (format)', 'Kodi iOS Play on TV: subtitles for AirPlay: own')['not_sent'])
 
     def test_burned_in_with_events_and_frames(self):
         r = run('Kodi iOS Play on TV: subtitles for AirPlay stream 2', 'AirPlay: subtitles: burning source stream 2 into the converted picture',
@@ -59,8 +67,9 @@ class LinesStillExist(unittest.TestCase):
     """If a source line is reworded the reader goes blind; this fails first."""
 
     def test_python_and_native_sources_still_write_the_lines(self):
-        cast = (ROOT / 'migration/bundled-bootstrap/cast.py').read_text()
-        self.assertIn("Kodi iOS Play on TV: subtitles for AirPlay %s", cast)
+        cast = (shared_files.BOOT / 'cast.py').read_text()
+        self.assertIn("Kodi iOS Play on TV: subtitles for AirPlay: %s%s", cast)
+        self.assertIn(", not sent (%s)", cast)
         self.assertIn("Kodi iOS Play on TV: TV subtitles %s", cast)
         native = (ROOT / 'migration/airplay-ios/remux/src/kr_remux.c').read_text()
         for needle in ('subtitles: burning source stream %d into the converted picture', 'compat: burning subtitles in',

@@ -8,6 +8,7 @@ import sys
 import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'migration/windows/ui'))
@@ -21,7 +22,8 @@ import notifications_skin
 # The generators whose words are all in the list. A page joins when it is moved; its words are then checked for what was left behind and for room.
 # generator: the functions that draw its pages ('pages' answers with every page at once)
 MOVED = {'onboarding': ('pages',), 'home': ('home_xml',), 'setpage': ('page',), 'setcontrols': ('choice', 'number', 'ask')}
-NAMES = {'Trakt', 'Simkl', 'AllDebrid', 'TorBox', 'Real-Debrid', 'Premiumize'}      # never translated
+NAMES = {'This product uses the TMDB API but is not endorsed or certified by TMDB.', '· simkl.com', '· introdb.app',      # the credits (board v1.5/credits-01): TMDB's own wording stays English
+         'Trakt', 'Simkl', 'AllDebrid', 'TorBox', 'Real-Debrid', 'Premiumize'}      # never translated
 SIZES = {name: (size, 'Bold' in font) for name, font, size in home.FONTS}
 
 # Run-time modules that call t() themselves (the Settings modules translate where a row or a pop-up is drawn instead).
@@ -137,7 +139,7 @@ class Words(unittest.TestCase):
         used = set()
         for name in MOVED:
             for xml in pages_of(name).values():
-                used.update(int(n) for n in re.findall(r'\$ADDON\[%s (\d+)\]' % re.escape(words.ADDON), xml))
+                used.update(int(n) for n in re.findall(r'\$ADDON\[%s (\d+)\]' % re.escape(wordsui.ADDON), xml))
         self.assertTrue(used)
         for code, have in tables.items():
             self.assertEqual(used - have, set(), code)
@@ -185,7 +187,7 @@ class Words(unittest.TestCase):
         have = {e for _, ctx, e, _ in load(words.ENGLISH) if not ctx}
         left = []
         for path in SAID_AT_SOURCE:
-            tree = ast.parse((ROOT / 'migration' / path).read_text(encoding='utf-8'))
+            tree = ast.parse(shared_files.path(path).read_text(encoding='utf-8'))
             for function in (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)):
                 inside = set()
                 for node in ast.walk(function):
@@ -249,7 +251,7 @@ def _hidden_calls(path, tree):
 class Imports(unittest.TestCase):
     def test_no_function_hides_the_word_function_behind_a_name_of_its_own(self):
         bad = []
-        for path in sorted((Path(__file__).resolve().parents[1] / 'migration').rglob('*.py')):
+        for path in (p for _, p in shared_files.walk()):
             if 'preserved' not in path.parts:
                 bad += _hidden_calls(path.name, ast.parse(path.read_text(encoding='utf-8')))
         self.assertEqual(bad, [])
@@ -257,7 +259,7 @@ class Imports(unittest.TestCase):
     def test_every_file_that_calls_t_can_see_it(self):
         """A page that calls t() without importing it, or that reuses the name t for something else, stops at run time."""
         bad = []
-        for path in sorted((Path(__file__).resolve().parents[1] / 'migration').rglob('*.py')):
+        for path in (p for _, p in shared_files.walk()):
             if 'preserved' in path.parts:
                 continue
             _unbound_calls(ast.parse(path.read_text(encoding='utf-8')), set(), path.name, bad)
@@ -339,7 +341,7 @@ class FinishedLines(unittest.TestCase):
 
     def test_no_page_gives_say_a_title(self):
         bad = []
-        for path in sorted((self.root / 'migration').rglob('*.py')):
+        for path in (p for _, p in shared_files.walk()):
             text = path.read_text(encoding='utf-8')
             if 'preserved' in path.parts or 'reimagined_words import' not in text or 'say' not in text:
                 continue

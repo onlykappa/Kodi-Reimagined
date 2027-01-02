@@ -8,9 +8,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import alldebrid
 import debrid_drive
 import download_fallback as fb
@@ -162,7 +163,7 @@ class ThisPc(PcCase):
     def test_a_job_without_alternates_keeps_the_old_words(self):
         job = pc.add(self.p, row('a', '1080p'), movie(), 'movie', 'Dune')
         status = pc.run_one(self.p, job, lambda i, r: (_ for _ in ()).throw(RuntimeError('x')), base=self.base, notify=lambda h, t: self.told.append((h, t)))
-        self.assertEqual((status, self.told[0][0]), ('failed', "Couldn't save to this PC"))
+        self.assertEqual((status, self.told[0][0]), ('failed', "Couldn't save to this %s" % ('PC' if os.name == 'nt' else 'iPhone')))
 
 
 class Rows(PcCase):
@@ -406,7 +407,7 @@ class NoSources(unittest.TestCase):
         deps = self.deps()
         deps['chooser'] = (None, lambda: None, {'sheet': None})
         self.assertTrue(d.start_one({'type': 'movie', 'title': 'Dune'}, deps))
-        self.assertEqual(self.log, [('notice', 'No source found')])
+        self.assertEqual(self.log, [('notice', 'No sources found')])
 
 
 class Routing(PcCase):

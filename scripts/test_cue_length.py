@@ -21,7 +21,7 @@ class CallSite(unittest.TestCase):
 
 class Compiled(unittest.TestCase):
     def test_the_helper_gives_the_documented_times(self):
-        if not shutil.which('gcc') or not shutil.which('pkg-config') or subprocess.run(['pkg-config','--exists','libavcodec'],capture_output=True).returncode:
+        if sys.platform=='win32' or not shutil.which('gcc') or not shutil.which('pkg-config') or subprocess.run(['pkg-config','--exists','libavcodec'],capture_output=True).returncode:
             self.skipTest('no C compiler or FFmpeg headers here')
         body=TEXT[TEXT.index('int64_t kr_cue_reading_ms'):];body=body[:body.index('\n}\n')+3]
         main='''

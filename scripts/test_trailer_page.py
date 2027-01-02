@@ -4,9 +4,10 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / d) for d in ('migration/windows/service.kodi.windows.bootstrap', 'migration/windows/ui', 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.path(d)) for d in ('migration/windows/service.kodi.windows.bootstrap', 'migration/windows/ui', 'migration/bundled-bootstrap/resources/lib')]
 import show
 import title
 import trailer as ui
@@ -61,6 +62,30 @@ class Spinner(unittest.TestCase):
         self.assertFalse(g.over(True, 60.0))           # however long the add-on takes
         self.assertTrue(g.over(False, 61.0))
         self.assertTrue(tp.Guard(0.0).over(False, tp.NEVER_BUSY))
+
+    def test_on_a_phone_the_spinners_own_buttons_get_the_keys(self):
+        did = []
+        tp.keep_back(lambda what: '!Control.HasFocus(9852)' in what and 'Window.IsActive(busydialog)' in what and '+ Control.IsVisible(9852)' in what, did.append)
+        tp.keep_back(lambda what: False, did.append)      # they have them, no spinner, or a PC
+        self.assertEqual(did, ['SetFocus(9852)'])
+
+    def test_a_dead_trailer_ends_the_wait_soon_after_the_spinner(self):
+        g = tp.Guard(0.0)
+        self.assertFalse(g.silent(False, False, 60.0))      # no spinner was seen: a slow PC may still be starting, PATIENCE decides
+        g.over(True, 1.0)
+        self.assertFalse(g.silent(True, False, 1.0))
+        self.assertFalse(g.silent(False, False, 2.0))
+        self.assertFalse(g.silent(False, False, 1.0 + tp.QUIET))
+        self.assertTrue(g.silent(False, False, 2.0 + tp.QUIET))
+        self.assertFalse(g.silent(False, True, 30.0))      # the player has it after all: counted anew
+        self.assertFalse(g.silent(False, False, 31.0))
+        s = tp.Show(ROWS, 0, lambda: 0)
+        self.assertFalse(s.waited(False))
+        self.assertTrue(s.waited(True))
+        self.assertEqual(s.state, 'failed')
+        s.start(1)
+        s.played()
+        self.assertFalse(s.waited(True))      # one that plays is never called dead
 
     def test_both_sides_use_the_same_names_and_the_window_clears_them(self):
         import held_back

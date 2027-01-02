@@ -2,8 +2,11 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import io,struct,sys,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import fast_open,driveupload
+import as_phone
+def setUpModule():as_phone.for_module(unittest,fast_open)      # a fragmented MP4 is fast on a phone only; on a PC the answer is rightly 'fragmented_for_pc'
 
 def box(kind,data=b''):return struct.pack('>I4s',8+len(data),kind)+data
 FTYP=box(b'ftyp',b'isom0000')

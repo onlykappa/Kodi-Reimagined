@@ -4347,7 +4347,7 @@ msgstr "Wild Card"
 
 msgctxt "#31082"
 msgid "Working"
-msgstr "A trabalhar"
+msgstr "Funciona"
 
 msgctxt "#31083"
 msgid "YOUR CODE"
@@ -7646,8 +7646,8 @@ msgid "Waiting for Wi-Fi · cellular is too slow for copies, it carries on from 
 msgstr "À espera de Wi-Fi · os dados móveis são lentos; continua de onde parou"
 
 msgctxt "#31916"
-msgid "Waiting for Wi-Fi · copies run on Wi-Fi only (Transfer settings)"
-msgstr "À espera de Wi-Fi · cópias só por Wi-Fi (definições de transferência)"
+msgid "Waiting for Wi-Fi · copies run on Wi-Fi only"
+msgstr "À espera de Wi-Fi · cópias só por Wi-Fi"
 
 msgctxt "#31917"
 msgid "Waiting for Wi-Fi · videos are prepared on Wi-Fi only"
@@ -19913,17 +19913,1263 @@ msgid "Live TV providers"
 msgstr "Fornecedores de TV em direto"
 
 msgctxt "#36255"
+msgid "No answer"
+msgstr "Sem resposta"
+
+msgctxt "#36256"
+msgid "Works but had no test title"
+msgstr "Funciona, sem título de teste"
+
+msgctxt "#36257"
+msgid "Search broken"
+msgstr "Pesquisa avariada"
+
+msgctxt "#36258"
+msgid "Public recent JSON"
+msgstr "Lista JSON pública de recentes"
+
+msgctxt "#36259"
+msgid "Public newest-movies JSON; self lookup uses the listed IMDb id"
+msgstr "JSON público de filmes novos; a pesquisa usa o ID IMDb indicado"
+
+msgctxt "#36260"
+msgid "Public newest-episodes JSON"
+msgstr "JSON público de episódios novos"
+
+msgctxt "#36261"
+msgid "Public latest-release JSON; self lookup uses the listed show name"
+msgstr "JSON público dos últimos lançamentos; a pesquisa usa o nome da série"
+
+msgctxt "#36262"
+msgid "Public recent-posts JSON"
+msgstr "JSON público de publicações recentes"
+
+msgctxt "#36263"
+msgid "Public latest RSS"
+msgstr "RSS público de novidades"
+
+msgctxt "#36264"
+msgid "Official latest RSS; recent coverage only"
+msgstr "RSS oficial de novidades; apenas o recente"
+
+msgctxt "#36265"
+msgid "Published newest-list link"
+msgstr "Ligação publicada para a lista de novidades"
+
+msgctxt "#36266"
+msgid "Show lookup and recent feed; no full-history text search"
+msgstr "Consulta de séries e novidades; sem pesquisa em todo o histórico"
+
+msgctxt "#36267"
+msgid "Recent episodes have no public IMDb lookup id; self search is untested."
+msgstr "Os episódios recentes não têm ID IMDb; a pesquisa não foi testada."
+
+msgctxt "#36268"
+msgid "Public newest-episodes JSON Recent episodes have no public IMDb lookup id; self search is untested."
+msgstr "JSON público de episódios novos. Sem ID IMDb, a pesquisa não foi testada."
+
+msgctxt "#36269"
+msgid "Add your own account-free MediaFusion configuration first."
+msgstr "Adicione primeiro a sua configuração MediaFusion sem conta."
+
+msgctxt "#36270"
+msgid "The site answered; no known test title matched. Coverage is not a reader failure."
+msgstr "O site respondeu; nenhum título de teste apareceu. Não é uma falha de leitura."
+
+msgctxt "#36271"
+msgid "The check reached its request/time limit; no site failure was established."
+msgstr "A verificação chegou ao limite; não se confirmou falha do site."
+
+msgctxt "#36272"
+msgid "No verified newest-list reader is configured; using known titles."
+msgstr "Sem leitor verificado de novidades; usam-se títulos conhecidos."
+
+msgctxt "#36273"
+msgid "The reader works. The request/time limit left part of the check untested."
+msgstr "A leitura funciona. O limite deixou parte por testar."
+
+msgctxt "#36274"
+msgid "This provider needs its own setup."
+msgstr "Este fornecedor precisa de configuração própria."
+
+msgctxt "#36275"
+msgid "The reader and search work; these results have no reported seeders."
+msgstr "A leitura e a pesquisa funcionam; estes resultados não indicam seeders."
+
+msgctxt "#36276"
+msgid "The site refused this request. No browser check was bypassed."
+msgstr "O site recusou o pedido. Nenhum controlo foi contornado."
+
+msgctxt "#36277"
+msgid "The newest list was read, but its own item was not found by the bounded search."
+msgstr "A lista foi lida, mas a pesquisa não encontrou o próprio item."
+
+msgctxt "#36278"
+msgid "The site answered earlier; the coverage test could not finish. This does not establish a reader failure."
+msgstr "O site tinha respondido; o teste não terminou. Não prova uma falha de leitura."
+
+msgctxt "#36279"
+msgid "No answer. Comparison with two recently working providers is needed."
+msgstr "Sem resposta. É preciso comparar com dois fornecedores que funcionaram há pouco."
+
+msgctxt "#36280"
+msgid "The endpoint or its response could not be read in the expected form."
+msgstr "O endereço ou a resposta não se leem na forma esperada."
+
+msgctxt "#36281"
+msgid "No verified new address found. The current address is kept."
+msgstr "Não se encontrou endereço novo verificado. Mantém-se o atual."
+
+msgctxt "#36282"
+msgid "%s did not answer. There were not two recently working sites to compare it with. The cause is uncertain."
+msgstr "%s não respondeu. Não havia dois sites a funcionar há pouco para comparar. A causa é incerta."
+
+msgctxt "#36283"
 msgid "No match"
 msgstr "Sem correspondência"
 
-msgctxt "#36256"
+msgctxt "#36284"
 msgid "%d no match"
 msgstr "%d sem correspondência"
 
-msgctxt "#36257"
+msgctxt "#36285"
 msgid "%d providers checked"
 msgstr "%d provedores verificados"
 
-msgctxt "#36258"
+msgctxt "#36286"
 msgid "%d can be opened"
 msgstr "%d podem ser abertos"
+
+msgctxt "#36287"
+msgid "Save automatically"
+msgstr "Guardar automaticamente"
+
+msgctxt "#36288"
+msgid "Save now"
+msgstr "Guardar agora"
+
+msgctxt "#36289"
+msgid "Not saved yet"
+msgstr "Ainda não foi guardado"
+
+msgctxt "#36290"
+msgid "Saving"
+msgstr "A guardar"
+
+msgctxt "#36291"
+msgid "Up to date"
+msgstr "Atualizado"
+
+msgctxt "#36292"
+msgid "Check your Google Drive account or permissions"
+msgstr "Verifique a conta do Google Drive ou as permissões"
+
+msgctxt "#36293"
+msgid "Some files need attention"
+msgstr "Alguns ficheiros precisam de atenção"
+
+msgctxt "#36294"
+msgid "Sync needs attention"
+msgstr "A sincronização precisa de atenção"
+
+msgctxt "#36295"
+msgid "Reading saved sources"
+msgstr "A ler fontes guardadas"
+
+msgctxt "#36296"
+msgid "Sharing saved sources"
+msgstr "A guardar fontes partilhadas"
+
+msgctxt "#36297"
+msgid "Saved sources shared"
+msgstr "Fontes partilhadas guardadas"
+
+msgctxt "#36298"
+msgid "%d pages · %d unique links"
+msgstr "%d páginas · %d ligações únicas"
+
+msgctxt "#36299"
+msgid "%d saved links. Saved links still need an availability check."
+msgstr "%d ligações guardadas. A disponibilidade ainda tem de ser verificada."
+
+msgctxt "#36300"
+msgid "%d new links added"
+msgstr "%d novas ligações adicionadas"
+
+msgctxt "#36301"
+msgid "%d seconds remaining"
+msgstr "Faltam %d segundos"
+
+msgctxt "#36302"
+msgid "Repaired"
+msgstr "Reparado"
+
+msgctxt "#36303"
+msgid "Not trusted"
+msgstr "Não é de confiança"
+
+msgctxt "#36304"
+msgid "Repair failed"
+msgstr "A reparação falhou"
+
+msgctxt "#36305"
+msgid "File host refused"
+msgstr "O servidor do ficheiro recusou o pedido"
+
+msgctxt "#36306"
+msgid "Answer could not be read"
+msgstr "Não foi possível ler a resposta"
+
+msgctxt "#36307"
+msgid "Saved sources"
+msgstr "Fontes guardadas"
+
+msgctxt "#36308"
+msgid "Torrent links, Chrome and Drive sync"
+msgstr "Ligações torrent, Chrome e cópia no Drive"
+
+msgctxt "#36309"
+msgid "This operation could not finish. Check the connection or file and try again."
+msgstr "Não foi possível concluir a operação. Verifica a ligação ou o ficheiro e tenta de novo."
+
+msgctxt "#36310"
+msgid "Chrome extension ID"
+msgstr "ID da extensão do Chrome"
+
+msgctxt "#36311"
+msgid "Connect Chrome"
+msgstr "Ligar o Chrome"
+
+msgctxt "#36312"
+msgid "An existing Python 3.8 or newer installation is needed for this connector."
+msgstr "Este conector precisa do Python 3.8 ou mais recente já instalado."
+
+msgctxt "#36313"
+msgid "Copy the 32-letter ID for the UIndex extension from chrome://extensions."
+msgstr "Copia o ID de 32 letras da extensão UIndex em chrome://extensions."
+
+msgctxt "#36314"
+msgid "Open UIndex in Chrome, choose Connect to Kodi in the extension, and approve Chrome’s requested access."
+msgstr "Abre o UIndex no Chrome, escolhe Connect to Kodi na extensão e aprova o acesso pedido pelo Chrome."
+
+msgctxt "#36315"
+msgid "Sync queued for your connected Google Drive account"
+msgstr "Sincronização em fila para a tua conta Google Drive ligada"
+
+msgctxt "#36316"
+msgid "Google Drive: %s"
+msgstr "Google Drive: %s"
+
+msgctxt "#36317"
+msgid "Chrome: %s"
+msgstr "Chrome: %s"
+
+msgctxt "#36318"
+msgid "Pages to scan"
+msgstr "Páginas a percorrer"
+
+msgctxt "#36319"
+msgid "Open UIndex in Chrome, then choose Connect to Kodi in the UIndex extension."
+msgstr "Abre o UIndex no Chrome e escolhe Connect to Kodi na extensão UIndex."
+
+msgctxt "#36320"
+msgid "Scan UIndex"
+msgstr "Percorrer o UIndex"
+
+msgctxt "#36321"
+msgid "Import shared catalogue"
+msgstr "Importar catálogo partilhado"
+
+msgctxt "#36322"
+msgid "%d pages"
+msgstr "%d páginas"
+
+msgctxt "#36323"
+msgid "Export shared catalogue"
+msgstr "Exportar catálogo partilhado"
+
+msgctxt "#36324"
+msgid "Replace exported file?"
+msgstr "Substituir o ficheiro exportado?"
+
+msgctxt "#36325"
+msgid "The previous exported file will be replaced."
+msgstr "O ficheiro exportado anteriormente será substituído."
+
+msgctxt "#36326"
+msgid "Saved links"
+msgstr "Links guardados"
+
+msgctxt "#36327"
+msgid "saved links"
+msgstr "links guardados"
+
+msgctxt "#36328"
+msgid "saved links · on this device"
+msgstr "links guardados · neste dispositivo"
+
+msgctxt "#36329"
+msgid "saved links · also on Google Drive"
+msgstr "links guardados · também no Drive"
+
+msgctxt "#36330"
+msgid "%s links"
+msgstr "%s links"
+
+msgctxt "#36331"
+msgid "Where to save"
+msgstr "Onde guardar"
+
+msgctxt "#36332"
+msgid "Always. Your saved links stay on this PC."
+msgstr "Sempre. Os links guardados ficam neste PC."
+
+msgctxt "#36333"
+msgid "This device and Google Drive"
+msgstr "Este dispositivo e Google Drive"
+
+msgctxt "#36334"
+msgid "Your Google Drive account. Keeps a copy you can share with your other devices."
+msgstr "A tua conta Google Drive. Guarda uma cópia que podes partilhar com os outros dispositivos."
+
+msgctxt "#36335"
+msgid "No Google Drive account yet."
+msgstr "Ainda sem conta Google Drive."
+
+msgctxt "#36336"
+msgid "About every 5 minutes while Kodi is open"
+msgstr "A cada 5 minutos, com o Kodi aberto"
+
+msgctxt "#36337"
+msgid "Off. Saved to Google Drive only when you press Save now."
+msgstr "Desligado. Só vai para o Google Drive quando carregas em Guardar agora."
+
+msgctxt "#36338"
+msgid "Off. Needs a Google Drive account."
+msgstr "Desligado. Precisa de uma conta Google Drive."
+
+msgctxt "#36339"
+msgid "Off. Turn on “This device and Google Drive” first."
+msgstr "Desligado. Ativa primeiro «Este dispositivo e Google Drive»."
+
+msgctxt "#36340"
+msgid "Add to the list"
+msgstr "Juntar à lista"
+
+msgctxt "#36341"
+msgid "Import…"
+msgstr "Importar…"
+
+msgctxt "#36342"
+msgid "Export…"
+msgstr "Exportar…"
+
+msgctxt "#36343"
+msgid "No import yet."
+msgstr "Ainda nada importado."
+
+msgctxt "#36344"
+msgid "Last import:"
+msgstr "Última importação:"
+
+msgctxt "#36345"
+msgid "%s new links added."
+msgstr "%s links novos adicionados."
+
+msgctxt "#36346"
+msgid "Links you already had were not added twice."
+msgstr "Os links que já tinhas não foram repetidos."
+
+msgctxt "#36347"
+msgid "Only for Google Drive. This device keeps the list as you search."
+msgstr "Só para o Google Drive. Este dispositivo guarda a lista enquanto procuras."
+
+msgctxt "#36348"
+msgid "Saving now"
+msgstr "A guardar"
+
+msgctxt "#36349"
+msgid "Saving now · %d%%"
+msgstr "A guardar · %d%%"
+
+msgctxt "#36350"
+msgid "Saving to Google Drive…"
+msgstr "A guardar no Google Drive…"
+
+msgctxt "#36351"
+msgid "Saved on this device only."
+msgstr "Guardado só neste dispositivo."
+
+msgctxt "#36352"
+msgid "Last saved to Google Drive"
+msgstr "Última vez no Google Drive"
+
+msgctxt "#36353"
+msgid "last saved %s"
+msgstr "guardado %s"
+
+msgctxt "#36354"
+msgid "today, %s"
+msgstr "hoje, %s"
+
+msgctxt "#36355"
+msgid "yesterday, %s"
+msgstr "ontem, %s"
+
+msgctxt "#36356"
+msgid "Nothing saved yet."
+msgstr "Ainda nada guardado."
+
+msgctxt "#36357"
+msgid "Links are added as you search and check."
+msgstr "Os links são juntados ao procurar e verificar."
+
+msgctxt "#36358"
+msgid "Not saved to Google Drive"
+msgstr "Não guardado no Google Drive"
+
+msgctxt "#36359"
+msgid "Not saved to Google Drive yet"
+msgstr "Ainda não guardado no Google Drive"
+
+msgctxt "#36360"
+msgid "Could not save to Google Drive"
+msgstr "Não foi possível guardar no Google Drive"
+
+msgctxt "#36361"
+msgid "Google Drive did not answer."
+msgstr "O Google Drive não respondeu."
+
+msgctxt "#36362"
+msgid "Check your Google Drive account or permissions."
+msgstr "Verifica a conta Google Drive ou as permissões."
+
+msgctxt "#36363"
+msgid "Some files need attention."
+msgstr "Alguns ficheiros precisam de atenção."
+
+msgctxt "#36364"
+msgid "Saving needs attention."
+msgstr "A gravação precisa de atenção."
+
+msgctxt "#36365"
+msgid "Your saved links are still on this PC. Kodi tries again in about 5 minutes, or press Try again."
+msgstr "Os links continuam neste PC. O Kodi tenta de novo dentro de 5 minutos, ou carrega em Tentar de novo."
+
+msgctxt "#36366"
+msgid "Your saved links are still on this PC. Press Try again."
+msgstr "Os links continuam neste PC. Carrega em Tentar de novo."
+
+msgctxt "#36367"
+msgid "Stopped. Links already saved stay saved."
+msgstr "Parado. Os links já guardados ficam."
+
+msgctxt "#36368"
+msgid "Export"
+msgstr "Exportar"
+
+msgctxt "#36369"
+msgid "Import"
+msgstr "Importar"
+
+msgctxt "#36370"
+msgid "Import saved links"
+msgstr "Importar links guardados"
+
+msgctxt "#36371"
+msgid "Export saved links"
+msgstr "Exportar links guardados"
+
+msgctxt "#36372"
+msgid "Replace the exported file?"
+msgstr "Substituir o ficheiro exportado?"
+
+msgctxt "#36373"
+msgid "A file called %s is already in that folder. The old file will be replaced."
+msgstr "Já há um ficheiro %s nessa pasta. O antigo será substituído."
+
+msgctxt "#36374"
+msgid "Keep it"
+msgstr "Manter"
+
+msgctxt "#36375"
+msgid "Replace"
+msgstr "Substituir"
+
+msgctxt "#36376"
+msgid "Saved as %s"
+msgstr "Guardado como %s"
+
+msgctxt "#36377"
+msgid "That file could not be read. Nothing was added."
+msgstr "Não foi possível ler o ficheiro. Nada foi adicionado."
+
+msgctxt "#36378"
+msgid "The file could not be saved in that folder."
+msgstr "Não foi possível guardar o ficheiro nessa pasta."
+
+msgctxt "#36379"
+msgid "%d of %d working"
+msgstr "%d de %d funcionam"
+
+msgctxt "#36380"
+msgid "%d sources · Sootio asks ten of them"
+msgstr "%d fontes · o Sootio consulta dez"
+
+msgctxt "#36381"
+msgid "%d need a look · %d not checked · %d off"
+msgstr "%d a rever · %d por verificar · %d desligadas"
+
+msgctxt "#36382"
+msgid "%d PROVIDERS · SCROLL FOR MORE"
+msgstr "%d FORNECEDORES · DESLIZA PARA VER MAIS"
+
+msgctxt "#36383"
+msgid "THE TEN SITES IT ASKS · SCROLL FOR MORE"
+msgstr "OS DEZ SITES QUE CONSULTA · DESLIZA PARA VER MAIS"
+
+msgctxt "#36384"
+msgid "Via Sootio"
+msgstr "Através do Sootio"
+
+msgctxt "#36385"
+msgid "address %s"
+msgstr "endereço %s"
+
+msgctxt "#36386"
+msgid "asks %d sites"
+msgstr "consulta %d sites"
+
+msgctxt "#36387"
+msgid "first in %.1f s"
+msgstr "primeiro em %.1f s"
+
+msgctxt "#36388"
+msgid "turned off"
+msgstr "desligado"
+
+msgctxt "#36389"
+msgid "the file host refused the file"
+msgstr "o alojamento recusou o ficheiro"
+
+msgctxt "#36390"
+msgid "the file host said wait"
+msgstr "o alojamento pediu para esperar"
+
+msgctxt "#36391"
+msgid "nothing for the test title"
+msgstr "nada para o título de teste"
+
+msgctxt "#36392"
+msgid "did not answer in time"
+msgstr "não respondeu a tempo"
+
+msgctxt "#36393"
+msgid "no answer"
+msgstr "sem resposta"
+
+msgctxt "#36394"
+msgid "answer could not be read"
+msgstr "resposta ilegível"
+
+msgctxt "#36395"
+msgid "asks for a sign-in"
+msgstr "pede início de sessão"
+
+msgctxt "#36396"
+msgid "checking"
+msgstr "a verificar"
+
+msgctxt "#36397"
+msgid "asks again in %s"
+msgstr "volta a pedir em %s"
+
+msgctxt "#36398"
+msgid "%d h"
+msgstr "%d h"
+
+msgctxt "#36399"
+msgid "Asks again in 1 minute"
+msgstr "Volta a pedir em 1 minuto"
+
+msgctxt "#36400"
+msgid "Asks again in %d minutes"
+msgstr "Volta a pedir em %d minutos"
+
+msgctxt "#36401"
+msgid "Asks again in %d hours"
+msgstr "Volta a pedir em %d horas"
+
+msgctxt "#36402"
+msgid "a film: %s"
+msgstr "um filme: %s"
+
+msgctxt "#36403"
+msgid "a TV episode: %s"
+msgstr "um episódio: %s"
+
+msgctxt "#36404"
+msgid "no file"
+msgstr "sem ficheiro"
+
+msgctxt "#36405"
+msgid "file refused"
+msgstr "ficheiro recusado"
+
+msgctxt "#36406"
+msgid "no answer in %d s"
+msgstr "sem resposta em %d s"
+
+msgctxt "#36407"
+msgid "Asking for up to three titles that suit the site. Press Stop to end it."
+msgstr "A pedir até três títulos adequados ao site. Carrega em Parar para terminar."
+
+msgctxt "#36408"
+msgid "The file host refused"
+msgstr "O alojamento recusou"
+
+msgctxt "#36409"
+msgid "%s listed a file, but the place that holds the file said no. This often passes, or it is a limit on this PC. Try Check again later, or turn it off. Nothing is wrong on your side."
+msgstr "O %s listou um ficheiro, mas quem o guarda recusou. Costuma passar, ou é um limite neste PC. Verifica de novo mais tarde ou desliga-o. Não há nada de errado do teu lado."
+
+msgctxt "#36410"
+msgid "The place that holds %s’s files asked Kodi to wait, so Kodi leaves it alone and tries again later. Nothing is wrong on your side. Other free sources are tried meanwhile."
+msgstr "Quem guarda os ficheiros do %s pediu ao Kodi que esperasse; o Kodi deixa-o e tenta mais tarde. Não há nada de errado do teu lado. Entretanto são tentadas outras fontes gratuitas."
+
+msgctxt "#36411"
+msgid "%s did not answer. It may be down for everyone. Try Check again, or turn it off so Kodi stops waiting for it."
+msgstr "O %s não respondeu. Pode estar em baixo para todos. Verifica de novo ou desliga-o para o Kodi não esperar por ele."
+
+msgctxt "#36412"
+msgid "Sootio is off"
+msgstr "O Sootio está desligado"
+
+msgctxt "#36413"
+msgid "It is off, so it is not asked. The ten sites below are not asked either. Their own switches are kept for when you turn Sootio on again."
+msgstr "Está desligado, por isso não é consultado. Os dez sites abaixo também não. Os interruptores ficam guardados para quando voltares a ligar o Sootio."
+
+msgctxt "#36414"
+msgid "%s is asked through Sootio, so it is not asked now either. Its own switch is kept. Turn Sootio on to use it again."
+msgstr "O %s é consultado através do Sootio, por isso agora também não. O interruptor dele fica guardado. Liga o Sootio para o voltares a usar."
+
+msgctxt "#36415"
+msgid "One service, ten sites"
+msgstr "Um serviço, dez sites"
+
+msgctxt "#36416"
+msgid "Sootio asks ten sites for files in one go. Turn Sootio off and none of the ten is asked. Their own switches are kept."
+msgstr "O Sootio pede ficheiros a dez sites de uma vez. Desliga-o e nenhum dos dez é consultado. Os interruptores ficam guardados."
+
+msgctxt "#36417"
+msgid "Last check"
+msgstr "Última verificação"
+
+msgctxt "#36418"
+msgid "Asked two ways"
+msgstr "Consultado de duas formas"
+
+msgctxt "#36419"
+msgid "By itself, and through Sootio. Usually does not work over a VPN."
+msgstr "Sozinho e através do Sootio. Normalmente não funciona com VPN."
+
+msgctxt "#36420"
+msgid "Asked through Sootio"
+msgstr "Consultado através do Sootio"
+
+msgctxt "#36421"
+msgid "Asked through Sootio, so it stops when Sootio is off. Usually does not work over a VPN."
+msgstr "Passa pelo Sootio, por isso para quando o Sootio está desligado. Normalmente não funciona com VPN."
+
+msgctxt "#36422"
+msgid "Address Kodi uses"
+msgstr "Endereço que o Kodi usa"
+
+msgctxt "#36423"
+msgid "When it is asked"
+msgstr "Quando é consultado"
+
+msgctxt "#36424"
+msgid "Asked only when no debrid service is signed in and P2P is off. Usually does not work over a VPN."
+msgstr "Só é consultado sem serviço debrid ligado e com o P2P desligado. Normalmente não funciona com VPN."
+
+msgctxt "#36425"
+msgid "%s (unchanged)"
+msgstr "%s (sem alteração)"
+
+msgctxt "#36426"
+msgid "Repairing"
+msgstr "A reparar"
+
+msgctxt "#36427"
+msgid "Looking for Sootio’s current address. Only addresses Kodi already knows are tried."
+msgstr "A procurar o endereço atual do Sootio. Só são tentados endereços que o Kodi já conhece."
+
+msgctxt "#36428"
+msgid "Sootio had moved. Kodi checked that the new address really is Sootio and now uses %s. Check again to be sure it works."
+msgstr "O Sootio tinha mudado. O Kodi confirmou que o novo endereço é mesmo o Sootio e usa agora %s. Verifica de novo para ter a certeza."
+
+msgctxt "#36429"
+msgid "Kodi did not use the new address"
+msgstr "O Kodi não usou o novo endereço"
+
+msgctxt "#36430"
+msgid "Sootio sent Kodi to an address Kodi does not know, so Kodi left it alone and changed nothing. It will wait before trying again."
+msgstr "O Sootio enviou o Kodi para um endereço desconhecido; o Kodi ignorou-o e não mudou nada. Vai esperar antes de tentar de novo."
+
+msgctxt "#36431"
+msgid "Link"
+msgstr "Link"
+
+msgctxt "#36432"
+msgid "Film"
+msgstr "Filme"
+
+msgctxt "#36433"
+msgid "Reconnecting"
+msgstr "A voltar a ligar"
+
+msgctxt "#36434"
+msgid "The video stopped"
+msgstr "O vídeo parou"
+
+msgctxt "#36435"
+msgid "The source stopped sending, and two other tries did the same. Your place is saved."
+msgstr "A fonte deixou de enviar e mais duas tentativas fizeram o mesmo. O ponto onde ia foi guardado."
+
+msgctxt "#36436"
+msgid "Not enough free space on this PC."
+msgstr "Não há espaço livre suficiente neste PC."
+
+msgctxt "#36437"
+msgid "Free hosted files are always saved here"
+msgstr "Os ficheiros alojados gratuitos são sempre guardados aqui"
+
+msgctxt "#36438"
+msgid "Couldn't start %s. Choose another quality."
+msgstr "Não foi possível iniciar %s. Escolha outra qualidade."
+
+msgctxt "#36439"
+msgid "UNKNOWN"
+msgstr "DESCONHECIDA"
+
+msgctxt "#36440"
+msgid "The quality of this file is not known"
+msgstr "A qualidade deste ficheiro não é conhecida"
+
+msgctxt "#36463"
+msgid "A whole season can’t be streamed, but you can download it."
+msgstr "Não é possível ver uma temporada inteira em streaming, mas pode descarregá-la."
+
+msgctxt "#36464"
+msgid "It didn’t start"
+msgstr "Não arrancou"
+
+msgctxt "#36441"
+msgid "We don’t know why."
+msgstr "Não sabemos porquê."
+
+msgctxt "#36442"
+msgid "Check your connection, then try again."
+msgstr "Verifica a tua ligação e tenta de novo."
+
+msgctxt "#36443"
+msgid "Your sign-in has run out."
+msgstr "O teu início de sessão expirou."
+
+msgctxt "#36444"
+msgid "The site wants a short break"
+msgstr "O site quer uma pausa curta"
+
+msgctxt "#36445"
+msgid "The site won’t give us the file"
+msgstr "O site não nos dá o ficheiro"
+
+msgctxt "#36446"
+msgid "It was found, but the site refused it."
+msgstr "Foi encontrado, mas o site recusou."
+
+msgctxt "#36447"
+msgid "It isn’t ready yet."
+msgstr "Ainda não está pronto."
+
+msgctxt "#36448"
+msgid "Only whole seasons were found"
+msgstr "Só foram encontradas temporadas inteiras"
+
+msgctxt "#36449"
+msgid "This file is too big for your internet"
+msgstr "Este ficheiro é demasiado grande para a tua internet"
+
+msgctxt "#36450"
+msgid "Switch it on and it gets asked too."
+msgstr "Liga-o e também será consultado."
+
+msgctxt "#36451"
+msgid "Today’s traffic is used up. Try again tomorrow."
+msgstr "O tráfego de hoje esgotou-se. Tenta amanhã."
+
+msgctxt "#36452"
+msgid "Try another"
+msgstr "Tentar outra"
+
+msgctxt "#36453"
+msgid "Sign in to %s again"
+msgstr "Inicia sessão de novo em %s"
+
+msgctxt "#36454"
+msgid "%s says no"
+msgstr "O %s diz que não"
+
+msgctxt "#36455"
+msgid "Try again in about a minute."
+msgstr "Tenta de novo dentro de cerca de um minuto."
+
+msgctxt "#36456"
+msgid "%s is still fetching it"
+msgstr "O %s ainda o está a buscar"
+
+msgctxt "#36457"
+msgid "It needs about %d Mbit/s. You have about %d."
+msgstr "Precisa de cerca de %d Mbit/s. Tens cerca de %d."
+
+msgctxt "#36458"
+msgid "Nothing found while %s is off"
+msgstr "Nada encontrado com %s desligado"
+
+msgctxt "#36459"
+msgid "Report a problem"
+msgstr "Comunicar um problema"
+
+msgctxt "#36460"
+msgid "Try again in about %d minutes."
+msgstr "Tenta de novo dentro de cerca de %d minutos."
+
+msgctxt "#36461"
+msgid "Play a smaller one"
+msgstr "Reproduzir um mais pequeno"
+
+msgctxt "#36462"
+msgid "Keep waiting"
+msgstr "Continuar a esperar"
+
+#. ctx busy
+msgctxt "#36500"
+msgid "Working"
+msgstr "A trabalhar"
+
+msgctxt "#36465"
+msgid "Skip intro"
+msgstr "Saltar introdução"
+
+msgctxt "#36466"
+msgid "Skipped the intro"
+msgstr "Introdução saltada"
+
+msgctxt "#36467"
+msgid "Skip intro button"
+msgstr "Botão para saltar a introdução"
+
+msgctxt "#36468"
+msgid "Shows a button while an opening plays. One press goes to the end of the opening. Nothing skips by itself."
+msgstr "Mostra um botão durante a abertura. Um toque vai para o fim da abertura. Nada é saltado sozinho."
+
+msgctxt "#36469"
+msgid "One press goes to the end of the opening"
+msgstr "Um toque vai para o fim da abertura"
+
+msgctxt "#36470"
+msgid "Stopping an episode yourself never starts the next one. The Next Episode button in the video controls works either way. Skip intro button: shows a button while an opening plays. Nothing skips by itself."
+msgstr "Parar um episódio nunca inicia o seguinte. O botão Próximo episódio nos controlos funciona na mesma. Botão para saltar a introdução: mostra um botão durante a abertura. Nada é saltado sozinho."
+
+msgctxt "#36471"
+msgid "Nothing to repair"
+msgstr "Nada a reparar"
+
+msgctxt "#36472"
+msgid "Sootio has not moved, so its address stays as it is. If it finds nothing now, try again later."
+msgstr "O Sootio não mudou de endereço, por isso fica como está. Se agora não encontrar nada, tenta mais tarde."
+
+msgctxt "#36473"
+msgid "Sootio did not answer the way it should. Nothing was changed. Try again later."
+msgstr "O Sootio não respondeu como devia. Nada foi alterado. Tenta mais tarde."
+
+msgctxt "#36474"
+msgid "for the deaf"
+msgstr "para surdos"
+
+msgctxt "#36475"
+msgid "forced"
+msgstr "forçadas"
+
+msgctxt "#36476"
+msgid "The source sends too slowly to play this file. Your place is saved."
+msgstr "A fonte envia demasiado devagar para reproduzir este ficheiro. O teu ponto está guardado."
+
+msgctxt "#36477"
+msgid "The folder for downloads cannot be used. Choose another one in Where downloads go."
+msgstr "Não é possível usar a pasta das transferências. Escolhe outra em «Destino das transferências»."
+
+msgctxt "#36478"
+msgid "Windows does not let Kodi save in %s. Choose another folder in Where downloads go, or allow Kodi in Windows Security."
+msgstr "O Windows não deixa o Kodi guardar em %s. Escolhe outra pasta em «Destino das transferências» ou permite o Kodi na Segurança do Windows."
+
+msgctxt "#36479"
+msgid "This phone does not let Kodi save here. Restart Kodi, then try again."
+msgstr "Este telemóvel não deixa o Kodi guardar aqui. Reinicia o Kodi e tenta de novo."
+
+msgctxt "#36510"
+msgid "One file about what went wrong, to send yourself"
+msgstr "Um ficheiro sobre o que falhou, para enviares tu"
+
+msgctxt "#36511"
+msgid "In the file"
+msgstr "No ficheiro"
+
+msgctxt "#36512"
+msgid "The log"
+msgstr "O registo"
+
+msgctxt "#36513"
+msgid "What Kodi noted in the last run"
+msgstr "O que o Kodi anotou da última vez"
+
+msgctxt "#36514"
+msgid "The version"
+msgstr "A versão"
+
+msgctxt "#36515"
+msgid "Providers that are failing"
+msgstr "Fornecedores com falhas"
+
+msgctxt "#36516"
+msgid "None are failing right now"
+msgstr "Nenhum está a falhar agora"
+
+msgctxt "#36517"
+msgid "Keys, addresses and titles are left out."
+msgstr "Sem chaves, endereços nem títulos."
+
+msgctxt "#36518"
+msgid "Make the file"
+msgstr "Criar o ficheiro"
+
+msgctxt "#36519"
+msgid "Making the file"
+msgstr "A criar o ficheiro"
+
+msgctxt "#36520"
+msgid "A few seconds"
+msgstr "Alguns segundos"
+
+msgctxt "#36521"
+msgid "Log collected"
+msgstr "Registo recolhido"
+
+msgctxt "#36522"
+msgid "Taking out keys, addresses and titles"
+msgstr "A tirar chaves, endereços e títulos"
+
+msgctxt "#36523"
+msgid "Packing the file"
+msgstr "A comprimir o ficheiro"
+
+msgctxt "#36524"
+msgid "Saved in"
+msgstr "Guardado em"
+
+msgctxt "#36525"
+msgid "Nothing was sent."
+msgstr "Nada foi enviado."
+
+msgctxt "#36526"
+msgid "If you want help, send the file yourself."
+msgstr "Se quiseres ajuda, envia tu o ficheiro."
+
+msgctxt "#36527"
+msgid "See what is in it"
+msgstr "Ver o que contém"
+
+msgctxt "#36528"
+msgid "Could not save the file"
+msgstr "Não foi possível guardar"
+
+msgctxt "#36529"
+msgid "Free some space, then try again."
+msgstr "Liberta espaço e tenta de novo."
+
+msgctxt "#36530"
+msgid "Something private could not be taken out."
+msgstr "Não foi possível tirar algo privado."
+
+msgctxt "#36531"
+msgid "So the file was not kept."
+msgstr "Por isso o ficheiro não foi mantido."
+
+msgctxt "#36532"
+msgid "The file is not there any more"
+msgstr "O ficheiro já não está lá"
+
+msgctxt "#36533"
+msgid "Go back and make it again."
+msgstr "Volta atrás e cria-o de novo."
+
+msgctxt "#36534"
+msgid "a title"
+msgstr "um título"
+
+msgctxt "#36535"
+msgid "an address"
+msgstr "um endereço"
+
+msgctxt "#36536"
+msgid "a key"
+msgstr "uma chave"
+
+msgctxt "#36537"
+msgid "left out"
+msgstr "omitido"
+
+msgctxt "#36538"
+msgid "The log · this run"
+msgstr "O registo · desta vez"
+
+msgctxt "#36539"
+msgid "The log · the run before"
+msgstr "O registo · a vez anterior"
+
+msgctxt "#36540"
+msgid "Failing providers"
+msgstr "Fornecedores com falhas"
+
+msgctxt "#36541"
+msgid "Grey words show what was taken out. They are shown here so you can see it."
+msgstr "As palavras cinzentas mostram o que foi tirado. Estão aqui para que o vejas."
+
+msgctxt "#36542"
+msgid "%d lines were left out because Kodi could not check them."
+msgstr "%d linhas foram omitidas porque o Kodi não as conseguiu verificar."
+
+msgctxt "#36543"
+msgid "done"
+msgstr "feito"
+
+msgctxt "#36544"
+msgid "Kodi Reimagined %s and this PC"
+msgstr "Kodi Reimagined %s e este PC"
+
+msgctxt "#36545"
+msgid "Names and a plain reason, like “Refused this PC”"
+msgstr "Nomes e um motivo claro, como «Recusou este PC»"
+
+msgctxt "#36546"
+msgid "Sign-ins and keys, web addresses, and the titles of films and shows. Nothing is sent from here: you send the file yourself."
+msgstr "Contas e chaves, endereços web e títulos de filmes e séries. Nada é enviado daqui: és tu que envias o ficheiro."
+
+msgctxt "#36547"
+msgid "The step that takes things out is shown, so it is clear it happens. You can leave this page; the file is saved either way."
+msgstr "O passo que tira os dados é mostrado, para ficar claro que acontece. Podes sair desta página; o ficheiro é guardado na mesma."
+
+msgctxt "#36548"
+msgid "Show in folder"
+msgstr "Mostrar na pasta"
+
+msgctxt "#36549"
+msgid "There is no room left on this PC."
+msgstr "Não há mais espaço neste PC."
+
+msgctxt "#36550"
+msgid "Windows does not let Kodi save in Documents."
+msgstr "O Windows não deixa o Kodi guardar em Documentos."
+
+msgctxt "#36551"
+msgid "Allow Kodi in Windows Security, then try again."
+msgstr "Permite o Kodi na Segurança do Windows e tenta de novo."
+
+msgctxt "#36552"
+msgid "Something went wrong on this PC."
+msgstr "Algo correu mal neste PC."
+
+#. ctx folder
+msgctxt "#36553"
+msgid "Downloads"
+msgstr "Transferências"
+
+msgctxt "#36554"
+msgid "Your setup is saved first"
+msgstr "A tua configuração é guardada primeiro"
+
+msgctxt "#36555"
+msgid "Settings and sign-ins are copied on this PC before anything changes. The copy is never sent anywhere."
+msgstr "As definições e os inícios de sessão são copiados neste PC antes de qualquer mudança. A cópia nunca é enviada."
+
+msgctxt "#36556"
+msgid "Saving your setup"
+msgstr "A guardar a tua configuração"
+
+msgctxt "#36557"
+msgid "Before the update, so nothing can be lost"
+msgstr "Antes da atualização, para que nada se perca"
+
+msgctxt "#36558"
+msgid "Your setup is saved"
+msgstr "A tua configuração está guardada"
+
+msgctxt "#36559"
+msgid "Kodi closes for a moment and opens again by itself. Your saved setup waits in case it is needed."
+msgstr "O Kodi fecha por um momento e volta a abrir sozinho. A configuração guardada fica pronta, caso seja precisa."
+
+msgctxt "#36560"
+msgid "Updated to Version %s"
+msgstr "Atualizado para a versão %s"
+
+msgctxt "#36561"
+msgid "Everything is as you left it."
+msgstr "Está tudo como deixaste."
+
+msgctxt "#36562"
+msgid "Went back to Version %s"
+msgstr "Voltou à versão %s"
+
+msgctxt "#36563"
+msgid "The new version did not start, so Kodi put your old version and your setup back. Nothing is lost."
+msgstr "A nova versão não arrancou, por isso o Kodi repôs a versão antiga e a tua configuração. Nada se perdeu."
+
+msgctxt "#36564"
+msgid "Try again later"
+msgstr "Tenta mais tarde"
+
+msgctxt "#36565"
+msgid "Check for updates will offer Version %s again."
+msgstr "A procura de atualizações voltará a oferecer a versão %s."
+
+msgctxt "#36566"
+msgid "Not enough room to save your setup"
+msgstr "Sem espaço para guardar a tua configuração"
+
+msgctxt "#36567"
+msgid "The update was not started, so nothing was changed. Free some space on this PC and try again."
+msgstr "A atualização não foi iniciada, por isso nada mudou. Liberta espaço neste PC e tenta de novo."
+
+msgctxt "#36568"
+msgid "Back on Version %s"
+msgstr "De volta à versão %s"
+
+msgctxt "#36569"
+msgid "The new version did not start, so Kodi went back to your old version. Your saved setup could not be loaded. The copy is still on this PC."
+msgstr "A nova versão não arrancou, por isso o Kodi voltou à antiga. Não foi possível carregar a configuração guardada. A cópia continua neste PC."
+
+msgctxt "#36570"
+msgid "The copy is kept"
+msgstr "A cópia é mantida"
+
+msgctxt "#36571"
+msgid "Kodi never deletes it by itself. Going on without it may mean signing in again."
+msgstr "O Kodi nunca a apaga sozinho. Sem ela, talvez tenhas de iniciar sessão outra vez."
+
+msgctxt "#36572"
+msgid "Go on without it"
+msgstr "Continuar sem ela"
+
+msgctxt "#36573"
+msgid "This download is not in the list any more"
+msgstr "Este download já não está na lista"
+
+msgctxt "#36574"
+msgid "Search for the title to save it again."
+msgstr "Procure o título para o guardar de novo."
+
+msgctxt "#36575"
+msgid "Esc closes this list"
+msgstr "Esc fecha esta lista"
+
+msgctxt "#36576"
+msgid "Starting again…"
+msgstr "A recomeçar…"
+
+msgctxt "#36577"
+msgid "Starting again with subtitles"
+msgstr "A recomeçar com legendas"
+
+msgctxt "#36578"
+msgid "Starting again without subtitles"
+msgstr "A recomeçar sem legendas"
+
+msgctxt "#36579"
+msgid "A few seconds, then it goes on from %s"
+msgstr "Alguns segundos e continua a partir de %s"
+
+msgctxt "#36580"
+msgid "Subtitles: %s"
+msgstr "Legendas: %s"
+
+msgctxt "#36581"
+msgid "Find English subtitles"
+msgstr "Procurar legendas em inglês"
+
+msgctxt "#36582"
+msgid "This film has none built in."
+msgstr "Este filme não traz legendas."
+
+msgctxt "#36583"
+msgid "No English subtitles found"
+msgstr "Nenhuma legenda em inglês encontrada"
+
+msgctxt "#36584"
+msgid "The film keeps playing without them"
+msgstr "O filme continua sem elas"
+
+msgctxt "#36585"
+msgid "Add a free subtitle key in Settings to find subtitles"
+msgstr "Adicione uma chave de legendas gratuita nas Definições para as procurar"
+
+msgctxt "#36586"
+msgid "Used up for today, back at %s"
+msgstr "Esgotado por hoje, volta às %s"
+
+msgctxt "#36587"
+msgid "Resting until %s"
+msgstr "Em pausa até às %s"
+
+msgctxt "#36588"
+msgid "All its visitors together have used up its day, so Kodi leaves it alone until then. Nothing is wrong on your side. Other free sources are tried meanwhile."
+msgstr "Todos os visitantes juntos esgotaram o dia, por isso o Kodi deixa-o em paz até lá. O problema não é seu. Entretanto são tentadas outras fontes gratuitas."
+
+msgctxt "#36589"
+msgid "The TV could not reach this PC. Allow Kodi through Windows Firewall, then try again."
+msgstr "A TV não conseguiu chegar a este PC. Permite o Kodi na Firewall do Windows e tenta de novo."
+
+msgctxt "#36590"
+msgid "%s starts when it is found"
+msgstr "%s começa assim que for encontrado"
+
+msgctxt "#36591"
+msgid "Only one is in use at a time. The other one waits."
+msgstr "Só um está em uso de cada vez. O outro espera."
+
+msgctxt "#36592"
+msgid "Check GitHub for a newer version when Kodi starts"
+msgstr "Procurar no GitHub uma versão mais recente ao iniciar o Kodi"
+
+msgctxt "#36593"
+msgid "Kodi Reimagined. Settings level decides how many settings each section shows."
+msgstr "Kodi Reimagined. O nível decide quantas definições cada secção mostra."
+
+msgctxt "#36594"
+msgid "Keeps a copy you can share with your other devices."
+msgstr "Guarda uma cópia que podes partilhar com os outros dispositivos."
+
+msgctxt "#36595"
+msgid "Watch history: Simkl"
+msgstr "Histórico: Simkl"
+
+msgctxt "#36596"
+msgid "Intro times: IntroDB"
+msgstr "Tempos da introdução: IntroDB"
+
+msgctxt "#36597"
+msgid "%s: maybe a different show"
+msgstr "%s: talvez seja outra série"
+
+msgctxt "#36598"
+msgid "Google did not accept the sign-in. Try again. If it happens again, the app needs an update."
+msgstr "O Google não aceitou o início de sessão. Tenta de novo. Se voltar a acontecer, a app precisa de uma atualização."

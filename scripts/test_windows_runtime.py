@@ -51,6 +51,29 @@ class Workers(unittest.TestCase):
         self.assertTrue(monitor.abortRequested())
         self.assertTrue(all(not thread.is_alive() for thread in supervisor.threads))
 
+    def test_a_worker_that_could_not_start_may_be_started_again(self):
+        monitor=Monitor();ran=threading.Event();supervisor=runtime.Supervisor(monitor,lambda state:None,lambda message:None)
+        def work():ran.set();monitor.stop.wait()
+        with patch.object(runtime.threading.Thread,'start',side_effect=RuntimeError),self.assertRaises(RuntimeError):supervisor.start('job',work)
+        self.assertEqual('failed_to_start',supervisor.states['job']['state'])
+        supervisor.start('job',work);self.assertTrue(ran.wait(2))
+        with self.assertRaises(ValueError):supervisor.start('job',work)
+        monitor.stop.set();supervisor.close()
+
+    def test_kodi_waits_two_seconds_at_most_for_all_workers_together(self):
+        now,reports=[100.0],[]
+        class Hangs:
+            def join(self,timeout=None):now[0]+=timeout
+        monitor=Monitor();monitor.stop.set();supervisor=runtime.Supervisor(monitor,reports.append,lambda message:None);supervisor.threads=[Hangs() for _ in range(25)]
+        with patch.object(runtime.time,'monotonic',lambda:now[0]):
+            supervisor.run();supervisor.close()
+        self.assertEqual((102.0,1),(now[0],len(reports)))
+
+    def test_continue_watching_goes_through_the_one_door(self):
+        text=(ROOT/'migration/windows/service.kodi.windows.bootstrap/runtime.py').read_text(encoding='utf-8')
+        history=text[text.index('    def history():'):text.index('    def episodes():')]
+        self.assertIn('read,write=module.files(xbmcvfs)',history);self.assertNotIn("'w'",history)
+
     def test_unexpected_return_is_retried(self):
         monitor=Monitor();calls=[]
         supervisor=runtime.Supervisor(monitor,lambda state:None,lambda message:None)

@@ -4,8 +4,9 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 
 
 class Lazy(unittest.TestCase):

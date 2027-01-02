@@ -1,8 +1,9 @@
 """ISSUE-762: Live hands Kodi one quality of a master playlist, and falls back to the whole menu."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import pathlib, sys, unittest
+import shared_files
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import live_hls as h  # noqa: E402
 
 MASTER = ('#EXTM3U\n#EXT-X-VERSION:5\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",URI="subs.m3u8"\n'
@@ -36,7 +37,7 @@ class Pick(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_play_hands_kodi_the_picked_quality_and_watch_retries_the_menu_before_another_source(self):
-        s = (ROOT / 'migration/bundled-bootstrap/live.py').read_text()
+        s = (shared_files.BOOT / 'live.py').read_text()
         self.assertIn('live_hls.pick(card[\'url\'], seen=seen)', s)
         self.assertIn('xbmc.Player().play(picked or card[\'url\'], item)', s)
         self.assertIn("if card.get('picked'):\n        urls.insert(1, card['url'])", s)

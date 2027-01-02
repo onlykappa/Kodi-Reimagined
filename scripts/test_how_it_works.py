@@ -6,9 +6,10 @@ import types
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path[:0] = [str(BOOT / 'resources/lib'), str(BOOT), str(ROOT / 'scripts')]
 import how_it_works_rows as hw
 
@@ -84,9 +85,10 @@ class Skin(unittest.TestCase):
 
     def test_the_window_ships_and_settings_has_the_row(self):
         self.assertTrue(any(k.endswith('IOSHowSteps.xml') for k in self.files))
-        import settings_page
-        names = [r[1] for group in settings_page.ROOT for r in group]
-        self.assertIn('How it works', names)
+        import reimagined_settings, settings_page   # the row lives on the Reimagined settings page (Version 1.1)
+        self.assertEqual(reimagined_settings.label('how'), 'How it works')
+        self.assertIn('how', [key for _, keys in reimagined_settings.rows('phone') for key in keys])
+        self.assertIn('how_it_works_page', settings_page.REIMAGINED_ACTION['how'])
         ids = [r[0] for group in settings_page.ROOT for r in group]
         self.assertEqual(len(ids), len(set(ids)))
 

@@ -7,9 +7,10 @@ import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import remote_media as rm  # noqa: E402
 
 SRC = 'https://alldebrid.example/dl/abc/Black.Clover.S02E07.1080p.mkv'

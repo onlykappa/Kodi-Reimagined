@@ -19,6 +19,7 @@ import set_specs as specs
 
 BACK, SECTIONS, LEVEL, RESET, SETTINGS, SOON_BACK, PAGE_BACK = 9001, 9100, 9150, 9160, 9200, 9170, 9180
 BACK_ACTIONS = (9, 10, 92)
+SCREEN = (set_values.RESOLUTION, 'videoscreen.screen')      # the rows that change the screen and ask to keep it
 UP, DOWN = 3, 4
 LEVEL_KEY = 'Reimagined.SettingsLevel'
 OFF_WORDS = {True: 'On', False: 'Off'}
@@ -217,7 +218,8 @@ def show(key):
             sections = self.getControl(SECTIONS)
             for i in range(sections.size()):
                 sections.getListItem(i).select(i == n)
-            _, body = self.visible[n]
+            name, body = self.visible[n]
+            self.setProperty('sp.credits', '1' if name == spec.get('credits') else '')
             if isinstance(body, dict) and 'soon' in body:
                 self.setProperty('sp.soon', 'true')
                 self.setProperty('sp.soon.line', t(body['soon']))
@@ -367,6 +369,13 @@ def show(key):
                 if 0 <= position < len(self.rows):
                     self.press(self.rows[position][0], self.rows[position][1])
                     self.fill(position)
+                    if self.rows[position][0].get('setting') in SCREEN:
+                        rows = self.getControl(SETTINGS)
+                        rows.setVisible(False)              # hidden and shown once, or Kodi now and then draws no row until the next key
+                        xbmc.sleep(100)
+                        rows.setVisible(True)
+                        xbmc.sleep(100)
+                        self.setFocusId(SETTINGS)           # Kodi draws the page anew on another screen and drops the choice: no row was lit, or none was seen
 
         def reset_section(self):
             name, body = self.visible[self.section]
@@ -471,7 +480,7 @@ def show(key):
                 pick = ui.choose(row['label'], choices, values.index(value) if value in values else -1, 'Choose one')
                 if pick >= 0 and values[pick] != value:
                     self.set_value(row['setting'], values[pick])
-                    if row['setting'] in (set_values.RESOLUTION, 'videoscreen.screen'):
+                    if row['setting'] in SCREEN:
                         self.keep_or_undo(row['setting'], value)
                 return
             if kind == 'boolean':
@@ -507,18 +516,9 @@ def show(key):
 
         def keep_or_undo(self, setting, old):
             """Board 7 screen 1: "Keep these screen settings?" Going back unless Keep is pressed within 10 seconds."""
-            import threading
-            answered = {'keep': False, 'over': False}
-
-            def undo_later():
-                xbmc.Monitor().waitForAbort(10)
-                if not answered['over']:             # still asking: nothing else is ever closed
-                    xbmc.executebuiltin('Dialog.Close(all,true)')
-            threading.Thread(target=undo_later, daemon=True).start()
-            answered['keep'] = ui.ask('Keep these screen settings?', 'Going back in 10 seconds.', 'Go back', 'Keep')
-            answered['over'] = True
-            if not answered['keep']:
+            if not ui.ask('Keep these screen settings?', 'Going back in 10 seconds.', 'Go back', 'Keep', seconds=10):
                 self.set_value(setting, old)
+                xbmc.sleep(1000)                 # until the page stands on the old screen again; filled sooner it stayed empty 1 time in 6
 
         def expand(self, rows):
             """Rows that stand for a list: the saved TVs (board 4 screen 1) and the remote's steps while it is on (screen 3)."""
@@ -564,7 +564,8 @@ def show(key):
             """Board 10's facts, from Kodi's info labels or worked out here; '' when unknown."""
             import platform
             if not source.startswith('py:'):
-                return xbmc.getInfoLabel(source)
+                words = xbmc.getInfoLabel(source)
+                return '' if words == source else words      # a name Kodi does not know comes back as it was asked (HOME PC, 2026-12-31: "System.RenderRenderer")
             name = source[3:]
             try:
                 if name == 'version':
@@ -586,12 +587,16 @@ def show(key):
                     import cache_tune
                     return t({'wifi': 'Wi-Fi', 'cellular': 'Mobile data', 'other': 'Cable'}.get(cache_tune.link_kind(), ''))
                 if name == 'address':
-                    parts = xbmc.getInfoLabel('Network.IPAddress').split('.')
-                    return '.'.join(parts[:2] + ['x', 'x']) if len(parts) == 4 else ''
+                    import sys
+                    sys.path.insert(0, xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path') + '/resources/lib')
+                    import vpn_check
+                    return set_values.network_address(vpn_check)
                 if name == 'speed':
                     return self.speed_words()
                 if name == 'processor':
                     return set_values.processor_name() or platform.processor() or xbmc.getInfoLabel('System.CpuFrequency')
+                if name == 'graphics':
+                    return set_values.graphics_name()
                 if name == 'memory':
                     import ctypes
 
@@ -616,13 +621,6 @@ def show(key):
             except Exception:
                 return {}
 
-        def do_bug_report(self):
-            import bug_report
-            summary = '\n'.join('%s: %s' % (label, self.fact(source)) for label, source in (
-                ('Version', 'py:version'), ('Windows', 'py:windows'), ('Screen', 'py:screen'), ('Free space', 'py:space'), ('Connected by', 'py:link'),
-                ('Processor', 'py:processor'), ('Memory in use', 'py:memory'), ('Graphics', 'System.RenderRenderer')))
-            bug_report.save(summary)
-
         def speed_words(self):
             done = buffer_win.read_marker(PROFILE).get('speed')
             return '%s Mbit/s' % done if done else t('Not tested')
@@ -639,7 +637,7 @@ def show(key):
             progress = loading.background(xbmcgui) if loading else xbmcgui.DialogProgressBG()
             progress.create(t('Speed test'), t('Testing…'))
             try:
-                mbit = connection_speed.probe(lambda url: urllib.request.urlopen(url, timeout=10))
+                mbit = connection_speed.probe(lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'KodiReimagined'}), timeout=10))
             finally:
                 progress.close()
             if not mbit:

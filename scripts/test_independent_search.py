@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import independent_search as s, source_contract as c, provider_fallback as f
 import torrent_gate  # noqa: E402
 torrent_gate.needed = lambda profile=None: False      # these tests are about the parsing, on fake pages; the torrent gate has its own tests (test_torrent_gate.py)

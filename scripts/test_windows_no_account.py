@@ -2,8 +2,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys, unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 root = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(root / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.LIB)]
 import debrid_drive as dd
 
 
@@ -18,7 +19,7 @@ class PcStopsOnNoAccount(unittest.TestCase):
             self.assertFalse(dd._pc_no_account(Exception('account-required')))
 
     def test_the_stop_is_wired_before_the_try_counter(self):
-        text = (root / 'migration/bundled-bootstrap/resources/lib/debrid_drive.py').read_text(encoding='utf-8')
+        text = (shared_files.LIB / 'debrid_drive.py').read_text(encoding='utf-8')
         self.assertLess(text.index('if _pc_no_account(error)'), text.index("job['tries'] = job.get('tries', 0) + 1"))
         self.assertIn('RuntimeError(PC_NO_ACCOUNT)', text)
 

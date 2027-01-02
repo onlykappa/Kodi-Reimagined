@@ -6,9 +6,10 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import engine_net  # noqa: E402
 import p2p_engine_rest  # noqa: E402
 import p2p_race  # noqa: E402

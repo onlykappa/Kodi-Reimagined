@@ -1,13 +1,15 @@
 """ISSUE-703: a run cut off by iOS (memory) or a crash is reported at the next start; the log also gives the peak memory."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.LIB))
 import last_run as lr  # noqa: E402
 
 
@@ -33,12 +35,13 @@ class Breadcrumb(unittest.TestCase):
             (Path(folder) / lr.NAME).write_text('{not json')
             self.assertEqual(lr.report(lr.read(folder)), '')
 
+    @unittest.skipIf(host_limits.PC,'Windows has no resource module; runs on GitHub')
     def test_peak_memory_is_a_number(self):
         self.assertIsInstance(lr.peak_mb(), int)
         self.assertGreater(lr.peak_mb(), 0)
 
     def test_the_service_wires_it(self):
-        text = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        text = (shared_files.BOOT / 'service.py').read_text()
         for needle in ("last_run.report(", "housekeeping.add('run breadcrumb'", "last_run.stop(run_folder)", "peak memory"):
             self.assertIn(needle, text)
 

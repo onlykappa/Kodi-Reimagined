@@ -15,7 +15,19 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITES = ('test_uindex', 'test_stream_providers',
           'test_check_verdict', 'test_provider_checks', 'test_provider_address_search',
           'test_provider_native14', 'test_provider_pack14', 'test_repair_results',
-          'test_provider_starter', 'test_torrent_gate', 'test_providers_page', 'test_providers_board')
+          'test_provider_starter', 'test_torrent_gate', 'test_providers_page', 'test_providers_board',
+          'test_browser_catalog', 'test_browser_page_results', 'test_shared_link_catalog',
+          'test_browser_native_bridge', 'test_browser_catalogue_scan', 'test_catalogue_drive_sync',
+          'test_saved_sources', 'test_reimagined_settings', 'test_own_pipeline',
+          'test_chrome_connector_setup', 'test_chrome_worker', 'test_check_project_browser',
+          'test_page_guard', 'test_hosted_sources', 'test_hosted_providers', 'test_hosted_transport',
+          'test_hosted_vpn', 'test_hosted_profile', 'test_stremio_source', 'test_stremio_111477',
+          'test_stremio_hosted_pipeline', 'test_stremio_source_app_path', 'test_stremio_filters',
+          'test_hosted_windows_repair', 'test_sootio_http', 'test_repair_self',
+          'test_free_http_gate', 'test_fallback_gate', 'test_fallback_imdb',
+          'test_fallback_limits', 'test_repair_follow', 'test_repair_history',
+          'test_saved_links_backend', 'test_hosted_backend', 'test_catalogue_refresh', 'test_provider_discovery',
+          'test_catalogue_service')
 BOOT = r'''
 import runpy, socket, sys, urllib.request
 def offline(*args, **kwargs):

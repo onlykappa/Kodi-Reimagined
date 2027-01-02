@@ -66,14 +66,27 @@ class Order(follow.Folders):
 class Checked(follow.Folders):
     def test_at_most_three_with_a_pause_between_and_the_page_names_the_one_used(self):
         many = [dict(HOT, tmdb=str(n), title='F%d' % n) for n in range(1, 7)]
-        adapter = mock.Mock()
-        adapter.name, adapter.applies.return_value = 'eztv', True
-        slept = []
+        clock, asked, real = [0.0], [], sp.check
+
+        class Site:      # it answers, and has none of them
+            name = 'eztv'
+            applies = staticmethod(lambda request: True)
+            check_recent = staticmethod(lambda get, request: None)
+            plan = staticmethod(lambda request: ['https://site.example/' + request['title']])
+            parse = staticmethod(lambda text, request: [])
+
+        def fetch(url, seconds):
+            asked.append((url.rsplit('/', 1)[1], clock[0]))
+            return ''
+
+        def sleep(seconds):
+            clock[0] += seconds
         with mock.patch.object(sp, 'sample_for', return_value=('movie', {})), mock.patch.object(test_titles, 'choose', return_value=many), \
-                mock.patch('torrent_gate.may_search', return_value=True), mock.patch('independent_sites._one', return_value=[]), \
-                mock.patch.object(sp.time, 'sleep', side_effect=slept.append):
-            record = sp.run_check(self.root, 'eztv', adapter, mock.Mock(), now=NOW)
-        self.assertEqual((record['tried'], record['test_title'], slept), (3, 'F3', [sp.TITLE_PAUSE] * 2))
+                mock.patch('torrent_gate.may_search', return_value=True), \
+                mock.patch.object(sp, 'check', lambda *a, **k: real(*a, clock=lambda: clock[0], sleep=sleep, **k)):
+            record = sp.run_check(self.root, 'eztv', Site(), fetch, now=NOW)
+        self.assertEqual((record['tried'], record['test_title'], [title for title, _ in asked]), (3, 'F3', ['F1', 'F2', 'F3']))
+        self.assertTrue(all(later - at >= sp.TITLE_PAUSE - .001 for (_, at), (_, later) in zip(asked, asked[1:])), asked)
         self.assertEqual([r[0] for r in title_log.load(self.data)['debrid:eztv']].count('1'), 1)
         self.assertIn('movie:1', test_titles.known(self.data))
 

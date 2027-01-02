@@ -6,6 +6,7 @@ Nothing is logged but counts, timings and error names (no TV names, addresses, P
 """
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -24,6 +25,8 @@ TRACK_TOP, TRACK_HEIGHT, TRACK_X = 180, 5 * 96 - 8, 820 - 28
 WHEEL_UP, WHEEL_DOWN, MOVE_UP, MOVE_DOWN = 104, 105, 3, 4
 PAUSE, HIDE, WATCH, END = 9812, 9820, 9821, 9822
 FILL = 9804
+SUBS, SUB_LIST, SUB_ROWS = 9830, 9832, 5      # the Subtitles button and its list (boards airplay-02 and 02b)
+NOTE_FOR = 6       # seconds "No English subtitles found" stays
 BAR_LEFT, BAR_WIDTH = 820, 940   # migration/windows/ui/playontv.py RX, RW
 CANCELS = (SEARCH_CANCEL, CHOOSE_CANCEL, PIN_CANCEL, STOP, SECONDARY)
 NUMBER_0 = 58          # ACTION_NUMBER_0 .. ACTION_NUMBER_9
@@ -70,10 +73,16 @@ ERRORS = {
     'notv': ('No TV found', 'The TV must be on and on the same Wi-Fi as this PC (not a guest network). If Windows asks, choose Allow.', 'Search again', 'Close'),
     'badpin': ('That PIN did not work', 'Check the 4 digits on the TV and try again.', 'Enter PIN', 'Cancel'),
     'failed': ('Could not play on %s', 'The TV did not start the video. It keeps playing on this PC.', 'Try again', 'Close'),
+    'source': ('Could not play on %s', "Can't play this source right now. Try another source.", 'Try again', 'Close'),      # it broke off: the TV was never asked
     'unsupported': ('This video cannot be sent yet', 'It comes through the app in a way a TV cannot reach. Videos downloaded to this PC and Drive movies can be sent.', 'Close', ''),
     'weblink': ('This web link cannot be sent yet', 'The TV asked this PC to fetch the link for it, which is not supported yet. Videos on this PC, Drive movies and Apple streams can be sent.', 'Close', ''),
     'nohelper': ('AirPlay is not ready', 'This build could not start its AirPlay part. Please tell the tester what it says in the log.', 'Close', ''),
 }
+
+
+def blamed(url):
+    """Which of ERRORS a send that failed gets: 'source' when the converter (`url` is its start) lost the film's source and the TV was never asked."""
+    return 'source' if getattr(getattr(url, '__self__', None), 'broke_off', False) else 'failed'
 
 
 def clock(seconds):
@@ -110,6 +119,7 @@ PILL = 'kw.tv.'
 PILL_TINT = {'playing': 'FF30D158', 'paused': 'FF8E8E93', 'finished': 'FF30D158', 'lost': 'FFFF9F0A', 'gone': 'FFFF453A'}
 PILL_WORDS = {'playing': 'Playing on %s', 'paused': 'Paused on %s', 'finished': 'Finished on %s', 'lost': 'Reconnecting to %s', 'gone': 'Press to see why'}
 ALIVE = 25          # seconds after its last sign a session counts as gone (a script Kodi ended leaves its properties behind)
+PRESS_BEAT = 0.5    # seconds between two signs of a press that is being worked on (pressed_once)
 LOST_AFTER, GONE_AFTER, FINISHED_FOR = 3, 60, 10
 
 
@@ -221,10 +231,10 @@ def busy_card():
         home.setProperty(PILL + 'open', '1')
 
 
-def alive(home, now=None):
+def alive(home, now=None, sign='beat'):
     """True while a film is being played on a TV by another run of this script."""
     try:
-        return 0 <= (now or time.time()) - float(home.getProperty(PILL + 'beat') or 0) < ALIVE
+        return 0 <= (now or time.time()) - float(home.getProperty(PILL + sign) or 0) < ALIVE
     except (TypeError, ValueError):
         return False
 
@@ -325,11 +335,13 @@ def facts_line(year, quality):
 
 H264_FILE = 'h264_receivers.json'     # device ids of receivers that did not play a copied HEVC picture (this PC only, never in Git)
 NEVER_PLAYED = []                     # now_page notes here that the TV never started playing
+PLACE_FILE = 'front_receivers.json'   # device ids of receivers that start every film at its front, wherever they are told to (this PC only, never in Git)
+BEGAN_AT_FRONT = []                   # now_page notes here that the TV did so and could not be moved
 
 
-def _h264_ids(profile):
+def _h264_ids(profile, name=H264_FILE):
     try:
-        with open(os.path.join(profile, H264_FILE), encoding='utf-8') as handle:
+        with open(os.path.join(profile, name), encoding='utf-8') as handle:
             return list(json.load(handle))
     except (OSError, ValueError):
         return []
@@ -346,6 +358,14 @@ def wants_h264(profile, device):
         return False
 
 
+def apple(device):
+    """True when the TV says it is an Apple one: those start where they are told to. A Roku TV's model is only "Unknown" here, and it starts every film at its front (2026-12-31)."""
+    return asks_pin(device.get('model')) or str(device.get('raw') or '').lower().startswith(('appletv', 'audioaccessory', 'mac', 'imac', 'iphone', 'ipad'))
+
+
+FAR_IN = 20      # seconds: a film begun earlier than this starts at its front without anybody minding
+
+
 def remember_h264(profile, device_id, log=None):
     ids = _h264_ids(profile)
     if device_id and device_id not in ids:
@@ -355,6 +375,22 @@ def remember_h264(profile, device_id, log=None):
             json.dump(ids, handle)
         if log:
             log('this TV did not play the copied picture: next time it gets H.264')
+
+
+def remember_front(profile, device_id, log=None):
+    ids = _h264_ids(profile, PLACE_FILE)
+    if device_id and device_id not in ids:
+        os.makedirs(profile, exist_ok=True)
+        with open(os.path.join(profile, PLACE_FILE), 'w', encoding='utf-8') as handle:
+            json.dump(ids + [device_id], handle)
+        if log:
+            log('this TV starts every film at its front: next time the stream itself begins at the right second')
+
+
+def note_front(moved):
+    """The answer to the move after a TV began at the front. Only a TV that was asked and stayed where it was counts, not one that did not answer."""
+    if moved.get('error') == 'SeekRefused':
+        BEGAN_AT_FRONT.append(True)
 
 
 NAMES_FILE = 'airplay_names.json'     # the names of the TVs with a saved pairing, for Settings > Services (this PC only, never in Git)
@@ -415,8 +451,8 @@ def clear_h264(profile):
         pass
 
 
-def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', length=0, stats=None, kind='', pressed=None, game=None, begin=None):
-    """begin: () -> the second Kodi is at, where the TV starts. Open the card and walk the flow for one video address. Returns when the person is done (the video keeps playing on the TV only while the Now page is open)."""
+def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', length=0, stats=None, kind='', pressed=None, game=None, begin=None, from_here=None, subs=None, server=None):
+    """subs: airplay_subs.Choice, the subtitles a film can have on the TV. begin: () -> the second Kodi is at, where the TV starts. from_here: () -> a StreamConverter for a film that is sent as it is, used for a TV that starts every film at its front. Open the card and walk the flow for one video address. Returns when the person is done (the video keeps playing on the TV only while the Now page is open)."""
     import xbmc
     import xbmcgui
     import xbmcaddon
@@ -432,6 +468,8 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
     keys_file = os.path.join(profile, 'airplay_keys.json')
     helper = airplay_client.Helper(here, log=lambda text: log(text))
     served = []
+    here_now = begin
+    del BEGAN_AT_FRONT[:]
     events = queue.Queue()
     shown = {}
 
@@ -518,6 +556,7 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
         return False
 
     cache = []
+    sent_as = url
     making = threading.Lock()
     early = {}
 
@@ -592,18 +631,54 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
             say(**props)
             log('timeline %s: method %s%s' % (stamp(), props['pt_bolt'] or 'none', (' (%s)' % props['pt_why']) if props['pt_bolt'] == 'slow' else ''))
 
-    def send(device, link):
-        """The TV starts where Kodi is now. A stream whose own time begins at that point (maker.offset) starts at its beginning and is counted from there."""
-        offset = float(getattr(getattr(url, '__self__', None), 'offset', 0) or 0)
-        at = max(0.0, begin_at(begin(), length) - offset) if begin and kind != 'live' else 0.0
+    def send(device, link, again=None, spot=None):
+        """The TV starts where Kodi is now. A stream whose own time begins at that point (maker.offset) starts at its beginning and is counted from there.
+        again, spot: another stream of the same film, sent from the second spot() on (the page's subtitles)."""
+        maker = again or getattr(url, '__self__', None)
+        begin = spot or here_now
+        front = starts_at_front(device, begin)
+        if front and callable(getattr(maker, 'begin_there', None)):
+            maker.begin_there()
+        offset = float(getattr(maker, 'offset', 0) or 0)
+        at = max(0.0, begin_at(begin(), length) - offset) if begin and kind != 'live' and not (front and offset) else 0.0
         shown['offset'], shown['at'] = offset, at
+        if again is None:
+            shown['link'] = link
         if at or offset:
             log('timeline %s: the TV starts at %d s, where this PC is' % (stamp(), at + offset))
-        return helper.call({'cmd': 'start', 'id': device['id'], 'url': link, 'link': web, 'length': max(0, length - offset) if length else length, 'position': at,
+        return helper.call({'cmd': 'start', 'id': device['id'], 'url': link, 'link': again is None and web and link == getattr(getattr(url, '__self__', None), 'direct', link), 'length': max(0, length - offset) if length else length, 'position': at,
                             'since': time.monotonic() - pressed, 'credentials': keys().get(device['id'])}, wait=60)
+
+    def starts_at_front(device, begin):
+        return bool(begin) and kind != 'live' and (bool(BEGAN_AT_FRONT) or shown.get('assumed', 0) == device.get('id') or device.get('id') in _h264_ids(profile, PLACE_FILE)) and begin_at(begin(), length) > 0
+
+    def made_from_here(device):
+        """The address of a stream that begins where this PC is, for a film the TV reads as it is but would start at its front. None: the film goes as it is; False: the person backed out."""
+        nonlocal url
+        maker = from_here()
+        if maker is None:
+            return None
+        stage(1, t('Preparing for your TV'), t('Making the video TV friendly. This can take a minute.'))
+        url, maker.direct = maker.start, None
+        cache[:] = []
+        show_method(maker)
+        maker.h264 = wants_h264(profile, device)
+        link = None
+        try:
+            link = link_for_cancellable(maker)
+        except Exception as err:   # noqa: BLE001
+            log('stream from here: %s' % type(err).__name__)
+        if link is None:
+            url = sent_as
+            cache[:] = []
+            maker.stop()
+            log('no stream from here: the film is sent as it is and starts at the front')
+            shown['no_stream'] = True
+        return link
 
     def start(device):
         """True when the TV started the video. Pairs first when the TV asks; None when the person backed out."""
+        nonlocal url
         if kind == 'convert':
             stage(1, t('Preparing for your TV'), t('Making the video TV friendly. This can take a minute.'))
         else:
@@ -627,13 +702,25 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
             maker.h264 = wants_h264(profile, device)
             if maker.h264:
                 log('this TV gets an H.264 picture')
-        link = link_for_cancellable(maker)
+        link = None
+        known = starts_at_front(device, begin)
+        guessed = not known and bool(begin) and not apple(device) and begin_at(begin(), length) > FAR_IN      # the first send of every new TV showed the film's beginning (tester, 2026-12-31)
+        if from_here and (known or guessed) and not cache:
+            link = made_from_here(device)
+            if link and guessed:
+                shown['assumed'] = device.get('id')
+                log('nobody knows yet where this TV starts a film: it gets a stream that begins at the right second')
+        if link is None:
+            link = link_for_cancellable(maker)
         if link is False:
             return None
         log('timeline %s: relay or address ready' % stamp())
         if link is None:
             log('start: no address to send')
             return False
+        if guessed and not shown.get('assumed') and callable(getattr(maker, 'begin_there', None)) and getattr(maker, 'seekable', False):      # a film made ahead, while the TVs were searched
+            shown['assumed'] = device.get('id')
+            log('nobody knows yet where this TV starts a film: its list begins at the right second')
         reply = send(device, link)
         tried_pin = False
         while needs_pin(reply):
@@ -646,6 +733,16 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
             if not paired:
                 continue
             stage(2, t('Sending to %s') % device['name'], t('Please wait.'))
+            reply = send(device, link)
+        if not reply.get('ok') and url is not sent_as:
+            log('the stream from here did not start (%s): the film is sent as it is' % reply.get('error'))
+            url = sent_as
+            shown.pop('assumed', None)
+            shown['no_stream'] = True
+            cache[:] = []
+            link = link_for_cancellable(getattr(url, '__self__', None))
+            if link is False:
+                return None
             reply = send(device, link)
         if not reply.get('ok'):
             log('start failed: %s' % reply.get('error'))
@@ -723,7 +820,7 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
                     return
                 if result:
                     picked = device
-                elif not error('failed', device['name']):
+                elif not error(blamed(url), device['name']):
                     return
             shown['device'] = picked
         except Exception as err:
@@ -743,26 +840,92 @@ def run(url, name, poster='', facts='', tint='', log=None, web=False, local='', 
         helper.stop()
         return
     del NEVER_PLAYED[:]
-    now_page(helper, device, name, poster, facts, tint, skin_path, log, local, stats, kind, stamp, game, shown.get('offset', 0), shown.get('at', 0))
+    if url is not sent_as:      # the stream from here plays, not the film itself
+        kind, stats = 'convert', None
+    first = getattr(url, '__self__', None)
+    makers = [first]
+
+    def unreached():
+        """True when the TV never asked this PC for anything; False when it did, or nobody here can know."""
+        counts = [tv_asked(who, server if who is None else None) for who in makers]
+        return all(count == 0 for count in counts)
+
+    def whole_again(spot):
+        """True when the film can be sent once more as it was: not a stream made from its place on, nor to a TV that would start it at its front."""
+        return not callable(getattr(first, 'begin_there', None)) and not starts_at_front(device, spot)
+
+    def resend(maker, spot):
+        """The TV gets `maker`'s stream (None: the film as it was sent first). -> (its answer, the second the stream begins at, the second in it the TV was asked for)"""
+        if maker is not None:
+            makers.append(maker)
+        reply = send(device, maker.link if maker is not None else shown['link'], maker, spot)
+        return reply, shown['offset'], shown['at']
+
+    def remade():
+        """A stream of the film that begins where this PC is, for a TV that got the film as it is and began at its front. None: there is none (an HDR film, no graphics card)."""
+        maker = from_here() if from_here and not shown.get('no_stream') else None
+        if maker is None:
+            return None
+        maker.h264 = wants_h264(profile, device)
+        maker.link = maker.start()
+        if not maker.link:
+            maker.stop()
+            return None
+        return maker
+
+    def settled():
+        """Another stream plays: the first one's maker ends, when it is one that makes pieces as the TV plays."""
+        if callable(getattr(first, 'begin_there', None)):
+            first.stop()
+
+    def can_begin():
+        """True when the stream that plays can be listed from any second on (begin_there)."""
+        return callable(getattr(first, 'begin_there', None)) and bool(getattr(first, 'seekable', False))
+
+    def asks_front(at):
+        return can_begin() and first.asks_front(at)
+    now_page(helper, device, name, poster, facts, tint, skin_path, log, local, stats, kind, stamp, game, shown.get('offset', 0), shown.get('at', 0), subs, whole_again, resend, settled, can_begin, asks_front, remade, unreached, lambda: blamed(getattr(makers[-1], 'start', None)) == 'source')
+    if BEGAN_AT_FRONT:
+        remember_front(profile, device.get('id'), log)
     maker = getattr(url, '__self__', None)
     if NEVER_PLAYED and maker is not None and getattr(maker, 'copied_hevc', False):
         remember_h264(profile, device.get('id'), log)
     helper.stop()
 
 
-def now_page(helper, device, name, poster, facts, tint, skin_path, log, local='', stats=None, kind='', stamp=lambda: '', game=None, offset=0, at=0):
+def now_page(helper, device, name, poster, facts, tint, skin_path, log, local='', stats=None, kind='', stamp=lambda: '', game=None, offset=0, at=0, subs=None, whole_again=None, resend=None, settled=None, can_begin=None, asks_front=None, remade=None, unreached=None, lost=None):
     """The Playing on TV page (round 2, boards A-F). Every press is put on a worker thread, so the page answers at once; Watch on this PC and Stop show their busy state before any
     call to the TV. The PC player is paused while the TV plays and resumed at the TV's position by Watch on this PC.
     Hide, Back and Esc only close the page (Sir, 2026-12-23): the TV plays on, the corner button (pill_props) opens the page again, and only Stop ends the session.
-    offset: the second of the film the stream begins at; at: the second of the stream the TV was asked to start at."""
+    offset: the second of the film the stream begins at; at: the second of the stream the TV was asked to start at.
+    subs: airplay_subs.Choice, with the button under Pause; choosing sends the film again (whole_again, resend, settled: run()). None: no button, the page as it was.
+    can_begin: () -> True when the film can be sent once more so that it begins where it was asked to, for a TV that began at the front and cannot be moved.
+    asks_front: (second) -> True when what the TV loads already shows that it begins at the front.
+    remade: () -> a stream of the film from this PC's place on, for a TV that got the film as it is and began at the front; None when there is none.
+    unreached: () -> True when the TV never asked this PC for anything. lost: () -> True when the film's source broke off for good."""
     import xbmc
     import xbmcgui
-    state = {'paused': False, 'run': True, 'position': None, 'total': None, 'drag_at': 0.0, 'target': None, 'busy': '', 'reason': 'page closed', 'hidden': False, 'over': False, 'pill': 'playing', 'toggled': 0.0}
+    state = {'paused': False, 'run': True, 'position': None, 'total': None, 'drag_at': 0.0, 'target': None, 'busy': '', 'reason': 'page closed', 'hidden': False, 'over': False, 'pill': 'playing', 'toggled': 0.0, 'holds': True,
+             'again': False, 'switch': False, 'turn': 0, 'pick': None, 'rows': [], 'note': 0.0, 'maker': None, 'trial': False, 'refused': False}
     jobs = queue.Queue()
     player = xbmc.Player()
-    if player.isPlayingVideo() and not xbmc.getCondVisibility('Player.Paused'):
-        player.pause()   # one picture at a time: the PC waits while the TV plays
-        log('PC player paused while the TV plays')
+    pc_paused = lambda: bool(xbmc.getCondVisibility('Player.Paused'))
+
+    def cannot_pause():
+        """This PC's player plays on (a live channel). One the TV reads from the web itself is stopped here, Watch on this PC opens it again; the app's own loopback stream has to go on: the TV is fed from it."""
+        state['holds'] = False
+        if kind == 'live' and classify(local)[0] == 'url':
+            log('this PC cannot pause a live stream: stopped here, the TV goes on')
+            if not _leave_p2p():      # Player.stop() on a web stream can freeze Kodi
+                player.stop()
+        else:
+            log('this PC cannot pause this stream: it plays on here too')
+
+    if player.isPlayingVideo() and not pc_paused():
+        if hold(player, pc_paused):      # one picture at a time: the PC waits while the TV plays
+            log('PC player paused while the TV plays')
+        elif player.isPlayingVideo():
+            cannot_pause()
 
     try:
         home = xbmcgui.Window(10000)
@@ -781,6 +944,8 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
             home.setProperty(PILL + 'beat', '%d' % time.time())
 
     def toggle():
+        if state['again']:      # the film starts again in a moment
+            return
         state['toggled'] = time.monotonic()
         jobs.put(('pause', None))
 
@@ -788,12 +953,19 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         def onClick(self, control):
             if state['busy']:
                 return
-            if control == HIDE:
+            if state['rows']:
+                if control == SUB_LIST:
+                    chosen(self.getControl(SUB_LIST).getSelectedPosition())
+                return
+            if control == SUBS:
+                if subs is not None and not state['again']:
+                    beside(open_list, 'list')
+            elif control == HIDE:
                 hide()
             elif control == PAUSE:
                 toggle()
             elif control == WATCH:
-                busy('watch', t('Opening at %s on this PC') % (clock(state['position']) if state['position'] is not None else 'the same point'))
+                busy('watch', t('Opening at %s on this PC') % (clock(place()) if place() is not None else 'the same point'))
             elif control == END:
                 busy('stop', t('Stopping on %s') % device['name'])
 
@@ -802,7 +974,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
             if state['busy']:
                 return
             if aid in ACTIONS_BACK:
-                hide()
+                close_list() if state['rows'] else hide()
             elif aid in ACTIONS_PAUSE:
                 toggle()
 
@@ -816,9 +988,32 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                 if shown_props.get(key) != value:   # a setProperty takes Kodi's graphics lock: write only what changed
                     shown_props[key] = value
                     if not state['hidden']:         # a page that closes is left alone; the next one gets everything kept here
-                        pages[0].setProperty(key, value)
+                        for page in pages[:1]:      # none: the session has just ended
+                            page.setProperty(key, value)
+
+    def no_play():
+        return t(ERRORS['source'][1]) if lost and lost() else t('This TV could not play the video. Press Stop to go back.')
+
+    def unplayed():
+        """The TV gave up before any picture: the page says why and stays until Stop or Back, and this PC's film goes on after that."""
+        if state.get('unplayed'):
+            return
+        wall = bool(unreached and unreached())
+        state['unplayed'], state['failed'], state['pill'] = 'wall' if wall else 'refused', True, 'gone'
+        log('the TV never asked this PC for the video' if wall else 'the TV took the video but cannot play it')
+        show({'pt.status': t('The TV could not reach this PC. Allow Kodi through Windows Firewall, then try again.') if wall else no_play()})
+
+    def never_shown():
+        """True when this send had no picture at all, and none before it on this page."""
+        still = state['position'] is None or state['position'] == state.get('named')      # a place named while it loads, and never moved on from, is no picture
+        return beat['since'] is None and still and not (state.get('played') or state['trial'] or state.get('resent'))
 
     def hide():
+        if state.get('unplayed'):      # nothing plays on the TV: Back is the end, there is no corner button to leave behind
+            busy('stop', t('Stopping on %s') % device['name'])
+            return
+        state['rows'] = []
+        show({'pt.sublist': ''})
         state['hidden'] = True
         pages[0].close()
 
@@ -836,7 +1031,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         except Exception:   # noqa: BLE001
             return True
 
-    show({'pt.tv': device['name'], 'pt.name': name, 'pt.poster': poster, 'pt.facts': facts, 'pt.paused': '0', 'pt.at': '', 'pt.left': '', 'pt.bar': '0', 'pt.drag': '0',
+    show({'pt.tv': device['name'], 'pt.name': two_lines(name), 'pt.poster': poster, 'pt.facts': facts, 'pt.paused': '0', 'pt.at': '', 'pt.left': '', 'pt.bar': '0', 'pt.drag': '0',
           'pt.busy': '', 'pt.status': '', 'pt.target': '',
           'pt.tint': tint or xbmc.getInfoLabel('Window(Home).Property(Fanart_Color1)') or DEFAULT_TINT})
 
@@ -847,22 +1042,254 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         show({'pt.status': status, 'pt.busy': kind})
         jobs.put((kind, None))
 
+    def beside(work, what, *args):
+        thread = threading.Thread(target=work, args=args, name='kodi-windows-play-on-tv-' + what)
+        thread.daemon = True
+        thread.start()
+        return thread
+
+    def language(pick):
+        code = 'eng' if pick == 'found' else dict(subs.tracks).get(pick, '')
+        try:
+            _shared_paths()
+            import track_menu
+            return track_menu.language_name('' if code == 'und' else code)
+        except Exception:   # noqa: BLE001
+            return code.upper()
+
+    def subs_face():
+        """The button: off, or on in green with its language."""
+        on = state['pick'] is not None
+        show({'pt.subs': 'on' if on else 'off', 'pt.subword': t('Subtitles: %s') % language(state['pick']) if on else t('Subtitles off')})
+
+    def subs_note(head, line=''):
+        state['note'] = time.monotonic() + NOTE_FOR
+        show({'pt.subhead': head, 'pt.subline': line})
+
+    def place():
+        """The second of the film to go on from. A TV that began at the front although it was asked for a later second says nothing about where the person was (tester, 2026-12-31: sent at 2:34,
+        stopped after a minute, and 1:06 was kept): until it has been there, that second counts."""
+        position = state['position']
+        return at + offset if position is not None and at and not state.get('there') and position < at + offset - 20 else position
+
+    def spot():
+        return place() if state['position'] is not None else offset + at
+
+    def open_list():
+        """Board B: Off and the film's text tracks; board E: none built in, with the search."""
+        known = subs.ready()
+        if state['busy'] or state['over'] or state['hidden'] or state['again'] or state['rows']:
+            return
+        picks = [None] + [index for index, _ in subs.tracks] + (['found'] if subs.found else [])
+        picks += [] if subs.found or any(code == 'eng' for _, code in subs.tracks) else ['find']      # English is looked for also when the film has other languages
+        try:
+            box = pages[0].getControl(SUB_LIST)
+            box.reset()
+            for pick in picks:
+                item = xbmcgui.ListItem(t('Off') if pick is None else t('Find English subtitles') if pick == 'find' else language(pick))
+                item.setProperty('on', '1' if pick == state['pick'] else '')
+                box.addItem(item)
+            state['rows'] = picks
+            show({'pt.sublist': str(min(len(picks), SUB_ROWS)), 'pt.subnone': '1' if known and not subs.tracks and not subs.found else ''})
+            box.selectItem(picks.index(state['pick']) if state['pick'] is not None else 1)      # the ring starts on the first language when they are off
+            time.sleep(0.1)
+            pages[0].setFocusId(SUB_LIST)
+        except Exception as err:   # noqa: BLE001
+            log('subtitles: the list did not open (%s)' % type(err).__name__)
+            close_list()
+
+    def close_list():
+        state['rows'] = []
+        show({'pt.sublist': ''})
+        try:
+            pages[0].setFocusId(SUBS)
+        except Exception:   # noqa: BLE001
+            pass
+
+    def chosen(row):
+        picks = state['rows']
+        close_list()
+        if 0 <= row < len(picks) and picks[row] != state['pick'] and not state['again']:
+            state['again'] = True
+            state['sender'] = beside(start_again, 'again', picks[row])
+
+    def left():
+        return bool(state['busy'] or state['over'] or not state['run'])
+
+    def taken(begins, asked):
+        """The TV took another stream of the film: from here on it is counted from there. True when it plays; False when it gives an error first (Roku TV, 2026-12-31: -12927 after
+        a second, not one piece fetched, and the same stream played at the next try)."""
+        nonlocal offset, at
+        offset, at = begins, asked
+        beat['since'], state['paused'], state['resent'] = None, False, True
+        for key in ('placed', 'there', 'silent', 'failed', 'unplayed'):
+            state.pop(key, None)
+        show({'pt.paused': '0', 'pt.status': ''})
+        state['turn'] += 1
+        state['trial'], state['refused'], state['switch'] = True, False, False
+        end = time.monotonic() + 20
+        while beat['since'] is None and not state['refused'] and not left() and time.monotonic() < end:
+            time.sleep(0.1)
+        state['trial'] = False
+        return not state['refused']
+
+    def hand_over(maker, where, tries=2):
+        """The TV gets `maker`'s stream (None: the one it was sent first) from second where() on. True: it plays; False: it did not take it, also not the second time; None: the person ended it."""
+        for n in range(tries):
+            state['turn'] += 1
+            state['switch'] = True
+            helper.call({'cmd': 'end'}, wait=6)
+            if left():
+                return None
+            reply, begins, asked = resend(maker, where)
+            if left():      # Stop or Watch on this PC was pressed while the TV was being told to start
+                helper.call({'cmd': 'end'}, wait=6)
+                return None
+            if reply.get('ok') and taken(begins, asked):
+                return True
+            if left():
+                return None
+            head = getattr(maker, 'list_head', None)
+            log('the TV did not play the new stream (%s)%s%s' % (reply.get('error') or 'an error before the picture', ': once more' if n < tries - 1 else '', '; its list: ' + head() if callable(head) else ''))
+        return False
+
+    def cannot():
+        state['failed'], state['pill'], state['reason'] = True, 'gone', 'the TV did not start the video again'
+        show({'pt.status': no_play(), 'pt.subhead': '', 'pt.subline': ''})
+
+    def begin_right(wanted):
+        """The TV began at the front and cannot be moved: it gets the same stream once more, listed from the right second on; one that got the film as it is gets a stream made from there."""
+        try:
+            maker = None
+            if can_begin is None or not can_begin():
+                maker = remade()      # made while the TV shows the beginning
+                if left():
+                    return
+                if maker is None:
+                    moved = helper.call({'cmd': 'seek', 'position': wanted}, wait=20)      # now every way there is
+                    state['there'] = bool(moved.get('ok'))
+                    log('no stream from %d s: %s' % (wanted, 'the TV was moved' if moved.get('ok') else 'the TV plays on from the beginning, this PC keeps its place'))
+                    return
+            state['position'] = wanted
+            took = hand_over(maker, lambda: wanted)
+            if took:
+                state['maker'] = maker
+                log('the stream was sent again so that it begins at %d s' % wanted)
+            elif took is False and (maker is None or hand_over(None, lambda: wanted, 1) is False):
+                cannot()
+        except Exception as err:   # noqa: BLE001
+            log('begin at the place: %s' % type(err).__name__)
+        finally:
+            state['switch'] = state['again'] = False
+
+    def may_restart():
+        return not state['again'] and not state.get('resent') and not left()
+
+    def loads_front():
+        """The TV loads the film from its front: it is not tried to move it there first (13 s, and none of the ways worked), it gets the right list at once."""
+        if not at or offset or asks_front is None or state.get('there') or state.get('placed') or not may_restart() or not asks_front(at):
+            return
+        state['again'] = state['placed'] = True
+        BEGAN_AT_FRONT.append(True)
+        log('the TV loads the film from its front instead of from %d s: it gets a list that begins there' % at)
+        beside(begin_right, 'there', at)
+
+    def follow_sound():
+        """Another sound track was picked on this PC: the TV gets it too, from the same second on, with the subtitles it has."""
+        sound = getattr(subs, 'sound', None)
+        number = sound.changed() if sound is not None and beat['since'] is not None and not state['again'] and not state['rows'] and not left() and state['position'] is not None else None
+        if number is None:
+            return
+        log('sound: track %d of %d was picked on this PC, the TV gets it too' % (number + 1, len(sound.tracks)))
+        sound.handled = number
+        state['again'] = True
+        state['sender'] = beside(start_again, 'sound', state['pick'], number)
+
+    def start_again(pick, track=None):
+        """Boards C and D: the film is sent again with these subtitles (None: without). The new stream is made while the old one plays on; only then the TV changes over.
+        track: the subtitles stay, the sound track is another one."""
+        began, before = time.monotonic(), subs.maker or state['maker']
+        sound = getattr(subs, 'sound', None)
+        had = sound.want if sound is not None else 0
+        if track is not None:
+            sound.want = track
+        moved = sound is not None and sound.want != sound.sent      # the film as it was sent first has the other sound
+        try:
+            if pick == 'find':
+                show({'pt.subs': 'busy', 'pt.subword': t('Searching…')})
+                got = subs.search()
+                if got is not True:      # boards F and G
+                    subs_note(t('Add a free subtitle key in Settings to find subtitles')) if got == 'no key' else subs_note(t('No English subtitles found'), t('The film keeps playing without them'))
+                    return
+                pick = 'found'
+            state['note'] = 0.0
+            show({'pt.subs': 'busy', 'pt.subword': t('Starting again…'), 'pt.subhead': '' if track is not None else t('Starting again with subtitles') if pick is not None else t('Starting again without subtitles'),
+                  'pt.subline': t('A few seconds, then it goes on from %s') % clock(spot())})
+            maker = None
+            if pick is not None or moved or not whole_again(spot):
+                maker = subs.stream(pick, lambda: begin_at(spot(), state['total'] or 0))
+                if maker is None:
+                    log('subtitles: the stream did not come, the TV plays on as before')
+                    if track is not None:
+                        sound.want = had
+                    if not left():
+                        subs_note(t('The film keeps playing without them')) if state['pick'] is None and track is None else show({'pt.subhead': '', 'pt.subline': ''})
+                    return
+            if left():
+                return
+            took = hand_over(maker, spot)
+            if took is None:
+                return
+            if took:      # only now: the page said "Subtitles: English" over a TV that showed nothing (2026-12-31)
+                state['pick'] = pick
+                settled()
+                subs.keep(maker)
+                if state['maker'] is not None:
+                    state['maker'].stop()
+                    state['maker'] = None
+                show({'pt.subhead': '', 'pt.subline': ''})
+            else:
+                log('subtitles: the one before is sent again')
+                if track is not None:
+                    sound.want = had
+                subs.drop()
+                took = hand_over(before, spot, 1)
+                if took is None:
+                    return
+                if not took:
+                    cannot()
+                    return
+                subs_note(t('The film keeps playing without them')) if state['pick'] is None and track is None else show({'pt.subhead': '', 'pt.subline': ''})
+            log('subtitles: %s, the TV plays again after %.1f s' % ('off' if state['pick'] is None else 'on', time.monotonic() - began))
+        except Exception as err:   # noqa: BLE001
+            log('subtitles: %s' % type(err).__name__)
+            show({'pt.subhead': '', 'pt.subline': ''})
+        finally:
+            subs.drop()
+            state['switch'] = state['again'] = False
+            subs_face()
+
+    if subs is not None:
+        show({'pt.subhead': '', 'pt.subline': '', 'pt.sublist': '', 'pt.subnone': ''})
+        subs_face()
+        subs.look()
+
     def watch_here():
         """Board D: the PC player opens at the TV's position while the TV is told to stop, in parallel."""
         began = time.monotonic()
-        position = state['position']
+        position = place()
         stopper = threading.Thread(target=lambda: helper.call({'cmd': 'end'}, wait=6), name='kodi-windows-play-on-tv-end')
         stopper.daemon = True
         stopper.start()
         try:
             if same_film():
-                if position is not None:
+                if position is not None and kind != 'live':      # a live channel goes on at now, not at the seconds it was on the TV
                     player.seekTime(float(position))
                 if xbmc.getCondVisibility('Player.Paused'):
                     player.pause()
             elif local:
                 item = xbmcgui.ListItem(name)
-                if position:
+                if position and kind != 'live':
                     item.setProperty('StartOffset', str(int(position)))
                 _leave_p2p()
                 player.play(local, item)
@@ -882,11 +1309,18 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
         stopper.join(STOP_LIMIT)
         log('stop: %s after %.1f s' % ('the TV confirmed' if not stopper.is_alive() else 'closed without the TV', time.monotonic() - began))
         keep_place()
+        if state.get('unplayed') and not quitting():
+            try:
+                if same_film() and pc_paused():
+                    player.pause()
+                    log('no picture came on the TV: the film goes on here')
+            except Exception as err:   # noqa: BLE001
+                log('go on here: %s' % type(err).__name__)
         finish()
 
     def keep_place():
         """The paused film on this PC moves to where the TV was, so it goes on from there, here or on the TV, and Continue Watching keeps that place."""
-        position = state['position']
+        position = place()
         if kind == 'live' or not begin_at(position, state['total']):
             return
         try:
@@ -924,9 +1358,12 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                 if state['busy'] or state['over'] or time.monotonic() - began < 2 or not player.isPlayingVideo() or xbmc.getCondVisibility('Player.Paused'):
                     continue
                 if not local or player.getPlayingFile() == local:
-                    if state['busy'] or state['over']:
+                    if state['busy'] or state['over'] or not state['holds']:
                         continue
-                    player.pause()
+                    if not hold(player, pc_paused):      # nobody pressed anything: the TV is left alone
+                        if player.isPlayingVideo() and not state['busy'] and not state['over']:
+                            cannot_pause()
+                        continue
                     if time.monotonic() - state['toggled'] > 1.5:
                         log('Play/Pause was pressed: it goes to the TV')
                         toggle()
@@ -949,18 +1386,26 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
     beat = {'since': None, 'last': 0.0, 'stats': stats() if stats else None}
 
     def poll():
-        opened = time.monotonic()
+        opened, taken = time.monotonic(), None
+        if kind == 'relay' and stats:
+            import airplay_relay
+            taken = airplay_relay.TakenClock()
         while state['run']:
             if kind == 'live' and time.monotonic() - opened > LIVE_HOURS * 3600 and not state['busy']:
                 state['reason'] = 'the live limit (%d hours) was reached' % LIVE_HOURS
                 log('live: stopped after %d hours (the limit)' % LIVE_HOURS)
                 stop_here()
                 return
+            if state['note'] and time.monotonic() > state['note']:
+                state['note'] = 0.0
+                show({'pt.subhead': '', 'pt.subline': ''})
             if not state['busy']:
                 beat_now()
+            if not state['busy'] and not state['switch']:
+                turn = state['turn']
                 corner(**film_props(name, device['name'], state['pill'] not in ('gone', 'finished')))
                 reply = helper.call({'cmd': 'state'}, wait=10)
-                if state['busy']:
+                if state['busy'] or turn != state['turn']:      # the answer is about the stream before
                     continue
                 if reply.get('ok'):
                     if state.pop('silent', None) and str(shown_props.get('pt.status') or '').startswith('Reconnecting'):
@@ -971,25 +1416,63 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                     if quiet > LOST_AFTER:
                         state['pill'] = 'gone' if quiet > GONE_AFTER else 'lost'
                         show({'pt.status': t('%s does not answer. Press Stop, then send the film again.') % device['name'] if quiet > GONE_AFTER else t('Reconnecting to %s') % device['name']})
+                if reply.get('ok') and reply.get('ended') and (state.get('unplayed') or never_shown()):
+                    unplayed()
+                    state['tv_ended'], reply = True, {}
+                elif reply.get('ok') and reply.get('ended') and state['trial'] and beat['since'] is None:      # the film sent again ended before its picture: hand_over() goes on from here
+                    state['refused'] = True
+                    time.sleep(0.2)
+                    continue
+                elif reply.get('ok') and reply.get('ended') and (state.get('failed') or (state.get('resent') and beat['since'] is None)):      # the page says why and stays until Stop
+                    if not state.get('failed'):
+                        cannot()
+                    reply = {}
                 if reply.get('ok') and reply.get('ended'):
                     state['reason'] = 'the TV ended the video'
                     log('the TV ended the video')
                     state['pill'] = 'finished'
+                    if state['total']:      # ended in the middle (the TV's own remote, or the TV gave up): the place counts as after Stop; at the end of the film keep_place does nothing
+                        keep_place()
                     finish()
                     return
+                if reply.get('ok') and state['trial'] and str(reply.get('device_state')) == 'failed':
+                    state['refused'] = True      # hand_over() goes on from here; the bar and the line stay as they are
+                    time.sleep(0.2)
+                    continue
                 if reply.get('ok'):
-                    position, total = reply.get('position'), reply.get('total')
+                    position, total, said = reply.get('position'), reply.get('total'), reply.get('device_state')
+                    if taken is not None:
+                        seen = stats()
+                        position = taken.second(position, str(said), time.monotonic(), seen)
+                        if taken.runs:
+                            said, total = 'playing', total or seen.get('length')
+                            if not state.get('by_bytes'):
+                                state['by_bytes'] = True
+                                log('the TV says "loading" but takes the film: the time and the kept place follow the clock and the bytes it has taken')
                     if offset:      # the stream begins at this second of the film
                         position, total = None if position is None else position + offset, total + offset if total else total
                     if at and not state.get('placed') and beat['since'] is not None and time.monotonic() - beat['since'] > 4 and position is not None:
                         state['placed'] = True
                         if position < at + offset - 20:      # the TV began at the front all the same: moved once
-                            moved = helper.call({'cmd': 'seek', 'position': at}, wait=20)
+                            again = may_restart() and ((can_begin is not None and can_begin()) or remade is not None)
+                            moved = helper.call({'cmd': 'seek', 'position': at, 'quick': again}, wait=20)
                             log('the TV began at %d s instead of %d s: %s' % (position, at + offset, 'moved' if moved.get('ok') else 'it did not move'))
+                            note_front(moved)
+                            state['there'] = bool(moved.get('ok'))
+                            if moved.get('error') == 'SeekRefused' and again and may_restart():
+                                state['again'] = True
+                                beside(begin_right, 'there', at + offset)
                             continue
+                        state['there'] = True
+                    if state.get('resent') and (position is None or str(said) in ('loading', '')):      # the film starts again: the bar stays where it was
+                        position, total = state['position'], total or state['total']
                     state['total'] = None if kind == 'live' else (total or None)
                     state['position'] = position
-                    show(now_props(position, total, reply.get('device_state'), facts, live=(kind == 'live')))
+                    if position is not None:
+                        state.setdefault('named', position)
+                    if state['again'] and shown_props.get('pt.subline'):
+                        show({'pt.subline': t('A few seconds, then it goes on from %s') % clock(spot())})
+                    show(now_props(position, total, said, facts, live=(kind == 'live')))
                     if total and position is not None and not state['hidden']:
                         try:
                             pages[0].getControl(FILL).setWidth(fill_width(position, total))
@@ -997,12 +1480,16 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                             pass
                     now = time.monotonic()
                     if str(reply.get('device_state')) == 'failed' and not state.get('failed'):
-                        state['failed'] = True
                         state['reason'] = 'the TV could not play the video'
-                        log('the TV took the video but cannot play it')
-                        show({'pt.status': t('This TV could not play the video. Press Stop to go back.')})
-                    if str(reply.get('device_state')) == 'playing' and beat['since'] is None:
+                        if never_shown():
+                            unplayed()
+                        else:
+                            state['failed'] = True
+                            log('the TV took the video but cannot play it')
+                            show({'pt.status': no_play()})
+                    if str(said) == 'playing' and beat['since'] is None:
                         beat['since'] = beat['last'] = now
+                        state['played'] = True
                         log('timeline %s: playing' % stamp())
                     if beat['since'] is not None and now - beat['last'] >= HEARTBEAT:
                         seen = stats() if stats else None
@@ -1013,6 +1500,8 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                         if paused != state['paused']:
                             state['paused'] = paused
                             show({'pt.paused': '1' if paused else '0'})
+                    if subs is not None:
+                        follow_sound()
                     state['pill'] = 'gone' if state.get('failed') else 'paused' if state['paused'] else 'playing'
                 if state['hidden'] and not state['over']:
                     corner(**pill_props(state['pill'], device['name'], name, state['position'], state['total']))
@@ -1021,6 +1510,7 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
                     state['reason'] = t('Kodi is closing')
                     stop_here()
                     return
+                loads_front()
                 time.sleep(0.1)
 
     threads = [threading.Thread(target=worker, name='kodi-windows-play-on-tv-do'), threading.Thread(target=poll, name='kodi-windows-play-on-tv-now'),
@@ -1095,10 +1585,25 @@ def now_page(helper, device, name, poster, facts, tint, skin_path, log, local=''
     if home is not None:
         home.clearProperty(PILL + 'beat')
     threads[0].join(STOP_LIMIT + 1)
-    if beat['since'] is None and 'ressed' not in str(state['reason']):      # the person pressing Stop early is not the TV failing
+    if state['switch'] and state.get('sender') is not None:      # the TV was just being given the film again: it is told to stop once it has answered
+        state['sender'].join(4)
+    if beat['since'] is None and not state.get('played') and state.get('unplayed') != 'wall' and (state.get('tv_ended') or 'ressed' not in str(state['reason'])):      # the person pressing Stop early is not the TV failing
         NEVER_PLAYED.append(1)
     log('timeline %s: ended after %s, reason: %s' % (stamp(), ('%d s of playing' % (time.monotonic() - beat['since'])) if beat['since'] is not None else 'never playing', state['reason']))   # the last line of every send
     del pages[:]
+
+
+def tv_asked(who, server=None):
+    """How often the TV asked this PC for what `who` serves (a converter, the relay, a live feed) or for the file `server` serves; None when nobody here can know (the TV reads the web itself)."""
+    server = server or getattr(who, 'server', None)
+    if server is None:
+        return None
+    activity, asked = getattr(who, 'activity', None), getattr(who, 'requests', None)
+    if activity is not None:
+        return activity.playlists + activity.segments
+    if asked is None:
+        asked = (getattr(getattr(server, 'RequestHandlerClass', None), 'count', None) or [None])[0]
+    return asked
 
 
 def classify(path):
@@ -1114,6 +1619,20 @@ def classify(path):
     if '://' in path:
         return ('none', '')
     return ('file', path) if os.path.isfile(path) else ('none', '')
+
+
+HOLD_WAIT = 1.5     # seconds a pause of this PC's player gets to show
+
+
+def hold(player, paused, sleep=time.sleep):
+    """Pauses this PC's player and says whether it stays paused. Kodi cannot pause a live channel: it plays on. (PC 2026-12-31, ABC News Live: the page took that for a press of Play/Pause and
+    sent it on, 17 times in 34 s; the TV went playing, paused, playing and then ended the channel.)"""
+    player.pause()
+    for _ in range(int(HOLD_WAIT / 0.1)):
+        if paused():
+            return True
+        sleep(0.1)
+    return paused()
 
 
 def _leave_p2p():
@@ -1142,9 +1661,24 @@ def _shared_paths():
         sys.path.insert(0, root)      # tracks.py (the subtitle downloads' HTTP) sits beside default.py
 
 
-def _converter(source, playing, pressed, background=False):
+def _sound(playing):
+    """The sound track this PC plays of the film `playing` (airplay_convert.Sound)."""
+    import json
+    import xbmc
+    import airplay_convert
+
+    def ask():
+        said = xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Player.GetProperties', 'params': {'playerid': 1, 'properties': ['currentaudiostream', 'audiostreams']}}))
+        return json.loads(said).get('result')
+    return airplay_convert.Sound(ask, lambda: xbmc.Player().isPlayingVideo() and xbmc.Player().getPlayingFile() == playing)
+
+
+def _converter(source, playing, pressed, background=False, from_here=False, subs=False, sound=None):
     """A Converter when the source is not an MP4 / MOV and the packaged ffmpeg is there, else None (the old direct route). A background run the service already started for this
-    source (airplay_prewarm) is adopted: the tap only waits for the rest. With `background` True it returns a function that makes the Converter for a given folder (the service's run)."""
+    source (airplay_prewarm) is adopted: the tap only waits for the rest. With `background` True it returns a function that makes the Converter for a given folder (the service's run).
+    from_here: the TV could read this film but starts it at its front: only the quick TS pieces, else None (an HDR film is left as it is, its colours would go).
+    subs: a function that makes such a converter each time it is called, for any film (the subtitles are drawn into its picture); what Kodi knows of the film is read now.
+    sound: the track the TV gets (Sound). A film the TV could read as it is, but with another track first, is made for it too."""
     import xbmc
     import xbmcvfs
     try:
@@ -1153,17 +1687,26 @@ def _converter(source, playing, pressed, background=False):
         import airplay_prewarm
         from windows_convert import find
         exe = find(xbmcvfs.translatePath)
-        ready = None if background else airplay_prewarm.existing(source)
+        sound = sound or _sound(playing)
+        ready = None if background or from_here or subs else airplay_prewarm.existing(source, sound=sound.want)
         if exe and ready:
             xbmc.log('Kodi Windows play on TV: the video was already being prepared in the background', xbmc.LOGINFO)
+        elif from_here or subs:
+            if not exe:
+                return None
+        elif exe and not background and not airplay_convert.needs_convert(source) and not sound.plain():
+            xbmc.log('Kodi Windows play on TV: this PC plays sound track %d of %d, the TV would take another: made for the TV' % (sound.want + 1, len(sound.tracks)), xbmc.LOGINFO)
         elif not exe or not airplay_convert.needs_convert(source):
             if not background:
                 xbmc.log('Kodi Windows play on TV: container ok for the TV, sent as it is' if exe else 'Kodi Windows play on TV: no ffmpeg, sent as it is', xbmc.LOGINFO)
             return None
         elif not background:
             xbmc.log('Kodi Windows play on TV: container is not MP4, remuxing for the TV', xbmc.LOGINFO)
-        video, sound = (xbmc.getInfoLabel('VideoPlayer.VideoCodec') or '').lower(), (xbmc.getInfoLabel('VideoPlayer.AudioCodec') or '').lower()
-        facts = {'streams': ([{'kind': 'video', 'codec': {'h265': 'hevc'}.get(video, video)}] if video else []) + ([{'kind': 'audio', 'codec': sound}] if sound else [])}   # Kodi already knows them: no second look at the file
+        video, sound_codec = (xbmc.getInfoLabel('VideoPlayer.VideoCodec') or '').lower(), (xbmc.getInfoLabel('VideoPlayer.AudioCodec') or '').lower()
+        facts = {'streams': ([{'kind': 'video', 'codec': {'h265': 'hevc'}.get(video, video)}] if video else []) + ([{'kind': 'audio', 'codec': sound_codec}] if sound_codec else [])}   # Kodi already knows them: no second look at the file
+        if len(sound.tracks) > 1:      # every track, so that the number is the film's own; the label above is the codec of the one that plays
+            facts['streams'] = [x for x in facts['streams'] if x['kind'] != 'audio'] + [{'kind': 'audio', 'codec': sound_codec if n == sound.want and sound_codec else str(track.get('codec') or '').lower()}
+                                                                                        for n, track in enumerate(sound.tracks)]
         try:      # the whole length: the TV is given every piece ahead with an end (airplay_stream.full_length). PC 2026-12-18: without it the TV said LIVE and offered 20 min of a 50 min episode
             facts['duration'] = float(xbmc.Player().getTotalTime() or 0)
         except Exception:   # noqa: BLE001
@@ -1177,7 +1720,9 @@ def _converter(source, playing, pressed, background=False):
             live_kind = 'fmp4'
             try:
                 import airplay_stream
-                if not background and not ready and airplay_stream.enabled(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/')):
+                if subs:
+                    cls = airplay_stream.StreamConverter
+                elif not background and not ready and airplay_stream.enabled(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/')):
                     cls = airplay_stream.StreamConverter      # the test switch is on: the TV starts after a few segments, the rest is made while it plays
                     live_kind = airplay_stream.mode(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.windows.bootstrap/'))
                     xbmc.log('Kodi Windows play on TV: live remux on (HLS), the TV starts in seconds', xbmc.LOGINFO)
@@ -1185,24 +1730,58 @@ def _converter(source, playing, pressed, background=False):
                 cls = airplay_convert.Converter
             converter = cls(source, exe, english=lambda: _english_subtitle(xbmc, xbmcvfs), log=lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO),
                                                   since=lambda: time.monotonic() - pressed, info=facts if video else None, folder=folder, adopt=ready)
-            converter.parallel = own
+            converter.parallel, converter.sound = own, sound.want
+            if subs:
+                converter.kind, converter.quick_only = 'ts', True
+                return converter
+            if from_here:
+                if cls is airplay_convert.Converter or live_kind != 'ts' or facts['hdr'] or not facts['duration']:
+                    xbmc.log('Kodi Windows play on TV: no stream from here (%s)' % ('HDR, kept as it is' if facts['hdr'] else 'the quick route is off or the length is not known'), xbmc.LOGINFO)
+                    converter.stop()
+                    return None
+                converter.quick_only = True
             if cls is not airplay_convert.Converter:
                 converter.kind = live_kind
             return converter
-        return make if background else make()
+        return make if background or subs else make()
     except Exception as error:
         xbmc.log('Kodi Windows play on TV: convert not available (%s)' % type(error).__name__, xbmc.LOGWARNING)
         return None
 
 
-def _english_subtitle(xbmc, xbmcvfs):
-    """(file name, bytes) of an English subtitle for the video playing, from the app's subtitle source; 'no key' when no source has a key; None when none was found."""
+SUB_LABELS = ('VideoPlayer.TVShowTitle', 'VideoPlayer.Title', 'VideoPlayer.Year', 'VideoPlayer.Season', 'VideoPlayer.Episode', 'VideoPlayer.UniqueID(tmdb)')
+
+
+def _subtitles(where, playing, pressed, sound=None):
+    """The subtitles this film can have on the TV (airplay_subs.Choice), or None without the packaged ffmpeg. What Kodi knows of the film is read now: later something else may play here."""
+    import xbmc
+    import xbmcvfs
+    try:
+        sound = sound or _sound(playing)
+        make = _converter(where, playing, pressed, subs=True, sound=sound)
+        if make is None:
+            return None
+        import airplay_convert
+        import airplay_subs
+        from windows_convert import find
+        about = {name: xbmc.getInfoLabel(name) for name in SUB_LABELS}
+        choice = airplay_subs.Choice(where, find(xbmcvfs.translatePath), make, lambda: _english_subtitle(xbmc, xbmcvfs, about.get), airplay_convert.TEXT_SUBS,
+                                     log=lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO))
+        choice.sound = sound
+        return choice
+    except Exception as error:   # noqa: BLE001
+        xbmc.log('Kodi Windows play on TV: no subtitles here (%s)' % type(error).__name__, xbmc.LOGWARNING)
+        return None
+
+
+def _english_subtitle(xbmc, xbmcvfs, label=None):
+    """label: what Kodi said about the film when it was sent. (file name, bytes) of an English subtitle for the video playing, from the app's subtitle source; 'no key' when no source has a key; None when none was found."""
     import subtitle_sources as ss
     import tracks as net
     keys = ss.load_keys(xbmcvfs.translatePath('special://profile/addon_data/service.kodi.ios.bootstrap/'))
     if not ss.sources(keys):
         return 'no key'
-    label = xbmc.getInfoLabel
+    label = label or xbmc.getInfoLabel
     show = label('VideoPlayer.TVShowTitle')
     title = show or label('VideoPlayer.Title')
     year, season, episode = label('VideoPlayer.Year') or None, label('VideoPlayer.Season') or None, label('VideoPlayer.Episode') or None
@@ -1223,22 +1802,84 @@ def live_link(address):
     return path.endswith(('.m3u8', '.mpd')) or '.m3u8' in str(address or '').lower()
 
 
+FILM_FILE = r'(?i)\.(?:mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mts|wmv|mpe?g)$'
+SWELL = 3      # [B] on a font that is bold already: Kodi thickens it and sets each letter that much wider (drawn and measured, 2026-12-31: 892 by the font, 970 on the page)
+NAME_SIZE, NAME_ROOM = 64, 940      # the title on the Playing on TV page: bold, two lines of this width (windows/ui/playontv.py)
+
+
+def two_lines(name):
+    """The title as it fits its two lines, cut after a whole word with "…": a third line ran over "Playing on" and the picture size (tester, 2026-12-31)."""
+    try:
+        import p2p_view
+        wide = lambda text: p2p_view.width(text, NAME_SIZE, True) + SWELL * len(text)
+    except Exception:   # noqa: BLE001
+        return name
+    lines = ['']
+    for word in name.split():
+        longer = (lines[-1] + ' ' + word).strip()
+        if not lines[-1] or wide(longer) <= NAME_ROOM:
+            lines[-1] = longer
+        else:
+            lines.append(word)
+    if len(lines) < 3:
+        return name
+    last = lines[1]
+    while ' ' in last and wide(last + '…') > NAME_ROOM:
+        last = last.rsplit(' ', 1)[0]
+    return lines[0] + ' ' + last.rstrip(' ,:;-–') + '…'
+
+
 def readable_title(name, live=False):
     """A stream's token (one long word of letters and digits, how a source names its file) is not a title: say 'Live game' for a live link, else nothing."""
     name = str(name or '').strip()
-    if len(name) >= 16 and ' ' not in name:
+    file = bool(re.search(FILM_FILE, name))
+    if file:      # Kodi has no title of its own for it: "Interstellar.mkv" is one word of 16 letters and was taken for such a token (tester, 2026-12-31)
+        try:
+            import drivelibrary
+            name = drivelibrary.parse(name)['title'] or name
+        except Exception:   # noqa: BLE001
+            name = re.sub(FILM_FILE, '', name)
+    if len(name) >= 16 and ' ' not in name and not (file and len(re.findall(r'(?<=[A-Za-z])\d+(?=[A-Za-z])', name)) < 2):
+        # "NightOfTheLivingDead.mkv" is a film's own name and had no title (seen on the page, 2026-12-31); a file named by a token has numbers all through it
         return t('Live game') if live else ''
     return name
 
 
 def start():
-    """The player's Play on TV icon: send the video playing now. Without a video playing it is the AirPlay test."""
+    """The player's Play on TV icon. One press counts: nothing shows for some seconds, and three presses were three sends at once (Sir, 2027-01-01)."""
     import xbmc
     import xbmcgui
     home = xbmcgui.Window(10000)
     if alive(home):      # a film is on the TV already: its page comes up again, never a second one
         home.setProperty(PILL + 'open', '1')
         return
+    if alive(home, sign='press'):
+        xbmc.log('Kodi Windows play on TV: pressed again, the first press is being worked on', xbmc.LOGINFO)
+        return
+    home.setProperty(PILL + 'press', '%d' % time.time())
+    over = threading.Event()
+
+    def signs():
+        """The press stands until the film is on the TV (alive() says the rest) or its script is over. A script Kodi ended gives no more signs."""
+        while not over.wait(PRESS_BEAT) and not alive(home):
+            home.setProperty(PILL + 'press', '%d' % time.time())
+        if not over.is_set():
+            home.clearProperty(PILL + 'press')
+    beating = threading.Thread(target=signs, name='kodi-windows-play-on-tv-press', daemon=True)
+    beating.start()
+    try:
+        _start()
+    finally:
+        mine = beating.is_alive()      # not when the film was on the TV: the mark may be a newer press's by now
+        over.set()
+        beating.join(2)
+        if mine:
+            home.clearProperty(PILL + 'press')
+
+
+def _start():
+    """Send the video playing now. Without a video playing it is the AirPlay test."""
+    import xbmc
     if not xbmc.Player().isPlayingVideo():
         test()
         return
@@ -1281,18 +1922,25 @@ def start():
             xbmc.log('Kodi Windows play on TV: web link answers ranges (%d MB): sent through this PC' % (size // 1048576), xbmc.LOGINFO)
     xbmc.log('Kodi Windows play on TV: stream kind=%s%s' % (kind, '' if kind != 'none' else ' (not sendable: ' + _why_not(xbmc.Player().getPlayingFile()) + ')'), xbmc.LOGINFO)
     name = xbmc.getInfoLabel('VideoPlayer.Title') or xbmc.getInfoLabel('Player.Title') or ''
+    _shared_paths()
     name = readable_title(name, '|' in where)
     facts = ' · '.join(x for x in (xbmc.getInfoLabel('VideoPlayer.Year'), xbmc.getInfoLabel('VideoPlayer.VideoResolution')) if x)
     poster = xbmc.getInfoLabel('Player.Art(poster)') or xbmc.getInfoLabel('VideoPlayer.Cover')
-    converter = None
+    converter = sound = None
     if kind in ('relay', 'file'):      # a streamed link or a file the TV cannot read as it is (Matroska, AVI, TS) is remuxed into an MP4 first (airplay_convert)
-        converter = _converter(where, playing, pressed)
+        sound = _sound(playing)
+        if len(sound.tracks) > 1:
+            xbmc.log('Kodi Windows play on TV: this PC plays sound track %d of %d' % (sound.want + 1, len(sound.tracks)), xbmc.LOGINFO)
+        converter = _converter(where, playing, pressed, sound=sound)
+    subs = _subtitles(where, playing, pressed, sound) if kind in ('relay', 'file') and length and not ('|' in where or live_link(where)) else None      # films and episodes; never a game or a channel
     if converter is not None:
         converter.begin, converter.place = begin_at(last[0], length), lambda: begin_at(place(), length)
         try:
-            run(converter.start, name, poster, facts, local=playing, length=length, kind='convert', pressed=pressed, begin=place)
+            run(converter.start, name, poster, facts, local=playing, length=length, kind='convert', pressed=pressed, begin=place, subs=subs)
         finally:
             converter.stop()
+            if subs is not None:
+                subs.stop()
         return
     game = None
     streaming = kind in ('url', 'relay') and ('|' in where or live_link(where))      # a live stream: a web playlist, one with headers, or the app's own loopback playlist
@@ -1304,6 +1952,15 @@ def start():
             game = sports_now.recent(xbmcgui.Window(10000).getProperty(sports_now.KEY))
         except Exception:
             game = None
+    if streaming:      # a live game: this PC feeds it piece by piece, because the TV plays only what its first playlist names (airplay_stream.LiveFeed)
+        bridge, feed = _live_feed(where, kind, pressed, _sound(playing))
+        if feed is not None:
+            try:
+                run(feed.start, name, poster, facts, web=feed.direct is not None, local=playing, length=length, kind='live', pressed=pressed, game=game)
+            finally:
+                feed.stop()
+                bridge.stop()
+            return
     if streaming and (kind == 'relay' or '|' in where):      # a live playlist with web headers, or the app's own loopback playlist: through a bridge on this PC the TV can read (airplay_hls)
         _shared_paths()
         import airplay_hls
@@ -1314,24 +1971,70 @@ def start():
             finally:
                 bridge.stop()
             return
+    spare = []
+
+    def from_here():
+        maker = _converter(where, playing, pressed, from_here=True, sound=sound) if length else None
+        if maker is not None:
+            maker.begin, maker.place = begin_at(place(), length), lambda: begin_at(place(), length)
+            spare.append(maker)
+        return maker
+    try:
+        _send_whole(kind, where, name, poster, facts, playing, length, pressed, place, game, from_here, subs)
+    finally:
+        if subs is not None:
+            subs.stop()
+        for maker in spare:
+            maker.stop()
+
+
+def _send_whole(kind, where, name, poster, facts, playing, length, pressed, place, game, from_here, subs=None):
+    """A film the TV reads as it is: from this PC's disk, through this PC (a link with headers), or the TV reads the web itself."""
+    import xbmc
     if kind == 'file':
         from airplay_spike import serve_file
         server, url = serve_file(where)
         try:
-            run(url, name, poster, facts, local=playing, length=length, kind='file', pressed=pressed, begin=place)
+            run(url, name, poster, facts, local=playing, length=length, kind='file', pressed=pressed, begin=place, from_here=from_here, subs=subs, server=server)
         finally:
             server.shutdown()
     elif kind == 'relay':
         import airplay_relay
-        relay = airplay_relay.Relay(where, log=lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO), since=lambda: time.monotonic() - pressed)
+        relay = airplay_relay.Relay(where, log=lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO), since=lambda: time.monotonic() - pressed, length=length)
+        threading.Thread(target=relay.prepare, name='kodi-windows-airplay-relay-early', daemon=True).start()      # beside the list of TVs
         try:
-            run(relay.start, name, poster, facts, local=playing, length=length, stats=relay.stats, kind='relay', pressed=pressed, begin=place)
+            run(relay.start, name, poster, facts, local=playing, length=length, stats=relay.stats, kind='relay', pressed=pressed, begin=place, from_here=from_here, subs=subs)
         finally:
             relay.stop()
     else:
         if kind == 'url' and live_link(where):
             _say_playlist(where)
         run(where if kind == 'url' else None, name, poster, facts, web=(kind == 'url'), local=playing, length=length, kind=('live' if live_link(where) else 'url') if kind == 'url' else 'unsupported', pressed=pressed, game=game if live_link(where) else None)
+
+
+def _live_feed(where, kind, pressed, sound=None):
+    """(bridge, feed) for a live game: the bridge reads the source with its headers, the feed hands it to the TV. feed.direct: the address the TV gets when the feed does not come and
+    it can read the game by itself; None when only the bridge can. (None, None) without the packaged ffmpeg: the ways used before."""
+    import xbmc
+    import xbmcvfs
+    say = lambda text: xbmc.log('Kodi Windows play on TV: ' + text, xbmc.LOGINFO)
+    since = lambda: time.monotonic() - pressed
+    try:
+        _shared_paths()
+        import airplay_hls
+        import airplay_stream
+        from windows_convert import find
+        exe = find(xbmcvfs.translatePath)
+        if not exe:
+            return None, None
+        bridge = airplay_hls.Bridge(where, log=say, since=since)
+        direct = None if kind == 'relay' or airplay_hls.guarded(where) else where
+        feed = airplay_stream.LiveFeed(bridge.start, exe, lambda: direct or (bridge.proxy.url if bridge.proxy is not None else None), log=say, since=since, sound=sound)
+        feed.direct = direct
+        return bridge, feed
+    except Exception as error:   # noqa: BLE001
+        say('live feed: not possible here (%s)' % type(error).__name__)
+        return None, None
 
 
 def _say_playlist(where):

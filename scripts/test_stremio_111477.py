@@ -6,9 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import free_http
 import stremio_111477 as site
@@ -18,6 +19,8 @@ import test_stremio_source as fixtures
 
 class Integration(unittest.TestCase):
     def setUp(self):
+        import hosted_sources
+        hosted_sources._file_waits.clear()
         ss._rest.clear()
         ss._budgets.clear()
         self.folder = tempfile.TemporaryDirectory()
@@ -52,8 +55,37 @@ class Integration(unittest.TestCase):
         found = self.scan(world)
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0]['url'], main)
-        self.assertEqual([p[0] for p in world.probes], [main, main])
+        self.assertEqual([p[0] for p in world.probes], [main])
         self.assertEqual(len(world.fetches), 1)
+
+    def test_a_3d_version_is_taken_only_when_there_is_no_flat_one(self):
+        """Seen in a test Kodi with made-up servers, 2026-12-31: the 3D file stood first, so only that one was checked and played."""
+        three, flat, small = ('https://media.example/' + name for name in ('three.mkv', 'flat.mkv', 'small.mkv'))
+        listed = {three: 'Old.Film.1968.1080p.BluRay.3D.HSBS.x264-TWO.mkv', flat: 'Old.Film.1968.1080p.BluRay.x264-FLAT.mkv', small: 'Old.Film.1968.720p.BluRay.x264-FLAT.mkv'}
+        files = {url: dict(fixtures.media(), head=b'\x1a\x45\xdf\xa3' + b'\0' * 60) for url in listed}
+        for urls, want in (([three, flat], flat), ([three, small], small), ([three], three), ([flat, small], flat), ([small, flat], small)):
+            with self.subTest(urls=urls):
+                ss._rest.clear()
+                ss._budgets.clear()
+                world = fixtures.World([fixtures.answer(*(fixtures.stream(url, title=listed[url]) for url in urls))], files)
+                found = ss.scan(fixtures.MOVIE, endpoints=[site.ENDPOINT], fetch=world.fetch, probe=world.probe, profile=tempfile.mkdtemp(dir=self.folder.name), min_bytes=0)
+                self.assertEqual([item['url'] for item in found][:1], [want])
+                self.assertEqual({asked[0] for asked in world.probes}, {want})      # no further request
+
+    def test_a_download_passes_a_disc_image_over_and_a_play_does_not(self):
+        """Seen in a test Kodi, 2026-12-31: the one file that was checked was the image, and Download said "No sources found" with a good film beside it."""
+        image, hidden, film = ('https://media.example/' + name for name in ('old.iso', 'two', 'film.mkv'))
+        files = {image: fixtures.media(), hidden: dict(fixtures.media(), head=b'\0' * 64), film: dict(fixtures.media(), head=b'\x1a\x45\xdf\xa3' + b'\0' * 60)}
+        listed = {image: 'Old.Film.1968.1080p.iso', hidden: 'Old.Film.1968.1080p', film: 'Old.Film.1968.1080p.mkv'}
+        for urls, save, want in (([image, film], True, film), ([image, hidden, film], True, film), ([image, hidden], True, None), ([image, film], False, image)):
+            with self.subTest(urls=urls, save=save):
+                ss._rest.clear()
+                ss._budgets.clear()
+                world = fixtures.World([fixtures.answer(*(fixtures.stream(url, title=listed[url]) for url in urls))], files)
+                found = ss.scan(dict(fixtures.MOVIE, **({'to_save': True} if save else {})), endpoints=[site.ENDPOINT], fetch=world.fetch, probe=world.probe, profile=tempfile.mkdtemp(dir=self.folder.name), min_bytes=0)
+                self.assertEqual([item['url'] for item in found][:1], [want] if want else [])
+                if save:
+                    self.assertNotIn(image, [asked[0] for asked in world.probes])
 
     def test_only_supplements_mean_no_media_reads_and_no_new_lookup(self):
         world = fixtures.World([fixtures.answer(
@@ -66,15 +98,16 @@ class Integration(unittest.TestCase):
     def test_legitimate_title_word_is_not_filtered_in_the_scan(self):
         url = 'https://media.example/episode.mkv'
         world = fixtures.World([fixtures.answer(fixtures.stream(url, title='Extras.2005.1080p.mkv'))], {url: fixtures.media()})
-        found = ss.scan(dict(fixtures.MOVIE, title='Extras'), endpoints=[site.ENDPOINT], fetch=world.fetch,
+        found = ss.scan(dict(fixtures.MOVIE, title='Extras', year=2005), endpoints=[site.ENDPOINT], fetch=world.fetch,
                         probe=world.probe, profile=self.folder.name, min_bytes=0)
         self.assertEqual(len(found), 1)
-        self.assertEqual(len(world.probes), 2)
+        self.assertEqual(len(world.probes), 1)
 
-    def test_filter_is_endpoint_policy_and_does_not_change_sootio(self):
+    def test_every_server_is_filtered_sootio_too(self):      # Sir, build 1384: its "Behind the Scenes" was played as the film
         url = 'https://media.example/sample.mp4'
         world = fixtures.World([fixtures.answer(fixtures.stream(url, title='Old.Film.1968.Sample.mp4'))], {url: fixtures.media()})
-        self.assertEqual(len(self.scan(world, endpoints=[fixtures.ENDPOINT])), 1)
+        self.assertEqual(self.scan(world, endpoints=[fixtures.ENDPOINT]), [])
+        self.assertEqual(world.probes, [])
 
     def test_first_success_starts_no_second_candidate_even_if_server_returns_extra(self):
         urls = ['https://media.example/%d.mp4' % i for i in range(3)]
@@ -83,7 +116,7 @@ class Integration(unittest.TestCase):
         found = self.scan(world)
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0]['site'], '111477')
-        self.assertEqual([r[0] for r in world.probes], [urls[0], urls[0]])
+        self.assertEqual([r[0] for r in world.probes], [urls[0]])
         self.assertEqual(len(world.fetches), 1)
 
     def test_indexed_size_does_not_prevent_fallback_after_html_response(self):
@@ -94,7 +127,7 @@ class Integration(unittest.TestCase):
         lines = []
         found = self.scan(world, log=lines.append)
         self.assertEqual(found[0]['url'], second)
-        self.assertEqual([p[0] for p in world.probes], [first, second, second])
+        self.assertEqual([p[0] for p in world.probes], [first, second])
         self.assertTrue(any('111477: 1 of 2 verified' in line and 'type=text/html' in line for line in lines))
 
     def test_both_bad_candidates_stop_before_unlisted_third(self):
@@ -113,7 +146,7 @@ class Integration(unittest.TestCase):
                                 second: fixtures.media()})
         found = self.scan(world)
         self.assertEqual(found[0]['url'], second)
-        self.assertEqual([p[0] for p in world.probes], [first, first, second, second])
+        self.assertEqual([p[0] for p in world.probes], [first, second])
 
     def test_media_limit_still_stops_before_second_candidate(self):
         first, second = 'https://media.example/first.mkv', 'https://media.example/second.mkv'
@@ -217,6 +250,28 @@ class Integration(unittest.TestCase):
         self.assertEqual(int(got['headers']['retry-after']), 2 * 3600 + 60)
         self.assertEqual(original['headers'], {})
         self.assertIsNot(got, original)
+
+    def test_the_first_time_a_day_is_logged_once_with_the_local_time(self):
+        """Sir, 2026-12-31: to learn when the site's day is usually spent. The list itself can say it too, not only a file."""
+        import time
+        lines, now = [], [1798550060 // 86400 * 86400 + 80000]
+        store = str(Path(self.folder.name, 'limits.json'))
+        clock = lambda when: time.strftime('%H:%M', time.localtime(when))
+
+        def meet():
+            ss._rest.clear()
+            ss._budgets.clear()
+            told = ss.ask(site.ENDPOINT, dict(fixtures.MOVIE), lambda *a, **k: {'status': 429, 'headers': {}, 'body': 'Error 1027: plan limits'}, say=lines.append, store=store)
+            self.assertEqual(told, ([], ['refused']))
+            Path(store).write_text(Path(store).read_text().replace('"rest"', '"was"'))      # as if the wait were forgotten: the line stays one a day
+            return [line for line in lines if 'first met at' in line]
+        with mock.patch.object(ss, 'wall', side_effect=lambda: now[0]):
+            first = '111477 used up for today, first met at %s local time, back at %s' % (clock(now[0]), clock(now[0] // 86400 * 86400 + 86460))
+            self.assertEqual(meet(), [first])
+            now[0] += 700
+            self.assertEqual(meet(), [first])
+            now[0] += 86400
+            self.assertEqual(len(meet()), 2)
 
     def test_server_retry_after_takes_precedence(self):
         original = {'status': 429, 'headers': {'retry-after': '300'}, 'body': 'Error 1027: plan limits'}

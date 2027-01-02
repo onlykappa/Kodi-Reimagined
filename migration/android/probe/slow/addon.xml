@@ -1,0 +1,5 @@
+<addon id="plugin.video.kodi.android.slow" name="Android runtime slow trailer" version="1.0.0" provider-name="test">
+ <requires><import addon="xbmc.python" version="3.0.1"/></requires>
+ <extension point="xbmc.python.pluginsource" library="slow.py"><provides>video</provides></extension>
+ <extension point="xbmc.addon.metadata"><summary lang="en_GB">Rig only. Never shipped.</summary><platform>all</platform></extension>
+</addon>

@@ -73,7 +73,7 @@ def show():
     import xbmc, xbmcgui, xbmcaddon, xbmcvfs
 
     class Card(xbmcgui.WindowXMLDialog):
-        state, what, count, film = 'ask', '', 0, None
+        state, what, count, film, after = 'ask', '', 0, None, ''
 
         def onInit(self):
             self.count = transfers(xbmcgui.Window(10000))
@@ -106,7 +106,9 @@ def show():
             self.render()
             if self.state == 'closing':
                 self.close()
-            if builtin:
+            if builtin == 'Minimize':
+                self.after = builtin   # only when the card is gone: a hidden Kodi draws nothing, so its fade never ended and every key was refused
+            elif builtin:
                 if builtin == 'RestartApp':
                     xbmc.sleep(900)   # the "Restarting Kodi" card shows for a moment before the window goes
                 if builtin in ('RestartApp', 'Quit') and xbmc.getCondVisibility('System.Platform.Windows'):
@@ -122,4 +124,7 @@ def show():
     path = xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path')
     card = Card('IOSExit.xml', path, 'Default', '1080i')
     card.doModal()
+    after = card.after
     del card
+    if after:
+        xbmc.executebuiltin(after)

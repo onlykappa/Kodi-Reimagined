@@ -13,9 +13,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import remote_media as rm  # noqa: E402
 
 DATA = bytes(range(256)) * (30 * 1024 * 1024 // 256)
@@ -52,6 +53,14 @@ class ReadTrace(unittest.TestCase):
         self.assertTrue(any('cache block: index=1' in l for l in logged), logged)
         self.assertEqual(s.reads[-1][1:4], (5000000, 5000099, 100))
         self.assertFalse(any('secret.example' in l or 'tok' in l for l in logged))
+
+    def test_a_failed_block_names_the_server_and_never_its_address(self):
+        logged = []
+        with mock.patch.dict(sys.modules, {'xbmc': types.SimpleNamespace(LOGINFO=1, log=lambda m, l=1: logged.append(m))}):
+            s = rm.Foreground('https://dl7.files.example/tok/E.mkv', open_url=opener)
+            self.addCleanup(s.close)
+            s._trace('block', 0, time.monotonic(), error='HTTPError 429: Too Many Requests')
+        self.assertTrue(logged[-1].endswith('error=HTTPError 429: Too Many Requests from files'), logged)
 
     def test_logging_stops_after_its_window(self):
         logged = []
@@ -128,7 +137,7 @@ class Budget(unittest.TestCase):
         s.blocks.get('media', 0)
         time.sleep(0.4)                                   # the budget is spent
         s.blocks.get('media', 4)                          # a next block (KODI_AHEAD) still opens, with the normal timeout
-        self.assertTrue(all(t <= 0.3 for i, t in seen if i == 0), seen)
+        self.assertTrue(all(t <= 0.3 + 1e-6 for i, t in seen if i == 0), seen)
         self.assertTrue(all(t == 20 for i, t in seen if i == 4), seen)
         with self.assertRaises(Exception):
             s.blocks.get('media', 1)                      # an opening block past the budget still fails, as before

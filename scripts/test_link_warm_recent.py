@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json, sys, unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0, str(shared_files.LIB))
 import link_warm as lw
 import continue_guard as cg
 
@@ -19,6 +20,10 @@ class Recent(unittest.TestCase):
         self.assertEqual([u for u, f, sec in lw.recent_links(rows, NOW, limit=5)], ['https://x.test/4.mkv'])
     def test_72_hours_kept(self):
         self.assertEqual(len(lw.recent_links([row(0, age=71 * 3600)], NOW)), 1)
+    def test_a_server_that_allows_few_requests_is_left_out(self):
+        rows = [row(i, player='own') for i in range(3)]
+        rows[0]['stream']['url'] = 'https://a-712b.bg02.workers.dev/x/Film.mkv'; rows[1]['stream']['site'] = '111477'
+        self.assertEqual([u for u, f, sec in lw.recent_links(rows, NOW)], ['https://x.test/2.mkv'])
     def test_fraction_and_seconds(self):
         got = lw.recent_links([row(0, pos=600, total=3000)], NOW)[0]
         self.assertAlmostEqual(got[1], 0.2); self.assertEqual(got[2], 600)

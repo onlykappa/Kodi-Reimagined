@@ -3,8 +3,9 @@ opened a bare page. One card per show, named pages, and the show page filled lik
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,sys,unittest
 from pathlib import Path
+import shared_files
 
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap/resources/lib'
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.LIB
 sys.path.insert(0,str(ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
 import ios_library as page
 
@@ -170,5 +171,11 @@ class WarmOnPageOpen(unittest.TestCase):
   rows=[movie('A',0),movie('B',30,'local'),movie('C',50),movie('D',70)]
   self.assertEqual(page.drive_file_id(page.movie_warm_target(rows)),'C')
   self.assertEqual(page.movie_warm_target([movie('A',0)]),'')
+
+class LogLine(unittest.TestCase):
+ def test_the_parts_that_took_time_are_named(self):
+  self.assertEqual(page.parts([('start',10.4),('helper',10.42),('Drive',11.9)],10),' (start 0.4, Drive 1.5)')
+  self.assertEqual(page.parts([('start',10.01)],10),'')
+  self.assertEqual(page.parts([],10),'')
 
 if __name__=='__main__':unittest.main()

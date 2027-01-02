@@ -1,11 +1,13 @@
 """1.4 took the old sports scraper libraries out: a check of one of our own sports sources must never ask for them, and an old saved one of theirs must only come back empty."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_sources                    # noqa: E402
 import sports_source_probe as probe   # noqa: E402
 

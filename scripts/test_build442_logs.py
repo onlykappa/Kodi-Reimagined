@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import debrid_drive  # noqa: E402
 
@@ -23,7 +24,7 @@ class RetryLog(unittest.TestCase):
         self.assertLessEqual(len(debrid_drive._said(RuntimeError('x' * 500))), 160)
 
     def test_startup_stop_names_the_error(self):
-        source = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        source = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn("downloads stopped (%s: %s)", source)
 
 

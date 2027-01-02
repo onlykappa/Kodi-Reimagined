@@ -28,16 +28,18 @@ class WorkerMonitor:
 
 
 class Supervisor:
+    CLOSING=2.0
     def __init__(self, monitor, report, log):
         self.monitor,self.report,self.log=monitor,report,log
-        self.states={};self.threads=[];self.lock=threading.Lock()
+        self.states={};self.threads=[];self.lock=threading.Lock();self.closed=False
 
     def mark(self,name,state,**fields):
         with self.lock:self.states[name]=dict(state=state,**fields)
 
     def start(self,name,work):
-        if name in self.states:raise ValueError('Duplicate worker')
-        self.mark(name,'starting')
+        with self.lock:
+            if self.states.get(name,{}).get('state','failed_to_start')!='failed_to_start':raise ValueError('Duplicate worker')
+            self.states[name]={'state':'starting'}
         def loop():
             failures=0
             while not self.monitor.abortRequested():
@@ -69,8 +71,12 @@ class Supervisor:
         finally:self.close()
 
     def close(self):
+        """Once, and CLOSING seconds for all workers together: Kodi waits for this when it is closed. They are daemons; one that hangs is left behind."""
+        if self.closed:return
+        self.closed=True
         if hasattr(self.monitor,'cancel'):self.monitor.cancel()
-        for thread in self.threads:thread.join(timeout=2)
+        end=time.monotonic()+self.CLOSING
+        for thread in list(self.threads):thread.join(timeout=max(0,end-time.monotonic()))
         with self.lock:snapshot={k:dict(v) for k,v in self.states.items()}
         self.report(snapshot)
 
@@ -92,6 +98,9 @@ def run(root,profile,monitor,report):
     window=xbmcgui.Window(10000)
     # Module import defines the shared transfer workers; it does not call run().
     transfers=load('windows_shared_transfer_workers',shared/'service.py')
+    import catalogue_service
+    catalogues=catalogue_service.Service(str(profile),monitor.abortRequested)
+    transfers.CATALOGUE_SERVICE=catalogues
     workers=Supervisor(monitor,report,log)
     def uploads():
         attempt=WorkerMonitor(monitor)
@@ -117,15 +126,7 @@ def run(root,profile,monitor,report):
     def history():
         import portrait
         module=load('windows_continue',Path(root)/'addons/plugin.video.kodi.ios.watch/resources/lib/ios_continue.py')
-        def read(path):
-            handle=xbmcvfs.File(path)
-            try:return handle.read()
-            finally:handle.close()
-        def write(path,text):
-            xbmcvfs.mkdirs(path.rsplit('/',1)[0])
-            handle=xbmcvfs.File(path,'w')
-            try:handle.write(text)
-            finally:handle.close()
+        read,write=module.files(xbmcvfs)      # the one door to continue.json: locked, and swapped in whole
         def keep_opening(entry):
             # Item H: a stream that stopped keeps its opening (the blocks Kodi reads to open it and the ones around the resume point) on disk, so playing it again opens from disk, as on the phone.
             # A PC has no cellular link to spare: it counts as 'wifi'. The capture stops the moment a title is asked for or a video plays.
@@ -144,7 +145,13 @@ def run(root,profile,monitor,report):
         setup_state.loop(xbmc,xbmcgui,xbmcaddon,xbmcvfs,monitor)
     def timing():
         # Item H (owner baseline 2026-12-14: Windows must log the same open line as the phone): 'Kodi iOS open timing' / 'open record' with the first picture, tap to playback clock moving.
-        import open_timing
+        import open_timing,open_trace
+        class FirstPicture(xbmc.Monitor):      # fast start: the one line of a play's steps, as the phones write it (open_trace)
+            def onNotification(self,sender,method,data):
+                if method=='Player.OnAVStart':
+                    open_trace.finish(window,lambda:{'route':window.getProperty('KodiIOS.OpenRoute'),'uploads':bool(window.getProperty('KodiIOS.UploadsHeld')),
+                                                     'p2p':bool(window.getProperty('IOSTorrent.Pct'))},log)
+        first=FirstPicture() if hasattr(xbmc,'Monitor') else None      # noqa: F841 - held while this worker lives
         open_timing.watch(window,lambda:xbmc.getCondVisibility('Player.HasVideo + Player.Playing'),log,monitor.waitForAbort,
                           moving=lambda:xbmc.getCondVisibility('Player.Playing + !Player.Caching') and xbmc.Player().getTime()>0.4,
                           alive=lambda:xbmc.getCondVisibility('Player.HasVideo'),
@@ -161,7 +168,7 @@ def run(root,profile,monitor,report):
             if monitor.waitForAbort(3):return
     def trakt_sync():
         import trakt_twice
-        trakt_twice.run(xbmc,monitor,str(Path(profile)/'addon_data/service.kodi.ios.bootstrap'),log)
+        trakt_twice.run(xbmc,monitor,str(Path(profile)/'addon_data/service.kodi.ios.bootstrap'),lambda text:log('Kodi Windows '+text))
     def simkl_sync():
         # Sir, 2026-12-27: Simkl keeps in step on the PC too. Only the sign-in file is looked at until it is signed in; signing in or out starts and stops it.
         import simkl_worker
@@ -175,15 +182,18 @@ def run(root,profile,monitor,report):
         # The video controls stay while the film is paused, whatever paused it (board player-01).
         import osd_keys
         osd_keys.hold(xbmc, monitor)
+    def shared_jobs():
+        import shared_jobs as jobs      # what the phones' service starts and this file did not; the list of all jobs is there
+        jobs.run(workers.start,xbmc,xbmcgui,xbmcvfs,xbmcaddon,monitor,profile,log)
     def notifications():
         notices.publish(window,Path(profile),monitor.waitForAbort,lambda:xbmc.Player().isPlayingVideo())
     slowdown.configure(lambda:slowdown.play_reason(False,xbmc.getCondVisibility('Player.Caching'),
         xbmc.getCondVisibility('Player.HasVideo'),window.getProperty('KodiIOS.Open')))
     try:
-        for name,work in [('transfers',uploads),('drive_proxy',proxy),('continue_watching',history),
+        for name,work in [('transfers',uploads),('saved_links',lambda:catalogues.run(monitor.waitForAbort,log)),('drive_proxy',proxy),('continue_watching',history),
                           ('episode_watch',episodes),('setup_status',setup),('audio_language',tracks_language),
                           ('open_timing',timing),('notifications',notifications),('playback_pacing',lambda:slowdown.watch(monitor.waitForAbort,log=log)),
-                          ('p2p_look',p2p_look),('trakt_sync',trakt_sync),('vpn_reminder',vpn_reminder),('simkl_sync',simkl_sync),('osd_hold',osd_hold)]:
+                          ('p2p_look',p2p_look),('trakt_sync',trakt_sync),('vpn_reminder',vpn_reminder),('simkl_sync',simkl_sync),('osd_hold',osd_hold),('shared_jobs',shared_jobs)]:
             workers.start(name,work)
         workers.run()
     finally:workers.close()

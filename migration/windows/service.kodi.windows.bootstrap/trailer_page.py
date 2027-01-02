@@ -2,10 +2,16 @@
 the title's page, so closing it leaves that page as it was, on the same video.
 
 It opens at once with the trailer's own still and plays the trailer inside itself. Nothing plays by itself after a trailer. Compatible with Kodi's embedded Python 3.8."""
+import os
 import threading
 import time
 
-from shared import t
+try:
+    from shared import t                    # Windows
+except ImportError:
+    from reimagined_words import t          # a phone, where this file is copied into the shared lib
+
+YOUTUBE = 'plugin.video.youtube'
 
 ROW, AT = 'KodiIOS.Trailer.Row', 'KodiIOS.Trailer.At'
 BACK, PICTURE, PAUSE, SEEK, REPLAY, NEXT, AGAIN, CLOSE, MORE = 9001, 9300, 9301, 9302, 9311, 9312, 9321, 9322, 9400
@@ -15,6 +21,7 @@ RESOLVING, LEAVE, RUN = 'KodiIOS.Trailer.Resolving', 'KodiIOS.Trailer.Leave', 'K
 NEVER_BUSY = 10.0            # no spinner by then: there is nothing left to guard
 MOST = 40                    # videos read from the row
 PATIENCE = 30.0              # seconds without a picture: it could not be played
+QUIET = 8.0                  # the spinner came and went, and nothing plays for so long: the add-on gave no video (a dead trailer kept the page waiting for all of PATIENCE)
 FIRST = {'loading': BACK, 'playing': PICTURE, 'ended': REPLAY, 'failed': AGAIN}
 lengths = {}                 # address -> how long it is, once it has played
 
@@ -68,9 +75,9 @@ class Show:
         if self.state in ('loading', 'playing'):
             self.state = 'failed'
 
-    def waited(self):
-        """Nothing came for too long."""
-        if self.state == 'loading' and self.now() - self.began > PATIENCE:
+    def waited(self, silent=False):
+        """Nothing came for too long. silent: nothing is on its way any more (Guard.silent)."""
+        if self.state == 'loading' and (silent or self.now() - self.began > PATIENCE):
             self.state = 'failed'
             return True
         return False
@@ -80,11 +87,25 @@ class Guard:
     """Whether Back on the spinner is still ours. Over once the spinner has come and gone, or never came."""
 
     def __init__(self, now):
-        self.began, self.seen = now, False
+        self.began, self.seen, self.quiet = now, False, None
 
     def over(self, busy, now):
         self.seen = self.seen or busy
         return not busy and (self.seen or now - self.began >= NEVER_BUSY)
+
+    def silent(self, busy, playing, now):
+        """The spinner has come and gone and Kodi has played nothing for QUIET seconds."""
+        if busy or playing or not self.seen:
+            self.quiet = None
+            return False
+        self.quiet = now if self.quiet is None else self.quiet
+        return now - self.quiet >= QUIET
+
+
+def keep_back(asks, command):
+    """A phone: the buttons on the spinner that take Kodi's own Back (pages.trailer_back) have the keys; every touch takes them away. A PC's spinner has no such buttons."""
+    if asks('Window.IsActive(busydialog) + Control.IsVisible(9852) + !Control.HasFocus(9852) + !Control.HasFocus(9853)'):
+        command('SetFocus(9852)')
 
 
 def run():
@@ -103,6 +124,8 @@ def run():
     film = xbmc.getCondVisibility('Window.IsVisible(movieinformation)')
     name = xbmc.getInfoLabel('ListItem.Title') if film else xbmc.getInfoLabel('Container(50).ListItem.TVShowTitle') or xbmc.getInfoLabel('ListItem.TVShowTitle')
     show = Show(rows, at)
+    # a phone app without the YouTube add-on says so instead of trying (Windows carries it)
+    absent = os.name != 'nt' and rows[at]['path'].startswith('plugin://%s' % YOUTUBE) and not xbmc.getCondVisibility('System.HasAddon(%s)' % YOUTUBE)
     lock = threading.RLock()
     token = str(time.monotonic())            # a newer trailer window takes over: an older one must not stop its video
     home.setProperty(RUN, token)
@@ -133,6 +156,10 @@ def run():
             home.clearProperty(RESOLVING)
             if not self.window:
                 return
+            if self.window.pending:              # the one before came after all: the chosen one follows it
+                self.stopping += 1
+                xbmc.executebuiltin('PlayerControl(Stop)')
+                return
             if show.state != 'loading':          # it came after all, when the card already said it could not
                 xbmc.executebuiltin('PlayerControl(Stop)')
                 return
@@ -142,11 +169,14 @@ def run():
             self.tell(show.over)
 
         def onPlayBackError(self):
-            self.tell(show.broken)
+            if not (self.window and self.window.pending):      # not the trailer that is meant now
+                self.tell(show.broken)
 
         def onPlayBackStopped(self):
             if self.stopping:
                 self.stopping -= 1
+            elif self.window and self.window.pending:
+                pass
             elif show.state == 'playing':       # stopped from elsewhere (a stop key): the same place as its end
                 self.tell(show.over)
             else:
@@ -154,23 +184,36 @@ def run():
 
     class Trailer(xbmcgui.WindowXMLDialog):
         shown, shut = None, False
+        pending = False         # a trailer chosen while the one before it is still being looked up: it starts when that is over (a start inside a start froze Kodi, 2026-12-28)
 
         def onInit(self):
             if self.shown:
                 return
             self.setProperty('TMDbHelper.ServicePause', 'True')
             self.setProperty('tr.name', name)
+            if absent:
+                show.state = 'failed'
+                self.setProperty('tr.absent', '1')
+                self.draw()
+                return
             self.draw()
             threading.Thread(target=self.watch, daemon=True).start()
             self.play(show.at)
 
         def play(self, at):
+            if absent:
+                return
             with lock:
-                if player.isPlayingVideo():
+                self.pending = bool(home.getProperty(RESOLVING))
+                if not self.pending and player.isPlayingVideo():
                     player.stopping += 1
                     xbmc.executebuiltin('PlayerControl(Stop)', True)
                 show.start(at)
             self.draw()
+            if not self.pending:
+                self.begin()
+
+        def begin(self):
             guard[0] = Guard(time.monotonic())
             home.setProperty(RESOLVING, str(time.monotonic()))      # held_back.py drops an old one: a stopped script never clears it
             xbmc.executebuiltin('PlayMedia("%s",False,1)' % show.video['path'].replace('"', ''))
@@ -181,9 +224,18 @@ def run():
                     home.clearProperty(LEAVE)
                     self.leave()
                     return
+                keep_back(xbmc.getCondVisibility, xbmc.executebuiltin)
                 watch_spinner()
+                if self.pending and not home.getProperty(RESOLVING) and not player.isPlaying():
+                    with lock:
+                        self.pending = False
+                        show.start(show.at)             # its own time to load begins now
+                    self.begin()
+                silent = not self.pending and guard[0].silent(xbmc.getCondVisibility('Window.IsActive(busydialog)'), player.isPlaying(), time.monotonic())
                 with lock:
-                    late = show.waited()
+                    late = show.waited(silent)
+                    if late:
+                        self.pending = False
                 if late:
                     if player.isPlaying():
                         player.stopping += 1
@@ -217,7 +269,7 @@ def run():
             if focus == MORE and out and before[0] == show.at:
                 self.setFocusId(MORE)       # someone looking through the list stays there
             else:
-                self.setFocusId(FIRST[show.state])
+                self.setFocusId(CLOSE if absent else FIRST[show.state])
 
         def leave(self):
             self.shut = True
@@ -249,7 +301,7 @@ def run():
     finally:
         window.shut, player.window = True, None
         ours = lambda: xbmc.getInfoLabel('Player.FileNameAndPath') == show.video['path']
-        if player.isPlaying():
+        if player.isPlaying() and not absent:           # never a video this window did not start
             xbmc.executebuiltin('PlayerControl(Stop)')
         elif show.state == 'loading' or home.getProperty(RESOLVING):      # closed before it began: it must not start behind the page
             monitor, until = xbmc.Monitor(), time.monotonic() + PATIENCE
@@ -258,7 +310,7 @@ def run():
                     break
                 watch_spinner()
                 if player.isPlaying():
-                    if ours():
+                    if ours() or window.pending:        # pending: what comes is the one chosen before
                         xbmc.executebuiltin('PlayerControl(Stop)')
                     break
         if home.getProperty(RUN) == token:

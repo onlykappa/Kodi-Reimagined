@@ -4,9 +4,10 @@ import re
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait  # noqa: E402
 
 
@@ -23,7 +24,7 @@ class TitleOpensGrid(unittest.TestCase):
             self.assertIn('<height>128</height>', button.group(1))        # 44 pt or more
 
     def test_every_hub_row_gets_it(self):
-        self.assertIn("title_tap(id,title,widget.get('path') or '',visible)", (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text())
+        self.assertIn("title_tap(id,title,widget.get('path') or '',visible)", (shared_files.LIB / 'portrait.py').read_text())
 
 
 if __name__ == '__main__':

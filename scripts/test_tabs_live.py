@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys, types, tempfile, json, unittest
 from pathlib import Path
 from unittest.mock import MagicMock
-ROOT = Path(__file__).resolve().parents[1] / 'migration' / 'bundled-bootstrap'
+import shared_files
+ROOT = shared_files.BOOT
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / 'resources' / 'lib'))
 
 

@@ -6,10 +6,11 @@ import types
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
-for folder in (ROOT / 'migration/bundled-bootstrap', LIB, ROOT / 'migration/windows/ui'):
+LIB = shared_files.LIB
+for folder in (shared_files.BOOT, LIB, ROOT / 'migration/windows/ui'):
     sys.path.insert(0, str(folder))
 import portrait  # noqa: E402
 import column  # noqa: E402
@@ -156,6 +157,26 @@ class OnePage(unittest.TestCase):
     def test_the_keyboard_reaches_everything(self):
         self.assertEqual(dpad.problems(SKIN), [])
 
+    def test_the_names_of_the_rows_reach_to_their_arrows(self):
+        """HOME PC, 2026-12-31: the names were cut at a third of the row."""
+        root = ET.parse(SKIN / '1080i/IOSRows.xml').getroot()
+        parent = {c: q for q in root.iter() for c in q}
+        name = next(c for c in root.iter('control') if (c.findtext('label') or '').endswith('Property(row.1.title)]'))
+        up = parent[next(c for c in root.iter('control') if c.get('id') == '9811')]
+        end, arrows = int(name.findtext('left')) + int(name.findtext('width')) + 110, int(up.findtext('left'))      # 110: Edit moves the names aside
+        self.assertLess(end, arrows)
+        self.assertGreater(end, arrows - 60)
+
+    def test_every_ring_is_whole_on_the_screen(self):
+        """The package build stopped on this check (2026-12-31): the red Delete is pinned to the window's lower edge, and its ring was taken for one at the top."""
+        import shutil
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(SKIN, folder, dirs_exist_ok=True)
+            dpad.install_focus(folder)
+            page = (Path(folder) / '1080i/IOSLibrarySelect.xml').read_text(encoding='utf-8')
+            self.assertIn('focusout_73.png', page)
+            self.assertEqual(dpad.offscreen(folder), [])
+
     def test_a_page_with_another_shape_stops_the_build(self):
         with self.assertRaises(ValueError):
             onepage.join(ET.fromstring('<window><controls><control type="label"><top>200</top></control></controls></window>'), '9001')
@@ -209,7 +230,7 @@ class TitleRow(unittest.TestCase):
         self.assertIs(sc.titled(self.ROWS, 'Video', pc=False), self.ROWS)
 
     def test_every_script_that_opens_these_lists_gives_a_title(self):
-        folder = ROOT / 'migration/bundled-bootstrap'
+        folder = shared_files.BOOT
         for path in folder.glob('*.py'):
             text = path.read_text(encoding='utf-8')
             if re.search(r"\w+\('IOS(SkinList|SettingsCategory)\.xml', HERE", text):

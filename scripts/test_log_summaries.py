@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
+import shared_files
 root=Path(__file__).resolve().parent.parent
-sys.path.insert(0,str(root/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(root/'scripts'))
+sys.path.insert(0,str(shared_files.LIB));sys.path.insert(0,str(root/'scripts'))
 import open_trace,startup_timeline,analyze_log
 class Home:
  def __init__(self):self.p={}

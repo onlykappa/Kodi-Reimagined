@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import io,os,sys,tempfile,threading,time,unittest,urllib.error
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(shared_files.LIB))
 import debrid_drive as dd
 from test_debrid_drive import FakeDrive
 class Reply(io.BytesIO):

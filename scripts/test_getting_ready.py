@@ -9,9 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 import xml.dom.minidom
 import zlib
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import getting_ready as g  # noqa: E402
 import portrait  # noqa: E402
@@ -199,7 +200,7 @@ class FirstLaunchCover(unittest.TestCase):
         xml = self.p.startup_xml().decode()
         self.assertIn('SetProperty(Portrait.Tab,cover,home)', xml)
         self.assertEqual(g.COVER_TAB, 'cover')
-        run = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        run = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn("ClearProperty(Portrait.Tab,home)", run)
         self.assertIn("SetProperty(Portrait.Tab,cover,home)", run)
 

@@ -15,6 +15,7 @@ from urllib.parse import urlparse, urljoin, parse_qs, urlencode, quote, unquote
 
 from ..tools import debug_log
 from .._core import get_session
+from . import cert_check
 from .xyz_helpers import (
     _hex_to_base64url,
     _strip_riff_wrapper,
@@ -65,25 +66,10 @@ def _get_session_for_url(url: str, cached=None):
     return requests.Session()
 
 
-def _upstream_get(session, url: str, ssl_verify: bool = True, **kwargs):
-    """GET an upstream URL, retrying with verify=False on SSL errors.
-
-    Several upstream hosts are cheap dynamic-DNS / rotating-CDN boxes
-    (tims-*.sytes.net No-IP, edge.*.top) that ship expired or self-signed
-    certificates. Their own players ignore the cert error, so must we -
-    a hard verify failure here surfaces to Kodi as an empty manifest and
-    'Error creating demuxer'. Callers that already pass verify=False keep
-    working unchanged; the retry only fires on an SSL exception.
-    """
-    try:
-        return session.get(url, verify=ssl_verify, **kwargs)
-    except requests.exceptions.SSLError as e:
-        debug_log(
-            f"[XYZ] SSL verify failed for {urlparse(url).netloc} "
-            f"({type(e).__name__}), retrying verify=False",
-            xbmc.LOGWARNING,
-        )
-        return session.get(url, verify=False, **kwargs)
+def _upstream_get(session, url: str, **kwargs):
+    """GET an upstream URL. Several upstream hosts are cheap dynamic-DNS / rotating-CDN boxes that ship expired or
+    self-signed certificates; cert_check asks those once more without the check, never with a sign-in or key."""
+    return cert_check.get(session, "XYZ", url, **kwargs)
 
 
 def _reset_xyz_idle_timer():
@@ -156,7 +142,7 @@ def _parse_variant_qualities(m3u8_url: str, headers: dict) -> List[Tuple[str, st
     """
     all_variants: List[Tuple[str, str, int]] = []
     try:
-        resp = _upstream_get(get_session(), m3u8_url, True, headers=headers, timeout=(5, 15))
+        resp = _upstream_get(get_session(), m3u8_url, headers=headers, timeout=(5, 15))
         if resp.status_code != 200:
             return all_variants
         body = resp.text.replace("\x00", "")
@@ -236,8 +222,7 @@ def _resolve_variant_to_media(body: str, base_url: str, session: 'requests.Sessi
 
     debug_log(f"[XYZ] Resolving best variant (depth={depth}, bw={best_bandwidth}): {best_variant_url}", xbmc.LOGINFO)
     try:
-        ssl_verify = "247.xyzstreams.st" not in best_variant_url and "247v2.dlhd.net" not in best_variant_url
-        child_resp = _upstream_get(session, best_variant_url, ssl_verify, headers=headers, timeout=(5, 15))
+        child_resp = _upstream_get(session, best_variant_url, headers=headers, timeout=(5, 15))
         if child_resp.status_code != 200:
             debug_log(f"[XYZ] Variant child returned {child_resp.status_code}: {best_variant_url}", xbmc.LOGWARNING)
             return body
@@ -280,8 +265,7 @@ def _extract_clearkey(stream_url: str, headers: dict, timeout: float) -> Optiona
             else:
                 debug_log(f"[XYZ] ck= value format mismatch: {ck_value[:50]}", xbmc.LOGWARNING)
 
-        ssl_verify = "247.xyzstreams.st" not in stream_url and "247v2.dlhd.net" not in stream_url
-        resp = _upstream_get(get_session(), stream_url, ssl_verify, headers=headers, timeout=timeout)
+        resp = _upstream_get(get_session(), stream_url, headers=headers, timeout=timeout)
         if resp.status_code != 200:
             return None
         text = resp.text
@@ -445,9 +429,8 @@ class _XYZProxyHandler(BaseHTTPRequestHandler):
             req_headers = dict(_DEFAULT_HEADERS)
             req_headers.update(headers)
             session = _get_session_for_url(upstream_url, entry.get("session"))
-            ssl_verify = "247.xyzstreams.st" not in upstream_url and "247v2.dlhd.net" not in upstream_url
             resp = _upstream_get(
-                session, upstream_url, ssl_verify, timeout=(10, 20), headers=req_headers
+                session, upstream_url, timeout=(10, 20), headers=req_headers
             )
             debug_log(f"[XYZ] Upstream response: {resp.status_code} (final URL: {resp.url})", xbmc.LOGINFO)
             if resp.status_code in (401, 403) and callable(prep):
@@ -468,7 +451,7 @@ class _XYZProxyHandler(BaseHTTPRequestHandler):
                     req_headers = dict(_DEFAULT_HEADERS)
                     req_headers.update(headers)
                     resp = _upstream_get(
-                        session, upstream_url, ssl_verify, timeout=(10, 20), headers=req_headers
+                        session, upstream_url, timeout=(10, 20), headers=req_headers
                     )
                     debug_log(f"[XYZ] Retry after token re-mint: {resp.status_code}", xbmc.LOGINFO)
             if resp.status_code != 200:
@@ -516,8 +499,7 @@ class _XYZProxyHandler(BaseHTTPRequestHandler):
                         debug_log("[XYZ] Stored workers.dev ClearKey on proxy entry", xbmc.LOGINFO)
                     if manifest_url:
                         debug_log(f"[XYZ] workers.dev manifest URL: {manifest_url}", xbmc.LOGINFO)
-                        ws_ssl_verify = "247.xyzstreams.st" not in manifest_url and "247v2.dlhd.net" not in manifest_url
-                        manifest_resp = _upstream_get(session, manifest_url, ws_ssl_verify, timeout=(5, 15), headers=req_headers)
+                        manifest_resp = _upstream_get(session, manifest_url, timeout=(5, 15), headers=req_headers)
                         if manifest_resp.status_code != 200:
                             debug_log(f"[XYZ] Manifest fetch returned {manifest_resp.status_code}", xbmc.LOGWARNING)
                             self._fail(502, f"Manifest {manifest_resp.status_code}".encode())
@@ -557,8 +539,7 @@ class _XYZProxyHandler(BaseHTTPRequestHandler):
 
                 try:
                     debug_log("[XYZ] Fetching audio manifest...", xbmc.LOGDEBUG)
-                    ssl_verify = "247.xyzstreams.st" not in audio_decoded and "247v2.dlhd.net" not in audio_decoded
-                    audio_resp = _upstream_get(session, audio_decoded, ssl_verify, headers=req_headers, timeout=(5, 15))
+                    audio_resp = _upstream_get(session, audio_decoded, headers=req_headers, timeout=(5, 15))
                     debug_log(f"[XYZ] Audio manifest response status: {audio_resp.status_code}", xbmc.LOGINFO)
                     if audio_resp.status_code == 200:
                         audio_text = audio_resp.text.replace("\x00", "")
@@ -638,8 +619,7 @@ class _XYZProxyHandler(BaseHTTPRequestHandler):
             req_headers = dict(_DEFAULT_HEADERS)
             req_headers.update(headers)
             session = _get_session_for_url(upstream_url, entry.get("session"))
-            ssl_verify = "247.xyzstreams.st" not in upstream_url and "247v2.dlhd.net" not in upstream_url
-            resp = _upstream_get(session, upstream_url, ssl_verify, timeout=(10, 20), headers=req_headers)
+            resp = _upstream_get(session, upstream_url, timeout=(10, 20), headers=req_headers)
             if resp.status_code != 200:
                 debug_log(f"[XYZ] Background refresh upstream error {resp.status_code}", xbmc.LOGWARNING)
                 resp.close()
@@ -673,8 +653,7 @@ class _XYZProxyHandler(BaseHTTPRequestHandler):
                         entry["license_key"] = key_val.lower()
                     if manifest_url:
                         debug_log(f"[XYZ] Background refresh: workers.dev manifest URL: {manifest_url}", xbmc.LOGDEBUG)
-                        ws_ssl_verify = "247.xyzstreams.st" not in manifest_url and "247v2.dlhd.net" not in manifest_url
-                        manifest_resp = _upstream_get(session, manifest_url, ws_ssl_verify, timeout=(5, 15), headers=req_headers)
+                        manifest_resp = _upstream_get(session, manifest_url, timeout=(5, 15), headers=req_headers)
                         if manifest_resp.status_code != 200:
                             debug_log(f"[XYZ] Background refresh: manifest fetch returned {manifest_resp.status_code}", xbmc.LOGWARNING)
                             return
@@ -770,7 +749,7 @@ class _XYZProxyHandler(BaseHTTPRequestHandler):
             seg_headers = dict(_DEFAULT_HEADERS)
             seg_headers.update(headers)
             upstream_resp = _upstream_get(
-                session, target, True, headers=seg_headers, timeout=(5, 30), stream=True, allow_redirects=True
+                session, target, headers=seg_headers, timeout=(5, 30), stream=True, allow_redirects=True
             )
             upstream_content_type = upstream_resp.headers.get("Content-Type", "")
             debug_log(f"[XYZ] Segment upstream status: {upstream_resp.status_code}, Content-Type: {upstream_content_type}, Target: {target}", xbmc.LOGINFO)
@@ -788,7 +767,7 @@ class _XYZProxyHandler(BaseHTTPRequestHandler):
                     debug_log(f"[XYZ] Segment fetch failed ({upstream_resp.status_code}), retrying with {label} target: {retry_target[:160]}", xbmc.LOGDEBUG)
                     upstream_resp.close()
                     upstream_resp = _upstream_get(
-                        session, retry_target, True, headers=seg_headers, timeout=(5, 30), stream=True, allow_redirects=True
+                        session, retry_target, headers=seg_headers, timeout=(5, 30), stream=True, allow_redirects=True
                     )
                     upstream_content_type = upstream_resp.headers.get("Content-Type", "")
                     debug_log(f"[XYZ] Segment retry ({label}) status: {upstream_resp.status_code}, Content-Type: {upstream_content_type}", xbmc.LOGINFO)

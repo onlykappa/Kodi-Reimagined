@@ -4,9 +4,10 @@ import json
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.LIB)]
 import sports_game_detail as gd
 
 FIX = ROOT / 'scripts/fixtures'

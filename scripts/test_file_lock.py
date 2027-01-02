@@ -5,8 +5,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 from file_lock import exclusive, replace
 
 
@@ -163,11 +164,11 @@ class RawReplaceRatchet(unittest.TestCase):
     def test_raw_replace_calls_only_shrink(self):
         import json, re
         root = Path(__file__).resolve().parents[1]
-        lib = root / 'migration/bundled-bootstrap/resources/lib'
+        lib = shared_files.LIB
         baseline = json.loads((Path(__file__).with_name('windows_replace_baseline.json')).read_text())
         found = {}
         for path in sorted(lib.rglob('*.py')):
-            if path.name == 'file_lock.py':
+            if path.name in ('file_lock.py', 'setup_copy.py'):      # setup_copy also runs outside Kodi, without our other files: its _move waits for a reader itself
                 continue
             count = len(re.findall(r'\bos\.replace\(', path.read_text(encoding='utf-8')))
             if count:

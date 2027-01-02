@@ -8,8 +8,9 @@ import unittest
 import urllib.error
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 sys.dont_write_bytecode = True
 import driveupload  # noqa: E402

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('win_quiet', ROOT / 'migration/windows/ui/quietwindows.py')
@@ -80,7 +81,7 @@ class QuietWindows(unittest.TestCase):
         text = (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8')
         self.assertIn('quietwindows.install(skin)', text)
         for name in ('portrait.py', 'navigation.py'):
-            self.assertNotIn('quietwindows', (ROOT / 'migration/bundled-bootstrap/resources/lib' / name).read_text(encoding='utf-8'))
+            self.assertNotIn('quietwindows', (shared_files.LIB / name).read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys,unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import native_ui
 
 class Lib:
@@ -75,7 +76,7 @@ class NativeUI(unittest.TestCase):
   self.assertTrue(any('native UI unavailable' in s for s in kodi.logs))
   self.assertNotIn('Skin.Reset(Portrait.NativeTabBar)',kodi.commands);self.assertEqual(lib.calls,[])
  def test_early_entrypoint_excludes_recovery_and_runs_before_heavy_imports(self):
-  service=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  service=(shared_files.BOOT/'service.py').read_text()
   start=service.index('target=native_ui.run')
   self.assertIn("__name__=='__main__'",service[:start]);self.assertIn("sys.argv[1]=='--recover'",service[:start])
   self.assertLess(start,service.index('from bootstrap import'))

@@ -3,11 +3,12 @@ numbers behind them are in docs/PERFORMANCE.md (scripts/perf_rig_bench.py repeat
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,re,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 sys.path.insert(0,str(LIB))
 import portrait,glassbar,notices
-SERVICE=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+SERVICE=(shared_files.BOOT/'service.py').read_text()
 
 WIDGETS=['plugin://plugin.video.themoviedb.helper/?info=row%d'%n for n in range(12)]
 

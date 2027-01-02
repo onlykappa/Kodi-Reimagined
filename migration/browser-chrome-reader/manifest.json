@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "UIndex Page Reader - Local Test",
+  "version": "0.4.0",
+  "description": "Read public torrent metadata from the UIndex tab you choose. Local research prototype.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_permissions": ["nativeMessaging"],
+  "optional_host_permissions": ["https://uindex.org/*"],
+  "background": {"service_worker": "native-worker.js"},
+  "action": {
+    "default_title": "Read this UIndex page",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}

@@ -4,7 +4,8 @@ ISSUE-320 the copy sheet. Host checks of the models and the generated XML; the d
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,types,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True;sys.path.insert(0,str(LIB))
 import portrait,pages,season_check,season_sheet,notice_page,library_rows   # noqa: E402
 
@@ -69,9 +70,12 @@ class BoardBCopySheet(unittest.TestCase):
         self.assertEqual(fetching['steps'][0][0],'Fetching on AllDebrid')
     def test_average_done_and_started_from_the_lane(self):
         card=library_rows.speed_card_text({'state':'running','rate':7.2*1048576,'speed_history':[[1700000000,4e6],[1700000001,6e6]],
-                                           'confirmed_bytes':100*1048576,'eta_s':60},{},2*1024**3,5)
+                                           'confirmed_bytes':100*1048576,'eta_s':60,'started_at':1700000000},{},2*1024**3,5)
         self.assertEqual((card['card.num'],card['card.avg'],card['card.done']),('7.2','4.8 MB/s','0.1 of 2.0 GB'))
         self.assertNotEqual(card['card.started'],'—')
+        # PC #122: the speed history is a rolling window, so without a start time the lane itself carries there is a dash, never the time the sheet was opened.
+        card=library_rows.speed_card_text({'state':'running','speed_history':[[1700000000,4e6]]},{},2*1024**3,5)
+        self.assertEqual(card['card.started'],'—')
 
 
 if __name__=='__main__':

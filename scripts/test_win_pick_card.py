@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import datetime,importlib.util,sys,unittest
 from pathlib import Path
 import xml.dom.minidom as xml_dom
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 sys.path.insert(0,str(LIB))
 import win_pick,win_download_flow as flow
 spec=importlib.util.spec_from_file_location('pickcard',ROOT/'migration/windows/ui/pickcard.py')
@@ -21,6 +22,16 @@ class PickCard(unittest.TestCase):
             self.assertEqual(getattr(card,name),getattr(win_pick,name))
             self.assertIn('id="%d"'%getattr(card,name),xml)
         self.assertEqual(card.FILE,win_pick.WINDOW)
+
+    def test_a_name_has_the_room_that_the_words_at_the_right_leave(self):
+        """PC, 2026-12-31: episode names were cut with half the row empty."""
+        rows=[c for c in xml_dom.parseString(card._list(1,0,7,False)).getElementsByTagName('control') if '$INFO[ListItem.Label]' in c.toxml() and c.getAttribute('type')=='label']
+        width=lambda *need:{int(c.getElementsByTagName('width')[0].firstChild.data) for c in rows if all(x in c.getElementsByTagName('visible')[0].firstChild.data for x in need)}
+        self.assertEqual(width(' + !String.IsEmpty(ListItem.Property(lead)) + String.IsEmpty(ListItem.Label2)'),{card.RW-232-24})
+        sys.path.insert(0,str(ROOT/'migration/windows/ui'))
+        import reimagined_wordsui
+        self.assertGreaterEqual(card.DONE_W,reimagined_wordsui.widest('Downloaded',26,False)+24)
+        self.assertEqual(width('!String.IsEmpty(ListItem.Label2) + !String.IsEqual(ListItem.Property(ticks),1)'),{card.RW-232-440,card.RW-70-440})      # a season's row as before
 
     def test_seasons_listing(self):
         files=[{'season':0,'episode':3},{'season':1,'episode':8,'premiered':'2020-01-01'},{'season':3,'episode':10,'premiered':'2999-01-01'},{'season':2,'episode':10}]
@@ -58,7 +69,7 @@ class PickCard(unittest.TestCase):
         self.assertEqual(rows[0]['detail'],'Episodes 1\u20134 now \u00b7 6 wait');self.assertFalse(rows[3]['ok'])
 
     def test_the_flow_is_wired_and_never_falls_to_kodis_list_on_windows(self):
-        dl=(ROOT/'migration/bundled-bootstrap/download.py').read_text(encoding='utf-8')
+        dl=(shared_files.BOOT/'download.py').read_text(encoding='utf-8')
         for word in ('pick_season','pick_episodes'):self.assertIn(word,dl)
         for word in ('The seasons could not be loaded','The episodes could not be loaded','This could not be shown'):self.assertIn(word,dl)      # the notice card, never the stock input or list, on Windows
         text=(LIB/'season_sources.py').read_text(encoding='utf-8')
@@ -71,6 +82,16 @@ class PickCard(unittest.TestCase):
         self.assertIn('Pick.message',xml)
         self.assertTrue(204+9*card.ROW_H<=card.BUTTON_Y and 284+7*card.ROW_H<=card.BUTTON_Y)
         self.assertTrue(card.BUTTON_Y+card.BUTTON_H<=card.CARD_H)
+
+    def test_no_rounded_picture_is_taller_than_its_place(self):
+        """The highlighted episode had a line across it (a real Kodi, 2026-12-31): ends of 28 and 28 in a row 48 high lay over each other."""
+        import xml.etree.ElementTree as ET
+        seen=0
+        for control in ET.fromstring(card.window()).iter('control'):
+            for texture in control:
+                if texture.tag.startswith('texture') and (texture.get('border') or '').isdigit():
+                    seen+=1;self.assertLessEqual(2*int(texture.get('border')),min(int(control.findtext('height')),int(control.findtext('width'))),ET.tostring(control)[:200])
+        self.assertGreater(seen,8)
 
     def test_the_loading_callers_hand_the_work_to_the_card_and_map_the_answer(self):
         import os

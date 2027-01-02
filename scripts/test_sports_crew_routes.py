@@ -4,7 +4,8 @@ import json, sys, unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0, str(shared_files.LIB))
 import sports_crew_routes as crew
 import sports_native_routes as native
 import sports_loop_routes as loop
@@ -508,7 +509,7 @@ class Tests(unittest.TestCase):
    with patch.object(crew,'_home',return_value=home),patch.dict(sys.modules,{'xbmc':xbmc}):
     self.assertEqual(crew.listing(ROOT+'?action=nba',session='open:fixture'),[])
    self.assertEqual(bool(calls),not bool(owner))
-   self.assertTrue(all(x in ('Dialog.Close(busydialognocancel)','Dialog.Close(busydialog)') for x in calls))
+   self.assertTrue(all(x in ('Dialog.Close(busydialognocancel,true)','Dialog.Close(busydialog,true)') for x in calls))
  def test_a_background_search_never_leaves_crews_busy_dialog_up(self):
   # Build 616 log: the prefetch search listed Crew's menus with no game page open (no valid session), so nothing closed the modal busy dialog.
   import time
@@ -521,7 +522,7 @@ class Tests(unittest.TestCase):
   with patch.object(crew,'_home',return_value=home),patch.dict(sys.modules,{'xbmc':xbmc}):
    crew.listing(ROOT+'?action=fifa')           # no session at all
   self.assertTrue(len(calls)>=4)
-  self.assertEqual(set(calls),{'Dialog.Close(busydialognocancel)','Dialog.Close(busydialog)'})
+  self.assertEqual(set(calls),{'Dialog.Close(busydialognocancel,true)','Dialog.Close(busydialog,true)'})
  def test_reopens_native_menu_chain_after_another_league_clears_regex_cache(self):
   old=ROOT+'?action=play&url=%24doregex%5Bmakelist2%5D%7Cregex%3Dold'
   fresh=ROOT+'?action=play&url=%24doregex%5Bmakelist2%5D%7Cregex%3Dfresh&content=0'

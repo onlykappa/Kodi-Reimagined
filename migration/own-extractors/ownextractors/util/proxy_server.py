@@ -12,6 +12,7 @@ from urllib.parse import urlparse, urljoin, parse_qs, quote, unquote
 import requests
 import xbmc
 from ..tools import debug_log
+from .cert_check import CheckedSession
 from .tls_adapter import _ProxyTLSAdapter
 from .segment_processor import (
     PNG_SIG, WEBP_SIG, WEBP_LABEL,
@@ -576,11 +577,10 @@ class StreamProxy:
                     if proxy.use_urllib:
                         entry["session"] = "urllib"
                         from .manifest_rewriter import _UrllibClient
-                        request_client = _UrllibClient()
+                        request_client = _UrllibClient(proxy)
                     else:
-                        token_session = requests.Session()
+                        token_session = CheckedSession(proxy.name) if proxy.browser_tls else requests.Session()
                         if proxy.browser_tls:
-                            token_session.verify = False
                             token_session.mount("https://", _ProxyTLSAdapter())
                         entry["session"] = token_session
                         request_client = token_session
@@ -773,14 +773,13 @@ class StreamProxy:
                         if proxy.name != 'dailymotion' and _is_variant_playlist(body) and not has_media_audio:
                             if proxy.use_urllib:
                                 from .manifest_rewriter import _UrllibClient
-                                request_client_inner = _UrllibClient()
+                                request_client_inner = _UrllibClient(proxy)
                             else:
                                 request_client_inner = entry.get("session")
                                 if request_client_inner is None:
                                     request_client_inner = requests
                                     if proxy.browser_tls:
-                                        request_client_inner = requests.Session()
-                                        request_client_inner.verify = False
+                                        request_client_inner = CheckedSession(proxy.name)
                                         request_client_inner.mount("https://", _ProxyTLSAdapter())
                             variant_headers = dict(proxy.default_headers)
                             variant_headers.update(headers)
@@ -1048,8 +1047,7 @@ class StreamProxy:
                             else:
                                 segment_client = requests
                                 if proxy.browser_tls:
-                                    segment_client = requests.Session()
-                                    segment_client.verify = False
+                                    segment_client = CheckedSession(proxy.name)
                                     segment_client.mount("https://", _ProxyTLSAdapter())
 
                         # One connect retry: a CDN that intermittently blackholes
@@ -1826,12 +1824,11 @@ class StreamProxy:
             if self.name != 'dailymotion' and _is_variant_playlist(body) and not has_media_audio:
                 from .manifest_rewriter import _UrllibClient
                 if self.use_urllib:
-                    request_client_inner = _UrllibClient()
+                    request_client_inner = _UrllibClient(self)
                 else:
                     request_client_inner = requests
                     if self.browser_tls:
-                        request_client_inner = requests.Session()
-                        request_client_inner.verify = False
+                        request_client_inner = CheckedSession(self.name)
                         request_client_inner.mount("https://", _ProxyTLSAdapter())
                 variant_headers = dict(self.default_headers)
                 variant_headers.update(headers or {})

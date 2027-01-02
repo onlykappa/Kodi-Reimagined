@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import json, sys, tempfile, types, unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
-BOOT = ROOT / 'migration/bundled-bootstrap'
+LIB = shared_files.LIB
+BOOT = shared_files.BOOT
 OVERLAY = ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch'
 for p in (str(LIB), str(OVERLAY / 'resources/lib'), str(BOOT)):
     sys.path.insert(0, p)
@@ -199,7 +200,7 @@ class Sluggish(unittest.TestCase):
     def test_an_arc_pick_updates_the_page_instead_of_going_up_and_across(self):
         # ISSUE-507, now through the season menu (ISSUE-516): One Pace goes straight into the arc, every other show goes up one page and across; `replace` would clear the history
         import importlib.util
-        spec = importlib.util.spec_from_file_location('season_menu', ROOT / 'migration/bundled-bootstrap/season_menu.py'); menu = importlib.util.module_from_spec(spec); spec.loader.exec_module(menu)
+        spec = importlib.util.spec_from_file_location('season_menu', shared_files.BOOT / 'season_menu.py'); menu = importlib.util.module_from_spec(spec); spec.loader.exec_module(menu)
         arc = [{'label': 'Orange Town', 'path': 'plugin://plugin.video.kodi.ios.watch/?action=onepace&season=2', 'season': 2}]
         other = [{'label': 'Season 2', 'path': 'plugin://plugin.video.themoviedb.helper/?info=details&season=2', 'season': 2}]
         self.assertEqual(menu.after('library', arc, 0), ['Container.Update("%s")' % arc[0]['path']])
@@ -244,7 +245,7 @@ class Pages(unittest.TestCase):
         self.assertIn('Portrait_Chip_Label"><value condition="!String.IsEmpty(ListItem.Property(KodiIOS.ChipLabel))">', text)
         self.assertIn('<value condition="!String.IsEmpty(Container(50).ListItem.Property(KodiIOS.ChipLabel))">$INFO[Container(50).ListItem.Property(KodiIOS.ChipLabel)]', text)
         self.assertIn("action=onepace_download&season=$INFO[Container(50).ListItem.Season]", text)
-        self.assertIn("[System.HasAddon(plugin.video.elementum) + '+DOWNLOAD_SHOWN+'] | '+ONE_PACE+']", text)
+        self.assertIn("['+engine_needed()+DOWNLOAD_SHOWN+'] | '+ONE_PACE+']", text)
 
 
 SRC = '/_next/image?url=%2F_next%2Fstatic%2Fmedia%2Fa.png&w=640&q=75'

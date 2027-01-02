@@ -11,10 +11,12 @@ poster (Window.Property(pt.tint), a dark ARGB colour the script works out). Noth
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 
@@ -35,6 +37,7 @@ PIN_CANCEL = 9720
 STOP = 9730
 PRIMARY, SECONDARY = 9741, 9742
 PAUSE, HIDE, WATCH, END = 9812, 9820, 9821, 9822
+SUBS, SUB_LIST, SUB_BAR, SUB_ROWS = 9830, 9832, 9833, 5      # the Subtitles button and its list (boards airplay-02 and 02b, approved by Sir, 2026-12-31)
 FILL = 9804                       # the played part of the bar (an image as high as the track, its width set by the script, under the slider)
 ROW = 96
 
@@ -237,7 +240,97 @@ CX = RX + RW // 2
 BAR_Y, TRACK_H = 470, 6          # the bar is a display: a slim track and the played part, nothing to grab (round 3, owner 2026-12-14: the TV remote does the seeking)
 PILL_H, PILL_GAP, MINI_W = 96, 28, 140
 SPORT_DX, SPORT_DY = 960 - CX, 102     # a game's controls: centred on the page (the column's centre moves to 960) and down under the game head
+NO_SUBS, NOT_LISTED, NOT_SAID, HAS_BUILT_IN = ['String.IsEmpty(Window.Property(pt.%s))' % x for x in ('subs', 'sublist', 'subhead', 'subnone')]
+HAS_SUBS = '!' + NO_SUBS      # a film or an episode: the button is there and what stands under Pause makes room; else the page is as it was
+SUBS_ON = 'String.IsEqual(Window.Property(pt.subs),on)'
+SUBS_BUSY = 'String.IsEqual(Window.Property(pt.subs),busy)'
+SUBS_SAY = '!' + NOT_SAID  # the block of the TV remote says something about the subtitles
+LISTED = '!' + NOT_LISTED
+SUBS_Y, SUBS_W, SUBS_H = 652, 420, 72
+CC, SUB_RING, SUB_PILL, SUB_PANEL, SUB_ROW = 'pt_cc.png', 'pt_sub_ring.png', 'pt_sub_pill.png', 'pt_sub_panel.png', 'pt_sub_row.png'
 BUTTONS = {'hide': 220, 'watch': 440, 'stop': 220, 'watch_busy': 600, 'stop_busy': 420}
+
+
+def _cc_distance(x, y):
+    """Distance from (x, y) to the strokes of the CC icon in its 24-unit box: a rounded frame and two open rings (the paths of board airplay-02)."""
+    import math
+    dx, dy = abs(x - 12) - (10 - 3), abs(y - 12) - (7.5 - 3)
+    near = abs(math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - 3)
+    for end in (10.3, 17.3):      # an arc of radius 2.4 from (end, 10.2) round the left side to (end, 13.8)
+        cx = end - math.sqrt(2.4 ** 2 - 1.8 ** 2)
+        open_side = x > cx and abs(math.atan2(y - 12, x - cx)) < math.atan2(1.8, end - cx)
+        near = min(near, min(math.hypot(x - end, y - 10.2), math.hypot(x - end, y - 13.8)) if open_side else abs(math.hypot(x - cx, y - 12) - 2.4))
+    return near
+
+
+def cc_png(size=84, png=None):
+    scale = size / 24.0
+
+    def pixel(px, py):
+        alpha = max(0.0, min(1.0, .5 - (_cc_distance((px + .5) / scale, (py + .5) / scale) - .95) * scale))
+        return (255, 255, 255, int(255 * alpha)) if alpha > 0 else (0, 0, 0, 0)
+    return (png or p.png)(size, size, pixel)
+
+
+def _slide(dy):
+    """What stands lower or higher once the Subtitles button is there."""
+    return '<animation effect="slide" start="0,0" end="0,%d" time="0" condition="%s">Conditional</animation>' % (dy, HAS_SUBS)
+
+
+def _shown(*conditions):
+    return '<visible>%s</visible>' % ' + '.join(conditions)
+
+
+def _subtitles():
+    """The Subtitles button under Pause: off, on (green, with the language), or a ring and its words while the film starts again."""
+    x, y, focus = CX - SUBS_W // 2, SUBS_Y, 'Control.HasFocus(%d)' % SUBS
+    out = p.surface(x - 10, y - 10, SUBS_W + 20, SUBS_H + 20, SUB_RING, p.WHITE, 46, _shown(focus))
+    out += p.surface(x, y, SUBS_W, SUBS_H, SUB_PILL, '2EFFFFFF', 36, _shown('!' + SUBS_ON)) + p.surface(x, y, SUBS_W, SUBS_H, SUB_PILL, '3330D158', 36, _shown(SUBS_ON))
+    ring = (p.image(0, 18, 36, 36, p.MEDIA + 'qc_track.png', '40FFFFFF') +
+            '<control type="image"><left>0</left><top>18</top><width>36</width><height>36</height><texture colordiffuse="FFFFFFFF">%sqc_arc.png</texture>'
+            '<animation effect="rotate" end="-360" center="auto" time="900" tween="linear" loop="true" reversible="false" condition="true">Conditional</animation></control>' % p.MEDIA)
+    cell = lambda w, body, when: '<control type="group">%s<width>%d</width><height>%d</height>%s</control>' % (_shown(when), w, SUBS_H, body)
+    word = lambda ink, when: ('<control type="label">%s<width>auto</width><height>%d</height><font>wd_body</font><textcolor>%s</textcolor><aligny>center</aligny><label>[B]%s[/B]</label></control>'
+                              % (_shown(when), SUBS_H, ink, prop('pt.subword')))
+    out += ('<control type="grouplist"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><orientation>horizontal</orientation><align>center</align><itemgap>14</itemgap>'
+            '<usecontrolcoords>true</usecontrolcoords>%s</control>'
+            % (x, y, SUBS_W, SUBS_H, cell(36, ring, SUBS_BUSY) + cell(42, p.image(0, 15, 42, 42, p.MEDIA + CC, p.WHITE), '!%s + !%s' % (SUBS_ON, SUBS_BUSY)) +
+               cell(42, p.image(0, 15, 42, 42, p.MEDIA + CC, p.GREEN), SUBS_ON) + word(p.WHITE, '!' + SUBS_ON) + word(p.GREEN, SUBS_ON)))
+    out += ('<control type="button" id="%d"><enable>%s</enable><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label></label><texturefocus /><texturenofocus />'
+            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright></control>' % (SUBS, NOT_LISTED, x, y, SUBS_W, SUBS_H, PAUSE, WATCH, SUBS, SUBS))
+    return '<control type="group">%s%s</control>' % (_shown(HAS_SUBS), out)
+
+
+def _subtitle_row(focused):
+    out = p.surface(0, 0, 580, 100, SUB_ROW, p.WHITE if focused else p.SURFACE2, 24)
+    out += p.label(34, 0, 440, 100, '[B]$INFO[ListItem.Label][/B]', 'wd_action', INK if focused else p.WHITE, 'left', '<scroll>false</scroll>')
+    return out + p.icon(580 - 34 - 44, 28, 44, 'check.png', p.GREEN, _shown('String.IsEqual(ListItem.Property(on),1)'))
+
+
+def _subtitle_list():
+    """The list over the page (board B; board E when the film has none built in: one line more). Up to five rows show, the others come with the arrow keys or the wheel."""
+    x, top, w, step = CX - 320, 230, 640, 118
+    none = '!' + HAS_BUILT_IN
+    out = p.image(0, 0, 1920, 1080, p.MEDIA + 'white.png', 'B8000000')
+    for extra, when in ((0, HAS_BUILT_IN), (48, none)):
+        for n in range(1, SUB_ROWS + 1):
+            high = 182 + n * step + extra
+            out += '<control type="group">%s%s%s</control>' % (
+                _shown('String.IsEqual(Window.Property(pt.sublist),%d)' % n, when), p.surface(x, top, w, high, SUB_PANEL, p.SURFACE, 34),
+                p.label(x, top + high - 26 - 34, w, 34, 'Esc closes this list', 'wd_caption', 'FF8E8E93', 'center'))
+    out += p.label(x + 30, top + 34, w - 60, 60, '[B]Subtitles[/B]', 'wd_title', p.WHITE, 'left')
+    out += p.label(x + 30, top + 96, w - 60, 40, 'This film has none built in.', 'wd_caption', 'FF8E8E93', 'left', _shown(none))
+    out += ('<control type="list" id="%d"><left>%d</left><top>%d</top><width>580</width><height>%d</height><orientation>vertical</orientation>'
+            '<animation effect="slide" start="0,0" end="0,48" time="0" condition="%s">Conditional</animation><scrolltime tween="cubic" easing="out">200</scrolltime>'
+            '<onup>%d</onup><ondown>%d</ondown><onleft>%d</onleft><onright>%d</onright><pagecontrol>%d</pagecontrol>'
+            '<itemlayout height="%d" width="580">%s</itemlayout><focusedlayout height="%d" width="580">%s</focusedlayout></control>'
+            % (SUB_LIST, x + 30, top + 116, SUB_ROWS * step, none, SUB_LIST, SUB_LIST, SUB_LIST, SUB_LIST, SUB_BAR, step, _subtitle_row(False), step, _subtitle_row(True)))
+    # more languages than rows: the slim bar the app's other pop-up lists have (picklist.py). Kodi hides it when every row fits.
+    out += ('<control type="scrollbar" id="%d"><left>%d</left><top>%d</top><width>10</width><height>%d</height>'
+            '<texturesliderbackground border="5" colordiffuse="FF3A3A3C">%spop_bar.png</texturesliderbackground><texturesliderbar border="5" colordiffuse="FF8E8E93">%spop_bar.png</texturesliderbar>'
+            '<texturesliderbarfocus border="5" colordiffuse="FF0A84FF">%spop_bar.png</texturesliderbarfocus><orientation>vertical</orientation><showonepage>false</showonepage>'
+            '<onleft>%d</onleft></control>' % (SUB_BAR, x + w - 24, top + 116, SUB_ROWS * step - 18, p.MEDIA, p.MEDIA, p.MEDIA, SUB_LIST))
+    return '<control type="group">%s%s</control>' % (_shown(LISTED), out)
 
 
 def _pause(cy, nav):
@@ -249,8 +342,8 @@ def _pause(cy, nav):
     out += p.surface(CX - disc // 2, cy - disc // 2, disc, disc, 'pill_128.png', p.WHITE)
     out += p.icon(CX - 22, cy - 22, 44, 'pause.png', INK, '<visible>!%s</visible>' % PAUSED)
     out += p.icon(CX - 19, cy - 22, 44, 'play.png', INK, '<visible>%s</visible>' % PAUSED)
-    return out + ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><texturefocus /><texturenofocus />%s</control>'
-                  % (PAUSE, x, cy - hit // 2, hit, hit, nav))
+    return out + ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><texturefocus /><texturenofocus /><enable>%s</enable>%s</control>'
+                  % (PAUSE, x, cy - hit // 2, hit, hit, NOT_LISTED, nav))
 
 
 def _pill_face(x, y, w, fill, text, ink, mini='', extra=''):
@@ -276,15 +369,15 @@ def _buttons(y):
     hx = CX - (BUTTONS['hide'] + BUTTONS['watch'] + BUTTONS['stop'] + 2 * PILL_GAP) // 2
     wx = hx + BUTTONS['hide'] + PILL_GAP
     sx = wx + BUTTONS['watch'] + PILL_GAP
-    out = ''
+    out, up = '', '<onup condition="%s">%d</onup><onup condition="%s">%d</onup>' % (NO_SUBS, PAUSE, HAS_SUBS, SUBS)
     for ident, x, w, fill, hot, text, ink_hot, nav in (
-            (HIDE, hx, BUTTONS['hide'], '2EFFFFFF', p.WHITE, 'Hide', INK, '<onright>%d</onright><onleft>%d</onleft><onup>%d</onup><ondown>%d</ondown>' % (WATCH, HIDE, PAUSE, HIDE)),
-            (WATCH, wx, BUTTONS['watch'], '2EFFFFFF', p.WHITE, 'Watch on this PC', INK, '<onright>%d</onright><onleft>%d</onleft><onup>%d</onup><ondown>%d</ondown>' % (END, HIDE, PAUSE, WATCH)),
-            (END, sx, BUTTONS['stop'], '38FF453A', RED, 'Stop', p.WHITE, '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (WATCH, END, PAUSE, END))):
+            (HIDE, hx, BUTTONS['hide'], '2EFFFFFF', p.WHITE, 'Hide', INK, '<onright>%d</onright><onleft>%d</onleft>%s<ondown>%d</ondown>' % (WATCH, HIDE, up, HIDE)),
+            (WATCH, wx, BUTTONS['watch'], '2EFFFFFF', p.WHITE, 'Watch on this PC', INK, '<onright>%d</onright><onleft>%d</onleft>%s<ondown>%d</ondown>' % (END, HIDE, up, WATCH)),
+            (END, sx, BUTTONS['stop'], '38FF453A', RED, 'Stop', p.WHITE, '<onleft>%d</onleft><onright>%d</onright>%s<ondown>%d</ondown>' % (WATCH, END, up, END))):
         out += ('<control type="button" id="%d"><visible>%s</visible><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>[B]%s[/B]</label><font>wd_action</font>'
-                '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><align>center</align><aligny>center</aligny>'
+                '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><disabledcolor>%s</disabledcolor><enable>%s</enable><align>center</align><aligny>center</aligny>'
                 '<texturefocus border="48" colordiffuse="%s">%spill_96.png</texturefocus><texturenofocus border="48" colordiffuse="%s">%spill_96.png</texturenofocus>%s</control>'
-                % (ident, IDLE, x, y, w, PILL_H, text, 'FFFF6961' if ident == END else p.WHITE, ink_hot, hot, p.MEDIA, fill, p.MEDIA, nav))
+                % (ident, IDLE, x, y, w, PILL_H, text, 'FFFF6961' if ident == END else p.WHITE, ink_hot, 'FFFF6961' if ident == END else p.WHITE, NOT_LISTED, hot, p.MEDIA, fill, p.MEDIA, nav))
     dim = '<animation effect="fade" start="100" end="35" time="0" condition="true">Conditional</animation>'
     wx, sx = row(BUTTONS['watch_busy'], BUTTONS['stop'])
     face = _pill_face(wx, y, BUTTONS['watch_busy'], '2EFFFFFF', 'Moving to this PC', p.WHITE, ('40FFFFFF', p.WHITE))
@@ -320,11 +413,14 @@ def _scrubber():
 def _remote_line(y):
     """"Control playback with the TV remote" with a small remote icon in a soft tile, and under it the quiet line (round 3). Centred in the column."""
     tile, glyph = 68, 34
+    says = p.surface(RX + 150, y, tile, tile, 'pill_56.png', '24FFFFFF', 18) + p.image(RX + 150 + 13, y + 13, 42, 42, p.MEDIA + CC, p.WHITE)      # the same block about the subtitles
+    says += p.label(RX + 150 + tile + 18, y - 4, RW - 150 - tile - 18, tile + 8, '[B]%s[/B]' % prop('pt.subhead'), 'wd_body', p.WHITE, 'left', '<wrapmultiline>true</wrapmultiline>')
+    says += p.label(RX, y + tile + 8, RW, 34, prop('pt.subline'), 'wd_caption', p.GREY, 'center')
     out = p.surface(RX + 150, y, tile, tile, 'pill_56.png', '24FFFFFF', 18)
     out += p.image(RX + 150 + (tile - glyph) // 2, y + (tile - glyph) // 2, glyph, glyph, p.MEDIA + 'remote.png', p.WHITE, '', '>keep')
     out += p.label(RX + 150 + tile + 18, y, RW - 150 - tile - 18, tile, '[B]Control playback with the TV remote[/B]', 'wd_body', p.WHITE, 'left', '<aligny>center</aligny>')
     out += p.label(RX, y + tile + 8, RW, 34, 'Seek and skip work from the remote', 'wd_caption', p.GREY, 'center', '<aligny>center</aligny>')
-    return out
+    return '<control type="group">%s%s</control><control type="group">%s%s</control>' % (_shown(NOT_SAID), out, _shown(SUBS_SAY), says)
 
 
 def _sport_head():
@@ -370,18 +466,22 @@ def now_window():
     body += _sport_head()
     cy = 596
     controls = _scrubber()
-    controls += _pause(cy, '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup><ondown>%d</ondown>' % (PAUSE, PAUSE, PAUSE, WATCH))
-    controls += _remote_line(cy + 76)
+    down = '<ondown condition="%s">%d</ondown><ondown condition="%s">%d</ondown>' % (NO_SUBS, WATCH, HAS_SUBS, SUBS)
+    controls += ('<control type="group">%s<animation effect="fade" start="100" end="35" time="150" condition="%s">Conditional</animation>%s</control>'
+                 % (_slide(-16), SUBS_BUSY, _pause(cy, '<onleft>%d</onleft><onright>%d</onright><onup>%d</onup>%s' % (PAUSE, PAUSE, PAUSE, down))))
+    controls += _subtitles()
+    controls += '<control type="group">%s%s</control>' % (_slide(68), _remote_line(cy + 76))
     # a game: the controls slide to the middle of the page and down under the game head (the same controls and ids, moved by a conditional slide)
     move = '<animation effect="slide" start="0,0" end="%d,%d" time="0" condition="%s">Conditional</animation>' % (SPORT_DX, SPORT_DY, SPORT)
     body += ('<control type="group">%s<animation effect="fade" start="100" end="35" time="150" tween="cubic" easing="out" condition="!%s">Conditional</animation>%s</control>'
              % (move, IDLE, controls))
-    body += '<control type="group">%s%s</control>' % (move, _buttons(820))
-    body += p.label(RX, 936, RW, 40, prop('pt.status'), 'wd_body', p.GREY, 'center', '<aligny>center</aligny><visible>!%s + !%s</visible>' % (IDLE, SPORT))
-    body += p.label(460, 1030, 1000, 40, prop('pt.status'), 'wd_body', p.GREY, 'center', '<aligny>center</aligny><visible>!%s + %s</visible>' % (IDLE, SPORT))
+    body += '<control type="group">%s%s%s</control>' % (move, _slide(42), _buttons(820))
+    body += p.label(RX, 918, RW, 76, prop('pt.status'), 'wd_body', p.GREY, 'center', _slide(36) + '<aligny>center</aligny><wrapmultiline>true</wrapmultiline><visible>!%s</visible>' % SPORT)      # also while nothing is pressed: the warnings (the TV could not play it, does not answer) stand here
+    body += p.label(260, 1030, 1400, 40, prop('pt.status'), 'wd_body', p.GREY, 'center', '<aligny>center</aligny><visible>%s</visible>' % SPORT)
     hint = '%s · Esc hide'
-    body += p.label(RX, 1010, RW, 40, hint % 'Space pause', 'wd_caption', p.GREY, 'center', '<aligny>center</aligny><visible>%s + !%s + !%s</visible>' % (IDLE, PAUSED, SPORT))
-    body += p.label(RX, 1010, RW, 40, hint % 'Space play', 'wd_caption', p.GREY, 'center', '<aligny>center</aligny><visible>%s + %s + !%s</visible>' % (IDLE, PAUSED, SPORT))
+    body += p.label(RX, 1010, RW, 40, hint % 'Space pause', 'wd_caption', p.GREY, 'center', _slide(12) + '<aligny>center</aligny><visible>%s + !%s + !%s</visible>' % (IDLE, PAUSED, SPORT))
+    body += p.label(RX, 1010, RW, 40, hint % 'Space play', 'wd_caption', p.GREY, 'center', _slide(12) + '<aligny>center</aligny><visible>%s + %s + !%s</visible>' % (IDLE, PAUSED, SPORT))
+    body += _subtitle_list()
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- %s, desktop Play on TV now-playing page (round 3, black) -->\n<window type="dialog"><defaultcontrol always="true">%d</defaultcontrol>'
             '<animation effect="fade" start="0" end="100" time="200">WindowOpen</animation><animation effect="fade" start="100" end="0" time="140">WindowClose</animation>'
             '<controls>%s</controls></window>\n') % (p.MARKER, PAUSE, body)
@@ -395,7 +495,8 @@ def install(skin):
             continue
         target.write_text(text, encoding='utf-8')
         done.append(name)
-    for name, data in ((BOLT, bolt_png()), (BOLT_LINE, bolt_png(outline=True))):
+    for name, data in ((BOLT, bolt_png()), (BOLT_LINE, bolt_png(outline=True)), (CC, cc_png()), (SUB_RING, p.outline(92, 92, 46, 5)), (SUB_PILL, p.rounded(72, 72, 36)), (SUB_PANEL, p.rounded(100, 100, 34)),
+                       (SUB_ROW, p.rounded(60, 60, 24))):
         target = Path(skin) / 'extras' / 'portrait' / name
         if target.is_file() and target.read_bytes() == data:
             continue

@@ -6,12 +6,15 @@ import ios_portrait
 import provider_addons
 from import_runtime.safe_import import validate_bundle,digest
 import importlib.util
-_spec=importlib.util.spec_from_file_location('ipa_bootstrap_helpers',Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/bootstrap.py')
+import addon_repairs
+import shared_files
+ROOT=Path(__file__).resolve().parents[1]
+SHARED=shared_files.boot(ROOT)/'resources/lib'      # by ROOT: the Android packer runs this file from its own changed copy
+_spec=importlib.util.spec_from_file_location('ipa_bootstrap_helpers',SHARED/'bootstrap.py')
 _helpers=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(_helpers)
 tree_digest=_helpers.tree_digest
-_navspec=importlib.util.spec_from_file_location('ipa_navigation',Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/navigation.py')
+_navspec=importlib.util.spec_from_file_location('ipa_navigation',SHARED/'navigation.py')
 _nav=importlib.util.module_from_spec(_navspec);_navspec.loader.exec_module(_nav)
-ROOT=Path(__file__).resolve().parents[1]
 BOOT='service.kodi.ios.bootstrap'
 OLD_SKIN='skin.arctic.fuse.3'
 PRODUCT_SKIN='skin.arctic.fuse.3'
@@ -195,9 +198,10 @@ def add_drive_direct(addonroot,client_id='',client_secret=''):
  google_direct.json it reads. Without a client, sign-in reports that this build is not configured. Returns receipt lines (never the secret)."""
  folder=addonroot/DRIVE_COMMON/'clouddrive/common/remote'
  if not folder.is_dir():return []
- source=(ROOT/'migration/bundled-bootstrap/resources/lib/google_direct.py').read_bytes();receipt=[]
+ source=(SHARED/'google_direct.py').read_bytes();receipt=[]
  target=folder/'google_direct.py';assert not target.exists(),'Unexpected google_direct.py in the Drive add-on';target.write_bytes(source)
  receipt.append({'path':'addons/'+DRIVE_COMMON+'clouddrive/common/remote/google_direct.py','after_sha256':digest(source)})
+ client_id,client_secret=client_id.strip(),client_secret.strip()      # the value kept at GitHub may end with a line break (run 53160292118); the app strips it too
  if client_id and client_secret:
   config=json.dumps({'client_id':client_id,'client_secret':client_secret}).encode();(folder/'google_direct.json').write_bytes(config)
   receipt.append({'path':'addons/'+DRIVE_COMMON+'clouddrive/common/remote/google_direct.json','note':'client id and secret present (value not recorded)'})
@@ -217,7 +221,7 @@ def patch_trakt(addonroot):
  folder=addonroot/'script.trakt'
  if not folder.is_dir():return []
  import sys
- lib=str(ROOT/'migration/bundled-bootstrap/resources/lib')
+ lib=str(SHARED)
  if lib not in sys.path:sys.path.insert(0,lib)
  import trakt_patch
  path=folder/trakt_patch.RELATIVE;before=path.read_bytes()
@@ -228,6 +232,21 @@ def patch_trakt(addonroot):
  dispatch.write_bytes(trakt_patch.patch_dispatch(before))
  entries.append({'path':'addons/script.trakt/resources/lib/service.py','before_sha256':digest(before),'after_sha256':digest(dispatch.read_bytes())})
  return entries
+
+def repair_sources(addonroot):
+ """{path: digest} of every file of the add-ons that addon_repairs.py changes."""
+ return {p.relative_to(addonroot).as_posix():digest(p.read_bytes()) for id in sorted({a for r in addon_repairs.REPAIRS for a in r.addons}) for p in sorted((addonroot/id).rglob('*')) if p.is_file()}
+
+def repair_receipt(addonroot,before,receipt):
+ """The receipt with what the repairs changed since `before`: build() compares every packed file with the bundle and would stop at a change that is not written down.
+ A file an earlier patch had changed already keeps its first digest, the bundle's; after_sha256 None: the file was taken out."""
+ after=repair_sources(addonroot);receipt=[dict(e) for e in receipt];known={e['path'].replace(os.sep,'/'):e for e in receipt}
+ assert not set(after)-set(before),'A repair added a file'
+ for name,was in before.items():
+  if after.get(name)==was:continue
+  if 'addons/'+name in known:known['addons/'+name]['after_sha256']=after.get(name)
+  else:receipt.append({'path':'addons/'+name,'before_sha256':was,'after_sha256':after.get(name)})
+ return receipt
 
 # Roadmap 1E.2: Kodi's build ships ~200 add-ons; Kodi scans every addon.xml at launch and each binary add-on carries its own
 # dylib (about 230 MB unpacked of 850 MB). This app plays video: it never uses PVR clients, music-tracker audio decoders,
@@ -700,7 +719,7 @@ def add_profile_addons(inputs,bootstrap):
  return [a.stem for a in found]
 
 DECK_PICKER=ROOT/'migration/deck-picker'
-SOURCE_MATCH=ROOT/'migration/bundled-bootstrap/resources/lib/source_match.py'
+SOURCE_MATCH=SHARED/'source_match.py'
 
 def deck_page_files():
  """The Deck's page and its pictures, {path under resources/skins/Default: bytes}."""
@@ -782,7 +801,7 @@ def build_identity():
   lock=json.loads(path.read_text())
   asset=lock.get('framework_release') or lock.get('executable_release') or {}
   frameworks[name]={k:asset[k] for k in ('tag','sha256') if k in asset}
- return {'build':int(os.environ.get('GITHUB_RUN_NUMBER') or 0),'commit':os.environ.get('GITHUB_SHA',''),
+ return {'build':int(os.environ.get('KODI_IOS_BUILD') or os.environ.get('GITHUB_RUN_NUMBER') or 0),'commit':os.environ.get('GITHUB_SHA',''),
          'source_ref':os.environ.get('GITHUB_HEAD_REF') or os.environ.get('GITHUB_REF_NAME',''),
          'workflow_run':os.environ.get('GITHUB_RUN_ID',''),'workflow_attempt':os.environ.get('GITHUB_RUN_ATTEMPT',''),
          'built_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'frameworks':frameworks}
@@ -832,6 +851,11 @@ def brand_skin(skin):
   raise ValueError('Unexpected skin descriptor')
  root.set('name','Kodi iOS Reimagined')
  tree.write(path,encoding='utf-8',xml_declaration=True)
+
+def require_own_pictures(skin,lib):
+ """The app trusts its ready-made pictures only when they are stamped with its own code. Up to beta 1397 no package's were, and every phone drew all 149 itself at its first start. Android comes through here too."""
+ pages=ios_portrait.portrait;store=json.loads((Path(skin)/pages.TEXTURE_CACHE).read_text(encoding='utf-8'))
+ assert store['rev']==pages.texture_rev(lib),'The ready-made pictures do not fit the packed code'
 
 def brand_portrait_skin(skin,portrait):
  """Record the final descriptor hash for the IPA's source-to-output audit."""
@@ -906,6 +930,47 @@ def set_skin_default(system,skin_id):
   receipt.append({'path':'settings/'+name,'sha256':digest(path.read_bytes())})
  return receipt
 
+PHONE_LEFT_OUT=('repository.cocoscrapers','repository.jurialmunkey','repository.loop')
+
+def add_phone_inputs(inputs,target,addonroot):
+ """What a phone takes from the pinned inputs: the Python modules, the extra app add-ons, the native frameworks (AirPlay) and the source page's Deck layout.
+ Not the engine, its add-on or Burst: the phones have no P2P (Sir, 2026-12-27, Version 1.5)."""
+ page={'lib/deck_picker.py':(DECK_PICKER/'deck_picker.py').read_bytes(),**{'skins/Default/'+rel:data for rel,data in deck_page_files().items()}}
+ for rel,data in page.items():
+  dest=addonroot/BOOT/'resources'/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data)
+ modules=sorted((inputs/'modules').iterdir())
+ apps=sorted((inputs/'extras-app').glob('*.zip')) if (inputs/'extras-app').is_dir() else []
+ apps=[a for a in apps if a.stem not in PHONE_LEFT_OUT]      # Sir, 2026-12-28: the old add-on sources are not packed
+ for archive in apps:unpack_addon(archive,archive.stem,addonroot)
+ for d in modules:assert not (addonroot/d.name).exists(),'Unexpected module collision';shutil.copytree(d,addonroot/d.name)
+ frameworks=target/'Frameworks';frameworks.mkdir(exist_ok=True);extra=[]
+ for archive in sorted((inputs/'frameworks').glob('*.framework.zip')) if (inputs/'frameworks').is_dir() else []:
+  name=archive.name[:-len('.zip')];assert not (frameworks/name).exists()
+  with zipfile.ZipFile(archive) as z:
+   for n in z.namelist():assert n.startswith(name+'/') and '..' not in n
+   z.extractall(frameworks)
+  executable=frameworks/name/name[:-len('.framework')];assert executable.read_bytes()[:4]==b'\xcf\xfa\xed\xfe',name+' is not a 64-bit Mach-O'
+  extra.append('Frameworks/'+name)
+ return {'addons':[d.name for d in modules]+[a.stem for a in apps],'frameworks':extra}
+
+TURNS=b'Tablet: turns as it is held'      # ipad_turn.py
+RESTS=b'Kodi iOS read hold: reading ahead rests'      # read_hold.py (r47), known by the words of its log as well
+
+def check_read_hold(app,bootstrap):
+ """Play on TV asks Kodi to rest while the film goes to the TV (tv/airplay.py). An older Kodi would only write "unknown command" and read on, so such a package is not made."""
+ name=plistlib.loads((Path(app)/'Info.plist').read_bytes())['CFBundleExecutable']
+ if any(b'ReimaginedReadHold(' in path.read_bytes() for path in Path(bootstrap).rglob('airplay.py')) and RESTS not in (Path(app)/name).read_bytes():raise ValueError('Play on TV needs a Kodi that can rest (r47 or later)')
+
+def add_sideways_pages(app,base):
+ """The pages of an iPad held sideways (tablet_package.py, the same step as Android's), only when KODI_IPAD_SIDEWAYS=1 asks for them: some 29 MB and minutes of building,
+ and Sir has not said yet whether they come with 1.5. A Kodi that cannot turn (before r42) stops the build then: it could take that folder for a film's.
+ Known by the words of its log: the command's own name is too short to stand in the finished program as text. In a Python of its own: it loads the page makers once more, as a PC's."""
+ if os.environ.get('KODI_IPAD_SIDEWAYS')!='1':return None
+ name=plistlib.loads((Path(app)/'Info.plist').read_bytes())['CFBundleExecutable']
+ if TURNS not in (Path(app)/name).read_bytes():raise ValueError('Sideways pages need a Kodi that lets an iPad turn (r42 or later)')
+ done=subprocess.run([sys.executable,'-B','-X','utf8',str(ROOT/'scripts/tablet_package.py'),'--base',str(base)],stdout=subprocess.PIPE,encoding='utf-8',check=True)
+ return json.loads(done.stdout.strip().splitlines()[-1])
+
 def prepare(app,bundle,expected,work,elementum=None,portrait_inputs=None,providers=None,fonts=None):
  validate_staging(app,work)
  manifest,addons,config=validate_bundle(bundle,expected)
@@ -920,23 +985,33 @@ def prepare(app,bundle,expected,work,elementum=None,portrait_inputs=None,provide
   assert not dest.exists(),'Unexpected bundled addon collision: '+name
   dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data)
  pruned=prune_unused_addons(addonroot,system)
+ provider_addons.drop_from_app(addonroot,system)      # Version 1.5: the phone drops what Windows dropped
  subtitle_fonts=install_fonts(fonts,base)
  skin=rekey_skin(addonroot) if (addonroot/OLD_SKIN).is_dir() else None
  navigation_files=_nav.patch_skin(skin) if skin else []
  drive_files=patch_drive(addonroot) if (addonroot/DRIVE_COMMON).is_dir() else []
  drive_files+=add_drive_direct(addonroot,os.environ.get('GOOGLE_DESKTOP_CLIENT_ID',''),os.environ.get('GOOGLE_DESKTOP_CLIENT_SECRET',''))
  drive_files+=patch_trakt(addonroot)
- from tmdb_signin_patch import REL as auth_rel,patch as auth_patch
- tmdb_auth=addonroot/'plugin.video.themoviedb.helper'/auth_rel
- if tmdb_auth.exists():
-  before=tmdb_auth.read_bytes();tmdb_auth.write_bytes(auth_patch(before))
-  drive_files.append({'path':'addons/plugin.video.themoviedb.helper/'+auth_rel,'before_sha256':digest(before),'after_sha256':digest(tmdb_auth.read_bytes())})
- engine=add_elementum(elementum,target,addonroot) if elementum else None
- bootstrap=addonroot/BOOT;shutil.copytree(ROOT/'migration/bundled-bootstrap',bootstrap,dirs_exist_ok=True)
+ import tmdb_signin_patch
+ signed=tmdb_signin_patch.apply(addonroot)
+ if signed:drive_files.append({'path':'addons/'+tmdb_signin_patch.ADDON+'/'+tmdb_signin_patch.REL,'before_sha256':digest(signed[1]),'after_sha256':digest(signed[2])})
+ bootstrap=addonroot/BOOT;shared_files.lay(ROOT,bootstrap)
+ # The long-press Download: with no engine on a phone, the signed-in debrid service alone decides (KodiIOS.NoDownload).
+ context=bootstrap/'addon.xml';text=context.read_text(encoding='utf-8');context.write_text(text.replace('System.HasAddon(plugin.video.elementum) + ',''),encoding='utf-8')
+ inputs=add_phone_inputs(elementum,target,addonroot) if elementum else None
+ import importlib.util as _words;_spec_words=_words.spec_from_file_location('phone_words',ROOT/'scripts/phone_words.py');phone_words=_words.module_from_spec(_spec_words);_spec_words.loader.exec_module(phone_words)
+ phone_words.install(bootstrap)      # the app's six languages on the phone too
+ for shared_page in ('person_page.py','person_data.py','trailer_page.py'):   # one person page and trailer window for Windows and the phones
+  shutil.copy2(ROOT/'migration/windows/service.kodi.windows.bootstrap'/shared_page,bootstrap/'resources/lib'/shared_page)
  # the Deck page (add_deck_picker) may already be in it
  profile_addons=add_profile_addons(elementum,bootstrap) if elementum else []
- fallback=provider_addons.install(providers,addonroot,bootstrap) if providers else None
+ fallback=provider_addons.install(providers,addonroot,bootstrap,phone=True) if providers else None
  if fallback:profile_addons+=fallback['profile_copies']
+ before=repair_sources(addonroot)
+ addon_repairs.run(addonroot,'iphone')      # the repairs Windows has too (Android comes through here as well)
+ drive_files=repair_receipt(addonroot,before,drive_files)
+ import phone_selfupdate
+ phone_selfupdate.write(addonroot,bootstrap)   # TMDb Helper updates itself; its changes are written down after the last of them
  # The in-app updater compares this with the build-N release tags.
  (bootstrap/'build.json').write_text(json.dumps(build_identity(),sort_keys=True)+'\n')
  seed=bootstrap/'seed';seed.mkdir();entries=[]
@@ -950,12 +1025,15 @@ def prepare(app,bundle,expected,work,elementum=None,portrait_inputs=None,provide
    data=ET.tostring(gui,encoding='utf-8')+b'\n'
   dest=seed/relative;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);entries.append({'path':relative,'sha256':digest(data)})
  # r11 portrait: skin folder (rows from the seeded widget lists), Info.plist, optional rotation-aware executable.
- portrait=ios_portrait.apply(target,skin,seed,portrait_inputs) if skin else None
- if portrait:brand_portrait_skin(skin,portrait)
+ portrait=ios_portrait.apply(target,skin,seed,portrait_inputs,bootstrap/'resources/lib') if skin else None      # nothing below changes a .py in that folder
+ if portrait and portrait.get('executable'):check_read_hold(target,bootstrap)
+ if portrait:
+  import skin_setting_names
+  brand_portrait_skin(skin,portrait);skin_setting_names.prepare(addonroot)      # the start page names every skin setting before a script can
  keymap=seed/'keymaps/zz-kodi-ios-navigation.xml';keymap.parent.mkdir(parents=True,exist_ok=True);keymap.write_bytes(_nav.TOUCH.encode()+b'\n');entries.append({'path':'keymaps/zz-kodi-ios-navigation.xml','sha256':digest(keymap.read_bytes())})
  # Topological dependency order, excluding native/core providers already in the foundation.
  requires={}
- for id in [PRODUCT_SKIN if id==OLD_SKIN else id for id in manifest['addon_ids']]+(engine['addons'] if engine else [])+(fallback['addons'] if fallback else []):
+ for id in [PRODUCT_SKIN if id==OLD_SKIN else id for id in manifest['addon_ids'] if id not in provider_addons.PHONE_DROPPED]+(inputs['addons'] if inputs else [])+(fallback['addons'] if fallback else []):
   xml=ET.parse(addonroot/id/'addon.xml').getroot();requires[id]=[d.get('addon') for d in xml.findall('requires/import') if d.get('optional')!='true']
  order=[];visiting=set()
  def visit(id):
@@ -965,6 +1043,10 @@ def prepare(app,bundle,expected,work,elementum=None,portrait_inputs=None,provide
    if dep in requires:visit(dep)
   visiting.remove(id);order.append(id)
  for id in sorted(requires):visit(id)
+ if skin:
+  import skin_number
+  skin_number.check(skin)
+ if portrait:require_own_pictures(skin,bootstrap/'resources/lib')
  mutable=[{'id':id,'version':ET.parse(addonroot/id/'addon.xml').getroot().get('version'),'tree_sha256':tree_digest(addonroot/id)} for id in order if id.startswith('skin.') or id==PRODUCT_SKIN]
  (seed/'seed-manifest.json').write_text(json.dumps({'version':'3-touch-r10','files':entries,'addons':order,'mutable_skins':mutable,'navigation_revision':_nav.REVISION},indent=2)+'\n')
  tree=ET.parse(system);root=tree.getroot();existing={a.text for a in root.findall('addon')}
@@ -975,8 +1057,12 @@ def prepare(app,bundle,expected,work,elementum=None,portrait_inputs=None,provide
  for id in order+[BOOT]:
   assert id not in existing,'System manifest collision';ET.SubElement(root,'addon',{} if id==BOOT or id in skin_required else {'optional':'true'}).text=id
  ET.indent(root);tree.write(system,encoding='utf-8',xml_declaration=True)
+ sideways=add_sideways_pages(target,base) if portrait else None      # last: nothing may change the skin after it
+ if portrait:portrait['setting_names']=skin_setting_names.complete(addonroot)
+ if sideways:
+  mutable=json.loads((seed/'seed-manifest.json').read_text(encoding='utf-8'))['mutable_skins']
  skin_files={p.relative_to(base).as_posix():digest(p.read_bytes()) for p in skin.rglob('*') if p.is_file()} if skin else {}
- return target,{'subtitle_fonts':subtitle_fonts,'addon_ids':order,'seed_files':entries,'system_manifest':str(system.relative_to(target)),'bootstrap_id':BOOT,'import_sha256':expected,'mutable_skins':mutable,'skin_required':sorted(skin_required),'skin_defaults':defaults,'skin_files':skin_files,'navigation_patch':{'revision':_nav.REVISION,'files':navigation_files},'drive_patch':{'files':drive_files},'pruned_addons':pruned,'elementum':engine,'profile_addons':profile_addons,'provider_fallback':fallback,'portrait':portrait,'splash':splash}
+ return target,{'subtitle_fonts':subtitle_fonts,'addon_ids':order,'seed_files':entries,'system_manifest':str(system.relative_to(target)),'bootstrap_id':BOOT,'import_sha256':expected,'mutable_skins':mutable,'skin_required':sorted(skin_required),'skin_defaults':defaults,'skin_files':skin_files,'navigation_patch':{'revision':_nav.REVISION,'files':navigation_files},'drive_patch':{'files':drive_files},'pruned_addons':pruned,'elementum':None,'pinned_inputs':inputs,'profile_addons':profile_addons,'provider_fallback':fallback,'portrait':portrait,'sideways':sideways,'splash':splash}
 
 # Owner crash report (build 142, cpu_resource_fatal): iOS killed Kodi for CPU use, and part of it was Python compiling
 # source (builtin_compile / Py_CompileStringObject under import). The app bundle is read-only, so Python can never save
@@ -1011,6 +1097,31 @@ def precompile(app):
  assert after-before>sources//2,'Too few modules precompiled (%d of %d)'%(after-before,sources)
  return {'tag':PYC_TAG,'optimize':PYC_OPTIMIZE,'added':after-before,'sources':sources}
 
+NO_ENGINE=('/addons/plugin.video.elementum/','/addons/script.elementum.burst/','/addons/repository.elementumorg/','/payload/plugin.video.elementum/',
+ '/payload/script.elementum.burst/','/payload/repository.elementumorg/','/frameworks/elementum.framework/')
+
+def require_no_engine(names):
+ """Stops the build when the download engine or one of its three add-ons is inside the app: the phones have no P2P (Sir, 2026-12-27, Version 1.5)."""
+ found=sorted(n for n in names if any(part in ('/'+n).lower() for part in NO_ENGINE))
+ if found:raise ValueError('The download engine is inside the iPhone app: %s%s'%(', '.join(found[:5]),' and %d more'%(len(found)-5) if len(found)>5 else ''))
+
+PHONE_PARTS=('/Frameworks/KodiAirPlay.framework/','/addons/plugin.video.youtube/addon.xml','/addons/script.module.resolveurl/addon.xml','/addons/script.module.kodi-six/addon.xml')
+
+def require_phone_parts(names):
+ """Stops the build when a pinned part is missing: until 2026-12-29 the build left all of them out without a word, since the engine's framework.zip it asked for is not fetched any more."""
+ missing=[part for part in PHONE_PARTS if not any(part in '/'+n for n in names)]
+ if missing:raise ValueError('Missing in the iPhone app: '+', '.join(missing))
+
+def require_bundled_files(z,base,bundled,patches):
+ """Every add-on file of the reviewed bundle is in the finished app as it was, or as the patch that names it left it."""
+ for name,body in bundled.items():
+  if name.startswith('addons/'+OLD_SKIN+'/'):continue # verified in build() against the transformed staged skin
+  if name.split('/')[1] in provider_addons.PHONE_DROPPED:assert base+'/'+name not in z.namelist(),'A dropped add-on is in the app: '+name;continue # Version 1.5: left out on purpose (drop_from_app)
+  if name in patches:assert digest(body)==patches[name]['before_sha256'],'Navigation patch source mismatch'
+  expected_hash=patches[name]['after_sha256'] if name in patches else digest(body)
+  if expected_hash is None:assert base+'/'+name not in z.namelist(),'A file that was taken out is in the app: '+name;continue
+  assert digest(z.read(base+'/'+name))==expected_hash,'Bundled addon bytes changed unexpectedly'
+
 def build(app,bundle,expected,deb,output,work,elementum=None,portrait_inputs=None,providers=None,fonts=None):
  staged,details=prepare(app,bundle,expected,work,elementum,portrait_inputs,providers,fonts)
  if details['skin_required']:require_native_skin_support(staged)
@@ -1020,6 +1131,8 @@ def build(app,bundle,expected,deb,output,work,elementum=None,portrait_inputs=Non
  old=output/report['filename'];ipa=output/'Kodi-iOS-Customized-Touch-r10.ipa';old.rename(ipa)
  with zipfile.ZipFile(ipa) as z:
   assert z.testzip() is None
+  require_no_engine(z.namelist())
+  if elementum:require_phone_parts(z.namelist())
   base='Payload/Kodi.app/'+details['system_manifest'].rsplit('/system/',1)[0]
   for id in details['addon_ids']+[BOOT]:assert base+'/addons/'+id+'/addon.xml' in z.namelist()
   patches={'addons/'+PRODUCT_SKIN+'/'+e['path']:e for e in details['navigation_patch']['files']}
@@ -1027,11 +1140,7 @@ def build(app,bundle,expected,deb,output,work,elementum=None,portrait_inputs=Non
   for e in (details['portrait'] or {}).get('changed',[]):
    # A file the navigation patch already edited (VideoOSD.xml): its source is the bundle's, its result the portrait one.
    patches[e['path']]=dict(e,before_sha256=patches[e['path']]['before_sha256']) if e['path'] in patches else e
-  for name,body in validate_bundle(bundle,expected)[1].items():
-   if name.startswith('addons/'+OLD_SKIN+'/'):continue # verified below against the transformed staged skin
-   if name in patches:assert digest(body)==patches[name]['before_sha256'],'Navigation patch source mismatch'
-   expected_hash=patches[name]['after_sha256'] if name in patches else digest(body)
-   assert digest(z.read(base+'/'+name))==expected_hash,'Bundled addon bytes changed unexpectedly'
+  require_bundled_files(z,base,validate_bundle(bundle,expected)[1],patches)
   for e in details['seed_files']:assert digest(z.read(base+'/addons/'+BOOT+'/seed/'+e['path']))==e['sha256']
   for name,expected_hash in details['skin_files'].items():assert digest(z.read(base+'/'+name))==expected_hash,'Packaged skin changed: '+name
   assert digest(z.read(base+'/system/advancedsettings.xml'))==details['splash']['sha256'],'Splash setting missing from IPA'
@@ -1056,11 +1165,9 @@ def build(app,bundle,expected,deb,output,work,elementum=None,portrait_inputs=Non
   for module in standard_library_caches():
    expected='Payload/Kodi.app/'+module
    assert expected in names,'Precompiled standard library missing from IPA: '+expected
-  if details['elementum']:
-   assert digest(z.read('Payload/Kodi.app/Frameworks/elementum.framework/elementum'))==details['elementum']['framework_sha256'],'Engine framework missing from IPA'
-   for e in details['elementum']['patches']:assert digest(z.read(base+'/'+e['path']))==e['after_sha256']
+ with zipfile.ZipFile(ipa) as finished:addon_repairs.check(zipfile.Path(finished,base+'/addons/'),'iphone')      # opened anew: zipfile.Path changes the list of names of the one above
  report.update(filename=ipa.name,sha256=digest(ipa.read_bytes()),configuration_bundled=True,addons_added=True,status='CUSTOMIZED_UNSIGNED_HOST_VALIDATED_DEVICE_TEST_PENDING',bootstrap=details,device_tested=False,manual_import_required=False,elementum_engine_included=bool(details['elementum']),navigation_revision=_nav.REVISION,patched_navigation_windows=len(details['navigation_patch']['files']),configuration_files=len(details['seed_files']),limitations=['iPhone bootstrap execution, skin rendering, signing, Google Drive and rollback still require actual device evidence','Use foreground Kodi; no unverified native engine or remote service'])
  (output/'ipa-report.json').write_text(json.dumps(report,indent=2)+'\n')
  print(json.dumps({k:v for k,v in report.items() if k not in {'native_inventory','bootstrap'}}))
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--app',type=Path,required=True);p.add_argument('--bundle',type=Path,required=True);p.add_argument('--expected-sha256',required=True);p.add_argument('--deb',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--work',type=Path,required=True);p.add_argument('--elementum',type=Path,help='inputs from fetch_elementum_inputs.py');p.add_argument('--portrait-inputs',type=Path,help='from ios_portrait.py --fetch');p.add_argument('--providers',type=Path,help='verified fallback inputs from provider_addons.py');p.add_argument('--fonts',type=Path,help='the numbered subtitle fonts from fetch_subtitle_fonts.py');a=p.parse_args();build(a.app,a.bundle,a.expected_sha256,a.deb,a.output,a.work,a.elementum if a.elementum and (a.elementum/'framework.zip').is_file() else None,a.portrait_inputs,a.providers,a.fonts)
+ p=argparse.ArgumentParser();p.add_argument('--app',type=Path,required=True);p.add_argument('--bundle',type=Path,required=True);p.add_argument('--expected-sha256',required=True);p.add_argument('--deb',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--work',type=Path,required=True);p.add_argument('--elementum',type=Path,help='inputs from fetch_elementum_inputs.py');p.add_argument('--portrait-inputs',type=Path,help='from ios_portrait.py --fetch');p.add_argument('--providers',type=Path,help='verified fallback inputs from provider_addons.py');p.add_argument('--fonts',type=Path,help='the numbered subtitle fonts from fetch_subtitle_fonts.py');a=p.parse_args();build(a.app,a.bundle,a.expected_sha256,a.deb,a.output,a.work,a.elementum,a.portrait_inputs,a.providers,a.fonts)

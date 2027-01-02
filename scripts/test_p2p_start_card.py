@@ -9,9 +9,10 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/windows/ui'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(ROOT / 'scripts'), str(ROOT / 'migration/windows/ui'), str(shared_files.LIB)]
 import p2p_direct as pd                    # noqa: E402
 import p2p_skip                            # noqa: E402
 import p2p_start as ps                     # noqa: E402
@@ -193,12 +194,29 @@ class Skin(unittest.TestCase):
 
 
 class Skips(direct.Base):
-    """The film's own server with a skip into a part that is not there, and the card's logic beside it."""
+    """The film's own server with a skip into a part that is not there, and the card's logic beside it. The film's clock is stepped by hand; what goes through a socket is waited for
+    by what it does, never by the time it takes."""
+    def setUp(self):
+        self.now = [1000.0]
+        change = mock.patch.object(pd, 'time', types.SimpleNamespace(monotonic=lambda: self.now[0], time=time.time, sleep=lambda seconds: time.sleep(0.01)))
+        change.start()
+        self.addCleanup(change.stop)
+
+    def until(self, there, step=0.0):
+        """Waits for what the servers do; `step` made-up seconds go by with each look."""
+        for _n in range(6000):
+            if there():
+                return
+            self.now[0] += step
+            time.sleep(0.01)
+        self.fail('it never came')
+
     def begin(self):
         engine = self.engine(direct.mkv(direct.SIZE), begin=range(4))
-        film = self.film(engine, answer=5)
+        film = self.film(engine, answer=10 ** 6)      # Kodi is not sent round, however many steps the clock makes
         film.started = True
-        direct.Kodi(film.url).read(0, 1000)
+        direct.Kodi(film.url, 20).read(0, 1000)
+        self.until(lambda: film.last and not film.clients, step=0.1)      # Kodi closed that read, so nothing of it comes any more
         self.assertIsNone(film.skipping())
         ended = []
 
@@ -208,29 +226,34 @@ class Skips(direct.Base):
             except Exception:
                 ended.append(1)
         threading.Thread(target=read, daemon=True).start()
-        time.sleep(0.8)
+        self.until(lambda: film.skip)
+        self.now[0] += 0.8
         return engine, film, ended
 
     def test_a_skip_that_waits_is_seen_and_going_back_ends_it_and_asks_for_nothing(self):
         engine, film, ended = self.begin()
         self.assertIsNotNone(film.skipping())
-        time.sleep(1)
+        self.until(lambda: film.ahead, step=0.1)      # after a second the parts further ahead are asked for
+        with film.lock:
+            ahead = {pull.begin for pull in film.ahead.values()} | {20 * direct.PIECE}
+        self.until(lambda: ahead <= {begin for begin, _end in list(engine.asked)})
         before = len(engine.asked)
         film.give_up()
-        time.sleep(0.5)
+        self.until(lambda: ended)
         self.assertEqual((ended, film.skipping(), film.ahead), ([1], None, {}))
         with self.assertRaises(Exception):      # Kodi's own second try for that place does not wait again
-            answer = direct.Kodi(film.url, 2).open(20 * direct.PIECE)
+            answer = direct.Kodi(film.url, 20).open(20 * direct.PIECE)
             raise OSError(answer.status) if answer.status == 404 else AssertionError(answer.status)
         self.assertEqual(len(engine.asked), before)
-        self.assertEqual(direct.Kodi(film.url).read(5000, 100), engine.data(5000, 5100))      # where the film was plays on
+        self.assertEqual(direct.Kodi(film.url, 20).read(5000, 100), engine.data(5000, 5100))      # where the film was plays on
         self.assertIsNone(film.skipping())
 
     def test_a_skip_whose_part_comes_is_over(self):
         engine, film, _ended = self.begin()
         engine.have.update(range(40))
-        time.sleep(1)
-        direct.Kodi(film.url).read(20 * direct.PIECE, 5 * direct.PIECE)
+        direct.Kodi(film.url, 20).read(20 * direct.PIECE, 5 * direct.PIECE)
+        self.until(lambda: film.skip is None)
+        self.now[0] += 1      # not only quiet because bytes came a moment ago
         self.assertIsNone(film.skipping())
 
     def test_the_card_comes_after_a_second_and_goes_back_to_where_the_film_was(self):
@@ -259,13 +282,50 @@ class Skips(direct.Base):
         skip.look()
         self.assertIn('stop', done)
 
+    def test_a_running_film_whose_piece_is_missing(self):
+        """The film's server gives out what it kept once Kodi has nothing left, and the watch hears since when nothing came. A skip has its own card."""
+        clock, missing, at, left, told = [10.0], [0.0], [100.0], [30.0], []
+        film = types.SimpleNamespace(skipping=lambda: None, missing=lambda: missing[0], hungry=False, closed=threading.Event())
+        player = types.SimpleNamespace(isPlaying=lambda: True, getTime=lambda: at[0])
+        skip = p2p_skip.Skip(film, player, lambda props: None, lambda: None, clock=lambda: clock[0], left=lambda: left[0], tell=told.append, now=lambda: 5000.0)
+
+        def look(**more):
+            clock[0] += 0.5
+            skip.look()
+        look()
+        self.assertEqual((film.hungry, told), (False, []))
+        missing[0] = 2.0
+        for _n in range(6):      # the picture still runs from the buffer
+            at[0] += 0.5
+            look()
+        self.assertEqual((film.hungry, told), (False, [4998.0]))
+        left[0] = 0.8
+        at[0] += 0.5
+        look()
+        self.assertTrue(film.hungry)
+        missing[0] = 0.0
+        look()
+        self.assertEqual((film.hungry, told), (False, [4998.0, None]))
+        missing[0], left[0] = 2.0, None      # Kodi does not say what it holds: the picture that stands says it
+        for _n in range(3):
+            look()
+        self.assertFalse(film.hungry)
+        for _n in range(2):
+            look()
+        self.assertTrue(film.hungry)
+        film.skipping = lambda: 9.0
+        skip.wait_for_piece()
+        self.assertEqual(told[-1], None)
+
     def test_a_wait_that_is_no_skip_brings_no_card(self):
         engine = self.engine(direct.mkv(direct.SIZE), begin=range(4))
         film = self.film(engine, drip_every=0.4)
         film.started = True
         threading.Thread(target=lambda: self.quiet(film), daemon=True).start()
-        time.sleep(1.5)
-        self.assertIsNone(film.skipping())
+        self.until(lambda: film.last and 4 in engine.hurry)      # it waits for the fifth piece
+        for _n in range(4):
+            self.now[0] += 0.6
+            self.assertIsNone(film.skipping())
 
     @staticmethod
     def quiet(film):

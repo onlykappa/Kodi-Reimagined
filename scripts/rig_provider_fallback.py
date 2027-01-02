@@ -9,9 +9,10 @@ import importlib,importlib.util,json,os,re,shutil,sys,threading,time,traceback,u
 from pathlib import Path
 sys.dont_write_bytecode=True
 from types import SimpleNamespace
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 RIG=Path(os.environ.get('KODI_RIG_HOME',Path.home()/'.cache/kodi-rig'))
 TITLE='Provider Rig Show'
 NAME='Provider.Rig.Show.S01E02.1080p.WEB-DL.H264.mkv'

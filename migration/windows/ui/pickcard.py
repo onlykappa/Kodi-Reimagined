@@ -9,10 +9,12 @@ pill above it), 9811 the list (without). The Python side is resources/lib/win_pi
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 
 FILE = 'IOSWinPick.xml'
@@ -21,6 +23,7 @@ RX, RW = 404, 920                     # the right-hand column
 ROW_H = 56                            # nine season rows (board download-1) or seven episode rows (board 3) fit
 HEADER, PRIMARY, CLOSE_BESIDE, CLOSE_ALONE, LIST_WITH, LIST_WITHOUT = 9801, 9802, 9803, 9804, 9810, 9811
 BUTTON_Y, BUTTON_H = 724, 76
+DONE_W = 210                          # "Downloaded" in its longest language, with the space beside it
 AMBER, GREEN = 'FFFF9F0A', 'FF30D158'
 HAS_HEADER = '!String.IsEmpty(Window.Property(Pick.header))'
 HAS_PRIMARY = '!String.IsEmpty(Window.Property(Pick.primary))'
@@ -28,10 +31,11 @@ PRIMARY_READY = '!String.IsEqual(Window.Property(Pick.count),0)'
 
 
 def _pill(ident, x, y, w, text, fill, ink, extra='', focus='FFFFFFFF', focus_ink='FF000000'):
+    high, round_ = (BUTTON_H, 72) if ident != HEADER else (64, 64)
     return ('<control type="button" id="%d"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><label>[B]%s[/B]</label><font>wd_button</font>'
             '<textcolor>%s</textcolor><focusedcolor>%s</focusedcolor><disabledcolor>66FFFFFF</disabledcolor><align>center</align><aligny>center</aligny>'
-            '<texturefocus border="36" colordiffuse="%s">%spill_72.png</texturefocus><texturenofocus border="36" colordiffuse="%s">%spill_72.png</texturenofocus>%s</control>'
-            % (ident, x, y, w, BUTTON_H if ident != HEADER else 64, text, ink, focus_ink, focus, p.MEDIA, fill, p.MEDIA, extra))
+            '<texturefocus border="%d" colordiffuse="%s">%spill_%d.png</texturefocus><texturenofocus border="%d" colordiffuse="%s">%spill_%d.png</texturenofocus>%s</control>'
+            % (ident, x, y, w, high, text, ink, focus_ink, round_ // 2, focus, p.MEDIA, round_, round_ // 2, fill, p.MEDIA, round_, extra))
 
 
 def _row_layouts(width):
@@ -39,7 +43,7 @@ def _row_layouts(width):
     def one(focused):
         body = ''
         if focused:
-            body += p.surface(0, 4, width, ROW_H - 8, 'pill_72.png', 'FF3A3A3C', 28)
+            body += p.surface(0, 4, width, ROW_H - 8, 'pill_%d.png' % (ROW_H - 8), 'FF3A3A3C', (ROW_H - 8) // 2)      # as tall as the row (capsule.py draws it): taller ends lay over each other as a line
         body += ('<control type="image"><left>22</left><top>%d</top><width>28</width><height>28</height><texture colordiffuse="FF636366">%spill_72.png</texture>'
                  '<visible>String.IsEqual(ListItem.Property(ticks),1)</visible></control>' % ((ROW_H - 28) // 2, p.MEDIA))
         body += ('<control type="image"><left>22</left><top>%d</top><width>28</width><height>28</height><texture colordiffuse="FF0A84FF">%spill_72.png</texture>'
@@ -56,8 +60,12 @@ def _row_layouts(width):
             for lead in (False, True):
                 left = 232 if lead else 70
                 cond = '%sString.IsEqual(ListItem.Property(kind),dim) + %sString.IsEmpty(ListItem.Property(lead))' % ('' if dim else '!', '!' if lead else '')
-                body += ('<control type="label"><left>%d</left><top>0</top><width>%d</width><height>%d</height><font>wd_body</font><textcolor>%s</textcolor><align>left</align>'
-                         '<aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>%s</visible></control>' % (left, width - left - 440, ROW_H, p.DIM if dim else 'FFFFFFFF', cond))
+                # the name has all the room the words at the right leave: none stand there, "Downloaded" (an episode), or a season's longer line
+                for room, when in ((24, 'String.IsEmpty(ListItem.Label2)'), (DONE_W, '!String.IsEmpty(ListItem.Label2) + String.IsEqual(ListItem.Property(ticks),1)'),
+                                   (440, '!String.IsEmpty(ListItem.Label2) + !String.IsEqual(ListItem.Property(ticks),1)')):
+                    body += ('<control type="label"><left>%d</left><top>0</top><width>%d</width><height>%d</height><font>wd_body</font><textcolor>%s</textcolor><align>left</align>'
+                             '<aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>%s</visible></control>' % (
+                                 left, width - left - room, ROW_H, p.DIM if dim else 'FFFFFFFF', cond + ' + ' + when))
         return body
     return '<itemlayout width="%d" height="%d">%s</itemlayout><focusedlayout width="%d" height="%d">%s</focusedlayout>' % (width, ROW_H, one(False), width, ROW_H, one(True))
 

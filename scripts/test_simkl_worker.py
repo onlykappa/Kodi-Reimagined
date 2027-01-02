@@ -5,9 +5,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import simkl_worker                                       # noqa: E402
 
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
@@ -16,7 +17,7 @@ BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
 class Worker(unittest.TestCase):
     def run_worker(self, script, answer='done', last=0.0, first=0, turns=12):
         """`script`: {turn: what changes then}. A turn is one wait of the worker's own loop. -> (what happened, the pretend state)."""
-        state = {'signed': False, 'asked': False, 'now': 1000.0, 'last': last, 'turn': 0, 'log': [], 'watchers': []}
+        state = {'signed': False, 'asked': False, 'now': 1000.0, 'last': last, 'turn': 0, 'log': [], 'watchers': [], 'said': []}
         happened = state['log']
 
         class Monitor:
@@ -50,7 +51,7 @@ class Worker(unittest.TestCase):
                                      Runtime=lambda *a: types.SimpleNamespace(item=None, store='s', event=lambda m: happened.append(m), tick=lambda: None))
         with patch.dict(sys.modules, {'simkl_api': api, 'simkl_settings': settings, 'simkl_sync': sync}), patch.object(simkl_worker, '_store', lambda *a: 's'), \
                 patch.object(simkl_worker.threading, 'Thread', Thread):
-            simkl_worker.run(types.SimpleNamespace(Monitor=Base, Player=None), None, None, Monitor(), 'state', happened.append, None, happened.append,
+            simkl_worker.run(types.SimpleNamespace(Monitor=Base, Player=None), None, None, Monitor(), 'state', state['said'].append, None, happened.append,
                              first=first, clock=lambda: state['now'])
         return happened, state
 
@@ -79,11 +80,20 @@ class Worker(unittest.TestCase):
         happened, _state = self.run_worker({1: [{'signed': True}]}, answer='retry')
         self.assertEqual(happened, ['sync 2'])
 
+    def test_the_log_says_once_who_is_not_signed_in(self):
+        """Sir's iPhone, 2026-12-31: Continue Watching showed nothing of the other devices, and the log had no word of Simkl."""
+        _happened, state = self.run_worker({4: [{'signed': True}], 8: [{'signed': False}]})
+        self.assertEqual(state['said'], ['Simkl: not signed in', 'Simkl: signed in', 'Simkl: not signed in'])
+
+    def test_the_log_says_once_that_simkl_waits_for_trakt(self):
+        _happened, state = self.run_worker({1: [{'signed': True}]}, answer='paused')
+        self.assertEqual(state['said'], ['Simkl: signed in', 'Simkl: waits, it is not the one in use for Watch history'])
+
     def test_the_pc_and_the_phone_both_use_it(self):
         runtime = (BOOT / 'runtime.py').read_text(encoding='utf-8')
         self.assertIn("('simkl_sync',simkl_sync)", runtime)
         self.assertIn('simkl_worker.run(', runtime)
-        self.assertIn('simkl_worker.run(', (ROOT / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8'))
+        self.assertIn('simkl_worker.run(', (shared_files.BOOT / 'service.py').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

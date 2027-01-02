@@ -1,10 +1,11 @@
 """Publishing must never expose a private installer or publish failed evidence."""
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import windows_private_release as release
 
@@ -17,7 +18,7 @@ class PrivateRelease(unittest.TestCase):
         self.setup = self.root / release.INSTALLER
         self.setup.write_bytes(b'test installer')
         self.evidence = self.root / 'result.json'
-        self.result = {'passed': True, 'setup': release.INSTALLER,
+        self.result = {**release.NEEDS, 'version': '1.5', 'build': 241, 'setup': release.INSTALLER,
                        'setup_bytes': self.setup.stat().st_size,
                        'setup_sha256': hashlib.sha256(self.setup.read_bytes()).hexdigest()}
         self.evidence.write_text(json.dumps(self.result), encoding='utf-8')
@@ -25,7 +26,7 @@ class PrivateRelease(unittest.TestCase):
 
     def publish(self, **options):
         return release.publish(self.evidence, self.setup, self.root / 'staging',
-                               options.get('repo', release.REPOSITORY), 'a' * 40, 13, 42, self.github)
+                               options.get('repo', release.REPOSITORY), 'a' * 40, 42, self.github)
 
     def test_public_or_wrong_repository_never_receives_a_release(self):
         with self.assertRaises(ValueError):
@@ -48,6 +49,39 @@ class PrivateRelease(unittest.TestCase):
             self.publish()
         self.assertTrue(all(call.args[0][0] == 'api' for call in self.github.call_args_list))
 
+    def test_evidence_that_lacks_one_thing_a_release_needs_is_refused(self):
+        for name, value in release.NEEDS.items():
+            for other in (None, False, 'left out, this is a test package'):
+                with self.subTest(name=name, other=other):
+                    self.evidence.write_text(json.dumps(dict(self.result, **{name: other})), encoding='utf-8')
+                    with self.assertRaises(ValueError) as caught:
+                        self.publish()
+                    self.assertIn(name, str(caught.exception))
+        self.assertTrue(all(call.args[0][0] == 'api' for call in self.github.call_args_list))
+
+    def test_the_first_step_is_red_before_anything_is_built(self):
+        whole = {'GITHUB_REPOSITORY': release.REPOSITORY, 'PACKAGE_KIND': release.pack.RELEASE, 'GITHUB_RUN_NUMBER': '24',
+                 'GOOGLE_DESKTOP_CLIENT_ID': 'made-up-id', 'GOOGLE_DESKTOP_CLIENT_SECRET': 'made-up'}
+        with patch.object(release.pack, 'BUILD', 9999):
+            self.github.side_effect = self.answer
+            self.assertIn('build 9999', release.check(whole, self.github))
+            for name in whole:
+                if name != 'GITHUB_RUN_NUMBER':
+                    with self.subTest(name=name):
+                        self.assertRaises((ValueError, RuntimeError), release.check, dict(whole, **{name: ''}), self.github)
+            self.github.side_effect = lambda args: json.dumps([{'ref': 'refs/tags/windows-9999'}]) if 'matching-refs' in args[1] else self.answer(args)
+            self.assertRaises(ValueError, release.check, whole, self.github)      # that number is taken
+        with patch.object(release.pack, 'BUILD', None):
+            self.assertRaises(RuntimeError, release.check, whole, self.answer)
+
+    def test_the_workflow_calls_it_a_release_and_looks_first(self):
+        text = (Path(__file__).resolve().parents[1] / '.github/workflows/windows-package.yml').read_text(encoding='utf-8')
+        words = "        env:\n          PACKAGE_KIND: ${{ inputs.private_release && '%s' || '' }}\n        run: python -B scripts/" % release.pack.RELEASE
+        for step in ('windows_private_release.py check\n', 'windows_package_probe.py\n', 'windows_private_release.py\n'):
+            self.assertIn(words + step, text)
+        self.assertEqual(text.count('PACKAGE_KIND:'), 3)      # not for the whole job: the tests in it are about test packages
+        self.assertLess(text.index('windows_private_release.py check'), text.index('run_provider_check_tests.py'))
+
     def answer(self, args, missing=False):
         if args[0] == 'api':
             if '/git/matching-refs/' in args[1]:
@@ -61,7 +95,7 @@ class PrivateRelease(unittest.TestCase):
         return ''
 
     def test_existing_tag_is_never_reused_or_moved(self):
-        self.github.side_effect = lambda args: (json.dumps([{'ref': 'refs/tags/windows-13'}])
+        self.github.side_effect = lambda args: (json.dumps([{'ref': 'refs/tags/windows-241'}])
                                                 if '/git/matching-refs/' in args[1] else self.answer(args))
         with self.assertRaises(ValueError):
             self.publish()
@@ -75,7 +109,7 @@ class PrivateRelease(unittest.TestCase):
 
     def test_verified_installer_and_evidence_are_uploaded_before_publication(self):
         self.github.side_effect = self.answer
-        self.assertTrue(self.publish().endswith('/releases/tag/windows-13'))
+        self.assertTrue(self.publish().endswith('/releases/tag/windows-241'))
         commands = [call.args[0] for call in self.github.call_args_list]
         self.assertEqual([command[0] for command in commands], ['api', 'api', 'release', 'release', 'release'])
         self.assertEqual([command[1] for command in commands[2:]], ['create', 'view', 'edit'])

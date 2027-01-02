@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 import addon_fixes
+import addon_repairs
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,9 +51,9 @@ class TryOn(unittest.TestCase):
     def test_every_change_the_build_makes_is_in_the_list(self):
         """A fix added to the build and forgotten here would not be tried on a new version."""
         source = (ROOT / 'scripts/windows_payload.py').read_text(encoding='utf-8')
-        calls = set(re.findall(r'^    (\w+)\(addons\)$', source[source.index('def build(output)'):], re.M)) | {'patch_burst'}
+        calls = set(re.findall(r'^    (\w+)\(addons\)$', source[source.index('def build(output)'):], re.M)) | {'patch_burst'} | {r.name for r in addon_repairs.REPAIRS}
         listed = [fix.__name__ for fix, _, _ in addon_fixes.FIXES]
-        self.assertEqual(calls - set(listed) - {'open_resources'}, set())      # open_resources only removes one empty file, there or not
+        self.assertEqual(calls - set(listed), set())
         self.assertEqual(len(listed), len(set(listed)))
 
 

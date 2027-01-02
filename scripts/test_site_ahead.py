@@ -7,9 +7,10 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import test_own_pipeline_edges as te  # noqa: E402
 from test_own_pipeline import row  # noqa: E402

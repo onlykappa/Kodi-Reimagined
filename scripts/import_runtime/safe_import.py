@@ -8,6 +8,10 @@ RECEIPT='.kodi-ios-import-receipt.json'
 MAX_BYTES=2_000_000_000
 class ImportFailure(RuntimeError):pass
 
+# TMDb Helper 6.22 brings two public lists of its maker's own (awards, film collections) as SQLite files. Only these two names pass; every other .db is refused.
+PUBLIC_LISTS=frozenset('plugin.video.themoviedb.helper/resources/databases/'+n for n in ('awards.db','collections.db'))
+def public_list(member,data):return member in PUBLIC_LISTS and data.startswith(b'SQLite format 3\0')
+
 def require(ok,message):
  if not ok:raise ImportFailure(message)
 def digest(data):return hashlib.sha256(data).hexdigest()
@@ -91,7 +95,7 @@ def validate_bundle(path,expected_sha256):
    for member,b in content.items():
     rel=PurePosixPath(member)
     require(not any(x in {'userdata','addon_data','__pycache__'} for x in rel.parts),'Private/runtime add-on path')
-    require(rel.suffix.lower() not in {'.db','.sqlite','.sqlite3','.pyc','.pyo','.so','.dll','.dylib','.exe','.strm'},'Native/state payload rejected')
+    require(public_list(member,b) or rel.suffix.lower() not in {'.db','.sqlite','.sqlite3','.pyc','.pyo','.so','.dll','.dylib','.exe','.strm'},'Native/state payload rejected')
     require(not b.startswith((b'\x7fELF',b'MZ',b'\xcf\xfa\xed\xfe',b'\xca\xfe\xba\xbe')),'Executable payload rejected')
    addons[addonid]={'version':xml.get('version'),'requires':[d for d in xml.findall('requires/import') if d.get('optional')!='true']}
    expanded.update({'addons/'+p:b for p,b in content.items()})

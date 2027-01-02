@@ -7,9 +7,10 @@ import types
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import hosted_transport as ht
 
 
@@ -71,7 +72,7 @@ class OurEntry(unittest.TestCase):
 
     def test_nothing_mentions_or_offers_the_restart(self):
         for name in ('hosted_transport.py', 'hosted_providers.py', 'stremio_source.py', 'stremio_111477.py'):
-            text = (ROOT / 'migration/bundled-bootstrap/resources/lib' / name).read_text(encoding='utf-8')
+            text = (shared_files.LIB / name).read_text(encoding='utf-8')
             for word in ('Restart Kodi', 'RestartApp', 'restart_card', 'play better after', 'http1_required'):
                 self.assertNotIn(word, text, name)
 

@@ -74,10 +74,12 @@ def claimed(folder):
     return os.path.isfile(os.path.join(folder, 'claimed'))
 
 
-def existing(source, root=None):
-    """The folder of a background run for this source that a tap may use (running with a live heartbeat, or done), else None."""
+def existing(source, root=None, sound=0):
+    """The folder of a background run for this source that a tap may use (running with a live heartbeat, or done), else None: also when it has another sound track than the one wanted."""
     folder = folder_for(source, root)
     state = read_state(folder)
+    if int(state.get('sound') or 0) != sound:
+        return None
     if state.get('status') == 'done' and os.path.isfile(os.path.join(folder, 'video.mp4')):
         return folder
     if state.get('status') == 'running' and not quiet(state):
@@ -187,6 +189,7 @@ class Run(object):
     def _work(self):
         try:
             self.converter = self.make(self.folder)
+            write_state(self.folder, sound=getattr(self.converter, 'sound', 0))
             out = self.converter.prepare()
             if self.dropped:
                 return

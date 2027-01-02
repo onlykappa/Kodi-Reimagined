@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,os,sys,tempfile,unittest,urllib.error
 from pathlib import Path
 from unittest.mock import Mock,patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 sys.path.insert(0,str(ROOT/'scripts'))
 import diagnostics as diag
 import driveupload,drive_stream,debrid_drive
@@ -114,6 +115,7 @@ class Diagnostics(unittest.TestCase):
   from build_customized_ipa import build_identity
   with patch.dict(os.environ,{'GITHUB_RUN_NUMBER':'167','GITHUB_SHA':'b'*40,'GITHUB_RUN_ID':'12345','GITHUB_RUN_ATTEMPT':'2','GITHUB_REF_NAME':'fix/branch'},clear=True):identity=build_identity()
   self.assertEqual(identity['build'],167);self.assertEqual(identity['commit'],'b'*40);self.assertEqual(identity['workflow_run'],'12345')
+  with patch.dict(os.environ,{'GITHUB_RUN_NUMBER':'19','KODI_IOS_BUILD':'1380'},clear=True):self.assertEqual(build_identity()['build'],1380)      # a private build is numbered on from the public ones
   self.assertIn('airplay',identity['frameworks']);self.assertIn('glassbar',identity['frameworks']);self.assertIn('ios-portrait',identity['frameworks'])
 
 class Network(unittest.TestCase):

@@ -16,9 +16,10 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import drive_stream
 import native_http
 import remote_media as remote

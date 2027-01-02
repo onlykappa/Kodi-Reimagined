@@ -4,8 +4,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,sys,tempfile,types,unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
+LIB=shared_files.LIB
 sys.path.insert(0,str(ROOT/'scripts'))
 
 def load(name,path):
@@ -230,6 +231,28 @@ def entry(name,q='1080p',seeds=10,size='2.1 GB'):
 GOOD=[entry('Fall.2022.1080p.WEBRip.x264',seeds=50),entry('Fall.2022.2160p.WEB-DL.x265','2160p',30,'9.2 GB'),entry('Fall.2022.720p.BluRay','720p',20,'1.1 GB')]
 BAD=[entry('Fall.2026.1080p.WEB-DL.DDP5.1',seeds=90),entry('Free.Fall.2014.1080p.BluRay',seeds=5)]
 
+class SameQuestionAtOnce(unittest.TestCase):
+ def ask(self,answers):
+  import threading
+  calls=[];go=threading.Event();out=[]
+  def get(url):
+   calls.append(url);go.wait(5);answer=answers.pop(0)
+   if answer is None:raise OSError('no answer')
+   return json.dumps(answer)
+  with mock.patch.dict(sm._cache,clear=True),mock.patch.object(sm,'_cache_loaded',[1]),mock.patch.object(sm,'_save_cache',lambda:None):
+   pair=[threading.Thread(target=lambda:out.append(sm.tmdb_get('/movie/1',{},'k',get))) for _ in range(2)]
+   for thread in pair:thread.start()
+   while not calls:pass
+   go.set()
+   for thread in pair:thread.join(10)
+  self.assertEqual(sm._asking,{})
+  return out,len(calls)
+ def test_the_second_waits_for_the_first_ones_answer(self):
+  self.assertEqual(self.ask([{'id':1}]),([{'id':1}]*2,1))
+ def test_when_the_first_gets_none_the_second_asks_itself(self):
+  out,calls=self.ask([None,{'id':1}])
+  self.assertEqual(calls,2);self.assertIn({'id':1},out);self.assertIn(None,out)
+
 class VersionPage(unittest.TestCase):
  def run_page(self,items,answers,exp=FALL,quality=None):
   seen=[]
@@ -402,7 +425,7 @@ class WhatTheTorrentReallyIs(unittest.TestCase):
   sys.modules['source_match']=sm
   self.g=load('source_guard_t',LIB/'source_guard.py');self.now=[1000.0];self.stopped=[];self.notes=[]
   self.guard=self.g.Guard(self.stopped.append,lambda t,x:self.notes.append((t,x)),clock=lambda:self.now[0])
-  self.found=(sm.expected('movie',titles=['Fall'],year=2022),995.0)
+  self.found=[{'exp':sm.expected('movie',titles=['Fall'],year=2022),'time':995.0}];self.picked={'new':{'exp':self.found[0]['exp'],'year':True}}   # chosen from a version named with its year
  def add(self,name,tid='new'):return [{'id':'old','name':'Something.Else.2019.mkv'},{'id':tid,'name':name}]
  def test_the_wrong_film_is_stopped_once_its_real_name_is_known(self):
   self.guard.tick([{'id':'old','name':'Something.Else.2019.mkv'}],self.found)   # what was there before: never judged
@@ -419,30 +442,48 @@ class WhatTheTorrentReallyIs(unittest.TestCase):
   self.assertEqual(self.stopped,[])
  def test_wrong_year_is_stopped(self):
   self.guard.tick([{'id':'old','name':'Something.Else.2019.mkv'}],self.found)
-  self.guard.tick(self.add('Fall.2026.1080p.WEB.mkv'),self.found);self.assertEqual(self.stopped,['new'])
+  self.guard.tick(self.add('Fall.2026.1080p.WEB.mkv'),self.found,self.picked);self.assertEqual(self.stopped,['new'])
+ def test_a_label_without_a_year_is_no_proof_of_the_wrong_year(self):
+  self.guard.tick([],self.found);self.guard.tick(self.add('Fall 2160p WEB'),self.found);self.guard.tick(self.add('Fall.2026.1080p.WEB.mkv'),self.found)
+  self.assertEqual(self.stopped,[])
+ def test_a_film_chosen_before_a_newer_search_is_never_removed(self):
+  # Review H18: film A is chosen, film B is searched before the guard looks again.
+  home=type('Home',(dict,),{'getProperty':lambda s,k:s.get(k,''),'setProperty':lambda s,k,v:s.update({k:v})})()
+  look=lambda name:self.guard.tick([{'id':'a'*40,'name':name}],self.g.searches(home),self.g.picks(home,self.now[0]))
+  for noted in (True,False):
+   for first in ('Avatar.2009.1080p.BluRay.mkv','a'*40,''):
+    self.setUp();home.clear();self.guard.tick([],[])
+    sm.publish(sm.expected('movie',titles=['Avatar'],year=2009),window=home,now=990.0)
+    if noted:self.g.chosen(home,'a'*40,'Avatar 2009 1080p',now=995.0)
+    sm.publish(sm.expected('movie',titles=['Fall'],year=2022),window=home,now=999.0)
+    look(first);self.now[0]+=8;look('Avatar.2009.1080p.BluRay.mkv')
+    self.assertEqual((self.stopped,self.notes),([],[]),(noted,first))
+  # And with nothing noted, a name that fits no search is somebody's own torrent: left alone. Noted, it is the wrong film, however fast its real name came.
+  for noted in (False,True):
+   self.setUp();home.clear();self.guard.tick([],[]);sm.publish(sm.expected('movie',titles=['Fall'],year=2022),window=home,now=990.0)
+   if noted:self.g.chosen(home,'a'*40,'Fall 2022 2160p',now=995.0)
+   look('Fall.2.Deadpoint.2026.2160p.mkv');self.assertEqual(self.stopped,['a'*40] if noted else [])
  def test_not_after_choosing_a_hidden_source_nor_for_an_old_search(self):
-  class W:
-   def __init__(self,data):self.data=data
-   def getProperty(self,key):return json.dumps(self.data) if key==sm.PROPERTY else ''
-  self.assertIsNone(self.g.identity(W({'exp':{'titles':['Fall']},'time':1,'revealed':True})))
-  self.assertEqual(self.g.identity(W({'exp':{'titles':['Fall']},'time':5})),({'titles':['Fall']},5.0))
+  self.guard.tick([],[]);shown=[dict(self.found[0],revealed=True)]
+  self.guard.tick(self.add('Fall 2022 2160p'),shown);self.guard.tick(self.add('Fall.2026.1080p.WEB.mkv'),shown);self.assertEqual(self.stopped,[])
+  self.setUp()
   self.guard.tick([{'id':'old','name':'x'}],self.found);self.now[0]=995+self.g.FRESH+60
   self.guard.tick(self.add('Fall.2026.1080p.WEB.mkv'),self.found);self.assertEqual(self.stopped,[])   # search too old
  def test_a_torrent_started_before_the_search_is_not_judged_by_it(self):
   self.guard.tick([{'id':'old','name':'x'}],self.found)
-  self.guard.tick(self.add('Fall.2026.1080p.WEB.mkv'),(self.found[0],2000.0));self.assertEqual(self.stopped,[])
+  self.guard.tick(self.add('Fall.2026.1080p.WEB.mkv'),[dict(self.found[0],time=2000.0)]);self.assertEqual(self.stopped,[])
  def test_each_torrent_is_judged_by_the_search_it_came_from(self):
-  ep=lambda n:(sm.expected('episode',titles=['Lanterns'],season=1,episode=n),self.now[0])
+  ep=lambda n:[{'exp':sm.expected('episode',titles=['Lanterns'],season=1,episode=n),'time':self.now[0]}]
   self.guard.tick([],ep(1))
   self.guard.tick([{'id':'e1','name':'Lanterns S01E01 label'}],ep(1))   # episode 1 appears during its own search
   self.now[0]+=4
   ep3=ep(3)                                                             # then episode 3 is searched
   self.guard.tick([{'id':'e1','name':'Lanterns.S01E01.2160p.mkv'}],ep3)
   self.assertEqual(self.stopped,[])
-  self.guard.tick([{'id':'e1','name':'Lanterns.S01E01.2160p.mkv'},{'id':'x','name':'Other.Show.S01E03.mkv'}],ep3)
+  self.guard.tick([{'id':'e1','name':'Lanterns.S01E01.2160p.mkv'},{'id':'x','name':'Other.Show.S01E03.mkv'}],ep3,{'x':dict(ep3[0],year=False)})
   self.assertEqual(self.stopped,['x'])                                   # another show is still stopped
  def test_service_runs_the_guard(self):
-  service=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  service=(shared_files.BOOT/'service.py').read_text()
   self.assertIn('target=source_guard.run,args=(window,notices.torrent_list,driveupload.remove_torrent,',service)
 
 class SeasonCoverage(unittest.TestCase):
@@ -490,5 +531,16 @@ class LaterSeasonAbsolute(unittest.TestCase):
   details={'id':31910,'name':'Naruto Shippūden','seasons':[{'season_number':0,'episode_count':9},{'season_number':1,'episode_count':32},{'season_number':2,'episode_count':21}]}
   with mock.patch.object(sm,'tmdb_get',lambda *a,**k:details):sm._enrich_show(exp,'k',None)
   self.assertEqual(exp['absolute'],45)
+
+class CorrectedCopies(unittest.TestCase):
+ """A release group's corrected copy carries "v2" after the number."""
+ def test_v2_is_the_same_episode(self):
+  exp=sm.expected('anime',['Star Harbor'],season=1,episode=17)
+  for name in ('Star Harbor S01E17v2 [1080p]','[Grp] Star Harbor - 17v2 (1080p)','Star.Harbor.S01E17v3.mkv','Star Harbor 1x17v2','[Grp] Star Harbor - 017v2.mkv'):
+   self.assertEqual(sm.check(name,exp),(True,''),name)
+ def test_v2_of_another_episode_or_show_stays_out(self):
+  exp=sm.expected('anime',['Star Harbor'],season=1,episode=17)
+  for name in ('Star Harbor S01E18v2','[Grp] Star Harbor - 18v2 (1080p)','Star Harbor S02E17v2','Star Harbor Nights - 17v2','Star Harbor 17vs Moon Base - 01'):
+   self.assertFalse(sm.check(name,exp)[0],name)
 
 if __name__=='__main__':unittest.main()

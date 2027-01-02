@@ -4,10 +4,11 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import pick_trace  # noqa: E402
 import provider_fallback as pf  # noqa: E402
 
@@ -100,7 +101,7 @@ class Trace(unittest.TestCase):
         pick_trace.attempt(self.ITEM, 'resolved', 1.0, log=boom)
 
     def test_the_hooks_call_it(self):
-        lib = ROOT / 'migration/bundled-bootstrap/resources/lib'
+        lib = shared_files.LIB
         self.assertIn('pick_trace.picked(', (lib / 'umbrella_picker.py').read_text())
         hooks = (lib / 'provider_fallback_hooks.py').read_text()
         for call in ('pick_trace.fallback_started(', 'trace.attempt(chosen,'):

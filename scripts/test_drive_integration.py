@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class IntegrationTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
-  for name in ['migration','reports','inventory']:shutil.copytree(ROOT/name,self.root/name)
+  for name in ['migration','reports','inventory']:shutil.copytree(ROOT/name,self.root/name,ignore=shutil.ignore_patterns('shared-flat-*'))
   self.settings=self.root/'migration/ios/userdata/addon_data/plugin.googledrive/settings.xml'
  def tearDown(self):self.tmp.cleanup()
  def change(self,key,value):

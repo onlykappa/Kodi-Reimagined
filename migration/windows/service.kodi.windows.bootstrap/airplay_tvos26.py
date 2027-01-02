@@ -7,6 +7,7 @@ The requests follow the pull request; where the TV's answer is not known yet the
 """
 import asyncio
 import plistlib
+import re
 import time
 from uuid import uuid4
 
@@ -48,7 +49,7 @@ def tv_state(fields):
     return ', '.join(out)
 
 def reset():
-    ACTIVE.update(protocol=None, state=None, events=0, command_error=None, position=None, duration=None, at=None, unhandled_url=False, item=None, url=None, tv_error=None, seek_route=None, seek_failed=0, scrub_dead=False, params_logged=False)
+    ACTIVE.update(protocol=None, state=None, events=0, command_error=None, position=None, duration=None, at=None, unhandled_url=False, item=None, url=None, tv_error=None, seek_route=None, seek_failed=0, scrub_dead=False, params_logged=False, words=None, worded=0, played=False)
 
 
 def start_decision(state, command_error, elapsed, fallback=FALLBACK_SECONDS):
@@ -69,8 +70,21 @@ def track(active, state, now):
         active['position'] = min(position, active['duration']) if active.get('duration') else position
     elif position is None and state == 'playing':
         active['position'] = BEGIN[0]
+    if state == 'playing':
+        active['played'] = True
     if state == 'playing' or active.get('position') is not None:
         active['at'] = now
+
+
+def play_over(active, elapsed, limit=WAIT_SECONDS):
+    """Why the video counts as ended `elapsed` seconds after it was sent, None while it goes on. One "playing" event is enough for good: a Roku said "playing" for 0.4 s, then "loading",
+    and took the film on; a look at the state once a second missed that, and the film was ended after 240 s (2026-12-31)."""
+    state = active.get('state')
+    if state == 'stopped' and (active.get('played') or elapsed > 3):
+        return 'the TV reports stopped'
+    if not active.get('played') and elapsed > limit:
+        return 'the TV never reported playing in %d s (last state %s)' % (limit, state)
+    return None
 
 
 def cmtime_seconds(value):
@@ -140,6 +154,28 @@ def event_state(plist):
     return str((params or {}).get('playbackState') or plist.get('name') or '') or None
 
 
+def event_words(plist):
+    """What an event says, for the log: its type, name and state and plain values only (never links, ids or titles). None for a message that says nothing of that."""
+    if not isinstance(plist, dict):
+        return None
+    params = plist.get('params') if isinstance(plist.get('params'), dict) else {}
+    out = [str(plist[key])[:40] for key in ('type', 'name', 'reason') if isinstance(plist.get(key), str) and re.match(r'[A-Za-z]{1,40}$', plist[key])]
+    for source, names in ((plist, ('value',)), (params, ('playbackState', 'rate', 'readyToPlay', 'playbackLikelyToKeepUp'))):
+        for name in names:
+            value = source.get(name)
+            if isinstance(value, (bool, int, float)) or name == 'playbackState' and isinstance(value, str) and re.match(r'[A-Za-z]{1,20}$', value):
+                out.append('%s=%s' % (name, value))
+    if 'MediaRemoteCommand' in str(plist.get('type')):      # the TV asks this PC for something (seen first 2026-12-31): which command, words and numbers only
+        for source in (plist, params):
+            for name in sorted(source, key=str)[:12]:
+                value = source[name]
+                if isinstance(value, (bool, int, float)) or isinstance(value, str) and re.match(r'[A-Za-z]{1,40}$', value):
+                    out.append('%s=%s' % (str(name)[:30], value))
+                elif source is params or name != 'params':
+                    out.append('%s: %s' % (str(name)[:30], type(value).__name__))
+    return ' '.join(out) or None
+
+
 SAY = [lambda text: None]
 
 
@@ -166,6 +202,10 @@ def apply(say=lambda text: None):
                     say('event: %s' % (', '.join('%s=%s' % (k, str(plist[k])[:30]) for k in sorted(plist)[:8]) if isinstance(plist, dict) else type(plist).__name__))
                     if isinstance(inner, dict):   # the fields that carry the position (PC #137 did not show them yet): names only, no values of links
                         say('event params: %s' % ', '.join(sorted(str(k) for k in inner)[:12]))
+                words = event_words(plist)
+                if words and words != ACTIVE.get('words') and ACTIVE.get('worded', 0) < 200:      # a TV took a whole film while its last state here was "loading" (2026-12-31): what else did it say?
+                    ACTIVE['words'], ACTIVE['worded'] = words, ACTIVE.get('worded', 0) + 1
+                    say('tv says %s: %s' % ('+%.1f s' % (time.monotonic() - PRESSED[0]) if PRESSED[0] else '', words))
                 position, duration = event_progress(plist)
                 fields = plist.get('params') if isinstance(plist, dict) else None
                 if isinstance(fields, dict) and not ACTIVE.get('params_logged') and 'readyToPlay' in fields:
@@ -264,16 +304,10 @@ def apply(say=lambda text: None):
         async with player.timing_server(self.rtsp) as server:
             await self.stream_protocol.play_url(server.port, url, position)
             began = asyncio.get_event_loop().time()
-            started = False
             while True:
-                state = ACTIVE.get('state')
-                if state == 'playing':
-                    started = True
-                if state == 'stopped' and (started or asyncio.get_event_loop().time() - began > 3):
-                    say('the TV reports stopped')
-                    return
-                if not started and asyncio.get_event_loop().time() - began > WAIT_SECONDS:
-                    say('the TV never reported playing in %d s (last state %s)' % (WAIT_SECONDS, state))
+                over = play_over(ACTIVE, asyncio.get_event_loop().time() - began)
+                if over:
+                    say(over)
                     return
                 await asyncio.sleep(1.0)
     player.AirPlayPlayer.play_url = play
@@ -334,10 +368,11 @@ async def _confirm(position, since, sleep, clock, wait):
         waited += 0.1
 
 
-async def seek(position, sleep=asyncio.sleep, clock=time.monotonic, wait=SEEK_CONFIRM_SECONDS):
+async def seek(position, sleep=asyncio.sleep, clock=time.monotonic, wait=SEEK_CONFIRM_SECONDS, quick=False):
     """Move the playing video to `position` seconds. Returns the seconds the TV says it is at (its own timeJumped event, near the target) when it landed; None when every route
     failed, nothing plays, or the TV sent no timeJumped (the position counted here is then left alone, never moved on a guess: a seek that did nothing used to move the bar).
-    Routes: the one that worked before, then /scrub (what an iPhone sends a receiver), then the queue messages of seek_routes. The answer code and the verdict of each are logged."""
+    Routes: the one that worked before, then /scrub (what an iPhone sends a receiver), then the queue messages of seek_routes. The answer code and the verdict of each are logged.
+    quick: only the first two of these; the page has a better way for a TV they do not move (a Roku TV took 13 s to refuse all of them, 2026-12-31)."""
     protocol = ACTIVE.get('protocol')
     if protocol is None:
         return None
@@ -369,6 +404,8 @@ async def seek(position, sleep=asyncio.sleep, clock=time.monotonic, wait=SEEK_CO
         attempts.append((name, lambda n=name, c=command: queue(n, c)))
     known = ACTIVE.get('seek_route')
     attempts.sort(key=lambda a: 0 if a[0] == known else 1)      # the route that worked before goes first; the rest follow in order if it stops working
+    if quick:
+        attempts = [a for a in attempts if a[0] in ('scrub', known)]
     for name, send in attempts:
         sent = clock()
         try:

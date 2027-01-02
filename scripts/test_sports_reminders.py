@@ -4,10 +4,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import sports_reminders as sr  # noqa: E402
 
 NOW = 1_700_000_000
@@ -61,7 +62,7 @@ class Reminders(unittest.TestCase):
 class Sheet(unittest.TestCase):
     """The reminder sheet (sports_remind.ask) on the app's choice sheet."""
     def setUp(self):
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.BOOT))
         import sports_remind
         self.remind = sports_remind
 
@@ -104,7 +105,7 @@ class Sheet(unittest.TestCase):
 class SheetWindow(unittest.TestCase):
     """The reminder sheet's own window (owner mockup page 7): properties, which tap answers what, and the XML."""
     def setUp(self):
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.BOOT))
         import sports_remind
         import sports_remind_page
         self.remind, self.page = sports_remind, sports_remind_page
@@ -129,7 +130,7 @@ class SheetWindow(unittest.TestCase):
     def test_the_xml_is_well_formed_with_unique_ids_and_real_hit_areas(self):
         import re
         import xml.dom.minidom
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import portrait
         text = self.page.page(portrait)
         xml.dom.minidom.parseString(text.encode())
@@ -178,11 +179,11 @@ class Watcher(unittest.TestCase):
             self.assertFalse(sr.get(profile, 'g1')['told_source'])     # it will try again
 
     def test_the_service_runs_it_and_the_page_can_be_opened_by_id(self):
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn('sports_reminders.watch(', service)
-        default = (ROOT / 'migration/bundled-bootstrap/default.py').read_text()
+        default = (shared_files.BOOT / 'default.py').read_text()
         self.assertIn("'sports_game'", default)
-        self.assertIn("def main(args):", (ROOT / 'migration/bundled-bootstrap/sports_game.py').read_text())
+        self.assertIn("def main(args):", (shared_files.BOOT / 'sports_game.py').read_text())
 
 
 if __name__ == '__main__':

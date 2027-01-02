@@ -4,8 +4,9 @@ Run: python3 -B scripts/bench_drive_index_admission.py
 """
 import sys,time,tempfile,statistics
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT/'scripts'),str(ROOT/'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0]=[str(ROOT/'scripts'),str(shared_files.LIB)]
 from test_drive_index import Drive
 import drive_index as di, drive_proxy as dp
 import urllib.request,json

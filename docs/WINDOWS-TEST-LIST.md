@@ -16,7 +16,7 @@ Tick each as PASS, FAIL or SKIP. For a FAIL note the page and what you did, then
 - [ ] T010 Time from double-click to all rows (seconds)
 - [ ] T011 Launch with no internet: Home still shows cached rows
 - [ ] T012 Launch at Windows 100%, 150% and 200% scaling: layout not cut off
-- [ ] T013 Resize the window; maximise; fullscreen toggle (F11 or Alt+Enter)
+- [ ] T013 Resize the window; maximise; fullscreen on and off (Alt+Enter)
 - [ ] T014 Close with the X button: time to fully exit (target under 15 s)
 - [ ] T015 Close from the Exit card: time to fully exit
 - [ ] T016 After exit, no kodi.exe left in Task Manager

@@ -163,12 +163,10 @@ class Message(unittest.TestCase):
         self.assertEqual(self.shown('nt'), ['The download engine did not answer. Try again in a moment.'])
 
     def test_peers_that_never_answer_are_said(self):
-        for os_name in ('nt', 'posix'):
-            with self.subTest(os=os_name):
-                self.assertIn('Peers did not answer.', ''.join(self.shown(os_name, 'timeout')))
+        self.assertIn('Peers did not answer.', ''.join(self.shown('nt', 'timeout')))
 
-    def test_the_phone_keeps_its_sleep_text(self):
-        self.assertIn('went to sleep', ''.join(self.shown('posix')))
+    def test_a_phone_never_gets_that_far(self):
+        self.assertEqual(self.shown('posix') + self.shown('posix', 'timeout'), [])      # no P2P there (Version 1.5), so nothing is tried and nothing is said
 
 
 class Tries(unittest.TestCase):

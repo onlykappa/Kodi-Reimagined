@@ -9,9 +9,10 @@ import types
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path.insert(0, str(BOOT / 'resources/lib'))
 import accounts  # noqa: E402
 import more_token  # noqa: E402
@@ -28,7 +29,7 @@ import watch_history_choice as wc  # noqa: E402
 
 
 def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    spec = importlib.util.spec_from_file_location(name, shared_files.path(path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -168,7 +169,7 @@ class AccountsGroup(unittest.TestCase):
         for n in (4, 6):
             self.assertIn(str(9600 + n), found)
         self.assertIn('Watch history', text)
-        self.assertIn('Trakt and Simkl can both be on', text)
+        self.assertIn('Only one is in use at a time. The other one waits.', text); self.assertNotIn('can both be on', text)
         self.assertIn('brand_simkl.png', text)
 
     def test_windows_accounts_page_has_watch_history_and_optional_keeps_subtitles(self):
@@ -455,7 +456,7 @@ class SimklPage(unittest.TestCase):
 class WatchHistoryStep(unittest.TestCase):
     def test_row_reads_watch_history_and_opens_the_menu(self):
         row = {i[0]: i for i in setup_items.ITEMS}['trakt']
-        self.assertEqual((row[1], row[2], row[3]), ('Watch history', 'Trakt or Simkl, or both', False))      # never required
+        self.assertEqual((row[1], row[2], row[3]), ('Watch history', 'Trakt or Simkl', False))      # never required
         self.assertIn('watch_history_page', row[-1])
         self.assertEqual({i[0]: i for i in setup_items.items(True)}['trakt'][1], 'Watch history')
 

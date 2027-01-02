@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import os, sys, unittest
 from types import SimpleNamespace
 from unittest import mock
+import shared_files
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'import-overlays', 'plugin.video.kodi.ios.watch', 'resources', 'lib'))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import device_words
 import elementum_download as dl
 import ios_library, ios_remove, ios_watch_dialog as watch
@@ -47,6 +48,14 @@ class Words(unittest.TestCase):
                 self.assertEqual(self.sheet(True), ['Already on ' + here, 'Not available on %s yet' % here, 'Saved to Google Drive \u00b7 watch any time'])
                 self.assertEqual(self.sheet(False)[2], 'Downloads to ' + here)
 
+    def test_a_phone_s_own_download_says_where_it_goes(self):
+        shown = []
+        for signed in (True, False):
+            with self.on('posix'), mock.patch.dict(sys.modules, {'choice_sheet_loader': SimpleNamespace(load=lambda: SimpleNamespace(HOME='', choose=lambda spec, path=None: shown.append(spec) or -1)),
+                                                                 'debrid_token': SimpleNamespace(has=lambda: signed)}):
+                watch.sheet_choice([('Download', 'elementum', None)], lambda item: item, {}, {}, 'Film')
+        self.assertEqual([(s['rows'][0]['label'], s['rows'][0]['detail']) for s in shown], [('Download', 'Downloads to this iPhone')] * 2)
+
     def remove(self, fail):
         dialog = mock.Mock()
         dialog.yesno.return_value = fail          # answering Remove only matters for the failure message
@@ -62,6 +71,47 @@ class Words(unittest.TestCase):
             with self.on(name):
                 self.assertEqual(self.remove(False).yesno.call_args[0][1], 'Its files are deleted from %s. This cannot be undone here.' % here)
                 self.assertEqual(self.remove(True).ok.call_args[0][1], '\u201cFilm\u201d could not be removed from %s. Try again in a moment.' % short)
+
+    def test_the_providers_pages_name_the_device_in_six_languages(self):
+        import json
+        import re
+        import device_words
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        base = shared_files.BOOT
+        used = set()
+        for name in ('providers_page.py', 'providers_board.py', 'providers_view.py', 'providers_clean.py'):
+            source = (base / name).read_text(encoding='utf-8')
+            self.assertNotRegex(source, r"[^_]\bt\('[^']*this PC", name)
+            used |= set(re.findall(r"device_words\.here\('([^']*)'\)", source))
+        self.assertEqual(len(used), 5)
+        rows = {r[0]: r for r in json.loads((root / 'scripts/phone_strings.json').read_text(encoding='utf-8'))}
+        for english in used:
+            with self.on('nt'):
+                self.assertEqual(device_words.here(english), english)
+            with self.on('posix'):
+                phone = device_words.here(english)
+            self.assertIn('this phone', phone)
+            self.assertTrue(all(rows[phone][1:6]), phone)
+            self.assertFalse([w for w in rows[phone] if re.search(r'\bPC\b', w) or w.count('%s') != phone.count('%s')], phone)
+
+
+    def test_saved_links_and_hosted_files_name_the_device(self):
+        import re
+        import device_words
+        from pathlib import Path
+        base = shared_files.LIB
+        used = []
+        for name in ('saved_links_view.py', 'hosted_view.py'):
+            source = (base / name).read_text(encoding='utf-8')
+            self.assertNotRegex(source, r"[^_]\bt\('[^']*this PC", name)
+            used += re.findall(r"device_words\.here\('([^']*)'\)", source)
+        self.assertEqual(len(used), 3)
+        for english in used:       # the six languages of each: test_phone_downloads.test_every_iphone_line_is_in_six_languages
+            with self.on('nt'):
+                self.assertEqual(device_words.here(english), english)
+            with self.on('posix'):
+                self.assertEqual(device_words.here(english), english.replace('this PC', 'this phone'))
 
 
 if __name__ == '__main__':

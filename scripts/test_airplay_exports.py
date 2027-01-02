@@ -4,6 +4,7 @@ AirPlay while the native side still had its 100 s startup window."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import glob,re,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
 
 def exports(sh):
@@ -18,7 +19,7 @@ class Exports(unittest.TestCase):
   self.assertTrue(defined);self.assertEqual(sorted(defined-self.exp),[])
  def test_every_airplay_function_python_calls_is_exported(self):
   used=set()
-  for f in glob.glob(str(ROOT/'migration/bundled-bootstrap/**/*.py'),recursive=True):
+  for f in glob.glob(str(shared_files.BOOT/'**/*.py'),recursive=True):
    used|=set(re.findall(r'lib\.(kodi_(?:airplay|background|speech)_\w+)',Path(f).read_text(encoding='utf-8')))
   self.assertIn('kodi_airplay_startup_budget',used);self.assertEqual(sorted(used-self.exp),[])
  def test_the_speech_check_is_built_and_exported(self):

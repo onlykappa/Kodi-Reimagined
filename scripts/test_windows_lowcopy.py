@@ -4,8 +4,9 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_pipeline as p  # noqa: E402
 
 
@@ -36,9 +37,9 @@ class CinemaAndScreenerCopies(unittest.TestCase):
     def test_it_is_still_offered_when_nothing_else_exists(self):
         self.assertEqual(self.order([row('Film.2024.HDTS')]), ['Film.2024.HDTS'])
 
-    def test_other_systems_keep_the_old_order(self):
+    def test_a_phone_does_the_same(self):
         rows = [row('Film.2024.2160p.HDCAM', '4k', p.CACHED, 12), row('Film.2024.720p.WEB-DL', '720p', p.UNCACHED, 1)]
-        self.assertEqual(self.order(rows, 'posix'), ['Film.2024.2160p.HDCAM', 'Film.2024.720p.WEB-DL'])
+        self.assertEqual(self.order(rows, 'posix'), ['Film.2024.720p.WEB-DL', 'Film.2024.2160p.HDCAM'])
 
 
 if __name__ == '__main__':

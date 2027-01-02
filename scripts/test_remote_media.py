@@ -3,8 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import ast,io,json,sys,threading,time,types,unittest,urllib.request
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(shared_files.LIB))
 import remote_media as remote,drive_stream,slowdown
+DIRECT=remote.DIRECT_ONLY   # the app's own value, before a test below changes it
 DATA=bytes(range(256))*(5*1024*1024//256+1)
 class Reply(io.BytesIO):
  def __init__(self,data,start,end):
@@ -96,7 +98,7 @@ class Broker(unittest.TestCase):
   self.broker=remote.Broker(source_factory=factory);self.addCleanup(self.broker.close)
   self.home=type('Home',(),{'getProperty':lambda _,key:self.broker.url})()
  def test_real_service_registers_cache_with_a_path_home_and_closes_on_abort(self):
-  tree=ast.parse((ROOT/'migration/bundled-bootstrap/service.py').read_text())
+  tree=ast.parse((shared_files.BOOT/'service.py').read_text())
   fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='drive_uploads')
   setup=next(n for n in fn.body if isinstance(n,ast.Try) and any(isinstance(c,ast.Name) and c.id=='remote_media' for c in ast.walk(n)))
   properties={};stopped=threading.Event();closed=threading.Event();errors=[]
@@ -163,7 +165,11 @@ class Broker(unittest.TestCase):
    home=type('Home',(),{'getProperty':lambda _,key:endpoint})()
    self.assertEqual(remote.acquire('https://media.example/episode.mkv',home),('https://media.example/episode.mkv',None))
  def test_control_endpoint_rejects_an_unknown_token(self):
-  with self.assertRaises(urllib.error.HTTPError):remote._call(self.broker.url+'bad',{'action':'open','source':'https://media.example/a.mkv'})
+  # Refused before its body is read. Windows sometimes ends such a connection before the 404 arrives (ConnectionAbortedError 10053: 7 of 400 here, 0 of 400 with no body).
+  early=(ConnectionAbortedError,) if sys.platform=='win32' else ()
+  with self.assertRaises((urllib.error.HTTPError,)+early) as caught:remote._call(self.broker.url+'bad',{'action':'open','source':'https://media.example/a.mkv'})
+  if isinstance(caught.exception,urllib.error.HTTPError):self.assertEqual(caught.exception.code,404)
+  self.assertIsNone(self.broker.current);self.assertEqual(self.sources,[])      # nothing was opened, whichever answer came
 class Warm(Broker):
  """ISSUE-259: the video Kodi plays is read ahead (start and end) so Play on TV takes a warm source."""
  def test_warm_source_is_taken_by_play_on_tv_with_its_blocks(self):
@@ -209,7 +215,7 @@ class Warm(Broker):
   self.assertEqual(self.run_watch(['http://127.0.0.1:5000/a.mkv']*8+['']),[])
   self.assertEqual(self.run_watch(['https://media.example/a.m3u8']*8),[])
  def test_service_warms_only_with_a_converting_framework_on_wifi(self):
-  text=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  text=(shared_files.BOOT/'service.py').read_text()
   self.assertIn("if airplay.converts(playback_lib):",text);self.assertIn("cache_tune.link_kind()=='wifi'",text)
   self.assertIn('target=remote_media.watch',text)
 class KodiPlays(Broker):
@@ -220,7 +226,7 @@ class KodiPlays(Broker):
  def test_the_route_is_on_by_default(self):
   # Owner, build 442: no Umbrella stream played. Kodi reads the real link (build 430's route) until proven.
   # ISSUE-300: back on, now that the ISSUE-282 restart loop is fixed and the fallback sees the first answer at once.
-  self.assertIn('\nKODI_PLAYBACK=True\n',(ROOT/'migration/bundled-bootstrap/resources/lib/remote_media.py').read_text())
+  self.assertIn('\nKODI_PLAYBACK=True\n',(shared_files.LIB/'remote_media.py').read_text())
  """ISSUE-280 (owner, build 430 log 72b62563: an Umbrella episode sat at "Getting ready to play… 0%" for 32 s, 19 s of
  it in Kodi's own open of the MKV over one AllDebrid connection): Kodi's player reads it through the cache."""
  SRC='https://media.example/Black.Clover.S02E07.1080p.CR.WEB.mkv'
@@ -241,7 +247,7 @@ class KodiPlays(Broker):
   self.assertEqual(remote.for_kodi(self.SRC,nobody),self.SRC)
   with patch.object(remote,'KODI_PLAYBACK',False):self.assertEqual(remote.for_kodi(self.SRC,self.home),self.SRC)
   with patch.object(remote,'DIRECT_ONLY',True):self.assertEqual(remote.for_kodi(self.SRC,self.home),self.SRC)   # Windows: no cache wait, the link plays at once
-  self.assertEqual(remote.DIRECT_ONLY,__import__('os').name=='nt')
+  self.assertEqual(DIRECT,__import__('os').name=='nt')
  def test_play_on_tv_gets_the_real_link_and_shares_the_cache(self):
   url=remote.for_kodi(self.SRC,self.home);current=self.broker.current
   self.assertEqual(remote.original(url+'|User-Agent=Kodi',self.home),self.SRC)    # never 127.0.0.1 for a TV
@@ -274,7 +280,7 @@ class KodiPlays(Broker):
   remote.for_kodi(self.SRC,self.home);self.settle(self.broker.current)
   with patch.object(time,'time',return_value=time.time()+remote.KODI_IDLE+1):
    self.assertFalse(self.broker.reap(now=self.broker.opened+remote.KODI_IDLE+1))
-  service=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  service=(shared_files.BOOT/'service.py').read_text()
   self.assertIn("playing=lambda:xbmc.Player().getPlayingFile() if xbmc.getCondVisibility('Player.HasVideo') else ''",service)
  def test_size_is_known_from_the_first_answer(self):
   # Keep the useful early size for diagnostics, but never confuse headers/a split piece with usable opening blocks.
@@ -302,14 +308,14 @@ class KodiPlays(Broker):
   umbrella_recovery.remember('https://host.example/f/abc',answer,home=home,warm=lambda *a:warmed.append(a),route=lambda src,h:1/0)
   self.assertEqual(answer['link'],self.SRC);self.assertEqual(len(warmed),1)          # any failure: as before
  def test_play_on_tv_translates_what_kodi_plays(self):
-  text=(ROOT/'migration/bundled-bootstrap/cast.py').read_text()
+  text=(shared_files.BOOT/'cast.py').read_text()
   self.assertIn('playing=remote_media.original(player.getPlayingFile(),home)',text)
   self.assertIn('url,needs_phone=cast.stream_url(playing,phone)',text)
   self.assertNotIn('playing=player.getPlayingFile()',text)
 class Controller(Broker):
  def test_airplay_controller_passes_the_cached_source_and_releases_it(self):
   import importlib.util,types
-  spec=importlib.util.spec_from_file_location('cache_cast_controller',ROOT/'migration/bundled-bootstrap/cast.py')
+  spec=importlib.util.spec_from_file_location('cache_cast_controller',shared_files.BOOT/'cast.py')
   controller=importlib.util.module_from_spec(spec);spec.loader.exec_module(controller)
   raw='https://media.example/episode.mkv';lib=object()
   gui=types.SimpleNamespace(Window=lambda n:self.home)
@@ -327,7 +333,7 @@ class Controller(Broker):
    self.assertIsNone(self.broker.current)
  def test_airplay_playing_handoff_keeps_the_service_cache_alive(self):
   import importlib.util,types
-  spec=importlib.util.spec_from_file_location('cache_cast_handoff',ROOT/'migration/bundled-bootstrap/cast.py')
+  spec=importlib.util.spec_from_file_location('cache_cast_handoff',shared_files.BOOT/'cast.py')
   controller=importlib.util.module_from_spec(spec);spec.loader.exec_module(controller)
   raw='https://media.example/episode.mkv';gui=types.SimpleNamespace(Window=lambda n:self.home)
   xbmc=types.SimpleNamespace(log=lambda *a:None,LOGINFO=1)
@@ -340,7 +346,7 @@ class Controller(Broker):
    self.assertEqual(r.read(),DATA[:10])
  def test_tv_handoff_keeps_cache_but_native_failure_closes_it(self):
   import importlib.util,types
-  spec=importlib.util.spec_from_file_location('cache_tv_handoff',ROOT/'migration/bundled-bootstrap/cast.py')
+  spec=importlib.util.spec_from_file_location('cache_tv_handoff',shared_files.BOOT/'cast.py')
   controller=importlib.util.module_from_spec(spec);spec.loader.exec_module(controller)
   raw='https://media.example/episode.mkv';gui=types.SimpleNamespace(Window=lambda n:self.home)
   xbmc=types.SimpleNamespace(log=lambda *a:None,executebuiltin=lambda *a:None,LOGINFO=1,LOGWARNING=2)
@@ -396,6 +402,14 @@ class Preflight(unittest.TestCase):
   started=time.monotonic();self.assertIsNone(remote.first_byte(self.LINK,limit=0.3,tries=2,open_url=opener));self.assertLess(time.monotonic()-started,1.5)
  def test_a_server_that_never_answers_gives_none_at_the_limit(self):
   started=time.monotonic();self.assertIsNone(remote.first_byte(self.LINK,limit=0.3,tries=2,open_url=self.fake([None,None])));self.assertLess(time.monotonic()-started,1.5)
+ def test_a_refused_connection_is_known_at_once(self):
+  def refuses(request,timeout):raise ConnectionRefusedError()
+  started=time.monotonic();self.assertIsNone(remote.first_byte(self.LINK,limit=6,tries=2,open_url=refuses));self.assertLess(time.monotonic()-started,1)
+ def test_the_silent_link_is_named_and_forgotten_again(self):
+  none=self.home()
+  with patch.object(remote.umbrella_recovery,'selected',lambda *a:None):remote.preflight(self.LINK,none,check=lambda url,limit:None)
+  self.assertEqual(remote.SILENT,[self.LINK])
+  remote.preflight(self.LINK,none,check=lambda url,limit:.2);self.assertEqual(remote.SILENT,[])
  def test_kodis_header_suffix_is_sent(self):
   opener=self.fake([0.0]);remote.first_byte(self.LINK+'|User-Agent=Kodi%2F21',limit=1.0,tries=1,open_url=opener)
   self.assertEqual(opener.seen[0][0],self.LINK);self.assertEqual(opener.seen[0][1].get('User-agent'),'Kodi/21')
@@ -431,7 +445,7 @@ class Preflight(unittest.TestCase):
   remote.preflight(self.LINK,self.home(),check=lambda url,limit:0.1,log=lines.append)
   for text in lines:self.assertNotIn('http',text);self.assertNotIn('example-debrid',text)
  def test_the_direct_routes_of_for_kodi_go_through_the_check(self):
-  text=(ROOT/'migration/bundled-bootstrap/resources/lib/remote_media.py').read_text()
+  text=(shared_files.LIB/'remote_media.py').read_text()
   self.assertEqual(text.count('return _direct(source,home)')+text.count('return _direct(source,home,proven=origin_proven(sample))'),3)         # the slow-server shortcut, the slow first block shortcut (2026-12-14) and the cache that did not answer (skipped when the server just answered the cache)
   self.assertIn('except ImportError:return source',text)                  # outside Kodi nothing is asked of the network
 

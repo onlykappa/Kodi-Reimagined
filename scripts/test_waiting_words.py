@@ -8,9 +8,10 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1] / 'migration'
-sys.path.insert(0, str(ROOT / 'bundled-bootstrap' / 'resources' / 'lib'))
+sys.path.insert(0, str(shared_files.BOOT / 'resources' / 'lib'))
 import elementum_download                                                                            # noqa: E402
 import own_pipeline                                                                                  # noqa: E402
 import own_play                                                                                      # noqa: E402
@@ -102,7 +103,7 @@ class Spoken(unittest.TestCase):
         self.german_of('BEST FIT')
 
     def test_the_upload_notice(self):
-        source = (ROOT / 'bundled-bootstrap' / 'service.py').read_text(encoding='utf-8')
+        source = (shared_files.BOOT / 'service.py').read_text(encoding='utf-8')
         self.assertIn("(t('%d video in Kodi Downloads') if count==1 else t('%d videos in Kodi Downloads'))%count", source)
         self.german_of('%d video in Kodi Downloads')
         self.german_of('%d videos in Kodi Downloads')

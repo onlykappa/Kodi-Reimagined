@@ -22,6 +22,62 @@ def words(text):
  except Exception as error:_quiet('ios_watch_dialog:words',error);here='this iPhone'
  return text.replace('{here}',_w(here))
 
+PAGE_FILM='KodiIOS.PageFilm'   # what the open film page left (search_ahead.py, Windows)
+PAGE_FRESH=5                   # seconds: it is written twice a second while the page is open
+PICKED={}                      # 'label': the row picked on the sheet that opened from that note, for this run's _choose_player
+
+OWN_DOWNLOAD='Download'      # a phone's row with no engine behind it: the app's own download
+
+def _offers_engine(xbmc,settings):
+ return xbmc.getCondVisibility('System.AddonIsEnabled(plugin.video.elementum)') and settings.getSettingBool('offer_elementum')
+
+def page_film(params,window,now):
+ """The film this Play is for, as its page showed it a moment ago, or None."""
+ import json
+ try:
+  page=json.loads(window.getProperty(PAGE_FILM) or 'null') or {}
+  return page if page.get('title') and str(page.get('tmdb'))==str(params.get('tmdb_id')) and 0<=now-float(page.get('at') or 0)<PAGE_FRESH else None
+ except (AttributeError,TypeError,ValueError):return None
+
+def early_sheet(params,warm=None):
+ """Windows: the sheet Stream or Download opens from what the film's page showed, and TMDb Helper loads its details behind it (tester, 2026-12-31: 0.7 s before the sheet, once 8 s). Only
+ for a plain press on a film with nothing downloaded and an empty Kodi library, where the sheet has exactly these two rows. True: it was closed, nothing is played. False: the usual way,
+ which finds the pick in PICKED and does everything else as before."""
+ PICKED.clear()
+ try:
+  import threading,time,types,xbmc,xbmcaddon,xbmcgui
+  if not _pc() or params.get('tmdb_type')!='movie' or str(params.get('ignore_default') or '').lower()=='true' or choosing() or continuing() or following():return False
+  home=xbmcgui.Window(10000);page=page_film(params,home,time.time())
+  if not page or xbmc.getCondVisibility('Library.HasContent(movies)') or not _offers_engine(xbmc,xbmcaddon.Addon('plugin.video.kodi.ios.watch')):return False
+  info={'title':page['title'],'year':page.get('year') or ''};art={'poster':page.get('poster') or ''}
+  player=types.SimpleNamespace(tmdb_type='movie',tmdb_id=str(page['tmdb']),season='',episode='',details=types.SimpleNamespace(infolabels=dict(info,imdbnumber=page.get('imdb') or ''),art=art))
+  if downloaded_item(player,[],cloud='cached') is not None:return False
+  behind=threading.Thread(target=warm or warm_details,args=(params,),daemon=True)      # begun when the sheet can be read: beside its drawing both took turns, 0.6 to 4 s (laptop, 2026-12-31)
+  def begin():
+   if behind.ident is None:behind.start()      # Kodi may open the same card's window a second time
+  _hint(home,player,player.details.infolabels);_steps('page')
+  rows=[('Download','play',None),('Stream','play',None)]
+  picked=watch_get_choice(rows,art,info,page['title'],player,shown=begin)
+  if picked is None:return False      # that card is not available: the usual way asks
+  if not 0<=picked<len(rows):
+   home.setProperty('kr.cancelled','%.3f'%time.time())
+   xbmc.log('Kodi iOS watch: nothing picked (the menu closed without a row)',xbmc.LOGINFO);return True
+  PICKED['label']=rows[picked][0]
+  begin();behind.join(15)      # the same details are asked for next: one question, not two
+ except DownloadLookupError:return False
+ except Exception as error:_quiet('ios_watch_dialog:early_sheet',error)
+ return False
+
+def _hint(home,player,info):
+ """The sheet knows exactly which title is about to be played, so the service starts looking for its sources now, while the sheet is read (own_prefetch.hint)."""
+ try:
+  import json,time
+  season,episode=str(getattr(player,'season','') or ''),str(getattr(player,'episode','') or '')
+  if getattr(player,'tmdb_id',None):
+   home.setProperty('KodiIOS.TitleHint',json.dumps({'type':'episode' if season and episode else 'movie','tmdb':str(player.tmdb_id),'title':str(info.get('tvshowtitle') or info.get('title') or ''),
+                                                       'year':str(info.get('year') or '') if not (season and episode) else '','imdb':str(info.get('imdbnumber') or ''),'season':season,'episode':episode,'time':time.time()}))
+ except Exception as error:_quiet('ios_watch_dialog:hint',error)
+
 def share_details(player,window=None):
  """Leave this title's poster, background, year/runtime and plot on the Home window for Elementum's "Choose a
  version" page (deck_picker.py reads them back when the title matches and they are recent), as the Deck did."""
@@ -136,16 +192,27 @@ def _sign_stopped():
  tap=_sign()
  return tap is not None and tap.stopped()
 
+def _shown():
+ _steps('drawing',end=True);_sign_off();_opened()
+
+def _opened():
+ """The sheet can be read, or nothing is opened: the rows of the page behind it go on (default.py, behind_the_opening), and nothing of this run is kept for the next one."""
+ STEPS[:]=[]
+ try:
+  import xbmcgui;xbmcgui.Window(10000).clearProperty('KodiIOS.OpenFirst')
+ except Exception:pass
+
 def choose_player(player):
  if _sign_stopped():return None      # Back on the loading sign: nothing is chosen, nothing opens
  try:
   item=_choose_player(player)
-  return None if item is not None and _sign_stopped() else item
- finally:_sign_off()
+  if item is not None and _sign_stopped():item=None
+  play_over(item);return item
+ finally:_sign_off();_opened()
 
 def _choose_player(player):
  import xbmc,xbmcgui,xbmcaddon,xbmcvfs
- player.allow_playlist=False
+ player.allow_playlist=False;_steps('TMDb Helper')
  home=xbmcgui.Window(10000);home.clearProperty(RESUME_PROPERTY);home.clearProperty(NEXT_PROPERTY)
  resume=continuing()
  if getattr(player,'_ios_copy_selected',False):
@@ -158,11 +225,15 @@ def _choose_player(player):
   return None
  details=player.details;art=getattr(details,'art',{}) or {};info=getattr(details,'infolabels',{}) or {}
  settings=xbmcaddon.Addon('plugin.video.kodi.ios.watch')
+ _steps('details')
  candidates=list(player.player_items.items_play)
+ _steps('players')
  def installed(addon):return xbmc.getCondVisibility('System.AddonIsEnabled('+addon+')')
  rows=[]
- engine=next((p for p in candidates if p.file=='ios.elementum.json'),None)
- if engine and installed('plugin.video.elementum') and settings.getSettingBool('offer_elementum'):rows.append(('Download','play',engine))
+ engine=next((p for p in candidates if p.file=='ios.elementum.json'),None) if _pc() else None      # a phone has no P2P (Version 1.5), also with an old Elementum still there
+ if engine and _offers_engine(xbmc,settings):rows.append(('Download','play',engine))
+ # A phone: the tap below starts the app's own download when something can carry it, so the row says so (rig run 53091883560: the older list said "not available").
+ elif not _pc() and not home.getProperty('KodiIOS.NoDownloadOne'):rows.append((OWN_DOWNLOAD,'elementum',None))
  else:rows.append(('Download — not available on iPhone yet','elementum',None))
  # Owner (build 224): the two ways are called what they do: Download (Elementum: a torrent that can save to Google Drive)
  # and Stream (Umbrella: a link from AllDebrid), not by their add-on names.
@@ -177,14 +248,11 @@ def _choose_player(player):
  # Google Drive is not offered here: Elementum plays Drive-backed sources itself.
  for p in candidates:
   if p.is_local and p.kodi_file and xbmcvfs.exists(p.kodi_file):rows.append(('Local library file','play',p))
- def read(path):
-  f=xbmcvfs.File(path)
-  try:return f.read()
-  finally:f.close()
- def write(path,text):
-  xbmcvfs.mkdirs(path.rsplit('/',1)[0]);f=xbmcvfs.File(path,'w')
-  try:f.write(text)
-  finally:f.close()
+ try:
+  import ios_continue
+  read,write=ios_continue.files(xbmcvfs)
+ except Exception as error:   # what plays is never stopped by what is remembered of it
+  _quiet('ios_watch_dialog:files',error);read=write=None
  kind_of=lambda item:'elementum' if item is engine else 'own' if own is not None and item is own else 'umbrella' if item is umbrella else 'local'
  if choosing(player):
   # Asked to choose: offer the completed copy as one of the rows instead of playing it automatically.
@@ -247,23 +315,21 @@ def _choose_player(player):
   _sign_off()
   __import__('card_dialog').get().ok(_w('Continue Watching'),_w('%s is not downloaded, and the player you used before is not available. Choose source lets you pick a version. Nothing was downloaded.')%what)
   return None
+ if selected is None and PICKED:      # the sheet was there already (early_sheet)
+  selected=next((n for n,(label,_,_) in enumerate(rows) if label==PICKED['label']),None);PICKED.clear()
  if selected is None:
   items=[]
   for label,action,item in rows:
-   li=xbmcgui.ListItem(label=_w(label),label2=words(_w(ROW_DETAIL.get(action,{}).get(item is None,'')) if ROW_DETAIL.get(action,{}).get(item is None,'') else ''));li.setArt(art)
+   detail='Downloads to {here}' if label==OWN_DOWNLOAD and item is None else ROW_DETAIL.get(action,{}).get(item is None,'')
+   li=xbmcgui.ListItem(label=_w(label),label2=words(_w(detail) if detail else ''),offscreen=True);li.setArt(art)
    # Download and Stream get coloured tiles (the picker's approved look); other rows stay plain.
    tile=ROW_TILE.get(kind_of(item) if item is not None else action)
    if tile:li.setProperty('tint',tile[0]);li.setProperty('glyph',ICON_DIR+tile[1])
    items.append(li)
   name=str(info.get('title') or info.get('tvshowtitle') or '')
-  try:     # build 1082 log 9554172b: no page-entry search ever ran (a touch list has no focused row). The sheet knows exactly which title is about to be played, so the
-   import json,time          # service starts looking for its sources now, while the sheet is read (own_prefetch.hint)
-   season,episode=str(getattr(player,'season','') or ''),str(getattr(player,'episode','') or '')
-   if getattr(player,'tmdb_id',None):
-    home.setProperty('KodiIOS.TitleHint',json.dumps({'type':'episode' if season and episode else 'movie','tmdb':str(player.tmdb_id),'title':str(info.get('tvshowtitle') or info.get('title') or ''),
-                                                        'year':str(info.get('year') or '') if not (season and episode) else '','imdb':str(info.get('imdbnumber') or ''),'season':season,'episode':episode,'time':time.time()}))
-  except Exception as error:_quiet('ios_watch_dialog:hint',error)
+  _hint(home,player,info)      # build 1082 log 9554172b: no page-entry search ever ran (a touch list has no focused row)
   if _sign_stopped():return None
+  _steps('copies')
   selected=watch_get_choice(rows,art,info,name,player)
   if selected is None:_sign_off()
   if selected is None:selected=sheet_choice(rows,kind_of,art,info,name)
@@ -272,7 +338,10 @@ def _choose_player(player):
  # returned nothing. Say what was offered and what came back, so the next log shows which way it went.
  log=lambda text:xbmc.log('Kodi iOS watch: '+text,xbmc.LOGINFO)
  log('offered %s; picked %s'%([label for label,_,_ in rows],selected))
- if selected<0 or selected>=len(rows):log('nothing picked (the menu closed without a row)');return None
+ if selected<0 or selected>=len(rows):
+  import time
+  home.setProperty('kr.cancelled','%.3f'%time.time())   # the person ended it: held_back.py closes Kodi's "Playback failed" box, which can follow
+  log('nothing picked (the menu closed without a row)');return None
  _,action,item=rows[selected]
  if action=='integrated':
   import base64,json
@@ -284,6 +353,12 @@ def _choose_player(player):
   share_details(player)
   xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,source_watch,%s)'%encoded)
   return None
+ if action=='elementum' and not _pc():
+  # Debrid or free hosted files can carry it (p2p_switch.PROPERTY_ONE, kept by the service): the page's own Download, with its quality card.
+  if not home.getProperty('KodiIOS.NoDownloadOne'):
+   log('download: the app\'s own route');xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,download,%s)'%download_arguments(player,info));return None
+  # a phone has no Elementum (Version 1.5): its Download row (a plain Download button on the get-it card) opens the page that says P2P comes later, never "Elementum not available"
+  log('download is not on this phone yet');xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,coming_soon,p2p)');return None
  if lookup_failed and kind_of(item)=='elementum':
   __import__('card_dialog').get().ok(_w('Check downloaded copy'),_w('Completed downloads could not be checked. Try again before starting another download.'))
   return None
@@ -322,6 +397,12 @@ def _choose_player(player):
 
 SHEET_DETAIL={'elementum':'Saved to Google Drive \u00b7 watch any time','umbrella':'Plays now from your AllDebrid account',
               'drive':'Already on your Google Drive','local':'Already on {here}'}
+def download_arguments(player,info):
+ """What download.py needs to know of this film or episode, as RunScript arguments (a comma in a title would end one)."""
+ tv=getattr(player,'tmdb_type','')=='tv';clean=lambda value:str(value or '').replace(',',' ').replace('"',' ').replace('(',' ').replace(')',' ').strip()
+ tmdb=clean(getattr(player,'tmdb_id',''))
+ if tv:return 'kind=episode,tvshow.tmdb_id=%s,season=%s,episode=%s,title=%s'%(tmdb,clean(getattr(player,'season','')),clean(getattr(player,'episode','')),clean(info.get('tvshowtitle')))
+ return 'kind=movie,tmdb=%s,title=%s,year=%s'%(tmdb,clean(info.get('title')),clean(info.get('year')))
 def windows_download(player,info,log):
  """Download on the PC: the app's own search, quality card and queue. Returns None (nothing is played). When no service can take the download, one clear message and nothing else."""
  import xbmc,xbmcgui
@@ -354,7 +435,7 @@ def windows_download(player,info,log):
  __import__('card_dialog').get().ok(_w('Download'),_w('The download could not be started. Sign in to AllDebrid or TorBox in Settings > Accounts, then try again. Nothing was downloaded.'))
  return None
 
-def watch_get_choice(rows,art,info,name,player):
+def watch_get_choice(rows,art,info,name,player,shown=None):
  """The owner-approved "How would you like to get it?" page (board 1, 2026-12-08): Stream, Download and Cancel in the quality picker's own layout, with a foot line that says
  whether the sources are found yet (the search is already running: ios_watch_dialog sets KodiIOS.TitleHint just before). None when the page is not available or the rows are
  not just Stream and Download (the older sheet then opens)."""
@@ -381,9 +462,30 @@ def watch_get_choice(rows,art,info,name,player):
    store=own_prefetch.Store(xbmcvfs.translatePath('special://profile/'))
    count=lambda:len((store.fresh(key) or {}).get('found') or []) if key else None
   except Exception as error:_quiet('ios_watch_dialog:watch_get status',error)
-  return watch_get.choose({'title':title,'sub':sub,'poster':poster,'labels':labels,'status':count,'shown':_sign_off},path=here)
+  done,picked=_index_ahead(player,tv,season,episode),None
+  try:
+   picked=watch_get.choose({'title':title,'sub':sub,'poster':poster,'labels':labels,'status':count,'shown':(lambda:(_shown(),shown())) if shown else _shown},path=here)
+   return picked
+  finally:done(picked is not None and 0<=picked<len(labels) and labels[picked]=='Stream')
  except Exception as error:
   _quiet('ios_watch_dialog:watch_get',error);return None
+
+def _index_ahead(player,tv,season,episode):
+ """Sir, 2026-12-31 ("Yes, at the sheet"): while the sheet is open, the index at the end of a free film's file is fetched (film_index.py, about 3 MB, two connections). -> done(streaming).
+ Only where the service has that reader (Windows), and only for a file the page's own search has checked already."""
+ try:
+  import xbmcgui,film_index
+  home=xbmcgui.Window(10000)
+  if not _pc() or not home.getProperty(film_index.PROPERTY):return lambda streaming:None
+  def file_of():
+   import hosted_open_page,own_prefetch
+   key=own_prefetch.key_of({'type':'episode' if tv and season and episode else 'movie','tmdb':str(getattr(player,'tmdb_id','') or ''),'season':season,'episode':episode})
+   return hosted_open_page.first_choice(home,key)
+  return film_index.at_the_sheet(file_of,home)
+ except Exception as error:
+  _quiet('ios_watch_dialog:index ahead',error);return lambda streaming:None
+
+def _pc():return __import__('os').name=='nt'
 
 def sheet_choice(rows,kind_of,art,info,name):
  """Owner-approved choice sheet (mockup board 13): the title's art with its kind and name, then Download and Stream
@@ -409,10 +511,11 @@ def sheet_choice(rows,kind_of,art,info,name):
    try:
     import debrid_token
     signed=debrid_token.has()
-    if kind=='integrated':detail='Plays now from your AllDebrid account' if signed else 'Streams from peers · asks before connecting'
+    if kind=='integrated':detail='Plays now from your AllDebrid account' if signed else 'Streams from peers · asks before connecting' if _pc() else 'Choose a source to stream'
     elif not signed:detail='Downloads to {here}'
    except ImportError:
     if kind=='integrated':detail='Choose a source to stream'
+  if label==OWN_DOWNLOAD and item is None:detail='Downloads to {here}'
   detail=words(_w(detail) if detail else detail)
   if detail and ' \u2014 ' in label:label=label.split(' \u2014 ')[0]   # the line under it says why
   spec['rows'].append({'label':_w(label),'detail':detail,'tint':tile[0] if tile else '','glyph':ICON_DIR+tile[1] if tile else ''})
@@ -468,10 +571,7 @@ def continue_position(kind,tmdb_id,season,episode,read=None):
   import ios_continue
   if read is None:
    import xbmcvfs
-   def read(location):
-    source=xbmcvfs.File(location)
-    try:return source.read()
-    finally:source.close()
+   read,_=ios_continue.files(xbmcvfs)
   entry=ios_continue.load(read)['items'].get(ios_continue.key({'kind':kind,'tmdb_id':tmdb_id,'season':season,'episode':episode})) or {}
   return float(entry.get('position') or 0),float(entry.get('total') or 0)
  except Exception:
@@ -490,15 +590,71 @@ def title_hint(params,window,now):
   return True
  return False
 
+STEPS=[]
+
+def _steps(name='',new=False,end=False):
+ """Seconds of each step from Play to the Stream or Download sheet, one log line when it shows (open_trace.Steps)."""
+ try:
+  if new:
+   import xbmcvfs,ios_library
+   ios_library.boot_path(xbmcvfs);import open_trace
+   STEPS[:]=[open_trace.Steps('the sheet')];return
+  if not STEPS:return
+  STEPS[0].at(name)
+  if end:
+   import xbmc;xbmc.log(STEPS.pop().line(),xbmc.LOGINFO)
+ except Exception:STEPS[:]=[]
+
+ONE=[]      # this run's note that a Play is under way (back_shield.OnePlay); a phone only
+def second_play(handle,params):
+ """True: the same film or episode is being opened already, and this Play has been answered with "nothing" (a second tap on it). Choose source is asked for on purpose: never refused."""
+ ONE[:]=[]
+ try:
+  import xbmc,xbmcgui,xbmcplugin,xbmcvfs,ios_library
+  ios_library.boot_path(xbmcvfs);import back_shield
+  if not back_shield.TOUCH:return False
+  one=back_shield.OnePlay(xbmcgui.Window(10000));what=one.what(params.get('tmdb_type'),params.get('tmdb_id'),params.get('season'),params.get('episode'))
+  if params.get('ios_choose')!='1' and one.under_way(what):
+   xbmc.log('Kodi iOS watch: this one is being opened already: a second Play starts nothing',xbmc.LOGINFO)
+   if handle is not None:xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem(offscreen=True))
+   return True
+  one.begin(what);ONE[:]=[one]
+ except Exception as error:_quiet('ios_watch_dialog:second_play',error)
+ return False
+def play_over(item=None):
+ """The end of TMDb Helper's play run (build_import_review puts it in a finally). `item`: the player that was chosen; our own goes on in a run of its own."""
+ try:
+  while ONE:
+   one=ONE.pop()
+   if getattr(item,'file','')=='ios.own.json':one.hand_on()
+   else:one.over()
+ except Exception as error:_quiet('ios_watch_dialog:play_over',error)
+
 def fast_copy(handle,params,read_art=None,find=None,play=None,resume=None):
  """A copy on the phone or Drive plays first (_fast_local); failing that, an Umbrella title being continued resumes from the link it was playing (fast_stream)."""
+ if second_play(handle,params):return True
  try:   # a title is being asked for: the service's background reading of the last stream's opening (resume_cache) lets go of the debrid server
   import time,xbmcgui
-  xbmcgui.Window(10000).setProperty('KodiIOS.OpenWanted',str(time.time()))
+  xbmcgui.Window(10000).setProperty('KodiIOS.OpenWanted',str(time.time()));xbmcgui.Window(10000).setProperty('KodiIOS.OpenFirst',str(time.time()+8))
   title_hint(params,xbmcgui.Window(10000),time.time())
  except Exception:pass
+ try:   # Kodi waits for this script: Back may not cancel it at the very moment a card of ours opens (back_shield). Once per run, here, and before any card.
+  import xbmc,xbmcgui,xbmcvfs,ios_library
+  ios_library.boot_path(xbmcvfs);import back_shield
+  back_shield.install(xbmc,xbmcgui)
+ except Exception as error:_quiet('ios_watch_dialog:shield',error)
+ try:   # Kodi's own question "Resume from ... / Play from beginning": the answer is noted for this title
+  import sys,xbmcgui,xbmcvfs,ios_library,ios_continue
+  ios_library.boot_path(xbmcvfs);import from_start
+  from_start.look(xbmcgui.Window(10000),sys.argv,ios_continue.key({'kind':'movie' if params.get('tmdb_type')=='movie' else 'episode','tmdb_id':str(params.get('tmdb_id') or ''),
+                                                                   'season':params.get('season') or '','episode':params.get('episode') or ''}),xbmcvfs.translatePath('special://database/'))
+ except Exception:pass
+ _steps(new=True)
  if _fast_local(handle,params,read_art,find,play,resume):return True
- return fast_stream(handle,params) or episode_tap(handle,params)
+ _steps('copy')
+ if fast_stream(handle,params):return True
+ _steps('link')
+ return early_sheet(params) or episode_tap(handle,params)
 
 def episode_tap(handle,params):
  """Windows: an episode's open runs under the loading sign (episode_open). False: TMDb Helper's route carries on as before (a film, the phone, or the sign is not available)."""
@@ -554,15 +710,32 @@ def _fast_local(handle,params,read_art=None,find=None,play=None,resume=None):
 
 STREAM_FRESH=72*3600   # seconds a remembered Umbrella link is tried again (a debrid link lives for hours; _link_alive says when it does not). Owner, build 659 (log 4a05fc8f): a show watched 4+ hours earlier went the normal way (TMDb Helper 4.7 s, Umbrella 3 s, a slow server 28 s) instead of the remembered link; 4 h was too short
 
-def _link_alive(url,timeout=6):
+def _too_heavy(size,seconds):
+ """Phone only: the remembered version averages more than this connection carries, by the same rule as the version list (connection_speed.allowed; IOS-3). Unknown is not too heavy."""
+ try:
+  if __import__('os').name=='nt' or not size or seconds<=600:return ''
+  import xbmcvfs,ios_library
+  ios_library.boot_path(xbmcvfs)
+  import connection_speed as speed
+  speeds=speed.open_speeds();key=speed.current_key();stream=speeds.estimate(speed.stream_key(key))
+  if not stream:return ''   # nothing measured on this network yet
+  limit=speed.allowed(stream,speeds.estimate(key));needs=size*8/seconds/1e6
+  return 'it needs %.0f Mbit/s and this connection carries %.0f'%(needs,limit) if needs>limit else ''
+ except Exception as error:
+  _quiet('ios_watch_dialog:too_heavy',error);return ''
+
+def _link_alive(url,timeout=6,size=None):
  """False only when the remembered link was refused or cannot be reached. A debrid server that is slow to answer (2-3 s to connect; build 639 log 9f7b4ab2:
  the check timed out while the last stream's opening was still being kept from the same server, and Continue took the 22 s way through Umbrella) is not a
  dead link: the continue guard plays the title the normal way when the link really does not open. Nothing of the address reaches the log."""
  import socket,urllib.error,urllib.request,urllib.parse
  address,_,tail=url.partition('|');headers={'Range':'bytes=0-0'}
- headers.update({k:v for k,v in urllib.parse.parse_qsl(tail)})   # Kodi's own `|Header=value` suffix
+ headers.update({k:v for k,v in urllib.parse.parse_qsl(tail)})   # the link's own name stays
+ if not any(k.lower()=='user-agent' for k in headers):headers['User-Agent']='KodiReimagined'   # Kodi's own `|Header=value` suffix
  try:
   with urllib.request.urlopen(urllib.request.Request(address,headers=headers),timeout=timeout) as answer:
+   total=(answer.headers.get('Content-Range') or '').rpartition('/')[2]
+   if size is not None and total.isdigit():size.append(int(total))
    return answer.status in (200,206)
  except urllib.error.HTTPError as error:
   # 429 and 5xx say "busy", not "gone" (build 639 log aec66fce: a second Continue tapped while the first was still reading was "refused" and took the 10 s way through Umbrella)
@@ -603,6 +776,18 @@ def _cache_route(url,resume=None):
   _quiet('ios_watch_dialog:cache_route',error)
   return url
 
+def _silent(url):
+ """Windows: the look before the hand-over got not one byte of this link, and it could not be unlocked again. Kodi would stand still with it: 22 s until it even closed again (tester, 2026-12-31)."""
+ try:
+  import remote_media
+  if __import__('os').name!='nt' or url not in remote_media.SILENT:return False
+ except Exception:return False
+ try:   # the next press on this title does not wait for it again
+  import xbmcgui,stream_recovery,stream_spare
+  stream_spare.note_slow(xbmcgui.Window(10000),stream_recovery.host_of(url))
+ except Exception:pass
+ return True
+
 def _say_blocked(link,blocked=None):
  """Windows: after the link was handed to Kodi, so the open never waits for it: when the debrid service answered with its "VPN not allowed" page, say that instead of a bare
  "Playback failed", and stop the second try, which would get the same page."""
@@ -631,6 +816,62 @@ def _declined(reason):
  except Exception:pass
  return False
 
+def _two_pictures(url,entry):
+ """A 3D version kept from before (its file name stands in the link): not taken again, the normal way finds an ordinary one (release_kind.py)."""
+ try:
+  from urllib.parse import unquote,urlsplit
+  try:import release_kind
+  except ImportError:
+   import xbmcvfs,ios_library
+   ios_library.boot_path(xbmcvfs);import release_kind
+  return release_kind.three_d(unquote(urlsplit(url).path).rpartition('/')[2],[entry.get('title'),entry.get('tvshowtitle')])
+ except Exception:return False
+
+NAMESAKE_LATE='KodiIOS.NamesakeLate'   # when TMDb last left that question unanswered
+def _other_show(url,entry,tmdb_id,season,episode):
+ """The file of this kept link may be a better known show of the same name (source_match.other_show), and nobody chose it knowing that: the normal way asks."""
+ try:
+  import time,xbmcgui,xbmcvfs,ios_library
+  ios_library.boot_path(xbmcvfs);import source_match
+  home=xbmcgui.Window(10000)
+  try:late=0<=time.time()-float(home.getProperty(NAMESAKE_LATE) or 0)<600
+  except ValueError:late=False
+  doubt=source_match.other_show(url,entry.get('tvshowtitle') or entry.get('title') or '',tmdb_id,season,episode,0.3 if late else 2.5)   # TMDb is away: that is waited for once in ten minutes, an answer kept on disk still counts
+  if doubt is None and not late:home.setProperty(NAMESAKE_LATE,str(time.time()))
+  if not doubt:return False
+  import stream_quality
+  since=stream_quality.taken_since(xbmcvfs.translatePath('special://profile/'),{'type':'episode','tmdb':tmdb_id,'season':season})
+  return not (since and float((entry.get('stream') or {}).get('at') or 0)>=since)
+ except Exception as error:
+  _quiet('ios_watch_dialog:other_show',error)
+  return False
+
+def _held_back(url):
+ """This host held a film back in the last half hour: whatever else has the title goes first (stream_spare.py)."""
+ try:
+  import xbmcgui,xbmcvfs,ios_library
+  ios_library.boot_path(xbmcvfs);import stream_recovery,stream_spare
+  return stream_recovery.host_of(url) in stream_spare.slow(xbmcgui.Window(10000))
+ except Exception:return False
+
+def _watched(entry,url,remembered):
+ """The service goes on with a fresh link when this one stops half way, as it does for one our own route found (stream_recovery.py)."""
+ try:
+  import xbmcgui,xbmcvfs,ios_continue,ios_library
+  from urllib.parse import parse_qsl,urlsplit
+  ios_library.boot_path(xbmcvfs);import stream_recovery
+  home=xbmcgui.Window(10000);stream_recovery.take_retry(home,{})   # an earlier film's note is not this one's
+  # Which service or host it came from is not remembered: the host is left out of a third try either way, which only matters for a hosted file.
+  stream_recovery.note_link(home,url,dict(parse_qsl(urlsplit(ios_continue.own_url(entry)).query)),{'source':'hosted'},'',remembered)
+ except Exception as error:_quiet('ios_watch_dialog:watched',error)
+
+def _from_start(item_key):
+ try:
+  import xbmcvfs,ios_library
+  ios_library.boot_path(xbmcvfs);import from_start
+  return from_start.kodi_wants(item_key)
+ except Exception:return False
+
 def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None):
  """Continue an Umbrella title from the link it was playing, without asking TMDb Helper or Umbrella again (owner, build 618: continuing a show still took
  15 s: details 2 s, Umbrella 3 s, resolving 2 s, the cache wait 2 s and the server's slow start). Only when Continue started it (ios_continue), the video was
@@ -649,26 +890,32 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
   marks=[('start',time.time())]   # Windows only: where the seconds of a re-entry go (item H)
   if read is None:
    import xbmcvfs
-   def read(location):
-    source=xbmcvfs.File(location)
-    try:return source.read()
-    finally:source.close()
+   read,_=ios_continue.files(xbmcvfs)
   kind='movie' if tmdb_type=='movie' else 'episode'
   data=ios_continue.load(read);item_key=ios_continue.key({'kind':kind,'tmdb_id':tmdb_id,'season':season,'episode':episode})
   entry=data['items'].get(item_key) or {}
   stream=entry.get('stream') or {};url=str(stream.get('url') or '')
-  if entry.get('player') not in ('umbrella','own') or not url.startswith(('http://','https://')):return _declined('no remembered Umbrella link (player %s)'%(entry.get('player') or 'none'))   # 'own': our own sources (DEC-098)
+  if entry.get('player') not in ('umbrella','own') or not url.startswith(('http://','https://')):
+   ios_continue.no_link(item_key)
+   return _declined('no remembered Umbrella link (player %s)'%(entry.get('player') or 'none'))   # 'own': our own sources (DEC-098)
   if now()-float(stream.get('at') or 0)>STREAM_FRESH:return _declined('the remembered link is older than %d h'%(STREAM_FRESH//3600))
+  if _two_pictures(url,entry):return _declined('the remembered version is in 3D')
+  if _held_back(url):return _declined('its host held a film back a moment ago')
+  if kind=='episode' and _other_show(url,entry,tmdb_id,season,episode):return _declined('maybe a different show of the same name')
   position,total=float(entry.get('position') or 0),float(entry.get('total') or 0)
   if total and position>=0.92*total:return _declined('finished (%d of %d s)'%(position,total))   # a finished title: the normal way finds a fresh link
   # ISSUE-489 (owner, 2026-11-25, opening ten fresh titles and stopping each within seconds: "links that have been opened recently ... can also be as fast as they can"):
   # a title stopped before 5 s has no place to resume, and every re-open took the whole way again (details, a 5-13 s scrape, the version list, the pick). Its remembered
   # link is as good as one with a resume point: it starts again from the beginning, and the continue guard (service) plays the normal way if the link does not open.
   if position<5:position=0.0
+  if _from_start(item_key):position=0.0      # "Play from beginning"
   marks.append(('loaded',time.time()))
   young=__import__('os').name=='nt' and now()-float(stream.get('at') or 0)<WINDOWS_YOUNG*3600   # a link seen playing in the last hours: do not hold the open for the check
   fresh=__import__('os').name=='nt' and alive is None and now()-float(stream.get('at') or 0)<WINDOWS_SKIP_CHECK
-  if not fresh and not (alive or (_alive_capped if young else _link_alive))(url):return _declined('the remembered link was refused')
+  size=[]
+  if not fresh and not (alive or (_alive_capped if young else lambda link:_link_alive(link,size=size)))(url):return _declined('the remembered link was refused')
+  heavy=_too_heavy(size[0] if size else 0,total)
+  if heavy:return _declined('too heavy here: '+heavy)
   marks.append(('link check',time.time()))
   # Step 2 (owner, build 620 log 80ea6c76: Continue took 12.3 s to the first picture; Kodi read the debrid link itself over one connection: 2.8 s to
   # connect, 5.1 s for the file's start, 3.6 s for the resume seek). Umbrella's own path hands Kodi the service's cache (several connections, the
@@ -683,10 +930,15 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
   if route is None and _opening_kept(url):route=_cache_route
   remembered=url
   if route is not None:url=route(url,position/total if total else None)
+  if url==remembered and _silent(url):return _declined('its server sends nothing')
   marks.append(('route',time.time()))
   if play is None:
    import ios_library
    play=ios_library.play_stream
+   try:
+    import xbmc;ios_library.let_go(xbmc)   # before the note below: until the film before is closed, what plays is that one
+   except ImportError:pass
+   _watched(entry,url,remembered)
   play(handle if handle is not None else -1,entry,url,position,total)
   marks.append(('hand to Kodi',time.time()))
   if __import__('os').name=='nt':
@@ -701,11 +953,7 @@ def fast_stream(handle,params,read=None,alive=None,play=None,now=None,route=None
   try:
    import xbmc,xbmcvfs
    xbmc.log('Kodi iOS watch: continued %s from its last Umbrella link (Umbrella skipped)'%kind,xbmc.LOGINFO)
-   def write(location,text):
-    target=xbmcvfs.File(location,'w')
-    try:target.write(text)
-    finally:target.close()
-   data['current']=item_key;ios_continue.save(data,write)   # the progress tracker follows this title
+   ios_continue.follow(*ios_continue.files(xbmcvfs),item_key)   # the progress tracker follows this title
   except ImportError:pass
   if __import__('os').name=='nt':_say_blocked(remembered)
   return True

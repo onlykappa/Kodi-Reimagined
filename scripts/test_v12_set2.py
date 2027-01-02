@@ -10,13 +10,13 @@ import time
 import types
 import unittest
 import xml.etree.ElementTree as ET
-import zipfile
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(BOOT))
 import buffer_win
 import bug_report
@@ -29,7 +29,7 @@ import set_values
 
 
 def load(name, rel):
-    spec = importlib.util.spec_from_file_location(name, ROOT / rel)
+    spec = importlib.util.spec_from_file_location(name, shared_files.path(rel))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -280,9 +280,31 @@ class SettingsPages(unittest.TestCase):
         rows = [specs.H('A'), specs.H('B', 'expert'), specs.A('x', 'y', level='expert'), specs.H('C'), specs.A('z', 'w')]
         self.assertEqual([r['label'] for r in specs.shown(rows, 'basic')], ['C', 'z'])
 
-    def test_system_information_has_the_bug_report(self):
+    def test_system_information_leads_to_the_one_report_page(self):
         actions = [row.get('action') for entry in specs.SYSINFO['sections'] if not isinstance(entry[1], dict) for row in entry[1]]
-        self.assertIn('py:bug_report', actions)
+        self.assertIn('RunScript(service.kodi.windows.bootstrap,report)', actions)
+        self.assertFalse([a for a in actions if 'bug_report' in str(a)])      # its own clean-up was too weak for a file that leaves the PC
+
+    def test_the_credits_at_the_foot_of_more_details(self):
+        """Board v1.5/credits-01, A (Sir, 2026-12-31): plain words and two logos under the rows, no stop for the arrow keys."""
+        import tools_phone_rules as rules
+        root = ET.fromstring(setpage.page())
+        group = next(g for g in root.iter('control') if 'sp.credits' in (g.findtext('visible') or ''))
+        self.assertEqual({c.get('type') for c in group.iter('control')}, {'group', 'label', 'image'})
+        self.assertFalse([c for c in group.iter('control') if c.get('id')])
+        said = [c.findtext('label') for c in group if c.get('type') == 'label']
+        self.assertEqual(said[0], 'This product uses the TMDB API but is not endorsed or certified by TMDB.')
+        self.assertIn('simkl.com', said[1]); self.assertIn('introdb.app', said[2])
+        self.assertEqual([c.findtext('texture').rsplit('/', 1)[-1] for c in group if 'brand_' in (c.findtext('texture') or '')], ['brand_tmdb.png', 'brand_simkl.png'])
+        self.assertIn(specs.SYSINFO['credits'], [entry[0] for entry in specs.SYSINFO['sections']])
+        self.assertFalse([key for key, page in specs.PAGES.items() if page.get('credits') and page is not specs.SYSINFO])
+        rows = next(entry[1] for entry in specs.SYSINFO['sections'] if entry[0] == specs.SYSINFO['credits'])
+        self.assertLess(setpage.SET_Y + len(rows) * setpage.ROW_H, setpage.CREDITS_Y)      # it covers no row; a longer list has to move it
+        self.assertFalse([row for row in rows if row.get('help')])      # the help line stands at the same place
+        self.assertLessEqual(setpage.CREDITS_Y + 3 * setpage.CREDIT_H, 1080 - 48)
+        from notifications_skin import text_width
+        room = int(next(c for c in group if c.get('type') == 'label').findtext('width'))
+        self.assertLess(text_width(rules.TMDB, 22), room)
 
     def test_the_page_window_parses_with_back_and_unique_ids(self):
         xml = setpage.page()
@@ -299,7 +321,7 @@ class SettingsPages(unittest.TestCase):
         self.assertEqual(set_page.screen_words(''), '')
 
     def test_help_rows_open_our_pages(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/reimagined_settings.py').read_text(encoding='utf-8')
+        text = (shared_files.LIB / 'reimagined_settings.py').read_text(encoding='utf-8')
         self.assertIn('RunScript(service.kodi.windows.bootstrap,setpage,sysinfo)', text)
         self.assertIn('RunScript(service.kodi.windows.bootstrap,files)', text)
 
@@ -321,24 +343,6 @@ class BugReport(unittest.TestCase):
                 self.assertNotIn(piece, out)
         self.assertEqual(bug_report.scrub('TMDB API key check passed'), 'TMDB API key check passed')    # plain words are kept
         self.assertEqual(bug_report.scrub('Checking TMDB API key...'), 'Checking TMDB API key...')
-
-    def test_name_does_not_overwrite_an_earlier_report(self):
-        with tempfile.TemporaryDirectory() as folder:
-            first = bug_report.target_path(folder)
-            self.assertTrue(first.endswith('kodi-report.zip'))
-            open(first, 'w').close()
-            self.assertTrue(bug_report.target_path(folder).endswith('kodi-report-2.zip'))
-
-    def test_the_zip_holds_the_scrubbed_log_and_summary(self):
-        with tempfile.TemporaryDirectory() as folder:
-            log = os.path.join(folder, 'kodi.log')
-            with open(log, 'w', encoding='utf-8') as handle:
-                handle.write('signed in as me@example.com\n')
-            dest = bug_report.build(log, 'PC at 10.0.0.4', os.path.join(folder, 'r.zip'))
-            with zipfile.ZipFile(dest) as z:
-                self.assertEqual(sorted(z.namelist()), ['kodi-report.log', 'this-pc.txt'])
-                self.assertNotIn('me@example.com', z.read('kodi-report.log').decode())
-                self.assertNotIn('10.0.0.4', z.read('this-pc.txt').decode())
 
 
 class FileManager(unittest.TestCase):
@@ -1383,13 +1387,18 @@ class UpdatesPage(unittest.TestCase):
         class Window:
             def __init__(self, *args):
                 self.props, self.focus, self.closed, self.percent = {}, None, False, None
+                self.said = []      # every value in order, also those a later card replaced
                 pages.append(self)
 
             def setProperty(self, key, value):
+                self.said.append((key, value))
                 self.props[key] = value
 
             def setFocusId(self, ident):
                 self.focus = ident
+
+            def getFocusId(self):
+                return self.focus
 
             def getControl(self, ident):
                 page = self
@@ -1402,8 +1411,8 @@ class UpdatesPage(unittest.TestCase):
                 self.onInit()
                 script(self)
 
-        xbmc = types.SimpleNamespace(LOGWARNING=2, log=lambda *a: None, executebuiltin=lambda c: calls.__setitem__('quit', calls['quit'] + (c == 'Quit')),
-                                     Monitor=lambda: types.SimpleNamespace(abortRequested=lambda: False))
+        xbmc = types.SimpleNamespace(LOGWARNING=2, log=lambda *a: None, sleep=lambda ms: None, executebuiltin=lambda c: calls.__setitem__('quit', calls['quit'] + (c == 'Quit')),
+                                     Monitor=lambda: types.SimpleNamespace(abortRequested=lambda: False, waitForAbort=lambda seconds=0: False))
         xbmcgui = types.SimpleNamespace(WindowXMLDialog=Window)
 
         class Now:
@@ -1465,7 +1474,9 @@ class UpdatesPage(unittest.TestCase):
             page.onClick(self.ui.UPDATE_NOW)
         page, exe, calls = self.flow(self.RELEASES, script)
         self.assertTrue(page.closed)
-        self.assertEqual(page.props['up.done'], '244 of 488 MB')
+        self.assertIn(('up.done', '244 of 488 MB'), page.said)
+        self.assertEqual((page.props['up.state'], page.props['up.title'], page.props['up.done']), ('restarting', 'Restarting to update', ''))      # the last card (Sir, 2026-12-27)
+        self.assertLess(page.said.index(('up.done', '244 of 488 MB')), page.said.index(('up.state', 'restarting')))
         self.assertEqual(calls['quit'], 1)
         self.assertIn('/SILENT', calls['popen'][0])
 
@@ -1501,7 +1512,7 @@ class EveryUpdateEntryOpensTheWindowsPage(unittest.TestCase):
         xbmc = types.SimpleNamespace(getCondVisibility=lambda c: windows and c == 'System.Platform.Windows', executebuiltin=done.append)
         updates = types.SimpleNamespace(run=lambda check_only=False: ran.append(check_only))
         with mock.patch.dict(sys.modules, {'xbmc': xbmc, 'updates': updates}), mock.patch.object(sys, 'argv', argv):
-            runpy.run_path(str(ROOT / 'migration/bundled-bootstrap/check_updates.py'))
+            runpy.run_path(str(shared_files.BOOT / 'check_updates.py'))
         return done, ran
 
     def test_windows_opens_the_page_and_never_the_phone_updater(self):
@@ -1513,7 +1524,7 @@ class EveryUpdateEntryOpensTheWindowsPage(unittest.TestCase):
         self.assertEqual(self.run_script(False, ['check_updates.py', '--check']), ([], [True]))
 
     def test_every_entry_runs_that_script(self):
-        lib = ROOT / 'migration/bundled-bootstrap'
+        lib = shared_files.BOOT
         self.assertIn('check_updates.py', (lib / 'resources/settings.xml').read_text(encoding='utf-8'))
         for name in ('portrait.py', 'navigation.py', 'updates.py', 'settings_page.py'):
             self.assertIn('check_updates', (lib / 'resources/lib' / name).read_text(encoding='utf-8'), name)
@@ -1611,7 +1622,7 @@ class HoldMenu(unittest.TestCase):
             self.assertEqual((shown, menus[0].focus, menus[0].props['hm.count']), ([], self.ui.ROW0, '2'))
 
     def test_the_hold_menus_use_it(self):
-        lib = ROOT / 'migration/bundled-bootstrap'
+        lib = shared_files.BOOT
         for rel, uses in (('library_status.py', 2), ('notifications.py', 1), ('resources/lib/tool_windows.py', 2)):
             text = (lib / rel).read_text(encoding='utf-8')
             self.assertNotIn('contextmenu(', text, rel)
@@ -1738,7 +1749,7 @@ class PickList(unittest.TestCase):
         for rel, uses in (('bundled-bootstrap/library_manager.py', 1), ('bundled-bootstrap/settings_category.py', 1),
                           ('windows/service.kodi.windows.bootstrap/addons_store.py', 2), ('import-overlays/plugin.video.kodi.ios.watch/default.py', 1),
                           ('import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_onepace.py', 1)):
-            text = (mig / rel).read_text(encoding='utf-8')
+            text = shared_files.path(rel).read_text(encoding='utf-8')
             self.assertEqual(text.count('pick_list.select(') + text.count('picker.select('), uses, rel)
         onepace = (mig / 'import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_onepace.py').read_text(encoding='utf-8')
         self.assertIn('{0: 1, 1: 2}.get(pick, 0)', onepace)          # Continue, Don't ask again, and Close / Back as Cancel
@@ -1873,7 +1884,7 @@ class LoadingCard(unittest.TestCase):
                           ('windows/service.kodi.windows.bootstrap/file_manager.py', 'loading.background('),
                           ('windows/service.kodi.windows.bootstrap/live_settings.py', 'loading.background('),
                           ('windows/service.kodi.windows.bootstrap/set_page.py', 'loading.background(')):
-            self.assertIn(call, (mig / rel).read_text(encoding='utf-8'), rel)
+            self.assertIn(call, shared_files.path(rel).read_text(encoding='utf-8'), rel)
         self.assertIn('loadingcard.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
@@ -1940,7 +1951,7 @@ class TextReader(unittest.TestCase):
         self.assertEqual(viewer, [('Not found', 'Line 3: A\nLine 8: B')])
 
     def test_the_windows_paths_use_it(self):
-        boot = ROOT / 'migration/bundled-bootstrap'
+        boot = shared_files.BOOT
         for rel, uses in (('export_logs.py', 1), ('favourites_import_page.py', 3), ('notifications.py', 1)):
             text = (boot / rel).read_text(encoding='utf-8')
             self.assertEqual(text.count('text_reader.show(') + text.count("__import__('text_reader').show("), uses, rel)
@@ -2056,9 +2067,9 @@ class FilePicker(unittest.TestCase):
     def test_the_windows_paths_use_it(self):
         mig = ROOT / 'migration'
         for rel in ('bundled-bootstrap/addon_settings.py', 'bundled-bootstrap/download_route_page.py', 'bundled-bootstrap/favourites_import_page.py'):
-            self.assertIn('file_picker.browse(', (mig / rel).read_text(encoding='utf-8'), rel)
+            self.assertIn('file_picker.browse(', shared_files.path(rel).read_text(encoding='utf-8'), rel)
         for rel in ('windows/service.kodi.windows.bootstrap/addons_zip.py', 'windows/service.kodi.windows.bootstrap/file_manager.py'):
-            self.assertIn("module('file_picker')", (mig / rel).read_text(encoding='utf-8'), rel)
+            self.assertIn("module('file_picker')", shared_files.path(rel).read_text(encoding='utf-8'), rel)
         self.assertIn('filepicker.install(skin)', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
 
@@ -2172,6 +2183,102 @@ class Resolution(unittest.TestCase):
             self.assertNotIn('screenmode', text)
             self.assertNotIn('Refresh rate', text)
         self.assertIn('keep_or_undo(row', (BOOT / 'set_page.py').read_text(encoding='utf-8'))
+
+
+class RowsAfterAChangeOfScreen(unittest.TestCase):
+    """After Kodi went to another screen and back its page knew the rows, but did not draw them until the next key (7 of 30 times, 2026-12-31). Hidden and shown once they are drawn."""
+
+    def pressed(self, setting):
+        did, pages = [], []
+        rows = types.SimpleNamespace(getSelectedPosition=lambda: 0, setVisible=lambda on: did.append('shown' if on else 'hidden'))
+
+        class Window(object):
+            def __init__(self, *args):
+                pages.append(self)
+
+            def doModal(self):
+                self.rows = [({'setting': setting}, None)]
+                self.press, self.fill = lambda *a: did.append('pressed'), lambda *a: did.append('filled')
+                self.onClick(set_page.SETTINGS)
+
+            def getControl(self, ident):
+                return rows
+
+            def setFocusId(self, ident):
+                did.append('focus %d' % ident)
+        kodi = {'xbmc': types.SimpleNamespace(sleep=lambda ms: did.append('wait')), 'xbmcgui': types.SimpleNamespace(WindowXML=Window),
+                'xbmcaddon': types.SimpleNamespace(Addon=lambda *a: types.SimpleNamespace(getAddonInfo=lambda key: '')), 'xbmcvfs': types.SimpleNamespace(translatePath=lambda path: path),
+                'set_extra': types.SimpleNamespace(allowed=lambda xbmc: True)}
+        with mock.patch.dict(sys.modules, kodi), mock.patch.object(set_page, 'PROFILE', '', create=True):
+            set_page.show('system')
+        self.assertEqual(len(pages), 1)
+        return did
+
+    def test_the_rows_are_drawn_again_and_then_chosen(self):
+        for setting in set_page.SCREEN:
+            self.assertEqual(self.pressed(setting), ['pressed', 'filled', 'hidden', 'wait', 'shown', 'wait', 'focus %d' % set_page.SETTINGS])
+
+    def test_any_other_row_stays_as_it_is(self):
+        self.assertEqual(self.pressed('videoscreen.blankdisplays'), ['pressed', 'filled'])
+
+
+class AQuestionThatAnswersItself(unittest.TestCase):
+    """"Keep these screen settings?" left alone (HOME PC, 2026-12-31: the box went, the app stayed full screen). Kodi's Dialog.Close takes a box off the screen, but the code behind it goes on
+    waiting for its answer for ever: nothing was undone and the page behind it did nothing more. Only the box's own close() ends it."""
+
+    def box(self, act=None):
+        """A box as Kodi's: doModal comes back after close(), and after nothing else. act(box): the person, in an own thread."""
+        import threading
+        seen = {'words': [], 'closed': 0}
+
+        class Box(object):
+            def __init__(self, *args):
+                self.gone = threading.Event()
+
+            def setProperty(self, key, value):
+                if key == 'sa.text':
+                    seen['words'].append(value)
+
+            def setFocusId(self, ident):
+                pass
+
+            def close(self):
+                seen['closed'] += 1
+                self.gone.set()
+
+            def doModal(self):
+                self.onInit()
+                if act:
+                    threading.Thread(target=act, args=(self,), daemon=True).start()
+                seen['came back'] = self.gone.wait(8)
+        gui = types.SimpleNamespace(WindowXMLDialog=Box)
+        return seen, mock.patch.dict(sys.modules, {'xbmcgui': gui}), mock.patch.object(set_controls, '_dialog', lambda name, cls: cls())
+
+    def test_left_alone_it_counts_down_and_says_no(self):
+        seen, gui, dialog = self.box()
+        with gui, dialog:
+            self.assertIs(set_controls.ask('Keep?', 'Going back in 3 seconds.', 'Go back', 'Keep', seconds=3), False)
+        self.assertTrue(seen['came back'])
+        self.assertEqual(seen['words'], ['Going back in 3 seconds.', 'Going back in 2 seconds.', 'Going back in 1 seconds.'])
+        self.assertEqual(seen['closed'], 1)
+
+    def test_an_answer_ends_the_count(self):
+        seen, gui, dialog = self.box(lambda box: box.onClick(set_controls.B2))
+        with gui, dialog:
+            self.assertIs(set_controls.ask('Keep?', 'Going back in 2 seconds.', 'Go back', 'Keep', seconds=2), True)
+        time.sleep(2.4)
+        self.assertEqual(seen['closed'], 1)      # by the person, never again by the count
+
+    def test_a_question_without_a_time_waits(self):
+        seen, gui, dialog = self.box(lambda box: (time.sleep(1.5), box.onClick(set_controls.B1)))
+        with gui, dialog:
+            self.assertIs(set_controls.ask('Reset?', 'All of it.', 'Cancel', 'Reset'), False)
+        self.assertEqual((seen['words'], seen['closed']), (['All of it.'], 1))
+
+    def test_the_screen_question_closes_itself(self):
+        text = (BOOT / 'set_page.py').read_text(encoding='utf-8')
+        self.assertNotIn('Dialog.Close(', text)
+        self.assertIn("'Going back in 10 seconds.', 'Go back', 'Keep', seconds=10)", text)
 
 
 class PlainValues(unittest.TestCase):
@@ -2345,7 +2452,7 @@ class EventsPage(unittest.TestCase):
         self.assertNotIn('ActivateWindow(eventlog)', row)
         self.assertIn('events_page', (BOOT / 'service.py').read_text(encoding='utf-8'))
         self.assertIn('eventspage', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
-        self.assertIn('events_page', (ROOT / 'migration/bundled-bootstrap/resources/lib/reimagined_settings.py').read_text(encoding='utf-8'))
+        self.assertIn('events_page', (shared_files.LIB / 'reimagined_settings.py').read_text(encoding='utf-8'))
 
 
 class SystemInformation(unittest.TestCase):
@@ -2370,6 +2477,21 @@ class SystemInformation(unittest.TestCase):
         rows = [r for _, rows in specs.SYSINFO['sections'] for r in rows if r.get('label') == 'Running for']
         self.assertEqual([r.get('source') for r in rows], ['py:uptime'])
 
+    def test_graphics_is_read_from_windows_and_no_row_asks_kodi_for_a_name_it_does_not_have(self):
+        # HOME PC, 2026-12-31: the row read "System.RenderRenderer". Kodi 21 has no such info label, and Python's getInfoLabel gives an unknown name back as text.
+        specs = load('v12_specs_graphics', 'migration/windows/service.kodi.windows.bootstrap/set_specs.py')
+        rows = {r['label']: r['source'] for _, rows in specs.SYSINFO['sections'] for r in rows if r.get('kind') == 'live'}
+        self.assertEqual(rows['Graphics'], 'py:graphics')
+        self.assertEqual([s for s in rows.values() if not s.startswith('py:')], [])
+        page = (BOOT / 'set_page.py').read_text(encoding='utf-8')
+        for source in rows.values():
+            self.assertIn("name == '%s'" % source[3:], page)
+        self.assertIn("return '' if words == source else words", page)
+        if sys.platform == 'win32':
+            name = set_values.graphics_name()
+            self.assertNotIn('System.', name)
+            self.assertEqual(name, ' '.join(name.split()))
+
     def test_no_reset_button_on_this_page_only(self):
         specs = load('v12_specs_info2', 'migration/windows/service.kodi.windows.bootstrap/set_specs.py')
         self.assertIs(specs.SYSINFO.get('reset'), False)
@@ -2392,11 +2514,11 @@ class YesNoSweep(unittest.TestCase):
         for rel in ('anticipated_bell', 'copy_problems', 'export_logs', 'favourites_page', 'library_manager', 'quality_choice', 'favourites_import_page',
                     'favourites_manager', 'addon_settings', 'settings_category', 'notifications', 'library_status'):
             rel = 'bundled-bootstrap/%s.py' % rel
-            text = (self.MIG / rel).read_text(encoding='utf-8')
+            text = shared_files.path(rel).read_text(encoding='utf-8')
             self.assertEqual(len(self.PLAIN.findall(text)), self.KEEP.get(rel, 0), rel)          # export_logs: the iPhone's own wording only
             self.assertNotIn('dialog = xbmcgui.Dialog()', text, rel)
         for rel in ('tmdb_signin', 'umbrella_picker'):
-            self.assertEqual(self.PLAIN.findall((self.MIG / ('bundled-bootstrap/resources/lib/%s.py' % rel)).read_text(encoding='utf-8')), [], rel)
+            self.assertEqual(self.PLAIN.findall((shared_files.LIB / (rel + '.py')).read_text(encoding='utf-8')), [], rel)
         watch = self.MIG / 'import-overlays/plugin.video.kodi.ios.watch'
         for rel in ('default.py', 'resources/lib/ios_remove.py', 'resources/lib/ios_watch_dialog.py'):
             self.assertEqual(self.PLAIN.findall((watch / rel).read_text(encoding='utf-8')), [], rel)
@@ -2405,7 +2527,7 @@ class YesNoSweep(unittest.TestCase):
         self.assertIn("__import__('shared').dialog().yesno('Kodi Reimagined', t('Setup could not finish.", (wb / 'service.py').read_text(encoding='utf-8'))
 
     def test_the_kept_ones_are_the_ruled_ones(self):
-        manager = (self.MIG / 'bundled-bootstrap/library_manager.py').read_text(encoding='utf-8')
+        manager = (shared_files.BOOT / 'library_manager.py').read_text(encoding='utf-8')
         kept = [line.strip()[:60] for line in manager.splitlines() if self.PLAIN.search(line)]
         self.assertEqual(len(kept), 3)
         self.assertTrue(all("Can\\'t be prepared yet" in k or 'Prepare Again' in k or 'Find Another Version' in k for k in kept), kept)
@@ -2466,7 +2588,7 @@ class ReimaginedOnWindows(unittest.TestCase):
             self.assertIn('Import favourites list', hits, words)
         self.assertIn('Favourites', [label for label, _, _ in settings_find.search(entries, 'favourites')])
         phone = [label for label, _, _ in settings_page.reimagined_entries(False)]
-        self.assertIn('Favourites', phone)
+        self.assertNotIn('Favourites', phone)      # no such row on the phone's page (board v1.5/mobile-11, 2026-12-28); Favourites is under Library there
         self.assertNotIn('Import favourites list', phone)
 
     def test_both_columns_fit_the_page(self):

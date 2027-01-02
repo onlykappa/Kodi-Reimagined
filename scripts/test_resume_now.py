@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys, unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import slowdown as sd
 
 
@@ -39,15 +40,15 @@ class Force(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_download_only_leaves_no_opening_mark_and_the_service_passes_the_force(self):
-        cloud = (ROOT / 'migration/bundled-bootstrap/resources/lib/elementum_cloud.py').read_text()
+        cloud = (shared_files.LIB / 'elementum_cloud.py').read_text()
         self.assertLess(cloud.index("if mode != 1 and home is not None:"), cloud.index("if mode < 0:return True"))
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertEqual(service.count('forced=slowdown.forced_until(xbmcgui.Window(10000).getProperty(slowdown.FORCE_PROPERTY))'), 2)
     def test_the_working_now_card_has_the_link_only_while_work_waits_and_nothing_plays(self):
         import library_page as lp
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/library_page.py').read_text()
+        text = (shared_files.LIB / 'library_page.py').read_text()
         self.assertEqual(lp.RESUME, 9007); self.assertIn("u.has('run.resume')", text); self.assertIn('!Player.HasVideo', text)
-        status = (ROOT / 'migration/bundled-bootstrap/library_status.py').read_text()
+        status = (shared_files.BOOT / 'library_status.py').read_text()
         self.assertIn("out['run.resume']='true' if any('for playback' in", status)
         self.assertIn('slowdown.force_run(xbmcgui.Window(10000))', status)
 

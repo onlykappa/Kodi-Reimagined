@@ -9,11 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import quote
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 WATCH = ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'
 sys.path.insert(0, str(WATCH))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_pipeline
 import own_play
 import episode_open as tap
@@ -204,7 +205,7 @@ def row_labels(details, base='Container(60).ListItem'):
 
 def request_of(details, season, episode):
     """The request a tap ends in: TMDb Helper fills ios.own.json from the details (its dictionary: commas dropped, then quoted), own_play reads the URL and builds the request."""
-    template = json.loads((ROOT / 'migration/bundled-bootstrap/resources/players/ios.own.json').read_text(encoding='utf-8'))['play_episode']
+    template = json.loads((shared_files.BOOT / 'resources/players/ios.own.json').read_text(encoding='utf-8'))['play_episode']
     info, ids = details['infolabels'], details['unique_ids']
     clean = lambda value: str(value).replace(',', '')
     url = template.format(tmdb='4242', imdb=clean(ids.get('tvshow.imdb')), showname_url=quote(clean(info.get('tvshowtitle'))),
@@ -311,7 +312,7 @@ class ChooserTests(Base):
         self.assertTrue(self.home.values.get('kr.cancelled'))
 
     def test_the_stream_download_card_takes_the_sign_down_once_it_is_up(self):
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import watch_get
         shown = []
 

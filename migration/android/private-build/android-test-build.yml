@@ -1,0 +1,110 @@
+name: Android test build
+# The 1.5 version of .github/workflows/android-test-build.yml of the PRIVATE repository kodi-reimagined-builds. Prepared here, NOT in use: it goes there with the owner's yes.
+# It lies outside .github/workflows on purpose, so this repository never runs it.
+# Against the version for 1.1: the app comes from the chosen branch alone (no old shared app 0f9c46fe laid under it), the code is read from this private
+# repository, the Kodi library comes from this repository's own release, and all Android tests and the P2P stop run.
+# Runs by hand only. "make" off: a dry run up to the packing. "make" on: signs the app and puts it in this private repository's releases.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or commit with the app, in this repository (a name outside claude/** and feature/** starts no other build)
+        default: android-1.5-test
+      make:
+        description: Make the app
+        type: boolean
+        default: false
+      number:
+        description: The app's build number, the N of the release's tag build-N (needed with "make")
+        default: ''
+permissions:
+  contents: write      # the private release
+  actions: read        # the Kodi library is another run's artifact
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Only in a private repository
+        if: ${{ !github.event.repository.private }}
+        run: echo "This repository is public, so its releases would be too. Stopping."; exit 1
+      - name: Has the app its number?
+        # Without it the app would call itself by this workflow's run number (about 10) and offer its own version as an update for ever.
+        env: {MAKE: '${{ inputs.make }}', KODI_IOS_BUILD: '${{ inputs.number }}'}
+        run: |
+          [ "$MAKE" != true ] || [[ "$KODI_IOS_BUILD" =~ ^[1-9][0-9]{3,}$ ]] || { echo "::error::Say the build number, the N of the release build-N"; exit 1; }
+      - uses: actions/checkout@v4
+        with: {ref: '${{ inputs.ref }}'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}      # as Kodi's own
+      - name: Does Google accept this app's Drive sign-in?
+        env:
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID || vars.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: python3 -B scripts/google_client_check.py
+      - name: The Android tests
+        run: |
+          red=""      # all of them run, so one round names every red one
+          for name in rig slow copy words updates no_p2p tv youtube downloads notices tablet; do python3 -B scripts/test_android_$name.py || red="$red $name"; done
+          for name in addon package pages; do python3 -B scripts/test_tablet_$name.py || red="$red tablet_$name"; done
+          python3 -B scripts/test_skin_extras.py || red="$red skin_extras"
+          [ -z "$red" ] || { echo "::error::Red Android tests:$red"; exit 1; }
+      - name: The app's files
+        env:
+          ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+          # Google Drive sign-in: the same Desktop client as the iPhone and Windows builds. Without them the app says "not configured".
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID || vars.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+          MAKE: ${{ inputs.make }}
+          KODI_IOS_BUILD: ${{ inputs.number }}
+          GH_TOKEN: ${{ github.token }}      # two pinned parts are gone from their own address (404, 2026-12-31): provider_addons.py takes our kept copy with gh
+        run: |
+          [ -n "$GOOGLE_DESKTOP_CLIENT_ID" ] && [ -n "$GOOGLE_DESKTOP_CLIENT_SECRET" ] && echo "Google Drive: set up" || echo "::warning::Google Drive: no client id and secret in this repository"
+          [ -n "$GOOGLE_DESKTOP_CLIENT_ID" ] || echo "::warning::GOOGLE_DESKTOP_CLIENT_ID is missing or empty"
+          [ -n "$GOOGLE_DESKTOP_CLIENT_SECRET" ] || echo "::warning::GOOGLE_DESKTOP_CLIENT_SECRET is missing or empty"
+          if [ "$MAKE" = true ] && { [ -z "$GOOGLE_DESKTOP_CLIENT_ID" ] || [ -z "$GOOGLE_DESKTOP_CLIENT_SECRET" ]; }; then echo "::error::No app without the Google Drive sign-in"; exit 1; fi
+          apk="$(python3 -B scripts/android_rig.py fetch arm64-v8a | tail -1)"
+          python3 -B scripts/android_payload.py --apk "$apk" --output "$RUNNER_TEMP/payload" --sideways
+          for page in Home MyVideoNav Settings; do test -s "$RUNNER_TEMP/payload/assets/addons/skin.arctic.fuse.3/tablet/$page.xml" || { echo "::error::The sideways page $page is not in the app"; exit 1; }; done
+          [ "$MAKE" != true ] || grep -q "\"build\": $KODI_IOS_BUILD\b" "$RUNNER_TEMP/payload/assets/addons/service.kodi.ios.bootstrap/build.json" || { echo "::error::The app is not number $KODI_IOS_BUILD"; exit 1; }
+      - name: Which Kodi library
+        id: own
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json
+          own = json.load(open('migration/android/foundation.json'))['kodi']['library']
+          print('run=%s' % own['run'])
+          print('release=' + own['release'])
+          EOF
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          mkdir -p own
+          gh release download "${{ steps.own.outputs.release }}" --repo "$GITHUB_REPOSITORY" --pattern libkodi-arm64-v8a.so --output own/libkodi.so      # android_package.py checks it against foundation.json
+      - name: Is the signing key set?
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MAKE: ${{ inputs.make }}
+        run: |
+          if [ -n "$KEY" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "$KEY" | base64 -d -i > "$RUNNER_TEMP/test.p12"
+            keytool -list -keystore "$RUNNER_TEMP/test.p12" -storepass:env ANDROID_KEYSTORE_PASSWORD
+          else
+            echo "No signing key yet."; [ "$MAKE" != true ]
+          fi
+      - name: Make and sign the app
+        if: inputs.make
+        env:
+          ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/test.p12" PATH="$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          python3 -B scripts/android_package.py --assets "$RUNNER_TEMP/payload/assets" --library own/libkodi.so \
+            --output "$RUNNER_TEMP/kodi-reimagined-${{ inputs.number }}.apk"
+          rm -f "$RUNNER_TEMP/test.p12"
+      - name: Put it in this repository's releases
+        if: inputs.make
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh release create "test-${{ github.run_number }}" --repo "$GITHUB_REPOSITORY" --prerelease --title "Android test build ${{ inputs.number }}" \
+            --notes "Kodi-Reimagined $(git rev-parse --short HEAD). Private test build for 64-bit phones." "$RUNNER_TEMP/kodi-reimagined-${{ inputs.number }}.apk"

@@ -10,9 +10,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import dht_peers  # noqa: E402
 import own_pipeline as op  # noqa: E402
@@ -30,7 +31,7 @@ EPISODE = {'media_type': 'episode', 'title': 'Example Show', 'season': 1, 'episo
 WINDOWS = unittest.skipUnless(os.name == 'nt', 'the P2P quality card is Windows only')
 
 
-def row(letter, quality='1080p', name='Example.Film.2024', size=2e9, seeders=20):
+def row(letter, quality='1080p', name='Example.Film.2024', size=2, seeders=20):
     return {'torrent_hash': letter * 40, 'quality': quality, 'name': name, 'size': size, 'seeders': seeders}
 
 
@@ -323,8 +324,11 @@ class Download(unittest.TestCase):
             return answer
         deps = {'chooser': (choose, lambda: None, {'sheet': None}), 'request': FILM, 'closed': False, 'ok': lambda *a: told.append(a[1]), 'notice': lambda *a: None,
                 'count': p2p_offer.counter(scan=Scan(counts), look=Dht(), may=lambda: True, with_packs=False)}
+        import hosted_download
         import own_download
-        with mock.patch.object(own_download, '_closed', lambda d, pool: False), mock.patch.object(own_download, 'survey', lambda *a, **k: (rows, '')), \
+        # P2P is on: the peers are asked first, a free hosted file only after them (test_hosted_download.py has the order itself)
+        with mock.patch.object(hosted_download, 'first', lambda *a: False), mock.patch.object(hosted_download, 'start', lambda *a: False), \
+                mock.patch.object(own_download, '_closed', lambda d, pool: False), mock.patch.object(own_download, 'survey', lambda *a, **k: (rows, '')), \
                 mock.patch.object(own_download, '_search', lambda d: None), mock.patch.object(peer_download, '_download', lambda order, *a: (started.append(order[0]['torrent_hash'][0]), ('canceled', ''))[1]):
             peer_download.start_one({'type': 'movie', 'title': 'T'}, deps)
         return asked, told, started

@@ -1,0 +1,131 @@
+name: Android Play and Favourites, and five first starts (temporary branch)
+# The job `round` of android-rounds.yml with two rounds: Favourites after its repair (run 53151650399: one hold opened two menus). No package is made here.
+# NOT a workflow where it lies: for the public components repository it is copied to .github/workflows/ of the branch build-android-fav, ALONE: android-library-and-app.yml starts
+# on the same push. The library is taken from the run that made it (LIBRARY_RUN), which must not be deleted before; its checksum must be the one in foundation.json.
+# No secrets: github.token alone. Nothing is released or tagged; the results are artifacts.
+on:
+  push:
+    branches: [build-android-fav]
+permissions:
+  contents: read
+  actions: read      # the library of an earlier run
+concurrency:
+  group: android-fav      # not behind a beta's run
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}      # provider_addons.py takes two of our kept copies with gh
+  KODI_LIBRARY: own      # not LIBRARY: Python's configure takes that name for its own file
+  LIBRARY_RUN: '53119524071'
+jobs:
+  # On its own: it makes its own files, so a red or slow round never holds up the package.
+  round:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Play on a film's page; from Favourites by a tap, and by a hold: one Cancel closes the menu, View Details, Play, Stop, and Favourites is there again; upright and sideways
+          - {name: android11-play, step: last, api: 30, image: x86, abi: x86, screen: 1200 1920 240, sideways: --sideways, steps: page_back}
+          # The app put on anew five times, started, and watched for 30 s
+          - {name: android11-first, step: first, api: 30, image: x86, abi: x86, sideways: --sideways}
+    env:
+      ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+      KODI_IOS_BUILD: '1404'
+      RIG_WITHOUT: ${{ matrix.without }}
+      RIG_STEPS: ${{ matrix.steps }}      # of `last`; without it all of them run
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd      # avdmanager and the emulator otherwise look in different folders on this runner
+    steps:
+      - name: Room for the emulator (it needs 9.8 GB)
+        run: |
+          # tools of GitHub's own throwaway machine that no step here uses
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk"
+          df -h / | tail -1; nproc
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - uses: actions/download-artifact@v4
+        with: {name: 'kodi-android-${{ matrix.abi }}', path: own, run-id: '${{ matrix.library || env.LIBRARY_RUN }}', github-token: '${{ github.token }}'}
+      - name: The library is whole
+        run: cd own && sha256sum -c libkodi-${{ matrix.abi }}.so.sha256
+      - name: The app's files
+        run: bash scripts/android_ready.sh ${{ matrix.abi }} ${{ matrix.sideways }} && mv ready/${{ matrix.abi }} payload
+      - uses: actions/checkout@v4
+        if: matrix.before
+        with: {persist-credentials: false, ref: '${{ matrix.before }}', path: before}
+      - uses: actions/download-artifact@v4
+        if: matrix.before
+        with: {name: 'kodi-android-${{ matrix.abi }}', path: own-before, run-id: '${{ matrix.before_library }}', github-token: '${{ github.token }}'}
+      - name: The older app's files
+        if: matrix.before
+        env: {KODI_IOS_BUILD: '13'}
+        run: |
+          (cd own-before && sha256sum -c libkodi-${{ matrix.abi }}.so.sha256)
+          cd before && bash scripts/android_ready.sh ${{ matrix.abi }} && mv ready/${{ matrix.abi }} ../payload-before
+      - name: The test videos (made here)
+        run: bash scripts/android_clips.sh
+      - name: Emulator
+        timeout-minutes: 15
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          build="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$build" >> "$GITHUB_PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;${{ matrix.image }}"
+          (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
+          "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n rig -k "$image" -d pixel_5 --force
+          screen=(${{ matrix.screen }})
+          if [ ${#screen[@]} = 3 ]; then
+            config="$ANDROID_AVD_HOME/rig.avd/config.ini"
+            sed -i -E '/^(hw\.lcd\.(width|height|density)|skin\.(name|path)|hw\.device\.(name|hash2|manufacturer)) *=/d' "$config"
+            printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nskin.name=%sx%s\nskin.path=_no_skin\n' "${screen[@]}" "${screen[@]:0:2}" >> "$config"
+          fi
+          nohup "$ANDROID_HOME/emulator/emulator" -avd rig -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 > emulator.txt 2>&1 &
+          emulator=$!
+          for i in $(seq 1 150); do
+            [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            kill -0 $emulator || break
+            sleep 2
+          done
+          echo "The emulator did not boot:"; tail -40 emulator.txt; exit 1
+      - name: Kodi
+        timeout-minutes: 90      # below the job's own limit, so the pictures and logs are still kept
+        run: python3 -B scripts/android_rig.py ${{ matrix.step }} ${{ matrix.abi }} --assets payload/assets --clips clips --library "$KODI_LIBRARY/libkodi-${{ matrix.abi }}.so" ${{ matrix.before && format('--before payload-before/assets --before-library own-before/libkodi-{0}.so', matrix.abi) }}
+      - name: Nothing private in the logs
+        id: clean
+        if: always()
+        run: |
+          mkdir -p rig/evidence && touch emulator.txt
+          if [ ! -s rig/evidence/logcat.txt ]; then      # the round was cut off by its limit: what the phone still says
+            timeout 60 "$ANDROID_HOME/platform-tools/adb" logcat -b all -d > rig/evidence/logcat.txt 2>/dev/null || true
+          fi
+          python3 - <<'EOF'
+          # No account is signed in here. Keys the app itself uses for its picture and title services, and mail addresses, are taken out all the same.
+          import re
+          from pathlib import Path
+          rules = ((rb'(?i)((?:api_?key|apikey|access_token|refresh_token|client_secret|client_id|token|password|authorization|bearer)["\']?\s*(?:[=:]|%3d)\s*["\']?(?:bearer\s+)?)[\w.~+/%-]{6,}', rb'\1REMOVED'),
+                   (rb'(?i)\bbearer\s+[\w.~+/-]{12,}', rb'Bearer REMOVED'), (rb'\bgh[a-z]_\w{16,}', b'REMOVED'),
+                   (rb'[\w.+-]+@(?!plugin\.|script\.|service\.|skin\.)[\w-]+\.[a-z]{2,}\b', b'MAIL-REMOVED'))
+          for path in [Path('emulator.txt'), *Path('rig/evidence').rglob('*')]:
+              if path.is_file() and path.suffix in ('.txt', '.log', '.json', '.xml', '.old'):
+                  data, number = path.read_bytes(), 0
+                  for rule, new in rules:
+                      data, found = re.subn(rule, new, data)
+                      number += found
+                  path.write_bytes(data)
+                  print(path, number, 'removed')
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.clean.outcome == 'success'
+        with:
+          name: android-rig-${{ matrix.name }}
+          path: |
+            rig/evidence/
+            emulator.txt
+          retention-days: 1

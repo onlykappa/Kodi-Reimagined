@@ -4,8 +4,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys,unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import background_box,background,native_ui,searchbar,source_guard,transfer_history
 
 class Clock:
@@ -29,7 +30,7 @@ class IdleWakeups(unittest.TestCase):
   clock=Clock();source_guard.run(object(),lambda:[],lambda *a:None,lambda *a:None,clock.wait)
   self.assertLessEqual(clock.wakes,10)            # was 30
   clock=Clock()
-  with patch.object(source_guard,'identity',return_value=None),patch.object(source_guard.Guard,'tick',return_value=None):
+  with patch.object(source_guard,'searches',return_value=[]),patch.object(source_guard,'picks',return_value={}),patch.object(source_guard.Guard,'tick',return_value=None):
    source_guard.run(object(),lambda:[{'id':'1','name':'x'}],lambda *a:None,lambda *a:None,clock.wait)
   self.assertEqual(clock.wakes,30)                # a torrent keeps the 2 s look
 

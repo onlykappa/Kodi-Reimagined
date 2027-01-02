@@ -8,11 +8,12 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 for folder in ('migration/bundled-bootstrap/resources/lib', 'migration/windows/ui', 'scripts'):
-    sys.path.insert(0, str(ROOT / folder))
+    sys.path.insert(0, str(shared_files.path(folder)))
 import free_http
 import hosted_sources
 import hosted_vpn as hv
@@ -183,7 +184,7 @@ class Refusal(unittest.TestCase):
     def test_the_running_scan_hands_it_on_and_does_not_call_it_a_clean_nothing(self):
         outcome = {}
 
-        def refused(request, fetch, cancel, log, clock, seconds, now, profile, has_debrid, last_resort, notes):
+        def refused(request, fetch, cancel, log, clock, seconds, now, profile, has_debrid, last_resort, notes, **_):
             notes['vpn_refused'] = True
         with mock.patch.object(hosted_sources, '_scan', refused):
             self.assertIsNone(hosted_sources.scan(VALUES, outcome=outcome))

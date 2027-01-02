@@ -1,8 +1,11 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
-import hashlib,importlib.util,json,tempfile,unittest,xml.etree.ElementTree as ET
+import host_limits  # noqa: E402
+import hashlib,importlib.util,json,tempfile,unittest,unittest.mock,xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('bundled_bootstrap',ROOT/'migration/bundled-bootstrap/resources/lib/bootstrap.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+_sys.path.append(str(shared_files.LIB))      # file_lock, as in the app
+spec=importlib.util.spec_from_file_location('bundled_bootstrap',shared_files.LIB/'bootstrap.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class BootstrapTests(unittest.TestCase):
  def setUp(self):
   self.temp=tempfile.TemporaryDirectory();self.base=Path(self.temp.name);self.seed=self.base/'seed';self.profile=self.base/'phone/userdata';self.seed.mkdir();self.profile.mkdir(parents=True);self.calls=[];self.values={'locale.language':'original','input.enablemouse':False,'lookandfeel.skin':'skin.estuary'}
@@ -25,6 +28,7 @@ class BootstrapTests(unittest.TestCase):
   descriptor=skin/'addon.xml';descriptor.write_text('<addon id="skin.other" name="Other"/>')
   with self.assertRaises(ValueError):m.brand_writable_skin(home)
   self.assertIn('skin.other',descriptor.read_text());descriptor.unlink()
+  if host_limits.NO_SYMLINKS:self.skipTest(host_limits.LINKS_REASON)      # the links could not be made: said after everything else was checked
   target=self.base/'external.xml';target.write_text('<addon id="skin.arctic.fuse.3" name="Original"/>');descriptor.symlink_to(target)
   with self.assertRaises(ValueError):m.brand_writable_skin(home)
   self.assertIn('Original',target.read_text())
@@ -71,6 +75,7 @@ class BootstrapTests(unittest.TestCase):
   def fail(method,params):return {'error':{}} if method=='Settings.SetSettingValue' else self.api(method,params)
   with self.assertRaises(RuntimeError):m.initialize(self.seed,self.profile,fail)
   s=json.loads((self.profile/'addon_data'/m.ID/'status.json').read_text());self.assertNotEqual(s['status'],'COMPLETE')
+ @unittest.skipIf(host_limits.NO_SYMLINKS,host_limits.LINKS_REASON)
  def test_symlink_target_refused(self):
   (self.profile/'playlists').symlink_to(self.base,target_is_directory=True)
   with self.assertRaises(ValueError):m.initialize(self.seed,self.profile,self.api)
@@ -129,6 +134,64 @@ class BootstrapTests(unittest.TestCase):
   self.assertEqual((state/'alldebrid.token').read_text(),'synthetic-not-a-real-key')
   self.assertEqual((state/'debrid-drive.json').read_text(),'{"jobs":[]}')
   self.assertFalse((state/'status.json').exists())
+ # An add-on's settings file that Kodi is writing at that moment is empty or cut off (first set-up of the Android rig, run 52627625476).
+ GOOD=b'<settings><setting id="private.account">synthetic private state</setting></settings>'
+ def meets(self,at_start,at_merge,slept=None):
+  """A first set-up whose file holds at_start when it begins and at_merge when it is merged. -> the file, what the log was told."""
+  p=self.profile/'addon_data/skin/settings.xml';p.parent.mkdir(parents=True,exist_ok=True);notes=[]
+  if at_start is not None:p.write_bytes(at_start)
+  def staged(*a,**k):
+   if at_merge is not None:p.write_bytes(at_merge)
+  with unittest.mock.patch.object(m,'stage_skins',staged),unittest.mock.patch.object(m,'note',notes.append),unittest.mock.patch.object(m.time,'sleep',slept or (lambda s:None)):
+   self.assertEqual(m.initialize(self.seed,self.profile,self.api),'COMPLETE')
+  for text in notes:self.assertNotIn('synthetic',text)
+  return p,notes
+ def ids(self,p):return {x.get('id') for x in ET.parse(p).getroot().findall('setting')}
+ def ours(self):return {x.get('id') for x in ET.fromstring((self.seed/'addon_data/skin/settings.xml').read_bytes()).findall('setting')}
+ def test_an_empty_settings_file_does_not_stop_the_first_setup(self):
+  p,notes=self.meets(None,b'')
+  self.assertEqual(self.ids(p),self.ours());self.assertEqual(len(notes),1);self.assertIn('addon_data/skin/settings.xml',notes[0]);self.assertIn('empty',notes[0])
+ def test_a_file_being_written_is_read_again_and_kept(self):
+  for part in (b'',self.GOOD[:30]):
+   with self.subTest(part):
+    waits=[]
+    def slept(seconds):
+     waits.append(seconds)
+     if len(waits)==3:(self.profile/'addon_data/skin/settings.xml').write_bytes(self.GOOD)
+    p,notes=self.meets(None,part,slept)
+    self.assertEqual(self.ids(p),self.ours()|{'private.account'});self.assertEqual((len(waits),notes),(3,[]))
+    self.tearDown();self.setUp()
+ def test_an_unreadable_file_falls_back_on_what_it_held_at_the_start(self):
+  p,notes=self.meets(self.GOOD,b'')
+  self.assertEqual(self.ids(p),self.ours()|{'private.account'});self.assertIn('earlier copy',notes[0])
+ def test_a_damaged_file_with_content_is_kept_as_a_copy(self):
+  damaged=self.GOOD[:-12];p,notes=self.meets(damaged,None)
+  self.assertEqual(self.ids(p),self.ours());self.assertIn('damaged',notes[0])
+  copies=[x for x in (self.profile/'addon_data'/m.ID/'damaged').rglob('*') if x.is_file()]
+  self.assertEqual([x.read_bytes() for x in copies],[damaged])
+ def test_a_good_file_is_read_once_without_waiting(self):
+  waits=[];p,notes=self.meets(self.GOOD,None,waits.append)
+  self.assertEqual(self.ids(p),self.ours()|{'private.account'});self.assertEqual((waits,notes),([],[]))
+ def test_retry_never_puts_an_unreadable_file_back(self):
+  p=self.profile/'addon_data/skin/settings.xml';state=self.profile/'addon_data'/m.ID;p.parent.mkdir(parents=True)
+  for old in (b'',self.GOOD[:30]):
+   for now,left in ((b'',None),(self.GOOD,self.GOOD)):
+    with self.subTest(old=old,now=now),unittest.mock.patch.object(m.time,'sleep'):
+     # what the first set-up of an older build left: the unreadable file saved as the backup
+     backup=state/'backup/addon_data/skin/settings.xml';backup.parent.mkdir(parents=True,exist_ok=True);backup.write_bytes(old);p.write_bytes(now)
+     (state/'journal.json').write_text(json.dumps({'files':[{'path':'addon_data/skin/settings.xml','existed':True,'backup_sha256':m.sha(old)}]}))
+     (state/'status.json').write_text(json.dumps({'status':'IN PROGRESS','seed':'1'}))
+     history=m.retry_initialization(self.profile,self.api)
+     self.assertEqual(p.read_bytes() if p.exists() else None,left)
+     self.assertEqual((history/'backup/addon_data/skin/settings.xml').read_bytes(),old)
+     self.assertEqual(m.initialize(self.seed,self.profile,self.api),'COMPLETE');self.assertLessEqual(self.ours(),self.ids(p))
+     (state/'status.json').unlink();m.shutil.rmtree(state/'backup',ignore_errors=True)
+ def test_retry_after_a_setup_cut_off_in_its_own_files(self):
+  state=self.profile/'addon_data'/m.ID;state.mkdir(parents=True)
+  for name in ('journal.json','status.json'):(state/name).write_text('')
+  with self.assertRaises(ValueError):m.initialize(self.seed,self.profile,self.api)       # the set-up asks; the person taps Retry
+  m.retry_initialization(self.profile,self.api);self.assertEqual(m.initialize(self.seed,self.profile,self.api),'COMPLETE')
+  self.assertEqual([x.name for x in state.glob('*.tmp')],[])
 
 class BurstProviders(unittest.TestCase):
  def test_dead_providers_off_once_and_a_later_choice_stays(self):

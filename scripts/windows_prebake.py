@@ -18,6 +18,14 @@ SKIN = 'skin.arctic.fuse.3'
 WATCH = 'plugin.video.kodi.ios.watch'
 FUTURE = 400 * 86400      # the copies are dated ahead, so whenever the app is installed they still read as usable, and the service treats them as due for a refresh at once
 
+# On/off names our Python asks Kodi for that the seed does not have. Kodi 21.3 makes an unknown one the moment it is asked for and starts its save timer from the asking thread, without a
+# lock: when the main thread sets a skin setting at the same time Kodi can close itself (12 of 171 first starts on iPhone simulators, 2027-01-01). A missing one reads as off, so writing
+# "false" changes nothing else. Here and not in the seed: navigation.sync_skin_preferences puts every name of the seed back to the seed's value while the set-up runs, and Startup.xml has
+# switched the first two on by then. test_windows_prebake.py finds a name that is missing here.
+ASKED = ('Portrait.FirstCover', 'Portrait.FuseStartupDone', 'Portrait.HasLive', 'Portrait.TabOff.movies', 'Portrait.TabOff.tv', 'Portrait.TabOff.live', 'Portrait.TabOff.sports',
+         'Stream.OwnDownloads', 'Stream.AutoQuality', 'Stream.NoSeasonKeep', 'Stream.NoAutoNext', 'Stream.NoSkipIntro', 'ios_osd_continue',
+         'KodiIOS.Info.NoStarring', 'KodiIOS.Info.NoCrew', 'KodiIOS.Info.Recommendations', 'KodiIOS.Info.NoVideos')
+
 
 def _load(name, path):
     spec = importlib.util.spec_from_file_location(name, str(path))
@@ -59,15 +67,17 @@ def prebake(install, profile, now=time.time):
     seeds = with_unaired(cache.load_seeds(str(watch)))
     store = cache.Store(str(profile / 'addon_data' / WATCH / 'listings'))
     stamp = now() + FUTURE
-    flags = {}
+    flags, asked = {}, list(ASKED)
     for key, url in lists:
         items = seeds.get(cache.unpaged(url))
         if not items or not store.write(key, url, items[:cache.LIMIT], stamp):
+            if not key.startswith('hero.'):
+                asked.append(cache.FLAG + key)             # a row without a copy: its mark is asked for all the same
             continue
         flags[cache.FLAG + key] = ('string', cache.unpaged(url)) if key.startswith('hero.') else ('bool', 'true')
     for hub, path in heroes.items():                       # the hero lists the skin asks for are TMDb's, not the seed's library playlists
         flags['HomeSwitcher.%s.Spotlight.Path' % hub] = ('string', path)
-    # No Portrait.FuseStartupDone here (owner, 2026-12-12: Home and its rows showed for 10 s before the sign-up sheet): a first launch keeps the skin's own cover over Home
+    # Portrait.FuseStartupDone stays off here (owner, 2026-12-12: Home and its rows showed for 10 s before the sign-up sheet): a first launch keeps the skin's own cover over Home
     # from the first frame, the service opens the first-run sheet at once and takes the cover off behind it, so the rows are ready when the sheet is closed.
     tree = ET.parse(str(settings_seed))
     root = tree.getroot()
@@ -80,6 +90,10 @@ def prebake(install, profile, now=time.time):
         node.set('id', ident)
         node.set('type', kind)
         node.text = value
+    for ident in asked:
+        if ident.lower() not in by_id:
+            by_id[ident.lower()] = node = ET.SubElement(root, 'setting', id=ident, type='bool')
+            node.text = 'false'
     target = profile / 'addon_data' / SKIN / 'settings.xml'
     target.parent.mkdir(parents=True, exist_ok=True)
     ET.indent(tree) if hasattr(ET, 'indent') else None

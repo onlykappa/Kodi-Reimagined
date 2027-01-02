@@ -5,14 +5,40 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'migration/windows/ui'))
-sys.path.insert(0, str(root / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import peercard  # noqa: E402
 import peer_card  # noqa: E402
 import peer_window  # noqa: E402
 import torrent_prompt  # noqa: E402
+
+
+class Heading(unittest.TestCase):
+    def test_a_heading_too_long_for_its_line_stands_one_size_down(self):
+        """PC, 2026-12-31: the card said "P2P must be turned on to" and the last word was gone."""
+        import types
+        import notifications_skin
+        import p2p_cards
+        import reimagined_wordsui as wordsui
+        kept = {}
+
+        class Dialog(object):
+            def __init__(self, *a):
+                kept.clear()
+
+            def setProperty(self, key, value):
+                kept[key] = value
+        addon = types.SimpleNamespace(getAddonInfo=lambda what: '')
+        with mock.patch.dict(sys.modules, {'xbmcgui': types.SimpleNamespace(WindowXMLDialog=Dialog), 'xbmcaddon': types.SimpleNamespace(Addon=lambda name: addon)}):
+            for heading, small in ((p2p_cards.HEADINGS[False], '1'), ('Turn on your VPN', None)):
+                peer_window._window('rows', {'pe.heading': heading})
+                self.assertEqual((kept['pe.heading'], kept.get('pe.small')), (heading, small))
+        self.assertEqual(peer_window.HEADING_ROOM, peercard.INNER)
+        for heading in p2p_cards.HEADINGS.values():
+            self.assertLess(wordsui.widest(heading, 34), peercard.INNER)      # in all six languages
 
 
 class Busy(unittest.TestCase):

@@ -8,8 +8,10 @@ from pathlib import Path
 import re
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 
 LINE, GAP = 4, 2

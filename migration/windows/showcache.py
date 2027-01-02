@@ -5,7 +5,7 @@ and an 830-episode season is 5 s (63 database reads per episode). Kodi's window 
 TMDb Helper's ListItem objects hold) in the profile and replays it at once, before the heavy imports, then refreshes it in the background when it is older than REFRESH.
 
 Hook (resources/plugin.py of plugin.video.themoviedb.helper, 4 lines, see HANDOFF): serve() first, install() before Router, nothing else changes.
-Only info=seasons / info=episodes of tmdb_type=tv are cached, nothing with a container_update / container_refresh side effect. Compatible with Kodi's embedded Python 3.8.
+Only info=seasons / info=episodes of tmdb_type=tv, and info=cast / info=crew of a film or a show (build_people), are cached, nothing with a container_update / container_refresh side effect. Compatible with Kodi's embedded Python 3.8.
 """
 import hashlib
 import json
@@ -15,6 +15,9 @@ import time
 import re
 
 KINDS = ('seasons', 'episodes')
+PEOPLE = ('cast', 'crew')      # a title's people: nothing in them is the person's own, so TMDb's answer is the whole list and TMDb Helper never rebuilds it
+PEOPLE_KEYS = {'info', 'tmdb_type', 'tmdb_id', 'reload'}
+MAX_PEOPLE = 250        # as many as TMDb Helper gives at once
 REFRESH = 600           # seconds: older than this, the saved listing is still shown, and a refresh starts behind it
 REFRESH_EPISODES = 30   # the episodes carry watched marks and resume points, so they are refreshed sooner (and cleared when a video stops, see forget_episodes)
 MAX_ITEMS = 300         # a bigger season (830 episodes = 16 MB, a 13 s first write) is not saved; the live build is used
@@ -22,7 +25,7 @@ KEEP = 3 * 86400        # seconds: older than this it is not used at all
 BYPASS = 'ShowCache.Bypass'
 PENDING = 'KodiWindows.ShowCache.Pending'
 FOLDER = 'showcache'
-MAX_FILES = 200         # the folder is trimmed to this many saved listings (oldest first)
+MAX_FILES = 400         # the folder is trimmed to this many saved listings (oldest first)
 
 
 def _params(paramstring):
@@ -36,6 +39,8 @@ def _params(paramstring):
 
 def cacheable(paramstring):
     p = _params(paramstring)
+    if p.get('info') in PEOPLE:
+        return p.get('tmdb_type') in ('movie', 'tv') and p.get('tmdb_id', '').isdigit() and not set(p) - PEOPLE_KEYS and '&&' not in (paramstring or '')
     return p.get('info') in KINDS and p.get('tmdb_type') == 'tv' and bool(p.get('tmdb_id')) and '&&' not in (paramstring or '')
 
 
@@ -95,10 +100,41 @@ def _save(path, data):
             pass
 
 
+def _read(path, people=False):
+    """The saved listing. People that are too old, or in another language, count as not saved: TMDb is asked again at once, never TMDb Helper."""
+    with open(path, encoding='utf-8') as f:
+        data = json.load(f)
+    if people and (time.time() - data['t'] > KEEP or str(data.get('sig')).split('|')[-1] != _sig().split('|')[-1]):
+        raise ValueError('old')
+    return data
+
+
+OPEN_FIRST = 'KodiIOS.OpenFirst'      # until when (unix seconds) an opening goes before the rows of the page behind it (plugin.video.kodi.ios.watch default.py, behind_the_opening)
+PAGE_ROWS = ('cast', 'crew', 'collection', 'recommendations', 'similar', 'videos', 'reviews', 'posters', 'fanart')      # a title page's rows: nothing a person pressed
+ROW_WAITS = 4
+
+
+def opening_first(paramstring):
+    """Kodi runs all scripts under one lock. Four rows of a film's page began after Play was pressed, and the Stream or Download sheet took 8.1 s for 1.2 s of work (laptop, 2026-12-31).
+    A Play says here, before its heavy imports, that it goes first; such a row waits until the sheet can be read (ios_watch_dialog clears the note), 4 s at most."""
+    try:
+        info, home, now = _params(paramstring).get('info'), _window(), time.time()
+        if info == 'play':
+            home.setProperty(OPEN_FIRST, '%.3f' % (now + 8))
+        elif info in PAGE_ROWS and now < float(home.getProperty(OPEN_FIRST) or 0) < now + 60:
+            import xbmc
+            monitor = xbmc.Monitor()
+            while time.time() < min(now + ROW_WAITS, float(home.getProperty(OPEN_FIRST) or 0)) and not monitor.waitForAbort(.1):
+                pass
+    except Exception:      # a row that cannot ask loads as before
+        pass
+
+
 def serve(argv):
     """True when the saved listing was handed to Kodi (the plugin is then done). argv is sys.argv of the plugin."""
     try:
         handle, paramstring = int(argv[1]), argv[2][1:]
+        opening_first(paramstring)
         if _params(paramstring).get('info') == WARM_INFO:
             warm_connection(handle)
             return True
@@ -110,15 +146,14 @@ def serve(argv):
             win.clearProperty(BYPASS)
             return False
         path = _path(paramstring)
+        people = _params(paramstring)['info'] in PEOPLE
         built = False
         try:
-            with open(path, encoding='utf-8') as f:
-                data = json.load(f)
+            data = _read(path, people)
         except (IOError, OSError, ValueError):
             with _lock(key):                # a second open of the same listing waits for the first and reads what it saved (the page and a warm-up built the same seasons twice at once)
                 try:
-                    with open(path, encoding='utf-8') as f:
-                        data = json.load(f)
+                    data = _read(path, people)
                 except (IOError, OSError, ValueError):
                     data = direct(paramstring)      # nothing saved: TMDb's own web service answers in 0.3-0.6 s, TMDb Helper's build takes 5-8 s (owner 2026-12-15: a show page took 15 s)
                     if not data:
@@ -129,16 +164,18 @@ def serve(argv):
                             extra['t'] = time.time() - REFRESH_EPISODES - 1       # season 1 came with the seasons: saved too, the first tap on a season is then instant
                             _save(_path(extra_params), extra)
                     data['t'] = time.time() - REFRESH - 1       # saved as already old: the next open shows it at once and TMDb Helper builds the full one (watched marks, Trakt) behind that open.
+                    if people:
+                        prune(os.path.dirname(path))
                     _save(path, data)                           # Not a refresh now: TMDb Helper's interpreter is shared, a build started here made the next tap wait 5-8 s behind it.
         age = time.time() - data['t']
-        if age > KEEP or not data.get('items') or data.get('sig') != _sig():
+        if age > KEEP or not data.get('items') or not people and data.get('sig') != _sig():
             _miss('stale (age %.0f s)' % age if age > KEEP else 'empty' if not data.get('items') else 'sign-in or language changed')
             return False
         t0 = time.perf_counter()
         replay(handle, data)
         import xbmc
         xbmc.log('showcache: served %d items in %.3f s (age %.0f s)' % (len(data['items']), time.perf_counter() - t0, age), xbmc.LOGINFO)
-        if not built and age > (REFRESH_EPISODES if _params(paramstring).get('info') == 'episodes' else REFRESH):
+        if not people and not built and age > (REFRESH_EPISODES if _params(paramstring).get('info') == 'episodes' else REFRESH):
             # Never start another invocation of this provider from inside the
             # foreground listing. Its full rebuild can hold the next season
             # behind it even though endOfDirectory has already returned.
@@ -241,7 +278,7 @@ def _get(url, opener=None):
             context = _CONNECTION.get('context') or _CONNECTION.setdefault('context', _context(ssl))
             connection = _CONNECTION[slot] = http.client.HTTPSConnection(parts.netloc, timeout=DIRECT_TIMEOUT, context=context)
         try:
-            connection.request('GET', target, headers={'Accept': 'application/json'})
+            connection.request('GET', target, headers={'Accept': 'application/json', 'User-Agent': 'KodiReimagined'})
             response = connection.getresponse()
             body = response.read()
             if response.status != 200:
@@ -308,11 +345,48 @@ def _with_english(get):
     return fetch
 
 
+def build_people(p, key, get, sig='', language='en-US'):
+    """The cast or the crew of a film or a show, as TMDb Helper lists them (castmember.py, crewmember.py): one row a person, their roles joined. TMDb gives both in one answer, so
+    the other list comes along ('extra'). TMDb Helper needed 4 to 19 s for one of these rows (PC, 2026-12-30)."""
+    kind, tmdb, show = p['info'], p['tmdb_id'], p['tmdb_type'] == 'tv'
+    address = 'https://api.themoviedb.org/3/%s/%s' % (p['tmdb_type'], tmdb)
+    answer = get('%s%s?api_key=%s&language=%s%s' % (address, '' if show else '/credits', key, language, '&append_to_response=aggregate_credits' if show else ''))
+    if show:        # who made the show stands with the show, the rest with its seasons
+        makers = [dict(x, department='Creator', jobs=[{'job': 'Creator'}]) for x in answer.get('created_by') or []]
+        answer = answer.get('aggregate_credits') or {}
+        answer = dict(answer, crew=makers + list(answer.get('crew') or []))
+
+    def listing(info):
+        roles, job = ('roles', 'character') if info == 'cast' else ('jobs', 'job')
+        rows = {}
+        for one in answer.get(info) or []:
+            if not isinstance(one.get('id'), int) or not one.get('name'):
+                continue
+            row = rows.setdefault(one['id'], dict(one, said=[]))
+            row['said'] += [x[job] for x in (one.get(roles) or [] if show else [one]) if x.get(job)]
+        order = lambda x: (x['order'] if info == 'cast' and isinstance(x.get('order'), int) else 9999, x['id'])     # noqa: E731  (the crew by number, as TMDb Helper lists it)
+        items = []
+        for row in sorted(rows.values(), key=order)[:MAX_PEOPLE]:
+            role, photo = ' / '.join(row['said']), row.get('profile_path')
+            properties = {'role': role, 'tmdb_id': row['id'], 'tmdb_type': 'person', 'dbtype': 'person'}
+            properties.update({'character': role, 'episodes': row.get('total_episode_count')} if info == 'cast' else {'job': role, 'department': row.get('department')})
+            items.append({'label': row['name'], 'label2': role, 'url': 'plugin://plugin.video.themoviedb.helper/?info=details&tmdb_type=person&tmdb_id=%d' % row['id'],
+                          'art': {'thumb': _image(photo, 'w500'), 'icon': _image(photo, 'w342')} if photo else {}, 'infolabels': {'title': row['name'], 'mediatype': 'person'},
+                          'unique_ids': {'tmdb': row['id']}, 'cast': [], 'stream_details': {}, 'infoproperties': properties, 'context_menu': [], 'is_folder': True})
+        return {'t': time.time(), 'sig': sig, 'kind': info, 'items': items, 'category': '', 'content': 'actors', 'sort': [], 'update': False,
+                'props': {'param.info': info, 'param.tmdb_type': p['tmdb_type'], 'param.tmdb_id': tmdb}, 'direct': True}
+    data, other = listing(kind), 'crew' if kind == 'cast' else 'cast'
+    data['extra'] = [('info=%s&tmdb_type=%s&tmdb_id=%s' % (other, p['tmdb_type'], tmdb), listing(other))]
+    return data
+
+
 def build_direct(paramstring, key, get, sig='', language='en-US'):
     """The saved-listing dict for info=seasons / info=episodes of a TV show, built from TMDb's web service (one request for seasons, one per season for episodes) instead of
     TMDb Helper's own build. None on any failure. No watched marks or Trakt data: the full build runs behind it (serve) and replaces it."""
     p = _params(paramstring)
     tmdb, info = p.get('tmdb_id', ''), p.get('info')
+    if key and info in PEOPLE and cacheable(paramstring):
+        return build_people(p, key, get, sig, language)
     if not key or not tmdb.isdigit() or info not in KINDS:
         return None
     base = 'https://api.themoviedb.org/3/tv/%s' % tmdb
@@ -452,7 +526,7 @@ def show_ids(data, props):
     Container(50).ListItem.Property(tvshow.tmdb_id) for its cast, crew, similar and videos rows and its Download button: on 59 of 85 saved shows those
     rows never appeared (PC 2026-12-18, C.I.D.). Filled in when served, so listings saved before this are fixed too."""
     tmdb = str((data.get('props') or {}).get('param.tmdb_id') or '')
-    if not tmdb or (data.get('props') or {}).get('param.tmdb_type', 'tv') != 'tv':
+    if data.get('kind') in PEOPLE or not tmdb or (data.get('props') or {}).get('param.tmdb_type', 'tv') != 'tv':
         return props
     out = dict(props)
     for key, value in (('tmdb_type', 'tv'), ('tmdb_id', tmdb), ('tvshow.tmdb_id', tmdb)):

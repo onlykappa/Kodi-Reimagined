@@ -5,10 +5,11 @@ import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import sports_espn  # noqa: E402
 import sports_hybrid  # noqa: E402
 import sports_model as sm  # noqa: E402
@@ -173,7 +174,7 @@ class Sources(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
     def test_the_code_names_neither_the_crew_nor_the_loop_any_more(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/sports_hybrid.py').read_text()
+        text = (shared_files.LIB / 'sports_hybrid.py').read_text()
         for word in ('crew_sources', 'extra_sources', 'use_crew', 'loop_sources'):
             self.assertNotIn(word, text)
 

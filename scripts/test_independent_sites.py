@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,sys,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import independent_sites as s, source_contract as c, source_health as sh
 import torrent_gate  # noqa: E402
 torrent_gate.needed = lambda profile=None: False      # these tests are about the adapters, on fake pages; the torrent gate has its own tests (test_torrent_gate.py)
@@ -129,7 +130,7 @@ class RealCaptures(unittest.TestCase):
    self.assertEqual(len(rows),2,name);self.assertEqual((rows[0]['torrent_hash'],rows[0]['name'],rows[0]['seeders']),(h,title,seeds),name);self.assertGreater(rows[0]['size'],1e6,name)
  def test_real_pages_end_to_end_apply_the_strict_identity_check(self):
   # A real page for Big Buck Bunny has no row that is verifiably the 2008 film by name alone (no year in the names), so none passes.
-  p={'https://bitsearch.eu':CAPTURES['bitsearch'],'https://www.torrentdownload.info':CAPTURES['torrentdownload'],'https://www.limetorrents.lol':CAPTURES['limetorrents'],'https://kick4ss.com':CAPTURES['kick4ss']}
+  p={'https://bitsearch.eu':CAPTURES['bitsearch'],'https://www.torrentdownload.info':CAPTURES['torrentdownload'],'https://www.limetorrents.lol':CAPTURES['limetorrents'],s.Kick().host:CAPTURES['kick4ss']}
   out,found,report=s.search_all(BBB,fetch=Fetch(p),disabled=('apibay','yts','knaben','1337x'))
   self.assertEqual(found,[]);self.assertTrue(all(report[k]==c.EMPTY for k in ('bitsearch','torrentdownload','limetorrents','kick4ss')),report)
   out,found,report=s.search_all(ONE,fetch=Fetch({'https://nyaa.si':CAPTURES['nyaa']}),disabled=('apibay','knaben','1337x','bitsearch','torrentdownload','limetorrents','kick4ss','eztv'))
@@ -146,15 +147,15 @@ class RealCaptures(unittest.TestCase):
   with self.assertRaises(ValueError):s.Nyaa().parse('<html>',ONE)
   with self.assertRaises(ValueError):s.Nyaa().parse('<rss><!DOCTYPE x [<!ENTITY a "b">]></rss>',ONE)
  def test_kick4ss_tries_its_other_domains_when_one_is_refused(self):
-  # ISSUE-646: kick4ss.com answered HTTP 403 on the phone (build 1057) while other domains of the same site answer; the first that answers wins and is tried first next time.
+  # ISSUE-646: one domain answered HTTP 403 on the phone (build 1057) while other domains of the same site answer; the first that answers wins and is tried first next time.
   import urllib.error
   asked=[]
   def fetch(url,timeout):
    asked.append(url)
-   if url.startswith('https://kick4ss.com') or url.startswith('https://kickasstorrents.id'):raise urllib.error.HTTPError(url,403,'Forbidden',None,None)
+   if url.startswith(('https://kickasstorrents.id','https://kkat.net')):raise urllib.error.HTTPError(url,403,'Forbidden',None,None)
    return CAPTURES['kick4ss']
   k=s.Kick();rows=s._one(k,BBB,fetch,1e9,lambda:0)
-  self.assertEqual(len(rows),2);self.assertEqual([u.split('/usearch')[0] for u in asked],['https://kick4ss.com','https://kickasstorrents.id','https://kickasstorrents.bz'])
+  self.assertEqual(len(rows),2);self.assertEqual([u.split('/usearch')[0] for u in asked],['https://kickasstorrents.id','https://kkat.net','https://kickasstorrents.bz'])
   self.assertEqual(k.order()[0],'https://kickasstorrents.bz');asked.clear();s._one(k,BBB,fetch,1e9,lambda:0)
   self.assertEqual(len(asked),1,'the domain that worked is asked first')
   def all_refused(url,timeout):raise urllib.error.HTTPError(url,403,'Forbidden',None,None)
@@ -199,6 +200,8 @@ class Early(unittest.TestCase):
    return base(url,timeout)
   out,found,rep=s.search_all(MOVIE,fetch=fetch);self.assertTrue(done);self.assertNotEqual(rep['bitsearch'],'pending')
  def test_the_patience_ends_the_wait_for_slow_sites(self):
+  from unittest.mock import patch
+  pc=patch.object(s,'os');pc.start().name='nt';self.addCleanup(pc.stop)
   old=(s.GRACE,s.EARLY_CANDIDATES,s.PATIENT);s.GRACE=.2;s.EARLY_CANDIDATES=2;s.PATIENT=.6;self.addCleanup(lambda:(setattr(s,'GRACE',old[0]),setattr(s,'EARLY_CANDIDATES',old[1]),setattr(s,'PATIENT',old[2])))
   base=Fetch(self.weak())
   def fetch(url,timeout):

@@ -8,7 +8,8 @@ import sqlite3
 import unittest
 import zipfile
 import windows_payload
-from windows_payload import extract, ROOT, provider_adapter, desktop_resolutions
+from windows_payload import extract, ROOT, desktop_resolutions
+import shared_files
 
 spec=importlib.util.spec_from_file_location('windows_browser',ROOT/'migration/windows/native_open.py')
 browser=importlib.util.module_from_spec(spec);spec.loader.exec_module(browser)
@@ -34,7 +35,6 @@ class PackageSafety(unittest.TestCase):
 
     def test_provider_database_keeps_integrity_checks_and_closes_before_cleanup(self):
         import provider_addons
-        provider_adapter(provider_addons)
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'source.db'
             db=sqlite3.connect(path)
@@ -109,7 +109,7 @@ class DeckPickerShips(unittest.TestCase):
         self.assertIn("'AddonWindow/white.png','Button/close.png'",text)
 
     def test_a_picker_that_cannot_load_does_not_stop_the_download(self):
-        text=(ROOT/'migration/bundled-bootstrap/resources/lib/provider_fallback_hooks.py').read_text(encoding='utf-8')
+        text=(shared_files.LIB/'provider_fallback_hooks.py').read_text(encoding='utf-8')
         self.assertIn('except (ImportError,OSError):deck=None',text)
 
 

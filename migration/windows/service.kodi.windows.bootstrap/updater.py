@@ -16,6 +16,9 @@ API = 'https://api.github.com/repos/' + REPO + '/releases?per_page=30'
 ASSET = 'Kodi-Reimagined-Setup-x64.exe'
 CHECK_EVERY = 12 * 3600
 DETACHED = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: the installer outlives Kodi
+# Once a build with SAFE = True is out, every later one keeps it True: that app starts the next Setup with /safe=1, and a Setup made without that part does not know the word.
+# migration/windows/safe-update-since.json holds the first such build; it is filled in together with the switch (scripts/test_safe_update_win.py).
+SAFE = True                          # True: the update that can go back (safe_update_win.py). The one switch: the build reads it here and makes the installer to match (scripts/windows_installer.py)
 RESTART_SHOWN = 3                    # seconds "Restarting to update" is up before the installer starts, so it is read
 
 
@@ -312,6 +315,11 @@ def run(check_only=False):
     import xbmc, xbmcgui, xbmcvfs
     if not check_only and xbmc.getCondVisibility('System.Platform.Windows'):
         root = Path(xbmcvfs.translatePath('special://xbmc/'))
+        if SAFE:
+            import safe_update_win
+            master = Path(xbmcvfs.translatePath('special://masterprofile/'))
+            if safe_update_win.possible(root, master):
+                return safe_update_win.show(xbmc, root, master)
         work = Path(xbmcvfs.translatePath('special://profile/')) / 'addon_data' / ID
         work.mkdir(parents=True, exist_ok=True)
         skin = Path(xbmcvfs.translatePath('special://skin/')) / '1080i' / 'IOSUpdates.xml'

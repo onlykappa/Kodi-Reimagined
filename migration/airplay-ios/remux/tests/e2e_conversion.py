@@ -7,9 +7,11 @@ usage: e2e_conversion.py LIBKODIAIRPLAY.so FIXTURES_DIR [scenario ...]
 Every scenario prints PASS/FAIL lines; the exit code is the number of failures."""
 import ctypes, hashlib, http.server, json, os, shutil, socketserver, sys, tempfile, threading, time, traceback, urllib.parse
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[4] / 'scripts'))
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[4]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(LIB))
 import driveupload, drive_prepare, prepare_downloads as prep, resume_store  # noqa: E402

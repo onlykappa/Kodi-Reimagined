@@ -9,11 +9,12 @@ import threading
 import time
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOT = ROOT / 'migration/windows/service.kodi.windows.bootstrap'
 sys.path.insert(0, str(BOOT))
-sys.path.insert(1, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(1, str(shared_files.LIB))
 
 import quit_guard
 
@@ -56,7 +57,7 @@ class ServiceThreads(unittest.TestCase):
 
     def test_the_engine_watch_ends_when_kodi_closes(self):
         # 1.1 privacy pick d9684f3a: service.py starts engine_net.run (shared lib) on a thread; its loop must take the abort and never wait unbounded
-        lib = ROOT / 'migration/bundled-bootstrap/resources/lib/engine_net.py'
+        lib = shared_files.LIB / 'engine_net.py'
         self.assertEqual(waits_without_limit(lib), [])
         self.assertIn('while not monitor.waitForAbort(EVERY):', lib.read_text(encoding='utf-8'))
         import engine_net

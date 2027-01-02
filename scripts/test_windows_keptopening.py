@@ -3,8 +3,9 @@ import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import remote_media as rm  # noqa: E402
 
 LINK = 'https://abc123.alldebrid.com/dl/token/Show.S01E01.mkv'

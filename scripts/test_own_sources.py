@@ -1,8 +1,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import made_up_clock      # noqa: E402  before the code under test
 import json,sys,time,unittest
 from unittest.mock import patch
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import own_sources as o
 import sports_source_probe as probe
 import sports_source_rank as rank
@@ -60,14 +62,17 @@ class Own(unittest.TestCase):
   self.assertTrue(out);self.assertTrue(any('thread limit' in n for n in notes));self.assertTrue(any('threads alive' in n for n in notes))
  def test_scrapers_run_in_a_bounded_pool_and_every_one_is_still_asked(self):
   # Owner log 65351c47 (iPhone 7): 17 threads alive, the scrapers took it to 38, the phone refused the next thread. Nothing is trimmed: the rest queue.
-  from concurrent.futures import ThreadPoolExecutor
-  sizes=[];real=ThreadPoolExecutor.__init__
-  def spy(self,*a,**k):
-   sizes.append(k.get('max_workers'));return real(self,*a,**k)
-  notes=[]
-  with patch.object(ThreadPoolExecutor,'__init__',spy):
-   o.find(game(),sc_fetch(),[o.StreamsCenter]*17,now=NOW,note=notes.append)
-  self.assertTrue(all(o.WORKERS_MIN<=n<=o.WORKERS_MAX for n in sizes),sizes)
+  # Counted as they run (2026-12-30: one that hangs past its own time gives its place away, so the pool itself may be larger than what runs at once).
+  import threading
+  lock,running,most,asked=threading.Lock(),[0],[0],[]
+  def one(e,*a,**k):
+   with lock:running[0]+=1;most[0]=max(most[0],running[0]);asked.append(1)
+   time.sleep(.02)
+   with lock:running[0]-=1
+   return []
+  with patch.object(o,'one_extractor',one),patch.object(o,'WORKERS_MAX',8):
+   o.find(game(),sc_fetch(),[o.StreamsCenter]*17,now=NOW)
+  self.assertEqual(len(asked),17);self.assertTrue(1<most[0]<=8,most)
  def test_the_thread_note_names_who_holds_the_threads(self):
   self.assertIn(' (',o.thread_names(__import__('threading')))
  def test_on_by_default_and_switch_off(self):
@@ -111,8 +116,11 @@ class Own(unittest.TestCase):
    key='z'
    def events(self,fetch): time.sleep(1.5);return []
    def streams(self,e,f): return []
-  t=time.time();notes=[];self.assertEqual(o.find(game(),sc_fetch(),[Slow(),o.StreamsCenter],timeout=.3,now=NOW,note=notes.append)[0]['addon'],'Own')
-  self.assertLess(time.time()-t,1.2);self.assertIn('z: timed out',notes)
+  # LATE=0: on a PC the search keeps listening for slow ones when fewer than 3 sources are in (PC #125; what it has is shown at once through emit)
+  notes=[]
+  with made_up_clock.Clock(),patch.object(o,'LATE',0.0):
+   t=time.time();self.assertEqual(o.find(game(),sc_fetch(),[Slow(),o.StreamsCenter],timeout=.3,now=NOW,note=notes.append)[0]['addon'],'Own')
+   self.assertLess(time.time()-t,1.2);self.assertIn('z: timed out',notes);time.sleep(5)
  def test_not_a_playlist_is_not_a_source(self):
   f=sc_fetch(extra={'https://cdn.invalid/live.m3u8?t=1':'<html>blocked</html>'})
   self.assertEqual(o.find(game(),f,[o.StreamsCenter],now=NOW),[])
@@ -179,12 +187,15 @@ class MoreSites(unittest.TestCase):
   b2.ok('x');self.assertTrue(b2.allow('x'))
 class WindowsLateAnswers(unittest.TestCase):
   """PC #125: on Windows a scraper that answers after the cut is still listened to and added to the list (it used to be thrown away)."""
+  def setUp(self):
+    self.addCleanup(made_up_clock.Clock().start().stop);self.addCleanup(time.sleep,60)
+
   class Fake:
     def __init__(self,key): self.key=key
 
   def run_find(self,windows,delays,**kw):
     got=[]
-    def one(extractor,game_,fetch,now,note,breaker=None):
+    def one(extractor,game_,fetch,now,note,breaker=None,**k):
       time.sleep(delays[extractor.key])
       return [{'address':'http://x.example/%s.m3u8'%extractor.key,'quality':'720p','language':'English'}]
     with patch.object(o,'one_extractor',one),patch.object(o,'_windows',lambda:windows),patch.object(o,'LATE',1.5):

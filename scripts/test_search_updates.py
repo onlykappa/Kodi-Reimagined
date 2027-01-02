@@ -3,9 +3,10 @@ XML, and the routes into them. Run: python3 -B scripts/test_search_updates.py"""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,types,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 LIB = BOOT / 'resources/lib'
 sys.path.insert(0, str(LIB))
 
@@ -67,7 +68,9 @@ class FindMatches(unittest.TestCase):
         crumbs = [w for _, w, _ in index.page_entries(sp)]
         self.assertTrue(crumbs)
         self.assertFalse(any('·' in w for w in crumbs))
-        self.assertIn('Library › iPhone Files', crumbs)
+        self.assertEqual({w for w in crumbs if w.startswith('Library › ')}, {'Library › ' + title for title, _, _ in sp.LIBRARY})      # every group of the Library page
+        self.assertIn('Library › Google Drive', crumbs)
+        self.assertNotIn('Library › iPhone Files', crumbs)      # its rows went (ISSUE-329)
         self.assertIn('Customisation › Home Screen', crumbs)
 
 
@@ -105,9 +108,12 @@ class SearchPage(unittest.TestCase):
         ctl = (BOOT / 'settings_search.py').read_text()
         self.assertIn("self.chosen=self.found[index][2]", ctl)
         self.assertIn("xbmc.executebuiltin(action)", ctl)
-        self.assertEqual(index.kodi_entries('<settings><section id="player" label="14200"><category id="subtitles" label="1"/>'
-                                            '</section></settings>', {14200: 'Player', 1: 'Subtitles'}.get)[0][2],
-                         'ActivateWindow(playersettings,subtitles)')
+        # Our own page of the category, never Kodi's window (owner, 2026-11-30); a setting's result opens that page on its row.
+        found = index.kodi_entries('<settings><section id="player" label="14200"><category id="subtitles" label="1"><setting id="subtitles.height" label="2"/></category>'
+                                   '</section></settings>', {14200: 'Player', 1: 'Subtitles', 2: 'Size'}.get)
+        self.assertEqual([(label, action) for label, _, action in found], [('Subtitles', 'RunScript(service.kodi.ios.bootstrap,settings_category,player,subtitles)'),
+                                                                          ('Size', 'RunScript(service.kodi.ios.bootstrap,settings_category,player,subtitles,subtitles.height)')])
+        self.assertIn("'settings_category'", (BOOT / 'default.py').read_text())
 
 
 class AddonUpdatesPage(unittest.TestCase):
@@ -124,7 +130,7 @@ class AddonUpdatesPage(unittest.TestCase):
         self.assertIn('9001', ids)
 
     def test_empty_state_copy_and_the_tick_are_there(self):
-        self.assertIn('Property(heading)', self.xml);self.assertIn('Everything Is Up to Date', (ROOT/'migration/bundled-bootstrap/addon_updates.py').read_text())
+        self.assertIn('Property(heading)', self.xml);self.assertIn('Everything Is Up to Date', (shared_files.BOOT/'addon_updates.py').read_text())
         self.assertIn('check.png', self.xml)
         self.assertIn('$INFO[Window().Property(checked)]', self.xml)
         self.assertIn('$INFO[Window().Property(button)]', self.xml)
@@ -182,16 +188,54 @@ class OutdatedAddOns(unittest.TestCase):
         # ISSUE-499: the app's patched add-ons are marked, so a tap explains instead of replacing them
         self.assertEqual([(r['pinned'], r['name']) for r in outdated.rows(['plugin.googledrive'], [{'addonid': 'plugin.googledrive', 'name': 'Google Drive'}])], [(True, 'Google Drive (kept by the app)')])
 
+    def test_what_the_app_brought_never_counts_and_never_asks(self):
+        """Sir's iPhone, build 1388: a red 7 in Settings for add-ons that update with the app."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            app, payload = Path(temp) / 'app', Path(temp) / 'app/service.kodi.ios.bootstrap/payload'
+            for folder in (app / 'plugin.video.youtube', app / 'script.module.six', payload / 'script.module.copied'):
+                folder.mkdir(parents=True)
+                (folder / 'addon.xml').write_text('<addon/>', encoding='utf-8')
+            names = ['plugin.video.youtube', 'plugin.video.mine', 'script.module.six', 'script.module.copied', 'update_all']
+            kodi, asked, props = {'n': '4'}, [], {}
+            paths = {'special://xbmc/addons/': str(app), 'special://xbmc/addons/service.kodi.ios.bootstrap/payload/': str(payload)}
+            vfs = types.SimpleNamespace(listdir=lambda path: (asked.append(path), ([], names))[1], translatePath=paths.__getitem__)
+            home = types.SimpleNamespace(getProperty=lambda k: props.get(k, ''), setProperty=props.__setitem__)
+            xbmc = types.SimpleNamespace(LOGINFO=1, LOGWARNING=2, log=lambda *a: None, getInfoLabel=lambda name: kodi['n'], executeJSONRPC=lambda text: '{"result": {}}')
+            watch = outdated.Watch(xbmc, home, vfs)
+            watch.step(); watch.step()
+            self.assertEqual((props[outdated.WAITING], len(asked)), ('1', 1))                       # Kodi's list is read once while its number stays
+            self.assertEqual([r['id'] for r in load('addon_updates_t2', BOOT / 'addon_updates.py').outdated(xbmc, vfs)], ['plugin.video.mine'])
+            names.remove('plugin.video.mine'); watch.step(again=True)                               # updated, and another one of ours came: the same number
+            self.assertEqual(props[outdated.WAITING], '')                                          # no badge and no row, not a 0
+            names.append('plugin.video.mine'); kodi['n'] = ''; watch.step(again=True)              # Kodi does not know its number yet: nothing is said
+            self.assertEqual(props[outdated.WAITING], '')
+            kodi['n'] = '0'; watch.step()
+            self.assertEqual(props[outdated.WAITING], '')
+
+    def test_no_page_of_the_phone_shows_kodis_own_number(self):
+        import tempfile
+        import portrait
+        import test_portrait
+        case = test_portrait.PortraitTests('test_every_xml_parses'); case.setUp()
+        try:
+            self.assertEqual([name for name, data in case.files.items() if name.startswith('portrait/') and b'System.AddonUpdateCount' in data], [])
+            for name in ('portrait/DialogNotification.xml', '1080i/DialogNotification.xml'):
+                self.assertIn(b'<visible>![String.IsEqual(Control.GetLabel(402),$LOCALIZE[24061]) + String.IsEmpty(Window(Home).Property(KodiIOS.Addons.Waiting))]</visible>', case.files[name])
+        finally:
+            case.doCleanups()
+
     def test_the_page_reads_the_list_with_listdir_and_says_unavailable_only_when_that_fails(self):
         page = load('addon_updates_t', BOOT / 'addon_updates.py')
         logged = []
         xbmc = types.SimpleNamespace(LOGWARNING=2, log=lambda *a: logged.append(a),
                                      executeJSONRPC=lambda text: __import__('json').dumps({'result': {'addons': [{'addonid': 'script.trakt', 'name': 'Trakt', 'thumbnail': '/a.png', 'version': '3'}]}}))
-        listing = types.SimpleNamespace(listdir=lambda path: ([], ['script.trakt', 'update_all']))
+        here = lambda path: '/nowhere/'
+        listing = types.SimpleNamespace(listdir=lambda path: ([], ['script.trakt', 'update_all']), translatePath=here)
         self.assertEqual(page.outdated(xbmc, listing), [{'id': 'script.trakt', 'pinned': False, 'name': 'Trakt', 'icon': '/a.png', 'version': '3'}])
-        self.assertEqual(page.outdated(xbmc, types.SimpleNamespace(listdir=lambda path: ([], []))), [])            # nothing to update: an empty list, not "unavailable"
+        self.assertEqual(page.outdated(xbmc, types.SimpleNamespace(listdir=lambda path: ([], []), translatePath=here)), [])            # nothing to update: an empty list, not "unavailable"
         def broken(path): raise RuntimeError('x')
-        self.assertIsNone(page.outdated(xbmc, types.SimpleNamespace(listdir=broken))); self.assertTrue(logged)
+        self.assertIsNone(page.outdated(xbmc, types.SimpleNamespace(listdir=broken, translatePath=here))); self.assertTrue(logged)
         self.assertNotIn("'Files.GetDirectory'", (BOOT / 'addon_updates.py').read_text().split('def outdated')[1].split('def read_stamp')[0])
 
     def test_times_read_as_words(self):

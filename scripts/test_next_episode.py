@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True;sys.path.insert(0,str(LIB))
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -34,6 +35,24 @@ class FromContinueWatching(unittest.TestCase):
  def test_another_episode_entry_is_not_used(self):
   self.assertIsNone(ne.current_entry(self.data,dict(self.item,episode=5)))
   how,url=ne.plan(dict(self.item,episode=5),-1,0,None);self.assertIn('query=Phony',url);self.assertNotIn('ios_next',url)
+ def test_the_record_left_the_row_before_it_was_read(self):
+  """Finishing removes the record; the player and version still reach the next episode (found live on a PC, 2026-12-30)."""
+  history=load('ios_continue_ne',ROOT/'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_continue.py')
+  entry={'kind':'episode','tmdb_id':'312359','season':'1','episode':'2','player':'own','version':{'quality':'1080p'},'position':2800,'total':2900,'played':1}
+  files={history.STORE:history.json.dumps({'current':'episode:312359:1:2','items':{'episode:312359:1:2':entry}})}
+  history.stopped(files.get,files.__setitem__,now=lambda:5000.0)
+  data=history.json.loads(files[history.STORE])
+  self.assertNotIn('episode:312359:1:2',data['items']);self.assertNotIn('current',data)
+  current=ne.current_entry(data,self.item,now=lambda:5003.0)
+  url=ne.plan(self.item,-1,0,current)[1]
+  self.assertIn('action=own_play&type=episode&tmdb=312359',url)   # the own route straight away: no Stream or Download question
+  self.assertIn('episode=3',url)
+  self.assertEqual(history.saved_choice(files.get,'episode:312359:1:2',lambda:5003.0),{'player':'own','version':{'quality':'1080p'}})
+  self.assertEqual(history.saved_choice(files.get,'episode:312359:1:2',lambda:5000.0+history.JUST+1),{})   # an old one: ask again
+  self.assertEqual(history.JUST,ne.JUST_STOPPED)
+  self.assertIsNone(ne.current_entry(data,self.item,now=lambda:5000.0+ne.JUST_STOPPED+1))
+  self.assertIsNone(ne.current_entry(data,dict(self.item,episode=5),now=lambda:5003.0))
+  self.assertEqual(history.saved_choice(files.get,'episode:312359:1:9',lambda:5003.0),{})
  def test_movies_never(self):
   self.assertEqual(ne.plan({'type':'movie','showtitle':'X','season':1,'episode':1},-1,0)[0],None)
   osd=load('player_osd_ne2',LIB/'player_osd.py');self.assertIn('![VideoPlayer.Content(movies)]',osd.EPISODE)

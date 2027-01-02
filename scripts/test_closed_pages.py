@@ -1,7 +1,7 @@
 """No script holds a window that Kodi may free (the two crashes of Version 1.2 beta 3, 2026-12-23).
 
 xbmcgui.Window(id) of a page a script opened (13000-13099) is a bare pointer. TMDb Helper's two background threads read the page on screen through one, with an id read a
-moment earlier; the page closed in between and Kodi crashed. windows_payload.leave_script_pages asks Kodi by number instead; nothing of ours opens a window by a changing id."""
+moment earlier; the page closed in between and Kodi crashed. addon_repairs.leave_script_pages asks Kodi by number instead; nothing of ours opens a window by a changing id."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util
 import re
@@ -14,7 +14,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import addon_repairs  # noqa: E402
 import windows_payload  # noqa: E402
+import shared_files
 
 WORDS = '''import xbmc
 import xbmcgui
@@ -224,7 +226,8 @@ class Helper(unittest.TestCase):
 
     def test_the_build_runs_it(self):
         text = (ROOT / 'scripts/windows_payload.py').read_text(encoding='utf-8')
-        self.assertIn('\n    leave_script_pages(addons)\n', text)
+        self.assertIn("\n    addon_repairs.run(addons,'windows',only=addon_repairs.FIRST)", text)
+        self.assertIn('leave_script_pages', addon_repairs.FIRST)
 
 
 class Ours(unittest.TestCase):
@@ -232,7 +235,7 @@ class Ours(unittest.TestCase):
         # live_window.py opens its own page, which it keeps alive itself, under the lock its close() takes.
         fixed = re.compile(r'^(1\d{4}|WINDOW|SEARCH_WINDOW)$')
         for folder in ('migration/bundled-bootstrap', 'migration/windows'):
-            for path in (ROOT / folder).rglob('*.py'):
+            for path in (shared_files.path(folder)).rglob('*.py'):
                 if path.name == 'live_window.py':
                     continue
                 for asked in re.findall(r'gui\.Window\(([^()]*(?:\([^()]*\))?[^()]*)\)', path.read_text(encoding='utf-8')):

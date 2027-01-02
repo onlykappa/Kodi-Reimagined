@@ -4,11 +4,12 @@ import json
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.BOOT))
 import peer_card as pc  # noqa: E402
 
 
@@ -78,7 +79,7 @@ class Details(unittest.TestCase):
         self.assertEqual([r['label'] for r in rows], ['Name', 'Try'])
         self.assertTrue(all(r['inert'] for r in rows))
         self.assertEqual(peer_details.rows_from('not json'), [])
-        self.assertIn('peer_details', (ROOT / 'migration/bundled-bootstrap/default.py').read_text())
+        self.assertIn('peer_details', (shared_files.BOOT / 'default.py').read_text())
 
 
 class Skin(unittest.TestCase):

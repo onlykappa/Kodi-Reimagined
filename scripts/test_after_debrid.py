@@ -7,10 +7,11 @@ import time
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import test_own_pipeline_edges as te  # noqa: E402
 from test_own_pipeline import Service, row  # noqa: E402
@@ -124,9 +125,9 @@ class AfterDebrid(unittest.TestCase):
         order, _, _ = self.run_app(rows=None, found=None, pool=[], p2p_on=False)
         self.assertEqual(order, ['hosted'])
 
-    def test_the_phone_keeps_its_route_no_late_scan(self):
+    def test_the_phone_follows_debrid_with_hosted_files_too(self):      # Version 1.5: the phones work like Windows (board mobile-02)
         order, calls, _ = self.run_app(rows=None, found=FOUND, windows=False)
-        self.assertNotIn('hosted', order)
+        self.assertEqual(order.count('hosted'), 1)
         order, calls, _ = self.run_app(rows=None, found=FOUND, windows=True)
         self.assertEqual(order.count('hosted'), 1)
 

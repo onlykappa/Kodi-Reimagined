@@ -1,20 +1,23 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,sys,json,tempfile,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 def load(name):
- spec=importlib.util.spec_from_file_location(name,ROOT/'migration/bundled-bootstrap/resources/lib'/(name+'.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
+ spec=importlib.util.spec_from_file_location(name,shared_files.LIB/(name+'.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 updates=load('updates');calibration=load('calibration');bootstrap=load('bootstrap')
 RES='<settings><resolutions><resolution><description>2622x1206 @ 60.00Hz - Full Screen</description><overscan><left>{l}</left><top>0</top><right>{r}</right><bottom>1206</bottom></overscan></resolution></resolutions></settings>'
 class Updates(unittest.TestCase):
  def test_picks_newest_newer_build_with_an_ipa(self):
   rel=[{'tag_name':'build-21','assets':[{'name':'a.ipa'}]},{'tag_name':'build-23','assets':[{'name':'b.ipa'}]},{'tag_name':'build-24','assets':[]},{'tag_name':'v9','assets':[{'name':'c.ipa'}]},{'tag_name':'build-30','draft':True,'assets':[{'name':'d.ipa'}]}]
-  self.assertEqual(updates.newest(rel,22)['number'],23);self.assertIsNone(updates.newest(rel,23));self.assertEqual(updates.newest(rel,None)['number'],23)
+  for r in rel:
+   for a in r['assets']:a['digest']='sha256:'+'0'*64      # 1.5: a file without a checksum is not offered
+  self.assertEqual(updates.newest(rel,22)['number'],23);self.assertIsNone(updates.newest(rel,23));self.assertIsNone(updates.newest(rel,None))      # 1.5: without the installed number nothing is offered, it could be older
  def test_token_only_when_set_and_binary_accept(self):
   self.assertNotIn('Authorization',updates.headers(''));self.assertEqual(updates.headers('t',True)['Authorization'],'Bearer t');self.assertEqual(updates.headers('',True)['Accept'],'application/octet-stream')
  def test_saved_where_the_files_app_shows_it(self):
-  self.assertEqual(str(updates.updates_folder('/var/x/Documents/.kodi')),'/var/x/Documents/Kodi Updates')
+  self.assertEqual(updates.updates_folder('/var/x/Documents/.kodi').as_posix(),'/var/x/Documents/Kodi Updates')   # as_posix: a PC writes the same path with \\
 class Calibration(unittest.TestCase):
  def test_detects_only_changed_calibration(self):
   with tempfile.TemporaryDirectory() as t:
@@ -53,7 +56,7 @@ class EnsureEnabled(unittest.TestCase):
 class Players(unittest.TestCase):
  def test_umbrella_player_installed_only_when_umbrella_is_on_the_phone(self):
   with tempfile.TemporaryDirectory() as t:
-   root=ROOT/'migration/bundled-bootstrap';profile=Path(t)
+   root=shared_files.BOOT;profile=Path(t)
    self.assertEqual(bootstrap.install_players(root,profile,lambda a:False),[])
    self.assertEqual(bootstrap.install_players(root,profile,lambda a:a=='plugin.video.umbrella'),['ios.umbrella.json'])
    dest=profile/'addon_data/plugin.video.themoviedb.helper/players/ios.umbrella.json'
@@ -73,35 +76,37 @@ class PlayOnTV(unittest.TestCase):
   self.assertTrue(url.startswith('http://192.168.1.20:8060/input/15985?t=v&u=https%3A%2F%2Fcdn.example%2Fv%2FMy%20Show.mkv%3Fx%3D1%26y%3D2'))
   self.assertIn('videoName=You',url);self.assertIn('videoFormat=mkv',url);self.assertIn('k=%28null%29',url)
  def test_roku_tries_both_ways_in_and_explains_a_refusal(self):
+  def nobody(*asked):raise OSError('no Roku in this test')
   import urllib.error
   cast=load('cast');sent=[]
   def refuse(code):
    def post(url):sent.append(url.split('/')[3]);raise urllib.error.HTTPError(url,code,'no',{},None)
    return post
-  with self.assertRaises(cast.TVRefused) as ctx:cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',refuse(403))
+  with self.assertRaises(cast.TVRefused) as ctx:cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',refuse(403),get=nobody,wait=lambda s:True)
   # r40: Media Assistant (Roku OS 11.5 locked "Play on Roku"), then the old channel both ways in.
   self.assertEqual(sent,['launch','input','launch']);self.assertIn('Permissive',str(ctx.exception))
-  with self.assertRaises(cast.TVRefused) as ctx:cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',refuse(404))
+  with self.assertRaises(cast.TVRefused) as ctx:cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',refuse(404),get=nobody,wait=lambda s:True)
   self.assertIn('AirPlay',str(ctx.exception));self.assertIn('Media Assistant',str(ctx.exception))
   def flaky(url):
    if '/launch/782875' in url or '/input/' in url:raise urllib.error.HTTPError(url,404,'no',{},None)
    return 200
-  self.assertEqual(cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',flaky),'launch')
-  self.assertEqual(cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',lambda url:200),'media-assistant')
+  self.assertEqual(cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',flaky,get=nobody,wait=lambda s:True),'launch')
+  self.assertEqual(cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',lambda url:200,get=nobody,wait=lambda s:True),'media-assistant')
  def test_media_assistant_request(self):
+  def nobody(*asked):raise OSError('no Roku in this test')
   cast=load('cast')
   url=cast.assistant_url('192.168.1.20','http://192.168.1.24:5000/tok/prepared.m3u8','Inception')
   self.assertTrue(url.startswith('http://192.168.1.20:8060/launch/782875?u=http%3A%2F%2F192.168.1.24%3A5000%2Ftok%2Fprepared.m3u8&t=v'),url)
   self.assertIn('videoName=Inception',url);self.assertIn('videoFormat=hls',url)
   self.assertIn(':8060/input?u=',cast.assistant_url('192.168.1.20','http://h/a.mp4','A','input'))
   def down(url):raise TimeoutError()
-  with self.assertRaises(cast.TVRefused) as ctx:cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',down)
+  with self.assertRaises(cast.TVRefused) as ctx:cast.roku_play('192.168.1.20','https://cdn.example/a.mp4','A',down,get=nobody,wait=lambda s:True)
   self.assertIn('did not answer',str(ctx.exception))
  def test_setup_service_keeps_its_home_window(self):
   # Build 86/87: the Umbrella hook reused "window" for a file path, so setup crashed at window.clearProperty and
   # the portrait refresh (video controls, source page) never ran.
   import ast
-  tree=ast.parse((ROOT/'migration/bundled-bootstrap/service.py').read_text())
+  tree=ast.parse((shared_files.BOOT/'service.py').read_text())
   run=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='run')
   assigned=[t.id for n in ast.walk(run) if isinstance(n,(ast.Assign,ast.AnnAssign)) for t in (n.targets if isinstance(n,ast.Assign) else [n.target]) for t in ast.walk(t) if isinstance(t,ast.Name)]
   self.assertEqual(assigned.count('window'),1)
@@ -163,7 +168,7 @@ class AlreadyDownloaded(unittest.TestCase):
   self.assertIsNone(dl.season_question('1',0,10))
   self.assertIn('All 10 episodes',dl.season_question('1',10,10)[1]);self.assertIn('3 of 10',dl.season_question('1',3,10)[1])
  def test_download_script_checks_before_starting(self):
-  source=(ROOT/'migration/bundled-bootstrap/download.py').read_text()
+  source=(shared_files.BOOT/'download.py').read_text()
   for kind in ("check('movie')","check('episode',season,episode)","dl.mark_owned(","dl.season_question("):self.assertIn(kind,source)
   # every check happens before Elementum is asked: the first start() call comes after the movie/episode checks
   self.assertLess(source.index("check('movie')"),source.index("start(kind,episode)"))   # d058ca2: seasons go through season_sources
@@ -191,7 +196,7 @@ class DownloadFolders(unittest.TestCase):
  def test_movies_and_shows_folders_for_elementum_and_umbrella_unless_owner_chose(self):
   with tempfile.TemporaryDirectory() as t:
    folders=bootstrap.media_folders(Path(t)/'Documents/Kodi Downloads')
-   self.assertTrue((Path(t)/'Documents/Kodi Downloads/Movies').is_dir());self.assertTrue(folders['shows'].endswith('/TV Shows/'))
+   self.assertTrue((Path(t)/'Documents/Kodi Downloads/Movies').is_dir());self.assertEqual({k:v.replace('\\','/') for k,v in folders.items()},{k:(Path(t)/'Documents/Kodi Downloads'/n).as_posix()+'/' for k,n in (('movies','Movies'),('shows','TV Shows'))});self.assertTrue(Path(folders['shows']).is_dir())
    e={};self.assertTrue(bootstrap.elementum_library(folders,lambda k:e.get(k,''),e.__setitem__))
    self.assertEqual((e['download_storage'],e['completed_move'],e['completed_movies_path']),('0','true',folders['movies']))
    self.assertEqual((e['keep_downloading'],e['keep_files_playing'],e['keep_files_finished']),('1','1','1'))
@@ -372,22 +377,19 @@ class Elementum(unittest.TestCase):
    self.assertIsNone(bootstrap.elementum_defaults(folder,lambda k:settings.get(k,''),settings.__setitem__))
    settings['download_path']='/owner/choice/'
    self.assertIsNone(bootstrap.elementum_defaults(folder,lambda k:settings.get(k,''),settings.__setitem__));self.assertEqual(settings['download_path'],'/owner/choice/')
- def test_inputs_are_verified_and_skipped_until_the_framework_is_pinned(self):
+ def test_inputs_are_verified_and_the_download_engine_is_never_fetched(self):
   import hashlib,fetch_elementum_inputs as f
   lock=json.loads(f.LOCK.read_text())
   with tempfile.TemporaryDirectory() as t:
-   self.assertFalse(f.run(Path(t)/'none',dict(lock,framework_release={'tag':'x','asset':'y','sha256':None}))['elementum'])
-   self.assertFalse((Path(t)/'none').exists())
-   client,framework,burst=b'client',b'framework',b'burst';sha=lambda b:hashlib.sha256(b).hexdigest()
-   pinned=dict(lock,plugin_release=dict(lock['plugin_release'],client_zip_sha256=sha(client)),
-               framework_release={'tag':'t','asset':'a.zip','sha256':sha(framework)},burst=dict(lock['burst'],sha256=sha(burst)))
+   sha=lambda b:hashlib.sha256(b).hexdigest()
+   pinned=dict(lock)
    pinned['extras']={'script.module.a':{'install':'app','url':'u-app','sha256':sha(b'app')},'script.module.b':{'install':'profile','url':'u-profile','sha256':sha(b'profile')}}
-   def get(url):return client if url==lock['plugin_release']['client_zip_url'] else framework if url.endswith('/t/a.zip') else {'u-app':b'app','u-profile':b'profile'}.get(url,burst)
+   def get(url):return {'u-app':b'app','u-profile':b'profile'}[url]   # anything else, the engine's addresses too, would be a KeyError
    def modules(spec,dest):(dest/'script.module.kodi-six').mkdir(parents=True)
-   out=Path(t)/'ok';self.assertTrue(f.run(out,pinned,get,modules,{'tag':'x','asset':'y','sha256':None})['elementum'])
+   out=Path(t)/'ok';self.assertFalse(f.run(out,pinned,get,modules,{'tag':'x','asset':'y','sha256':None})['engine'])
    self.assertFalse((out/'frameworks').exists())
    air=Path(t)/'air';self.assertEqual(f.run(air,pinned,lambda url:b'fw' if url.endswith('/ap/A.zip') else get(url),modules,{'tag':'ap','asset':'A.zip','sha256':sha(b'fw')})['frameworks'],['KodiAirPlay'])
-   self.assertEqual((out/'framework.zip').read_bytes(),framework);self.assertEqual((out/'burst.zip').read_bytes(),burst)
+   self.assertFalse(any((out/n).exists() for n in ('client.zip','framework.zip','burst.zip')))
    self.assertEqual((out/'extras-app/script.module.a.zip').read_bytes(),b'app');self.assertEqual((out/'extras-profile/script.module.b.zip').read_bytes(),b'profile')
    with self.assertRaises(AssertionError):f.run(Path(t)/'bad',pinned,lambda url:b'tampered',modules,{'tag':'x','asset':'y','sha256':None})
  def test_phone_housekeeping_once(self):

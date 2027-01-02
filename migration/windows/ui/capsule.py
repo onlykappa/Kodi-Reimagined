@@ -9,10 +9,12 @@ focus_ring() is the boards' focus on a button: a black gap, then the blue ring (
 from pathlib import Path
 import re
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 
 BLUE = 'FF0A84FF'

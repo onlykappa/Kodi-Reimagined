@@ -1,7 +1,9 @@
 """The history behind "sources known" (link_history.py): each link once, nothing private in the file, and no part in any search."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
-import os, subprocess, sys, tempfile, threading, unittest
-ROOT = os.path.join(os.path.dirname(__file__), '..', 'migration', 'bundled-bootstrap')
+import os, subprocess, sys, tempfile, threading, time, unittest
+from unittest import mock
+import shared_files
+ROOT = str(shared_files.BOOT)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'resources', 'lib'))
 import link_history as h
@@ -74,6 +76,26 @@ class History(unittest.TestCase):
         with open(h.path(self.folder), 'w', encoding='utf-8') as handle:      # a file from before the number was kept
             handle.write('{"links":{"a":[1,1,1,["yts"]],"b":[1,1,1,["yts"]]}}')
         self.assertEqual(h.total(self.folder), 2)
+
+    def test_two_saves_in_one_clock_tick_show_the_new_total(self):
+        real, h.LIMIT = h.LIMIT, 3
+        self.addCleanup(setattr, h, 'LIMIT', real)
+        tick = time.time_ns() + 60 * 10 ** 9      # one time for both saves, and never long ago, however slow this machine is
+        h.add(self.folder, [('yts', 'k%d' % n) for n in range(3)], now=1)
+        os.utime(h.path(self.folder), ns=(tick, tick))
+        size = os.path.getsize(h.path(self.folder))
+        self.assertEqual((h.total(self.folder), h.total(self.folder, ['yts'])), (3, 3))
+        h.add(self.folder, [('abc', 'n%d' % n) for n in range(2)], now=2)
+        os.utime(h.path(self.folder), ns=(tick, tick))
+        self.assertEqual(os.path.getsize(h.path(self.folder)), size)      # nothing outside tells the two apart
+        self.assertEqual((h.total(self.folder), h.total(self.folder, ['yts'])), (5, 1))
+
+    def test_a_file_that_rests_is_read_once(self):
+        h.add(self.folder, [('yts', 'k')], now=1)
+        os.utime(h.path(self.folder), (time.time() - 60,) * 2)
+        with mock.patch.object(h, '_read', wraps=h._read) as read:
+            self.assertEqual([h.total(self.folder) for _ in range(5)], [1] * 5)
+        self.assertEqual(read.call_count, 1)
 
     def test_a_missing_or_broken_file_starts_empty(self):
         self.assertEqual((h.total(self.folder), h.load(self.folder)), (0, {}))

@@ -5,9 +5,10 @@ import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/bundled-bootstrap')]
+sys.path[:0] = [str(shared_files.LIB), str(shared_files.BOOT)]
 import driveupload
 import slowdown
 import transfer_speed as speed
@@ -63,23 +64,23 @@ class Measured(unittest.TestCase):
 
     def test_one_second_samples_bounded_history_and_no_progress_invention(self):
         history = speed.History()
-        for now in range(1000, 1070):
+        for now in range(1000, 1130):
             state = history.sample({'jobs': [lane('one', 2 * MB)]}, now)
             self.assertEqual(state['jobs'][0]['sent'], 32 * MB)
         points = state['upload']['speed_history']
-        self.assertEqual(len(points), 60)
+        self.assertEqual(len(points), 120)   # the graph shows about two minutes (Transfers board, 2026-12-22)
         self.assertTrue(all(b[0] - a[0] == 1 for a, b in zip(points, points[1:])))
         self.assertEqual(points[-1][1], 0)  # old receipt goes quiet, never endless nonzero speed
-        history.sample(state, 1069.9)
-        self.assertEqual(len(state['upload']['speed_history']), 60)
+        history.sample(state, 1129.9)      # the same second again adds nothing
+        self.assertEqual(len(state['upload']['speed_history']), 120)
         restored = speed.History(); restored.restore(state)
-        state = restored.sample({'jobs': [lane('one', 2 * MB, 'paused_by_you')]}, 1070)
+        state = restored.sample({'jobs': [lane('one', 2 * MB, 'paused_by_you')]}, 1130)
         self.assertEqual(state['upload']['rate'], 0)
         self.assertEqual(state['jobs'][0]['eta_s'], 0)
-        state = restored.sample({'jobs': [lane('new job same slot', MB)]}, 1071)
+        state = restored.sample({'jobs': [lane('new job same slot', MB)]}, 1131)
         self.assertEqual(len(state['jobs'][0]['speed_history']), 1)
         # A different source for the same indexed episode is a new copy, too.
-        state = restored.sample({'jobs': [dict(lane('one', MB), id='new-source')]}, 1072)
+        state = restored.sample({'jobs': [dict(lane('one', MB), id='new-source')]}, 1132)
         self.assertEqual(len(state['jobs'][0]['speed_history']), 1)
 
     def test_transfers_uses_published_lane_history(self):

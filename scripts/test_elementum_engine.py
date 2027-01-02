@@ -4,10 +4,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import elementum_engine as ee  # noqa: E402
 
 PANIC = '[31mERRO  exit  ▶ PanicWithCode  Panic: listen tcp :65220: bind: address already in use'
@@ -70,7 +71,7 @@ class Ports(unittest.TestCase):
         build = (ROOT / 'scripts/build_customized_ipa.py').read_text()
         self.assertIn('default="18220"', build)
         self.assertIn('default="18221"', build)
-        for path in (ROOT / 'migration/bundled-bootstrap').rglob('*.py'):
+        for path in (shared_files.BOOT).rglob('*.py'):
             if path.name == 'elementum_engine.py' or '/test' in str(path):
                 continue
             text = path.read_text()

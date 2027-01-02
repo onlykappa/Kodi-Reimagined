@@ -264,7 +264,7 @@ def fetch_dailymotion_master_bytes(master_url, dm_headers):
         from ..util.manifest_rewriter import _UrllibClient
         headers = dict(dm_headers)
         headers['Accept-Encoding'] = 'identity'
-        response = _UrllibClient().get(master_url, headers=headers, timeout=(3, 8))
+        response = _UrllibClient(who="BasketballReplays").get(master_url, headers=headers, timeout=(3, 8))
         try:
             xbmc.log('[DailymotionMaster] urllib host={} status={}'.format(
                 host, response.status_code), xbmc.LOGINFO)

@@ -7,9 +7,11 @@ from pathlib import Path
 import re
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import focusring
@@ -328,17 +330,15 @@ def seen(ident):
 
 
 # Home's own rows get their source when the window starts. The Movies and TV rows got theirs only after a tab click, and a hidden empty row is never fetched, so they were
-# empty on first open (owner 2026-12-17: "why doesn't it apply the logic for home rows"). Home now marks both tabs seen as it loads, so their rows have a source from the start,
-# unless the window is coming back from a stream (the stop refresh would then load every hidden row, owner 2026-12-15; tab_rows.py and the tab click mark them after that).
-SEEN_ON_LOAD = ''.join('<onload condition="!Player.HasVideo + !Window.Previous(fullscreenvideo) + !Window.Previous(videoosd)">SetProperty(Portrait.Seen.%s,1,home)</onload>' % k
-                       for k in ('movies', 'tv'))
+# empty on first open (owner 2026-12-17: "why doesn't it apply the logic for home rows"). tab_rows.first_tabs marks both tabs seen right after Home's own rows are in, one after the
+# other. Home's onload did it at once until 2026-12-31: 21 hidden lists then loaded with Home's 8, and a page opened meanwhile took 5.4 to 6.2 s instead of 2.2 (HOME PC).
 ONCE = '!Player.HasVideo + !Window.Previous(fullscreenvideo) + !Window.Previous(videoosd) + String.IsEmpty(Window(Home).Property(Portrait.Warmed))'   # once per start, never after a stream
 # Portrait.Warm is set once per start and stays: the Movies and TV columns are processed (drawn transparent, disabled) the whole time Home is shown, as Home's own column is, so
 # their rows and pictures are loaded and kept before a tab is opened and switching tabs only shows what is already drawn (owner 2026-12-18: "not instant like home, why cant we
 # apply the same logic"). It used to be cleared after WARM_TIME (6 s): Kodi then stopped processing the columns and let their pictures go, so the first tab open loaded them again.
 # Home itself is not processed while a video plays, and tab_rows clears the tabs' Seen marks then, so the rows reload nothing behind a video.
-SEEN_ON_LOAD += ('<onload condition="%s">SetProperty(Portrait.Warm,1,home)</onload>' % ONCE +
-                 '<onload condition="%s">SetProperty(Portrait.Warmed,1,home)</onload>' % ONCE)
+SEEN_ON_LOAD = ('<onload condition="%s">SetProperty(Portrait.Warm,1,home)</onload>' % ONCE +
+                '<onload condition="%s">SetProperty(Portrait.Warmed,1,home)</onload>' % ONCE)
 WARM_TIME = None           # no longer cleared (see above)
 
 
@@ -356,6 +356,7 @@ def unseen(key):
     return '<enable>%s</enable><animation effect="fade" start="100" end="0" time="0" condition="!%s">Conditional</animation>' % (shown, shown)
 
 
+FILL = 'Portrait.Fill'      # = service.FILL
 LOAD_WINDOW = '00:03'      # how long a tab's empty rows stay shown after its first open, so each can fetch its source
 
 
@@ -365,7 +366,9 @@ def wanted(key):
     Until Portrait.Rows.<tab> is set (LOAD_WINDOW after the first open, or at once if rows are already there) the open tab's rows stay shown, empty or not, so each fetches.
     Empty rows must not keep showing after that: a shown empty row holds its 470 px in the column and pushes the real rows off the screen."""
     if key not in ('movies', 'tv'):
-        return ''
+        # Home's own rows have no source while the first-open cover is up. When it goes, only rows with a preview strip were still processed: on a new profile the other five stayed
+        # empty until Home was left and opened again (2026-12-31). The service sets FILL as it takes the cover off, for a few seconds.
+        return ' | [!String.IsEmpty(Window(Home).Property(%s))]' % FILL
     return (' | [String.IsEqual(Window(Home).Property(Portrait.Tab),%s) + !String.IsEmpty(Window(Home).Property(Portrait.Seen.%s))'
             ' + String.IsEmpty(Window(Home).Property(Portrait.Rows.%s))]'
             ' | [!String.IsEmpty(Window(Home).Property(Portrait.Warm)) + !String.IsEqual(Window(Home).Property(Portrait.Tab),%s)]' % (key, key, key, key))   # warm only while the tab is not the one shown: an empty row on the shown tab would hold its 470 px
@@ -533,6 +536,8 @@ def home_xml(fixture=False, hubs=None, previews=None):
             '<control type="group"><visible>%s</visible>%s</control>' % (ready[len('<visible>'):-len('</visible>')], p.textbox(72, 204, 700, 100, '$INFO[%s.Plot]' % info, 'wd_body', p.GREY)) +
             button(base + 1, 72, 320, 240, X('Play') if kind_movie else X('Open'), play, True, ready + keyup(tab_id, base + 1) + '<onright>%d</onright>' % (base + 2) + down, glyph=p.MEDIA + 'play.png') +
             button(base + 2, 330, 320, 240, X('Info'), 'SetFocus(%d)' % base, extra=ready + '<onclick>Action(Info)</onclick>' + keyup(tab_id, base + 2) + '<onleft>%d</onleft>' % (base + 1) + down, glyph='circle-info.png') +
+            # Chosen or not they looked the same (HOME PC, 2026-12-31): the fade alone is not seen, and it kept dpad.show_focus from giving them the ring.
+            focusring.image(72, 320, 240, 72, 36, base + 1, True) + focusring.image(330, 320, 240, 72, 36, base + 2, True) +
             label(72, 50, 1500, 90, '$INFO[%s]' % (PREVIEW % (base, 'label')), 'wd_title', extra='<visible>%s</visible>' % waiting) +
             label(72, 144, 800, 42, '$INFO[%s]' % (PREVIEW % (base, 'sub')), color=p.GREY, extra='<visible>%s</visible>' % waiting) +
             '<control type="group"><visible>%s</visible>%s</control>' % (waiting, p.textbox(72, 204, 700, 100, '$INFO[%s]' % (PREVIEW % (base, 'plot')), 'wd_body', p.GREY)) +
@@ -648,7 +653,7 @@ def home_xml(fixture=False, hubs=None, previews=None):
         bar = HUB_BAR + offset
         body += ('<control type="grouplist" id="%d"><left>0</left><top>120</top><width>1920</width><bottom>0</bottom><orientation>vertical</orientation>'
                  '<itemgap>20</itemgap><usecontrolcoords>true</usecontrolcoords><scrolltime tween="cubic" easing="out">220</scrolltime><pagecontrol>%d</pagecontrol><visible>%s</visible>%s%s</control>'
-                 % (ident, bar, SHOWN[key] + warm(key), unseen(key), hub(key)))
+                 % (ident, bar, SHOWN[key] + warm(key), unseen(key), to_home_tab(key, hub(key))))
         body += scrollbar(bar, 130, None, SHOWN[key])
         body += edge_scroller(900 + offset, SHOWN[key], [HEROES[key] + 1001 + n for n in range(len(hubs[key]['rows']))], TAB_IDS[key])
     body += p.image(0, 0, 1920, 120, p.MEDIA + 'white.png', p.BG) + header
@@ -748,6 +753,15 @@ def top_nav(active, down=None):
     return nav
 
 
+def to_home_tab(key, column):
+    """Back on the Movies or TV page goes to the Home tab. The keyboard's Back and Esc do it in keymaps/desktop.xml; a remote's Back does not pass there, and nothing on the page
+    answered it (HOME PC, 2026-12-31). Kodi asks the control that is chosen, so each one says it, and where the choice goes: left behind on the page that is gone,
+    nothing was lit and the arrows moved unseen. The Home tab is always there; Down from it goes to the big picture's Play."""
+    if key == 'home':
+        return column
+    return re.sub(r'<control type="(?:button|list|fixedlist|wraplist|panel)" id="\d+">', lambda found: found[0] + '<onback>ClearProperty(Portrait.Tab,home)</onback><onback>%d</onback>' % TAB_IDS['home'], column)
+
+
 LAZY = re.compile(r'(<variable name="Portrait_Cache_(?:Hero|Row)_(movies|tv)(?:_\d+)?">)(?!<value condition="[^"]*Portrait\.Seen)')
 
 
@@ -776,7 +790,7 @@ def install(skin, fixture=False):
     fonts = ET.parse(target / 'Font.xml')
     for fontset in fonts.getroot().findall('fontset'):
         for old in list(fontset.findall('font')):
-            if (old.findtext('name') or '').startswith('wd_'):
+            if old.findtext('name') in {font[0] for font in FONTS}:      # only its own: written again in a test copy, Home took the fonts of every other page away (2026-12-31)
                 fontset.remove(old)
         for name, filename, size in FONTS:
             font = ET.SubElement(fontset, 'font')

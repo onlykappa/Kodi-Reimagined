@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ast,sys,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'scripts'))
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib';sys.path.insert(0,str(LIB))
+LIB=shared_files.LIB;sys.path.insert(0,str(LIB))
 import elementum_engine,elementum_download
 from build_customized_ipa import ELEMENTUM_PATCHES
 
@@ -42,7 +43,7 @@ class LazyEngine(unittest.TestCase):
   (after,)=[n for f,o,n in ELEMENTUM_PATCHES if o==b'def _json(url):\n']
   self.assertLess(after.index(b'_kodi_cloud(url)'),after.index(b'    _kodi_engine()\n'))
 
-SERVICE_PY=ROOT/'migration/bundled-bootstrap/service.py'
+SERVICE_PY=shared_files.BOOT/'service.py'
 
 class StartupImports(unittest.TestCase):
  def tree(self):return ast.parse(SERVICE_PY.read_text())
@@ -76,7 +77,7 @@ class PageLoops(unittest.TestCase):
    def abortRequested(self):return True
   self.assertTrue(page_wait.idle(threading.Event(),Abort(),5))
  def test_no_page_loop_sleeps_in_waitForAbort_ignoring_its_stop_event(self):
-  base=ROOT/'migration/bundled-bootstrap'
+  base=shared_files.BOOT
   for path in list(base.glob('*.py'))+[base/'resources/lib/tool_windows.py']:
    self.assertNotRegex(path.read_text(),r'self\.stop\.is_set\(\) and not monitor\.waitForAbort',path.name)
 

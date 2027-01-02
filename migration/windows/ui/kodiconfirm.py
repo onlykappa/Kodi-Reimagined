@@ -10,9 +10,11 @@ While the app's peer card is up (KodiIOS.PeerCardUp, peer_window.Progress) Eleme
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 
 FILE = 'Dialog_DialogConfirm.xml'

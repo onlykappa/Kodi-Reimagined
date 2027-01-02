@@ -9,9 +9,10 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import Mock, patch
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-BOOT=ROOT/'migration/bundled-bootstrap'
+BOOT=shared_files.BOOT
 sys.path[:0]=[str(BOOT),str(BOOT/'resources/lib')]
 import sports_game as game_page
 import sports_game_page as page
@@ -22,6 +23,12 @@ import urllib.request  # noqa: F401
 import portrait  # noqa: F401
 
 NOW=1794768300
+
+import as_phone
+
+def setUpModule():      # these checks are what the PHONE does; on a Windows PC the modules take their PC branches (the PC has its own test_windows_* checks)
+    import sports_opening, sports_upcoming
+    as_phone.for_module(unittest, game_page, sports_opening, sports_upcoming)
 
 
 def until(predicate):
@@ -34,7 +41,7 @@ def until(predicate):
 class PcSearchWindow(unittest.TestCase):
     def test_the_page_comes_back_after_the_video_without_looking_the_game_up_again(self):
         """PC 2026-12-18: provider.game() after Stop took 19 s; Home took the person's taps and the page then came up over what they had opened."""
-        text = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/sports_game.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'sports_game.py').read_text(encoding='utf-8')
         self.assertIn("run(game,provider=provider,clock=clock,search=(why=='again'))", text)
         self.assertNotIn('again=provider.game(game_id)', text)
 
@@ -48,7 +55,7 @@ class PcSearchWindow(unittest.TestCase):
 
     def test_windows_page_reads_found_sources_every_second_while_it_has_none(self):
         """Owner PC 2026-12-18: streams found 18 s in and late answers never reached a page that had none after its search window (the read ran only with sources)."""
-        text = (Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/sports_game.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'sports_game.py').read_text(encoding='utf-8')
         self.assertIn("elif os.name == 'nt' and clock() < self.opened + 120 and auto_due(time.monotonic(), self.auto_last, False, 5 if self.sources else 1):", text)
 
 class Projection(unittest.TestCase):
@@ -261,11 +268,11 @@ class Structure(unittest.TestCase):
             if c.get('type')=='button' and c.findtext('enable')!='false' and c.get('id')!='9099':   # 9099: the inert last control (a tab is not the list's last focusable: no jump to the page's end)
                 self.assertGreaterEqual(int(c.findtext('height')),118)
         self.assertIsNotNone(root.find(".//control[@id='9099']"))
-        text=(BOOT/'resources/lib/portrait.py').read_text()
-        self.assertIn('sports_game_page.files(ns)',text)
+        text=(BOOT/'resources/lib/portrait.py').read_text(encoding='utf-8')
+        self.assertIn('at_phone_width(sports_game_page.files)',text)
         self.assertIn('Path(sports_game_page.__file__)',text)
         # A reminder's notification opens a game by id (RunScript ... sports_game,<id>), so it is a page now (board C of the game page).
-        self.assertIn("'sports_game'",(BOOT/'default.py').read_text())
+        self.assertIn("'sports_game'",(BOOT/'default.py').read_text(encoding='utf-8'))
 
 
 class ReminderOpen(unittest.TestCase):
@@ -300,8 +307,9 @@ class Controller(unittest.TestCase):
         with patch.object(threading.Thread, 'start', side_effect=RuntimeError("can't start new thread")):
             self.exercise(provider, scenario, search=True)
 
-    def exercise(self,provider,scenario,play=None,search=False):
+    def exercise(self,provider,scenario,play=None,search=False,live=False):
         seed=copy.deepcopy(sm.Sample(now=NOW).game('epl-1'))
+        if live:seed['state']='live'
         windows=[];writes_after_close=[]
         class Window:
             def __init__(self,*args):self.props={};self.closed=False;windows.append(self)
@@ -352,7 +360,7 @@ class Controller(unittest.TestCase):
             until(lambda:calls)
         began=_time.monotonic()
         with patch.object(game_page.os,'name','nt'):
-            self.exercise(provider,scenario,search=True)
+            self.exercise(provider,scenario,search=True,live=True)   # the PC searches only for a game that has started (owner rule)
         self.assertLess(timing['returned']-began,1.2)
         self.assertEqual(calls,['asked'])
 
@@ -380,7 +388,7 @@ class Controller(unittest.TestCase):
         import inspect
         source = inspect.getsource(game_page.run)
         self.assertIn("handoff['on']=True", source)
-        self.assertIn("if os.name == 'nt' and handoff['on']:", source)
+        self.assertIn("if handoff['on'] and wide_page.wide():", source)
         self.assertIn("run(game,provider=provider,clock=clock,search=(why=='again'))", source)
 
     def test_on_windows_a_row_tap_opens_its_sheet_and_does_not_play(self):
@@ -599,9 +607,16 @@ class Controller(unittest.TestCase):
             until(lambda:not window.fetching)
             ident=page.SOURCE
             window.onClick(ident)
+            until(lambda:window.props['play.error'])   # the start runs off the tap (owner, 2026-12-06), so the line comes a moment later
             self.assertEqual(window.props['play.error'],"Can't play this source right now. Try another source.")
             self.assertNotIn('raw-play-error',str(window.props))
+            import sports_match
+            def let_go():   # a second tap is ignored while the first start is still running
+                if not sports_match.LAUNCH.begin('epl-1'):return False
+                sports_match.LAUNCH.end('epl-1');return True
+            until(let_go)
             window.onClick(ident)
+            until(lambda:self.events.count('play')>=2)
             self.assertEqual(window.props['play.error'],'')
         _,played=self.exercise(provider,scenario,play=[RuntimeError('raw-play-error'),None])
         self.assertEqual(played.call_count,2)
@@ -611,7 +626,7 @@ class Controller(unittest.TestCase):
         def scenario(window):
             until(lambda:not window.fetching)
             window.onClick(page.SOURCE)
-            self.assertTrue(window.props['play.error'])
+            until(lambda:window.props['play.error'])
             window.refresh()
             until(lambda:not window.fetching)
             self.assertEqual(window.props['play.error'],'')
@@ -645,7 +660,7 @@ class RemindThenPlay(unittest.TestCase):
         ET.fromstring(xml)
         for ident in (page.REMIND,page.REMIND_ON):self.assertIn('id="%d"'%ident,xml)
         self.assertIn('Window().Property(remind.note)',xml);self.assertIn('Window().Property(action.note)',xml);self.assertNotIn('play.best',xml)
-        src=(BOOT/'sports_game.py').read_text()
+        src=(BOOT/'sports_game.py').read_text(encoding='utf-8')
         self.assertIn('ident in (page.REMIND,page.REMIND_ON)',src);self.assertIn('sports_remind.ask(',src)
 
 

@@ -2,10 +2,12 @@
 the hand-off, and be cleared once the TV is done."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,sys,tempfile,time,unittest,urllib.request
+from unittest.mock import Mock,patch
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import drive_proxy as dp,cast_cache as cc
 import test_drive_proxy as base
 DATA=base.DATA;B=64*1024
@@ -43,6 +45,13 @@ class Fakes(unittest.TestCase):
 class Handoff(base.ProxyBase):
     """The real proxy, a disk cache and the filler, as the converter reads them after Kodi's player stopped."""
     def setUp(self):
+        # Exercise the phone's playback and cache-clearing policy on every host.
+        # Replace only drive_proxy's os reference, leaving Windows filesystem behaviour intact.
+        phone_os=Mock(wraps=os)
+        phone_os.name='posix'
+        platform=patch.object(dp,'os',phone_os)
+        platform.start()
+        self.addCleanup(platform.stop)
         self.small=dp.BLOCK;dp.BLOCK=B
         self.tmp=tempfile.TemporaryDirectory(ignore_cleanup_errors=True);self.folder=os.path.join(self.tmp.name,'cache')
         base.FakeConn.log=[];base.FakeConn.expired=set()
@@ -246,7 +255,7 @@ class PacingAndDiagnostics(unittest.TestCase):
     def test_a_closed_player_restarts_the_count(self):
         d=cc.CastDiag();d.feed(['copy: video segment 7 in 100 ms, x'],0.0);d.feed(['player: closed'],1.0);self.assertIsNone(d.began)
     def test_the_wiring(self):
-        root=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap'
+        root=shared_files.BOOT
         service=(root/'service.py').read_text();self.assertIn('pace=pacing',service);self.assertIn('cast_cache.DIAG.state=drive_proxy.filler_state',service)
         self.assertIn('cast_cache.DIAG.feed(lines)',(root/'resources/lib/airplay.py').read_text())
         self.assertIn('cast_cache.CUSHION_PROPERTY',(root/'cast.py').read_text());self.assertIn('filler.pace = pace',(root/'resources/lib/drive_proxy.py').read_text())
@@ -269,7 +278,7 @@ class AudioStretchAndSeek(unittest.TestCase):
         self.assertFalse(self.make([(10,25),(60,2)]).cushion_ready('F',need,other=4*B))       # audio too thin
         self.assertFalse(self.make([]).cushion_ready('nothing',need))                         # a file never read
     def test_the_proxy_says_ready_only_when_both_are_ahead(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib/drive_proxy.py').read_text()
+        text=(shared_files.LIB/'drive_proxy.py').read_text()
         self.assertIn("body['ready'] = self.filler.cushion_ready(file_id, int(need))",text)
         calls=[]
         lines=[];out=cc.wait_for_cushion('http://127.0.0.1:9/drive/ID/x.mkv',100.0,1000.0,lambda url:(calls.append(url),{'ahead':10**9,'state':'x','size':3000*1024**2,'ready':False})[1],lambda s:True,lines.append)
@@ -308,17 +317,17 @@ class AudioStretchAndSeek(unittest.TestCase):
         asked=[];seek=cc.Reseek(lambda *a:asked.append(a));seek.arm('http://192.168.1.2/x.m3u8',100.0)
         self.assertEqual(seek.feed(['seek: the receiver jumped from segment 1 to 5 (30.0 s)']),0);self.assertEqual(asked,[])
     def test_the_wiring(self):
-        root=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap'
+        root=shared_files.BOOT
         self.assertIn('cast_cache.SEEK.feed(lines)',(root/'resources/lib/airplay.py').read_text());self.assertIn('cast_cache.SEEK.arm(source,duration)',(root/'cast.py').read_text())
         self.assertIn('cast_ended()',(root/'resources/lib/airplay.py').read_text())
 
 class Wiring(unittest.TestCase):
     def test_the_service_hands_every_stop_to_keep_and_checks_for_the_end(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/service.py').read_text()
+        text=(shared_files.BOOT/'service.py').read_text()
         self.assertIn("if method=='Player.OnStop':keep.stopped()",text)
         self.assertIn('keep.tick()',text);self.assertIn('airplay.starting(home_window,now)',text)
     def test_cast_waits_for_the_cushion_before_the_native_start(self):
-        text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/cast.py').read_text()
+        text=(shared_files.BOOT/'cast.py').read_text()
         a=text.index('cast_cache.wait_for_cushion(');b=text.index('lib.kodi_airplay_play(',a)
         self.assertLess(a,b)                                    # the wait comes first
         self.assertIn('except Exception as error:diagnostics.log_exception(xbmc,\'airplay_cushion\',error)',text)   # a failing wait never stops the cast

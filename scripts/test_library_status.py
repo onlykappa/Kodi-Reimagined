@@ -3,7 +3,8 @@ requests, library_rows (what the page lists and the details sheet says), library
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import importlib.util,json,os,sys,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(LIB))
 def load(name,path):
@@ -495,7 +496,7 @@ class ReplacementStopsTheConversion(unittest.TestCase):
   self.assertIn("setProperty('KodiIOS.Replacing'",(BOOT/'library_status.py').read_text())
 
 def kodi_of(w):return w._kodi
-def press(code):return lambda w:w.onAction(type('A',(),{'getId':lambda self:code})())
+def press(code):return lambda w:w.onAction(type('A',(),{'getId':lambda self:code,'getButtonCode':lambda self:0})())
 def focus(n):return lambda w:w.setFocusId(n)
 
 class PreparationLanes(unittest.TestCase):
@@ -533,6 +534,9 @@ class LongPressCancel(unittest.TestCase):
  also works like this". The phone delivers one long press as action 10 (which also means Back) and 117."""
  setUp,tearDown,run_page=TapEveryButton.setUp,TapEveryButton.tearDown,TapEveryButton.run_page
  def test_holding_the_working_card_keeps_the_page_open(self):
+  import hold_menu
+  from unittest.mock import patch
+  quick=patch.object(hold_menu,'AGAIN',0);quick.start();self.addCleanup(quick.stop)   # the fake menu closes at once; a person reads it first (test_menu_again.py)
   kodi=self.run_page([(library_page.WINDOW,focus(library_page.WORK)),(library_page.WINDOW,press(10)),(library_page.WINDOW,press(117)),
                       (library_page.WINDOW,lambda w:self.assertFalse(w.closed)),(library_page.WINDOW,focus(library_page.BACK)),
                       (library_page.WINDOW,press(10))])
@@ -569,10 +573,10 @@ class LongPressCancel(unittest.TestCase):
   self.assertEqual(transfer_control.row_menu({'kind':'upload','title':'Clip'})[2],[('Pause uploads','toggle')])
   self.assertIsNone(transfer_control.row_menu({'state':'waiting','id':'w1'}))
  def test_source(self):
-  src=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/library_status.py').read_text()
+  src=(shared_files.BOOT/'library_status.py').read_text()
   self.assertIn("prepare_downloads.request(profile,'keep',row['id'])",src)
-  self.assertIn("if code in LONG or code==10:",src)
-  import sys;sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+  self.assertIn("press=hold_menu.pressed(action)",src)
+  import sys;sys.path.insert(0,str(shared_files.LIB))
   import transfer_control
   self.assertIn(('Cancel conversion','cancel'),transfer_control.menu('conv',{'id':'d1'}))
 

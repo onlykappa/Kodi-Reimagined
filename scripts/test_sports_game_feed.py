@@ -4,9 +4,10 @@ import json
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.LIB)]
 import sports_game_detail as gd
 import sports_game_feed as feed
 
@@ -92,6 +93,43 @@ class Rows(unittest.TestCase):
 
     def test_tint_lifts_a_dark_team_colour(self):
         self.assertEqual(feed.tint('ff0000'), 'FFFF0000'); self.assertNotEqual(feed.tint('0e2240'), 'FF0E2240'); self.assertEqual(feed.tint(''), 'FF8E8E93')
+
+
+# The longest position and figures of every sport with key players (made up).
+LONGEST = (('A. St. Brown-Williams', 'Starting Pitcher', 'Earned Run Average', '2.96, 12-5, 1.03 WHIP, 218 K'), ('J. Westbrook-Robinson', 'WR', 'Passing Yards', '412-638, 5,213 YDS, 41 TD, 17 INT'),
+           ('S. Gilgeous-Alexander', 'SG', 'Points Per Game', '32.7'), ('A. Vasilevskiy', 'G', 'Goals Against Average', '2.41, .918 SV%, 38-12-6'), ('T. Alexander-Arnold', 'Midfielder', 'Goals', '21'))
+
+
+class KeyPlayers(unittest.TestCase):
+    """HOME PC, package 240: the position and the figures of a key player stood over each other."""
+
+    def test_the_figures_have_a_line_of_their_own(self):
+        rows = [{'name': name, 'pos': pos, 'team': 'WSH', 'cat': cat, 'value': value, 'photo': ''} for name, pos, cat, value in LONGEST]
+        card = feed.key_players_card({'leaders': rows}, {})
+        self.assertEqual(forms(card), ['title'] + ['leader'] * len(rows))
+        for got, want in zip(card[1:], rows):
+            self.assertEqual(got['r'], '')
+            self.assertIn(want['name'], got['t1']); self.assertIn(want['pos'] + ' \u00b7 WSH', got['t1'])
+            self.assertIn(want['cat'], got['t2']); self.assertTrue(got['t2'].endswith(want['value']))
+
+    def test_no_two_texts_of_such_a_row_share_a_place_on_the_phone_or_the_pc(self):
+        import xml.etree.ElementTree as ET, sports_game_feed_page as page, portrait
+        root = ET.fromstring('<a>%s</a>' % page.slot(portrait, 0))
+        for form, texts in (('leader', 2), ('status', 2)):
+            group = next(g for g in root.iter('control') if (g.findtext('visible') or '').endswith('form),%s)' % form))
+            boxes = {}
+            for c in group.iter('control'):
+                words = c.findtext('label') or ''
+                if c.get('type') == 'label' and 'feed.0.' in words:
+                    x, y, w, h = (int(float(c.findtext(k))) for k in ('left', 'top', 'width', 'height'))
+                    boxes.setdefault(words, []).append((x, y, x + w, y + h))
+            self.assertEqual(len(boxes), texts, form)
+            one, two = boxes.values()
+            for a in one:
+                for b in two:
+                    self.assertFalse(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3], (form, a, b))
+            for box in one + two:
+                self.assertLessEqual(box[2], page.SIDE + 972 - 30); self.assertLessEqual(box[3], page.HEIGHTS[form])
 
 
 class QuarterPicker(unittest.TestCase):

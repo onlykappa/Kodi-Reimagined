@@ -8,9 +8,10 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.dont_write_bytecode = True
 import more_debrid
 import more_signin_ui as ui
@@ -137,7 +138,7 @@ class Ui(unittest.TestCase):
         self.assertEqual(([r['label'] for r in shown[0]['rows']], asked), (['Enter key'], []))
 
     def test_the_box_title_fits(self):
-        page = (ROOT / 'migration/bundled-bootstrap/more_signin_page.py').read_text(encoding='utf-8')
+        page = (shared_files.BOOT / 'more_signin_page.py').read_text(encoding='utf-8')
         self.assertIn("input(t('Premiumize API key'),", page)
         self.assertNotIn('premiumize.me/account)', page)
 

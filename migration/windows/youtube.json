@@ -9,6 +9,7 @@
   {
     "id": "inputstream.adaptive",
     "version": "21.5.25",
+    "kept": "inputstream.adaptive-21.5.25.windows-x86_64.zip",
     "kind": "zip",
     "url": "https://mirrors.kodi.tv/addons/omega/inputstream.adaptive+windows-x86_64/inputstream.adaptive-21.5.25.zip",
     "sha256": "762f09cd65d643af5c2da644e5b804657867470ff9b4c563893ffc6508f9d4fc"

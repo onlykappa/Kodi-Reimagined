@@ -2,12 +2,16 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json
 import sys
+import threading
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import own_pipeline as p  # noqa: E402
 
 GB = 1 << 30
@@ -31,6 +35,21 @@ class Service(object):
                     raise OSError('down')
                 return {h: True for h in hashes if h in outer._cached}
         return type('Api', (), {'client': Client()})() if self._cached is not None else object()
+
+
+class ForeignSubtitles(unittest.TestCase):
+    def test_original_sound_with_foreign_subtitles_comes_after_a_clean_file_of_the_same_quality(self):
+        """Laptop tester 2026-12-30: an anime came as VOSTFR, its only subtitles were French, while other 1080p files were there."""
+        row = lambda name, quality, size: {'name': name, 'quality': quality, 'cache': 'cached', 'size': size * 1024 ** 3, 'torrent_hash': name}
+        rows = [row('Show.S01E02.VOSTFR.1080p.x265', '1080p', 3), row('Show.S01E02.1080p.x265', '1080p', 1), row('Show.S01E02.720p.x265', '720p', 1), row('Show.S01E02.FRENCH.1080p', '1080p', 3)]
+        self.assertEqual([r['name'] for r in p.rank(rows, episode=True)],
+                         ['Show.S01E02.1080p.x265', 'Show.S01E02.VOSTFR.1080p.x265', 'Show.S01E02.720p.x265', 'Show.S01E02.FRENCH.1080p'])
+
+    def test_what_says_so_and_what_does_not(self):
+        for name in ('X.VOSTFR.1080p', 'X.SUBFRENCH.1080p', 'X.1080p.Legendado', 'X [Sub ITA] 1080p', 'X.VOSE.1080p', 'X.1080p.Subs.German'):
+            self.assertTrue(p.foreign_subs(name), name)
+        for name in ('X.1080p', 'X.VOSTFR.ENG.1080p', 'X.1080p.English.Sub.ITA', 'X.MultiSub.1080p', 'X.1080p.ESub', 'X.Suburbia.1080p', 'Submarine.German.Navy.1080p'):
+            self.assertFalse(p.foreign_subs(name), name)
 
 
 class Rank(unittest.TestCase):
@@ -177,6 +196,153 @@ class QualityPick(unittest.TestCase):
         out, tried = self.run_with(lambda ranked: '4k', {'a', 'b', 'c'})
         self.assertEqual((out.kind, tried[0], out.quality, out.wanted), (p.PLAY, 'a', '1080p', '4k'))
 
+    def picked(self, wanted, starts, again=None, rows='', **more):
+        """Rows as (name, quality, size); the ones in `starts` open. -> (result, what was tried, what was asked again)."""
+        tried, asked = [], []
+
+        def choose(ranked):
+            return wanted
+        if again is not None:
+            def ask(rows_, lost):
+                asked.append((sorted({i['quality'] for i in rows_}), lost))
+                return again
+            choose.again = ask
+        if more.get('tapped'):
+            choose.tapped = lambda: True
+
+        def resolve(item, request, token, cancel=None, timeout=0):
+            tried.append(item['torrent_hash'][0])
+            if item['torrent_hash'][0] in starts:
+                return 'https://x/' + item['torrent_hash'][0]
+            raise more.get('error') or RuntimeError('no')
+        made = [{'name': 'Heat.1995.%s.x264-%s' % (quality, name), 'torrent_hash': name * 40, 'quality': quality, 'size': size, 'seeders': 5, 'cache': p.CACHED} for name, quality, size in rows]
+        return p.run({'media_type': 'movie', 'title': 'Heat', 'year': '1995'}, None, more.get('pool', [object()]), 't', resolve, choose=choose, saved=made, log=lambda text: None), tried, asked
+
+    def test_the_time_a_person_thinks_is_not_the_time_of_the_start(self):      # review H19: phones have one end for the whole play
+        now, tried = [100.0], []
+
+        def choose(ranked):
+            return 'sd'
+
+        def again(rows, lost):
+            now[0] += p.PHONE_SECONDS + 1
+            return '4k'
+        choose.again = again
+
+        def resolve(item, request, token, cancel=None, timeout=0):
+            tried.append(item['quality'])
+            if item['quality'] == '2160p':
+                return 'https://x/a'
+            raise RuntimeError('no')
+        rows = [{'name': 'Heat.1995.%s.x264' % quality, 'torrent_hash': name * 40, 'quality': quality, 'size': size, 'seeders': 5, 'cache': p.CACHED} for name, quality, size in (('a', '2160p', 8), ('b', 'sd', 1))]
+        import pack_rule
+        import unittest.mock as mock
+        with mock.patch.object(pack_rule, 'phone', lambda *a: True):
+            result = p.run({'media_type': 'movie', 'title': 'Heat', 'year': '1995'}, None, [object()], 't', resolve, choose=choose, saved=rows, clock=lambda: now[0], log=lambda text: None)
+        self.assertEqual((result.kind, tried), (p.PLAY, ['sd', '2160p']))
+
+    def test_a_tap_takes_the_file_that_was_drawn(self):      # review H19: the answer is in the list already, the card still shows the first file
+        import own_play
+        import threading
+        import unittest.mock as mock
+        free, came, tried, drawn = threading.Event(), threading.Event(), [], []
+
+        class Sheet(object):
+            def __init__(self, cards, *a, **k):
+                self.cards, self.state = cards, {}
+
+            def open(self):
+                pass
+
+            def fill(self, cards, art=None, meta=''):
+                self.cards = cards
+
+            def refresh(self, cards):
+                self.cards = cards
+
+            def ask(self):
+                came.wait(5)
+                card = next(c for c in self.cards if c['key'] == '1080p')
+                drawn.append(card['size'])
+                self.state.update(tapped='1080p', answer='1080p', file=card.get('file'))
+                free.set()
+                return '1080p'
+
+            def close(self):
+                pass
+
+        real = p.Probed
+
+        class Slow(real):
+            def later(self, draw):      # the answer is in, the drawing waits for the tap
+                def held(rows):
+                    came.set()
+                    free.wait(5)
+                    draw(rows)
+                real.later(self, held)
+
+        def resolve(item, request, token, cancel=None, timeout=0):
+            tried.append(item['torrent_hash'][0])
+            return 'https://x/' + tried[-1]
+        rows = [{'name': 'Heat.1995.1080p.x264-%s' % name, 'torrent_hash': name * 40, 'quality': '1080p', 'size': size, 'seeders': 5} for name, size in (('a', 9), ('b', 4))]
+        with mock.patch.object(p, 'Probed', Slow), mock.patch.object(own_play, 'page_art', lambda v, cached_only=False: ({}, '')), mock.patch.object(own_play, 'profile_dir', lambda: 'nowhere'):
+            choose = own_play.make_chooser({'title': 'Heat', 'type': 'movie'}, None, {}, sheet_factory=Sheet, visible=lambda c: False, keep=False)[0]
+            result = p.run({'media_type': 'movie', 'title': 'Heat', 'year': '1995'}, None, [object(), object()], 't', resolve, choose=choose, saved=rows, log=lambda text: None,
+                           probe=lambda item, request, token: item['torrent_hash'][0] == 'b')
+        self.assertEqual((drawn, tried, result.item['size']), (['9.0 GB'], ['a'], 9))
+        self.assertTrue(choose.tapped())
+
+    def test_a_bigger_quality_never_plays_without_asking(self):      # Sir, 2026-12-30: SD tapped, 3840x2160 played
+        rows = (('a', '2160p', 8), ('b', 'sd', 1))
+        result, tried, asked = self.picked('sd', {'a'}, rows=rows)
+        self.assertEqual((result.kind, tried), (p.FAILED, ['b']))
+        result, tried, asked = self.picked('sd', {'a'}, again='4k', rows=rows)
+        self.assertEqual((result.kind, result.quality, result.wanted, asked), (p.PLAY, '4k', '4k', [(['2160p'], 'sd')]))
+        result, tried, asked = self.picked('sd', {'a'}, again=p.CANCEL, rows=rows)
+        self.assertEqual((result.kind, tried), (p.CANCELED, ['b']))
+
+    def test_a_tapped_quality_goes_through_all_its_files_and_then_asks(self):
+        """Sir, 2026-12-31: "No it will ask me again but i shouldnt have needed to tap it twice it shoulda just shuffled to second version automatically"."""
+        rows = [('a', '2160p', 8)] + [(name, '1080p', 4 + n) for n, name in enumerate('efghi')] + [('c', '720p', 2)]
+        result, tried, asked = self.picked('1080p', {'a', 'c', 'e'}, again=p.CANCEL, rows=rows, tapped=True)
+        self.assertEqual((result.kind, result.quality, sorted(tried), asked), (p.PLAY, '1080p', list('efghi'), []))      # the last one opens
+        result, tried, asked = self.picked('1080p', {'a', 'c'}, again=p.CANCEL, rows=rows, tapped=True)
+        self.assertEqual((result.kind, sorted(tried), asked), (p.CANCELED, list('efghi'), [(['2160p', '720p'], '1080p')]))      # never the smaller one by itself
+        result, tried, asked = self.picked('1080p', {'c'}, again='720p', rows=rows, tapped=True)
+        self.assertEqual((result.kind, result.quality, len(asked)), (p.PLAY, '720p', 1))
+
+    def test_a_service_that_says_no_to_everything_is_not_asked_for_all_of_them(self):
+        Problem = type('Problem', (Exception,), {})
+        rows = [(name, '1080p', 4) for name in 'efghi']
+        result, tried, asked = self.picked('1080p', set(), again=p.CANCEL, rows=rows, tapped=True, error=Problem('no'))
+        self.assertEqual(len(tried), p.MAX_TRIES)
+
+    def test_for_a_kept_quality_the_nearest_smaller_one_plays_before_anything_is_asked(self):
+        result, tried, asked = self.picked('1080p', {'a', 'c', 'd'}, again='4k', rows=(('a', '2160p', 8), ('b', '1080p', 4), ('d', 'sd', 1), ('c', '720p', 2)))
+        self.assertEqual((result.quality, result.wanted, tried, asked), ('720p', '1080p', ['b', 'c'], []))
+
+    def test_the_version_the_card_shows_is_tried_first(self):
+        import stream_quality
+        rows = (('p', '1080p', 9), ('a', '1080p', 4))
+        made = [{'name': 'Heat Collection 1995-1999 1080p', 'torrent_hash': 'p' * 40, 'quality': '1080p', 'size': 9, 'cache': p.CACHED}, {'name': 'Heat.1995.1080p', 'torrent_hash': 'a' * 40, 'quality': '1080p', 'size': 4, 'cache': p.CACHED}]
+        shown = stream_quality.best_of(made, False, {'title': 'Heat', 'year': '1995'})['1080p']
+        self.assertEqual(shown['size'], 4)
+        tried = []
+
+        def resolve(item, request, token, cancel=None, timeout=0):
+            tried.append(item['size'])
+            return 'https://x/y'
+        import unittest.mock as mock
+        with mock.patch.object(p, 'rank', lambda items, **more: list(items)):
+            p.run({'media_type': 'movie', 'title': 'Heat', 'year': '1995'}, None, [object()], 't', resolve, choose=lambda ranked: '1080p', saved=made, log=lambda text: None)
+        self.assertEqual(tried, [4])
+
+    def test_what_goes_to_the_peers_keeps_the_picked_quality(self):
+        rows = [{'quality': k, 'n': n} for n, k in enumerate(('2160p', '1080p', 'sd', '720p', '1080p'))]
+        self.assertEqual([i['n'] for i in p.in_place_of(rows, '1080p')], [1, 4])
+        self.assertEqual([i['n'] for i in p.in_place_of(rows[2:4] + rows[:1], '1080p')], [3, 2])
+        self.assertEqual(p.in_place_of(rows[:1], '1080p'), [])
+
     def test_cancel_in_the_sheet_plays_nothing(self):
         out, tried = self.run_with(lambda ranked: p.CANCEL, {'a', 'b', 'c'})
         self.assertEqual((out.kind, tried), (p.CANCELED, []))
@@ -281,7 +447,7 @@ class Run(unittest.TestCase):
 
     def test_nothing_found(self):
         r = p.run(self.request, self.search([]), [Service('debrid')], 't', lambda *a, **k: 'x', log=lambda t: None)
-        self.assertEqual((r.kind, r.why), (p.NONE, 'no_sources'))
+        self.assertEqual((r.kind, r.why, r.empty), (p.NONE, 'no_sources', True))
 
     def test_the_cached_row_plays_first(self):
         tried = []
@@ -383,6 +549,160 @@ class Run(unittest.TestCase):
         rows = [row('a', '1080p', 2, 9)]
         r = p.run(self.request, self.search(rows), [Service('debrid')], 't', res, log=lambda t: None, probe=lambda item, request, token: 1 / 0)
         self.assertEqual((r.kind, calls), (p.PLAY, [p.UNCHECKED_SECONDS]))
+    def test_a_dub_for_another_country_goes_after_the_others(self):
+        for name in ('Movie 2020 %s BluRay x264 DuaL-TURKO', 'Movie 2020 MVO %s BDRip', 'Movie 2020 %s BluRay HUN-GRP', 'Movie (2020) [Ukr] %s', 'Movie 2020 Tamil %s'):
+            rows = p.rank([row('a', '1080p', 8, 90, name=name), row('b', '1080p', 8, 5)])
+            self.assertEqual([r['torrent_hash'][0] for r in rows], ['b', 'a'], name)
+        self.assertEqual(p.rank([row('a', '1080p', 8, 90, name='Movie 2020 %s Rus Eng'), row('b', '1080p', 8, 5)])[0]['torrent_hash'][0], 'a')
+
+    def test_the_card_shows_the_size_of_the_stored_version_once_the_service_answered(self):
+        big, held = row('a', '1080p', 15.2, 90), row('b', '1080p', 14.9, 9)
+        import threading
+        drawn, came, tried = [], threading.Event(), []
+
+        def choose(rows):
+            drawn.append(rows[0]['torrent_hash'][0])
+            rows.later(lambda now: (drawn.append(now[0]['torrent_hash'][0]), came.set()))
+            self.assertTrue(came.wait(5))
+            return '1080p'
+
+        def res(item, *a, **k):
+            tried.append(item['torrent_hash'][0])
+            return 'https://link'
+        r = p.run(self.request, self.search([big, held]), [Service('debrid')], 't', res, log=lambda t: None, choose=choose, probe=lambda item, request, token: item['torrent_hash'][0] == 'b')
+        self.assertEqual((r.kind, drawn, tried), (p.PLAY, ['a', 'b'], ['b']))
+
+    def two_rounds(self, held, choose, slow=None, phone=False):
+        """Ten files: four of 1080p (a-d), four of 720p (e-h), one each of 4K (i) and SD (j), the first ones best; `held` is on the service. On a PC, unless `phone`. Returns (result, what it was asked, what was opened)."""
+        rows = [row(c, q, size, 90 - i) for i, (c, q, size) in enumerate([('a', '1080p', 9), ('b', '1080p', 8), ('c', '1080p', 7), ('d', '1080p', 6), ('e', '720p', 3.6), ('f', '720p', 3),
+                                                                          ('g', '720p', .85), ('h', '720p', .8), ('i', '4k', 20), ('j', 'sd', .5)])]
+        asked, tried = [], []
+
+        def probe(item, request, token):
+            asked.append(item['torrent_hash'][0])
+            if slow and item['torrent_hash'][0] in slow:
+                slow[item['torrent_hash'][0]].wait(5)
+            return item['torrent_hash'][0] in held
+
+        def res(item, *a, **k):
+            tried.append(item['torrent_hash'][0])
+            return 'https://link'
+        with mock.patch('pack_rule.phone', return_value=phone):
+            r = p.run(self.request, self.search(rows), [Service('debrid')], 't', res, log=lambda t: None, choose=choose, probe=probe)
+        return r, asked, tried
+
+    @staticmethod
+    def best(rows, quality):
+        import stream_quality
+        return stream_quality.best_of(list(rows), False, {'title': 'Movie', 'year': 2020})[quality]['torrent_hash'][0]
+
+    def test_a_quality_without_a_stored_file_is_asked_about_again_while_the_card_is_open(self):      # tester, 2026-12-30: 3.6 GB in the box, 0.85 GB played
+        with mock.patch.object(p, 'PROBE_ROWS', 6):
+            drawn, came = [], threading.Event()
+
+            def choose(rows):
+                rows.later(lambda now: (drawn.append(self.best(now, '720p')), len(drawn) > 1 and came.set()))
+                self.assertTrue(came.wait(5), 'the box was never drawn again')
+                return '720p'
+            r, asked, tried = self.two_rounds('ag', choose)
+        self.assertEqual((r.kind, drawn[-1], tried), (p.PLAY, 'g', ['g']))
+        self.assertEqual(sorted(asked), sorted(set(asked)), 'asked twice')
+        self.assertFalse(set('cd') & set(asked), 'a quality with a stored file is asked no further')
+
+    def test_a_phone_asks_no_second_time(self):      # many adds bring AllDebrid's cooldown
+        with mock.patch.object(p, 'PROBE_ROWS', 6):
+            asked = {}
+            for phone in (True, False):
+                def choose(rows):
+                    first = threading.Event()
+                    rows.later(lambda now: first.set())
+                    self.assertTrue(first.wait(5))
+                    time.sleep(.3)
+                    return '1080p'
+                asked[phone] = self.two_rounds('a', choose, phone=phone)[1]
+        self.assertEqual((len(asked[True]), len(asked[False]) > 6), (6, True))
+
+    def test_a_tap_on_another_quality_does_not_wait_for_the_second_question(self):
+        gate = {'g': threading.Event(), 'h': threading.Event()}
+        self.addCleanup(lambda: [e.set() for e in gate.values()])
+        with mock.patch.object(p, 'PROBE_ROWS', 6):
+            first = threading.Event()
+
+            def choose(rows):
+                rows.later(lambda now: first.set())
+                self.assertTrue(first.wait(5))
+                return '1080p'
+            began = time.monotonic()
+            r, asked, tried = self.two_rounds('a', choose, slow=gate)
+        self.assertEqual((r.kind, tried), (p.PLAY, ['a']))
+        self.assertLess(time.monotonic() - began, 2)
+
+    def test_a_tap_on_that_quality_waits_for_the_running_question_and_asks_nothing_twice(self):
+        gate = {'g': threading.Event()}
+        self.addCleanup(gate['g'].set)
+        with mock.patch.object(p, 'PROBE_ROWS', 6):
+            first = threading.Event()
+
+            def choose(rows):
+                rows.later(lambda now: first.set())
+                self.assertTrue(first.wait(5))
+                threading.Timer(.3, gate['g'].set).start()
+                return '720p'
+            r, asked, tried = self.two_rounds('ag', choose, slow=gate)
+        self.assertEqual((r.kind, tried), (p.PLAY, ['g']))
+        self.assertEqual(sorted(asked), sorted(set(asked)))
+
+    def episode(self, choose, saved=False, answer='1080p', held='a'):
+        """Laptop, 2026-12-31, Case Closed 1100: the stored file names only its number, a small one names S01E1100. -> (result, what was opened, what was asked again, what the service was asked)."""
+        rows = [row('a', '1080p', 1.37, 90, name='[Group] Detective Conan - 1100 [1080p] %s.mkv'), row('d', '1080p', 1.3, 80, name='[Other] Detective Conan - 1100 [1080p] %s.mkv'),
+                row('b', '1080p', .54, 5, name='Detective.Conan.S01E1100.1080p.%s.mkv')]
+        for item in rows:
+            item['cache'] = p.UNCHECKED
+        tried, again, asked = [], [], []
+
+        def probe(item, request, token):
+            asked.append(item['torrent_hash'][0])
+            return item['torrent_hash'][0] in held
+
+        def res(item, *a, **k):
+            tried.append(item['torrent_hash'][0])
+            return 'https://link'
+        if answer:
+            choose.again = lambda rows, wanted: again.append(wanted) or answer
+        import provider_fallback
+        import source_match
+        request = provider_fallback.request_from_expected(source_match.expected('anime', ['Detective Conan'], season=1, episode=1100, absolute=1100, show_year=1996), 'stream')
+        with mock.patch.object(p, 'PROBE_ROWS', 2):      # the small one is not among the asked
+            r = p.run(request, self.search(rows), [Service('debrid')], 't', res, log=lambda t: None, choose=choose, probe=probe, saved=rows if saved else None)
+        return r, tried, again, asked
+
+    def test_a_kept_search_knows_an_episode_by_its_number_too(self):
+        import stream_quality
+        boxes = []
+
+        def choose(rows):
+            boxes.append(stream_quality.best_of(list(rows), True, None, True)['1080p']['torrent_hash'][0])
+            return '1080p'
+        r, tried, again, _ = self.episode(choose, saved=True)
+        self.assertEqual((boxes, tried, again), (['a'], ['a'], []))
+
+    def test_the_box_shows_the_stored_file_once_the_service_has_answered(self):
+        import stream_quality
+        small, held = row('b', '1080p', .54, 5, name='Show.S01E01.%s'), row('a', '1080p', 1.37, 9, name='Show.Complete.%s')
+        small['cache'], held['cache'] = p.UNCHECKED, p.CACHED
+        for rows in ([small, held], [held, small]):
+            self.assertIs(stream_quality.best_of(rows, True, None, True)['1080p'], held)
+            self.assertIs(stream_quality.best_of(rows, True)['1080p'], small)      # a download takes the single file
+
+    def test_a_quick_tap_on_a_file_nobody_asked_about_plays_the_stored_one(self):      # of another size too (Sir, 2026-12-31)
+        small = row('b', '1080p', .54, 5)['torrent_hash']
+        for answer, held, opened, questions in (('1080p', 'a', ['a'], []), ('1080p', 'ab', ['b'], [])):
+            choose, stood = (lambda rows: '1080p'), [small]      # the box said 0.54 GB
+            choose.file = lambda: stood.pop() if stood else None
+            r, tried, again, asked = self.episode(choose, answer=answer, held=held)
+            self.assertEqual((tried, again, asked.count('b')), (opened, questions, 1), (answer, held))
+            self.assertEqual(r.kind, p.PLAY)
+
     def test_an_uncached_row_is_only_prepared_when_nothing_else_started(self):
         calls, shown = [], []
 
@@ -535,7 +855,7 @@ class ContinueAndNext(unittest.TestCase):
 
     def test_next_episode_stays_on_the_own_pipeline_and_crosses_to_the_next_season(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location('next_episode_own', ROOT / 'migration/bundled-bootstrap/next_episode.py')
+        spec = importlib.util.spec_from_file_location('next_episode_own', shared_files.BOOT / 'next_episode.py')
         ne = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(ne)
         item = {'type': 'episode', 'showtitle': 'Some Show', 'season': 2, 'episode': 12, 'uniqueid': {}}
@@ -567,7 +887,7 @@ class Entry(unittest.TestCase):
         self.assertIsNone(p.request_from_params({'type': 'season', 'title': 'Show'}))
 
     def test_the_player_file_points_at_the_watch_plugin_and_the_bootstrap_manifest_is_unchanged(self):
-        base = ROOT / 'migration/bundled-bootstrap'
+        base = shared_files.BOOT
         player = json.loads((base / 'resources/players/ios.own.json').read_text())
         self.assertEqual(player['plugin'], 'plugin.video.kodi.ios.watch')
         self.assertIn('plugin://plugin.video.kodi.ios.watch/?action=own_play&type=movie', player['play_movie'])

@@ -3,29 +3,37 @@
   "tag": "21.3-Omega",
   "commit": "a3a448d26b8d560a65655dab2cd122994dc4e146",
   "patch": "kodi-21.3-portrait.patch",
-  "build_tag": "kodi-ios-portrait-r39",
+  "build_tag": "kodi-ios-portrait-r47",
   "note": "Only the main executable is taken from this build; every other file comes from the hash-pinned official 21.3 package.",
   "executable_release": {
-    "tag": "kodi-ios-portrait-r39",
+    "tag": "kodi-ios-portrait-r47",
     "asset": "Kodi-portrait-executable.zip",
-    "sha256": "d0952d774ad6977aec9ee41207d0b842e8cd08c1b8e4fad51dbb2b76a68245d5",
-    "archive_sha256": "776333c16d20322f71373c5f87a8242605d0b42b62c67a2fe65cc93d36d7c3a2"
+    "sha256": "c63ed9e0670ef6a6cd072941e4777b07687a7c7f148b48cb01c31c43e3518756",
+    "archive_sha256": "f9f18153756f2fe3fa73686cd2a68650fea93aea339f4dc0434a42c4be0a1a7d"
   },
   "build_note": "r36 built and published by the dispatched run 45219972535 (attempt 3, macos-15, 43 minutes) of a523c17: ISSUE-462 (the seek slider's dragged position drives the player labels and the progress fill; the controls' close timer is renewed under the finger; a seek to where the progress already is lands after 0.6 s) and ISSUE-464 (the buffer bar eases up to the cache level). Release zip digest from the release asset; executable digest from the release body. r35 kept as previous; device acceptance pending.",
   "previous_executable_release": {
-    "tag": "kodi-ios-portrait-r38",
+    "tag": "kodi-ios-portrait-r45",
     "asset": "Kodi-portrait-executable.zip",
-    "sha256": "56e781d0950a0df52062202a83a39aac780535d732eb9cd72be5e710b2eb4700",
-    "archive_sha256": "fc9a68409d631922eff43f67602a42361620a2f2866b7b42eb43dbe26a7ed3bf"
+    "sha256": "83aa5d0f3ccbb367741c2d2c042ae69d43cf8b98a1ec6a85b67f6837066345f4",
+    "archive_sha256": "088416c0c11950f8a4d3f062ecb62ba5329a900692ec27f0318cebf2462dd33c"
   },
-  "verified_run": 49028654722,
-  "source_commit": "3df36f45787c70530683b50b2508448bf3abf5da",
-  "patch_sha256": "6f98597e81c70663f81c76fb7d168ea66ecb58083a4bc336422892965c156e3d",
+  "verified_run": 53204065750,
+  "source_commit": "c9fb47f1b1f41fffc5092238177c991070661ecc",
+  "patch_sha256": "02eb07702e4be5fb5eb93e5b7b4a58655c63af2e8b3cfe460f3a687587f86185",
+  "ipad_turn_sha256": "8eacf34ba0231a19ebc64f5c0ba4fcf42d090970b99bbdc10f7c25dbb2a3e2d9",
+  "read_hold_sha256": "4dee04bf706207dc46b1ac2e0e1d3de43f0380ee1ae9ff8e675f3f083d9d4102",
+  "build_note_r47": "r47 (built and pinned: run 53204065750 in the public components repository, a temporary branch, no release there): r45 and read_hold.py, for the iPhone and iPad app only. While a film goes to a TV, Kodi's own paused player stops reading ahead from the same server (the built-in ReimaginedReadHold; it ends by itself). r46 is kept for the letters and the locks of 1.6, which are not in here.",
+  "build_note_r42": "r42 (built by run 53108411533, never pinned): an iPad turns as it is held once the app asks for it with the built-in ReimaginedTurn (ipad_turn.py, applied after the patch). Nothing asks for it while the package has no skin folder `tablet`: an iPad then stays upright.",
+  "build_note_r43": "r43 (built and pinned: run 53111386348 in the public components repository, a temporary branch, no release there): r42 and ISSUE-400, a season's own page opens at its top, not at its last episodes; an arrow key still goes to the first episode. The same patch as Android's library.",
   "build_note_r33": "r33 (owner approved the build 2026-11-15): ISSUE-316, a group list skips children more than a screen away from the visible part, so long pages scroll like the hubs. executable_release stays r32 until r33 is built and checked.",
   "build_note_r34": "r34 (owner approved the build 2026-11-21): ISSUE-411, a black cover over the whole window while the phone turns into or out of a video, removed once Kodi has drawn the new size (at most 0.6 s after the turn ends: owner wants Home within 1 s of leaving a video). executable_release stays r33 until r34 is built and checked.",
   "build_note_r35": "r35 (built and pinned): ISSUE-424, a flick on a Python dialog page (Sports, Favourites) never glided because the window under the modal dialog overwrote the dialog's inertia answer to Kodi's gesture-notify message (CGUIWindow::OnMessage, GUI_MSG_GESTURE_NOTIFY). An accepted answer now stays.",
   "build_note_r36": "r36 (built and pinned): ISSUE-462, the seek slider's dragged position drives Player.Progress, SeekTime, SeekOffset, TimeRemaining and Seeking and the progress fill to the pixel (IOSScrub.h), the controls' close timer is renewed under the finger, and a seek to where the progress already is lands after 0.6 s; ISSUE-464, the buffer bar eases up to the cache level. Tested in the desktop rig and by test_seek_release (48 scenarios). ",
   "build_note_r37": "r37 (owner approved the build 2026-12-04, dispatched run 47449782330 of 07aad8e, macos-15): the native tab bar takes three to six tabs from a tab-id layout (kodi_glassbar_set_tabs, DEC-082) so Live sits between Movies and TV; with an older framework it keeps five tabs. Built together with kodi-glassbar-r10.",
   "build_note_r38": "r38 (built and pinned; owner asked for the fix 2026-12-05, run 47482549522 of 92ea1179, macos-15): ISSUE-618, the phone turned landscape for about a second when a show was started because OnPlay and OnResume rotated for a resolver's placeholder item; only OnAVStart (video really decoding) rotates now, OnStop returns to portrait. r37 kept as previous; device acceptance pending.",
-  "build_note_r39": "r39 (built and pinned: run 49028654722 of 3df36f4, 66 minutes; owner approved the build 2026-12-12): ISSUE-768 follow-up 5, CGUIBaseContainer::HitTest: an episode list of the show page answers touches only over its rows (it is sized taller than its rows), so the Starring, Crew, More Like This and Videos rows below it take swipes. Device acceptance pending."
+  "build_note_r39": "r39 (built and pinned: run 49028654722 of 3df36f4, 66 minutes; owner approved the build 2026-12-12): ISSUE-768 follow-up 5, CGUIBaseContainer::HitTest: an episode list of the show page answers touches only over its rows (it is sized taller than its rows), so the Starring, Crew, More Like This and Videos rows below it take swipes. Device acceptance pending.",
+  "build_note_r41": "r41 (built and pinned: run 53062754092 in the public components repository, a temporary branch, no release there; Android's library takes the same patch): a jump a little ahead of what the open connection has given waits 2 s at most for the server, then asks it anew. Before, a server that still sent a few bytes a second froze the app on Stop for more than a minute (Android emulator, run 53045720290, 2026-12-31). The same 29 libraries as r40. r40 kept as previous; device acceptance pending.",
+  "build_note_r45": "r45 (built and pinned: run 53119453617 in the public components repository, a temporary branch, no release there; Android's library takes the same patch): r44 and, for both phones, CGUIWindowManager asks for a new picture when a dialog leaves the screen. Python dialogs are no CGUIDialog, so on a still page their last picture stayed (Android: the welcome page, 29 s after Back; iPad simulator: 65 s). Seen in the simulator on iPhone and iPad, runs 53121495235 and 53123457645; not yet on a real device.",
+  "build_note_r44": "r44 (built 2027-01-01, never pinned): only ipad_turn.py differs from r43. A film on an iPad stays as the iPad is held, full width, black above and below, and turns with the iPad. Seen in the simulator, runs 53117317606 and 53117454717."
 }

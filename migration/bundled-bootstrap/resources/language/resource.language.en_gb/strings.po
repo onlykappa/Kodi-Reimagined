@@ -9,7 +9,7 @@ msgid "Updates"
 msgstr ""
 
 msgctxt "#32012"
-msgid "Check GitHub for a newer test build when Kodi starts"
+msgid "Check GitHub for a newer version when Kodi starts"
 msgstr ""
 
 msgctxt "#32013"
@@ -98,4 +98,8 @@ msgstr ""
 
 msgctxt "#32034"
 msgid "Check game sources in the background"
+msgstr ""
+
+msgctxt "#32035"
+msgid "AirPlay: send HDR films to the TV as SDR"
 msgstr ""

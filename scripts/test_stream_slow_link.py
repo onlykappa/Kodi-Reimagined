@@ -8,9 +8,10 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import remote_media as rm  # noqa: E402
 
 DATA = bytes(range(256)) * (13 * 1024 * 1024 // 256 + 5)     # 13 MiB: three blocks, the last one short

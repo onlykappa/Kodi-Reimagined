@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import requests
 import xbmc
 from ..tools import debug_log
+from .cert_check import CheckedSession
 from .tls_adapter import _ProxyTLSAdapter
 
 _FLAG_PATH_CACHE = None
@@ -108,8 +109,7 @@ def _prefetch_segment(proxy, entry, url):
             else:
                 client = requests
                 if proxy.browser_tls:
-                    client = requests.Session()
-                    client.verify = False
+                    client = CheckedSession(proxy.name)
                     client.mount("https://", _ProxyTLSAdapter())
         try:
             resp = client.get(url, headers=seg_headers, timeout=(3, 15), stream=True, allow_redirects=True)

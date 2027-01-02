@@ -1,0 +1,92 @@
+name: Build Kodi library for Android
+# Kodi 21.3's core library with the iPhone app's shared changes (touch scrolling and more). For test builds only: nothing is released or published. Guide: docs/ANDROID-RIG.md.
+on:
+  push:
+    branches: ['claude/**', 'feature/**']
+    paths:
+      - '.github/workflows/android-kodi.yml'
+      - 'migration/android/kodi/**'
+  workflow_dispatch:
+permissions:
+  contents: write           # only for the release below, and only in a private repository
+concurrency:            # a build takes hours: a new push waits for the running one
+  group: android-kodi-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  library:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86]
+    name: ${{ matrix.abi }}
+    env:
+      NDK: 21.4.7075529            # r21e, what Kodi's own releases are built with
+      CCACHE_DIR: ${{ github.workspace }}/ccache
+      CCACHE_MAXSIZE: 1500M
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq autoconf autopoint bison build-essential ccache curl flex gawk git gperf lib32stdc++6 lib32z1 lib32z1-dev libcurl4-openssl-dev unzip zip zlib1g-dev > /dev/null
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          df -h / | tail -1
+      # The libraries Kodi needs take most of the time. They do not depend on our changes.
+      - id: depends
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/kodi/depends
+          key: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1-${{ hashFiles('migration/android/kodi/patch_ffmpeg.py') }}
+          restore-keys: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1
+      - uses: actions/cache/restore@v4
+        with:
+          path: ccache
+          key: kodi-android-ccache-${{ matrix.abi }}-${{ github.run_id }}
+          restore-keys: kodi-android-ccache-${{ matrix.abi }}-
+      - name: Build
+        run: bash migration/android/kodi/build-kodi-android.sh "$RUNNER_TEMP/kodi" "$RUNNER_TEMP/out" ${{ matrix.abi }} . "$ANDROID_HOME" "$ANDROID_HOME/ndk/$NDK"
+      - id: built
+        if: always()
+        run: test -f "$RUNNER_TEMP/kodi/depends/.ffmpeg-change" && echo "ok=true" >> "$GITHUB_OUTPUT" || true
+      - if: always() && steps.depends.outputs.cache-hit != 'true' && steps.built.outputs.ok == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/kodi/depends
+          key: kodi-android-depends-21.3-r21e-${{ matrix.abi }}-v1-${{ hashFiles('migration/android/kodi/patch_ffmpeg.py') }}
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ccache
+          key: kodi-android-ccache-${{ matrix.abi }}-${{ github.run_id }}
+      # A private repository keeps the library in a pre-release of its own: the storage for artifacts was full (run 52412528376), and a clean-up takes them.
+      - name: Keep it in this private repository's releases
+        if: github.event.repository.private
+        env: {GH_TOKEN: '${{ github.token }}', TAG: 'android-library-${{ github.run_id }}', ABI: '${{ matrix.abi }}'}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          cp libkodi.so "libkodi-$ABI.so"
+          sha256sum "libkodi-$ABI.so" | tee "libkodi-$ABI.so.sha256"
+          for try in 1 2 3; do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Kodi library for Android, run $GITHUB_RUN_ID" --notes "Private. Kodi 21.3 with our changes, for test apps. foundation.json names it: do not clean it up." || true
+            gh release upload "$TAG" "libkodi-$ABI.so" "libkodi-$ABI.so.sha256" --clobber --repo "$GITHUB_REPOSITORY" && exit 0
+            sleep 10
+          done
+          exit 1
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: kodi-android-${{ matrix.abi }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 90
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kodi-android-logs-${{ matrix.abi }}
+          path: ${{ runner.temp }}/kodi/*.log
+          retention-days: 7

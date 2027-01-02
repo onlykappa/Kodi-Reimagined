@@ -8,6 +8,7 @@ from urllib.parse import urlparse, parse_qs, unquote, quote, urljoin, urlunparse
 from ..tools import debug_log
 from .._core import get_session
 from ..util import embedsportstop
+from ..util.cert_check import CheckedSession
 from ..util import taifood_mint
 from ..util.hunter import hunter
 from ..util.stream_proxy import get_stream_proxy
@@ -65,8 +66,7 @@ class ReedStreams(JetExtractor):
         self.smart_tv_ua = "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/16.0 TV Safari/537.36"
 
     def _session(self) -> requests.Session:
-        s = requests.Session()
-        s.verify = False
+        s = CheckedSession("ReedStreams")
         s.headers.update({
             "User-Agent": self.user_agent,
             "Accept": "application/json, text/plain, */*",
@@ -104,13 +104,13 @@ class ReedStreams(JetExtractor):
             fetch_headers.setdefault("Connection", "close")
             fetch_headers.setdefault("Icy-MetaData", "1")
 
-            r = session.get(master_url, headers=fetch_headers, timeout=self.timeout, verify=False)
+            r = session.get(master_url, headers=fetch_headers, timeout=self.timeout)
             text = r.text
             debug_log(f"[ReedStreams] Master playlist ({len(text)} chars):\n{text[:2000]}", xbmc.LOGINFO)
             if "#EXTM3U" not in text:
                 debug_log("[ReedStreams] Master fetch failed, retrying with Chrome/143 UA", xbmc.LOGWARNING)
                 fetch_headers["User-Agent"] = self.player_ua
-                r = session.get(master_url, headers=fetch_headers, timeout=self.timeout, verify=False)
+                r = session.get(master_url, headers=fetch_headers, timeout=self.timeout)
                 text = r.text
                 debug_log(f"[ReedStreams] Retry master playlist ({len(text)} chars):\n{text[:2000]}", xbmc.LOGINFO)
                 if "#EXTM3U" not in text:

@@ -18,6 +18,16 @@ class Shapes(unittest.TestCase):
         Path(folder.name, 'addon.xml').write_text(text, encoding='utf-8', newline='')
         return folder.name
 
+    def test_a_tablets_list_has_four_by_three_too_and_windows_has_not(self):
+        skin = self.skin(BASE)
+        screenshape.install(skin)
+        self.assertNotIn('4:3', (Path(skin) / 'addon.xml').read_text(encoding='utf-8'))
+        self.assertEqual(screenshape.install(skin, screenshape.TABLET), ['addon.xml'])      # only what is missing comes in
+        text = (Path(skin) / 'addon.xml').read_text(encoding='utf-8')
+        self.assertEqual([text.count('aspect="%s"' % a) for a in ('16:9', '16:10', '3:2', '4:3')], [1, 1, 1, 1])
+        self.assertIn('width="1920" height="1440"', text)
+        self.assertEqual(screenshape.install(skin, screenshape.TABLET), [])
+
     def test_adds_16_10_and_3_2_and_keeps_16_9_the_default(self):
         skin = self.skin()
         self.assertEqual(screenshape.install(skin), ['addon.xml'])

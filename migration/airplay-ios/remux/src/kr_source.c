@@ -20,6 +20,9 @@
 // Fix 1: a read that receives no bytes for STALL_SECONDS is dropped and retried on a fresh connection.
 // Fix 3: when a cursor reads blocks in order, AHEAD_HELPERS extra connections fetch the 1 MiB chunks ahead of it.
 #define STALL_SECONDS 4
+// B3 (owner logs 2026-12-28): the phone's own cache server (remote_media.py, .../<secret>/media/<name>) fetches from a slow server itself: a good 1 MiB took up to 3.9 s,
+// and giving up at 4 s only asked for it again. Drive's two servers on 127.0.0.1 (.../source, .../drive/...) keep the short limit (ISSUE-335).
+#define RELAY_STALL_SECONDS 20
 #ifndef AHEAD_HELPERS
 #define AHEAD_HELPERS 2
 #endif
@@ -62,7 +65,7 @@ struct kr_source {
     void *interrupt_context;
     source_cache *cache;
     // ISSUE-335: no-progress watchdog for the read in flight (only the reading thread touches these).
-    int stall_on, stalled, stall_check;
+    int stall_on, stalled, stall_check, stall_s;
     int64_t progress_ns, last_bytes, last_block;
     int64_t rate_bytes, rate_ns;   // decaying recent throughput of this cursor's own reads
     int helper;
@@ -79,15 +82,21 @@ static int hard_interrupted(kr_source *s) {
     int extra=s->extra_interrupt && s->extra_interrupt(s->interrupt_context);
     return atomic_load(&s->aborted) || (deadline && io_clock() >= deadline) || extra;
 }
+static int stall_seconds(const char *url) {
+    if(strncmp(url,"http://127.0.0.1:",17))return STALL_SECONDS;
+    const char *path=strchr(url+17,'/');
+    if(path)path=strchr(path+1,'/');   // past the secret
+    return path && !strncmp(path,"/media/",7) ? RELAY_STALL_SECONDS : STALL_SECONDS;
+}
 // FFmpeg calls this while a read blocks. Besides stop/deadline, a read whose connection has delivered nothing for
-// STALL_SECONDS is cut so upstream_read can reconnect (bytes_read grows each time the protocol returns data).
+// stall_s is cut so upstream_read can reconnect (bytes_read grows each time the protocol returns data).
 static int interrupted(void *opaque) {
     kr_source *s = opaque;
     if(hard_interrupted(s))return 1;
     if(s->stall_on) {
         int64_t now=io_clock(),bytes=s->io?s->io->bytes_read:-1;
         if(bytes!=s->last_bytes){s->last_bytes=bytes;s->progress_ns=now;}
-        else if(now-s->progress_ns>(int64_t)STALL_SECONDS*1000000000LL){s->stalled=1;return 1;}
+        else if(now-s->progress_ns>(int64_t)s->stall_s*1000000000LL){s->stalled=1;return 1;}
     }
     return 0;
 }
@@ -151,6 +160,7 @@ static kr_source *open_with(const char *url, int timeout_s, int (*interrupt)(voi
     if (!s->url) { free(s); return NULL; }
     // Elementum's server waits for torrent pieces: a quiet connection there is normal, and reconnecting cannot help.
     s->stall_check=(!strncmp(url,"http://",7) || !strncmp(url,"https://",8)) && !strstr(url,":65220/");
+    s->stall_s=stall_seconds(url);
     s->last_block=-1;
     s->cache=calloc(1,sizeof *s->cache);
     if(!s->cache){free(s->url);free(s);return NULL;}
@@ -177,7 +187,7 @@ kr_source *kr_source_clone(kr_source *root,int timeout_s,int (*interrupt)(void *
     s->url=strdup(root->url);if(!s->url){free(s);return NULL;}
     s->timeout_s=timeout_s>0?timeout_s:root->timeout_s;
     s->extra_interrupt=interrupt;s->interrupt_context=context;s->cache=root->cache;
-    s->stall_check=root->stall_check;s->last_block=-1;s->request_bytes=root->request_bytes;
+    s->stall_check=root->stall_check;s->stall_s=root->stall_s;s->last_block=-1;s->request_bytes=root->request_bytes;
     pthread_mutex_lock(&s->cache->lock);s->cache->refs++;pthread_mutex_unlock(&s->cache->lock);
     return s;
 }
@@ -291,7 +301,7 @@ static void read_ahead(kr_source *s,int64_t base) {
         for(int h=0;h<AHEAD_HELPERS;h++) {
             kr_source *k=calloc(1,sizeof *k);
             if(!k || !(k->url=strdup(s->url))){free(k);break;}
-            k->timeout_s=s->timeout_s;k->request_bytes=s->request_bytes;k->cache=c;k->helper=1;k->stall_check=1;k->last_block=-1;
+            k->timeout_s=s->timeout_s;k->request_bytes=s->request_bytes;k->cache=c;k->helper=1;k->stall_check=1;k->stall_s=s->stall_s;k->last_block=-1;
             k->extra_interrupt=ahead_stopping;k->interrupt_context=c;
             if(pthread_create(&c->ahead_thread[h],NULL,ahead_worker,k)){free(k->url);free(k);break;}
             c->ahead_src[h]=k;

@@ -2,6 +2,7 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import hashlib, importlib.util, json, sys, tempfile, time, unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('win_updater', ROOT / 'migration/windows/service.kodi.windows.bootstrap/updater.py')
@@ -252,7 +253,7 @@ class Pieces(unittest.TestCase):
         self.assertIn("{param:relaunch|0}", text)
         self.assertIn('Check: Relaunch', text)
         self.assertIn('AppVersion=0.12', text)
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import reimagined_settings as rs                     # the Check for updates row moved to Reimagined settings (its Windows action)
         self.assertEqual(rs.WINDOWS_ACTION['updates'], 'RunScript(service.kodi.windows.bootstrap,update)')
         self.assertIn("argv[1] == 'update'", (ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text())

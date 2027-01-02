@@ -6,3 +6,4 @@ realdebrid.png - fcdn.real-debrid.com/0840/favicons/apple-touch-icon-180x180.png
 premiumize.png - premiumize.me/apple-touch-icon.png (180 px)
 simkl.png      - simkl.com/apple-touch-icon.png (192 px; black tile with cut-out S, shown on white)
 protonvpn.png  - the logo in the approved board v1.2/settings-20 (Sir, 2026-12-26), 96x96, unchanged
+tmdb.png       - TMDB's own short logo, out of the approved board v1.5/credits-01 (Sir, 2026-12-31), 440x188, unchanged

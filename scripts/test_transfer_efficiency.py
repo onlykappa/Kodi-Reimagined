@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import json,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT/'migration/bundled-bootstrap/resources/lib'),str(ROOT/'scripts')]
+sys.path[:0]=[str(shared_files.LIB),str(ROOT/'scripts')]
 import drive_prepare as dp,prepare_downloads as prep,preparation_runtime as runtime,work_state
 from test_drive_prepare import Drive
 MB=1024*1024

@@ -4,9 +4,10 @@ Owner, 2026-11-23 and 24."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import ctypes, os, shutil, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import thumb_strip as ts
 
 NOW = 1_000_000.0
@@ -246,6 +247,10 @@ class Rules(unittest.TestCase):
         self.assertEqual(ts.source_of('http://127.0.0.1:49531/drive/1NWw2JhI/Inception.mp4', umbrella), ('http://127.0.0.1:49531/drive/1NWw2JhI/Inception.mp4', 'drive'))
         # Umbrella plays through a local cache address: the remembered debrid link is the source
         self.assertEqual(ts.source_of('http://127.0.0.1:50000/cache/x', umbrella), (umbrella, 'stream'))
+        few = 'https://a-712b.bg02.workers.dev/x/Film.mkv'      # allows few requests: they are the film's own (2026-12-31)
+        self.assertEqual([ts.source_of(few, ''), ts.source_of('http://127.0.0.1:50000/cache/x', few)], [(None, None)] * 2)
+        self.assertEqual(ts.source_of('/var/mobile/Downloads/Film.mkv', few, isfile=isfile)[1], 'local')
+        self.assertEqual([ts.source_of('https://cdn.example.com/F.mkv', '', site='111477')[1], ts.source_of(few, '', site='4khdhub')[1]], [None, 'stream'])
         self.assertEqual(ts.source_of('plugin://plugin.video.themoviedb.helper/?x', umbrella), (umbrella, 'stream'))
         self.assertEqual(ts.source_of('http://127.0.0.1:50000/cache/x', ''), (None, None))
         self.assertEqual(ts.source_of('/var/mobile/missing.mkv', ''), (None, None))
@@ -265,6 +270,15 @@ class Rules(unittest.TestCase):
         self.assertFalse(ts.settled(lambda: True, lambda: False, lambda: clock[0], wait, now=now)); self.assertGreater(clock[0], ts.GIVE_UP_WAITING)
         clock[0] = 0.0     # the video stops
         self.assertFalse(ts.settled(lambda: clock[0] < 3, lambda: True, lambda: 0, wait, now=now))
+    def test_a_title_continued_far_in_has_to_play_first_too(self):
+        # log 13cfa992: Continue at some minutes: the place in the film was taken for seconds played, and the strip opened the same link before the first picture
+        clock = [0.0]
+        def wait(sec): clock[0] += sec; return False
+        self.assertTrue(ts.settled(lambda: True, lambda: True, lambda: 300 + clock[0], wait, now=lambda: clock[0])); self.assertGreaterEqual(clock[0], ts.SETTLE_AFTER)
+        clock[0] = 0.0     # a jump is not playing, and neither is a pause
+        self.assertTrue(ts.settled(lambda: True, lambda: True, lambda: 300 + (900 if clock[0] > 3 else 0) + max(0, clock[0] - 20), wait, now=lambda: clock[0])); self.assertGreaterEqual(clock[0], 20 + ts.SETTLE_AFTER - 4)
+        page = (shared_files.LIB / 'portrait.py').read_text(encoding='utf-8')
+        self.assertRegex(page, r'thumb_strip\.settled\(lambda:player\.isPlayingVideo\(\),lambda:not \(caching\(\) or sending\(\)\)')
     def test_position_labels_and_the_nearest_picture(self):
         self.assertEqual((ts.clock_seconds('1:02:03'), ts.clock_seconds('12:34'), ts.clock_seconds('45'), ts.clock_seconds(''), ts.clock_seconds('x')), (3723, 754, 45, None, None))
         self.assertEqual((ts.nearest([0, 6, 12], 5), ts.nearest([0, 6, 12], 3), ts.nearest([0, 6, 12], 4), ts.nearest([], 4), ts.nearest([6], 0), ts.nearest([6], 20)), (6, 0, 6, None, 6, 6))
@@ -419,15 +433,15 @@ class Wiring(unittest.TestCase):
         for name in self.NAMES: self.assertIn(name + '(', c.split('#define KR_EXPORT')[1])
         self.assertTrue((ROOT / 'migration/airplay-ios/remux/src/stb_image_write.h').exists())
         self.assertIn('stb_image_write', (ROOT / 'migration/airplay-ios/remux/THIRD-PARTY-NOTICES').read_text())
-        used = set(__import__('re').findall(r'lib\.(kodi_thumbs_\w+)', (ROOT / 'migration/bundled-bootstrap/resources/lib/thumb_strip.py').read_text()))
+        used = set(__import__('re').findall(r'lib\.(kodi_thumbs_\w+)', (shared_files.LIB / 'thumb_strip.py').read_text()))
         self.assertEqual(used, set(self.NAMES))                                              # every function the Python side calls is exported
     def test_the_service_and_the_player_use_it(self):
-        self.assertIn('thumb_strip.watch(', (ROOT / 'migration/bundled-bootstrap/service.py').read_text())
-        p = (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        self.assertIn('thumb_strip.watch(', (shared_files.BOOT / 'service.py').read_text())
+        p = (shared_files.LIB / 'portrait.py').read_text()
         self.assertIn('thumb_strip.follow(', p); self.assertIn('thumb_strip.show(', p); self.assertIn('thumb_strip.begin(', p); self.assertIn('thumb_strip.source_of(', p); self.assertIn('thumb_strip.settled(', p); self.assertIn('on_start=started)', p)
         self.assertIn("'Player.Caching'", p); self.assertIn("'Player.SeekTime'", p); self.assertIn('local=local', p)   # the buffer's health; the finger's second; downloads
     def test_the_card_shows_the_picture_the_phone_chose_and_a_big_ring_when_there_is_none(self):
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import player_osd
         x = player_osd.window()
         self.assertIn('$INFO[Window(Home).Property(KodiIOS.StripFrame)]', x)

@@ -5,13 +5,14 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.LIB)]
 import brand_icons
 import portrait
 
-KEYS = ('alldebrid', 'torbox', 'realdebrid', 'premiumize', 'simkl')
+KEYS = ('alldebrid', 'torbox', 'realdebrid', 'premiumize', 'simkl', 'tmdb')
 
 
 class Logos(unittest.TestCase):

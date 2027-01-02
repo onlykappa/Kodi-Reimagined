@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import json,os,sys,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
-ROOT=Path(__file__).resolve().parents[1];LIB=ROOT/'migration/bundled-bootstrap/resources/lib'
-sys.path[:0]=[str(LIB),str(ROOT/'migration/bundled-bootstrap')]
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];LIB=shared_files.LIB
+sys.path[:0]=[str(LIB),str(shared_files.BOOT)]
 import source_speed as S
 
 def item(debrid,provider,source='CACHED'):return {'debrid':debrid,'provider':provider,'source':source,'name':'x'}
@@ -63,7 +64,7 @@ class Wiring(unittest.TestCase):
   props[ot.PROPERTY]=json.dumps({'t':100.0,'via':'umbrella'});told.clear()
   ot.check(home,lambda:False,lambda t:None,now=100.0+ot.GIVE_UP+1);self.assertEqual(told,[(False,'umbrella')]);ot.LISTENERS[:]=[]
  def test_the_version_page_and_the_service_use_it(self):
-  picker=(LIB/'umbrella_picker.py').read_text();service=(ROOT/'migration/bundled-bootstrap/service.py').read_text()
+  picker=(LIB/'umbrella_picker.py').read_text();service=(shared_files.BOOT/'service.py').read_text()
   self.assertIn('source_speed.open_store().order(playable_items',picker);self.assertIn('source_speed.picked(',picker)
   self.assertNotIn('open_timing.LISTENERS.append(_credit)',service)   # DEC-100: Umbrella's listeners are gone; the own route keeps its own speed memory
  def test_the_picker_lists_a_fast_source_first(self):
@@ -101,7 +102,7 @@ class LateVerdict(unittest.TestCase):
         it={'debrid':'alldebrid','provider':'torrentio','source':'CACHED','name':'A.B.C'};S.picked(home,it,now=1000.0);S.settle(home,S.Speed(None,lambda:1010.0),True,now=1010.0)
         self.assertEqual(home.getProperty(S.PICK_FILE),S.fingerprint(it))
     def test_the_service_judges_by_the_first_picture(self):
-        svc=(ROOT/'migration/bundled-bootstrap/service.py').read_text() if 'ROOT' in globals() else ''
+        svc=(shared_files.BOOT/'service.py').read_text() if 'ROOT' in globals() else ''
         self.assertNotIn('open_timing.LATE.append(_late)',svc)   # DEC-100: Umbrella is gone from the phone
 
 if __name__=='__main__':unittest.main()

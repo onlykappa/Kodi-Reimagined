@@ -2,9 +2,10 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,time,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import host_check as hc
 
 class Check(unittest.TestCase):
@@ -45,6 +46,6 @@ class Later(unittest.TestCase):
         t=hc.check_later(logs.append,hosts=('a.example',),now=lambda:5.0,system=bad,doh=bad,tls=lambda h,a:'x');t.join(5)
         self.assertEqual(len(logs),1)
     def test_a_failed_source_triggers_it(self):
-        text=(ROOT/'migration/bundled-bootstrap/resources/lib/sports_loop_router.py').read_text()
+        text=(shared_files.LIB/'sports_loop_router.py').read_text()
         self.assertIn('host_check.check_later(logger)',text);self.assertLess(text.index('host_check.check_later(logger)'),text.index("raise RuntimeError('native queue exhausted')"))
 if __name__=='__main__':unittest.main()

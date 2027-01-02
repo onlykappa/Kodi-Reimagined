@@ -64,7 +64,7 @@ class Packaging(unittest.TestCase):
   spec=self.spec('plugin.fixture',data,required_services=['service.py']);lock=self.inputs_for([spec],{'plugin.fixture':data})
   dest=self.addons/'plugin.fixture';dest.mkdir(parents=True)
   (dest/'addon.xml').write_text('<addon id="plugin.fixture" version="1.0.0"><requires/></addon>')
-  (dest/'service.py').write_text('# upstream service\n')
+  (dest/'service.py').write_bytes(b'# upstream service\n')
   receipt=providers.install(self.inputs,self.addons,self.boot,lock)
   self.assertEqual(ET.parse(dest/'addon.xml').getroot().find("extension[@point='xbmc.service']").get('library'),'service.py')
   self.assertEqual(receipt['patches'][0]['changes'],['restored required upstream service'])
@@ -136,13 +136,77 @@ class PrivateReleaseFetch(unittest.TestCase):
  def test_only_approved_assets_use_authenticated_release_fetch(self):
   from unittest.mock import patch
   from types import SimpleNamespace
-  url=providers.PRIVATE_RELEASE+'plugin.video.pov-6.11.03.zip'
+  url=providers.PRIVATE_RELEASE+'plugin.video.pov-6.12.14.zip'
   with patch.object(providers.subprocess,'run',return_value=SimpleNamespace(stdout=b'fixture')) as run:
    self.assertEqual(providers.fetch(url),b'fixture')
-   self.assertIn('plugin.video.pov-6.11.03.zip',run.call_args.args[0])
+   self.assertIn('plugin.video.pov-6.12.14.zip',run.call_args.args[0])
    with self.assertRaisesRegex(ValueError,'Unapproved'):
     providers.fetch(providers.PRIVATE_RELEASE+'other.zip')
    self.assertEqual(run.call_count,1)
+
+class KeptCopyOfEveryPart(unittest.TestCase):
+ """2026-12-31: a part whose own address failed stopped the build, because only three kept copies were let through."""
+ def run_with(self,answer):
+  """source() of every pinned part with its own address failing; the release answers answer(name). Returns the names asked of the release."""
+  import urllib.error
+  from types import SimpleNamespace
+  lock=json.loads(providers.LOCK.read_text());asked=[]
+  def outside(request,timeout=0):raise urllib.error.HTTPError(request.full_url,429,'Too Many Requests',{},None)
+  def gh(command,**more):
+   name=command[command.index('--pattern')+1];asked.append(name);return SimpleNamespace(stdout=answer(name))
+  parts=lock['packages']+lock['provider_packages']+lock['data_assets']
+  with patch.object(providers.urllib.request,'urlopen',outside),patch.object(providers.time,'sleep'),patch.object(providers.subprocess,'run',gh):
+   for spec in parts:
+    data=answer(providers.asset_name(spec))
+    yield spec,(lambda pinned:providers.source(dict(spec,sha256=pinned),providers.fetch,lock)),data,asked
+ def test_every_pinned_part_is_taken_from_its_kept_copy_when_its_own_address_fails(self):
+  import hashlib
+  count=0
+  for spec,take,data,asked in self.run_with(lambda name:name.encode()):
+   self.assertEqual(take(hashlib.sha256(data).hexdigest()),data)
+   self.assertEqual(asked[-1],providers.asset_name(spec));count+=1
+  self.assertGreater(count,30)
+  self.assertTrue([name for name in asked if '+' in name])      # written %2B in the address
+ def test_a_kept_copy_with_another_checksum_is_refused(self):
+  for spec,take,data,asked in self.run_with(lambda name:b'other bytes'):
+   with self.assertRaises((ValueError,OSError)):take(spec['sha256'])
+ def test_a_name_the_lock_does_not_pin_is_refused(self):
+  with patch.object(providers.subprocess,'run') as run:
+   for name in ('other.zip','plugin.video.pov-6.11.03.zip','script.module.six-9.9.zip','*','..%2Fother.zip',''):
+    with self.assertRaisesRegex(ValueError,'Unapproved'):providers.fetch(providers.PRIVATE_RELEASE+name)
+  run.assert_not_called()
+
+class PrivateReleaseRetry(unittest.TestCase):
+ URL=providers.PRIVATE_RELEASE+'plugin.video.pov-6.12.14.zip'
+ def fail(self):
+  import subprocess
+  return subprocess.CalledProcessError(1,['gh'])
+ def test_a_short_network_dropout_is_tried_again_with_the_same_waits_as_public_downloads(self):
+  from types import SimpleNamespace
+  results=[self.fail(),self.fail(),SimpleNamespace(stdout=b'fixture')]
+  def made_up_gh(*a,**k):
+   result=results.pop(0)
+   if isinstance(result,Exception):raise result
+   return result
+  with patch.object(providers.subprocess,'run',side_effect=made_up_gh) as run,patch.object(providers.time,'sleep') as sleep:
+   self.assertEqual(providers.fetch(self.URL),b'fixture')
+  self.assertEqual(run.call_count,3)
+  self.assertEqual([c.args[0] for c in sleep.call_args_list],[2,4])
+ def test_four_tries_then_the_error_comes_out(self):
+  import subprocess
+  with patch.object(providers.subprocess,'run',side_effect=self.fail()) as run,patch.object(providers.time,'sleep') as sleep:
+   with self.assertRaises(subprocess.CalledProcessError):providers.fetch(self.URL)
+  self.assertEqual(run.call_count,4)
+  self.assertEqual([c.args[0] for c in sleep.call_args_list],[2,4,6])
+ def test_a_missing_gh_fails_at_once(self):
+  with patch.object(providers.subprocess,'run',side_effect=FileNotFoundError('gh')) as run,patch.object(providers.time,'sleep') as sleep:
+   with self.assertRaises(FileNotFoundError):providers.fetch(self.URL)
+  self.assertEqual(run.call_count,1)
+  sleep.assert_not_called()
+ def test_a_name_that_is_not_approved_fails_at_once_without_calling_gh(self):
+  with patch.object(providers.subprocess,'run') as run,patch.object(providers.time,'sleep') as sleep:
+   with self.assertRaisesRegex(ValueError,'Unapproved'):providers.fetch(providers.PRIVATE_RELEASE+'other.zip')
+  run.assert_not_called();sleep.assert_not_called()
 
 class ReviewedLock(unittest.TestCase):
  def test_six_fallback_roots_and_dependencies_have_immutable_digest_pins(self):
@@ -292,7 +356,7 @@ class BuildIntegration(unittest.TestCase):
    bundle=root/'bundle.zip';sha=make_bundle(bundle);inputs=root/'providers';inputs.mkdir()
    body=archive('plugin.fallback',requires='<import addon="xbmc.python" version="3.0.1"/>');spec=dict(id='plugin.fallback',version='1.0.0',url='https://example.invalid/f.zip',sha256=providers.digest(body))
    lock=dict(packages=[spec],provider_packages=[],core_dependencies=['xbmc.python']);(inputs/'plugin.fallback.zip').write_bytes(body);(inputs/'source-lock.json').write_text(json.dumps(lock));lock_path=root/'reviewed-lock.json';lock_path.write_text(json.dumps(lock))
-   with patch.object(providers,'LOCK',lock_path):staged,report=prepare(app,bundle,sha,root/'work',providers=inputs)
+   with patch.object(providers,'LOCK',lock_path),patch('addon_repairs.run'),patch('addon_repairs.check'):staged,report=prepare(app,bundle,sha,root/'work',providers=inputs)
    self.assertIn('plugin.fallback',report['addon_ids']);self.assertEqual(report['provider_fallback']['addons'],['plugin.fallback'])
    system=ET.parse(staged/report['system_manifest']).getroot();self.assertEqual(system.find("addon[.='plugin.fallback']").get('optional'),'true')
    seed=json.loads((staged/'AppData/AppHome/addons'/BOOT/'seed/seed-manifest.json').read_text());self.assertIn('plugin.fallback',seed['addons'])
@@ -303,10 +367,12 @@ class ActualPinnedInputs(unittest.TestCase):
  def test_all_reviewed_archives_stage_through_real_preparer_without_an_ipa(self):
   from build_customized_ipa import prepare,BOOT
   from test_import_profile import make_bundle
-  lock=json.loads(providers.LOCK.read_text());inputs=Path(os.environ['KODI_PROVIDER_INPUTS'])
+  lock=providers.phone_lock();inputs=Path(os.environ['KODI_PROVIDER_INPUTS'])      # 1.5: the app gets the reviewed set without the dropped add-ons
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);app=root/'foundation/Kodi.app';base=app/'AppData/AppHome';(base/'system').mkdir(parents=True);(base/'addons').mkdir();(base/'system/addon-manifest.xml').write_text('<addons><addon>xbmc.python</addon><addon>xbmc.addon</addon></addons>')
-   bundle=root/'bundle.zip';sha=make_bundle(bundle);staged,report=prepare(app,bundle,sha,root/'work',providers=inputs);addonroot=staged/'AppData/AppHome/addons';order=report['addon_ids']
+   bundle=root/'bundle.zip';sha=make_bundle(bundle)
+   with patch('addon_repairs.run'),patch('addon_repairs.check'):staged,report=prepare(app,bundle,sha,root/'work',providers=inputs)      # this made-up app has no script.trakt to repair (test_addon_repairs.py)
+   addonroot=staged/'AppData/AppHome/addons';order=report['addon_ids']
    self.assertTrue(set(lock['roots'])<=set(order));self.assertEqual(len(report['provider_fallback']['addons']),len(lock['packages']))
    for spec in lock['packages']:
     xml=ET.parse(addonroot/spec['id']/'addon.xml').getroot();self.assertEqual(xml.get('version'),spec['version'])

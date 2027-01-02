@@ -1,4 +1,4 @@
-<addon id="plugin.video.kodi.ios.watch" name="Kodi iOS Watch Options" version="1.4.4" provider-name="Kodi-iOS migration project">
+<addon id="plugin.video.kodi.ios.watch" name="Kodi Reimagined" version="1.4.4" provider-name="Kodi-iOS migration project">
   <requires><import addon="xbmc.python" version="3.0.1" /></requires>
   <extension point="xbmc.python.pluginsource" library="default.py"><provides>video</provides><reuselanguageinvoker>true</reuselanguageinvoker></extension>
   <extension point="xbmc.python.module" library="resources/lib" />

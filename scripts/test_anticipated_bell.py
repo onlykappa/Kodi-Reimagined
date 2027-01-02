@@ -6,9 +6,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import anticipated as bell
 import episode_watch as watch
@@ -66,7 +67,7 @@ class Switches(unittest.TestCase):
     def test_the_sheet_draws_switches_and_a_done_button(self):
         """ISSUE-306: G3 as approved: the rows end in a switch (green track, white knob) and the bottom button says Done."""
         import choice_sheet
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         props = choice_sheet.properties({'heading': 'New episodes', 'rows': bell.rows({'alert': True, 'auto': False, 'on': True}),
                                          'button': 'Done'})
         self.assertEqual((props['row.1.switch'], props['row.2.switch'], props['button']), ('on', 'off', 'Done'))
@@ -74,7 +75,7 @@ class Switches(unittest.TestCase):
         self.assertEqual(choice_sheet.properties({'rows': [{'label': 'x'}]})['button'], 'Cancel')
         import portrait
         xml = choice_sheet.page(portrait) if hasattr(choice_sheet, 'page') else ''
-        source = (ROOT / 'migration/bundled-bootstrap/resources/lib/choice_sheet.py').read_text()
+        source = (shared_files.LIB / 'choice_sheet.py').read_text()
         self.assertIn('def chevron_or_switch', source)
         self.assertIn("is_(k + 'switch', 'on')", source)
         self.assertTrue(xml == '' or 'Window().Property(button)' in xml)
@@ -223,13 +224,13 @@ class Skin(unittest.TestCase):
         self.assertEqual(names, ['Movies', 'TV Shows', 'Sports', 'Live', 'Favourites'])   # DEC-054: Sports sits between TV Shows and Favourites; Live (DEC-082) only shows with a playlist
 
     def test_season_sheet_has_only_two_choices(self):
-        source = (ROOT / 'migration/bundled-bootstrap/download.py').read_text()
+        source = (shared_files.BOOT / 'download.py').read_text()
         self.assertNotIn('Follow new episodes', source)
         self.assertIn('Full season', source)
         self.assertIn('Choose episodes', source)
 
     def test_bell_page_is_routable(self):
-        source = (ROOT / 'migration/bundled-bootstrap/default.py').read_text()
+        source = (shared_files.BOOT / 'default.py').read_text()
         for page in ('anticipated_bell', 'favourites_import_page'):
             self.assertIn("'%s'" % page, source)
 
@@ -268,7 +269,7 @@ class UpcomingSheet(unittest.TestCase):
         self.assertIn(pages.BELL_SHEET, pages.HANDMADE)
 
     def setUp(self):
-        sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+        sys.path.insert(0, str(shared_files.BOOT))
         import portrait
         self.p = portrait
 
@@ -410,7 +411,7 @@ class NextLine(unittest.TestCase):
 class OutNow(unittest.TestCase):
     """The bell changes of 2026-11-29 (approved mockup docs/design/bell-watch-mockups.html): grey/gold bell, the red dot for unseen episodes that are out, OUT NOW with Watch."""
     TODAY = datetime.date(2026, 11, 29)
-    sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+    sys.path.insert(0, str(shared_files.BOOT))
     SHOW = {'status': 'Returning Series', 'last_episode_to_air': {'season_number': 3, 'episode_number': 2, 'air_date': '2026-11-29', 'name': 'B'}, 'seasons': [{'season_number': 3, 'air_date': '2026-11-24'}]}
     SEASON = {'episodes': [{'episode_number': 1, 'air_date': '2026-11-24', 'name': 'A', 'runtime': 54}, {'episode_number': 2, 'air_date': '2026-11-29', 'name': 'B', 'runtime': 51},
                            {'episode_number': 3, 'air_date': '2026-12-06', 'name': 'C'}, {'episode_number': 0, 'air_date': '2026-09-01', 'name': 'old'}]}
@@ -511,7 +512,7 @@ class OutNow(unittest.TestCase):
 
 class DownloadedShows(unittest.TestCase):
     """The bell and the Next line on a downloaded show too (owner, 2026-11-29): the folder carries the show's TMDb id, and the bell takes the refresh circle's place."""
-    sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+    sys.path.insert(0, str(shared_files.BOOT))
 
     def test_the_service_reads_the_folders_show_id_when_the_item_has_none(self):
         lookup = bell.Lookup('k', fetch=lambda t: {'status': 'Returning Series', 'next_episode_to_air': {'season_number': 2, 'episode_number': 1, 'air_date': '2999-01-01'}, 'seasons': []}, fetch_season=lambda t, n: {})
@@ -539,7 +540,7 @@ class DownloadedShows(unittest.TestCase):
         self.assertIn('Container.Property(KodiIOS.ShowTmdb)', cond); self.assertIn('Container(50).ListItem.Property(tvshow.tmdb_id)', cond)
         self.assertNotIn('Container(50).ListItem.Property(tvshow.tmdb_id)],', p.bell_button())   # the tap reads the service's id, not the item's
         self.assertIn('KodiIOS.Bell.Tmdb', p.bell_button())
-        self.assertTrue("![%s]'%bell_shown()" in (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text())   # the refresh circle hides while the bell shows
+        self.assertTrue("![%s]'%bell_shown()" in (shared_files.LIB / 'portrait.py').read_text())   # the refresh circle hides while the bell shows
 
     def test_the_library_plugin_gives_the_folder_the_shows_id(self):
         text = (ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_library.py').read_text()
@@ -580,13 +581,15 @@ class DownloadedShows(unittest.TestCase):
     def test_the_failed_open_says_when_drive_needs_a_new_sign_in(self):
         text = (ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib/ios_watch_dialog.py').read_text()
         self.assertIn("Google Drive needs you to sign in again", text); self.assertGreaterEqual(text.count('drive_note()'), 2)
-        self.assertIn("KodiIOS.DriveSignedOut", (ROOT / 'migration/bundled-bootstrap/service.py').read_text())
+        self.assertIn("KodiIOS.DriveSignedOut", (shared_files.BOOT / 'service.py').read_text())
 
     def test_settings_has_a_notifications_row(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/settings_page.py').read_text()
-        self.assertIn("R(9175,'Notifications','RunScript(service.kodi.ios.bootstrap,notify_test)'", text)
+        import reimagined_settings, settings_page   # the row lives on the Reimagined settings page (Version 1.1)
+        self.assertEqual(settings_page.REIMAGINED_ACTION['notifications'], 'RunScript(service.kodi.ios.bootstrap,notify_test)')
+        self.assertEqual(reimagined_settings.label('notifications'), 'Notifications')
+        self.assertIn('notifications', [key for _, keys in reimagined_settings.rows('phone') for key in keys])
         import notify_test
-        self.assertEqual(notify_test.status_text(None), 'Not in this build'); self.assertEqual(notify_test.status_text(1), 'On'); self.assertIn('Off', notify_test.status_text(2))
+        self.assertEqual(notify_test.status_text(None), 'Not in this version'); self.assertEqual(notify_test.status_text(1), 'On'); self.assertIn('Off', notify_test.status_text(2))
 
 
 if __name__ == '__main__':

@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(ROOT / 'migration/import-overlays/plugin.video.kodi.ios.watch/resources/lib'))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import open_timing
@@ -115,7 +116,7 @@ class Sources(unittest.TestCase):
         self.assertIn("count_run('tmdb')", build)
 
     def test_the_service_starts_the_summary_thread(self):
-        service = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        service = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn('perf_summary.stepper', service)
         self.assertIn('open_timing.take', service)
 

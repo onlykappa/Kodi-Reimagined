@@ -9,9 +9,17 @@ class ResearchPolicyTests(unittest.TestCase):
   self.research=json.loads((ROOT/'reports/google-drive-research.json').read_text())
   self.suite=json.loads((ROOT/'reports/drive-upstream-validation.json').read_text())
   self.ci=json.loads((ROOT/'reports/drive-ci-validation.json').read_text())
-  self.roadmap=(ROOT/'ROADMAP.md').read_text()
+  self.roadmap=(ROOT/'docs/archive/ROADMAP-HISTORY.md').read_text(encoding='utf-8')
  def run_check(self):return validate(self.lock,self.research,self.suite,self.roadmap,self.ci)
  def test_current_evidence(self):self.assertTrue(self.run_check()['research_consistent'])
+ def test_the_reports_are_of_an_earlier_commit_and_that_is_said(self):
+  self.assertFalse(self.run_check()['upstream_suite_ran_on_the_pinned_commit'])
+ def test_a_lock_that_moves_again_needs_its_own_run(self):
+  common=next(x for x in self.lock['repositories'] if x['addon_id']=='script.module.clouddrive.common')
+  common['files'].append(dict(common['files'][0],path='tests/one_more.py'))
+  with self.assertRaises(AssertionError):self.run_check()
+  common['files'].pop();common['commit']='b'*40
+  with self.assertRaises(AssertionError):self.run_check()
  def test_unapproved_architecture(self):
   self.research['owner_approved']=False
   with self.assertRaises(AssertionError):self.run_check()

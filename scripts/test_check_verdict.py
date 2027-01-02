@@ -1,7 +1,8 @@
 """Why a check found nothing (check_verdict.py): each verdict from what a check saw, the words for it, and the one log line."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os, socket, sys, tempfile, unittest, urllib.error
-ROOT = os.path.join(os.path.dirname(__file__), '..', 'migration', 'bundled-bootstrap')
+import shared_files
+ROOT = str(shared_files.BOOT)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'resources', 'lib'))
 import check_verdict as v
@@ -95,7 +96,7 @@ class Verdicts(unittest.TestCase):
             def streams(self, event, fetch):
                 fetch('https://x')
                 return []
-        games = [{'title': 'A v B', 'start': NOW - 60, 'league': 'NBA'}]
+        games = [{'title': 'A v B', 'start': NOW - 3600, 'league': 'NBA'}]      # surely on: only then does "no stream" say something about the site
         for site, want in ((Live(error=urllib.error.URLError('x')), v.NO_ANSWER), (Live(error=refused(429)), v.REFUSES), (Live(error=ValueError()), v.CHANGED),
                            (Live(games), v.NO_STREAM)):
             self.assertEqual(op.check(site, lambda url, headers=None: ('', ''), now=NOW)['verdict'], want)

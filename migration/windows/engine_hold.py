@@ -112,6 +112,43 @@ def lock_settings():
     return True
 
 
+_refused = threading.Event()
+
+
+def _peer_folder():
+    """peer_folder.py of the PC's own add-on, by its path: that folder has files named like Elementum's own."""
+    import importlib.util
+    import os
+    import xbmcaddon
+    path = os.path.join(xbmcaddon.Addon('service.kodi.windows.bootstrap').getAddonInfo('path'), 'peer_folder.py')
+    spec = importlib.util.spec_from_file_location('kodi_windows_peer_folder', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def save_folder(addon=None, peer=None, log=_log):
+    """With P2P on: Elementum gets a folder to save downloads in, if it has none (peer_folder.py). Every way P2P is turned on comes past here, because the engine then starts. No folder
+    (Windows refuses it, or its drive is not there): P2P goes on, a stream needs no saved file, and the log says it once. -> False while P2P is off (a debrid search can have the engine up): asked again later."""
+    import p2p_switch
+    if not p2p_switch.on():
+        return False
+    try:
+        if addon is None:
+            import xbmcaddon
+            addon = xbmcaddon.Addon('plugin.video.elementum')
+        folder, why = (peer or _peer_folder()).apply(addon.getSetting, addon.setSetting)
+        if folder:
+            import download_route
+            log('downloads from peers are saved to ' + download_route.short_path(folder))
+    except Exception as error:
+        why = type(error).__name__
+    if why and not _refused.is_set():
+        _refused.set()
+        log('no folder for downloads from peers (%s): P2P goes on without it' % why)
+    return True
+
+
 def shut_running():
     import engine_reload
     import xbmcaddon
@@ -181,9 +218,10 @@ def _clear_lockfile():
 
 class Runner:
     """Starts the engine when wanted and ends it when not, for as long as Kodi runs. daemon(monitor) blocks while the engine lives (Elementum's own thread function, which also
-    starts it again after a crash); shutdown() is Elementum's own request to end; closing is the event on which Elementum ends the process itself."""
+    starts it again after a crash); shutdown() is Elementum's own request to end; closing is the event on which Elementum ends the process itself. folder: save_folder."""
     def __init__(self, monitor, daemon, shutdown, home, wanted=None, lock=lock_settings, quiet=quiet_down, running=None, clear=_clear_lockfile, clock=time.monotonic,
-                 log=_log, retry=60.0, grace=5.0):
+                 log=_log, retry=60.0, grace=5.0, folder=save_folder):
+        self.folder, self.has_folder = folder, False
         self.monitor, self.daemon, self.shutdown, self.home, self.wanted, self.lock, self.quiet = monitor, daemon, shutdown, home, wanted or Wanted(), lock, quiet
         self.running, self.clear, self.clock, self.log, self.retry, self.grace = running or _running, clear, clock, log, retry, grace
 
@@ -196,6 +234,7 @@ class Runner:
         while not self.home.getProperty(LOCKED) and self.clock() < until:
             if self.monitor.waitForAbort(TICK):
                 return False
+        self.has_folder = self.folder()      # before the lock, which notes the settings the engine starts with
         try:
             return bool(self.lock())
         except Exception as error:
@@ -208,6 +247,8 @@ class Runner:
         while not ended.is_set() and not self.monitor.abortRequested():
             if not self.wanted():
                 break
+            if not self.has_folder:      # it came up for a debrid search; P2P may be turned on while it runs
+                self.has_folder = self.folder()
             if not up and self.running():
                 up = True
                 self.say(engine_want.UP)

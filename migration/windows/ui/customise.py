@@ -7,10 +7,12 @@ lists (switch_pages.groups); service.kodi.windows.bootstrap/switch_pages.py open
 from pathlib import Path
 import importlib.util
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import videosettings as vs
@@ -57,7 +59,7 @@ def _row(row, ident, y, prop, above, below, first):
 # cards in two columns margin to margin, switches on the right. Rows and order are the phone's (switch_pages.groups); Up / Down inside a column, Left / Right across.
 W, H, M, COL_GAP = 1920, 1080, 72, 48
 COL_W = (W - 2 * M - COL_GAP) // 2          # 864
-PAGE_ROW, CAP_H, NOTE_H, GROUP_GAP, TOP = 72, 44, 64, 20, 124
+PAGE_ROW, CAP_H, NOTE_H, GROUP_GAP, TOP = 72, 44, 78, 20, 124      # NOTE_H: 10 of air and two whole lines of wd_caption (22 high, Inter needs 27 to 30 a line; at 64 the second was cut)
 RADIUS = 26
 
 

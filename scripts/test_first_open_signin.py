@@ -10,9 +10,10 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT/'migration/bundled-bootstrap'), str(ROOT/'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(shared_files.BOOT), str(shared_files.LIB)]
 import firstrun
 import onboarding
 import onboarding_page as page
@@ -47,7 +48,7 @@ class Rules(unittest.TestCase):
     def test_steps_and_groups_follow_the_board(self):
         self.assertEqual([t for t, _ in firstrun.PHONE_GROUPS], ['STREAMING', 'LIBRARY', 'WATCH HISTORY', 'MORE'])
         self.assertEqual([t for t, _ in firstrun.WINDOWS_GROUPS], ['STREAMING', 'LIBRARY & DOWNLOADS', 'WATCH HISTORY', 'MORE'])
-        self.assertEqual(firstrun.keys(False), ('alldebrid', 'drive', 'trakt', 'notify'))
+        self.assertEqual(firstrun.keys(False), ('alldebrid', 'download', 'trakt', 'notify'))   # 1.5: Where downloads are stored took Google Drive's row (Sir, 2026-12-28)
         self.assertEqual(firstrun.keys(True), ('alldebrid', 'drive', 'download', 'trakt', 'home', 'subtitles', 'notify'))
         self.assertEqual((len(firstrun.COUNTED_PHONE), len(firstrun.COUNTED_WINDOWS)), (4, 4))      # "x of 4 done" on both
 
@@ -60,7 +61,7 @@ class Rules(unittest.TestCase):
             self.assertEqual(firstrun.progress_line({}, windows), '0 of 4 done')
             self.assertEqual(firstrun.primary({}, windows), 'Skip for now')
             self.assertEqual(firstrun.later({}, windows), "I'll do this later")
-            states = {'alldebrid': 'done', 'drive': 'done', 'trakt': 'done'}
+            states = {'alldebrid': 'done', 'drive' if windows else 'download': 'done', 'trakt': 'done'}
             self.assertEqual(firstrun.progress_line(states, windows), '3 of 4 done')
             self.assertEqual(firstrun.primary(states, windows), 'Continue')
             self.assertEqual(firstrun.later(states, windows), 'Skip the rest')
@@ -69,7 +70,7 @@ class Rules(unittest.TestCase):
 
     def test_a_finished_row_names_the_account(self):
         names = firstrun.names({'alldebrid': 'done', 'drive': 'done', 'trakt': 'done'}, False, 'Real-Debrid', 'Trakt')
-        self.assertEqual(names, {'alldebrid': 'Real-Debrid in use', 'drive': 'Your Drive', 'trakt': 'Trakt'})
+        self.assertEqual(names, {'alldebrid': 'Real-Debrid in use', 'trakt': 'Trakt'})      # the phone's Google Drive row is now the download place\n        self.assertEqual(firstrun.primary({'download': 'done'}, False), 'Skip for now')   # This iPhone alone is not something the person set up
         self.assertEqual(firstrun.names({'alldebrid': 'done'}, True, 'Real-Debrid', '')['alldebrid'], 'Real-Debrid')
         self.assertEqual(firstrun.names({'trakt': 'done'}, True, '', '')['trakt'], 'Signed in')
         self.assertEqual(firstrun.debrid_name({'torbox': True, 'realdebrid': True}, 'realdebrid'), 'Real-Debrid')
@@ -119,7 +120,7 @@ class Layout(unittest.TestCase):
     def test_phone_files_are_written_for_both_skin_folders_and_owned_by_1080i(self):
         ns = types.SimpleNamespace(**vars(portrait))
         made = page.files(ns)
-        for name in (firstrun.SETUP, firstrun.WELCOME, firstrun.PICK, firstrun.ALLSET):
+        for name in (firstrun.SETUP, firstrun.WELCOME, firstrun.PICK, firstrun.ALLSET, page.STORE_WINDOW):
             self.assertIn('portrait/' + name, made);self.assertIn('1080i/' + name, made)
             self.assertIn(name, portrait.OWN_1080I)
 
@@ -133,7 +134,11 @@ class Layout(unittest.TestCase):
             self.assertIn('Property(%s)' % want, text)
         for n in range(1, 5):
             self.assertIn('String.IsEqual(Window.Property(count),%d)' % n, text)      # the bar has one fill for each count
-        self.assertIn('brand_drive.png', text)
+        self.assertIn('Where downloads are stored', text)      # 1.5: this row took Google Drive's place (approved mobile sign-in board)
+        store = page.store(portrait)
+        ET.fromstring(store)
+        for want in ('brand_drive.png', 'brand_premiumize.png', 'This iPhone', 'st.1.tick', 'st.3.sign'):
+            self.assertIn(want, store)
         for other in ('brand_trakt.png', 'brand_alldebrid', 'brand_torbox', 'brand_realdebrid', 'brand_premiumize'):
             self.assertNotIn(other, text)      # only Google Drive uses a real logo on this page
 
@@ -201,10 +206,13 @@ class Layout(unittest.TestCase):
             for n in range(4):
                 self.assertIsNotNone(tree.find(".//control[@id='%d']" % (page.PICK_BASE + n)))
             self.assertIsNotNone(tree.find(".//control[@id='%d']" % page.PICK_NONE))
-            for want in ('AllDebrid', 'TorBox', 'Real-Debrid', 'Premiumize', 'No service \u00b7 use a P2P VPN'):
+            for want in ('AllDebrid', 'TorBox', 'Real-Debrid', 'Premiumize'):
                 self.assertIn(want, xml)
             for key in ('alldebrid', 'torbox', 'realdebrid', 'premiumize'):
                 self.assertIn('brand_%s.png' % key, xml)      # each service wears its own logo
+        self.assertIn('No service \u00b7 use a P2P VPN', wo.picker())
+        self.assertIn('Continue without a service', page.picker(portrait))
+        self.assertNotIn('P2P', page.picker(portrait))      # shut on a phone
         self.assertIn('Also adds your cloud', page.picker(portrait))
         self.assertIn('API key \u00b7 also adds your cloud', wo.picker())
         self.assertIn('Pick your debrid service', wo.picker())
@@ -300,7 +308,7 @@ class Flow(unittest.TestCase):
         def script(xml, w):
             if xml == firstrun.WELCOME:w.onClick(9200)
             elif xml == firstrun.SETUP:
-                self.assertEqual((w.props['progress'], w.props['primary'], w.props['count']), ('0 of 4 done', 'Skip for now', '0'))
+                self.assertEqual((w.props['progress'], w.props['primary'], w.props['count']), ('1 of 4 done', 'Skip for now', '1'))
                 w.onClick(9200)
         shown, calls, receipt = self.run_flow(script)
         self.assertEqual([x for x, _ in shown], [firstrun.WELCOME, firstrun.SETUP])      # Skip for now: straight to Home, no summary
@@ -328,7 +336,7 @@ class Flow(unittest.TestCase):
         shown, calls, receipt = self.run_flow(script, states, signed={'realdebrid': True, 'simkl': True})
         self.assertEqual([x for x, _ in shown], [firstrun.WELCOME, firstrun.SETUP, firstrun.ALLSET])
         s = seen['setup']
-        self.assertEqual((s['progress'], s['primary'], s['count'], s['done.0'], s['name.0'], s['name.1'], s['name.2']), ('3 of 4 done', 'Continue', '3', 'true', 'Real-Debrid in use', 'Your Drive', 'Simkl'))
+        self.assertEqual((s['progress'], s['primary'], s['count'], s['done.0'], s['name.0'], s['name.1'], s['name.2']), ('3 of 4 done', 'Continue', '3', 'true', 'Real-Debrid in use', 'Google Drive', 'Simkl'))
         a = seen['allset']
         self.assertEqual((a['sum.1.name'], a['sum.1.status'], a['sum.2.name'], a['sum.3.name'], a['sum.4.name']), ('Real-Debrid', 'In use', 'Google Drive', 'Simkl', ''))
         self.assertIn('deferred', receipt)      # 3 of 4: the skipped step stays in Finish setting up
@@ -346,10 +354,13 @@ class Flow(unittest.TestCase):
             if xml == firstrun.SETUP:
                 for ident in (9101, 9102, 9103):w.onClick(ident)
                 w.onClick(9200)
+            elif xml == page.STORE_WINDOW:
+                self.assertEqual((w.props['st.1.tick'], w.props['st.2.sign'], w.props['st.2.sub']), ('true', 'true', 'Sign in to use it'))
+                w.onClick(page.STORE_BASE + 1)      # Google Drive is not signed in: its sign-in opens
         with patch.object(native_notify, 'ask', side_effect=lambda:calls_extra.append('permission')):
             calls_extra = []
             shown, calls, _ = self.run_flow(script, first=False)
-        self.assertIn('plugin.googledrive', calls[0]);self.assertIn('watch_history_page', calls[1]);self.assertEqual(calls_extra, ['permission'])
+        self.assertIn('drive_accounts_page', calls[0]);self.assertIn('watch_history_page', calls[1])      # Drive signs in from the store page, the way Accounts does;self.assertEqual(calls_extra, ['permission'])
 
     def test_debrid_row_opens_the_picker_and_a_done_row_does_nothing(self):
         def script(xml, w):
@@ -429,9 +440,9 @@ class Flow(unittest.TestCase):
     def test_each_picker_row_uses_the_service_own_sign_in_page(self):
         import debrid_choose_page
         calls = []
-        xbmc = types.SimpleNamespace(executebuiltin=lambda c, wait=False:calls.append((c, wait)))
-        ops = debrid_choose_page.Ops(xbmc, '')
-        for key, *_ in firstrun.PICK_SERVICES:ops.sign_in(key)
+        ops = debrid_choose_page.Ops('xbmc', '')
+        with patch('page_wait.until_done', lambda xbmc, action:calls.append((action, xbmc == 'xbmc'))):      # comes back when that page has ended
+            for key, *_ in firstrun.PICK_SERVICES:ops.sign_in(key)
         self.assertEqual(calls, [('RunScript(service.kodi.ios.bootstrap,debrid_signin_page)', True), ('RunScript(service.kodi.ios.bootstrap,torbox_signin_page)', True),
                                  ('RunScript(service.kodi.ios.bootstrap,more_signin_page,realdebrid)', True), ('RunScript(service.kodi.ios.bootstrap,more_signin_page,premiumize)', True)])
 

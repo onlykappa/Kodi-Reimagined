@@ -7,9 +7,10 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOT = ROOT / 'migration/bundled-bootstrap'
+BOOT = shared_files.BOOT
 sys.path[:0] = [str(BOOT / 'resources/lib'), str(BOOT)]
 import favourites_manager_model as model  # noqa: E402
 import favourites_manager_page as page  # noqa: E402
@@ -63,7 +64,10 @@ class Slots(unittest.TestCase):
         self.assertEqual(empty['r.0.kind'], '')                       # an unused slot hides
 
     def test_settings_opens_the_manager(self):
-        self.assertIn("RunScript(service.kodi.ios.bootstrap,favourites_manager)", (BOOT / 'resources/lib/settings_page.py').read_text())
+        import reimagined_settings, settings_page   # the row lives on the Reimagined settings page (Version 1.1)
+        self.assertEqual(settings_page.REIMAGINED_ACTION['favourites'], "RunScript(service.kodi.ios.bootstrap,favourites_manager)")
+        self.assertIn('favourites', [key for _, keys in reimagined_settings.rows('win') for key in keys])
+        self.assertNotIn('favourites', [key for _, keys in reimagined_settings.rows('phone') for key in keys])      # board mobile-11
         self.assertIn("'favourites_manager'", (BOOT / 'default.py').read_text())
 
 

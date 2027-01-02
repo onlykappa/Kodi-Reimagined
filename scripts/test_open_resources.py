@@ -6,10 +6,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 for folder in ('scripts', 'migration/bundled-bootstrap/resources/lib', 'migration/windows/service.kodi.windows.bootstrap'):
-    sys.path.insert(0, str(ROOT / folder))
+    sys.path.insert(0, str(shared_files.path(folder)))
 import kept_addons
 import windows_payload
 

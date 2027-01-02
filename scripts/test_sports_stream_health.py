@@ -5,7 +5,8 @@ import json,sys,tempfile,unittest,os
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import sports_stream_health as H
 import sports_loop_router as router
 
@@ -86,7 +87,7 @@ class Queue(unittest.TestCase):
   sports_jet.play_request(router.tapped_source(b,[a,b]),lambda s:None,home,lambda *x:launched.append(x))
   payload=json.loads(props[sports_jet.PLAY+launched[0][-1]]);self.assertTrue(payload['native_pinned']);self.assertEqual(len(payload['native_queue']),2)
  def test_a_tap_in_the_game_page_goes_through_the_queue(self):
-  text=(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/sports_game.py').read_text()
+  text=(shared_files.BOOT/'sports_game.py').read_text()
   self.assertIn('self.start_play(sports_loop_router.tapped_source(source,every))',text)
  def test_a_non_native_source_is_left_alone(self):
   s={'addon':'Independent','play':'x'};self.assertIs(router.tapped_source(s,[s]),s)
@@ -122,6 +123,13 @@ class Scenario(unittest.TestCase):
   backend=NS(Player=Player,PlayList=lambda _:Playlist(),PLAYLIST_VIDEO=1,sleep=sleep,executebuiltin=lambda v:(state.setdefault('builtins',[]).append(v),state.__setitem__('picked',True) if v=='Action(Select)' else None),getInfoLabel=info,
              Monitor=lambda:NS(abortRequested=lambda:False),getCondVisibility=lambda cond:'selectdialog' in cond and str(state['cur']).startswith('chooser') and not state['picked'])
   home=NS(setProperty=lambda k,v:props.__setitem__(k,v),getProperty=lambda k:props.get(k,''),clearProperty=lambda k:props.pop(k,None))
+  told=backend.executebuiltin
+  def builtin(value):      # Kodi's main thread: it takes a stop, and answers p2p_leave.stop on Windows
+   if value=='PlayerControl(Stop)':state.get('player',Player()).stop()
+   elif value.startswith('SetProperty('):props[value[12:].split(',')[0]]='1'
+   elif value.startswith('ClearProperty('):props.pop(value[14:].split(',')[0],None)
+   else:told(value)
+  backend.executebuiltin=builtin
   gui=NS(ListItem=lambda **kw:NS(setProperty=lambda *a:None),Window=lambda ident:home)
   queue=[src(n,n[-1].lower()) for n in names]
   health=health or H.Health(None,lambda:state['now']+10000)

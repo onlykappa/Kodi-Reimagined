@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import portrait as p
 
 class Categories(unittest.TestCase):

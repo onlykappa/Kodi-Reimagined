@@ -4,9 +4,11 @@ Sizes are the board's times two (its page is 960 x 540)."""
 import math
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / 'bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'service.kodi.windows.bootstrap'))
 import portrait as p

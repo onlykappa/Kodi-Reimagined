@@ -9,7 +9,7 @@ import ssl
 import xbmc
 import re
 from ..util.stream_proxy import get_stream_proxy
-from ..util import embedsportstop
+from ..util import cert_check, embedsportstop
 from ..tools import debug_log
 
 try:
@@ -41,7 +41,7 @@ class _StreamedAdapter(HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):
         context = create_urllib3_context(ssl_version=ssl.PROTOCOL_TLS)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
-        context.check_hostname = False
+        cert_check.strict(context)
         context.set_ciphers(
             "TLS_AES_256_GCM_SHA384:"
             "TLS_CHACHA20_POLY1305_SHA256:"
@@ -79,8 +79,7 @@ class Streamed(JetExtractor):
             except Exception as e:
                 debug_log(f"[Streamed] cloudscraper init failed: {e}, falling back", xbmc.LOGWARNING)
 
-        s = requests.Session()
-        s.verify = False
+        s = cert_check.CheckedSession("Streamed")
         s.mount("https://", _StreamedAdapter())
         s.headers.update({
             "User-Agent": self.user_agent,
@@ -217,7 +216,7 @@ class Streamed(JetExtractor):
         if f"/api/stream/" in real_url and self.domains[0] in real_url:
             debug_log(f"[Streamed] Fetching API stream: {real_url}", xbmc.LOGINFO)
             try:
-                response = session.get(real_url, headers=headers, timeout=self.timeout, verify=False)
+                response = cert_check.get(session, "Streamed", real_url, headers=headers, timeout=self.timeout)
                 response.raise_for_status()
                 text = response.text
                 final_url = response.url
@@ -241,7 +240,7 @@ class Streamed(JetExtractor):
         # Generic embed page fallback.
         debug_log(f"[Streamed] Resolving embed page: {real_url}", xbmc.LOGINFO)
         try:
-            r = session.get(real_url, headers=headers, timeout=self.timeout, verify=False)
+            r = cert_check.get(session, "Streamed", real_url, headers=headers, timeout=self.timeout)
             final_url = r.url
             text = r.text
 
@@ -263,7 +262,7 @@ class Streamed(JetExtractor):
                 iframe_headers = dict(headers)
                 iframe_headers["Referer"] = f"{iframe_domain}/"
                 iframe_headers["Origin"] = iframe_domain
-                r = session.get(iframe, headers=iframe_headers, timeout=self.timeout, verify=False)
+                r = cert_check.get(session, "Streamed", iframe, headers=iframe_headers, timeout=self.timeout)
                 stream_url = self._find_m3u8(r.text, r.url)
                 if stream_url:
                     return stream_url, iframe_headers

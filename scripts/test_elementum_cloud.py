@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import base64,hashlib,json,sys,tempfile,types,unittest,urllib.parse
 from pathlib import Path
 from unittest.mock import patch,Mock
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-LIB=ROOT/'migration/bundled-bootstrap/resources/lib';sys.path.insert(0,str(LIB))
+LIB=shared_files.LIB;sys.path.insert(0,str(LIB))
 import elementum_cloud as cloud
 import debrid_drive
 H='a1'*20

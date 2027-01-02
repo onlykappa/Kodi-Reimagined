@@ -20,6 +20,7 @@
 # r10: three to six tabs from a tab-id layout (kodi_glassbar_set_tabs("home,movies,live,tv,library,search"); DEC-082): Live sits between Movies and TV and
 # switched-off tabs are left out. select/take_tap use the position in the current layout. Never called = the five r9 tabs, so an older Kodi executable
 # (which never calls it) behaves exactly as before. Written on Linux and NOT yet compiled or run anywhere: the first macOS build is its first test.
+# r11: a Sports tab (kIds "sports", 3 to 7 tabs) and kodi_glassbar_knows.
 # Usage: build-glassbar.sh OUT_DIR
 set -euo pipefail
 [[ "$(uname -s)" == Darwin ]] || { echo 'BLOCKED: macOS with the iPhoneOS SDK is required.' >&2; exit 2; }
@@ -33,12 +34,12 @@ cat > "$WORK/KodiGlassBar.m" <<'OBJC'
 #import <stdatomic.h>
 #import <UserNotifications/UserNotifications.h>
 
-// r10: every tab the bar knows, by id (ios_tabs.ALL order). A layout is a list of these ids; the default is the five r9 tabs.
-static const char *const kIds[] = {"home", "movies", "live", "tv", "library", "search"};
-static NSString *const kTitles[] = {@"Home", @"Movies", @"Live", @"TV", @"Library", @"Search"};
-static NSString *const kSymbols[] = {@"house.fill", @"film.fill", @"antenna.radiowaves.left.and.right", @"tv.fill", @"square.stack.fill", @"magnifyingglass"};
-static const NSInteger kAll = 6;
-static NSInteger layoutIds[6] = {0, 1, 3, 4, 5, -1}; // main thread only: indices into kIds, in bar order
+// r10: every tab the bar knows, by id (ios_tabs.PHONE_ALL order). A layout is a list of these ids; the default is the five r9 tabs.
+static const char *const kIds[] = {"home", "movies", "live", "sports", "tv", "library", "search"};
+static NSString *const kTitles[] = {@"Home", @"Movies", @"Live", @"Sports", @"TV", @"Library", @"Search"};
+static NSString *const kSymbols[] = {@"house.fill", @"film.fill", @"antenna.radiowaves.left.and.right", @"sportscourt.fill", @"tv.fill", @"square.stack.fill", @"magnifyingglass"};
+static const NSInteger kAll = 7;
+static NSInteger layoutIds[7] = {0, 1, 4, 5, 6, -1, -1}; // main thread only: indices into kIds, in bar order
 static NSInteger layoutCount = 5;
 static atomic_int pendingTap = -1;
 static atomic_int nativeOwner = 0; // r5: 1 once the Kodi executable drives the bar
@@ -81,7 +82,7 @@ static void makeCapsule(UIVisualEffectView *view, CGFloat height) {
     NSMutableArray<UIImageView *> *_icons;
     NSMutableArray<UILabel *> *_labels;
     BOOL _dragging;
-    NSInteger _ids[6];   // r10: kIds index of each slot
+    NSInteger _ids[7];   // r10: kIds index of each slot
     NSInteger _count;    // r10: tabs shown
 }
 
@@ -328,13 +329,20 @@ __attribute__((visibility("default"))) int kodi_glassbar_set_tabs(const char *cs
     if (picked.count < 2) return -1;
     NSArray<NSNumber *> *tabs = [picked copy];
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSInteger ids[6];
+        NSInteger ids[7];
         NSInteger count = (NSInteger)tabs.count;
         for (NSInteger i = 0; i < count; i++) { ids[i] = tabs[i].integerValue; layoutIds[i] = ids[i]; }
         layoutCount = count;
         if (bar) [bar setLayout:ids count:count];
     });
     return (int)tabs.count;
+}
+
+// r11: 1 when the bar has this tab id. A caller asks before it puts a tab newer than r10 in a layout: a skipped id would shift every position after it.
+__attribute__((visibility("default"))) int kodi_glassbar_knows(const char *id_) {
+    for (NSInteger i = 0; i < kAll; i++)
+        if (id_ && strcmp(id_, kIds[i]) == 0) return 1;
+    return 0;
 }
 
 // r5: the Kodi executable claims the bar (1) before driving it; the setup add-on then only keeps the Search field.

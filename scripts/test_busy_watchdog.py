@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode=True
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import busy_watchdog as bw
 
 class Dog(unittest.TestCase):
@@ -27,8 +28,6 @@ class Dog(unittest.TestCase):
         dog=self.make(up=('busydialog','busydialognocancel'));self.at(dog,0.0)
         self.assertEqual(sorted(self.at(dog,10.0)),['busydialog','busydialognocancel'])
         bad=bw.Watchdog(lambda n:1/0,lambda:1/0,self.closed.append);self.assertEqual(bad.tick(),[])
-if __name__=='__main__':unittest.main()
-
 class PageLoading(unittest.TestCase):
  def test_a_plugin_page_still_loading_keeps_its_busy_dialog_longer(self):
   import busy_watchdog as bw
@@ -42,3 +41,6 @@ class PageLoading(unittest.TestCase):
   now=[0.0];closed=[]
   dog=bw.Watchdog(lambda n:n=='busydialog',lambda:False,closed.append,clock=lambda:now[0])
   dog.tick();now[0]=3;dog.tick();self.assertEqual(closed,['busydialog'])
+
+
+if __name__=='__main__':unittest.main()

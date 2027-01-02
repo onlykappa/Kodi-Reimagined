@@ -10,6 +10,7 @@ BELOW = (390, 390, 514, 350)     # ui/show.py below_heights(): Starring, Crew, M
 ROWS = (5301, 5302, 5303, 5304)
 TITLE = (9001, 9002, 9003, 9005, 9111, 9112, 61)
 BAR_X, BAR_TOP, BAR_FOOT = 1886, 130, 10
+ASIDE_FROM = 20                   # scrolled so far, the title and the chips make room for Back (ui/show.py ROOM_FOR_BACK), before the title is as high as Back
 SHORTEST = 120                    # board settings-21: the thumb is never shorter
 
 

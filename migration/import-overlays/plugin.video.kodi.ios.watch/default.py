@@ -1,6 +1,36 @@
 """Kodi renders this real directory UI; no mock screen or engine is generated."""
 import os,sys
-from urllib.parse import parse_qs
+
+def behind_the_opening(argv):
+ """A row of a page (not something a person asked for) waits while a title is being opened. Kodi runs all scripts under one lock and starts a new Python for every row, up to a second each:
+ on 2026-12-30 twenty rows loaded behind the Stream or Download sheet, which took 4.8 s for 0.8 s of work. `KodiIOS.OpenFirst` holds the time until which the opening goes first
+ (ios_watch_dialog, open_trace); it is cleared when the card can be read. A row waits 4 s at most."""
+ if not argv[2:] or not argv[2].startswith(('?action=cached&','?action=continue&')):return
+ try:
+  import time,xbmcgui
+  home=xbmcgui.Window(10000);first=lambda:float(home.getProperty('KodiIOS.OpenFirst') or 0)
+  now=time.time();end=now+4
+  if not now<first()<now+60:return
+  import xbmc
+  monitor=xbmc.Monitor()
+  while time.time()<min(end,first()):
+   if monitor.waitForAbort(.1):return
+ except Exception:pass
+def page_first(xbmcgui,seconds=8):
+ """A Library page a person opened goes before the rows of Home as well: in the first minute after a start those kept it waiting for 8 to 12 s (HOME PC, 2026-12-31). -> what ends it.
+ An opening that holds the word already keeps it."""
+ import time
+ try:
+  home=xbmcgui.Window(10000)
+  if float(home.getProperty('KodiIOS.OpenFirst') or 0)>time.time():return lambda:None
+  mine=str(time.time()+seconds);home.setProperty('KodiIOS.OpenFirst',mine)
+ except Exception:return lambda:None
+ def over():
+  try:
+   if home.getProperty('KodiIOS.OpenFirst')==mine:home.clearProperty('KodiIOS.OpenFirst')
+  except Exception:pass
+ return over
+if __name__=='__main__':behind_the_opening(sys.argv)
 if sys.platform.startswith('win'):   # Windows timing (PC build 95): when the plugin's interpreter starts, to compare with "listing cache: asked for"
  try:
   import xbmc as _x;_x.log('Kodi iOS watch plugin: started',_x.LOGINFO)
@@ -8,9 +38,20 @@ if sys.platform.startswith('win'):   # Windows timing (PC build 95): when the pl
 # reuselanguageinvoker: this file runs again in the same interpreter for every listing; the path goes in once.
 LIB=os.path.join(os.path.dirname(os.path.abspath(__file__)),'resources','lib')
 if LIB not in sys.path:sys.path.insert(0,LIB)
+try:   # Home's first row does it for every add-on, once: a broken JSON text is a ValueError again (json_errors.py)
+ import json_errors;json_errors.heal()
+except Exception:pass
 try:from ios_words import t as _w
 except ImportError:_w=lambda english:english   # loaded by itself (a test): English
-from ios_watch_routes import choices
+
+def _shield():
+ """Kodi waits for this script: Back may not cancel it at the very moment a card of ours opens (back_shield.py)."""
+ try:
+  import xbmc,xbmcgui,xbmcvfs
+  from ios_library import boot_path
+  boot_path(xbmcvfs);import back_shield
+  back_shield.install(xbmc,xbmcgui)
+ except Exception:pass
 
 def run(argv):
  try:   # roadmap 3.5: one more list run for the one-minute performance line (Home window property counter)
@@ -30,30 +71,59 @@ def run(argv):
    if key.replace('.','').isalnum():xbmc.executebuiltin('Skin.Reset(PortraitCache.%s)'%key)
    xbmcplugin.endOfDirectory(int(argv[1]),succeeded=False)
   return
+ from urllib.parse import parse_qs
+ from ios_watch_routes import choices
  import xbmc,xbmcaddon,xbmcgui,xbmcplugin
  handle=int(argv[1]);params={k:v[0] for k,v in parse_qs(argv[2].lstrip('?')).items()}
  if params.get('action')=='own_play':   # our own movie pipeline (bootstrap resources/lib/own_play.py); not a pluginsource of the bootstrap add-on, which would take over RunScript(service.kodi.ios.bootstrap,...)
   import time as _t;_t0=_t.time();xbmc.log('Kodi iOS own_play: plugin entered',xbmc.LOGINFO)
-  try:xbmcgui.Window(10000).setProperty('KodiIOS.OpenWanted',str(_t0))   # a title is asked for: the service's background reading of other links (resume_cache, thumbnails) lets go of the debrid server now (owner log 3e2d4309: it kept reading for 16 s after the tap, because this entrance never said so; ios_watch_dialog.fast_copy does)
+  try:xbmcgui.Window(10000).setProperty('KodiIOS.OpenFirst',str(_t0+15));xbmcgui.Window(10000).setProperty('KodiIOS.OpenWanted',str(_t0))   # a title is asked for: the service's background reading of other links (resume_cache, thumbnails) lets go of the debrid server now (owner log 3e2d4309: it kept reading for 16 s after the tap, because this entrance never said so; ios_watch_dialog.fast_copy does)
   except Exception:pass   # ISSUE-649: shows whether the start-up delay is before this line (Kodi / TMDb Helper) or after it
   import xbmcvfs
   boot=xbmcvfs.translatePath(xbmcaddon.Addon('service.kodi.ios.bootstrap').getAddonInfo('path'))+'/resources/lib'
   if boot not in sys.path:sys.path.append(boot)
-  try:
-   import tv_busy
-   if tv_busy.blocks(params.get('title')):   # Windows: a film is on the TV; its card says so and nothing starts here
-    xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
+  try:   # Kodi waits for this script: Back may not cancel it at the very moment a card of ours opens (here, not in play(): it goes by when this thread began)
+   import back_shield
+   back_shield.install(xbmc,xbmcgui)
   except Exception:pass
-  # DEC-098: a title streamed through our own sources in the last 72 h (and not finished) reopens from the link it was playing, without searching again.
-  try:
-   if params.get('ios_choose')!='1':
-    import ios_watch_dialog
-    episode=params.get('type')=='episode'
-    mapped={'tmdb_type':'tv' if episode else 'movie','tmdb_id':params.get('tmdb') or '','season':params.get('season') or '','episode':params.get('episode') or ''}
-    if ios_watch_dialog.fast_stream(handle,mapped):return
+  one=None
+  try:   # a phone: this Play is under way until the end of this run, so a second tap on the same title starts nothing
+   if back_shield.TOUCH:
+    one=back_shield.OnePlay(xbmcgui.Window(10000))
+    one.begin(one.what('tv' if params.get('type')=='episode' else 'movie',params.get('tmdb'),params.get('season'),params.get('episode')))
   except Exception:pass
-  xbmc.log('Kodi iOS own_play: remembered-link check done in %.2f s'%(_t.time()-_t0),xbmc.LOGINFO)
-  import own_play;own_play.main(argv);return
+  def play():
+   try:
+    import tv_busy
+    if tv_busy.blocks(params.get('title')):   # Windows: a film is on the TV; its card says so and nothing starts here
+     xbmcplugin.setResolvedUrl(handle,False,xbmcgui.ListItem());return
+   except Exception:pass
+   no_link=False
+   try:   # Kodi's own question "Resume from ... / Play from beginning": the answer is noted for this title (first=False: TMDb Helper may have noted it one step earlier)
+    import from_start,ios_continue
+    item_key=ios_continue.key({'kind':'episode' if params.get('type')=='episode' else 'movie','tmdb_id':params.get('tmdb') or '',
+                                                                 'season':params.get('season') or '','episode':params.get('episode') or ''})
+    no_link=ios_continue.had_no_link(item_key)
+    from_start.look(xbmcgui.Window(10000),argv,item_key,xbmcvfs.translatePath('special://database/'),first=False)
+   except Exception:pass
+   # DEC-098: a title streamed through our own sources in the last 72 h (and not finished) reopens from the link it was playing, without searching again.
+   try:
+    if '1' not in (params.get('ios_choose'),params.get('choose')) and not params.get('lost_step'):   # never when another file is asked for, or when that link just stopped half way (stream_recovery)
+     if not no_link:      # the same tap has just looked for one in vain
+      import ios_watch_dialog
+      episode=params.get('type')=='episode'
+      mapped={'tmdb_type':'tv' if episode else 'movie','tmdb_id':params.get('tmdb') or '','season':params.get('season') or '','episode':params.get('episode') or ''}
+      if ios_watch_dialog.fast_stream(handle,mapped):return
+      ios_continue.had_no_link(item_key)      # said about this tap just now: left standing, the next Play of this title would not look for the link this one keeps (2026-12-31)
+   except Exception:pass
+   xbmc.log('Kodi iOS own_play: remembered-link check done in %.2f s'%(_t.time()-_t0),xbmc.LOGINFO)
+   import own_play;own_play.main(argv)
+  try:
+   try:import let_go
+   except ImportError:play();return
+   let_go.run(play,handle,xbmcplugin,xbmcgui,xbmc.Monitor().abortRequested,free=lambda:sys.modules['own_play'].free() if 'own_play' in sys.modules else None);return   # Back while a film is looked for: Kodi has its answer at once (let_go.py)
+  finally:
+   if one:one.over()
  if params.get('action')=='library_refresh':
   from ios_library import refresh_current,current_params,BOOT,STATE
   if params.get('all')=='1':
@@ -81,7 +151,11 @@ def run(argv):
  if params.get('action')=='search':   # board 12: the Search page's All results in MOVIES / TV SHOWS sections
   from ios_search import directory;directory(handle,params.get('query',''),params.get('kind',''));return
  if params.get('action')=='library':
-  from ios_library import directory;directory(handle,params);return
+  first=page_first(xbmcgui)
+  try:from ios_library import directory;directory(handle,params)
+  finally:first()
+  return
+ if params.get('action')=='here':from ios_here import directory;directory(handle);return   # Home's row Local library
  if params.get('action')=='onepace':   # One Pace as a show: arcs are the seasons (ios_onepace.py)
   from ios_onepace import directory;directory(handle,params);return
  if params.get('action')=='onepace_play':
@@ -93,21 +167,15 @@ def run(argv):
  if params.get('action')=='pm_browse':   # Premiumize cloud page > Browse My Files
   from ios_library import pm_browse;pm_browse(handle,params.get('id',''));return
  if params.get('action')=='library_play':
+  _shield()      # its "Continue from" sheet
   from ios_library import play_downloaded;play_downloaded(handle,params);return
  if params.get('action')=='continue':
   from ios_continue import directory;directory(handle,params.get('type','all'));return
  if params.get('action')=='continue_hide':
   # Long press › Remove from Continue Watching: off the row until it is played again; the position is kept.
   import xbmc,xbmcvfs
-  from ios_continue import hide
-  def read(path):
-   f=xbmcvfs.File(path)
-   try:return f.read()
-   finally:f.close()
-  def write(path,text):
-   f=xbmcvfs.File(path,'w')
-   try:f.write(text)
-   finally:f.close()
+  from ios_continue import files,hide
+  read,write=files(xbmcvfs)
   hide(read,write,params.get('key',''))
   # ISSUE-284 (owner, build 442: "Remove From Continue Watching does nothing"): Container.Refresh reloads only the page's
   # own list, never a Home row. The rows' path carries this stamp, so every Continue Watching row loads again; Kodi's own
@@ -120,15 +188,8 @@ def run(argv):
  if params.get('action')=='choose_source':
   # Long press › Choose source on Continue Watching: forget last time's pick, then ask for the source of THIS title.
   import xbmcvfs
-  from ios_continue import forget_choice
-  def read(path):
-   f=xbmcvfs.File(path)
-   try:return f.read()
-   finally:f.close()
-  def write(path,text):
-   f=xbmcvfs.File(path,'w')
-   try:f.write(text)
-   finally:f.close()
+  from ios_continue import files,forget_choice
+  read,write=files(xbmcvfs)
   from ios_continue import entry_for,choose_url
   key=params.get('key','');entry=entry_for(read,key)
   # Long press > Choose source on a TV show page or a movie (bundled choose_source.py): a title given by its TMDb ids; if it is in Continue Watching its place to resume is offered.
@@ -164,6 +225,12 @@ def run(argv):
      player.seekTime(start);break
   return
  if params.get('action')=='engine_status':
+  _shield()
+  if os.name!='nt':   # a phone has no torrent engine (approved board v1.5/mobile-18): say what does play here
+   import xbmc
+   if __import__('card_dialog').get().yesno(_w('No way to play this yet'),_w('Sign in to a debrid service, then try again.'),nolabel=_w('Close'),yeslabel=_w('Debrid services')):
+    xbmc.executebuiltin('RunScript(service.kodi.ios.bootstrap,debrid_choose_page)')
+   xbmcplugin.endOfDirectory(handle,succeeded=False);return
   __import__('card_dialog').get().ok(_w('Elementum not available'),_w('Elementum is not installed or is switched off in this build. Check Add-ons > Video add-ons > Elementum.'))
   xbmcplugin.endOfDirectory(handle,succeeded=False);return
  try:
@@ -171,7 +238,7 @@ def run(argv):
   ready=enabled and xbmcaddon.Addon().getSettingBool('offer_elementum')
   entries=choices(params,ready)
  except (ValueError,RuntimeError):
-  __import__('card_dialog').get().ok(_w('Watch options'),_w('The media route is incomplete; use normal item information/episode navigation and record this failure.'))
+  _shield();__import__('card_dialog').get().ok(_w('Watch options'),_w('The media route is incomplete; use normal item information/episode navigation and record this failure.'))
   xbmcplugin.endOfDirectory(handle,succeeded=False);return
  for entry in entries:
   li=xbmcgui.ListItem(label=entry['label']);li.setArt({k:params[k] for k in ['poster','fanart','thumb'] if params.get(k)})

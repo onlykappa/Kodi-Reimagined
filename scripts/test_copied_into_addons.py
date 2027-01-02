@@ -8,8 +8,9 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+import shared_files
 
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 COPIED = ('google_direct', 'source_match')
 
 # Runs in a clean Python: only the copy's own folder, plus a stand-in xbmcaddon that says where the bootstrap add-on is (or that there is none).

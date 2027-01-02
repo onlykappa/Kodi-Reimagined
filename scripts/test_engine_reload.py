@@ -10,9 +10,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/bundled-bootstrap'), str(ROOT / 'migration/windows')]
+sys.path[:0] = [str(shared_files.LIB), str(shared_files.BOOT), str(ROOT / 'migration/windows')]
 import elementum_download as ed  # noqa: E402
 import engine_hold  # noqa: E402
 import engine_net  # noqa: E402

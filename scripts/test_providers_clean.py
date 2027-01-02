@@ -6,8 +6,9 @@ import xml.etree.ElementTree as ET
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_repair_follow as follow
+import shared_files
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [os.path.join(ROOT, 'migration', 'bundled-bootstrap'), os.path.join(ROOT, 'migration', 'windows', 'ui')]
+sys.path[:0] = [str(shared_files.BOOT), os.path.join(ROOT, 'migration', 'windows', 'ui')]
 import backup_links
 import own_providers as op
 import own_sources
@@ -40,6 +41,45 @@ class World(follow.Folders):
         base.update(state)
         return {'data': data, 'state': base, 'now': NOW, 'folder': self.data, 'profile': self.root, 'names': {r['key']: r['name'] for s in view.CHECKED for r in data[s]},
                 'state_of': board.state_of, 'row_line': lambda s, r: board.row_line(s, r, ctx, NOW), 'covers': clean.covers, 'what': lambda s, r: '', 'repaired': False, 'own_repairs': 0}
+
+
+class SavedLinksCard(World):
+    """Board v1.2/settings-34: the third card on Providers, in place of the old Saved sources row."""
+
+    def home(self, windows=True, **state):
+        import links_data
+        with mock.patch.object(links_data, 'saved_state', return_value=dict({'unique_links': 9857}, **state)):
+            return view.build(dict(self.world(), phone=not windows), '')
+
+    def test_the_card_stands_with_the_other_two_on_every_device(self):
+        home = self.home()
+        self.assertEqual([tile[0] for tile in home['tiles']], ['go:all:g', 'go:history', 'go:saved_links'])
+        self.assertEqual(home['tiles'][2][2:], ('9,857', 'saved links \u00b7 on this device'))
+        self.assertNotIn('catalogue:', [r['action'] for r in home['rows']])
+        phone = self.home(windows=False)      # board v1.5/mobile-19, screen 1
+        self.assertEqual(phone['tiles'][2], ('go:saved_links', 'bl', '9,857', 'saved links \u00b7 on this phone'))
+        self.assertNotIn('catalogue:', [r['action'] for r in phone['rows']])
+
+    def test_it_says_google_drive_only_once_a_copy_is_there(self):
+        on = {'has_google_drive_account': True, 'save_to_drive': True, 'last_successful_save': NOW}
+        self.assertEqual(self.home(**on)['tiles'][2][3], 'saved links \u00b7 also on Google Drive')
+        for missing in on:
+            self.assertEqual(self.home(**dict(on, **{missing: False}))['tiles'][2][3], 'saved links \u00b7 on this device', missing)
+
+    def test_links_that_cannot_be_read_leave_the_page_whole(self):
+        import links_data
+        with mock.patch.object(links_data, 'saved_state', side_effect=OSError):
+            self.assertEqual(len(view.build(self.world(), '')['tiles']), 2)
+
+
+class NewPages(unittest.TestCase):
+    def test_which_old_screens_the_new_pages_replace(self):
+        for key, want in (('saved_links', ('saved_links_page', '')), ('history', ('link_history_page', '')), ('all:', ('link_history_page', 'all:')),
+                          ('all:g', ('link_history_page', 'all:g')), ('links:debrid:eztv:r', ('link_history_page', 'links:debrid:eztv:r')),
+                          ('list:hosted:', ('hosted_page', '')), ('p:hosted:archive', ('hosted_page', 'archive'))):
+            self.assertEqual(clean.new_page(key), want, key)
+        for key in ('', 'list:debrid:', 'list:all:r', 'p:debrid:eztv', 'live', 'repair', clean.start_key('section:sports')):
+            self.assertIsNone(clean.new_page(key), key)
 
 
 class Numbers(World):
@@ -78,6 +118,17 @@ class Numbers(World):
         self.assertEqual((link['items'][0]['label'], link['button'][0], link['cap']), ('EZTV', 'checklink', 'FOUND BY 1 PROVIDER'))
         self.assertIsNone(view.build(world, 'link:movie:0|nothing'))
 
+    def test_view_all_only_where_there_is_more_than_stands_there(self):
+        """HOME PC, 2026-12-31: a provider with one link said "View all 1 links"."""
+        world = self.world()
+        backup_links.add(self.data, 'movie:99', [{'torrent_hash': '%040x' % 99, 'name': 'One', 'site': 'yts'}], int(NOW), ('One', '2000'))
+        one = view.build(world, 'p:debrid:yts')
+        self.assertEqual((one['view'], [i['action'] for i in one['items']][2]), (None, 'go:links:debrid:yts:y'))      # its row leads to it
+        for links, want in ((5, None), (6, 'View all 6 links')):
+            with mock.patch.object(view, '_link_counts', return_value={'g': links, 'r': 0, 'y': 0}):
+                screen = view.build(world, 'history')
+                self.assertEqual((len(screen['items']), screen['view'] and screen['view'][1]), (5, want))
+
 
 class Drawn(unittest.TestCase):
     @classmethod
@@ -87,8 +138,8 @@ class Drawn(unittest.TestCase):
 
     def test_every_property_the_window_reads_is_filled(self):
         read = set(re.findall(r'Window\(\)\.Property\(([a-z0-9_.]+)', self.text))
-        source = open(os.path.join(ROOT, 'migration', 'bundled-bootstrap', 'providers_clean.py'), encoding='utf-8').read()
-        filled = set(re.findall(r"'([a-z]+(?:\.[0-9])?)': ", source)) | {'fact.%d.%s' % (n, k) for n in range(1, 5) for k in ('label', 'value')} | {'tile.%d.%s' % (n, k) for n in (1, 2) for k in ('n', 'label')}
+        source = open(os.path.join(shared_files.BOOT, 'providers_clean.py'), encoding='utf-8').read()
+        filled = set(re.findall(r"'([a-z]+(?:\.[0-9])?)': ", source)) | {'fact.%d.%s' % (n, k) for n in range(1, 5) for k in ('label', 'value')} | {'tile.%d.%s' % (n, k) for n in (1, 2, 3) for k in ('n', 'label')}
         self.assertEqual(read - filled, set())
 
     def test_ids_are_single_and_every_arrow_points_at_one(self):
@@ -97,7 +148,7 @@ class Drawn(unittest.TestCase):
         for way in ('onup', 'ondown', 'onleft', 'onright'):
             for node in self.root.iter(way):
                 self.assertIn(node.text, ids)
-        for ident in ('9001', '50', '71', '60', '61', '62', '63', '70', '74', '72', '73'):
+        for ident in ('9001', '50', '71', '60', '61', '62', '63', '70', '74', '72', '73', '75', '76', '77'):
             self.assertIn(ident, ids)
 
 
@@ -136,7 +187,8 @@ class List:
 
 
 class Pressed(World):
-    def open(self, argument=''):
+    def open(self, argument='', old=True):
+        """`old`: the screens as they were, kept here so the rest of Providers is pressed as before (some are the 1.5 pages now: WaysIn presses those)."""
         test = self
         self.opened = []
 
@@ -170,7 +222,8 @@ class Pressed(World):
         gui = types.SimpleNamespace(WindowXMLDialog=Window, ListItem=Item, Dialog=Dialog)
         xbmc = types.SimpleNamespace(getInfoLabel=lambda name: '', executebuiltin=lambda c: None, sleep=lambda ms: time.sleep(.01), log=lambda *a: None, LOGWARNING=2)
         with mock.patch.dict(sys.modules, {'xbmc': xbmc, 'xbmcgui': gui}), mock.patch.object(op, 'profile_dir', return_value=self.root), \
-                mock.patch.object(clean.pp, 'online', return_value=True), mock.patch('provider_starter.take'):
+                mock.patch.object(clean.pp, 'online', return_value=True), mock.patch('provider_starter.take'), \
+                mock.patch.object(clean, 'new_page', (lambda key: None) if old else clean.new_page):
             clean.run(argument)
 
     def press(self, page, ident, action=None):
@@ -182,7 +235,7 @@ class Pressed(World):
 
     def test_from_home_into_a_provider_its_links_and_back(self):
         def script(page):
-            self.assertEqual((page.props['shape'], page.focus, page.getControl(60).size()), ('home', 60, 4))
+            self.assertEqual((page.props['shape'], page.focus, page.getControl(60).size()), ('home', 60, 4))      # the four kinds
             self.press(page, 60, 'go:list:debrid:')
             self.assertEqual(page.props['shape'], 'full')
             self.assertGreater(page.getControl(61).size(), 7)
@@ -229,7 +282,7 @@ class Pressed(World):
             page.stack[-1] = 'all:'
             page.lists = {}
             page.fill()
-            control = page.getControl(61)
+            control = page.getControl(61 if clean.shape_of(page.screen, os.name != 'nt') == 'full' else 64)      # a phone shows every link with the list alone
             control.selectItem(49)
             with page.lock:
                 page.position()
@@ -237,7 +290,7 @@ class Pressed(World):
             control.selectItem(70)
             backup_links.set_state(self.data, 'movie:1', '%040x' % 1, 'broken', NOW)
             page.fill()
-            self.assertEqual((control.size(), control.getSelectedPosition()), (100, 70))
+            self.assertEqual((control.size(), control.getSelectedPosition()), (100 if os.name == 'nt' else 140, 70))      # a phone shows 11 rows at once, so its next page comes sooner
         self.script = script
         self.open()
 
@@ -284,6 +337,59 @@ class Pressed(World):
     def test_the_older_arguments_open_the_same_places(self):
         self.assertEqual([clean.start_key(a) for a in ('', 'section:debrid', 'section:attention', 'section:live', 'stream:eztv', 'sports:e')],
                          ['', 'list:debrid:', 'list:all:r', 'live', 'p:debrid:eztv', 'p:sports:e'])
+
+
+class WaysIn(Pressed):
+    """Boards v1.2/settings-34, -35 and -36: each new page opens from Providers, over it, where the old screen was."""
+
+    def pages(self, film=False):
+        self.asked = []
+        return {name: types.SimpleNamespace(run=lambda *a, name=name: self.asked.append((name,) + a) or (film and name == 'link_history_page'))
+                for name in ('saved_links_page', 'hosted_page', 'link_history_page')}
+
+    def windows(self, argument='', film=False, windows=True):
+        import links_data
+        import p2p_switch
+        with mock.patch.dict(sys.modules, self.pages(film)), mock.patch.object(p2p_switch, 'windows', return_value=windows), \
+                mock.patch.object(links_data, 'saved_state', return_value={'unique_links': 5}):
+            self.open(argument, old=False)
+
+    def test_the_three_cards_and_the_hosted_row(self):
+        def script(page):
+            for ident in (75, 76, 77):
+                self.press(page, ident)
+            self.press(page, 60, 'go:list:hosted:')
+            self.assertEqual((page.props['shape'], page.closed), ('home', False))      # Providers stays under the page and is drawn again
+        self.script = script
+        self.windows()
+        self.assertEqual(self.asked, [('link_history_page', 'all:g'), ('link_history_page',), ('saved_links_page',), ('hosted_page',)])
+
+    def test_the_three_cards_on_a_phone(self):
+        """Boards v1.5/mobile-19 and mobile-21: the two tiles keep their numbers, Saved links is the card under them."""
+        def script(page):
+            for ident in (72, 73, 77):
+                self.press(page, ident)
+            self.assertFalse(page.closed)
+        self.script = script
+        self.windows(windows=False)
+        self.assertEqual(self.asked, [('link_history_page', 'all:g'), ('link_history_page',), ('saved_links_page',)])
+
+    def test_a_hosted_source_in_a_list_and_a_providers_links(self):
+        self.script = lambda page: (self.press(page, 50, 'go:list:all:'), self.press(page, 61, 'go:p:hosted:archive'), self.press(page, 61, 'go:p:debrid:eztv'), self.press(page, 70))
+        self.windows()
+        self.assertEqual(self.asked, [('hosted_page', 'archive'), ('link_history_page', 'links:debrid:eztv:')])
+
+    def test_asked_for_by_name_no_providers_window_opens_under_it(self):
+        for argument, want in (('hosted:archive', ('hosted_page', 'archive')), ('section:hosted', ('hosted_page',))):
+            self.windows(argument)
+            self.assertEqual((self.opened, self.asked), ([], [want]), argument)
+
+    def test_providers_leaves_when_the_page_left_for_a_film(self):
+        def script(page):
+            self.press(page, 76)
+            self.assertTrue(page.closed)
+        self.script = script
+        self.windows(film=True)
 
 
 class History(Pressed):

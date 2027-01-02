@@ -3,7 +3,8 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import hashlib,sys,threading,types,unittest,base64
 from unittest.mock import patch
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(Path(__file__).resolve().parent))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB));sys.path.insert(0,str(Path(__file__).resolve().parent))
 import backup_playback as b, source_contract as c
 from test_fresh_resolve import Site,Transport,CAND,MOVIE
 

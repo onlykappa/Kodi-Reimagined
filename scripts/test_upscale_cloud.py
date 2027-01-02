@@ -7,9 +7,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import picture  # noqa: E402
 import upscale_queue as uq  # noqa: E402

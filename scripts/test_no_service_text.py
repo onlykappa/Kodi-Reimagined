@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import own_play
 class Text(unittest.TestCase):
  def test_with_a_vpn_it_never_asks_for_one(self):
@@ -27,5 +28,5 @@ class Text(unittest.TestCase):
  def test_the_phone_text_is_unchanged(self):
   said=[]
   self.assertTrue(own_play.no_service_notice('','unknown',False,windows=False,say=said.append))
-  self.assertEqual(said,['No streaming service is signed in. Use a VPN to stream from peers'])
+  self.assertEqual(said,['No streaming service is signed in'])      # a phone has no P2P (Version 1.5): nothing about peers or a VPN
 if __name__=='__main__':unittest.main()

@@ -43,6 +43,16 @@ class Owner(Stream):
             self.assertTrue(self.deleted(engine), outcome)
             self.assertEqual(p2p_streams.hashes(str(self.state)), set())
 
+    def test_a_delete_the_engine_does_not_answer_keeps_the_streams_note(self):
+        """Without it the torrent would load on, and go to Drive as if it had been a download."""
+        engine = self.fresh()
+        import p2p_engine_rest
+        with patch.object(p2p_engine_rest, 'forget', lambda *a, **k: False):
+            self.direct(engine, None)
+        self.assertEqual(p2p_streams.hashes(str(self.state)), {STREAM})
+        self.direct(self.pretend(), None)      # the same film again, and this time it answers
+        self.assertEqual(p2p_streams.hashes(str(self.state)), set())
+
     def test_a_torrent_the_engine_already_had_is_left_alone(self):
         for outcome in ENDS:
             engine = self.fresh(STREAM)                   # a download going on, started on a route that keeps no record

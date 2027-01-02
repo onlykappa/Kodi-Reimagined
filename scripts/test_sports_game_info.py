@@ -4,11 +4,12 @@ import re
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.BOOT))
 import sports_espn as espn  # noqa: E402
 import sports_game_info as gi  # noqa: E402
 
@@ -200,7 +201,7 @@ class PageProperties(unittest.TestCase):
             self.assertIn('id="%d"' % ident, text)
 
     def test_there_is_no_watch_on_row(self):
-        text = (ROOT / 'migration/bundled-bootstrap/resources/lib/sports_game_facts_page.py').read_text()
+        text = (shared_files.LIB / 'sports_game_facts_page.py').read_text()
         self.assertNotRegex(text, r'(?i)watch on')
 
     def test_page_xml_is_well_formed_and_ids_are_unique(self):

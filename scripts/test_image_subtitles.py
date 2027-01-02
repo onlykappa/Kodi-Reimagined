@@ -4,9 +4,10 @@ Drive (before the video is replaced) and gives videos kept only for that one new
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json,os,sys,tempfile,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode=True
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0,str(shared_files.LIB))
 import prepare_downloads as prep
 
 class Names(unittest.TestCase):
@@ -48,7 +49,7 @@ class Save(unittest.TestCase):
    with self.assertRaises(RuntimeError):prep.save_sidecars(drive,{'id':'v','name':'x.mkv'},self.folder,{},lambda:None,lambda:True)
   self.assertEqual(drive.uploads,[])
  def test_saved_before_the_video_is_replaced(self):
-  source=(ROOT/'migration/bundled-bootstrap/resources/lib/prepare_downloads.py').read_text()
+  source=(shared_files.LIB/'prepare_downloads.py').read_text()
   self.assertLess(source.index('job[\'sidecars\']=save_sidecars('),source.index("job['status']='committing';self.commit()"))
   self.assertIn('trashed,parents',source)
 

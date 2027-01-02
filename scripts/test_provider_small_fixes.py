@@ -3,8 +3,9 @@ numbers that count along during Check all, and the background check judged by th
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import json, os, sys, tempfile, time, types, unittest
 from unittest import mock
+import shared_files
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, '..', 'migration', 'bundled-bootstrap')
+ROOT = str(shared_files.BOOT)
 for folder in (ROOT, os.path.join(ROOT, 'resources', 'lib'), os.path.join(HERE, '..', 'migration', 'windows', 'service.kodi.windows.bootstrap')):
     sys.path.insert(0, folder)
 import check_verdict as v
@@ -107,15 +108,16 @@ class Readers(unittest.TestCase):
     def test_a_site_that_names_no_seeders_works_and_says_what_that_means(self):
         class Quiet:
             name, pack14 = 'subsplease', True
+            applies = staticmethod(lambda req: True)
+            check_recent = staticmethod(lambda get, request: None)
+            client = lambda self: self
 
-            def applies(self, req):
-                return True
-
-            def run(self, req, fetch, deadline, clock, cancel=None):
-                provider_native.READING.last = {'entries': 9, 'matched': 3, 'counted': False}
-                return []
+            def search(self, context):
+                title = context.request['title']
+                names = ['[SubsPlease] %s - 01 (%dp)' % (title, height) for height in (480, 720, 1080)] + ['[SubsPlease] Another Show - %02d (720p)' % n for n in range(1, 7)]
+                return [pack._row('subsplease', name, magnet(n)) for n, name in enumerate(names, 1)]
         record = sp.check(Quiet(), lambda url, seconds: '', now=NOW)
-        self.assertEqual((record['state'], record['verdict'], record['found'], record['tried']), ('working', v.UNCOUNTED, 3, 1))
+        self.assertEqual((record['state'], record['verdict'], record['found'], record['tried']), ('working', v.UNCOUNTED, 0, 1))      # found: what can be used without a debrid service
         self.assertEqual((record['evidence']['entries'], record['evidence']['matched'], record['evidence']['seeded']), (9, 3, 0))
         self.assertEqual(v.of_reading(9, 3, 0), v.NO_SEEDERS)           # a site that does count them, and says none
 
@@ -167,8 +169,33 @@ class Background(unittest.TestCase):
                 self.assertTrue(hp.load(data)['archive']['alone'])                 # nobody else was heard: maybe our own internet
                 op.save(profile, {'e': {'at': now, 'state': 'listing'}})
                 self.assertTrue(ops.check('archive'))
-                self.assertFalse(hp.load(data)['archive']['alone'])                # another site answered: this one is silent
+                self.assertTrue(hp.load(data)['archive']['alone'])                 # one other is not enough: it may be the one that is wrong
+                op.save(profile, {'e': {'at': now, 'state': 'listing'}, 'f': {'at': now, 'state': 'working'}})
+                self.assertTrue(ops.check('archive'))
+                self.assertFalse(hp.load(data)['archive']['alone'])                # two others answered: this one is silent
             self.assertTrue(any('site=archive verdict=no-answer' in line for line in lines))
+
+    def test_own_checks_leave_requests_for_the_person(self):
+        """Seen 2026-12-31: the round of own checks after an install took all ten requests of the shared address, and the next Play said that there was no hosted file."""
+        import hosted_providers as hp
+        import provider_autocheck as pa
+        import stremio_source as ss
+        ops = pa.Ops(None, types.SimpleNamespace(Window=lambda n: None), '', lambda text: None)
+        with tempfile.TemporaryDirectory() as profile, mock.patch.dict(ss._budgets, {}, clear=True):
+            ops.profile = profile
+            site = hp.EXTRA_HTTP[0]
+            base = hp._endpoint(site, profile)[0]
+            store, budget = ss.state_path(profile), ss.Budget()
+            sent = 0
+            while not ops.resting(site) and sent < 30:
+                for _ in hp.titles_of(site):      # the worst check: nothing found, every title asked
+                    self.assertTrue(ss.saved_take(store, base, budget))
+                    sent += 1
+            self.assertGreater(sent, 0)
+            self.assertGreaterEqual(ss.requests_left(store, base, budget), hp.KEPT_FREE)
+            self.assertTrue(ss.has_budget(store, base, budget))                    # a play still gets its answer
+            with mock.patch.object(ss, 'wall', lambda now=time.time(): now + budget.window + 1):
+                self.assertFalse(ops.resting(site))                                # ten minutes later the round goes on
 
 
 if __name__ == '__main__':

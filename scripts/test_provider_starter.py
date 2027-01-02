@@ -93,9 +93,38 @@ class Taken(follow.Folders):
         starter.take(self.root, self.file())
         record = sp.load(self.root)['yts']
         self.assertEqual(pp.checked_when(record, NOW + 60), 'Checked before release, on 5 January 2027')
+        self.assertEqual(pp.checked_when(record, NOW + 60, short=True), 'Before release, 5 Jan')      # the phone's facts
         data = {}
         self.assertFalse(self_repair.observe(self.root, data, [('debrid', 'yts')]))
         self.assertEqual(results.heard_lately(self.root, {}, now=NOW + 60), {})
+
+    def test_a_check_of_this_device_takes_the_mark_away(self):
+        """HOME PC, 2026-12-31: Rutor was checked that day, and its page said "Checked before release, on 28 December"."""
+        starter.take(self.root, self.file())
+        later = NOW + 86400
+        with mock.patch.object(sp, 'check', lambda *a, **k: {'at': later, 'state': 'failed', 'found': 0}):
+            sp.run_check(self.root, 'eztv', mock.Mock(), None, now=later)
+        record = sp.load(self.root)['eztv']
+        self.assertEqual((record['at'], record['state'], 'starter' in record), (later, 'failed', False))
+        self.assertNotIn('before release', pp.checked_when(record, later + 60))
+        hp._update(self.data, 'archive', lambda old: dict(old, off=True))
+        self.assertIn('starter', hp.load(self.data)['archive'])                  # a switch is not a check
+        hp._update(self.data, 'archive', lambda old: dict(old, at=later, state='working'))
+        self.assertEqual((hp.load(self.data)['archive']['at'], 'starter' in hp.load(self.data)['archive']), (later, False))
+        packed = {'at': NOW, 'state': 'working', 'starter': '2027-01-05'}
+        hp._update(self.data, 'archive', lambda old: dict(packed))                # a repair stopped half way puts back what was there
+        self.assertEqual(hp.load(self.data)['archive'], packed)
+        starter.take(self.root, self.file())
+        self.assertEqual(sp.load(self.root)['eztv'], record)                       # and the build's does not come back
+
+    def test_a_mark_left_by_an_older_version_goes_at_the_next_start(self):
+        where = self.file()
+        sp.save(self.root, {'eztv': {'at': NOW + 50, 'state': 'working', 'starter': '2027-01-05', 'dl_off': True}, 'yts': {'at': NOW, 'state': 'failed', 'starter': '2027-01-05'},
+                            'nyaa': {'at': 1798756200, 'state': 'working', 'starter': '2026-12-28'}, 'rutor': {'at': 1798491379, 'state': 'working', 'starter': '2026-12-28'}})
+        starter.take(self.root, where)
+        kept = sp.load(self.root)
+        self.assertEqual(kept['eztv'], {'at': NOW + 50, 'state': 'working', 'dl_off': True})
+        self.assertEqual([k for k in ('yts', 'nyaa', 'rutor') if 'starter' in kept[k]], ['yts', 'rutor'])
 
     def test_a_bad_or_missing_file_is_nothing(self):
         self.assertEqual(starter.take(self.root, os.path.join(self.root, 'none.json')), 0)

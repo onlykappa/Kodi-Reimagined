@@ -7,16 +7,21 @@ Play on TV is AirPlay, which the Windows edition does not have (DEC-WIN-003), so
 no volume keys under the glass, so a speaker (mute) with a quieter / louder pair and the level sit at the right end of the row under the seek bar.
 Ids, actions and properties of every other control are the shared page's; the shared module is asked for its page, with only the margin changed.
 """
+import itertools
 from pathlib import Path
 import re
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import player_osd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import capsule
 import focusring
+import skip_intro
 
 MARGIN = 90
 ICON_STEP = 207                      # the freed Play on TV slot: the other icons move this far to the right
@@ -69,6 +74,55 @@ def _volume():
     return ET.fromstring(xml)
 
 
+def skip_button(controls_up):
+    """Skip intro. The button over the film alone looks the same but never has the ring: there Enter and any move of the mouse open the controls, with the button in the same place."""
+    x, y, _, h = SKIP_AT
+    ident = SKIP if controls_up else str(skip_intro.BUTTON + 1)
+    lit, seen = 'Control.HasFocus(%s)' % ident, INTRO + (' + ' + SHUT if controls_up else '')
+
+    def face(w, words, extra):
+        return ('<control type="label"><left>28</left><top>0</top><width>%d</width><height>%d</height><font>font_midi_bold</font><textcolor>%s</textcolor><align>center</align><aligny>center</aligny>'
+                '<scroll>false</scroll><label>Skip intro</label>%s</control><control type="image"><left>%d</left><top>%d</top><width>36</width><height>36</height><aspectratio>keep</aspectratio>'
+                '<texture colordiffuse="%s">special://skin/extras/icons/forward-fast.png</texture>%s</control>' % (w - 102, h, words, extra, w - 70, (h - 36) // 2, words, extra))
+    clicks = ([('', 'SetFocus(%s)' % PLAY)] if controls_up else []) + skip_intro.clicks()
+
+    def drawn(w, when):
+        body = capsule.pill(0, 0, w, h, 'FF58585C') + capsule.pill(2, 2, w - 4, h - 4, 'FF1C1C1E')
+        if controls_up:
+            body += capsule.pill(0, 0, w, h, 'FFFFFFFF', '<visible>%s</visible>' % lit) + face(w, 'FF000000', '<visible>%s</visible>' % lit)
+            body += face(w, 'FFFFFFFF', '<visible>!%s</visible>' % lit) + focusring.image(0, 0, w, h, h // 2, ident, True)
+        else:
+            body += face(w, 'FFFFFFFF', '')
+        return '<control type="group"><left>%d</left><top>0</top><width>%d</width><height>%d</height><visible>%s</visible>%s</control>' % (SKIP_AT[2] - w, w, h, when, body)
+    w = SKIP_AT[2]
+    body = drawn(w, '![%s]' % LONG) + drawn(w + LONGER, LONG)
+    button = ('<control type="button" id="%s"><left>0</left><top>0</top><width>%d</width><height>%d</height><texturefocus /><texturenofocus />%s</control>'
+              % (ident, w, h, ''.join('<onclick%s>%s</onclick>' % (' condition="%s"' % when if when else '', what) for when, what in clicks)))
+    return ('<control type="group"><left>%d</left><top>%d</top><width>%d</width><height>%d</height><visible>%s</visible>'
+            '<animation effect="fade" start="0" end="100" time="200">Visible</animation><animation effect="fade" start="100" end="0" time="500">Hidden</animation>%s%s</control>'
+            % (x, y, w, h, seen, body, button))
+
+
+def film_alone(xml):
+    """VideoFullScreen.xml (the film with the controls hidden) with the button, and the note after a press. Run again on its own output it changes nothing; what an older version
+    put there is replaced (ours is the last thing in the file). Every part has a number: Kodi hides whatever has none in this window when a video starts (phone rig, 2026-12-30)."""
+    start = '<control type="group"><left>0</left><bottom>0</bottom><width>1920</width><height>1080</height>'
+    first = start + '<control type="group"><left>%d</left><top>%d</top>' % SKIP_AT[:2]
+    old = re.search(re.escape(first).replace('type="group"', 'type="group"(?: id="\\d+")?'), xml)
+    if old:
+        xml = xml[:old.start()] + xml[xml.rindex('</controls>'):]
+    note = ('<control type="group"><centerleft>50%%</centerleft><top>140</top><width>512</width><height>76</height><visible>!String.IsEmpty(Window(Home).Property(%s))</visible>'
+            '<animation effect="fade" start="0" end="100" time="200">Visible</animation><animation effect="fade" start="100" end="0" time="300">Hidden</animation>%s'
+            '<control type="label"><left>0</left><top>0</top><width>512</width><height>76</height><font>font_mini_bold</font><textcolor>FFFFFFFF</textcolor><align>center</align>'
+            '<aligny>center</aligny><scroll>false</scroll><label>Skipped the intro</label></control></control>' % (skip_intro.DONE, capsule.pill(0, 0, 512, 76, 'F01C1C1E')))
+    numbers = itertools.count(PARTS)
+    ours = re.sub(r'<control type="(\w+)">', lambda part: '<control type="%s" id="%d">' % (part.group(1), next(numbers)), '%s%s</control>%s' % (start, skip_button(False), note))
+    head, end, tail = xml.rpartition('</controls>')
+    if not end:
+        raise ValueError('The film page has no controls')
+    return head + ours + end + tail
+
+
 def fit_canvas(controls):
     """Owner, 2026-12-21 (3:2 laptop, 1280 canvas: "this doesn't fit screen"): the shared page places everything from the top of a 1080 canvas, so on a taller canvas the title,
     seek bar and button row stopped about 200 units above the bottom and the back 10 / play / forward 10 row sat above the middle. The row of round buttons goes in a 1080 group
@@ -109,6 +163,12 @@ CLOSING = player_osd.ARM_WHEN.replace('!' + PANEL, PANEL)     # Continue Watchin
 DRAG = 'Player.Seeking + Control.HasFocus(%s)' % SLIDER
 SEEK = 'Player.Seeking + [Control.HasFocus(%s) | Control.HasFocus(%s)]' % (SLIDER, BAR)
 SKIP_BACK, SKIP_ON = 'Action(StepBack)', 'Action(StepForward)'
+SKIP = str(skip_intro.BUTTON)         # Skip intro (board v1.5/player-02, approved 2026-12-30, way A): opening the controls puts the ring on it while it shows
+INTRO = '!String.IsEmpty(Window(Home).Property(%s))' % skip_intro.PLACE
+SKIP_AT = (1512, 744, 328, 88)        # the same place with the controls hidden or shown
+LONG = ' | '.join('String.Contains(System.Language,%s)' % name for name in ('German', 'Portuguese'))      # their words are 308 and 285 wide (Inter Bold 34), the others 226 at most
+PARTS = 71700                         # the numbers of its parts over the film alone
+LONGER = 100                          # so much wider there, to the left; the right end stays
 TEXT_RING = 32                        # the ring round a text button is 64 tall, 24 wider than the words at each side
 
 
@@ -135,9 +195,10 @@ def path():
         SUBS: {'left': to(AUDIO), 'right': [(TV, PLAY_ON_TV)], 'down': _down_from(SUBS)},
         TV: {'left': to(SUBS), 'down': _down_from(TV)},
         EARLIER: {'right': to(PLAY), 'up': to(BACK), 'down': to(BAR)},
-        PLAY: {'left': to(EARLIER), 'right': to(LATER), 'up': _came_from(), 'down': to(BAR)},
+        PLAY: {'left': to(EARLIER), 'right': to(LATER), 'up': _came_from(), 'down': [(SKIP, INTRO + ' + ' + SHUT), (BAR, '![%s + %s]' % (INTRO, SHUT))]},
+        SKIP: {'up': to(PLAY), 'down': to(BAR)},
         LATER: {'left': to(PLAY), 'up': [(TV, PLAY_ON_TV), (SUBS, NO_PLAY_ON_TV)], 'down': to(BAR)},
-        BAR: {'left': [(SKIP_BACK, '')], 'right': [(SKIP_ON, '')], 'up': [(PLAY, SHUT), (CARDS, PANEL)], 'down': to(INFO)},
+        BAR: {'left': [(SKIP_BACK, '')], 'right': [(SKIP_ON, '')], 'up': [(SKIP, SHUT + ' + ' + INTRO), (PLAY, SHUT + ' + ' + INTRO[1:]), (CARDS, PANEL)], 'down': to(INFO)},
         INFO: {'right': to(CONTINUE), 'up': to(BAR)},
         CONTINUE: {'left': to(INFO), 'right': to(ENDS), 'up': [(CARDS, PANEL), (BAR, SHUT)]},
         ENDS: {'left': to(CONTINUE), 'right': to(str(MUTE)), 'up': to(BAR)},
@@ -263,6 +324,7 @@ def arrows(controls, root):
                     glyph.remove(fade)
     _text_rings(nodes, parents)
     ET.SubElement(root, 'onload').text = 'ClearProperty(kr.osd.top,home)'
+    ET.SubElement(root, 'onload', {'condition': INTRO + ' + ' + SHUT}).text = 'SetFocus(%s)' % SKIP
 
 
 def holds(xml):
@@ -307,6 +369,7 @@ def place(osd_xml=None):
         else:
             ET.SubElement(node, 'animation', {'effect': 'slide', 'end': '%d,0' % ICON_STEP, 'time': '0', 'condition': NO_PLAY_ON_TV}).text = 'Conditional'
     controls.append(_volume())
+    controls.append(ET.fromstring(skip_button(True)))
     for node in controls.iter('control'):
         if node.get('id') in ('7122', '7123'):    # Audio and Subtitles open the approved Windows sheets (board 9), not the phone's side menus (owner photo 2026-12-12)
             # PC #122: the phone's button carries three onclicks (two with an OSD_Timeout / Player.Paused condition, one plain). Every one was pointed at the Windows sheet, so one Enter
@@ -369,6 +432,12 @@ def install(skin):
     if new != text:
         target.write_text(new, encoding='utf-8')
         done.append('VideoOSD.xml')
+    film = folder / 'VideoFullScreen.xml'
+    if film.is_file():
+        old = film.read_text(encoding='utf-8')
+        if film_alone(old) != old:
+            film.write_text(film_alone(old), encoding='utf-8')
+            done.append(film.name)
     track, picture = folder / 'IOSTrackMenu.xml', folder / 'IOSPictureMenu.xml'
     if track.is_file() and picture.is_file():
         old_t, old_p = track.read_text(encoding='utf-8'), picture.read_text(encoding='utf-8')

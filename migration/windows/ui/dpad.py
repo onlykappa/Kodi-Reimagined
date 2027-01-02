@@ -14,10 +14,12 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parents[1] / 'bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import reimagined_wordsui
 
 FOCUSABLE = {'button', 'radiobutton', 'togglebutton', 'edit', 'slider', 'spincontrol', 'list', 'panel', 'fixedlist', 'wraplist'}
@@ -261,8 +263,14 @@ def same_look(node, normal, chosen):
     if normal == 'itemlayout':
         bare = lambda n: re.sub(r'\s+', '', re.sub(r'^<\w+[^>]*>|</\w+>$', '', ET.tostring(n, encoding='unicode').strip()))
         return a is not None and b is not None and bare(a) == bare(b)
-    look = lambda n: ('', []) if n is None or not (n.text or '').strip() else (n.text.strip(), sorted(n.attrib.items()))
+    wordless = not (node.findtext('label') or '').strip()      # with a word of its own, the word shows it (its colour changes)
+    look = lambda n: ('', []) if n is None or not (n.text or '').strip() or wordless and unseen(n) else (n.text.strip(), sorted(n.attrib.items()))
     return look(a) == look(b)
+
+
+def unseen(picture):
+    """A picture drawn wholly see-through. The shared row (status_ui.tap) has one for its chosen state: on a phone nothing is chosen, here the row showed nothing at all."""
+    return bool(re.fullmatch('00[0-9A-Fa-f]{6}', picture.get('colordiffuse') or ''))
 
 
 BLUE = 'FF0A84FF'
@@ -276,7 +284,10 @@ def show_focus(root):
     parents, done = {child: parent for parent in root.iter() for child in parent}, []
     for node in list(root.iter('control')):
         ident, kind = node.get('id') or '', node.get('type')
-        if not ident.isdigit() or ident in SCRIMS or re.search(r'HasFocus\(%s\)' % ident, text):
+        if not ident.isdigit() or ident in SCRIMS:
+            continue
+        says = lambda words: len(re.findall(r'HasFocus\(%s\)' % ident, words))
+        if says(text) > (says(ET.tostring(node, encoding='unicode')) if kind == 'button' and empty(node) else 0):
             continue
         w, h = num(node, 'width'), num(node, 'height')
         if kind in LISTS:
@@ -291,12 +302,13 @@ def show_focus(root):
             continue
         if kind != 'button' or not same_look(node, 'texturenofocus', 'texturefocus'):
             continue
-        if w >= 1800 and h >= 500:
+        if w >= 1800 and h >= 500 or w >= 1000 and h >= 1000:      # a layer as large as the page, also in the phone's size (the number sheet's: a white line ran round the whole sheet)
             continue
         parent, sized = parents.get(node), w >= 24 and h >= 24
-        if parent is not None and parent.get('type') == 'group' and sized:
+        clear = node.find('texturefocus') is not None and unseen(node.find('texturefocus'))      # filled with blue it would be a square over the arrow (Back of Library show)
+        if parent is not None and sized and (parent.get('type') == 'group' or clear and parent.tag == 'controls'):
             image = ET.Element('control', {'type': 'image'})
-            image.extend(outline(int(num(node, 'left')), int(num(node, 'top')), int(w), int(h), ident, node))
+            image.extend(drawn(parent, node, ident) if empty(node) else outline(int(num(node, 'left')), int(num(node, 'top')), int(w), int(h), ident, node))
             parent.insert(list(parent).index(node) + 1, image)
             done.append(ident)
         elif node.find('texturefocus') is not None and (node.findtext('texturefocus') or '').strip():
@@ -306,6 +318,29 @@ def show_focus(root):
                 colour.text = 'FFFFFFFF'
             done.append(ident)
     return done
+
+
+def empty(button):
+    """A tap area over things drawn beside it: no picture and no word of its own, so its own fade fades nothing (the Live page's search icon, 2026-12-31)."""
+    pictures = [n for n in map(button.find, ('texturefocus', 'texturenofocus')) if n is not None and (n.text or '').strip() and not unseen(n)]
+    return not pictures and not (button.findtext('label') or '').strip()
+
+
+def drawn(parent, button, ident):
+    """The ring for a tap area: round the pill that is drawn under it, else round the area itself, and never through a word that ends at its edge."""
+    import focusring
+    x, y, w, h = (int(num(button, k)) for k in ('left', 'top', 'width', 'height'))
+    chosen = button.find('texturefocus')
+    for other in parent.findall('control'):
+        if chosen is not None and unseen(chosen) and 'row_only' in (other.findtext('texture') or '') and other.find('visible') is None and [int(num(other, k)) for k in ('left', 'width')] == [x, w]:
+            edge = int(other.find('texture').get('border', '26').split(',')[0])      # a source of a game: along the row that is drawn, not the area round it
+            return list(ET.fromstring(focusring.image(x, num(other, 'top'), w, num(other, 'height'), edge, ident)))
+        if other.get('type') == 'image' and 'pill_' in (other.findtext('texture') or '') and [int(num(other, k)) for k in ('left', 'top', 'width')] == [x, y, w]:
+            h = min(h, int(num(other, 'height')))
+            return list(ET.fromstring(focusring.image(x, y, w, h, h // 2, ident, True)))
+        if other.get('type') == 'label' and other.findtext('align') == 'right' and int(num(other, 'left') + num(other, 'width')) == x + w:
+            return outline(x, y, w + 24, h, ident, button)
+    return outline(x, y, w, h, ident, button)
 
 
 def outline(x, y, w, h, ident, button=None):
@@ -452,6 +487,135 @@ def no_ring_alone(root):
     return count
 
 
+COMMAND = re.compile(r'^SetFocus\((\d+)\)$')
+
+
+def scrolled(root):
+    """[(bar, its list, {row: place})] for every list of rows that a bar beside it scrolls."""
+    bars, rects = {n.get('id') for n in root.iter('control') if n.get('type') == 'scrollbar'}, geometry(root)[0]
+    return [(g.findtext('pagecontrol').strip(), g, {n.get('id'): rects[n.get('id')] for n in g.iter('control') if n.get('type') in FOCUSABLE and n.get('id') in rects})
+            for g in root.iter('control') if g.get('type') == 'grouplist' and (g.findtext('pagecontrol') or '').strip() in bars]
+
+
+def under(ident, places):
+    """The rows that begin below this one, the next first; in one line the one that stands nearest under it."""
+    x, y, w, h = places[ident]
+    middle = x + w / 2
+    return sorted((o for o, r in places.items() if r[1] >= y + h - 4 and o not in SCRIMS), key=lambda o: (places[o][1], abs(places[o][0] + places[o][2] / 2 - middle)))
+
+
+def rows_before_bars(root):
+    """Down goes to the next row, and to the scroll bar only where no row is left (Live Now and Edit sports, 2026-12-31). wide.wheel_to_bar gives every row the bar as its last Down, for the
+    wheel. Kodi runs every command of a direction first and then still goes to the first number that holds: a row that was named by a command (SetFocus) lost to the bar's number each time,
+    and so did one that stood behind it. -> how many directions changed."""
+    bars, parents, changed = {n.get('id') for n in root.iter('control') if n.get('type') == 'scrollbar'}, {c: p for p in root.iter() for c in p}, 0
+    for node in root.iter('control'):
+        if node.get('type') not in FOCUSABLE:
+            continue
+        for way in DIRS:
+            steps = node.findall(way)
+            was = [(s.get('condition'), s.text) for s in steps]
+            if any((s.text or '').strip().isdigit() for s in steps):
+                for step in steps:
+                    named = COMMAND.match((step.text or '').strip())
+                    if named and step.get('condition'):
+                        step.text = named[1]
+            last = [s for s in steps if (s.text or '').strip() in bars and not s.get('condition')]
+            if last and steps[-1] is not last[0]:
+                at = list(node).index(steps[-1])
+                for step in last:
+                    node.remove(step)
+                node.insert(at - len(last) + 1, last[0])
+            changed += was != [(s.get('condition'), s.text) for s in node.findall(way)]
+    for bar, listed, places in scrolled(root):
+        for node in listed.iter('control'):
+            steps = node.findall('ondown')
+            if node.get('id') not in places or not steps or any((s.text or '').strip() not in bars for s in steps):
+                continue
+            below = under(node.get('id'), places)
+            for target in [o for o in below if places[o][1] == places[below[0]][1]]:      # every one of that line: the nearest may not be there (a game of two halves has no third quarter)
+                when, up = [], next(n for n in listed.iter('control') if n.get('id') == target)
+                while up is not None:
+                    when += [v.text.strip() for v in up.findall('visible') if (v.text or '').strip()]
+                    up = parents.get(up)
+                link = ET.Element('ondown')
+                link.text = target
+                if when:
+                    link.set('condition', ' + '.join('[%s]' % w for w in dict.fromkeys(when)))
+                node.insert(list(node).index(steps[0]), link)
+                changed += 1
+    return changed + stop_at_the_last(root, bars)
+
+
+DRAWN = ('label', 'textbox', 'fadelabel', 'image', 'progress')
+FEW = 3      # so many texts below a row are named one by one; a page with more of them is a page to read and always keeps its bar
+
+
+def text_below(listed, places):
+    """[(place in the list, when it is shown)] of what is drawn in the list without a row of its own. The heading of the rows that follow it is none: it is there only with them."""
+    kids, out = listed.findall('control'), []
+    rows = [any(n.get('id') in places for n in kid.iter('control')) for kid in kids]
+    for at, kid in enumerate(kids):
+        pictures = [n for n in kid.iter('control') if n.get('type') in DRAWN and any((n.findtext(tag) or '').strip() for tag in ('label', 'texture', 'info'))]
+        if rows[at] or not pictures:
+            continue
+        heading = all(n.get('type') == 'label' for n in pictures) and num(kid, 'height') <= 130 and any(rows[at + 1:])
+        if not heading:
+            out.append((at, ' + '.join('[%s]' % v.text.strip() for v in kid.findall('visible') if (v.text or '').strip())))
+    return out
+
+
+def stop_at_the_last(root, bars):
+    """Down on the last row stays there when nothing is left to see below it, and so does Down from the top of an empty page (HOME PC, 2026-12-31: behind the last row the choice went to
+    the scroll bar, and Kodi's bar keeps Up for itself until the page is back at its top). The bar stays the last Down only where text stands below the rows: the wheel, which is
+    Up / Down, reaches it in no other way. -> how many directions changed."""
+    changed = 0
+    for bar, listed, places in scrolled(root):
+        texts = text_below(listed, places)
+        for at, kid in enumerate(listed.findall('control')):
+            below = [when for place, when in texts if place > at]
+            if len(below) > FEW or '' in below:
+                continue
+            for node in kid.iter('control'):
+                for step in node.findall('ondown') if node.get('id') in places else ():
+                    if (step.text or '').strip() != bar or step.get('condition'):
+                        continue
+                    if below:
+                        step.set('condition', ' | '.join('[%s]' % when for when in below))
+                    else:
+                        node.remove(step)
+                    changed += 1
+    return changed
+
+
+def rows_past(root):
+    """[row] whose Down ends on the bar although a row stands below it."""
+    bars, out = {n.get('id') for n in root.iter('control') if n.get('type') == 'scrollbar'}, []
+    for bar, listed, places in scrolled(root):
+        for node in listed.iter('control'):
+            words = [(s.text or '').strip() for s in node.findall('ondown')]
+            if node.get('id') not in places or not bars & set(words) or not under(node.get('id'), places):
+                continue
+            first = next(n for n, w in enumerate(words) if w in bars)
+            if not any(w.isdigit() for w in words[:first]) or any(w.isdigit() and w not in bars for w in words[first:]) or any(COMMAND.match(w) for w in words):
+                out.append(node.get('id'))
+    return out
+
+
+def bars_first(skin):
+    """[(window, rows)] for every page where Down leaves out a row for the bar."""
+    out = []
+    for path in sorted((Path(skin) / '1080i').glob('*.xml')):
+        try:
+            root = ET.fromstring(path.read_bytes())
+        except ET.ParseError:
+            continue
+        rows = rows_past(root) if root.tag == 'window' and root.find('controls') is not None else []
+        if rows:
+            out.append((path.name, ', '.join(rows[:4])))
+    return out
+
+
 ALSO_SEEN = ('Custom_1103_Hub.xml', 'Custom_1105_Search.xml', 'EventLog.xml', 'AddonBrowser.xml', 'Home.xml', 'MyVideoNav.xml', 'DialogVideoInfo.xml')
 
 
@@ -465,11 +629,12 @@ def install_focus(skin):
             root = ET.fromstring(path.read_text(encoding='utf-8').encode('utf-8'))
         except ET.ParseError:
             continue
+        rows = rows_before_bars(root)
         linked = ways_back(root) if path.name.startswith('IOS') else link_list_page(root) if path.name == 'MyVideoNav.xml' else False
         import focusring
         arrows = focusring.back(root)
         seen = show_focus(root)
-        if any((seen, linked, arrows, no_ring_alone(root))):
+        if any((rows, seen, linked, arrows, no_ring_alone(root))):
             path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding='unicode'), encoding='utf-8')
             touched.append(path.name)
     return touched
@@ -666,32 +831,35 @@ def windows(skin):
 
 def offscreen(skin):
     """[(window, what)] for every focus ring, in any window, that begins left of or above the screen and reaches onto it: it is drawn cut (Sir's photo of Back, 2026-12-27).
-    Positions are those written in the window; a ring wholly outside is a parked control."""
+    Positions are those written in the window; a ring wholly outside is a parked control. A part placed by its `bottom` alone stands that far above the lower edge of what holds it
+    (the bars of Library select were read as standing at the top, and stopped the build: 2026-12-31)."""
     out = []
 
     def number(node, tag):
         text = node.findtext(tag) or ''
         return int(text) if text.lstrip('-').isdigit() else 0
 
-    def walk(name, node, x, y):
+    def walk(name, node, x, y, high):
         for child in node:
             if child.tag == 'controls':
-                walk(name, child, x, y)
+                walk(name, child, x, y, high)
             if child.tag != 'control':
                 continue
-            left, top = x + number(child, 'left'), y + number(child, 'top')
+            left, top, tall = x + number(child, 'left'), y + number(child, 'top'), number(child, 'height')
+            if child.find('top') is None and child.find('bottom') is not None:
+                top = y + high - number(child, 'bottom') - tall
             picture = (child.findtext('texture') or '').rsplit('/', 1)[-1]
             focused = any('HasFocus' in (v.text or '') for v in child.findall('visible'))
             if child.get('type') == 'image' and focused and ('focus' in picture or 'ring' in picture):
                 if left < 0 < left + number(child, 'width') or top < 0 < top + number(child, 'height'):
                     out.append((name, 'ring %s at %d,%d is cut by the screen edge' % (picture, left, top)))
-            walk(name, child, left, top)
+            walk(name, child, left, top, tall or high)
 
     for path in sorted((Path(skin) / '1080i').glob('*.xml')):
         try:root = ET.fromstring(path.read_bytes())
         except ET.ParseError:continue
         if root.tag == 'window':
-            walk(path.name, root, 0, 0)
+            walk(path.name, root, 0, 0, 1080)
     return out
 
 

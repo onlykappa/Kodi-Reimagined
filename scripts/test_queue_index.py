@@ -5,9 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/bundled-bootstrap/resources/lib'), str(ROOT / 'migration/bundled-bootstrap')]
+sys.path[:0] = [str(shared_files.LIB), str(shared_files.BOOT)]
 import library_index as li
 li._pc = lambda: False   # these tests describe the phone's queue; the PC never waits (test_windows_prepare_ready)
 import library_rows
@@ -124,7 +125,7 @@ class SharedIndex(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertIn(li.PROPERTY, props)
         self.assertIn('synthetic transient', logs[0])
-        source = (ROOT / 'migration/bundled-bootstrap/service.py').read_text()
+        source = (shared_files.BOOT / 'service.py').read_text()
         self.assertIn('target=library_index.publish,args=(profile,', source)
         self.assertIn("'set_property':xbmcgui.Window(10000).setProperty", source)
 

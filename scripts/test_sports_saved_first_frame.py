@@ -7,10 +7,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap'))
+sys.path.insert(0, str(shared_files.LIB))
+sys.path.insert(0, str(shared_files.BOOT))
 import sports_espn as e  # noqa: E402
 import sports_provider as sp  # noqa: E402
 
@@ -37,6 +38,32 @@ def provider(age, calls):
 
 
 class SavedFirstFrame(unittest.TestCase):
+    def test_the_first_frame_does_not_load_what_only_a_request_to_espn_needs(self):
+        """PC, 2026-12-30: the provider took 1.2-1.8 s of every opening of Sports, three quarters of it Python's web library, which the saved answer never uses."""
+        import subprocess
+        code = ('import sys; sys.path[:0] = [%r, %r]; import sports_provider as p, sports_logos, sports_rows; sports_logos.saved_crests(%r, ["https://a.espncdn.com/x.png"]); p._snapshot_path = lambda: %r; p.get().has_answer(); '
+                'print([n for n in ("urllib.request", "http.client", "email", "concurrent.futures", "uuid") if n in sys.modules])')
+        out = subprocess.run([sys.executable, '-B', '-c', code % (str(shared_files.LIB), str(shared_files.BOOT), tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), 'none.json'))], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.stdout.strip(), '[]', out.stderr[-600:])
+
+    def test_with_nothing_saved_the_window_does_not_wait_for_the_provider(self):
+        from unittest.mock import patch
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('sports_hub_page', str(Path(str(shared_files.BOOT)) / 'sports.py'))
+        sports = importlib.util.module_from_spec(spec)      # by its path: the PC's drawing folder has a sports.py too
+        spec.loader.exec_module(sports)
+        asked = []
+        folder = tempfile.mkdtemp()
+        with patch.object(sp, '_snapshot_path', lambda: os.path.join(folder, 's.json')), patch.object(sp, '_real', [None]), patch.object(sp, 'get', lambda: asked.append(1)), \
+                patch.dict(os.environ, {'KODI_IOS_SPORTS': ''}):
+            self.assertTrue(sp.nothing_saved())
+            self.assertFalse(sports.draw_first(object(), sp))
+            self.assertEqual(asked, [])
+            Path(folder, 's.json').write_text('{}')
+            self.assertFalse(sp.nothing_saved())
+            sports.draw_first(object(), sp)
+            self.assertEqual(asked, [1])
+
     def test_the_gap_existed(self):
         calls = []
         p = provider(20, calls)   # older than the phone's 8 s reuse time, younger than the service's 45 s

@@ -3,12 +3,15 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import re, sys, unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import player_osd as osd
 
-XML = osd.window()
+from unittest import mock
+with mock.patch('os.name', 'posix'):      # the phone's page: a PC keeps its lower bar
+    XML = osd.window()
 ROOT_EL = ET.fromstring(XML.split('\n', 2)[2] if XML.startswith('<?xml') else XML)
 
 
@@ -29,7 +32,14 @@ class Scrubber(unittest.TestCase):
         for ident in ('7111', '7112', '7113', '7131'):
             c = next(c for c in controls() if c.get('id') == ident)
             self.assertEqual(c.findtext('enable'), 'String.IsEmpty(Window(home).Property(KodiIOS.TV.Starting))', ident)
-        self.assertIn('KodiIOS.TV.Starting', Path(ROOT / 'migration/bundled-bootstrap/cast.py').read_text())   # the property the start sets
+        self.assertIn('KodiIOS.TV.Starting', Path(shared_files.BOOT / 'cast.py').read_text())   # the property the start sets
+    def test_the_bar_takes_a_finger_that_comes_down_beside_it(self):
+        # Sir, build 1384: a drag did nothing. The drawn bar is at 884-900; an iPhone 17 shows 1080 units on 402 points, so the old 48 units were 18 points.
+        slider = next(c for c in controls('slider') if c.get('id') == '7131')
+        top = 862 + int(slider.findtext('top')); bottom = top + int(slider.findtext('height'))
+        self.assertGreaterEqual((bottom - top) * 402 / 1080, 40)
+        self.assertLessEqual(top, 892 - 50); self.assertEqual(bottom, 916)
+        self.assertIn('<top>6</top><height>48</height><action>seek</action>', osd.window() if osd.os.name == 'nt' else '<top>6</top><height>48</height><action>seek</action>')
     def test_there_is_no_knob_at_rest_or_while_dragging(self):
         slider = next(c for c in controls('slider') if c.get('id') == '7131')
         for tag in ('textureslidernib', 'textureslidernibfocus'):
@@ -168,7 +178,7 @@ class Scrubber(unittest.TestCase):
     def test_continue_sheet_is_dark_has_a_grabber_and_swipe_down_hides_it(self):
         self.assertIn('EB18181C', XML); self.assertIn('4DFFFFFF', XML)   # sheet and grabber
         self.assertLess(XML.index('EB18181C'), XML.index('id="7131"'))   # behind the bar
-        nav = (ROOT / 'migration/bundled-bootstrap/resources/lib/navigation.py').read_text()
+        nav = (shared_files.LIB / 'navigation.py').read_text()
         self.assertIn('<videoosd><touch><swipe direction="down">Skin.Reset(ios_osd_continue)</swipe>', nav)
     def test_info_card_close_is_a_bare_cross_without_a_disc(self):
         import pages
@@ -178,7 +188,7 @@ class Scrubber(unittest.TestCase):
     def test_the_seek_card_and_thick_bar_are_for_dragging_the_bar_only(self):
         """Owner 2026-11-25: pressing the 10 second buttons must not show the seek box. Player.Seeking is also true while Kodi carries out Seek(+-10); the slider has focus only under the finger."""
         drag = 'Player.Seeking + Control.HasFocus(7131)'
-        self.assertIn("DRAG='Player.Seeking + Control.HasFocus(7131)'", (ROOT / 'migration/bundled-bootstrap/resources/lib/player_osd.py').read_text())
+        self.assertIn("DRAG='Player.Seeking + Control.HasFocus(7131)'", (shared_files.LIB / 'player_osd.py').read_text())
         card = [c for c in controls('group') if drag in (c.findtext('visible') or '')]
         self.assertTrue(card)                                                       # the seek card (and its picture) wait for the drag
         for node in ROOT_EL.iter('visible'):
@@ -190,7 +200,7 @@ class Scrubber(unittest.TestCase):
         for number in ('7111', '7113'):
             self.assertNotEqual(number, '7131')                                     # the skip buttons are other controls: pressing one focuses it, not the slider
         import re as _re
-        src = (ROOT / 'migration/bundled-bootstrap/service.py').read_text() + (ROOT / 'migration/bundled-bootstrap/resources/lib/portrait.py').read_text()
+        src = (shared_files.BOOT / 'service.py').read_text() + (shared_files.LIB / 'portrait.py').read_text()
         self.assertEqual(len(_re.findall(r"getCondVisibility\('Player\.Seeking'\)", src)), 0)   # the strip and the ends-at loop follow the same rule
         self.assertGreaterEqual(src.count("Player.Seeking + Control.HasFocus(7131)"), 3)
 

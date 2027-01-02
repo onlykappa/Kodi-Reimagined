@@ -3,9 +3,10 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import torrent_card as tc  # noqa: E402
 
 PHOTO = ('Buffering (0.00%) | (0 B / 42 MB) - 256 MB[CR]D:0kB/s U:0kB/s S:0/6 P:8/10[CR]Looney.Tunes.Cartoons.S01E02.1080p.x265-ZMNT.mkv')

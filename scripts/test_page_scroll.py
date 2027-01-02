@@ -4,10 +4,11 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 for part in ('migration/windows/service.kodi.windows.bootstrap', 'migration/windows/ui', 'migration/bundled-bootstrap/resources/lib'):
-    sys.path.insert(0, str(ROOT / part))
+    sys.path.insert(0, str(shared_files.path(part)))
 import page_scroll  # noqa: E402
 import show  # noqa: E402
 
@@ -154,6 +155,53 @@ class Layout(unittest.TestCase):
         self.assertIsNone(show.find(page, 60).find('pagecontrol'))
         for ident in (60, 52):     # seen in Kodi 2026-12-26: a list laid out 928 high scrolled inside itself after its 4th row, whatever its height was set to later
             self.assertEqual(show.find(page, ident).findtext('height'), str(show.BODY_HEIGHT))
+
+
+class RoomForBack(unittest.TestCase):
+    """Sir's choice A, 2026-12-31: Back stays while the page moves; the title, "Episodes" and the season chips step aside for it, and nothing else does."""
+
+    def aside(self, root):
+        return [c for c in root.iter('control') if any('KodiWinAside' in (a.get('condition') or '') for a in c.findall('animation'))]
+
+    def test_the_heading_and_the_chips_step_48_to_the_right_together(self):
+        shared = ET.fromstring('<window><control type="group"><control type="button" id="9005"><onclick>x</onclick></control></control></window>')
+        row = show.season_row(shared)
+        found = self.aside(row)
+        self.assertEqual([(c.get('type'), c.get('id')) for c in found], [('label', None), ('label', None), ('list', '61')])
+        for control in found:
+            step = next(a for a in control.findall('animation') if 'KodiWinAside' in a.get('condition'))
+            self.assertEqual((step.get('effect'), step.get('start'), step.get('end'), step.text), ('slide', '0,0', '48,0', 'Conditional'))
+            self.assertEqual(control.findtext('left'), '72')      # at the top of the page they stand where they always stood
+
+    def test_it_is_clear_of_backs_ring_and_in_time(self):
+        ring_ends = show.BACK_X + 6 + 96
+        self.assertGreaterEqual(show.X + show.ASIDE, ring_ends + 10)
+        self.assertLess(page_scroll.ASIDE_FROM, 170 - 112)      # the title's letters start at about 170, Back's ring ends at 112
+
+    def test_only_the_title_moves_in_the_block_at_the_top(self):
+        source = Path(show.__file__).read_text(encoding='utf-8')
+        block = source[source.index('def hero('):source.index('group = parse(', source.index('def hero('))]
+        self.assertEqual(block.count('ROOM_FOR_BACK'), 1)
+        self.assertIn('ROOM_FOR_BACK', next(line for line in block.splitlines() if 'Portrait_Show_Title' in line))
+
+    def test_the_service_says_when(self):
+        import input_feel
+
+        class Control:
+            def setPosition(self, *_): pass
+            def setHeight(self, *_): pass
+
+        class Window(dict):
+            def getControl(self, _): return Control()
+            def setProperty(self, key, value): self[key] = value
+            def clearProperty(self, key): self.pop(key, None)
+        window, page = Window(), page_scroll.Page()
+        page.measure('a', 13, ALL, 1080)
+        draw = input_feel.PageDraw(window)
+        for offset, there in ((0, False), (20, False), (140, True), (644, True), (0, False)):
+            page.to(offset)
+            draw.draw(page)
+            self.assertEqual('KodiWinAside' in window, there, offset)
 
 
 if __name__ == '__main__':

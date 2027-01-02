@@ -8,9 +8,10 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT=Path(__file__).resolve().parents[1]
-BOOT=ROOT/'migration/bundled-bootstrap'
+BOOT=shared_files.BOOT
 sys.path[:0]=[str(BOOT),str(BOOT/'resources/lib')]
 import sports_model as sm
 import sports_upcoming as upcoming

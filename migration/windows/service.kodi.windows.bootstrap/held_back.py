@@ -3,10 +3,14 @@ keymaps/desktop.xml sets kr.backheld on the busy box instead of Back. The press 
 where the person was. A list that never comes is cancelled as Kodi would, LIMIT seconds after the press. Anything that is not a list loading in a browsing window (a film or
 trailer starting, settings, an install) is cancelled at once, as before. A remote-control app's Input.Back goes past the keymap: a known limit.
 Our own trailer window while its video is being looked up: Back closes that window and cancels nothing (see trailer_page.py).
+A live channel or a game that opens under our own card: the busy box lies over that card, where Back only took the box away and the channel played on. The box goes, and the card
+gets the Back.
 """
 import time
 
+import continue_watch
 import give_way
+import let_go
 
 PROPERTY = 'kr.backheld'
 TRAILER, TRAILER_LEAVE = 'KodiIOS.Trailer.Resolving', 'KodiIOS.Trailer.Leave'      # trailer_page.py: Back closes its window, nothing is cancelled
@@ -16,6 +20,7 @@ SETTLE = 1.5            # after leaving, the cover stays until the window shows 
 GRACE = 1.0             # the busy box can close a moment before the window names the new list (seen in the test copy: the press was forgotten)
 ROOTS = ('', 'library://video', 'library://video/', 'addons://')
 BUSY = 'Window.IsActive(busydialog)'          # busydialognocancel is left alone: Back never did anything there
+CARDS = 'Window.IsVisible(IOSWinLiveOpening.xml) | Window.IsVisible(IOSSportsOpening.xml)'      # live_opening_ring.py, sports_opening.py
 MEDIA = 'Window.IsActive(videos) | Window.IsActive(music) | Window.IsActive(programs) | Window.IsActive(pictures) | Window.IsActive(addonbrowser)'
 
 
@@ -76,6 +81,7 @@ class Held:
 
 FAILED = 16026          # Kodi's "Playback failed", which it can put up after the person's own Back on a starting film
 QUIET = 8.0
+ENDED = 'kr.ended'              # when a start was ended here: back_shield.py, whose script may not listen to Kodi yet
 CANCELLED = 'kr.cancelled'      # a play the person ended with Back or Cancel, or a card of ours answered (own_play.person_cancelled): the same box can follow
 
 
@@ -118,6 +124,7 @@ def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
             if home.getProperty(CANCELLED):
                 home.clearProperty(CANCELLED)
                 quiet = clock() + QUIET
+                continue_watch.forget_start(home)
             if clock() < quiet and close_failed_box(xbmc):
                 quiet = 0.0
             pressed = bool(home.getProperty(PROPERTY))
@@ -128,6 +135,20 @@ def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
                 home.clearProperty(PROPERTY)
                 log('Kodi Windows held Back: trailer')
                 continue
+            if pressed and xbmc.getCondVisibility(CARDS):
+                home.clearProperty(PROPERTY)
+                log('Kodi Windows held Back: opening card')
+                xbmc.executebuiltin('Dialog.Close(busydialog,true)')
+                xbmc.executebuiltin('Action(Back)')      # Kodi does this after the line above: the card is on top then
+                continue
+            if pressed and home.getProperty(let_go.RUNS):      # a film of ours is being found: Play itself answers Kodi, at once. A cancel by Kodi can stand still for good (let_go.py)
+                home.setProperty(ENDED, '%.3f' % time.time())
+                continue_watch.forget_start(home)
+                if let_go.hand_over(home, monitor.waitForAbort):
+                    quiet = clock() + QUIET
+                    home.clearProperty(PROPERTY)
+                    log('Kodi Windows held Back: our Play answered')
+                    continue
             if not pressed and give_way.scrolling():        # five questions less, ten times a second, while a page scrolls; a held Back is still seen at once
                 continue
             busy = bool(xbmc.getCondVisibility(BUSY))
@@ -147,8 +168,11 @@ def run(xbmc, xbmcgui, monitor, log, clock=time.monotonic):
             log('Kodi Windows held Back: %s' % action)
             if action != 'leave':
                 home.clearProperty(PROPERTY)
-            if action == 'cancel' and not loads:
-                quiet = clock() + QUIET
+            if action == 'cancel':
+                continue_watch.forget_start(home)
+                if not (media and loads):      # a start, not a list: on Home there is no list under the cursor to go by
+                    quiet = clock() + QUIET
+                    home.setProperty(ENDED, '%.3f' % time.time())
             if action != 'clear':
                 xbmc.executebuiltin('Action(Back)')
         except Exception as error:

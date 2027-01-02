@@ -4,7 +4,8 @@ import os
 import sys,unittest
 from pathlib import Path
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(Path(__file__).resolve().parent))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB));sys.path.insert(0,str(Path(__file__).resolve().parent))
 import p2p_rules as p2p, backup_playback as bp, source_contract as c, source_health as sh
 from test_direct_stream import Home,Player,Canceled,REQ
 

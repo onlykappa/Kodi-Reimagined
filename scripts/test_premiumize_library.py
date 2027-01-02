@@ -6,9 +6,10 @@ import tempfile
 import unittest
 import urllib.parse
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.dont_write_bytecode = True
 import more_token
 import premiumize_library as pl

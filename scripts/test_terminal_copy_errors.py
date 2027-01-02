@@ -10,9 +10,10 @@ import unittest
 import urllib.error
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import copy_errors as ce
 import debrid_drive
 import driveupload
@@ -397,7 +398,7 @@ class PhoneUploads(unittest.TestCase):
         self.assertEqual(index['videos'][0]['problem_key'], problem['key'])
         self.assertEqual(index['videos'][0]['reason'], problem['error'])
         self.assertEqual(library_index.counts(index)['problems'], 1)
-        spec = importlib.util.spec_from_file_location('terminal_copy_problems', ROOT / 'migration/bundled-bootstrap/copy_problems.py')
+        spec = importlib.util.spec_from_file_location('terminal_copy_problems', shared_files.BOOT / 'copy_problems.py')
         copy_problems = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(copy_problems)
         self.assertEqual(len(copy_problems.from_index(self.profile, [problem], index)), 1)

@@ -1,6 +1,7 @@
 """Owner build-132: a downloaded movie opened from Home fetched the torrent again. The watch menu now plays the copy
 in Kodi Downloads (ios_downloaded) before offering players."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import importlib.util,sys,tempfile,types,unittest
 from unittest import mock
 from pathlib import Path
@@ -35,10 +36,10 @@ class Matching(unittest.TestCase):
   sizes={}
   import os
   real=os.path.getsize
-  os.path.getsize=lambda p:{'/dl/Movies/Nightmare Before Christmas (1993)/movie.mkv':9}.get(p,1)
+  os.path.getsize=lambda p:{'/dl/Movies/Nightmare Before Christmas (1993)/movie.mkv':9}.get(Path(p).as_posix(),1)
   try:
-   self.assertEqual(d.find(['/dl/Movies'],'movie','The Nightmare Before Christmas','1993',walk=walker(tree)),'/dl/Movies/Nightmare Before Christmas (1993)/movie.mkv')
-   self.assertEqual(d.find(['/dl/TV Shows'],'episode','Breaking Bad','',1,2,walk=walker(tree)),'/dl/TV Shows/Breaking Bad Season 1/Episode S01E02.mkv')
+   self.assertEqual(Path(d.find(['/dl/Movies'],'movie','The Nightmare Before Christmas','1993',walk=walker(tree))).as_posix(),'/dl/Movies/Nightmare Before Christmas (1993)/movie.mkv')
+   self.assertEqual(Path(d.find(['/dl/TV Shows'],'episode','Breaking Bad','',1,2,walk=walker(tree))).as_posix(),'/dl/TV Shows/Breaking Bad Season 1/Episode S01E02.mkv')
    self.assertIsNone(d.find(['/dl/TV Shows'],'episode','Breaking Bad','',1,9,walk=walker(tree)))
    self.assertIsNone(d.find(['/dl/Movies'],'movie','Coco','2017',walk=walker(tree)))
    self.assertIsNone(d.find([''],'movie','Coco','2017',walk=walker(tree)))
@@ -47,7 +48,7 @@ class Matching(unittest.TestCase):
 class SeedingTorrents(unittest.TestCase):
  def test_library_lists_completed_folders_and_only_verified_finished_seeds(self):
   with tempfile.TemporaryDirectory() as tmp:
-   root=Path(tmp);movies=root/'Movies';tv=root/'TV Shows';active=root/'Elementum Downloads'
+   root=Path(tmp).resolve();movies=root/'Movies';tv=root/'TV Shows';active=root/'Elementum Downloads'
    def file(rel,data=b'video'):
     path=root/rel;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data);return str(path)
    done=file('Movies/Heat.1995.mkv');show=file('TV Shows/Lanterns.S01E01.mkv')
@@ -59,9 +60,11 @@ class SeedingTorrents(unittest.TestCase):
    self.assertEqual(set(d.completed_files('tv',folders,names=set())),{show})
  def test_library_overlapping_active_root_stays_unfinished_and_symlinks_are_skipped(self):
   with tempfile.TemporaryDirectory() as tmp:
-   root=Path(tmp);active=root/'active';active.mkdir();file=active/'Partial.2000.mkv';file.write_bytes(b'preallocated')
-   link=root/'linked.mkv';link.symlink_to(file)
+   root=Path(tmp).resolve();active=root/'active';active.mkdir();file=active/'Partial.2000.mkv';file.write_bytes(b'preallocated')
+   link=root/'linked.mkv'
+   if not host_limits.NO_SYMLINKS:link.symlink_to(file)
    self.assertEqual(d.completed_files('movie',[str(root),'',str(active)],names=set()),[])
+   if host_limits.NO_SYMLINKS:self.skipTest(host_limits.LINKS_REASON)      # the links could not be made: said after everything else was checked
    alias=root/'alias';alias.symlink_to(active,target_is_directory=True)
    self.assertEqual(d.completed_files('movie',[str(alias),'',str(active)],names=set()),[])
  def test_library_falls_back_to_current_sandbox_when_elementum_setting_is_stale(self):
@@ -75,7 +78,7 @@ class SeedingTorrents(unittest.TestCase):
   folders=['/c/Movies','/c/TV','/e']
   names={'The Nightmare Before Christmas 1993 1080p'}
   with mock.patch.object(d.os.path,'getsize',return_value=1):
-   self.assertEqual(d.find_downloaded('movie','The Nightmare Before Christmas','1993',folder_list=folders,names=names,walk=walker(tree)),
+   self.assertEqual(Path(d.find_downloaded('movie','The Nightmare Before Christmas','1993',folder_list=folders,names=names,walk=walker(tree))).as_posix(),
                     '/e/The Nightmare Before Christmas 1993 1080p/Nightmare.1993.mkv')
    self.assertIsNone(d.find_downloaded('movie','Coco','2017',folder_list=folders,names=names,walk=walker(tree)))
    self.assertIsNone(d.find_downloaded('movie','Coco','2017',folder_list=folders,names=set(),walk=walker(tree)))
@@ -84,6 +87,25 @@ class SeedingTorrents(unittest.TestCase):
   data=json.dumps([{'name':'A','progress':100},{'name':'B','progress':42.5}]).encode()
   self.assertEqual(d.finished_names(lambda url:data),{'A'})
   self.assertEqual(d.finished_names(lambda url:b'oops'),set())
+ def test_the_engine_is_asked_at_its_own_port_and_only_when_it_is_there(self):   # 65220 was asked, where nobody listens: 2 s on Windows for each Library page, and no seeding film ever showed up
+  import socket,time,urllib.request
+  import shared_files
+  sys.path.append(str(shared_files.LIB));import elementum_engine
+  asked=[]
+  self.assertEqual(d.ENGINE[1],elementum_engine.PORT)
+  with mock.patch.object(d,'engine_record',lambda:None),mock.patch.object(urllib.request,'urlopen',lambda url,timeout=0:asked.append(url) or mock.Mock(read=lambda:b'[{"name":"A","progress":100}]')):
+   with mock.patch.object(socket,'create_connection',lambda place,wait:mock.Mock()):self.assertEqual(d.finished_names(),{'A'})
+   self.assertEqual(asked,['http://127.0.0.1:%d/torrents/list'%elementum_engine.PORT])
+   closed=socket.socket();closed.bind(('127.0.0.1',0));port=closed.getsockname()[1];closed.close()
+   began=time.monotonic()
+   with mock.patch.object(d,'ENGINE',('127.0.0.1',port)):self.assertEqual(d.finished_names(),set())
+   self.assertLess(time.monotonic()-began,1);self.assertEqual(len(asked),1)
+ def test_files_known_to_be_whole_need_no_engine(self):
+  with tempfile.TemporaryDirectory() as folder:
+   folder=str(Path(folder).resolve());movies=Path(folder,'Movies');movies.mkdir();(movies/'A.2001.mkv').write_bytes(b'x')
+   with mock.patch.object(d,'finished_names',side_effect=AssertionError('asked')),mock.patch.object(d,'pc_roots',lambda kind:[str(movies)]),\
+     mock.patch.object(d,'default_completed_folder',lambda kind:[]),mock.patch.object(d,'folders',lambda:['','',folder]):
+    self.assertEqual(d.completed_files('movie'),[str(movies/'A.2001.mkv')])
 
 class WatchMenu(unittest.TestCase):
  def load(self):

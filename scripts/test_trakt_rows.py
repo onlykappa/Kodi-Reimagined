@@ -5,10 +5,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import rows_editor  # noqa: E402
 import trakt_rows  # noqa: E402
 
@@ -66,7 +67,7 @@ class Rows(unittest.TestCase):
             self.assertTrue(rows_editor.is_on(data[0]))
 
     def test_service_starts_the_loop_after_set_up(self):
-        text = (ROOT / 'migration/bundled-bootstrap/service.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'service.py').read_text(encoding='utf-8')
         self.assertIn('trakt_rows.sync(profile,signed)', text)
         self.assertIn('setup_done.is_set()', text[text.index('def trakt_rows_loop'):])
 

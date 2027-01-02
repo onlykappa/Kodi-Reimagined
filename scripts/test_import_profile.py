@@ -1,4 +1,5 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import io,json,hashlib,stat,tempfile,unittest,zipfile
 from pathlib import Path
 from import_runtime.safe_import import prepare_export,apply_bundle,restore_clean,validate_bundle,snapshot_hashes,ImportFailure,MARKER,export_private_profile
@@ -78,6 +79,18 @@ class ImportTests(unittest.TestCase):
   self.sha=make_bundle(self.bundle,bad_member='fixture.addon/engine.so')
   with self.assertRaises(ImportFailure):self.apply()
   self.unchanged()
+ def test_only_the_two_public_lists_of_tmdb_helper_pass(self):
+  from import_runtime.safe_import import validate_bundle
+  helper='plugin.video.themoviedb.helper';lists=helper+'/resources/databases/';sqlite=b'SQLite format 3\0rows'
+  def check(addonid,member,data):
+   addon=zipbytes({addonid+'/addon.xml':('<addon id="%s" version="1.0.0"/>'%addonid).encode(),member:data});path=self.base/'lists.zip'
+   entry={'path':'addons/a.zip','bytes':len(addon),'sha256':hashlib.sha256(addon).hexdigest(),'kind':'addon','addon_id':addonid,'version':'1.0.0'}
+   path.write_bytes(zipbytes({'addons/a.zip':addon,'manifest.json':json.dumps({'schema':1,'files':[entry],'addon_ids':[addonid]}).encode()}))
+   return validate_bundle(path,hashlib.sha256(path.read_bytes()).hexdigest())
+  for name in ('awards.db','collections.db'):self.assertIn('addons/'+lists+name,check(helper,lists+name,sqlite)[1])
+  for addonid,member,data in ((helper,lists+'other.db',sqlite),(helper,helper+'/awards.db',sqlite),(helper,lists+'Awards.db',sqlite),(helper,lists+'awards.sqlite',sqlite),
+    ('fixture.addon','fixture.addon/resources/databases/awards.db',sqlite),('fixture.addon',lists+'awards.db',sqlite),(helper,lists+'awards.db',b'not a list'),(helper,lists+'awards.db',b'\x7fELF')):
+   with self.subTest(member=member,data=data[:8]),self.assertRaises(ImportFailure):check(addonid,member,data)
  def test_private_export_roundtrip_and_no_nested_output(self):
   self.apply();out=self.base/'private-profile.zip';r=export_private_profile(self.target,out)
   self.assertFalse(r['publish_to_github'])
@@ -92,6 +105,7 @@ class ImportTests(unittest.TestCase):
  def test_nested_project_repository_rejected(self):
   repo=self.base/'other-project';(repo/'.git').mkdir(parents=True)
   with self.assertRaises(ImportFailure):prepare_export(self.source,repo/'private-profile')
+ @unittest.skipIf(host_limits.NO_SYMLINKS,host_limits.LINKS_REASON)
  def test_symlink_profile_rejected(self):
   (self.target/'outside').symlink_to(self.source,target_is_directory=True)
   with self.assertRaises(ImportFailure):self.apply()

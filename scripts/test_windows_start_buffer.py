@@ -7,9 +7,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import p2p_files  # noqa: E402
 
 SERVICE = ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py'
@@ -46,9 +47,12 @@ class Buffer(unittest.TestCase):
         exec(compile(code, 'service', 'exec'), names)
         xbmc = types.SimpleNamespace(getCondVisibility=lambda c: True, log=lambda *a: None, LOGINFO=1, LOGWARNING=2)
         engine = types.SimpleNamespace(getSetting=lambda k: settings.get(k, ''), setSetting=settings.__setitem__)
+        home = {}
+        gui = types.SimpleNamespace(Window=lambda ident: types.SimpleNamespace(setProperty=lambda key, value: home.__setitem__((ident, key), value)))
         fake = {'xbmcaddon': types.SimpleNamespace(Addon=lambda *a: engine), 'xbmcvfs': types.SimpleNamespace()}
         with patch.dict(sys.modules, fake), patch.object(p2p_files, 'at_start', lambda *a: None), patch.object(sys, 'path', list(sys.path)):
-            names['shut_engine'](xbmc, None, ROOT, None, watch=False)
+            names['shut_engine'](xbmc, gui, ROOT, None, watch=False)
+        self.assertEqual(home, {(10000, 'KodiIOS.EngineLocked'): '1'})      # the engine may start only after all of this
         self.overlay = settings['enable_overlay_status']
         return settings['buffer_size'], settings['end_buffer_size']
 

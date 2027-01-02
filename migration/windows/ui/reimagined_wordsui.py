@@ -4,13 +4,16 @@ from html import unescape
 from pathlib import Path
 import re
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import reimagined_words as words
 
-LANGUAGE_DIR = HERE.parent / words.ADDON / 'resources/language'
+ADDON = 'service.kodi.windows.bootstrap'      # these pages are Windows' own, wherever they are made (words.ADDON is the phone's on GitHub's Linux)
+LANGUAGE_DIR = HERE.parent / ADDON / 'resources/language'
 _ids = None
 
 
@@ -18,7 +21,7 @@ def X(english, ctx=''):
     global _ids
     if _ids is None:
         _ids = words.index(LANGUAGE_DIR / 'resource.language.en_gb/strings.po')
-    return '$ADDON[%s %d]' % (words.ADDON, _ids[(english, ctx)])
+    return '$ADDON[%s %d]' % (ADDON, _ids[(english, ctx)])
 
 
 def maybe(english, ctx=''):
@@ -64,7 +67,7 @@ def _pieces(label, known):
                 return None
             before += count[0]
         found = True
-        out.append('%s$ADDON[%s %d]%s' % (before, words.ADDON, number, after))
+        out.append('%s$ADDON[%s %d]%s' % (before, ADDON, number, after))
     return ''.join(out) if found else None
 
 
@@ -79,7 +82,7 @@ def translate_page(xml):
         word = unescape(match[4])
         if word not in known or word in compared:
             return match[0]
-        return match[1] + match[3] + '$ADDON[%s %d]' % (words.ADDON, known[word]) + match[5] + match[6]
+        return match[1] + match[3] + '$ADDON[%s %d]' % (ADDON, known[word]) + match[5] + match[6]
     pieces = {english: number for (english, ctx), number in _ids.items() if ctx == 'piece'}
 
     def mixed(match):
@@ -105,7 +108,7 @@ def english(xml):
     """The page as it reads in English (tests and pictures): every $ADDON of ours replaced by its English words, XML-escaped."""
     from xml.sax.saxutils import escape
     by_id = {number: text for number, _, text, _ in words.entries(LANGUAGE_DIR / 'resource.language.en_gb/strings.po')}
-    return re.sub(r'\$ADDON\[%s (\d+)\]' % re.escape(words.ADDON), lambda m: escape(by_id[int(m[1])]), xml)
+    return re.sub(r'\$ADDON\[%s (\d+)\]' % re.escape(ADDON), lambda m: escape(by_id[int(m[1])]), xml)
 
 
 def read_in_english(module, *names):

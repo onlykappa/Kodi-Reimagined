@@ -9,6 +9,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from unittest.mock import patch
 import windows_initialize as win
+import shared_files
 
 spec = importlib.util.spec_from_file_location('win_service', win.ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py')
 service = importlib.util.module_from_spec(spec);spec.loader.exec_module(service)
@@ -168,6 +169,13 @@ class Startup(unittest.TestCase):
         service.finish_startup(xbmc, xbmcgui, self.install, self.install / 'portable_data/userdata')
         self.assertIn('Skin.Reset(Portrait.FirstCover)', calls)
         self.assertIn('ClearProperty(Portrait.Tab,home)', calls)
+        self.assertFalse([c for c in calls if service.FILL in c])          # no cover: Home's rows have their source already
+        calls.clear()
+        xbmc.getCondVisibility = staticmethod(lambda c: c == 'Skin.HasSetting(Portrait.FirstCover)')
+        service.finish_startup(xbmc, xbmcgui, self.install, self.install / 'portable_data/userdata')
+        mark = calls.index('SetProperty(%s,1,home)' % service.FILL)
+        self.assertLess(mark, calls.index('Skin.Reset(Portrait.FirstCover)'))      # the rows have to stand before their source comes
+        self.assertTrue([c for c in calls if c.startswith('AlarmClock(') and 'ClearProperty(%s,home)' % service.FILL in c])      # and may not hold empty room for good
 
     def test_parent_rows_are_hidden_until_kodi_has_saved_it_then_never_again(self):
         """Build #197: the first run set ".." off and crashed before Kodi saved its settings; the old once-only marker meant it was never set again."""
@@ -225,6 +233,20 @@ class Startup(unittest.TestCase):
         root = ET.parse(self.install / 'system/advancedsettings.xml').getroot()
         self.assertEqual(root.findtext('splash'), 'false')
 
+    def test_http2_is_off_and_what_kodi_ships_in_the_file_stays(self):
+        """Kodi hung for 13 minutes in its old curl over HTTP/2 (2026-12-29). The program's own file says it once, also when the section is there already."""
+        path = self.install / 'system/advancedsettings.xml';path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('<advancedsettings version="1.0"><network><curlclienttimeout>9</curlclienttimeout><disablehttp2>false</disablehttp2></network></advancedsettings>')
+        win.stage(self.install, self.source)
+        root = ET.parse(path).getroot()
+        self.assertEqual([n.text for n in root.findall('network/disablehttp2')], ['true'])
+        self.assertEqual(root.findtext('network/curlclienttimeout'), '9')
+        self.assertEqual(root.findtext('splash'), 'false')
+
+    def test_http2_is_off_when_kodi_ships_no_such_section(self):
+        win.stage(self.install, self.source)
+        self.assertEqual(ET.parse(self.install / 'system/advancedsettings.xml').getroot().findtext('network/disablehttp2'), 'true')
+
     def test_fresh_restart_and_upgrade_preserve_accounts(self):
         manifest = win.stage(self.install, self.source)
         profile = self.install / 'portable_data/userdata'
@@ -271,6 +293,17 @@ class Startup(unittest.TestCase):
         code = next(name for name in manifest['files'] if name.endswith(service.CODE))
         (self.install / code).write_bytes(b'replaced after the last launch')       # a changed program file is read again, and rejected when it does not match
         with self.assertRaises(ValueError):service.initialize(self.install, profile, lambda _:True)
+
+    def test_a_receipt_that_holds_no_object_is_read_as_an_empty_one(self):
+        # startup.json with null or a list in it is valid JSON: every start then ended in "Setup could not finish".
+        win.stage(self.install, self.source);profile=self.install / 'portable_data/userdata'
+        receipt = profile / 'addon_data' / win.ID / 'startup.json'
+        receipt.parent.mkdir(parents=True, exist_ok=True)
+        for text in ('null', '[]', '["completed"]', '3'):
+            receipt.write_text(text)
+            self.assertTrue(service.needs_full_check(profile), text)
+            self.assertEqual(service.initialize(self.install, profile, lambda _:True)['initialization'], 'completed', text)
+            self.assertFalse(service.needs_full_check(profile), text)
 
     def test_a_launch_that_checks_the_whole_package_shows_the_getting_ready_screen(self):
         win.stage(self.install, self.source);profile=self.install / 'portable_data/userdata'
@@ -369,6 +402,55 @@ class Startup(unittest.TestCase):
             self.assertTrue(service.build_skin_includes(xbmc, root, self.base / 'inc_profile', monitor, logged.append))
             self.assertEqual(len(calls), 3)
 
+    def test_ready_made_includes_skip_the_build_for_a_new_profile_but_not_for_an_old_one(self):
+        """The package ships the generated files with a mark and, in a NEW profile, a stamp that both say 'baked'. A profile that already had its own stamp (an update from 1.4, or the
+        same version put on again) has no such stamp: the skin folder was replaced with the ready-made files, but the person's own rows are not in them, so it builds once."""
+        import json
+        root, calls, built, xbmc, monitor, Startup = self._skin_includes_rig()
+        versions = {'skin': '3.4.8', 'package': '1.0.0', 'nodes': service.NODES_REVISION}
+        mark = root / 'addons/skin.arctic.fuse.3' / service.INCLUDES_MARK
+        mark.write_text(json.dumps(dict(versions, baked=True)))
+        fresh = self.base / 'baked_fresh'
+        (fresh / 'addon_data' / service.ID).mkdir(parents=True)
+        (fresh / 'addon_data' / service.ID / service.INCLUDES_STAMP).write_text(json.dumps(dict(versions, baked=True)))
+        old = self.base / 'baked_old'
+        (old / 'addon_data' / service.ID).mkdir(parents=True)
+        (old / 'addon_data' / service.ID / service.INCLUDES_STAMP).write_text(json.dumps(versions))      # the 1.4 profile's own stamp, same versions
+        with patch.dict('sys.modules', {'startup': Startup}):
+            self.assertFalse(service.build_skin_includes(xbmc, root, fresh, monitor, lambda text:None))
+            self.assertEqual(calls, [])
+            self.assertNotIn('ReloadSkin()', built)
+            mark.write_text(json.dumps(dict(versions, baked=True)))      # the old profile's own update: a freshly placed skin folder (the new person's start above took `baked` off)
+            self.assertTrue(service.build_skin_includes(xbmc, root, old, monitor, lambda text:None))
+            self.assertEqual(len(calls), 1)
+            self.assertFalse(service.build_skin_includes(xbmc, root, old, monitor, lambda text:None))      # once: its own stamp and mark are written now, not baked ones
+            self.assertEqual(len(calls), 1)
+            self.assertNotIn('baked', json.loads(mark.read_text()))
+
+    def test_the_same_package_put_on_again_does_not_bring_the_ready_made_rows_over_a_persons_own(self):
+        import types
+        from unittest import mock
+        root, profile = self.base / 'again', self.base / 'again_profile'
+        skin, own = root / 'addons' / service.SKIN, root / 'addons' / service.ID
+        for folder, version in ((skin, '1:3.4.8'), (own, '1.5.0')):
+            folder.mkdir(parents=True)
+            (folder / 'addon.xml').write_text('<addon version="%s"/>' % version)
+        ready = json.dumps(dict({'skin': '1:3.4.8', 'package': '1.5.0', 'nodes': service.NODES_REVISION}, baked=True))
+        mark, stamp = skin / service.INCLUDES_MARK, profile / 'addon_data' / service.ID / service.INCLUDES_STAMP
+        stamp.parent.mkdir(parents=True)
+        mark.write_text(ready), stamp.write_text(ready)
+        xbmc = types.SimpleNamespace(getSkinDir=lambda: service.SKIN, executebuiltin=lambda *a: None, getInfoLabel=lambda n: '', getCondVisibility=lambda n: True, log=lambda *a: None, LOGWARNING=2)
+        built, monitor = [], types.SimpleNamespace(waitForAbort=lambda s: False)
+        with mock.patch.dict(sys.modules, startup=types.SimpleNamespace(generate=lambda *a: built.append(1))):
+            start = lambda: service.build_skin_includes(xbmc, root, profile, monitor, lambda text: None)
+            self.assertFalse(start())       # a new person: the ready-made start is used
+            self.assertEqual([json.loads(p.read_text()).get('baked') for p in (mark, stamp)], [None, None])
+            self.assertFalse(start())       # and the next start too; from here on a row may be the person's own
+            mark.write_text(ready)          # the same package is put on again: its skin folder comes with the ready-made files
+            self.assertTrue(start())
+            self.assertFalse(start())
+        self.assertEqual(built, [1])        # built once, from the person's own rows
+
     def test_a_failed_include_build_never_stops_set_up_and_is_tried_again_next_start(self):
         root, calls, built, xbmc, monitor, Startup = self._skin_includes_rig()
         class Failing(Startup):
@@ -452,6 +534,24 @@ class Startup(unittest.TestCase):
         self.assertFalse((profile / service.NODES / 'notes.txt').exists())
         self.assertEqual(service.seed_nodes(root, profile, logged.append), [])           # second run: nothing
         self.assertEqual(service.seed_nodes(self.base / 'nowhere', profile, logged.append), [])    # no seed in the package: nothing, no error
+
+    def test_an_update_takes_the_two_rows_from_an_untouched_list_and_leaves_a_changed_one(self):
+        """Live Sports and Elementum-SSD left Home (2026-12-31): the profile keeps its own copy of the list, so the update has to look through it. Local library gets its new address in both."""
+        import shared_files
+        name = 'skinvariables-shortcut-homewidgets.json'
+        shipped = json.loads((win.ROOT / 'migration/ios/userdata' / service.NODES / name).read_text(encoding='utf-8'))
+        at = [row['label'] for row in shipped].index('Local library')
+        gone = lambda label, n, target: {'label': label, 'path': 'videodb://movies/titles/', 'icon': 'special://profile/media/local_media_root_0%d/' % n, 'target': target}
+        old = shipped[:at] + [gone('Live Sports', 6, ''), gone('Local library', 7, 'videos'), gone('Elementum-SSD', 8, 'videos')] + shipped[at + 1:]
+        for case, before, after in (('untouched', old, shipped), ('changed', old[1:], [shipped[at] if row['label'] == 'Local library' else row for row in old[1:]])):
+            root, profile, logged = self.base / case / 'package', self.base / case / 'profile', []
+            for folder, rows in ((root / 'addons/service.kodi.ios.bootstrap/seed', shipped), (profile, before)):
+                (folder / service.NODES).mkdir(parents=True)
+                (folder / service.NODES / name).write_text(json.dumps(rows), encoding='utf-8')
+            __import__('shutil').copytree(shared_files.LIB, root / 'addons/service.kodi.ios.bootstrap/resources/lib', ignore=__import__('shutil').ignore_patterns('__pycache__'))
+            self.assertEqual(service.seed_nodes(root, profile, logged.append), [])
+            self.assertEqual(json.loads((profile / service.NODES / name).read_text(encoding='utf-8')), after, case)
+            self.assertEqual(len(logged), 1, logged)
 
     def test_the_listing_cache_runs_the_phones_job_with_the_windows_profile(self):
         import sys
@@ -622,7 +722,8 @@ class Loader(unittest.TestCase):
             photo_calls.append(len(args));done.set()
         with patch.dict('sys.modules', {'searchbar': Searchbar, 'portrait': Portrait}), patch.object(self.loader, 'fast_genre_photos', fast), tempfile.TemporaryDirectory() as folder:
             self.loader.watch_search(xbmc, gui, Monitor(), folder, folder, logged.append, clock=lambda:next(clock))
-        self.assertTrue(done.wait(3))
+            # The worker must reach the fake before its patch/profile disappear.
+            self.assertTrue(done.wait(3))
         self.assertEqual(photo_calls, [8])                                   # the parallel version of the phone's function, once (the module and its seven arguments)
         self.assertIn('Skin.SetString(Windows.Search.Text,"ava")', builtins)
         self.assertEqual((props['Portrait.Search.Query'], props['Portrait.Search.Path']), ('ava', 'PATH:ava:'))
@@ -822,7 +923,7 @@ class GenrePhotos(unittest.TestCase):
 class FastGenrePhotos(unittest.TestCase):
     def test_same_result_as_the_shared_function_but_looked_up_in_parallel(self):
         import json, sys, threading
-        sys.path.insert(0, str(win.ROOT / 'migration/bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import portrait
         spec = importlib.util.spec_from_file_location('sl_fast', win.ROOT / 'migration/windows/service.kodi.windows.bootstrap/startup_loader.py')
         loader = importlib.util.module_from_spec(spec);spec.loader.exec_module(loader)
@@ -903,6 +1004,37 @@ class IndentShim(unittest.TestCase):
                 self.skipTest('no ET.indent to compare with')
             service._indent(mine, level=level)
             self.assertEqual(ET.tostring(mine), ET.tostring(real))
+
+
+class StartedWell(unittest.TestCase):
+    """The note a safe update waits for (windows_installer_safe.py)."""
+    def note(self, home=(True,), closes_at=None, build=300, sheet=False):
+        import types
+        from unittest import mock
+        sys.path.insert(0, str(win.ROOT / 'migration/windows/service.kodi.windows.bootstrap'))
+        self.addCleanup(sys.path.remove, sys.path[0])
+        import safe_update
+        seen, waited = list(home), []
+        xbmc = types.SimpleNamespace(getCondVisibility=lambda cond: seen.pop(0) if len(seen) > 1 else seen[0], log=lambda *a: None, LOGINFO=1, LOGWARNING=2)
+        monitor = types.SimpleNamespace(waitForAbort=lambda seconds: waited.append(seconds) or len(waited) == closes_at)
+        ready = types.SimpleNamespace(is_set=lambda: sheet)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {'updater': types.SimpleNamespace(installed_build=lambda root: build)}):
+            data = Path(tmp) / 'data'
+            service.started_well(xbmc, monitor, Path(tmp), data, ready)
+            name = data / safe_update.STARTED
+            return (name.read_text(encoding='utf-8') if name.is_file() else None), waited
+
+    def test_only_when_home_stands_and_kodi_still_runs_a_little_later(self):
+        self.assertEqual(self.note(home=(False, False, True)), ('300', [0.5, 0.5, 10]))
+        self.assertEqual(self.note(home=(False,), sheet=True), ('300', [10]))      # a first-run sheet is a good start too: somebody may type there for long
+        self.assertEqual(self.note(home=(False,), closes_at=4), (None, [0.5] * 4))
+        self.assertEqual(self.note(closes_at=1), (None, [10]))
+        self.assertEqual(self.note(build=0)[0], None)      # an install without a number
+
+    def test_it_is_the_first_profile_s_folder_and_comes_after_set_up(self):
+        text = (win.ROOT / 'migration/windows/service.kodi.windows.bootstrap/service.py').read_text(encoding='utf-8')
+        self.assertRegex(text, r"target=started_well, args=\(xbmc, monitor, root, Path\(xbmcvfs\.translatePath\('special://masterprofile/'\)\) / 'addon_data' / ID, ready\)")
+        self.assertLess(text.index('initialize(root, profile, lambda addon'), text.index('target=started_well'))
 
 
 class LiveStart(unittest.TestCase):

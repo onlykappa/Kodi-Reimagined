@@ -4,7 +4,8 @@ import sys,unittest,ast
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(shared_files.LIB))
 import sports_jet as sj
 class Home:
  def __init__(self):self.p={}
@@ -178,9 +179,9 @@ class Repair(unittest.TestCase):
  def test_live_page_does_not_play_handled_boolean(self):
   # Execute the actual onClick method with only its native dependencies substituted.
   import importlib.util
-  spec=importlib.util.spec_from_file_location('sports_live_repair',ROOT/'migration/bundled-bootstrap/sports_live.py')
+  spec=importlib.util.spec_from_file_location('sports_live_repair',shared_files.BOOT/'sports_live.py')
   live=importlib.util.module_from_spec(spec);spec.loader.exec_module(live)
-  tree=ast.parse((ROOT/'migration/bundled-bootstrap/sports_live.py').read_text());node=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='onClick')
+  tree=ast.parse((shared_files.BOOT/'sports_live.py').read_text());node=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='onClick')
   plays=[];env={'lp':NS(BACK=1,REFRESH=2,RETRY=3,SEE_UPCOMING=4),'control_target':lambda c:('source',1,1),'sports_provider':NS(play=lambda *a,**k:True),'play_source':live.play_source,'log':lambda *a:None,'xbmc':NS(Player=lambda:NS(play=lambda p:plays.append(p))),'xbmcgui':NS()}
   exec(compile(ast.Module(body=[node],type_ignores=[]),'actual-onclick','exec'),env)
   page=NS(slots={(1,1):{'id':'fixture'}},finish=lambda:None);env['onClick'](page,10);self.assertFalse(plays)

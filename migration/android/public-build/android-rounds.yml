@@ -1,0 +1,239 @@
+name: Android test package and emulator round with the pinned Kodi library (temporary branch)
+# NOT a workflow where it lies: for the public components repository it is copied to .github/workflows/ of the branch build-android, ALONE: android-library-and-app.yml starts
+# on the same push. The library is taken from the run that made it (LIBRARY_RUN), which must not be deleted before; its checksum must be the one in foundation.json.
+# No secrets: github.token alone. Nothing is released or tagged; the results are artifacts.
+on:
+  push:
+    branches: [build-android]
+permissions:
+  contents: read
+  actions: read      # the library of an earlier run
+concurrency:
+  group: android-beta16      # not behind a beta's run
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}      # provider_addons.py takes two of our kept copies with gh
+  KODI_LIBRARY: own      # not LIBRARY: Python's configure takes that name for its own file
+  LIBRARY_RUN: '53119524071'
+jobs:
+  keep:
+    name: What works stays so (must_keep.py)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:      # beside the package, never before it
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: python -m pip install pyflakes==4.1.0 pillow==13.0.0
+      - run: python -B -X utf8 scripts/must_keep.py
+
+  # Beside the package, not before it: a red test is seen, and the package is there all the same.
+  tests:
+    name: The ten Android test files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}      # as Kodi's own
+      - run: |
+          red=""      # all of them run, so one round names every red one
+          for name in rig slow copy words updates no_p2p tv youtube downloads notices tablet; do python3 -B scripts/test_android_$name.py || red="$red $name"; done
+          for name in addon package pages; do python3 -B scripts/test_tablet_$name.py || red="$red tablet_$name"; done
+          python3 -B scripts/test_skin_extras.py || red="$red skin_extras"
+          [ -z "$red" ] || { echo "::error::Red Android tests:$red"; exit 1; }
+
+  package:
+    name: Test package for 64-bit phones
+    if: github.ref_name == 'build-android-beta'      # a round on another branch makes no second package with the same number
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+      KODI_IOS_BUILD: '16'      # the app's number; without it the app would call itself build 1 and take an older build for an update
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - uses: actions/download-artifact@v4
+        with: {name: 'kodi-android-arm64-v8a', path: own, run-id: '${{ env.LIBRARY_RUN }}', github-token: '${{ github.token }}'}
+      - name: The library is whole
+        run: cd own && sha256sum -c libkodi-arm64-v8a.so.sha256
+      - name: The app's files (Google Drive sign-in is off, no values here)
+        run: |
+          bash scripts/android_ready.sh arm64-v8a --sideways
+          grep -q '"build": 16\b' ready/arm64-v8a/assets/addons/service.kodi.ios.bootstrap/build.json || { echo "::error::The app is not number 16"; exit 1; }
+          for page in Home MyVideoNav Settings; do test -s ready/arm64-v8a/assets/addons/skin.arctic.fuse.3/tablet/$page.xml || { echo "::error::The sideways page $page is not in the app"; exit 1; }; done
+      - name: Sign with a key that exists only in this step
+        run: |
+          mkdir out
+          key="$(mktemp -d)"; trap 'rm -rf "$key"' EXIT
+          export PATH="$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          export ANDROID_KEYSTORE="$key/throwaway.p12" ANDROID_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -storetype PKCS12 -keystore "$ANDROID_KEYSTORE" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias test -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=throwaway test key'
+          python3 -B scripts/android_package.py --assets ready/arm64-v8a/assets --library "$KODI_LIBRARY/libkodi-arm64-v8a.so" --output out/kodi-reimagined-test-16-debugkey.apk
+      - name: Notes
+        run: |
+          cat > out/NOTES.txt <<'EOF'
+          Kodi Reimagined for Android, test package 16 (1.5 beta). For testing only, not a release. 64-bit phones (arm64).
+
+          1. Remove the old Kodi test app first (any earlier test package). This one is signed with a throwaway key,
+             so Android refuses to install it over the old one. Removing the old app also removes its settings and sign-ins.
+             The next package made this way has another throwaway key: the same applies again.
+          2. Google Drive sign-in is off in this package. The app says that it is not set up.
+          3. The package was made beside the tests, not after them. Look at the job "The ten Android test files" of the same run first.
+          EOF
+          (cd out && sha256sum kodi-reimagined-test-16-debugkey.apk) | tee -a out/NOTES.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kodi-reimagined-test-16-debugkey
+          path: |
+            out/kodi-reimagined-test-16-debugkey.apk
+            out/NOTES.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # The second way to ffmpeg, tried while the first one works: a round must not be the first to find out.
+  clips:
+    name: The test videos without apt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: "! command -v ffmpeg || { echo '::error::This machine has an ffmpeg of its own: nothing was tried'; exit 1; }"
+      - run: CLIPS_WITHOUT_APT=1 bash scripts/android_clips.sh
+
+  # On its own: it makes its own files, so a red or slow round never holds up the package.
+  round:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `last`: what was open before the beta (android_rig.last). `film` (touches, downloads, notices, trailer) passed in run 53086982317; for it again put step: film
+          # and, on Android 11, without: plugin.googledrive (the Drive add-on switched off before the press on Download).
+          # Every other step of `last` passed on Android 11 and 14 in run 53096034892. For all of them again: take `steps` out, and for Android 14 use
+          # {name: android14-arm64-last, step: last, api: 34, image: x86_64, abi: arm64-v8a}      (the phones' own library and player part; slower)
+          # The rounds of beta 15 (a new set-up, the update over beta 13, the card) are in 1df1395e, run 53134794359: green. The steps for `before` stay for them.
+          # The standard card round: a film from the card, and again from its saved place, then six episodes: the first tapped, the others with the quality kept and made ready by the app while the one before plays. Does the card stay until the film window?
+          # - {name: android11-card, step: last, api: 30, image: x86, abi: x86, steps: card}      # run 53137830247, green
+          # Beta 16. The package for people, set up anew: first start, set-up, a film under a finger. On the phones' own processor
+          - {name: android14-arm64-new, step: last, api: 34, image: x86_64, abi: arm64-v8a, sideways: --sideways, steps: film_taps}
+          # The update: beta 13, made here again from its own commit and with its own library, and this package over it with the same key
+          - {name: android11-update, step: update, api: 30, image: x86, abi: x86, screen: 1200 1920 240, sideways: --sideways, before: 95fc309a6a4ae951afd945dcd5572c71226d3547, before_library: '53119524071'}
+          - {name: android14-arm64-update, step: update, api: 34, image: x86_64, abi: arm64-v8a, sideways: --sideways, before: 95fc309a6a4ae951afd945dcd5572c71226d3547, before_library: '53119524071'}
+          # A finger on Play on a film's page, opened from a poster; and from Favourites by a tap and by View Details: in front, and Favourites again after Stop (086b26eb); on a tablet, upright and sideways; no real site is asked
+          - {name: android11-play, step: last, api: 30, image: x86, abi: x86, screen: 1200 1920 240, sideways: --sideways, steps: page_back}
+          # A tablet held sideways, on the phones' own library: every kind of page, a film and Stop, back upright; Search typed by hand, and Home by the bar
+          - {name: android14-arm64-side, step: last, api: 34, image: x86_64, abi: arm64-v8a, screen: 1200 1920 240, sideways: --sideways, steps: held_sideways}
+          - {name: android14-arm64-side-search, step: last, api: 34, image: x86_64, abi: arm64-v8a, screen: 1200 1920 240, sideways: --sideways, steps: typed_search home_by_bar}
+    env:
+      ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+      KODI_IOS_BUILD: '16'
+      RIG_WITHOUT: ${{ matrix.without }}
+      RIG_STEPS: ${{ matrix.steps }}      # of `last`; without it all of them run
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd      # avdmanager and the emulator otherwise look in different folders on this runner
+    steps:
+      - name: Room for the emulator (it needs 9.8 GB)
+        run: |
+          # tools of GitHub's own throwaway machine that no step here uses
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk"
+          df -h / | tail -1; nproc
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - uses: actions/download-artifact@v4
+        with: {name: 'kodi-android-${{ matrix.abi }}', path: own, run-id: '${{ matrix.library || env.LIBRARY_RUN }}', github-token: '${{ github.token }}'}
+      - name: The library is whole
+        run: cd own && sha256sum -c libkodi-${{ matrix.abi }}.so.sha256
+      - name: The app's files
+        run: bash scripts/android_ready.sh ${{ matrix.abi }} ${{ matrix.sideways }} && mv ready/${{ matrix.abi }} payload
+      - uses: actions/checkout@v4
+        if: matrix.before
+        with: {persist-credentials: false, ref: '${{ matrix.before }}', path: before}
+      - uses: actions/download-artifact@v4
+        if: matrix.before
+        with: {name: 'kodi-android-${{ matrix.abi }}', path: own-before, run-id: '${{ matrix.before_library }}', github-token: '${{ github.token }}'}
+      - name: The older app's files
+        if: matrix.before
+        env: {KODI_IOS_BUILD: '13'}
+        run: |
+          (cd own-before && sha256sum -c libkodi-${{ matrix.abi }}.so.sha256)
+          cd before && bash scripts/android_ready.sh ${{ matrix.abi }} && mv ready/${{ matrix.abi }} ../payload-before
+      - name: The test videos (made here)
+        run: bash scripts/android_clips.sh
+      - name: Emulator
+        timeout-minutes: 15
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          build="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$build" >> "$GITHUB_PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;${{ matrix.image }}"
+          (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
+          "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n rig -k "$image" -d pixel_5 --force
+          screen=(${{ matrix.screen }})
+          if [ ${#screen[@]} = 3 ]; then
+            config="$ANDROID_AVD_HOME/rig.avd/config.ini"
+            sed -i -E '/^(hw\.lcd\.(width|height|density)|skin\.(name|path)|hw\.device\.(name|hash2|manufacturer)) *=/d' "$config"
+            printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nskin.name=%sx%s\nskin.path=_no_skin\n' "${screen[@]}" "${screen[@]:0:2}" >> "$config"
+          fi
+          nohup "$ANDROID_HOME/emulator/emulator" -avd rig -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 > emulator.txt 2>&1 &
+          emulator=$!
+          for i in $(seq 1 150); do
+            [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            kill -0 $emulator || break
+            sleep 2
+          done
+          echo "The emulator did not boot:"; tail -40 emulator.txt; exit 1
+      - name: Kodi
+        timeout-minutes: 90      # below the job's own limit, so the pictures and logs are still kept
+        run: python3 -B scripts/android_rig.py ${{ matrix.step }} ${{ matrix.abi }} --assets payload/assets --clips clips --library "$KODI_LIBRARY/libkodi-${{ matrix.abi }}.so" ${{ matrix.before && format('--before payload-before/assets --before-library own-before/libkodi-{0}.so', matrix.abi) }}
+      - name: Nothing private in the logs
+        id: clean
+        if: always()
+        run: |
+          mkdir -p rig/evidence && touch emulator.txt
+          if [ ! -s rig/evidence/logcat.txt ]; then      # the round was cut off by its limit: what the phone still says
+            timeout 60 "$ANDROID_HOME/platform-tools/adb" logcat -b all -d > rig/evidence/logcat.txt 2>/dev/null || true
+          fi
+          python3 - <<'EOF'
+          # No account is signed in here. Keys the app itself uses for its picture and title services, and mail addresses, are taken out all the same.
+          import re
+          from pathlib import Path
+          rules = ((rb'(?i)((?:api_?key|apikey|access_token|refresh_token|client_secret|client_id|token|password|authorization|bearer)["\']?\s*(?:[=:]|%3d)\s*["\']?(?:bearer\s+)?)[\w.~+/%-]{6,}', rb'\1REMOVED'),
+                   (rb'(?i)\bbearer\s+[\w.~+/-]{12,}', rb'Bearer REMOVED'), (rb'\bgh[a-z]_\w{16,}', b'REMOVED'),
+                   (rb'[\w.+-]+@(?!plugin\.|script\.|service\.|skin\.)[\w-]+\.[a-z]{2,}\b', b'MAIL-REMOVED'))
+          for path in [Path('emulator.txt'), *Path('rig/evidence').rglob('*')]:
+              if path.is_file() and path.suffix in ('.txt', '.log', '.json', '.xml', '.old'):
+                  data, number = path.read_bytes(), 0
+                  for rule, new in rules:
+                      data, found = re.subn(rule, new, data)
+                      number += found
+                  path.write_bytes(data)
+                  print(path, number, 'removed')
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.clean.outcome == 'success'
+        with:
+          name: android-rig-${{ matrix.name }}
+          path: |
+            rig/evidence/
+            emulator.txt
+          retention-days: 1

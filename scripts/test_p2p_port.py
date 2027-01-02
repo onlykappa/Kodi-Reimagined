@@ -8,10 +8,11 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 for part in ('migration/bundled-bootstrap', 'migration/bundled-bootstrap/resources/lib', 'migration/windows/ui'):
-    sys.path.insert(0, str(ROOT / part))
+    sys.path.insert(0, str(shared_files.path(part)))
 import p2p_page  # noqa: E402
 import p2p_view  # noqa: E402
 import p2ppage  # noqa: E402
@@ -184,7 +185,7 @@ class Layout(unittest.TestCase):
 
     def test_the_pictures_are_made_and_the_logo_is_protons_own(self):
         logo = p2ppage.PICTURES['p2p_proton.png']()
-        self.assertEqual(logo, (ROOT / 'migration/bundled-bootstrap/resources/logos/brand_protonvpn.png').read_bytes())
+        self.assertEqual(logo, (shared_files.BOOT / 'resources/logos/brand_protonvpn.png').read_bytes())
         for name in re.findall(r'extras/portrait/(p2p_(?:p|m)[\w]*\.png)', p2ppage.xml()):
             self.assertIn(name, p2ppage.PICTURES)
         for name in re.findall(r'extras/portrait/(num_\w+\.png)', portpad.window()):
@@ -244,6 +245,57 @@ class Page(unittest.TestCase):
         self.settings['disable_dht'] = 'true'      # the stream is over
         self.page.look(__import__('threading').Lock())
         self.assertFalse(later())
+
+
+class Arrows(unittest.TestCase):
+    """The P2P page with the arrow keys: every state is walked as Kodi does it (the first arrow whose condition holds; a hidden or grey control takes no focus)."""
+    def walk(self, **props):
+        import re
+        import xml.etree.ElementTree as ET
+        import p2ppage
+        def holds(condition):
+            one = lambda c: (not one(c[1:])) if c[0] == '!' else (
+                (lambda m: props.get(m[1], '') == '')(re.fullmatch(r'String\.IsEmpty\(Window\.Property\(([\w.]+)\)\)', c)) if c.startswith('String.IsEmpty') else
+                (lambda m: props.get(m[1], '') == m[2])(re.fullmatch(r'String\.IsEqual\(Window\.Property\(([\w.]+)\),(\w+)\)', c)))
+            return all(one(c.strip()) for c in condition.split(' + '))
+        found = {}
+        def look(node, seen):
+            for shown in node.findall('visible'):
+                seen = seen and ('HasFocus' in shown.text or holds(shown.text))
+            if node.tag == 'control' and node.get('type') == 'button' and seen and all(holds(e.text) for e in node.findall('enable')):
+                found[node.get('id')] = node
+            for child in node:
+                look(child, seen)
+        look(ET.fromstring(p2ppage.xml()), True)
+        def press(ident, way):
+            to = next((a.text for a in found[ident].findall('on' + way) if not a.get('condition') or holds(a.get('condition'))), ident)
+            return to if to in found else ident
+        return found, press
+
+    def test_down_from_back_visits_everything_on_the_left_in_order(self):
+        for props, order in (({'p.switch': 'on', 'p.ask': 'on', 'p.port': '1', 'p.port.k': 'add', 'p.port.w': '180', 'p.b1': 'x', 'p.b2': 'y'}, ['9001', '9803', '9802', '9801']),
+                             ({'p.switch': 'on', 'p.ask': 'on', 'p.b1': 'x'}, ['9001', '9803', '9801']), ({'p.switch': 'off', 'p.b1': 'x'}, ['9001', '9801'])):
+            found, press = self.walk(**props)
+            at, went = '9001', ['9001']
+            while press(at, 'down') != at and len(went) < 9:
+                at = press(at, 'down')
+                went.append(at)
+            self.assertEqual(went, order)
+            back = [went[-1]]
+            while back[-1] != '9001' and len(back) < 9:
+                back.append(press(back[-1], 'up'))
+            self.assertEqual(back, order[::-1])
+            self.assertEqual(press('9801', 'right'), '9811')
+            self.assertEqual(press('9811', 'left'), '9801')
+
+    def test_the_port_box_alone_still_leads_up_to_back(self):
+        _, press = self.walk(**{'p.switch': 'on', 'p.port': '1', 'p.port.k': 'add', 'p.port.w': '180'})
+        self.assertEqual((press('9001', 'down'), press('9802', 'up')), ('9802', '9001'))
+
+    def test_a_grey_switch_is_no_dead_end(self):
+        found, press = self.walk(**{'p.switch': 'grey', 'p.b1': 'x'})
+        self.assertNotIn('9801', found)
+        self.assertEqual((press('9001', 'down'), press('9811', 'left'), press('9811', 'up')), ('9811', '9001', '9001'))
 
 
 if __name__ == '__main__':

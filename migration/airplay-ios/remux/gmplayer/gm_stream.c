@@ -382,7 +382,7 @@ static int produce_sel(gm_stream *s, double seg_start, double seg_end,
 
     AVPacket *pkt = av_packet_alloc();
     int wrote_any = 0;
-    long wrong_stream=0,before_window=0,after_window=0,written=0,selected=0;
+    long wrong_stream=0,before_window=0,after_window=0,written=0,selected=0,skipped_invalid=0;
     double first_pts=NAN,first_dts=NAN,last_pts=NAN,last_dts=NAN;
     const char *scan_exit="read_end";
     int64_t scan_began=av_gettime_relative();
@@ -455,6 +455,10 @@ static int produce_sel(gm_stream *s, double seg_start, double seg_end,
         pkt->pts = f.pts; pkt->dts = f.dts;
 
         ret = av_interleaved_write_frame(oc, pkt);
+        // Owner log 2026-12-24 (build 1373): one damaged packet of the English E-AC-3 track (window 54 to 60 s) made the muxer answer "Invalid data" and the whole
+        // audio segment failed with 500; the TV never got it, stalled and the recover could not help. A bad AUDIO packet is dropped (a few ms of sound) and the
+        // segment goes on; video is never skipped, and a run of bad packets still fails the segment.
+        if (ret == AVERROR_INVALIDDATA && !is_video && skipped_invalid < 32) { skipped_invalid++; av_packet_unref(pkt); ret = 0; continue; }
         if (ret < 0) { set_err(err, errlen, "write_frame", ret); break; }
         wrote_any = 1;
         written++;
@@ -462,7 +466,7 @@ static int produce_sel(gm_stream *s, double seg_start, double seg_end,
     s->last_scan_ms=(av_gettime_relative()-scan_began)/1000.0;
     if(ret==AVERROR_EOF)scan_exit="eof";
     else if(ret<0)scan_exit="read_or_mux_error";
-    snprintf(s->last_window,sizeof s->last_window,"phase=scan window_start=%.6f window_end=%.6f seek_stream=%d audio_stream=%d tb=%d/%d seek_ts=%lld scanned=%ld selected=%ld wrong_stream=%ld before=%ld after=%ld written=%ld first_pts=%.6f first_dts=%.6f last_pts=%.6f last_dts=%.6f exit=%s result=%d",seg_start,seg_end,seek_stream,sel.aud_src,sst->time_base.num,sst->time_base.den,(long long)seek_ts,s->last_packets,selected,wrong_stream,before_window,after_window,written,first_pts,first_dts,last_pts,last_dts,scan_exit,ret);
+    snprintf(s->last_window,sizeof s->last_window,"phase=scan window_start=%.6f window_end=%.6f seek_stream=%d audio_stream=%d tb=%d/%d seek_ts=%lld scanned=%ld selected=%ld wrong_stream=%ld before=%ld after=%ld written=%ld first_pts=%.6f first_dts=%.6f last_pts=%.6f last_dts=%.6f exit=%s result=%d skipped_invalid=%ld",seg_start,seg_end,seek_stream,sel.aud_src,sst->time_base.num,sst->time_base.den,(long long)seek_ts,s->last_packets,selected,wrong_stream,before_window,after_window,written,first_pts,first_dts,last_pts,last_dts,scan_exit,ret,skipped_invalid);
     av_packet_free(&pkt);
     // Report the VIDEO segment's real end (the closing keyframe pts) so EXTINF can match
     // the actual muxed span. Audio (no video) ends at its own frame boundary == seg_end.

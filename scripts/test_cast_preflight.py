@@ -3,10 +3,11 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import sys
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import cast_preflight as cp  # noqa: E402
 
 MB = 1048576
@@ -70,7 +71,7 @@ class Wired(unittest.TestCase):
         props = airplay_flow.problem_view('too_slow', 'Film', reason='x')
         self.assertEqual((props['b1.action'], props['link.action']), ('go', 'watch'))
         self.assertIn('go', airplay_flow.GLYPHS)
-        src = (ROOT / 'migration/bundled-bootstrap/cast.py').read_text()
+        src = (shared_files.BOOT / 'cast.py').read_text()
         self.assertIn('cast_preflight.check(source,duration,position=resume_at', src)
         self.assertIn("problem_view('too_slow'", src)
         self.assertIn("if action!='go':", src)

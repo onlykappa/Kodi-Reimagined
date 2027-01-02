@@ -17,6 +17,16 @@ ME='plugin://plugin.video.kodi.ios.watch/'
 STOP=('Movies','TV Shows','Kodi Downloads','Elementum Downloads','Documents')
 
 
+def on_disk(path):
+    """A whole path on this device: /..., C:\\... or \\\\server\\...."""
+    return bool(re.match(r'/|[A-Za-z]:[\\/]|\\\\[^\\]',str(path)))
+
+
+def same(path):
+    """One file has one name here, whatever its slashes and (on Windows) capitals."""
+    return os.path.normcase(os.path.normpath(str(path)))
+
+
 def show_key(title):return re.sub(r'[^0-9a-z]+','',str(title).casefold())
 
 
@@ -25,6 +35,7 @@ def target(path,label,info):
     if info.get('source') not in ('local','drive','both'):return None
     kind='movie' if info.get('mediatype')=='movie' else 'tv'
     out={'kind':kind,'name':label}
+    if on_disk(path):return dict(out,file=str(path))
     url=urllib.parse.urlsplit(str(path))
     query={k:v[0] for k,v in urllib.parse.parse_qs(url.query).items()}
     if url.scheme=='plugin' and url.netloc=='plugin.video.kodi.ios.watch' and query.get('action')=='library_play':
@@ -38,8 +49,6 @@ def target(path,label,info):
             out.update(show=query.get('show') or label,year=query.get('year',''))
             if query.get('merge')=='1':out['any']='1'
         if not out.get('drive') and not out.get('show'):return None
-    elif url.scheme in ('','file') and str(path).startswith('/'):
-        out['file']=str(path)
     else:
         return None
     return out
@@ -56,7 +65,7 @@ def local_files(params,completed,parse):
     as completed downloads are ever touched."""
     done=set(completed)
     if params.get('file'):
-        return [params['file']] if params['file'] in done else []
+        return [path for path in sorted(done) if same(path)==same(params['file'])]
     if not params.get('show'):return []
     want=show_key(params['show']);year=params.get('year','')
     out=[]
@@ -64,17 +73,17 @@ def local_files(params,completed,parse):
         info=parse(os.path.basename(path));title=info.get('title') or ''
         if show_key(title)!=want:
             # A season pack names only S01E02: the show is the folder's name.
-            parent=next((p for p in reversed(os.path.dirname(path).split(os.sep)) if p and not re.match(r'^(?:season\b|s\d+\b)',p,re.I)),'')
+            parent=next((p for p in reversed(re.split(r'[\\/]',os.path.dirname(path))) if p and not re.match(r'^(?:season\b|s\d+\b)',p,re.I)),'')
             if parent in STOP or show_key(parse(parent).get('title') or '')!=want:continue
         if year and not params.get('any') and info.get('year') and str(info['year'])!=str(year):continue
         out.append(path)
     return out
 
 
-def delete_files(paths,remove=os.remove,rmdir=os.rmdir,listdir=os.listdir):
-    """Deletes the files, then each folder they leave empty, stopping at Kodi Downloads' own folders. Returns how many
+def delete_files(paths,remove=None,rmdir=os.rmdir,listdir=os.listdir,keep=()):
+    """Deletes the files, then each folder they leave empty, stopping at Kodi Downloads' own folders and those in `keep` (the person may have chosen one). Returns how many
     files went."""
-    gone=0;folders=set()
+    gone=0;folders=set();keep={same(folder) for folder in keep};remove=remove or os.remove
     for path in paths:
         try:
             remove(path);gone+=1
@@ -84,7 +93,7 @@ def delete_files(paths,remove=os.remove,rmdir=os.rmdir,listdir=os.listdir):
             continue
         folders.add(os.path.dirname(path))
     for folder in sorted(folders,key=len,reverse=True):
-        while folder and os.path.basename(folder) not in STOP:
+        while folder and os.path.basename(folder) not in STOP and same(folder) not in keep:
             try:
                 if listdir(folder):break
                 rmdir(folder)
@@ -106,9 +115,11 @@ def forget_listing(cache,drive_id):
 
 def forget_continue(data,drive_id='',files=()):
     """Continue Watching without the cards that played the removed copies."""
+    files={same(path) for path in files}
     def gone(entry):
         where=str(entry.get('path') or '')
-        return bool((drive_id and drive_id in where) or (where and where in files))
+        saved=str(entry.get('download_path') or '') if entry.get('playback_source')=='local' else ''      # a downloaded copy's card (ios_continue)
+        return bool((drive_id and (drive_id in where or drive_id in saved)) or any(path and same(path) in files for path in (where,saved)))
     data['items']={k:v for k,v in (data.get('items') or {}).items() if not gone(v)}
     return data
 
@@ -130,9 +141,14 @@ def run(params):
     problems=[];files=[]
     if params.get('file') or params.get('show'):
         try:
-            from ios_downloaded import completed_files
-            files=local_files(params,completed_files(params.get('kind','tv')),lib.parse)
-            delete_files(files)
+            from ios_downloaded import completed_files,kept_folders
+            kind=params.get('kind','tv')
+            files=local_files(params,completed_files(kind),lib.parse)
+            delete_files(files,keep=kept_folders(kind))
+            left=[path for path in files if os.path.exists(path)]      # Windows keeps a file that something has open
+            if left:
+                files=[path for path in files if path not in left]
+                raise OSError('in use')
         except Exception as error:
             problems.append('this PC' if os.name=='nt' else 'iPhone');xbmc.log('Kodi iOS Remove: phone files failed: '+type(error).__name__,xbmc.LOGWARNING)
     state=xbmcvfs.translatePath(STATE)
@@ -151,17 +167,13 @@ def run(params):
             problems.append('Google Drive');xbmc.log('Kodi iOS Remove: Drive trash failed: '+type(error).__name__,xbmc.LOGWARNING)
     try:
         import ios_continue
-        def read(p):
-            f=xbmcvfs.File(p)
-            try:return f.read()
-            finally:f.close()
-        def write(p,text):
-            f=xbmcvfs.File(p,'w')
-            try:f.write(text)
-            finally:f.close()
-        ios_continue.save(forget_continue(ios_continue.load(read),params.get('drive',''),set(files)),write)
-    except Exception:
-        pass
+        with ios_continue.changing(*ios_continue.files(xbmcvfs)) as data:
+            before=len(data.get('items') or {});forget_continue(data,params.get('drive',''),set(files));fewer=len(data['items'])<before
+        if fewer:   # Container.Refresh loads this page's own list only; Home's row loads again when its stamp changes (PC, 2026-12-30: the removed film stayed on Home)
+            import time
+            xbmcgui.Window(10000).setProperty(ios_continue.STAMP,str(int(time.time()*1000)))
+    except Exception as error:
+        xbmc.log('Kodi iOS Remove: Continue Watching not updated: '+type(error).__name__,xbmc.LOGWARNING)
     if problems:
         __import__('card_dialog').get().ok(_w('Could not remove everything'),_w('“%s” could not be removed from %s. Try again in a moment.')%(name,_w(' and ').join(problems)))
     else:

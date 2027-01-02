@@ -43,11 +43,11 @@ class Leftovers(Stream):
     def there(self):
         return sorted(p.relative_to(self.down).as_posix() for p in self.down.rglob('*') if p.is_file())
 
-    def test_the_streams_files_go_and_the_folder_stays(self):
+    def test_the_streams_files_go_and_their_empty_folders(self):
         self.left('Show', ['S01/E01.mkv'])
         self.assertEqual(self.sweep(), 2)
         self.assertEqual(self.there(), [])
-        self.assertTrue((self.down / 'Show' / 'S01').is_dir())
+        self.assertEqual(list(self.down.iterdir()), [])
         self.assertEqual(sorted(p.name for p in self.torrents.iterdir()), [])
         self.assertEqual(p2p_streams.hashes(str(self.state)), set())
 

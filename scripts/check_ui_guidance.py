@@ -12,6 +12,7 @@ import json
 import re
 import sys
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = 'docs/design/APPLE-UI-POLICY.md'
@@ -121,7 +122,7 @@ def check():
 
     # Reuse section: helper names must still exist in the named modules.
     reuse = policy.split('## 8.', 1)[-1].split('\n## ', 1)[0]
-    lib = ROOT / 'migration/bundled-bootstrap/resources/lib'
+    lib = shared_files.LIB
     for module, names in re.findall(r'^- `([a-z_]+\.py)`: (.*(?:\n  .*)*)', reuse, re.M):
         source = lib / module
         if not source.is_file():

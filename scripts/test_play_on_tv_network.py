@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import importlib.util,json,subprocess,sys,tempfile,types,unittest
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap';LIB=BOOT/'resources/lib'
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT;LIB=BOOT/'resources/lib'
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(LIB))
 import airplay,cast,work_state as ws
@@ -217,6 +218,17 @@ class ConnectionTests(unittest.TestCase):
   self.assertEqual(cast.airplay_outcome(lambda:1,wait,25,network=network),'playing')
   self.assertEqual(elapsed[0],35)
 
+class PlayerFailureTests(unittest.TestCase):
+ def test_a_player_failure_is_not_read_as_the_owner_cancelling(self):
+  # Build 1366: state -1 and the native cancel arrive together; the failure must reach the card.
+  wait=lambda s:False
+  self.assertEqual(cast.airplay_outcome(lambda:-1,wait,network=lambda:{'expected':True,'phase':'canceled'}),'failed')
+  self.assertEqual(cast.airplay_outcome(lambda:-1,wait,network=lambda:{'expected':True,'phase':'connecting','tv_requests':1}),'failed')
+
+ def test_a_cancel_without_a_failure_is_still_a_cancel(self):
+  self.assertEqual(cast.airplay_outcome(lambda:0,lambda s:False,network=lambda:{'expected':True,'phase':'canceled'}),'aborted')
+
+@unittest.skipUnless(importlib.util.find_spec('fcntl'),'cast.session_lock uses fcntl, which Windows does not have; only the phones call it')
 class LockTests(unittest.TestCase):
  def test_lock_is_shared_by_processes_and_does_not_expire_during_a_slow_picker(self):
   with tempfile.TemporaryDirectory() as profile:
@@ -676,7 +688,7 @@ class RokuSegmented(unittest.TestCase):
  def test_tv_server_receives_the_current_subtitle_choice(self):
   calls,lib=self.lib();gui=types.SimpleNamespace(Window=lambda _:Window());vfs=types.SimpleNamespace()
   xbmc=types.SimpleNamespace(log=lambda *a:None,executebuiltin=lambda *a:None,LOGINFO=1,LOGWARNING=2)
-  with patch.object(controller.airplay,'load',return_value=lib),patch.object(controller.airplay,'send_subtitles',return_value=(0,'','eng')) as choose,patch.dict(sys.modules,{'xbmcvfs':vfs,'xbmcgui':gui}):
+  with patch.object(controller.airplay,'load',return_value=lib),patch.object(controller.airplay,'send_subtitles',return_value={'kind':'own','sent':True,'why':''}) as choose,patch.dict(sys.modules,{'xbmcvfs':vfs,'xbmcgui':gui}):
    link,served=controller.tv_link(xbmc,'lib','http://tv/source','http://127.0.0.1/source','roku')
   choose.assert_called_once();self.assertTrue(served);self.assertIn('/master.m3u8',link)
  def test_native_segmented_mode(self):
@@ -739,8 +751,10 @@ class QuietPlayOnTV(unittest.TestCase):
  def test_play_on_tv_opens_the_airplay_list_at_once_with_no_card_and_no_roku_switch(self):
   self.assertTrue(controller.QUIET_PROGRESS);self.assertFalse(controller.DIRECT_AIRPLAY)   # owner: Media Assistant stays for now
   src=(BOOT/'cast.py').read_text()
-  self.assertIn("if QUIET_PROGRESS and hasattr(lib,'kodi_airplay_open'):lib.kodi_airplay_open()",src)
-  self.assertLess(src.index("lib.kodi_airplay_play(source.encode('utf-8')"),src.index("lib.kodi_airplay_open()"))
+  self.assertIn("if QUIET_PROGRESS and not going_on and hasattr(lib,'kodi_airplay_open'):lib.kodi_airplay_open()",src)
+  self.assertEqual(src.count("lib.kodi_airplay_open()"),1)
+  self.assertLess(src.index("lib.kodi_airplay_open()"),src.index("cast_cache.wait_for_cushion("))      # build 1379: not after the 20 s cushion wait
+  self.assertLess(src.index("lib.kodi_airplay_open()"),src.index("lib.kodi_airplay_play(source.encode('utf-8')"))
   self.assertIn("if DIRECT_AIRPLAY and extra:",src)
   self.assertIn("if not DIRECT_AIRPLAY and hasattr(lib,'kodi_airplay_serve_copy')",src)
   ui=controller.FlowUI.__new__(controller.FlowUI);ui.win=None;ui.box=None

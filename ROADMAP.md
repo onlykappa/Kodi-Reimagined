@@ -1,5 +1,19 @@
 # Kodi Reimagined roadmap
 
+Windows hosted repair candidate is now combined locally with catalogue work:
+Sootio current-origin recovery and live file validation, bounded 4KHDHub failure
+handling and earlier 111477 fallback. Server refusals remain; packaged playback
+is not proven. UIndex live acceptance is deferred by the owner. Commit/private
+build still needs the source-check baseline exception. See
+`docs/HOSTED-WINDOWS-REPAIR-REVIEW.md`.
+
+Automatic catalogue handoff candidate: Chrome native jobs, deduplicated saved
+metadata, scanner recovery, existing Google Drive sync and in-app controls are
+implemented on private `chat/provider-check`. Offline checks pass; live Chrome
+currently cannot load UIndex (ERR_QUIC_PROTOCOL_ERROR). Final private build awaits
+the pre-commit baseline-check exception; native mobile and live cloud acceptance
+remain pending. See `docs/AUTOMATIC-CATALOGUE-HANDOFF.md`.
+
 Provider-check work (2026-12-28): private `chat/provider-check` from `512c7bfc`;
 bounded reader/search/coverage stages, targeted reader repairs, and owner-approved
 UIndex public-list expansion. Private Windows build authorized; native results
@@ -41,11 +55,12 @@ The `windows-N` and `build-N` tags stay because the apps' updaters read them. Re
 
 ## Next, in order
 
-1. **Bring `main` up to Version 1.** Review the shared files the Windows work changed on an iPhone, then merge `feature/windows-feel`, and merge the iPhone Version 1 work from `claude/airplay-sports-1219`. Owner approval for each merge.
+1. **Version 1.1: Debrid services.** One "Debrid services" entry with AllDebrid, TorBox, and new Real-Debrid and Premiumize; then a refreshed Add-ons section in Settings. `main` now carries both Version 1 apps (merged 2026-12-22), so new work branches from `main`.
 2. **Known Windows issues** (below), starting with Escape from Search and the slow first screens.
 3. **P2P on iPhone.**
 4. **New sign-in screens** that show P2P and "no account needed" on Windows.
-5. **Platforms coming next:** Android, Fire TV, Apple TV, Google TV and Miracast (in development or coming soon).
+5. **Android** (started 2026-12-23): the iPhone portrait pages on Android, from Version 1.1. Private test apps run on the owner's phone; nothing is released. Review handoff: [docs/ANDROID-HANDOFF.md](docs/ANDROID-HANDOFF.md). Plan: [docs/ANDROID-ROADMAP.md](docs/ANDROID-ROADMAP.md).
+6. **Platforms coming next:** Fire TV, Apple TV, Google TV and Miracast (in development or coming soon).
 
 ## Known issues
 
@@ -75,3 +90,81 @@ Windows scrolling 2026-12-17: partial source/test-overlay repairs; see docs/WIND
 Integration and host regression checks prepared against 48a9884, with 111477 allowed in hosted-first when P2P is on. Owner delegated the private-build decision after disclosure of the 60 unchanged baseline project-check findings; proceeding with those recorded. Windows acceptance remains pending. See docs/INTEGRATION-111477-WINDOWS-1.3.md.
 
 Build 1308 follow-up: owner's episode log exposed a rejected first HTTP response and no second-candidate recovery. The owner requested a fix to test. Two sequential primary candidates and fixed-label response diagnostics are prepared on the same private feature branch; focused Windows regressions pass. See HOSTED-1308-SECOND-CANDIDATE. Next: package the private test, then owner playback acceptance. No official release or merge.
+
+
+### Final Windows hosted/catalogue integration review
+
+Private branch `chat/provider-check`, base `bc91fe8`. All thirteen owner-approved HTTP sources
+are explicitly configured; ten new child rows reuse existing Hosted details/checks/switches.
+Fourteen Hosted rows, 63 overall providers. Sootio domain repair, bounded file probes,
+source fairness/provenance/dedup and isolated cooldowns are integrated with the prepared
+Chrome/catalogue/Drive code. Parallel profile updates use short cross-process transactions.
+789 offline tests pass on Python 3.8, including Stop, gates and persistent waits.
+Windows package/installer/private-release/retained-addon checks pass 51 tests.
+Live Pixeldrain file verified; Archive verified earlier but a later sampled file timed out.
+111477 resolves to its documented relay but still timed out at twenty seconds; no playback claim.
+Empty sampled responses are not proof of broken sites. Details and all thirteen outcomes:
+`docs/HOSTED-WINDOWS-REPAIR-REVIEW.md`. UIndex live test is deferred by owner; real Drive sync,
+new-package Kodi playback and native mobile acceptance remain untested.
+Full project scan: 64 unchanged findings; changed/new files: zero findings.
+Owner explicitly approved proceeding with the private test build while recording these
+64 unchanged findings. This scoped exception does not suppress scan results.
+Only chat/provider-check may be pushed; private Windows release only, no merge or IPA.
+
+
+### Private Windows build 21: corrupt SQLite initialization handle
+
+Run 52655111986, commit 2f9d134, failed the offline regression step before packaging.
+The corrupt-catalogue test reached its expected harmless search-history fallback,
+but Windows cleanup failed with WinError 32: browser_catalog.connect opened SQLite
+and schema initialization raised before the connection was returned to its caller.
+The caller could not close the unreturned handle; collection timing differed on CI.
+Fix: connect closes its own connection if either table or index initialization fails,
+then rethrows the original error. The ordinary caller still owns successful handles.
+No damaged data is deleted, no test cleanup error is ignored and no test is skipped.
+A deterministic regression retains a mock connection and fails on both schema failure
+positions before the fix; it passes after. The original real corrupt-file test remains.
+Retest: all 38 catalogue tests pass on Python 3.8 and 3.12. Full-run and private rerun
+results are recorded in the delivery; CI uses Python 3.11. No installer was published
+by build 21. The owner-approved exception for 64 unchanged project-scan findings remains
+scoped to this private test build. Only chat/provider-check is pushed.
+
+
+### Saved links and hosted sources: 1.5 backend handoff
+
+Owner requested backend-only work on the existing review/chat-1.5 checkout,
+preserving 39857438 and its Windows-probe repair. No skin XML, board layouts
+or artwork changed. Contract: docs/BACKEND-SAVED-LINKS-HOSTED-1.5.md.
+Saved links now expose two migrated Drive/automatic choices, independent
+one-off saves, pending/running Stop, one state snapshot, retained success
+and import facts, and import/export results. Legacy request timestamps are
+handled during migration rather than replayed after an opted-out upgrade.
+The legacy single-control action stays compatible; future boards use the
+two-field configuration API. Chrome tools remain callable but hidden from
+this feature. Local SQLite recording, private per-device Drive snapshots,
+scopes, file access and storage locations are retained.
+Hosted APIs retain fourteen rows and individual switches, add effective
+state, last-check facts, bounded rest seconds, canonical address and three
+repair outcomes. Resting rows count not checked; only the ten child sites
+count as sources. Untrusted manifests/redirects retain address memory and
+record cooldowns; Stop keeps prior results. No fabricated check progress.
+Backend direct-list refresh and weekly candidate review are opt-in jobs;
+they use existing network gates, Stop, bounds and metadata-only storage.
+Reported/declared labels enter a review queue, never automatically granting
+network trust or installing readers. Ordinary UIndex reads no longer force
+a configured Chrome bridge. New wording is in all six language files.
+Early verification caught a declaration-reader gate audit gap and worker
+wiring indentation; both were corrected and have regression coverage.
+Final review caught the old-request replay edge case, stale success-time
+loss, and misleading timeout/account reasons; targeted tests cover them.
+The package probe retains real root-log reads and thirty-second menu
+waits, now also allowing thirty seconds to close a slow modal and refusing
+to open another page after a failed close. No runtime errors are skipped.
+Full offline, language, package and source reports are outside Git. Real
+Google Drive saving, hosted playback, native package acceptance and native
+mobile remain unproven. No phone work was performed.
+The standing owner-approved 64 unchanged source-scan findings remain
+recorded for the private Windows test only; no scanner rules are suppressed.
+The local origin is public and is not a push/release target. Only the
+previously authorized private chat/provider-check branch may receive this
+backend build. No public push, main/beta update, merge or IPA is authorized.

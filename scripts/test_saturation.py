@@ -3,10 +3,15 @@ luma-preserving saturation folded into the GLES YUV-to-RGB matrix) and each vide
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];BOOT=ROOT/'migration/bundled-bootstrap'
+import shared_files
+ROOT=Path(__file__).resolve().parents[1];BOOT=shared_files.BOOT
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(BOOT/'resources/lib'))
 import picture
+import as_phone
+
+def setUpModule():
+ as_phone.for_module(unittest, picture)   # the phone's SetVideoSaturation, not the Windows service call
 PATCH=(ROOT/'migration/ios-portrait/kodi-21.3-portrait.patch').read_text()
 
 class Builtin(unittest.TestCase):

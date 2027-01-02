@@ -6,9 +6,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import peer_download as pd  # noqa: E402
 
 H1, H2, H3 = 'a' * 40, 'b' * 40, 'c' * 40
@@ -267,10 +268,6 @@ class FailedWords(unittest.TestCase):
             self.assertIn('reaching this phone', pd._failed_words(pd.NONE, ''))
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class RealEngine(unittest.TestCase):
     """PC 2026-12-19, VPN on, a live swarm through the real Elementum engine."""
 
@@ -333,3 +330,7 @@ class OneEpisodeNotASeason(unittest.TestCase):
         self.assertEqual(kind, pd.NONE)
         self.assertIn('whole-season', text)
         self.assertEqual(started, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

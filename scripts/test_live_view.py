@@ -2,7 +2,8 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import gzip,json,sys,tempfile,time,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 sys.dont_write_bytecode=True
 import live_playlist as lp,live_tv as lt,live_view as lv
 
@@ -101,9 +102,6 @@ class Edit(unittest.TestCase):
   cats,packs=lv.counts(cat['channels']);self.assertEqual(cats['news'],[2,2]);self.assertEqual(packs['broadcast'],[1,1]);self.assertEqual(packs['news'],[1,1])
   self.assertEqual([c['display'] for c in lv.search(cat['channels'],'cn')],['CNN','CNN Turk']);self.assertEqual(lv.search(cat['channels'],'zzz'),[]);self.assertEqual(lv.search(cat['channels'],''),[])
 
-if __name__=='__main__':unittest.main()
-
-
 class PushRecent(unittest.TestCase):
     def test_newest_first_each_once_and_three_at_most(self):
         import live_view as lv
@@ -111,3 +109,6 @@ class PushRecent(unittest.TestCase):
         self.assertEqual(lv.push_recent(['a', 'b'], 'b'), ['b', 'a'])
         self.assertEqual(lv.push_recent(['a', 'b', 'c'], 'd'), ['d', 'a', 'b'])
         self.assertEqual(lv.push_recent('junk', 'x'), ['x'])
+
+
+if __name__=='__main__':unittest.main()

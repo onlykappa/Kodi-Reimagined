@@ -5,10 +5,11 @@ import json
 import os
 import sys
 import unittest
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import pixeldrain as px  # noqa: E402
 import hosted_sources as h  # noqa: E402

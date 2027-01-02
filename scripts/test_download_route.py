@@ -9,9 +9,10 @@ import unittest
 import urllib.error
 import urllib.parse
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.dont_write_bytecode = True
 import debrid_services as ds
 import download_route as dr
@@ -22,6 +23,8 @@ import more_stream
 import more_token
 import own_download
 import premiumize_cloud as pc
+
+DEVICE = 'This PC' if os.name == 'nt' else 'This iPhone'      # the words of the device this runs as: the PC on Windows, a phone elsewhere
 
 HASH = 'b' * 40
 
@@ -142,7 +145,7 @@ class PcAndPerType(unittest.TestCase):
 
     def test_the_kind_picker_lists_only_usable_places(self):
         spec = dr.kind_spec('movie', self.p, False, True, pc=True)
-        self.assertEqual([r['label'] for r in spec['rows']], ['This PC', 'Premiumize cloud'])
+        self.assertEqual([r['label'] for r in spec['rows']], [DEVICE, 'Premiumize cloud'])
         self.assertEqual(spec['heading'], 'Films go to')
 
     def test_the_old_one_word_file_still_reads(self):
@@ -233,7 +236,7 @@ class RoutePage(unittest.TestCase):
     def test_windows_shows_this_pc_with_its_short_folder_and_free_space_and_change_folder(self):
         page, ops = self.page(drive_free=int(1.2 * 10 ** 12), info={'used': 2.1 * GB, 'limit': 0.004})
         props = page.props()
-        self.assertEqual((props['rt.1.name'], props['rt.1.sub']), ('This PC', 'Videos \u203a Kodi Downloads \u00b7 412 GB free'))
+        self.assertEqual((props['rt.1.name'], props['rt.1.sub']), (DEVICE, 'Videos \u203a Kodi Downloads \u00b7 412 GB free'))
         self.assertEqual((props['rt.1.change'], props['rt.1.right'], props['rt.1.dim']), ('true', '', ''))
         self.assertEqual(props['rt.2.sub'], 'Your Drive \u203a Kodi Downloads \u00b7 1.2 TB free')
         self.assertEqual(props['rt.3.sub'], 'My Files \u203a Kodi Downloads \u00b7 2.1 GB used, <1% of fair use')
@@ -306,6 +309,7 @@ class RoutePage(unittest.TestCase):
         self.assertEqual(phone.change_folder(), '')
         self.assertEqual(ops2.asked, [])
 
+    @unittest.skipUnless(os.name == 'nt', 'the PC\'s own folder')
     def test_the_default_folder_is_videos_kodi_downloads_until_one_is_chosen(self):
         fresh = tempfile.mkdtemp() + '/'
         self.addCleanup(__import__('shutil').rmtree, fresh, True)
@@ -327,13 +331,13 @@ class RoutePage(unittest.TestCase):
         page.tap_switch()
         ops.pick_index = 1                                           # the list is This PC, Google Drive
         self.assertEqual(page.tap_kind('movie'), 'drive')
-        self.assertEqual([r['label'] for r in ops.sheets[0]['rows']], ['This PC', 'Google Drive'])
+        self.assertEqual([r['label'] for r in ops.sheets[0]['rows']], [DEVICE, 'Google Drive'])
         self.assertEqual(ops.sheets[0]['heading'], 'Films go to')
         ops.pick_index = 0
         self.assertEqual(page.tap_kind('episode'), 'pc')
         self.assertEqual(ops.sheets[1]['heading'], 'TV shows go to')
         props = page.props()
-        self.assertEqual((props['pt.films'], props['pt.shows']), ('Google Drive', 'This PC'))
+        self.assertEqual((props['pt.films'], props['pt.shows']), ('Google Drive', DEVICE))
         ops.pick_index = -1                                          # Cancel
         self.assertIsNone(page.tap_kind('movie'))
         self.assertIsNone(page.tap_kind('other'))
@@ -409,7 +413,7 @@ class Layouts(unittest.TestCase):
         import xml.etree.ElementTree as ET
         ET.fromstring(self.phone.split('\n', 1)[1])
         ET.fromstring(self.win.split('\n', 1)[1])
-        self.assertEqual(self.ids(self.phone), {9001, 9612, 9613, 9620, 9621, 9622})
+        self.assertEqual(self.ids(self.phone), {9001, 9611, 9612, 9613, 9620, 9621, 9622})      # 9611: This iPhone (1.5)
         self.assertEqual(self.ids(self.win), {9001, 9611, 9612, 9613, 9620, 9621, 9622, 9651})
         self.assertEqual(self.win_module.NAME, 'IOSDownloadRoute.xml')
 
@@ -419,7 +423,7 @@ class Layouts(unittest.TestCase):
             self.assertTrue(read)
             self.assertEqual(read - self.keys, set())
 
-    def test_the_layouts_say_the_approved_words_and_the_phone_has_no_this_pc(self):
+    def test_the_layouts_say_the_approved_words_and_the_phone_has_no_change_folder(self):
         self.assertIn('NEW DOWNLOADS GO TO', self.phone)
         self.assertIn('NEW DOWNLOADS GO TO', self.win)
         for xml in (self.phone, self.win):
@@ -428,7 +432,8 @@ class Layouts(unittest.TestCase):
             self.assertIn('Where downloads go', xml)
         self.assertIn('Change folder', self.win)
         self.assertNotIn('Change folder', self.phone)
-        self.assertNotIn('rt.1.', self.phone)
+        self.assertIn('rt.1.', self.phone)
+        self.assertNotIn('9651', self.phone)
 
     def test_the_phone_layout_is_registered_with_the_portrait_files_and_the_windows_one_is_applied(self):
         import portrait
@@ -437,10 +442,10 @@ class Layouts(unittest.TestCase):
         self.assertIn('downloadroutepage.py', (ROOT / 'scripts/windows_apply_ui.py').read_text(encoding='utf-8'))
 
     def test_the_window_is_the_one_every_entry_point_opens(self):
-        text = (ROOT / 'migration/bundled-bootstrap/download_route_page.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'download_route_page.py').read_text(encoding='utf-8')
         self.assertIn("'IOSDownloadRoute.xml'", text)
         self.assertNotIn('choice_sheet.choose(dr.route_spec', text)
-        self.assertIn('download_route_page', (ROOT / 'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8'))
+        self.assertIn('download_route_page', (shared_files.BOOT / 'default.py').read_text(encoding='utf-8'))
 
 
 class Cloud(unittest.TestCase):
@@ -541,10 +546,10 @@ class DriveAccountRow(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'migration/windows/ui'))
         import cloudpages
         self.assertIn('id="9614"', cloudpages.drive_account_xml())
-        text = (ROOT / 'migration/bundled-bootstrap/drive_accounts_page.py').read_text(encoding='utf-8')
+        text = (shared_files.BOOT / 'drive_accounts_page.py').read_text(encoding='utf-8')
         self.assertIn('control == 9614', text)
         self.assertIn('download_route_page', text)
-        self.assertIn("nav_row(9614", (ROOT / 'migration/bundled-bootstrap/resources/lib/settings_page.py').read_text(encoding='utf-8'))
+        self.assertIn("nav_row(9614", (shared_files.LIB / 'settings_page.py').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

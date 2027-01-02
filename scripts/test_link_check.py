@@ -43,6 +43,33 @@ class Check(follow.Folders):
         self.assertEqual(out, {A: 'working', B: 'broken'})
         self.assertEqual(self.states(), {A: 'working', B: 'broken', C: 'working'})          # the silent site's link is untouched
 
+    def times(self, link):
+        kept = backup_links.one(self.data, 'movie:949', link)
+        return kept and {p['name']: p['times'] for p in kept['providers']}
+
+    def many(self, first, count=60):
+        return [{'torrent_hash': '%040x' % (1000 + first + n), 'name': 'Heat %d' % n, 'site': 'eztv', 'seeders': 500} for n in range(count)]
+
+    def test_a_check_of_one_site_does_not_push_out_what_is_remembered(self):
+        """One site's 40 other files took the places of the title's links; the next search put the checked one back with "Times seen" 1."""
+        backup_links.add(self.data, 'movie:949', [{'torrent_hash': A, 'name': 'Heat A', 'site': 'eztv'}], NOW - 100000, ('Heat', '1995'))
+        self.assertEqual(self.times(A), {'eztv': 2, 'rutor': 1})
+        found = self.many(0) + [{'torrent_hash': A, 'name': 'Heat A', 'site': 'eztv', 'seeders': 3}]
+        def search(request, disabled=(), cancel=None):
+            thread = backup_links.note(request, found, self.data)      # as the real search does with what it found
+            if thread:
+                thread.join(20)
+            return contract.OK, found, {'eztv': contract.OK}
+        with mock.patch.object(independent_sites, 'search_all', search), mock.patch.object(backup_links.time, 'time', return_value=NOW):
+            out = link_check.check_title(self.data, 'movie:949', now=NOW, pause=lambda s: None, off={'kick4ss', 'rutor'})
+        self.assertEqual(out[A], 'working')
+        self.assertEqual(self.times(A), {'eztv': 2, 'rutor': 1})
+        self.assertEqual(self.times(C), {'kick4ss': 1})      # another site's link stays too
+
+    def test_a_search_with_many_results_still_counts_the_link_it_knew(self):
+        backup_links.add(self.data, 'movie:949', self.many(0) + [{'torrent_hash': A, 'name': 'Heat A', 'site': 'eztv'}], NOW, ('Heat', '1995'))
+        self.assertEqual(self.times(A), {'eztv': 2, 'rutor': 1})
+
     def test_off_sites_and_a_stop_ask_nothing(self):
         asked, out = self.check({'eztv': set()}, off={'kick4ss', 'rutor'})
         self.assertEqual([a[0] for a in asked], ['eztv'])

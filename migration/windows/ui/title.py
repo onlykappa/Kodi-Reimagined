@@ -13,10 +13,12 @@ from pathlib import Path
 import importlib.util
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, str(HERE))
 import portrait as p
 import home
@@ -36,8 +38,9 @@ HAS_RESOLUTION = '[' + ' | '.join('String.IsEqual(ListItem.VideoResolution,%s)' 
 NOT_MOVIE = OTHER
 MOVIE_ID = 5201      # the movie page's own rows (5201 + n for the shared row n): posters 232 x 348 like Home, round cast portraits with a name and a role
 POSTER = (232, 348)  # the movie page's "More like this" and "Collection" posters
-FAVOURITE = ('RunScript(service.kodi.windows.bootstrap,favourite,kind=media,title=$ESCINFO[ListItem.Title],'
-             'path=$ESCINFO[ListItem.FileNameAndPath],thumb=$ESCINFO[ListItem.Art(poster)])')
+FAVOURITE = ('RunScript(service.kodi.windows.bootstrap,favourite,kind=media,$ESCINFO[ListItem.Title,title=],'
+             '$ESCINFO[ListItem.FileNameAndPath,path=],$ESCINFO[ListItem.Art(poster),thumb=])')
+ONLY_ICON = 'String.IsEmpty(ListItem.Art(poster)) + String.IsEmpty(ListItem.Art(thumb)) + !String.IsEmpty(ListItem.Icon) + !String.StartsWith(ListItem.Icon,Default)'      # some lists give a person's photo as the icon alone
 PERSON = 210         # the movie page's round cast and crew portraits
 MOVIE_VIDEO = (344, 194)
 # ---- outside add-ons
@@ -77,7 +80,7 @@ def show_page():
     return [('', 'SetProperty(%s,$ESCINFO[ListItem.FolderPath],Home)' % SHOW_PATH), ('', 'Dialog.Close(movieinformation,true)'),
             ('Window.IsActive(videos)', 'Container.Update(%s)' % path), ('!Window.IsActive(videos)', 'ActivateWindow(Videos,%s,return)' % path)]
 DOWNLOAD = ('RunScript(service.kodi.ios.bootstrap,download,kind=movie,tmdb=$INFO[ListItem.UniqueID(tmdb)],'
-            'title=$ESCINFO[ListItem.Title],year=$INFO[ListItem.Year],path=$ESCINFO[ListItem.FolderPath])')   # the right-click menu's Download row (bundled download.py)
+            '$ESCINFO[ListItem.Title,title=],year=$INFO[ListItem.Year],$ESCINFO[ListItem.FolderPath,path=])')   # the right-click menu's Download row (bundled download.py)
 
 
 def meta():
@@ -99,7 +102,7 @@ def outside_open():
 
 def outside_star():
     """Kodi's favourite of the entry: a folder opens, a video plays. An entry the add-on runs itself cannot be a favourite that plays, so it has no star (SHOWN)."""
-    call = 'RunScript(service.kodi.windows.bootstrap,favourite,%stitle=$ESCVAR[Windows_Outside_Title],path=$ESCINFO[%s],thumb=$ESCVAR[Windows_Outside_Thumb])'
+    call = 'RunScript(service.kodi.windows.bootstrap,favourite,%s$ESCVAR[Windows_Outside_Title,title=],$ESCINFO[%s,path=],$ESCVAR[Windows_Outside_Thumb,thumb=])'
     return [('ListItem.IsFolder', call % ('', 'ListItem.FolderPath')), ('!ListItem.IsFolder', call % ('kind=media,', 'ListItem.FileNameAndPath'))]
 
 
@@ -221,9 +224,11 @@ def row(n, key, title, landscape, up='', down='', movie=False, ident=None, sourc
         zoom = '<animation effect="zoom" start="100" end="104" time="160" center="auto">Focus</animation>' if focused else ''
         return ('<control type="group"><left>0</left><top>8</top>%s' % zoom +
                 p.image(0, 0, w, h, p.MEDIA + 'white.png', p.SURFACE, diffuse=p.MEDIA + mask) +
+                (p.image(0, 0, w, h, p.MEDIA + 'show_person.png', p.WHITE) if person else '') +      # no photo: the show page's quiet figure, not an empty circle
                 p.image(0, 0, w, h, '$INFO[ListItem.Art(%s)]' % art, p.WHITE, '', fit, p.MEDIA + mask, background=True) +
                 ('' if landscape else p.image(0, 0, w, h, '$INFO[ListItem.Art(thumb)]', p.WHITE,
                                               '<visible>String.IsEmpty(ListItem.Art(poster))</visible>', fit, p.MEDIA + mask, background=True)) +
+                (p.image(0, 0, w, h, '$INFO[ListItem.Icon]', p.WHITE, '<visible>%s</visible>' % ONLY_ICON, fit, p.MEDIA + mask, background=True) if person else '') +
                 (home.label(0, h + 8, w, 32, '$INFO[ListItem.Label]', 'wd_caption', p.WHITE) + home.label(0, h + 42, w, 32, '$INFO[ListItem.Label2]', 'wd_caption', p.GREY) if person else
                  home.label(0, h + 8, w, 32, '$INFO[ListItem.Label]', 'wd_caption', p.WHITE, '<wrapmultiline>true</wrapmultiline><aligny>top</aligny>').replace('<height>32</height>', '<height>64</height>')) +
                 '</control>')
@@ -336,7 +341,9 @@ def info_xml(original='', outside=True):
     meta_line = home.label(LEFT, 0, COLUMN, 40, meta(), 'wd_body', p.GREY, only_own) + (outside_text() if outside else '')
     # Home's capsule, same sizes: one primary action per view.
     up = '<onup>9001</onup>'
-    play = home.button(8, 0, 0, 240, X('Play'), 'PlayMedia($ESCINFO[ListItem.FileNameAndPath])', True,
+    # Control 8 is Kodi's own Play of this window: it closes the page and starts the film by itself. A PlayMedia here as well started it a second time, right after the first had
+    # opened (laptop, 2026-12-31: a kept link was opened twice, Kodi stood still for 7 s and the link failed).
+    play = home.button(8, 0, 0, 240, X('Play'), 'noop', True,
                        # A movie's hidden show rows can hold items too, and Kodi takes the first Down that fits: Down did nothing (2026-12-24). Episodes and seasons only.
                        up + first.replace('condition="', 'condition="%s + ' % NOT_MOVIE) + movie_first +
                        '<onfocus condition="%s">SetFocus(9010)</onfocus>' % p.e(own('String.IsEqual(ListItem.DBType,tvshow)')) +
@@ -344,17 +351,17 @@ def info_xml(original='', outside=True):
     # The buttons beside Play do what the right-click menu's rows do: Download (the bundled download script, the menu's own row), Queue and Mark as watched
     # (Kodi's own actions on the item), and More, which is that menu itself (Add to library, Add to favourites, Choose source, Select player and the rest).
     movie_only = '<visible>%s</visible>' % MOVIE
-    download = home.button(8101, 0, 0, 330, X('Download'), DOWNLOAD, False, up + movie_first + '<visible>%s + %s</visible>' % (MOVIE, p.DOWNLOAD_SHOWN), glyph='download.png')
+    download = home.button(8101, 0, 0, 330, X('Download'), DOWNLOAD, False, up + movie_first + '<visible>%s + %s</visible>' % (MOVIE, p.DOWNLOAD_ONE_SHOWN), glyph='download.png')
     def round_button(ident, glyph, action):
         return p.circle_button(ident, 0, 0, 72, glyph, action, up + movie_first + movie_only).replace('p_btn', 'wd_button')
     # Owner 2026-12-12: only Watched, Favourite and Source (Favourites is the list, so no add-to-list button).
     favourite = round_button(8103, 'star.png', FAVOURITE)
     watched = round_button(8102, 'circle-check.png', 'Action(ToggleWatched)')
     # No "..." button: Kodi opens no right-click menu over its video information window, so Action(ContextMenu) there did nothing (2026-12-24, twice by hand).
-    movie_download = MOVIE + ' + ' + p.DOWNLOAD_SHOWN      # hidden: the arrows step from Play to Watched and back
+    movie_download = MOVIE + ' + ' + p.DOWNLOAD_ONE_SHOWN      # hidden: the arrows step from Play to Watched and back
     play = keys(play, 8, right=[(movie_download, 8101), (MOVIE, 8102)])
     download = keys(download, 8101, [('', 8)], [('', 8102)])
-    watched = keys(watched, 8102, [(p.DOWNLOAD_SHOWN, 8101), ('', 8)], [('', 8103)])
+    watched = keys(watched, 8102, [(p.DOWNLOAD_ONE_SHOWN, 8101), ('', 8)], [('', 8103)])
     favourite = keys(favourite, 8103, [('', 8102)])
     # A show has no details page: the page that Details or Info opens for a show hands straight on to its page with the episodes, the place a click goes (window
     # onload cannot do it: the item is not set yet then). Focus lands on Episodes, so its focus is the hand-off.

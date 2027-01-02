@@ -1,10 +1,12 @@
 """Live page redesign (owner-approved mockup, 2026-12-08): structure of IOSLive.xml and IOSLiveEdit.xml and the controllers' ids. No Kodi, no rig:
 a render in the desktop Kodi rig is still needed for how it looks."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
-import re,sys,unittest,xml.etree.ElementTree as ET
+import re,sys,time,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap'))
+sys.path.insert(0,str(shared_files.LIB));sys.path.insert(0,str(shared_files.BOOT))
 sys.dont_write_bytecode=True
 import portrait,live_page as lp,live_edit_page as ep
 
@@ -34,6 +36,18 @@ class LivePage(unittest.TestCase):
  def test_hit_areas_are_at_least_118_units(self):
   for m in re.finditer(r'<control type="button" id="(\d+)"><left>[-\d]+</left><top>[-\d]+</top><width>(\d+)</width><height>(\d+)</height>',self.xml):
    self.assertGreaterEqual(int(m.group(3)),118,m.group(1))
+ def test_refresh_and_edit_have_room_for_their_words_in_every_language(self):
+  # the look of 2026-12-31: "Bearbeiten" stood as "Bearbeit..." in a box of 200. The phones' own words, and a tenth more, because Kodi draws wider than this measures.
+  import json,phone_words
+  from notifications_skin import text_width
+  box={int(i):(int(x),int(w)) for i,x,w in re.findall(r'<control type="button" id="(900[23])"><left>(\d+)</left><top>\d+</top><width>(\d+)</width>',self.xml)}
+  for code in phone_words.COLUMNS:
+   said={json.loads(e):json.loads(t) for _,e,t in phone_words._ENTRY.findall(phone_words.merged('resource.language.'+code))}
+   for ident,word in ((lp.REFRESH,'Refresh'),(lp.EDIT,'Edit')):
+    shown=said[word] or word
+    self.assertLessEqual(text_width(shown,40)*1.1,box[ident][1],(code,shown))
+  self.assertLessEqual(sum(box[lp.REFRESH]),box[lp.EDIT][0])                         # one does not lie on the other
+  self.assertEqual(sum(box[lp.EDIT]),portrait.WIDTH-portrait.SIDE)                    # Edit still ends at the page's edge
  def test_text_is_never_cut_off(self):
   self.assertNotIn('…',self.xml);self.assertNotIn('<scroll>true',self.xml)
   self.assertIn('<autoscroll>false</autoscroll>',self.xml)    # names and what is on wrap instead of being clipped
@@ -53,7 +67,7 @@ class LivePage(unittest.TestCase):
   self.assertIn('FF0A84FF',self.xml);self.assertNotIn('FFFF453A\'  ',self.xml)
   self.assertIn('!String.IsEmpty(ListItem.Property(bar))',self.xml)
  def test_every_page_property_is_set_by_the_controller(self):
-  src=(ROOT/'migration/bundled-bootstrap/live.py').read_text(encoding='utf-8')
+  src=(shared_files.BOOT/'live.py').read_text(encoding='utf-8')
   used=set(re.findall(r'Window\(\)\.Property\(([a-z0-9.]+)\)',self.xml))
   skip={'solo','solo.title','sec.localpage','area.line','area.button','local.empty','local.empty.title','local.empty.text','local.empty.button','local.note.title','local.note.text','local.note.button'}
   for key in sorted(used-skip):
@@ -77,10 +91,10 @@ class EditPage(unittest.TestCase):
 
 class Controller(unittest.TestCase):
  def test_live_edit_is_a_registered_page_and_a_generated_window(self):
-  self.assertIn("'live_edit'",(ROOT/'migration/bundled-bootstrap/default.py').read_text(encoding='utf-8'))
-  self.assertIn('live_edit_page',(ROOT/'migration/bundled-bootstrap/resources/lib/portrait.py').read_text(encoding='utf-8'))
+  self.assertIn("'live_edit'",(shared_files.BOOT/'default.py').read_text(encoding='utf-8'))
+  self.assertIn('live_edit_page',(shared_files.LIB/'portrait.py').read_text(encoding='utf-8'))
  def test_pack_and_category_rows_and_toggle(self):
-  sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap'))
+  sys.path.insert(0,str(shared_files.BOOT))
   import live_edit,live_view as lv
   chans=lv.merge(__import__('live_playlist').parse_m3u('#EXTM3U\n#EXTINF:-1 group-title="News",CNN\nhttps://a/1\n#EXTINF:-1 group-title="News",Fox News\nhttps://a/2\n#EXTINF:-1 group-title="Other",Zed\nhttps://a/3\n'))
   for c in chans:c['key']=c['url'];c['on']=True
@@ -117,7 +131,8 @@ class Fallback(unittest.TestCase):
    live.watch({'url':'http://x/a','alts':['http://x/b'],'label':'N','key':'k','logo':''},'/tmp',x,notes.append,G)
    self.assertEqual(marks,[('ok','http://x/b')]);self.assertEqual(played,['http://x/b'])
    played.clear();marks.clear()
-   live.watch({'url':'http://x/a','alts':['http://x/c'],'label':'N','key':'k','logo':''},'/tmp',x,notes.append,G)
+   with mock.patch.object(live.os,'name','nt'):      # a phone shows its card here
+    live.watch({'url':'http://x/a','alts':['http://x/c'],'label':'N','key':'k','logo':''},'/tmp',x,notes.append,G)
    self.assertEqual(marks,[('fail','http://x/a')]);self.assertEqual(played,['http://x/c','stop']);self.assertTrue(notes)
   finally:
    live.lv.set_setting=lv_set;live.lt.mark_played,live.lt.mark_failed=tm,tf
@@ -174,7 +189,7 @@ class WatchOnWindows(unittest.TestCase):
    def stop(self):calls.append('stop')
   self.Player=Player
   self.xbmc=type('X',(),{'Monitor':Mon,'Player':Player,'executebuiltin':staticmethod(lambda c:calls.append(c)),'log':staticmethod(lambda *a:None),'LOGINFO':0,'LOGWARNING':1})
-  self.xbmcgui=type('G',(),{'Window':lambda self,i=0:type('W',(),{'clearProperty':lambda s,k:None,'setProperty':lambda s,k,v:None})(),'ListItem':lambda *a:type('L',(),{'setArt':lambda s,*a:None,'setInfo':lambda s,*a:None})()})()
+  self.xbmcgui=type('G',(),{'Window':lambda self,i=0:type('W',(),{'clearProperty':lambda s,k:None,'setProperty':lambda s,k,v:None})(),'ListItem':lambda *a,**k:type('L',(),{'setArt':lambda s,*a:None,'setInfo':lambda s,*a:None})()})()
   self.card={'label':'Channel 7','url':'http://a.example/x','key':'k','alts':[],'logo':''}
   live=self.live
   self.saved=(live.WAIT_PLAY,live.WAIT_ALT,live.lt.mark_failed,live.lt.mark_played,live.live_health.record,live.lv.set_setting,live.mark_opening)
@@ -196,28 +211,91 @@ class WatchOnWindows(unittest.TestCase):
   r=Ring();r.p={};script(r);return r
  def test_cancel_stops_and_brings_the_channel_list_back(self):
   ring=self.ring(lambda r:setattr(r,'cancelled',True))
-  self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=ring,reopen='live')
-  self.assertIn('stop',self.calls);self.assertIn('RunScript(service.kodi.ios.bootstrap,live)',self.calls);self.assertNotIn('Dialog.Close(all,true)',self.calls)
+  again=self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=ring,reopen=True)
+  self.assertIn('stop',self.calls);self.assertTrue(again);self.assertNotIn('Dialog.Close(all,true)',self.calls)
  def test_a_channel_that_never_starts_shows_the_failed_card_and_back_returns_to_the_list(self):
   ring=self.ring(lambda r:None)
   import live_opening_ring as lor
   lor.wait_choice=lambda ring,monitor,pause=0.25:'back'
-  self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=ring,reopen='live,sports')
-  self.assertEqual(ring.p.get('lo.failed'),'1');self.assertEqual(self.notes,[]);self.assertIn('RunScript(service.kodi.ios.bootstrap,live,sports)',self.calls)
+  again=self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=ring,reopen=True)
+  self.assertEqual(ring.p.get('lo.failed'),'1');self.assertEqual(self.notes,[]);self.assertTrue(again)
  def test_try_again_walks_the_addresses_again(self):
   ring=self.ring(lambda r:None)
   import live_opening_ring as lor
   answers=iter(['retry','back'])
   lor.wait_choice=lambda ring,monitor,pause=0.25:next(answers)
-  self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=ring,reopen='live')
+  self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=ring,reopen=True)
   self.assertEqual(self.calls.count('failed'),2)
  def test_the_phone_has_no_card_and_keeps_its_toast(self):
-  self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=None,reopen='')
+  self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=None,reopen=False)
   self.assertEqual(len(self.notes),1)
  def test_a_started_channel_closes_the_card_and_the_pages_behind(self):
   self.Player.playing=True
   ring=self.ring(lambda r:None)
-  self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=ring,reopen='live')
+  self.live.watch(self.card,'.',self.xbmc,self.notes.append,self.xbmcgui,ring=ring,reopen=True)
   self.assertIn('Dialog.Close(all,true)',self.calls);self.assertEqual(ring.p.get('lo.stage'),'Connecting')
+ def opening(self,events,box=False,busy=False,wait=.3):
+  """watch() of a channel with a second source while Kodi says `events` to the scripts ('started', 'stopped'), one each look. -> what was called"""
+  live,calls=self.live,self.calls;live.WAIT_PLAY=live.WAIT_ALT=wait;heard=[];self.addCleanup(setattr,live,'BOX_COMES',live.BOX_COMES);live.BOX_COMES=.1;box=box if callable(box) else lambda asked=box:asked;events=list(events)
+  class Player(self.Player):
+   def __init__(self):heard.append(self)
+  class Mon:
+   def waitForAbort(self,t):
+    if events:
+     name=events.pop(0)
+     for p in heard:
+      if hasattr(p,'onPlayBackStarted'):getattr(p,{'started':'onPlayBackStarted','stopped':'onPlayBackStopped','ended':'onPlayBackEnded'}[name])()
+    return False
+  self.xbmc.Player,self.xbmc.Monitor=Player,Mon
+  self.xbmc.getCondVisibility=staticmethod(lambda text:box() if 'okdialog' in text else busy if 'busydialog' in text else False)
+  import live_opening_ring as lor;lor.wait_choice=lambda ring,monitor,pause=.25:'back'
+  live.play(dict(self.card),'.',self.xbmc,self.xbmcgui,self.notes.append,None);del calls[:]
+  self.again=live.watch(dict(self.card,alts=['http://b.example/y']),'.',self.xbmc,self.notes.append,self.xbmcgui,ring=self.ring(lambda r:None),reopen=True)
+  return calls
+ def test_a_stop_while_the_channel_opens_tries_no_other_source(self):   # tester, 2026-12-31: 12 s after the Stop the next source played
+  calls=self.opening(['started','stopped'])
+  self.assertNotIn('play',calls);self.assertNotIn('failed',calls);self.assertTrue(self.again)
+ def test_a_stream_that_failed_goes_on_to_the_next_source(self):
+  began=time.monotonic();calls=self.opening(['started','stopped','started','stopped'],box=True,wait=20)
+  self.assertEqual(calls.count('play'),1);self.assertIn('failed',calls);self.assertIn('Dialog.Close(okdialog,true)',calls)
+  self.assertLess(time.monotonic()-began,5)      # Kodi said so: the 16 s are not waited for
+ def test_the_failed_box_may_come_a_moment_after_the_word_stopped(self):   # 70 ms in the small Kodi: a failed stream was close to being taken for a Stop
+  looks=[]
+  def box():
+   looks.append(1);return len(looks)>3
+  self.assertIn('play',self.opening(['started','stopped'],box=box))
+ def test_try_again_opens_the_first_address_too(self):
+  import live_opening_ring as lor;answers=iter(['retry','back'])
+  self.live.WAIT_PLAY=self.live.WAIT_ALT=.1;lor.wait_choice=lambda ring,monitor,pause=0.25:next(answers)
+  self.live.watch(dict(self.card,alts=['http://b.example/y']),'.',self.xbmc,self.notes.append,self.xbmcgui,ring=self.ring(lambda r:None),reopen=True)
+  self.assertEqual(self.calls.count('play'),3)      # the second source; then both
+ def test_the_stop_of_what_played_before_is_not_the_channel_s(self):
+  self.assertIn('play',self.opening(['stopped','started']))
+ def test_the_busy_circle_never_stays_over_the_card(self):
+  self.assertIn('Dialog.Close(busydialog,true)',self.opening(['started'],busy=True))      # true: Kodi throws keys away while it fades out
+  self.assertNotIn('Dialog.Close(busydialog,true)',self.opening(['started']))
+ def test_a_stream_that_is_over_before_its_picture_goes_on_to_the_next_source(self):      # tester, 2026-12-31: 13 s waited for nothing
+  began=time.monotonic();calls=self.opening(['started','ended','started','ended'],wait=20)
+  self.assertEqual(calls.count('play'),1);self.assertIn('failed',calls);self.assertLess(time.monotonic()-began,5)
+  self.assertIn('play',self.opening(['ended','started']))      # what played before was over
+ def test_a_back_before_the_channel_is_opened_opens_nothing(self):
+  ring=self.ring(lambda r:None);ring.cancelled=True;del self.calls[:]
+  self.live.play(dict(self.card),'.',self.xbmc,self.xbmcgui,self.notes.append,None,ring=ring)
+  self.assertNotIn('play',self.calls)
+  ring.cancelled=False;self.live.play(dict(self.card),'.',self.xbmc,self.xbmcgui,self.notes.append,None,ring=ring)
+  self.assertIn('play',self.calls)
+ def test_stop_on_the_card_is_a_cancel(self):
+  import live_opening_ring as lor
+  class Dialog:
+   def __init__(s,*a):pass
+   def setProperty(s,k,v):pass
+   def show(s):pass
+   closed=False
+   def close(s):s.closed=True
+  import types
+  for number,cancels in ((13,True),(92,True),(1,False)):
+   ring=lor.show(types.SimpleNamespace(WindowXMLDialog=Dialog,Window=lambda n:Dialog()),'x',self.card)
+   ring.onAction(types.SimpleNamespace(getId=lambda:number));self.assertEqual(lor.cancelled(ring),cancels,number)
+   self.assertEqual(ring.closed,number==92,number)   # Kodi is stopping the stream: close() would wait for that with Python locked
 
 if __name__=='__main__':unittest.main()

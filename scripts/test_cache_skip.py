@@ -3,7 +3,8 @@ Umbrella opens logged route=direct wait_ms=2008 ready=False)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,unittest
 from pathlib import Path
-LIB=Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'
+import shared_files
+LIB=shared_files.LIB
 sys.dont_write_bytecode=True;sys.path.insert(0,str(LIB))
 import remote_media as rm
 
@@ -29,7 +30,7 @@ class Skip(unittest.TestCase):
         rm.note_slow(None,LINK);self.assertFalse(rm.slow_recently(None,LINK))
     def test_for_kodi_asks_and_records(self):
         text=(LIB/'remote_media.py').read_text()
-        self.assertIn('if slow_recently(home,source,window=OWN_SLOW_SKIP if bare else SLOW_SKIP) and not _kept(source):',text);self.assertIn('note_slow(home,source)',text)
+        self.assertIn('if gentle is None and slow_recently(home,source,window=OWN_SLOW_SKIP if bare else SLOW_SKIP) and not _kept(source):',text);self.assertIn('note_slow(home,source)',text)
 class Serial(unittest.TestCase):   # build 653 log d63069c3: Continue played through the cache, every block after the opening was refused, Kodi waited up to 28 s
     def test_a_debrid_link_is_read_one_request_at_a_time(self):
         s=rm.Foreground('https://8sio2e.debrid.it/dl/x/f.mkv|User-Agent=Kodi');self.addCleanup(s.close)

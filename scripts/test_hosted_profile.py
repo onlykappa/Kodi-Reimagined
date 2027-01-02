@@ -9,10 +9,11 @@ import tempfile
 import types
 import unittest
 from unittest import mock
+import shared_files
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'migration', 'bundled-bootstrap', 'resources', 'lib'))
+sys.path.insert(0, str(shared_files.LIB))
 sys.path.insert(0, HERE)
 import archive_sources  # noqa: E402
 import debrid_token  # noqa: E402
@@ -80,19 +81,19 @@ class Profile(unittest.TestCase):
     def test_p2p_on_tries_hosted_files_then_searches_torrents_and_goes_to_peers(self):
         self.assertTrue(p2p_switch.write(True))      # as the P2P page saves it
         self.play()
-        self.assertEqual(self.events, ['4khdhub', 'archive', 'other', 'search', 'peers'])
+        self.assertEqual((sorted(self.events[:2]), self.events[2:]), (['4khdhub', 'archive'], (['other', 'sooti'] if os.name == 'nt' else ['sooti', 'other']) + ['search', 'peers']))      # Sootio's web files too (T4)
 
     def test_p2p_on_plays_a_hosted_file_with_no_torrent_work(self):
         p2p_switch.write(True)
         self.found = dict(FOUND)
         calls = self.play()
-        self.assertEqual(self.events, ['4khdhub', 'archive'])
+        self.assertEqual(sorted(self.events), ['4khdhub', 'archive'])      # side by side: either may be first
         self.assertEqual(calls['resolved'][0], (7, True))
 
     def test_p2p_off_is_hosted_only(self):
         p2p_switch.write(False)
         self.play()
-        self.assertEqual(self.events, ['4khdhub', 'archive', 'sooti', 'other'])
+        self.assertEqual((sorted(self.events[:2]), self.events[2:]), (['4khdhub', 'archive'], (['other', 'sooti'] if os.name == 'nt' else ['sooti', 'other'])))
 
     def test_an_unreadable_p2p_file_means_the_pathway_is_not_used(self):
         self.unreadable()

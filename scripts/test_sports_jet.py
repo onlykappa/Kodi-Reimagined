@@ -8,10 +8,11 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace as NS
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import sports_jet as sj  # noqa: E402
 import sports_model as sm  # noqa: E402
 
@@ -267,7 +268,7 @@ class NamedAddon(unittest.TestCase):
 
 class LivePageDoesNotPlayTrue(unittest.TestCase):
     def test_live_page_skips_playing_when_the_script_already_started_it(self):   # ISSUE-366
-        text = (ROOT / 'migration/bundled-bootstrap/sports_live.py').read_text()
+        text = (shared_files.BOOT / 'sports_live.py').read_text()
         self.assertIn("isinstance(path, str)", text)
 
 
@@ -331,10 +332,6 @@ class LiveClockStamps(unittest.TestCase):
         self.assertLessEqual(sports_jet.SCORE_STALE, 60)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class ScanLock(unittest.TestCase):
     """The scan lock works on Windows (no fcntl there): a second holder is refused with BlockingIOError, and closing the first releases it."""
     def test_a_second_holder_is_refused_until_the_first_closes(self):
@@ -351,3 +348,7 @@ class ScanLock(unittest.TestCase):
             third = open(path, 'a')
             sj._lock_scan(third)
             third.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

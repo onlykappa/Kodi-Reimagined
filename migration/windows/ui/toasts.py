@@ -15,12 +15,14 @@ and Kodi's "Add-on updates available" (the app has its own update check, updater
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 import reimagined_words as words
-LANGUAGES = HERE.parent / words.ADDON / 'resources/language'
+LANGUAGES = HERE.parent / 'service.kodi.windows.bootstrap/resources/language'      # Windows' own page, wherever it is made
 
 ICON, HEAD, TEXT = ('Control.GetLabel(%d)' % n for n in (400, 401, 402))     # what Kodi fills in
 HAS = lambda info, word: 'String.Contains(%s,%s)' % (info, word)

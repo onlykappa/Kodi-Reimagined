@@ -1,0 +1,251 @@
+name: Android rig
+# Official Kodi 21.3 for Android in a disposable emulator: this branch's shared source tried inside it (probe), and the app's pages (pages).
+# Evidence only: nothing is packaged for people, released or published. No accounts.
+on:
+  push:
+    branches: ['claude/**', 'feature/**']
+    paths:
+      - '.github/workflows/android-rig.yml'
+      - 'migration/android/**'
+      - '!migration/android/kodi/**'      # android-kodi.yml builds that; its result is pinned in foundation.json
+      - 'scripts/android_rig.py'
+      - 'scripts/android_slow.py'
+      - 'scripts/android_payload.py'
+      - 'scripts/test_android_rig.py'
+      - 'scripts/test_android_copy.py'
+      - 'scripts/test_android_updates.py'
+      - 'scripts/test_android_words.py'
+      - 'scripts/android_no_p2p.py'
+      - 'scripts/test_android_no_p2p.py'
+      - 'scripts/test_android_tv.py'
+      - 'scripts/android_youtube.py'
+      - 'scripts/android_round.py'
+      - 'scripts/android_ready.sh'
+      - 'scripts/android_clips.sh'
+      - 'scripts/test_android_youtube.py'
+  workflow_dispatch:
+    inputs:
+      library_from:
+        description: "Control round: a commit whose foundation.json names an older Kodi. Runs beside the normal round."
+        default: ''
+      turns:
+        description: "Only the play jobs, and in them only many videos in a row (many_turns)"
+        type: boolean
+        default: false
+      only:
+        description: "Which emulators, with commas (android11-play, android14-arm64-pages), or all. Empty: none"
+        default: ''
+      minutes:
+        description: "How long the many videos go on"
+        default: '14'
+permissions:
+  contents: write     # only for a private repository's own pre-release with the pictures and logs; its storage for artifacts was full
+  actions: read       # our own Kodi library is another run's artifact
+concurrency:
+  group: android-rig-${{ github.ref }}-${{ inputs.library_from }}-${{ inputs.turns }}
+  cancel-in-progress: false      # a push must not stop a round that is running
+jobs:
+  jobs:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+      app: ${{ steps.app.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: app
+        run: echo "key=$(python3 -B scripts/android_round.py key)" >> "$GITHUB_OUTPUT"
+      # No landscape job: stock Kodi crashes when the turn to landscape interrupts its first unpacking (docs/ANDROID-RIG.md), and the app is portrait.
+      - id: list
+        env:
+          TURNS: ${{ inputs.turns }}
+          # Chosen by hand, or for a push by a line in its commit message: "Emulators: android11-play, android14-arm64-pages" (or: all). Without one, no emulator starts.
+          ONLY: ${{ inputs.only }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          LIST: |
+            [
+            {"name": "android11-portrait", "api": 30, "image": "x86", "abi": "x86", "command": "run", "flags": "--portrait --source ."},
+            {"name": "android14-arm64-portrait", "api": 34, "image": "x86_64", "abi": "arm64-v8a", "command": "run", "flags": "--portrait --source ."},
+            {"name": "android11-pages", "api": 30, "image": "x86", "abi": "x86", "command": "pages", "flags": "--assets payload/assets"},
+            {"name": "android14-arm64-pages", "api": 34, "image": "x86_64", "abi": "arm64-v8a", "command": "pages", "flags": "--assets payload/assets"},
+            {"name": "android11-play", "api": 30, "image": "x86", "abi": "x86", "command": "play", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android11-film", "api": 30, "image": "x86", "abi": "x86", "command": "film", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android14-arm64-film", "api": 34, "image": "x86_64", "abi": "arm64-v8a", "command": "film", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android14-arm64-play", "api": 34, "image": "x86_64", "abi": "arm64-v8a", "command": "play", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android16-arm64-play", "api": 36, "image": "x86_64", "abi": "arm64-v8a", "command": "play", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android12-arm64-pages", "api": 31, "image": "x86_64", "abi": "arm64-v8a", "command": "pages", "flags": "--assets payload/assets"},
+            {"name": "android12-arm64-play", "api": 31, "image": "x86_64", "abi": "arm64-v8a", "command": "play", "flags": "--assets payload/assets --clips clips"},
+            {"name": "android16-arm64-pages", "api": 36, "image": "x86_64", "abi": "arm64-v8a", "command": "pages", "flags": "--assets payload/assets"}
+            ]
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os, sys
+          sys.path.insert(0, 'scripts')
+          import android_round
+          jobs = android_round.chosen(json.loads(os.environ['LIST']), os.environ['ONLY'], os.environ['MESSAGE'])
+          if os.environ['TURNS'] == 'true':
+              jobs = [{**job, 'name': job['name'].replace('play', 'turns'), 'command': 'turns'} for job in jobs if job['command'] == 'play']
+          print('list=' + json.dumps(jobs))
+          EOF
+  # Once for all emulators: the tests, the app's files for each processor, the test videos. Kept in the cache, so a later round with the same app starts at once.
+  prepare:
+    needs: jobs
+    if: needs.jobs.outputs.list != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+      APP: ${{ needs.jobs.outputs.app }}
+      GH_TOKEN: ${{ github.token }}      # two pinned parts are gone from their own address (404, 2026-12-31): provider_addons.py takes our kept copy with gh
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -B scripts/test_android_rig.py
+      - run: python3 -B scripts/test_android_slow.py
+      - {id: arm64, uses: actions/cache/restore@v4, with: {path: ready/arm64-v8a, key: 'android-app-arm64-v8a-${{ needs.jobs.outputs.app }}', lookup-only: true}}
+      - {id: x86, uses: actions/cache/restore@v4, with: {path: ready/x86, key: 'android-app-x86-${{ needs.jobs.outputs.app }}', lookup-only: true}}
+      - {id: clips, uses: actions/cache/restore@v4, with: {path: clips, key: "android-clips-${{ hashFiles('scripts/android_clips.sh') }}", lookup-only: true}}
+      - name: The other Android tests, when the app is new
+        if: steps.arm64.outputs.cache-hit != 'true' || steps.x86.outputs.cache-hit != 'true'
+        run: |
+          red=""
+          for name in copy updates words no_p2p tv youtube downloads notices tablet; do python3 -B scripts/test_android_$name.py || red="$red $name"; done
+          [ -z "$red" ] || { echo "::error::Red Android tests:$red"; exit 1; }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'      # as Kodi's own
+      - name: The app's files, arm64 (public pinned sources, no accounts)
+        if: steps.arm64.outputs.cache-hit != 'true'
+        run: bash scripts/android_ready.sh arm64-v8a
+      - if: steps.arm64.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: {path: ready/arm64-v8a, key: 'android-app-arm64-v8a-${{ needs.jobs.outputs.app }}'}
+      - name: The app's files, x86
+        if: steps.x86.outputs.cache-hit != 'true'
+        run: bash scripts/android_ready.sh x86
+      - if: steps.x86.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: {path: ready/x86, key: 'android-app-x86-${{ needs.jobs.outputs.app }}'}
+      - name: The test videos
+        if: steps.clips.outputs.cache-hit != 'true'
+        run: bash scripts/android_clips.sh
+      - if: steps.clips.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: {path: clips, key: "android-clips-${{ hashFiles('scripts/android_clips.sh') }}"}
+  emulator:
+    needs: [jobs, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event.repository.private && 80 || 45 }}      # a private repository gets machines with 2 cores instead of 4
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.jobs.outputs.list) }}
+    name: ${{ matrix.name }}
+    env:
+      ANDROID_RIG_HOME: ${{ github.workspace }}/rig
+      TURNS_MINUTES: ${{ inputs.minutes }}
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd      # avdmanager and the emulator otherwise look in different folders on this runner
+    steps:
+      - name: Room for the emulator (it needs 9.8 GB; a private repository's machine had 8.3 to 9.3 GB left, run 52435508972)
+        if: github.event.repository.private
+        run: |
+          df -h / | tail -1
+          # tools of GitHub's own throwaway machine that no step here uses
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk"
+          df -h / | tail -1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'      # as Kodi's own
+      - name: The app's files, from the job "prepare"
+        if: matrix.command != 'run'
+        uses: actions/cache/restore@v4
+        with:
+          path: ready/${{ matrix.abi }}
+          key: android-app-${{ matrix.abi }}-${{ needs.jobs.outputs.app }}
+          fail-on-cache-miss: true
+      - if: matrix.command != 'run'
+        run: mv ready/${{ matrix.abi }} payload && cat payload/android-payload.json
+      - name: The test videos, from the job "prepare"
+        if: matrix.command == 'play' || matrix.command == 'turns' || matrix.command == 'film'
+        uses: actions/cache/restore@v4
+        with:
+          path: clips
+          key: android-clips-${{ hashFiles('scripts/android_clips.sh') }}
+          fail-on-cache-miss: true
+      - name: Our own Kodi library, when foundation.json names a build (DEC-AND-004)
+        if: matrix.command != 'run'
+        id: own
+        env:
+          LIBRARY_FROM: ${{ inputs.library_from }}
+        run: |
+          if [ -n "$LIBRARY_FROM" ]; then
+            git fetch -q --depth 1 origin "$LIBRARY_FROM"
+            git show FETCH_HEAD:migration/android/foundation.json > "$RUNNER_TEMP/foundation.json"
+          else
+            cp migration/android/foundation.json "$RUNNER_TEMP/foundation.json"
+          fi
+          python3 - "${{ matrix.abi }}" >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os, sys
+          own = json.load(open(os.environ['RUNNER_TEMP'] + '/foundation.json'))['kodi'].get('library') or {}
+          print('sha=' + own.get('sha256', {}).get(sys.argv[1], ''))
+          print('run=%s' % own.get('run', ''))
+          print('release=%s' % own.get('release', ''))
+          EOF
+      - if: steps.own.outputs.sha != '' && steps.own.outputs.release != ''
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release download "${{ steps.own.outputs.release }}" --repo "$GITHUB_REPOSITORY" --pattern "libkodi-${{ matrix.abi }}.so" --output own/libkodi.so
+      - if: steps.own.outputs.sha != '' && steps.own.outputs.release == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: kodi-android-${{ matrix.abi }}
+          run-id: ${{ steps.own.outputs.run }}
+          github-token: ${{ github.token }}
+          path: own
+      - if: steps.own.outputs.sha != ''
+        run: echo "${{ steps.own.outputs.sha }}  own/libkodi.so" | sha256sum -c -
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          build="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$build" >> "$GITHUB_PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;${{ matrix.image }}"
+          (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
+          "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n rig -k "$image" -d pixel_5 --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd rig -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 > emulator.txt 2>&1 &
+          emulator=$!
+          for i in $(seq 1 150); do
+            [ "$(timeout 5 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            kill -0 $emulator || break
+            sleep 2
+          done
+          echo "The emulator did not boot:"; tail -40 emulator.txt; exit 1
+      - name: Kodi
+        run: python3 -B scripts/android_rig.py ${{ matrix.command }} ${{ matrix.abi }} ${{ matrix.flags }} ${{ steps.own.outputs.sha != '' && '--library own/libkodi.so' || '' }}
+      - name: Kodi log (errors, and what it says about the screen)
+        if: always()
+        run: grep -aE "resolution|error|CAndroidUtils" rig/evidence/kodi.log | head -60 || true
+      - name: Pictures and logs, in this private repository's releases
+        if: always() && github.event.repository.private
+        env: {GH_TOKEN: '${{ github.token }}', TAG: 'android-rig-${{ github.run_id }}', NAME: '${{ matrix.name }}'}
+        run: |
+          mkdir -p rig/evidence && touch emulator.txt
+          tar -czf "$NAME.tar.gz" rig/evidence emulator.txt
+          for try in 1 2 3; do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Android emulator round, run $GITHUB_RUN_ID" --notes "Private. Pictures and logs of one emulator round." || true
+            gh release upload "$TAG" "$NAME.tar.gz" --clobber --repo "$GITHUB_REPOSITORY" && exit 0
+            sleep 10
+          done
+          exit 1
+      - if: always() && !github.event.repository.private
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-rig-${{ matrix.name }}
+          path: |
+            rig/evidence/
+            emulator.txt
+          retention-days: 7

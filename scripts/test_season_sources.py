@@ -3,8 +3,9 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import datetime,http.server,importlib.util,io,json,sys,tempfile,threading,time,types,unittest,urllib.error,urllib.parse
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT/'migration/bundled-bootstrap/resources/lib'),str(ROOT/'migration/bundled-bootstrap')]
+sys.path[:0]=[str(shared_files.LIB),str(shared_files.BOOT)]
 import season_sources as season,episode_watch as watch,source_match,debrid_drive,work_state,library_rows,prepare_downloads,tool_windows
 spec=importlib.util.spec_from_file_location('season_deck',ROOT/'migration/deck-picker/deck_picker.py')
 deck=importlib.util.module_from_spec(spec);spec.loader.exec_module(deck)

@@ -4,8 +4,12 @@ import json,sys,unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'migration/bundled-bootstrap/resources/lib'))
+import shared_files
+sys.path.insert(0,str(shared_files.LIB))
 import sports_loop_router as router
+# Loaded before any test: patch.dict(sys.modules) throws away what is first loaded inside it, and the threads earlier tests leave behind load parts at the same moment. Then
+# run_script's own import met a half-loaded http or email part and play was never reached (about 1 run in 20, GitHub run 53127204827).
+import own_sources,sports_jet  # noqa: E401,F401
 
 def source(name='Loop LiveFeeds',quality='',path='one'):
  return {'addon':name,'quality':quality,'play':json.dumps({'e':'TheLoopRoute','l':{'address':'plugin://plugin.video.the-loop/play/'+path}})}
@@ -101,6 +105,13 @@ class Tests(unittest.TestCase):
   backend=NS(Player=Player,PlayList=lambda _:Playlist(),PLAYLIST_VIDEO=1,sleep=sleep,executebuiltin=lambda value:(state.__setitem__("error_dialog_closed",value),state.setdefault('closed',[]).append(value)),
     Monitor=lambda:NS(abortRequested=lambda:state['now']>2 if select else False),getCondVisibility=lambda cond:(takeover if 'HasMedia' in cond else select if "selectdialog" in cond else all_failed))
   home=NS(setProperty=lambda k,v:props.__setitem__(k,v),getProperty=lambda k:props.get(k,''),clearProperty=lambda k:props.pop(k,None))
+  told=backend.executebuiltin
+  def builtin(value):      # Kodi's main thread: it takes a stop, and answers p2p_leave.stop on Windows
+   if value=='PlayerControl(Stop)':state.get('player',Player()).stop()
+   elif value.startswith('SetProperty('):props[value[12:].split(',')[0]]='1'
+   elif value.startswith('ClearProperty('):props.pop(value[14:].split(',')[0],None)
+   else:told(value)
+  backend.executebuiltin=builtin
   gui=NS(ListItem=lambda **kw:NS(setProperty=lambda *a:None),Window=lambda ident:home)
   original_prepare=router.routes.prepare_source
   def prepare(candidate):

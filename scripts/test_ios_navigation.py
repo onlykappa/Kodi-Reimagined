@@ -1,9 +1,41 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
+import host_limits  # noqa: E402
 import importlib.util,json,shutil,tempfile,unittest,xml.etree.ElementTree as ET
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('ios_navigation_test',ROOT/'migration/bundled-bootstrap/resources/lib/navigation.py');nav=importlib.util.module_from_spec(spec);spec.loader.exec_module(nav)
+spec=importlib.util.spec_from_file_location('ios_navigation_test',shared_files.LIB/'navigation.py');nav=importlib.util.module_from_spec(spec);spec.loader.exec_module(nav)
 HOME=b'<window><onload>OriginalAction()</onload><controls><include>missing-generated-menu</include><control type="list" id="501"><content>videodb://movies/titles/</content></control></controls></window>'
+class SkipIntroTap(unittest.TestCase):
+ """The tap over the video and the clear button behind Skip intro belong together: without the button (7166) a tap on a film would do nothing at all."""
+ def setUp(self):
+  import sys
+  sys.path.insert(0,str(shared_files.LIB));import skip_intro_phone
+  self.phone=skip_intro_phone;folder=tempfile.TemporaryDirectory();self.addCleanup(folder.cleanup);self.home=Path(folder.name);self.skin=self.home/'addons/skin.arctic.fuse.3'
+  (self.skin/'1080i').mkdir(parents=True);self.film=self.skin/'1080i/VideoFullScreen.xml';self.profile=self.home/'userdata';self.keymap=self.profile/'keymaps/zz-kodi-ios-navigation.xml'
+  self.film.write_text('<!-- Kodi-iOS player controls: safe-area inset --><window><controls><control type="group" id="98400" /></controls></window>',encoding='utf-8')      # as portrait.py marks it
+ def tap(self):return ET.fromstring(self.keymap.read_bytes()).findtext('fullscreenvideo/touch/tap')
+ def test_only_with_the_button_behind_the_film(self):
+  nav.upgrade(self.home,self.profile);self.assertIsNone(self.tap());self.assertEqual(self.keymap.read_bytes(),nav.TOUCH.encode()+b'\n')
+  self.film.write_text(self.phone.video_window(self.film.read_text(encoding='utf-8')),encoding='utf-8');self.assertIn('id="7166"',self.film.read_text(encoding='utf-8'))
+  self.assertTrue(nav.upgrade(self.home,self.profile)['keymap_changed']);self.assertEqual(self.tap(),'Select')
+  self.assertFalse(nav.upgrade(self.home,self.profile)['keymap_changed'])
+  root=ET.fromstring(self.keymap.read_bytes());self.assertEqual((root.findtext('global/touch/tap'),len(root)),('LeftClick',len(ET.fromstring(nav.TOUCH))+1))
+  self.film.write_text('<window/>',encoding='utf-8');nav.upgrade(self.home,self.profile);self.assertIsNone(self.tap())
+ def test_an_update_writes_it_once_the_new_film_page_is_there(self):
+  self.film.write_text(self.phone.video_window(self.film.read_text(encoding='utf-8')),encoding='utf-8')
+  self.assertFalse(nav.write_touch(self.skin,self.profile));self.assertFalse(self.keymap.exists())      # a PC has no such keymap and gets none
+  self.keymap.parent.mkdir(parents=True);self.keymap.write_text(nav.TOUCH,encoding='utf-8')
+  self.assertTrue(nav.write_touch(self.skin,self.profile));self.assertEqual(self.tap(),'Select');self.assertFalse(nav.write_touch(self.skin,self.profile))
+ def test_the_pages_job_asks_for_it_only_when_kodi_has_read_the_new_film_page(self):
+  import portrait
+  from unittest import mock
+  for changed,reloaded,asked in ((['1080i/VideoFullScreen.xml'],False,False),(['1080i/VideoFullScreen.xml'],True,True),([],False,True)):
+   ran=[]
+   with mock.patch.dict('sys.modules',{'navigation':mock.Mock(write_touch=mock.Mock(return_value=True))}) as mods:
+    portrait.touch_after(changed,reloaded,ran.append,self.skin,self.profile)
+   self.assertEqual(ran,['Action(reloadkeymaps)'] if asked else [])
+
 class NavigationTests(unittest.TestCase):
  def test_warm_upgrade_skips_parsing_and_rechecks_modified_or_new_inputs(self):
   from unittest.mock import patch
@@ -23,6 +55,7 @@ class NavigationTests(unittest.TestCase):
    (profile/'addon_data/service.kodi.ios.bootstrap/navigation-upgrade.json').write_text('{invalid')
    with patch.object(nav,'patch_skin',wraps=nav.patch_skin) as scan:
     nav.upgrade(base,profile);self.assertEqual(scan.call_count,1)
+ @unittest.skipIf(host_limits.NO_SYMLINKS,host_limits.LINKS_REASON)
  def test_warm_upgrade_does_not_bypass_symlink_protection(self):
   with tempfile.TemporaryDirectory() as t:
    base=Path(t);skin=base/'addons/skin.arctic.fuse.3/1080i';skin.mkdir(parents=True)
@@ -123,6 +156,51 @@ class NavigationTests(unittest.TestCase):
    self.assertEqual([x['path'] for x in power],['ActivateWindow(1160)',nav.DRIVE,nav.UPDATES,nav.MENU,'ActivateWindow(Settings)']);self.assertEqual(power[-1]['label'],'$LOCALIZE[5]')
    self.assertEqual([x['label'] for x in json.loads((nodes/'skinvariables-shortcut-homewidgets.json').read_text())],['Popular','Trakt','In Progress','Local'])
    self.assertTrue((p/'addon_data/service.kodi.ios.bootstrap/navigation-backup'/nav.REVISION/'nodes/skinvariables-shortcut-powermenu.json').exists())
+ SHIPPED=Path(__file__).resolve().parents[1]/'migration/ios/userdata/addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json'
+ def older_rows(self):
+  """The ready-made list of 1.4 and the first 1.5 builds: the one of today with the two rows that went, and Local library at Kodi's own library."""
+  rows=json.loads(self.SHIPPED.read_text(encoding='utf-8'));at=[r['label'] for r in rows].index('Local library')
+  gone=lambda label,n,target:{'label':label,'path':'videodb://movies/titles/','icon':'special://profile/media/local_media_root_0%d/'%n,'target':target}
+  return rows[:at]+[gone('Live Sports',6,''),gone('Local library',7,'videos'),gone('Elementum-SSD',8,'videos')]+rows[at+1:]
+ def test_home_ends_with_the_film_library_once(self):
+  """Sir, 2026-12-31: Live Sports and Elementum-SSD showed the same films as Local library, right above and below it."""
+  import sys
+  sys.path.insert(0,str(shared_files.LIB));import portrait
+  with tempfile.TemporaryDirectory() as t:
+   path=Path(t)/portrait.NODES.format('homewidgets');path.parent.mkdir(parents=True);path.write_bytes(self.SHIPPED.read_bytes());nav.update_nodes(t)
+   rows=portrait.load_widgets(t,['homewidgets'])
+  self.assertEqual([r['label'] for r in rows if r['path'] in ('videodb://movies/titles/',nav.HERE)],['Local library']);self.assertEqual(rows[-1]['label'],'Local library')
+ def test_ready_made_rows_of_an_older_version_lose_the_two_and_a_persons_own_rows_never(self):
+  old=self.older_rows();name='skinvariables-shortcut-homewidgets.json'
+  hidden=[dict(r,disabled='true',auto_hidden='trakt') if 'trakt_' in r['path'] else r for r in old]
+  own=[old[1:]+old[:1],[dict(r,label='Films') if r['label']=='Local library' else r for r in old],[dict(r,disabled='true') if r['label']=='HBO Originals' else r for r in old],[r for r in old if r['label']!='Elementum-SSD'],old+[{'label':'Mine','path':'plugin://x/?y'}]]
+  for rows,changes in [(old,True),(hidden,True)]+[(r,False) for r in own]:
+   for step in (nav.retire_rows,nav.update_nodes):
+    with tempfile.TemporaryDirectory() as t:
+     path=Path(t)/'addon_data/script.skinvariables/nodes/skin.arctic.fuse.3'/name;path.parent.mkdir(parents=True);path.write_text(json.dumps(rows))
+     step(t);labels=[r['label'] for r in json.loads(path.read_text())]
+     self.assertEqual(sorted(labels),sorted(r['label'] for r in rows if not (changes and r['label'] in ('Live Sports','Elementum-SSD'))))
+     kept=json.loads(path.read_text());self.assertEqual(sum('auto_hidden' in r for r in kept),sum('auto_hidden' in r for r in rows))
+     self.assertFalse(nav.retire_rows(t))
+     if step is nav.update_nodes:self.assertEqual(nav.update_nodes(t),[])
+ def test_local_library_gets_its_new_address_and_a_changed_row_keeps_its_own(self):
+  """2026-12-31: the row showed Kodi's own film library, which the app never fills, so it was hidden. It shows what lies on this device now, for profiles that are there already too."""
+  import sys
+  sys.path.insert(0,str(shared_files.LIB));import portrait
+  self.assertEqual(portrait.HERE,nav.HERE)
+  shipped=json.loads(self.SHIPPED.read_text(encoding='utf-8'));new=next(r for r in shipped if r['label']=='Local library');self.assertEqual(new['path'],nav.HERE)
+  old={k:v for k,v in dict(new,path='videodb://movies/titles/').items() if k!='widget_style'};other={'label':'Mine','path':'plugin://x/?a=1'}
+  for row,want in ((old,new),(dict(old,disabled='true'),dict(new,disabled='true')),(dict(old,label='Films'),None),(dict(old,path='videodb://tvshows/titles/'),None),(dict(old,widget_style='Landscape'),None),(new,None)):
+   with self.subTest(row=row),tempfile.TemporaryDirectory() as t:
+    path=Path(t)/portrait.NODES.format('homewidgets');path.parent.mkdir(parents=True);path.write_text(json.dumps([other,row]))      # a list with rows of the person's own as well
+    self.assertEqual(nav.retire_rows(t),want is not None);self.assertEqual(json.loads(path.read_text()),[other,want or row]);self.assertFalse(nav.retire_rows(t))
+  xml=portrait.hub_body('Home',[dict(new)],'home','Home');self.assertEqual(xml.count(portrait.e(nav.HERE+portrait.HERE_STAMP)+'</content>'),1)
+ def test_a_phone_that_ordered_the_older_rows_loses_the_two_as_well(self):
+  with tempfile.TemporaryDirectory() as t:
+   path=Path(t)/'addon_data/script.skinvariables/nodes/skin.arctic.fuse.3/skinvariables-shortcut-homewidgets.json';path.parent.mkdir(parents=True)
+   rank=lambda r:2 if r['path'].lower().startswith(nav.LOCAL) else 1 if any(a in r['path'].lower() for a in nav.ACCOUNT) else 0
+   path.write_text(json.dumps(sorted(self.older_rows(),key=rank)));self.assertEqual(nav.update_nodes(t),[path.name])
+   self.assertNotIn('Live Sports',path.read_text());self.assertNotIn('Elementum-SSD',path.read_text())
  def test_spotlight_only_replaces_untouched_library_defaults(self):
   values={'HomeSwitcher.Home.Spotlight.Path':'special://skin/extras/playlists/RandomMovies.xsp','HomeSwitcher.1101.Spotlight.Path':'plugin://owner.choice/'};calls=[]
   self.assertEqual(nav.phone_defaults(lambda k:values.get(k,''),calls.append),['Home']);self.assertTrue(all('HomeSwitcher.Home.' in c for c in calls))
@@ -170,6 +248,18 @@ class NavigationTests(unittest.TestCase):
     if m:values[m.group(2)]='' if m.group(1)=='Reset' else (m.group(3)=='true' if m.group(1)=='SetBool' else m.group(3).replace('__kodi_ios_seed__',''))
    result=nav.sync_skin_preferences(Path(t),lambda *a:{'error':{}},builtin,lambda id,is_bool:values[id])
    self.assertEqual(result,2);self.assertIn('Skin.SetString("label","a,b (test)")',commands);self.assertIn('Skin.SetBool("flag",false)',commands);self.assertIn('Skin.Reset("script-skinviewtypes-hash")',commands)
+class AndroidSwap(unittest.TestCase):
+ def test_the_guards_settle_after_androids_packer_put_its_own_platform_name_in(self):
+  """Seen 2026-12-31: the name stood as a pattern in one place, so Android's text swap missed it and every pass put one more guard around the same line."""
+  import types,android_payload
+  source=Path(shared_files.LIB/'navigation.py').read_text(encoding='utf-8')
+  data=b'<x><onup>ActivateWindow(1180)</onup><onfocus condition="A">ClearProperty(HomeSwitcher.IsVisible,Home)</onfocus></x>'
+  for name in (android_payload.OLD,android_payload.NEW):
+   nav=types.ModuleType('navigation');nav.__file__='navigation.py'
+   exec(compile(source.replace(android_payload.OLD,name),'navigation.py','exec'),nav.__dict__)
+   once=nav.patch_includes(data);self.assertEqual(once.count(name.encode()),2);self.assertEqual(nav.patch_includes(once),once,name)
+
+
 class PlayOnTVButton(unittest.TestCase):
  def test_video_controls_get_a_top_right_play_on_tv_button_once(self):
   osd=b'<window><controls><control type="group" id="1"/></controls></window>'

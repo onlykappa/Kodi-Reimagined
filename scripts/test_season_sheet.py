@@ -6,9 +6,10 @@ import sys
 import types
 import unittest
 from pathlib import Path
+import shared_files
 
 sys.dont_write_bytecode = True
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 import season_sheet as ss  # noqa: E402
 

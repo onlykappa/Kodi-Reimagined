@@ -2,7 +2,7 @@
 """Roadmap 1G.5: say, from an owner's kodi.log, how captions reached (or did not reach) the TV in one Play on TV.
 
 The log shows the whole path, and each stage has its own line:
-  Kodi iOS Play on TV: subtitles for AirPlay off | external file | stream N     what Kodi had selected when AirPlay started
+  Kodi iOS Play on TV: subtitles for AirPlay: off | own | download [, not sent (WHY)]     what Kodi showed when AirPlay started (before 1.5: off | external file | stream N)
   Kodi iOS Play on TV: TV subtitles off | selected                              the same for a Roku / DLNA server
   AirPlay: subtitles: burning source stream N into the converted picture       converted video: burned into the picture
   AirPlay: compat: burning subtitles in (source stream N | external file ...)
@@ -16,7 +16,7 @@ usage: caption_log.py kodi.log      (the log stays outside Git; only counts and 
 import re
 import sys
 
-SELECTED = re.compile(r'Play on TV: subtitles for AirPlay (off|external file|stream (\d+))')
+SELECTED = re.compile(r'Play on TV: subtitles for AirPlay:? (off|own|download|external file|stream \d+)(?:, not sent \((\w*)\))?')
 SERVER = re.compile(r'Play on TV: TV subtitles (off|selected)')
 BURN = re.compile(r'subtitles: burning source stream (\d+)|compat: burning subtitles in')
 BURN_ERROR = re.compile(r'error: subtitles not burned in: (.+)')
@@ -29,12 +29,12 @@ NO_CONNECTION = re.compile(r'subs: no subtitle connection')
 
 def analyze(lines):
     """The last Play on TV in the lines, as a dict with a 'verdict' sentence."""
-    info = {'selected': None, 'burn': False, 'burn_error': None, 'events': 0, 'drawn': 0, 'segments_logged': 0,
+    info = {'selected': None, 'not_sent': None, 'burn': False, 'burn_error': None, 'events': 0, 'drawn': 0, 'segments_logged': 0,
             'webvtt_tracks': 0, 'kodi_on': False, 'cached': 0, 'failed': 0, 'pending_503': 0, 'no_connection': 0, 'slowest_ms': 0}
     for line in lines:
         m = SELECTED.search(line)
         if m:
-            info = dict(info, selected=m.group(1) if m.group(1) != 'external file' else 'external file', burn=False, burn_error=None,
+            info = dict(info, selected=m.group(1), not_sent=m.group(2), burn=False, burn_error=None,
                         events=0, drawn=0, segments_logged=0, webvtt_tracks=0, kodi_on=False, cached=0, failed=0,
                         pending_503=0, no_connection=0, slowest_ms=0)   # a new Play on TV starts a new record
             continue
@@ -70,6 +70,8 @@ def verdict(i):
         return 'no Play on TV with a subtitle choice in this log'
     if i['selected'] in ('off', 'server off') and not i['webvtt_tracks']:
         return 'Kodi had subtitles off when Play on TV started, so nothing was burned in and no caption track was offered'
+    if i['not_sent'] is not None:
+        return 'the chosen subtitle was not sent to the TV: ' + (i['not_sent'] or 'no reason given')
     if i['burn_error']:
         return 'the captions could not be burned into the picture: ' + i['burn_error']
     if i['burn']:

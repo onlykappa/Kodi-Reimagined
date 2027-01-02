@@ -6,7 +6,7 @@ def check(root=ROOT):
  dest=root/'migration/ios';manifest=json.loads((dest/'manifest.json').read_text())
  assert manifest['runtime_verified'] is False and manifest['ipa_created'] is False
  expected={x['path'] for x in manifest['files']}
- actual={str(p.relative_to(dest)) for p in dest.rglob('*') if p.is_file()}-{'manifest.json'}
+ actual={p.relative_to(dest).as_posix() for p in dest.rglob('*') if p.is_file()}-{'manifest.json'}
  assert expected==actual,'Target manifest coverage'
  for item in manifest['files']:
   p=dest/item['path'];assert hashlib.sha256(p.read_bytes()).hexdigest()==item['sha256'],'Target hash mismatch'

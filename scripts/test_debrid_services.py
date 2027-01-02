@@ -8,10 +8,11 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import accounts  # noqa: E402
 import debrid_choice as dc  # noqa: E402
 import debrid_services as ds  # noqa: E402

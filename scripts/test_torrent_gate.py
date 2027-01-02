@@ -14,10 +14,11 @@ import unittest
 import urllib.request
 from pathlib import Path
 from unittest.mock import patch
+import shared_files
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = ROOT / 'migration/bundled-bootstrap'
+BUNDLE = shared_files.BOOT
 LIB = BUNDLE / 'resources/lib'
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -32,6 +33,7 @@ import peer_download  # noqa: E402
 import peer_permit  # noqa: E402
 import provider_fallback  # noqa: E402
 import stream_providers  # noqa: E402
+import stremio_source  # noqa: E402
 import swarm_scan  # noqa: E402
 import torrent_gate  # noqa: E402
 import vpn_check  # noqa: E402
@@ -154,8 +156,9 @@ class Net(unittest.TestCase):
             own_download._search({})(dict(MOVIE), timeout=3)
 
         def own_download_button():
-            own_download.start_one({'type': 'movie'}, {'request': dict(MOVIE), 'pool': [], 'chooser': (None, lambda: None, {'sheet': None}), 'profile': self.folder,
-                                                        'notice': lambda *a: None, 'fit': None})
+            with patch.object(own_download.os, 'name', 'nt'):      # a phone has no torrent search to turn to
+                own_download.start_one({'type': 'movie'}, {'request': dict(MOVIE), 'pool': [], 'chooser': (None, lambda: None, {'sheet': None}), 'profile': self.folder,
+                                                            'notice': lambda *a: None, 'fit': None})
 
         def peers_button():
             peer_download.start_one({'type': 'movie'}, {'request': dict(MOVIE), 'fit': None})
@@ -386,12 +389,12 @@ class Debrid(Net):
 
 
 class Phone(Net):
-    def test_the_phone_is_unchanged(self):
-        self.patch(p2p_switch, 'windows', lambda: False)
+    def test_a_phone_with_no_debrid_service_asks_no_torrent_site_and_makes_no_look(self):
+        self.patch(p2p_switch, 'windows', lambda: False)      # no P2P there (Version 1.5): without a debrid service a torrent could not be used at all
         p2p_switch.write(False)
         self.adapter = PLAIN
         independent_sites.search_all(dict(MOVIE), timeout=3)
-        self.assertTrue(self.asked)
+        self.assertEqual(self.asked, [])
         self.assertEqual(self.looks, [])
 
 
@@ -410,6 +413,7 @@ class Hosted(Net):
                     raise OSError('fake network')
                 hosted_sources._rest.clear()
                 hosted_sources.forget_memory()
+                stremio_source._budgets.clear()      # what the tests before this one asked for
                 with patch.dict(hosted_sources._domains, clear=True):
                     hosted_sources.scan(dict(MOVIE), fetch=fetch, has_debrid=False)
                 runs.append(len(asked))
@@ -592,6 +596,23 @@ class Engine(Net):
         self.assertEqual(self.looks, [])
 
 
+class PressedOnAPhone(Net):
+    """Version 1.5: a phone has no P2P. A pressed check asks the sites' own pages without a debrid service, and never a tracker or the DHT."""
+    def test_only_the_sites_pages_and_only_during_the_check(self):
+        self.patch(p2p_switch, 'windows', lambda: False)      # a phone where P2P was on in an older build; a VPN is up, as Net sets it
+        with torrent_gate.pressed():
+            stream_providers.check(independent_sites.SIMPLE[0], independent_search.default_fetch)
+            independent_sites.search_all(dict(MOVIE), timeout=3)
+            self.assertTrue(self.asked)
+            self.assertEqual({kind for kind, _ in self.asked}, {'http'})
+            self.asked.clear()
+            swarm_scan.scan([{'torrent_hash': HASH}], timeout=.1)
+            dht_peers.lookup(HASH, timeout=.1)
+            self.assertFalse(torrent_gate.may_search())
+        independent_sites.search_all(dict(MOVIE), timeout=3)      # after the check the sites are shut again
+        self.assertEqual((self.asked, self.looks), ([], []))
+
+
 class Pressed(Net):
     """Sir, 2026-12-28: a check the person presses asks the torrent sites with or without debrid, P2P or a VPN. Nothing else opens."""
     def site_check(self):
@@ -652,7 +673,7 @@ class Backups(Net):
 
     def test_no_add_on_is_asked_to_search_behind_a_closed_gate(self):
         request = dict(MOVIE, integrated_stream=False)
-        for adapter, expected in ((PLAIN, False), (VPN, False if os.name == 'nt' else True)):
+        for adapter, expected in ((PLAIN, False), (VPN, False)):
             self.adapter = adapter
             searched = []
             self.patch(provider_fallback, '_independent', lambda *a: [])
@@ -703,7 +724,7 @@ class Source(unittest.TestCase):
         r'\.plan\(request': {'provider_address_search.py', 'reader_rules_test.py', 'provider_check.py', 'provider_candidate_uindex.py'},  # bounded checker uses only its guarded get
         r'peer_permit\.(permit|make_socket)\(': set(),
         r'udp://|router\.bittorrent\.com|dht\.transmissionbt|router\.utorrent': set(),
-        r'apibay\.org|1337x\.to|eztvx\.to|movies-api\.accel\.li|torrentz2\.nz|knaben\.\w+/v1|torrentio\.strem': set(),
+        r'apibay\.org|1337x\.to|eztvx\.to|movies-api\.accel\.li|torrentz2\.nz|knaben\.\w+/v1|torrentio\.strem': {'provider_discovery.py'},  # bounded public configuration read, held by its own gate; no stream request
     }
 
     def files(self):
@@ -723,7 +744,8 @@ class Source(unittest.TestCase):
 
     def test_the_functions_that_start_requests_hold_the_gate(self):
         for name, functions in (('independent_sites.py', ('search_all', '_one')), ('independent_search.py', ('search',)),
-                                ('swarm_scan.py', ('scan',)), ('dht_peers.py', ('lookup',)), ('provider_check.py', ('check',))):
+                                ('swarm_scan.py', ('scan',)), ('dht_peers.py', ('lookup',)), ('provider_check.py', ('check',)),
+                                ('provider_discovery.py', ('refresh',)), ('catalogue_refresh.py', ('run_round',))):
             tree = ast.parse((LIB / name).read_text(encoding='utf-8'))
             bodies = {n.name: ast.dump(n) for n in tree.body if isinstance(n, ast.FunctionDef)}
             for function in functions:

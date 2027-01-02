@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import fullwidth  # noqa: E402
+import portrait as p  # noqa: E402
 
 NAME = 'IOSNotifications.xml'
 MARK = 'Windows notifications page'
@@ -132,8 +133,21 @@ def _set_moves(button, tag, targets, last):
     ET.SubElement(button, tag).text = str(last)
 
 
-def _edge(part, x, y, w, h, ident):
-    part.append(ET.fromstring(_image(x, y, w, h, MEDIA + 'white.png', 'FFFFFFFF', '<visible>Control.HasFocus(%d) | Control.HasFocus(%d)</visible>' % (ident, ident - HEAD + END))))
+CORNER, LINE = 43, 4          # the message card's corner (row_first.png, row_last.png) and the ring's line
+
+
+def _end_ring(top):
+    """The ring's first or last piece, round where the card is round: the square lines stood out of its corners (HOME PC, 2026-12-31)."""
+    return p._draw_png(96, 48, lambda x, y: (255, 255, 255, int(round(255 * max(
+        p.coverage(x, y if top else y + 48, 96, 96, CORNER) - p.coverage(x, y if top else y + 48, 96, 96, CORNER, LINE), 0)))))
+
+
+PICTURES = {'notice_ring_first.png': lambda: _end_ring(True), 'notice_ring_last.png': lambda: _end_ring(False)}
+
+
+def _edge(part, x, y, w, h, ident, when='', texture='white.png', border=None):
+    shown = '<visible>Control.HasFocus(%d) | Control.HasFocus(%d)</visible>' % (ident, ident - HEAD + END) + ('<visible>%s</visible>' % when if when else '')
+    part.append(ET.fromstring(_image(x, y, w, h, MEDIA + texture, 'FFFFFFFF', shown, border)))
 
 
 def keys(root, grouplist):
@@ -141,7 +155,7 @@ def keys(root, grouplist):
     nothing moved). One stop per running card, per message and per Fix link, each naming the next one that is on screen; a white ring goes round the whole message.
     A message is several parts and the page scrolls only as far as the part in focus: Down stops on a message's LAST part and Up on its first, so the whole of it comes into view
     (test copy, 2026-12-27: the last message stayed half under the screen)."""
-    stops, ringed = [], {}
+    stops = []
     for part in grouplist.findall('control'):
         shown = ' + '.join(v.text for v in part.findall('visible'))
         for button in part.iter('control'):
@@ -184,12 +198,16 @@ def keys(root, grouplist):
         if not backs or not height:
             continue
         x, w, h, ident = int(backs[0].findtext('left') or 0), int(backs[0].findtext('width')), int(height), HEAD + int(number)
-        _edge(part, x, 0, 4, h, ident)
-        _edge(part, x + w - 4, 0, 4, h, ident)
-        if any(c.get('id') == str(ident) for c in part.iter('control')):
-            _edge(part, x, 0, w, 4, ident)
-        if any(c.get('id') == str(END + int(number)) for c in part.iter('control')):
-            _edge(part, x, h - 4, w, 4, ident)
+        has = lambda wanted: any(c.get('id') == str(wanted) for c in part.iter('control'))
+        name, border, y = (('row_first.png', '43,43,43,0', 0) if has(ident) else ('row_last.png', '43,0,43,43', h - LINE) if has(END + int(number)) else ('', None, 0))
+        rounded = next((c.findtext('visible') for c in backs if name and (c.findtext('texture') or '').endswith(name)), '')      # the first and the last message of a card
+        square = '![%s]' % rounded if rounded else ''
+        if rounded:
+            _edge(part, x, 0, w, h, ident, rounded, name.replace('row_', 'notice_ring_'), border)
+        _edge(part, x, 0, LINE, h, ident, square)
+        _edge(part, x + w - LINE, 0, LINE, h, ident, square)
+        if name:
+            _edge(part, x, y, w, LINE, ident, square)
     for button in [b for i, b in buttons.items() for b in b]:
         for old in button.findall('onright'):
             button.remove(old)
@@ -265,4 +283,8 @@ def install(skin):
     if MARK in text:
         return []
     path.write_text(place(text), encoding='utf-8')
+    media = Path(skin) / 'extras/portrait'
+    media.mkdir(parents=True, exist_ok=True)
+    for name, draw in PICTURES.items():
+        (media / name).write_bytes(draw())
     return [NAME]

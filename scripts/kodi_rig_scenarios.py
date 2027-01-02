@@ -13,8 +13,9 @@ import os
 import sys
 import time
 from pathlib import Path
+import shared_files
 
-LIB = Path(__file__).resolve().parents[1] / 'migration/bundled-bootstrap/resources/lib'
+LIB = shared_files.LIB
 sys.path.insert(0, str(LIB))
 sys.dont_write_bytecode = True
 import debrid_drive  # noqa: E402

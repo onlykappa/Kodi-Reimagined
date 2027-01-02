@@ -4,9 +4,10 @@ from pathlib import Path
 import sys
 import unittest
 import xml.etree.ElementTree as ET
+import shared_files
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'migration/windows/ui'), str(ROOT / 'migration/bundled-bootstrap/resources/lib')]
+sys.path[:0] = [str(ROOT / 'migration/windows/ui'), str(shared_files.LIB)]
 import settings  # noqa: E402
 import setpage as sp  # noqa: E402
 

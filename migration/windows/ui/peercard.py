@@ -11,10 +11,12 @@ card is drawn 1.5 times as large, without the ring. Same look as Play on TV (cen
 """
 from pathlib import Path
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import shared_files
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / 'migration/bundled-bootstrap/resources/lib'))
+sys.path.insert(0, str(shared_files.LIB))
 import portrait as p
 
 FILE = 'IOSWinPeers.xml'
@@ -49,6 +51,13 @@ def own(key):
 
 def _text(y, h, text, font, color, extra=''):
     return p.label(PAD, y, INNER, h, text, font, color, 'center', '<aligny>top</aligny><wrapmultiline>true</wrapmultiline>' + extra)
+
+
+def _heading(y):
+    """One line. Words too long for the page size (peer_window marks them pe.small) stand one size down: "P2P must be turned on to download" lost its last word (PC, 2026-12-31)."""
+    words = '[B]%s[/B]' % own('pe.heading')
+    return (_text(y, 56, words, 'wd_page', p.WHITE, '<visible>String.IsEmpty(Window.Property(pe.small))</visible>') +
+            _text(y + 8, 48, words, 'wd_heading', p.WHITE, '<visible>!String.IsEmpty(Window.Property(pe.small))</visible>'))
 
 
 def _card(height, condition, body):
@@ -91,7 +100,7 @@ def _round(y, size=96, color=BLUE, glyph='film.png', ring=''):
 
 def _ask():
     body = p.surface((CARD_W - 84) // 2, 48, 84, 84, 'pill_72.png', '33FF9F0A', 30) + p.icon((CARD_W - 84) // 2 + 21, 48 + 21, 42, 'triangle-exclamation.png', AMBER)
-    body += _text(160, 56, '[B]%s[/B]' % own('pe.heading'), 'wd_page', p.WHITE)
+    body += _heading(160)
     body += _text(230, 100, own('pe.body'), 'wd_body', p.GREY, '<height>100</height>')
     body += p.surface(PAD, 350, INNER, 60, 'pill_56.png', '26FF9F0A', 28)
     body += p.label(PAD, 350, INNER, 60, own('pe.status'), 'wd_caption', AMBER, 'center', '<aligny>center</aligny><scroll>false</scroll>')
@@ -233,7 +242,7 @@ def _rows(y):
 
 def _choice():
     body = _icon_block(40)
-    body += _text(146, 56, '[B]%s[/B]' % own('pe.heading'), 'wd_page', p.WHITE)
+    body += _heading(146)
     body += _text(212, 100, own('pe.body'), 'wd_body', p.GREY, '<height>100</height>')
     body += _checks(320)
     body += _stack(CHOICE, 440)
@@ -242,7 +251,7 @@ def _choice():
 
 def _explain():
     body = _icon_block(32)
-    body += _text(130, 56, '[B]%s[/B]' % own('pe.heading'), 'wd_page', p.WHITE)
+    body += _heading(130)
     body += _text(192, 84, own('pe.body'), 'wd_body', p.GREY, '<height>84</height>')
     body += _rows(286)
     body += _stack(ROWS, 574)
@@ -301,7 +310,7 @@ def _note(y, h=84):
 
 def _info():
     body = _icon_block(48)
-    body += _text(160, 56, '[B]%s[/B]' % own('pe.heading'), 'wd_page', p.WHITE)
+    body += _heading(160)
     body += _text(228, 100, own('pe.body'), 'wd_body', p.GREY, '<height>100</height>')
     body += '<control type="group"><visible>!String.IsEmpty(Window.Property(pe.note))</visible>%s</control>' % _note(340)
     body += _checks(448)

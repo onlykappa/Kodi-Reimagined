@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import sys,tempfile,unittest
 from pathlib import Path
+import shared_files
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap/resources/lib'));sys.path.insert(0,str(ROOT/'migration/bundled-bootstrap'))
+sys.path.insert(0,str(shared_files.LIB));sys.path.insert(0,str(shared_files.BOOT))
 import sports_crest_warm as w,sports_logos as logos
 PNG=b'\x89PNG\r\n\x1a\n'+b'\x00'*200
 
@@ -25,7 +26,7 @@ class Warm(unittest.TestCase):
         saved=logos.saved_crests(self.profile,urls+['',urls[0]])
         self.assertEqual(sorted(saved),sorted(set(urls)));self.assertEqual(self.calls,[])
         self.assertEqual(logos.saved_crests(tempfile.mkdtemp(),urls),{})
-        root=ROOT/'migration/bundled-bootstrap'
+        root=shared_files.BOOT
         hub=(root/'sports.py').read_text(encoding='utf-8')
         self.assertEqual(hub.count('sports_logos.saved_crests('),2)      # the first frame before the page opens (draw_first) and the first fetch
         self.assertIn('next_props(games, now, sm.device_offset(now), logos)',hub)

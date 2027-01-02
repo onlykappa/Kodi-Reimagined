@@ -7,6 +7,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1] / 'migration/windows'
 sys.path.insert(0, str(root / 'service.kodi.windows.bootstrap'))
 import sports_answer  # noqa: E402
+import shared_files
 
 
 class Clock:
@@ -48,13 +49,13 @@ class SportsAnswer(unittest.TestCase):
         text = (root / 'service.kodi.windows.bootstrap/sports_answer.py').read_text(encoding='utf-8')
         self.assertIn('sports_crest_warm.warm(', text)
         self.assertIn('after=pictures', text)
-        sys.path.insert(0, str(root.parent / 'bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import sports_crest_warm
         import inspect
         self.assertIn('cap', inspect.signature(sports_crest_warm.warm).parameters)
 
     def test_later_answers_stay_younger_than_what_the_pages_draw_as_current(self):
-        sys.path.insert(0, str(root.parent / 'bundled-bootstrap/resources/lib'))
+        sys.path.insert(0, str(shared_files.LIB))
         import sports_espn
         self.assertLess(sports_answer.EVERY, sports_espn.SHOW_SAVED)
 

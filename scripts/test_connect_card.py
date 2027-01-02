@@ -2,8 +2,9 @@
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import engine_fence  # noqa: E401,E402,F401  no test reaches the engine on this PC
 import os, sys, types, unittest
 import xml.dom.minidom as minidom
+import shared_files
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'migration', 'bundled-bootstrap')
+ROOT = str(shared_files.BOOT)
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'resources', 'lib')]
 import airplay_flow as flow  # noqa: E402
 
@@ -71,6 +72,22 @@ class Timing(unittest.TestCase):
         card, opened = self.make()
         card.stage('opening')
         self.assertEqual(opened, [1])
+
+    def test_the_number_moves_while_the_phone_reads_ahead(self):
+        """Sir on build 1410: "the loader still doesnt load it just sits on 0": nobody told the card anything before the native side was asked."""
+        import time
+        card, opened = self.make(); shown = {}
+        card.stage('opening'); card.win.apply = shown.update; note = lambda: shown['note'].split(' \u00b7 ', 1)[1]
+        card.shown_at = time.monotonic() - 1; card.reading(1, {'state': 'looking'}); self.assertEqual(note(), '1 s')
+        card.shown_at = time.monotonic() - 4; card.reading(4, {'ahead': 131072, 'need': 38 << 20}); self.assertEqual(note(), "4 s \u00b7 waiting for the movie's server")
+        card.shown_at = time.monotonic() - 5; card.reading(5, {'ahead': 3 << 19, 'need': 38 << 20}); self.assertEqual(note(), '5 s \u00b7 1.5 of 38 MB')
+        card.shown_at = time.monotonic() - 25; card.reading(25, None); self.assertEqual(note(), '25 s \u00b7 1.5 of 38 MB')      # the number stays when nothing new is known
+        card.reading(25, {'state': 'not used'}); self.assertEqual(note(), '25 s \u00b7 slow to reach this iPhone')
+
+    def test_the_send_tells_the_card_and_brings_it_back_after_cast_anyway(self):
+        src = open(os.path.join(ROOT, 'cast.py'), encoding='utf-8').read(); send = src[src.index('def _send_airplay('):]
+        self.assertIn('ui.canceled,measured,card)', send); self.assertIn('cushion_json,waiting,', send); self.assertEqual(send.count('ConnectCard(xbmc,xbmcgui)'), 2)
+        compile(src, 'cast.py', 'exec')
 
     def test_the_card_steps_aside_for_apples_list_then_comes_back(self):
         card, opened = self.make()
